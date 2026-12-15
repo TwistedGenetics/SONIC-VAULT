@@ -17,11 +17,11 @@ const char* const tableOrder[] = { "icons", "recipes", "virtual_samples", "colle
 const char* const groupTables[] = { "virtual_recipe_history", "virtual_slices" };
 
 // The columns a step may change in an existing virtual sample: a new recipe version (Stream C's
-// RecipeStore::save: recipe_id, the derived out_* columns, updated_at; D-40, moving a slice's marker) and its
-// own metadata (name, rating, favourite, colour, notes; AV-7). Never its identity, source, lineage, creation
-// time or trash state.
+// RecipeStore::save: recipe_id, the derived out_* columns, updated_at; D-40, moving a slice's marker), its own
+// metadata (name, rating, favourite, colour, notes; AV-7) and whether it is in Recently deleted (trashed_at;
+// doc 10 §2). Never its identity, source, lineage or creation time.
 const char* const virtualEditableColumns[] = { "recipe_id", "out_duration_ms", "out_root_midi", "out_bpm", "out_channels", "updated_at",
-                                               "name", "rating", "favourite", "colour", "notes" };
+                                               "name", "rating", "favourite", "colour", "notes", "trashed_at" };
 
 // Stream C's virtual samples take part only as rows a step itself created (D-09 independent copies, D-40
 // slices), or as an update of the editable columns above.
@@ -203,7 +203,7 @@ std::optional<std::string> rowChangeRefused (const RowChange& rc)
     if (! rc.before && ! rc.after) return "a row with neither a before nor an after image";
     if (rc.table == "folders" && ! folderChangeAllowed (rc.before, rc.after)) return std::string ("a library folder may only change its collapsed state");
     if (rc.table == "virtual_samples" && ! virtualChangeAllowed (rc.before, rc.after))
-        return std::string ("a virtual sample may only appear as one this step created, or change its recipe version or its own metadata");
+        return std::string ("a virtual sample may only appear as one this step created, or change its recipe version, its own metadata or its place in Recently deleted");
     if (rc.table == "recipes" && ! recipeChangeAllowed (rc.before, rc.after)) return std::string ("a recipe may only appear as one this step created");
     return std::nullopt;
 }

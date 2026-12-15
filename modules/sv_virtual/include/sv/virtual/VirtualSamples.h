@@ -13,6 +13,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace sv::db { class Database; }
 
@@ -84,5 +85,33 @@ struct VirtualSampleEdit
     in Recently deleted (not_allowed), an invalid value (invalid_argument). updated_at is not changed: it orders
     "the newest virtual sample of this original" for the editor, which metadata does not change. */
 Result<void> editVirtualSample (Organiser& organiser, const WriteGuard& guard, std::int64_t virtualId, const VirtualSampleEdit& edit);
+
+// ---- Recently deleted (doc 10 §2; owner question B-4, answer (b), provisional) ---------------------------------
+// A deleted virtual sample is only marked (trashed_at): its recipe, its saved versions, its references in folders
+// and collections (hidden meanwhile) and everything else stay, so Put Back restores it exactly. Nothing is deleted
+// automatically; only Delete Now removes one for good, after the app has asked.
+
+/** One virtual sample in Recently deleted. */
+struct DeletedVirtualSample
+{
+    std::int64_t id = 0;
+    std::string name, sourceFilename, deletedAt;
+    int references = 0;                         // hidden references in folders and collections
+};
+/** Recently deleted, the newest deletion first. */
+Result<std::vector<DeletedVirtualSample>> recentlyDeletedVirtualSamples (db::Database& db);
+
+/** "Move to Recently Deleted": one undo step. Ones already there are skipped; not_found when one does not exist;
+    refused under the guard. */
+Result<void> moveVirtualSamplesToRecentlyDeleted (Organiser& organiser, const WriteGuard& guard, const std::vector<std::int64_t>& virtualIds);
+/** "Put Back": one undo step. Ones not in Recently deleted are skipped. */
+Result<void> putBackVirtualSamples (Organiser& organiser, const WriteGuard& guard, const std::vector<std::int64_t>& virtualIds);
+/** "Delete Now": removes virtual samples in Recently deleted for good. Not an undo step (the app asks first). Their
+    hidden references, saved versions, labels, tags, play history and slice markers go with them; slices made from
+    them stay (lineage cleared), and markers that made them lose their link. Recipes stay (content-addressed,
+    shared); audio is never touched. Organisation undo steps that touched them are refused afterwards (conflict).
+    Refused, changing nothing: one not in Recently deleted (not_allowed), one an export recorded (not_allowed: the
+    export's history keeps it). Returns how many were deleted. */
+Result<int> deleteVirtualSamplesNow (Organiser& organiser, const WriteGuard& guard, const std::vector<std::int64_t>& virtualIds);
 
 } // namespace sv::virt

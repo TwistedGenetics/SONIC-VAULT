@@ -1,7 +1,9 @@
 #include "sv/virtual/VirtualSamples.h"
 #include "sv/virtual/Organiser.h"
 #include "sv/db/Database.h"
+#include "sv/core/Util.h"
 #include <string_view>
+#include <vector>
 
 namespace sv::virt {
 
@@ -121,6 +123,130 @@ Result<void> editVirtualSample (Organiser& organiser, const WriteGuard& guard, s
         if (notes) db.prepare ("UPDATE virtual_samples SET notes = ?1 WHERE id = ?2").bindOpt (1, *notes).bind (2, virtualId).exec();
         return {};
     });
+}
+
+// ---- Recently deleted ---------------------------------------------------------------------------------------------
+namespace {
+Result<std::string> namesOf (db::Database& db, const std::vector<std::int64_t>& ids, const char* condition, bool& any)
+{
+    any = false;
+    std::string first;
+    for (auto id : ids)
+    {
+        auto st = db.prepare (std::string ("SELECT name, ") + condition + " FROM virtual_samples WHERE id = ?1");
+        st.bind (1, id);
+        if (! st.step()) return fail (errc::notFound, "No virtual sample with id " + std::to_string (id) + ".");
+        if (st.int32 (1) != 0) { any = true; if (first.empty()) first = st.text (0); }
+    }
+    return first;
+}
+
+std::string countLabel (std::size_t n, const std::string& first) { return n == 1 ? quote (first) : std::to_string (n) + " virtual samples"; }
+} // namespace
+
+Result<std::vector<DeletedVirtualSample>> recentlyDeletedVirtualSamples (db::Database& db)
+{
+    try
+    {
+        auto st = db.prepare ("SELECT v.id, v.name, COALESCE(s.filename, ''), v.trashed_at, (SELECT count(*) FROM collection_items c WHERE c.virtual_id = v.id)"
+                              " FROM virtual_samples v LEFT JOIN sample_files s ON s.id = v.source_sample_id"
+                              " WHERE v.trashed_at IS NOT NULL ORDER BY v.trashed_at DESC, v.id DESC");
+        std::vector<DeletedVirtualSample> out;
+        while (st.step()) out.push_back ({ st.int64 (0), st.text (1), st.text (2), st.text (3), st.int32 (4) });
+        return out;
+    }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
+}
+
+Result<void> moveVirtualSamplesToRecentlyDeleted (Organiser& organiser, const WriteGuard& guard, const std::vector<std::int64_t>& ids)
+{
+    if (guard)
+        if (auto why = guard()) return fail (errc::notAllowed, *why);
+    auto& db = organiser.database();
+    std::size_t moving = 0;
+    std::string first;
+    try
+    {
+        bool any = false;
+        auto names = namesOf (db, ids, "trashed_at IS NULL", any);
+        if (! names) return names.error();
+        if (! any) return {};
+        first = *names;
+        for (auto id : ids) if (db.prepare ("SELECT 1 FROM virtual_samples WHERE id = ?1 AND trashed_at IS NULL").bind (1, id).step()) ++moving;
+    }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
+    return organiser.record ("Move " + countLabel (moving, first) + " to Recently Deleted", [&] (ChangeRecorder& rec) -> Result<void>
+    {
+        const auto now = nowIso();
+        for (auto id : ids)
+        {
+            rec.touch ("virtual_samples", id);
+            db.prepare ("UPDATE virtual_samples SET trashed_at = ?1 WHERE id = ?2 AND trashed_at IS NULL").bind (1, now).bind (2, id).exec();
+        }
+        return {};
+    });
+}
+
+Result<void> putBackVirtualSamples (Organiser& organiser, const WriteGuard& guard, const std::vector<std::int64_t>& ids)
+{
+    if (guard)
+        if (auto why = guard()) return fail (errc::notAllowed, *why);
+    auto& db = organiser.database();
+    std::size_t back = 0;
+    std::string first;
+    try
+    {
+        bool any = false;
+        auto names = namesOf (db, ids, "trashed_at IS NOT NULL", any);
+        if (! names) return names.error();
+        if (! any) return {};
+        first = *names;
+        for (auto id : ids) if (db.prepare ("SELECT 1 FROM virtual_samples WHERE id = ?1 AND trashed_at IS NOT NULL").bind (1, id).step()) ++back;
+    }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
+    return organiser.record ("Put Back " + countLabel (back, first), [&] (ChangeRecorder& rec) -> Result<void>
+    {
+        for (auto id : ids)
+        {
+            rec.touch ("virtual_samples", id);
+            db.prepare ("UPDATE virtual_samples SET trashed_at = NULL WHERE id = ?1").bind (1, id).exec();
+        }
+        return {};
+    });
+}
+
+Result<int> deleteVirtualSamplesNow (Organiser& organiser, const WriteGuard& guard, const std::vector<std::int64_t>& ids)
+{
+    if (guard)
+        if (auto why = guard()) return fail (errc::notAllowed, *why);
+    auto& db = organiser.database();
+    try
+    {
+        for (auto id : ids)
+        {
+            auto st = db.prepare ("SELECT name, trashed_at IS NOT NULL, (SELECT count(*) FROM export_items e WHERE e.virtual_id = v.id) FROM virtual_samples v WHERE v.id = ?1");
+            st.bind (1, id);
+            if (! st.step()) return fail (errc::notFound, "No virtual sample with id " + std::to_string (id) + ".");
+            if (st.int32 (1) == 0) return fail (errc::notAllowed, quote (st.text (0)) + " is not in Recently deleted. Move it there first.");
+            if (st.int64 (2) > 0)
+                return fail (errc::notAllowed, quote (st.text (0)) + " was exported; the export's history keeps it. Put it back, or leave it in Recently deleted.");
+        }
+        db::Transaction t (db);
+        int deleted = 0;
+        for (auto id : ids)
+        {
+            // Its hidden references first (they would refuse the deletion), then the virtual sample: SQLite removes its
+            // saved versions, labels, tags, play history and markers, and clears the links that point at it.
+            db.prepare ("DELETE FROM collection_items WHERE virtual_id = ?1").bind (1, id).exec();
+            db.prepare ("DELETE FROM virtual_samples WHERE id = ?1").bind (1, id).exec();
+            deleted += db.changes() > 0 ? 1 : 0;
+        }
+        if (db.scalarInt ("SELECT count(*) FROM pragma_foreign_key_check") != 0)
+            return fail (errc::conflict, "Deleting them would leave a reference to a missing row; nothing was changed.");
+        t.commit();
+        return deleted;
+    }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 } // namespace sv::virt

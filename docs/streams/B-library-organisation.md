@@ -376,13 +376,34 @@ Branch `integration-work/B-d51` (worktree `int-B`), from the lead's `04dfa964`, 
 | 8 | Screen 07's "Play in order" was not built (deviation 3) | "▶ Play in order" beside "Order: Manual" (`OrderPlayer`): the rows play one after another through the app's audition |
 | 9 | Portable collections (`.svcollection`, doc 10 §5) had no window commands | File > Export Collection… and Import Collection… (asks first, then one undo step) |
 | 10 | The smart folder editor's "Colour and icon…" opened an interim colour menu without icons (screen 05 deviation 6) | Screen 03's popover in a mode for a folder not made yet (`ColourIconPopover::showForNew`); colour and icon applied with Create or Save in the one step |
+| 11 | Deleting virtual samples and "Recently deleted" (doc 10 §2; this doc's first-increment limitation) | Built with owner question B-4's recommended answer (b), provisional (lead, 03:26): Move to Recently Deleted, the sidebar row and dialogue, Put Back (one step), Delete Now (asked first, permanent, refused for an exported one); deleting a folder moves the virtual samples only it used there |
 
 **Not done (recorded):**
 - Screen 05 deviation 4 (no icon in the "Put it in" box; JUCE's combo box draws text only). Low.
 - Dragging rows from the list onto a sidebar folder to move them (doc 10 §2): the Phase 1 drag offers the original files to DAWs; owner question B-3 (c).
-- Deleting virtual samples and "Recently deleted" (doc 10 §2): no design, owner question B-4.
 - Remembering recent searches between sessions: owner question B-11.
 - A portable collection that includes audio (doc 10 §5, "self-contained project archive").
+
+- **Tests** (cloud workspace, x86_64 Linux, GCC 13.3.0, system SQLite 3.45; built and run through the lead's `svbuild.sh`, `svtest.sh` and `svrun.sh`; `gui` builds only, per the lead's disk rule):
+  - New and updated test cases in `sv_tests_organisation`:
+    - `test_virtual_edits.cpp`, 7 cases: AV-7 edits; the change-record rules; `Organiser::batch`; pending references; D-09 copies through C's real `RecipeStore`, linked references and Make independent; Recently deleted (move, Put Back, folder deletion, Delete Now); INV-01 on a scanned library of generated WAVs.
+    - `test_slices.cpp`: one refused case now changes the source instead of the name. The name is a virtual sample's own metadata since AV-7, and test_virtual_edits covers it.
+  - Every database goes through the real migration chain (schema 13); undo and redo are compared row for row.
+  - **gui build of the merged tree (`7018bfcd`) with this branch, code at `dc937f1b`:**
+    - `ctest -R organisation`: **91/91** passed.
+    - App `--integration-selftest`: **81 checks, 0 failed**, 14 of them D-51's:
+      - the Info tab and its name edit with undo;
+      - Delete;
+      - the row menu's Copy to (D-09);
+      - Duplicate of a collection with 2 virtual samples;
+      - Recently deleted through the menu, the sidebar row and the dialogue, with Put Back and undo;
+      - a smart folder with a colour and an icon in one step;
+      - export and import of a portable collection;
+      - Play in order advancing to the next row;
+      - the source's xxh3-128 unchanged throughout.
+  - Earlier gui build (code before the merge, 01:51): `--editor-selftest` **54 checks, 0 failed**; `--evidence-selftest` exit 0.
+  - **gui-asan** (ASan + UBSan, `halt_on_error=1`, code at `8e1ecc51`, before Recently deleted): `-R "organisation|contracts"` **91/91**, 0 sanitizer reports in `LastTest.log`. The build directory was deleted afterwards (disk rule). Recently deleted itself has had no local sanitizer run; integration CI runs ASan/UBSan on every merge (throughput rule).
+  - Not run here: the whole gui suite and the self-tests on the merged tree (the lead runs them, with integration CI run 18 at `7018bfcd`); macOS and Windows (CI).
 
 **Hooks in Stream A's files** (minimal, for the lead's and A's review):
 - `Inspector.{h,cpp}`: the virtual view beside the node view (member, accessor, constructor, bounds, visibility).

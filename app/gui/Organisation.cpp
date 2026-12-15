@@ -3494,6 +3494,15 @@ void addItemCommands (AppModel& model, int index, juce::PopupMenu& menu, std::fu
             m->organise ("Could not look for it", [m]() -> sv::Result<void> { auto r = virt::resolvePending (m->organisation()); if (! r) return r.error(); return {}; });
         });
     menu.addSeparator();
+    if (it.virtualId > 0)
+        menu.addItem (juce::String::fromUTF8 ("Move to Recently Deleted"), [m, it]
+        {
+            // doc 10 §2: the virtual sample itself (in every place that uses it); Put Back restores it (one undo step).
+            m->organise ("Could not delete it", [m, it]
+            {
+                return virt::moveVirtualSamplesToRecentlyDeleted (m->organisation(), [m] { return m->writesBlocked(); }, { it.virtualId });
+            });
+        });
     menu.addItem (juce::String::fromUTF8 ("Remove from \xE2\x80\x9C") + utf8 (it.nodeName) + juce::String::fromUTF8 ("\xE2\x80\x9D\t\xE2\x8C\xAB"), [m, it] { removeItem (*m, it); });
     menu.addSectionHeader ("Removes the reference only. Audio files are never deleted.");
 }
@@ -3664,6 +3673,199 @@ void OrderPlayer::timerCallback()
     const bool timedOut = juce::Time::getMillisecondCounterHiRes() - requestedMs > 15000.0;
     if (! started && ! timedOut) return;                // a virtual sample is still rendering
     if (! play (index + 1)) { stopTimer(); node = 0; index = -1; if (onChange) onChange(); }
+}
+
+// ==================================================================================================
+// D-51: Recently deleted (doc 10 §2; owner question B-4, answer (b), provisional)
+// ==================================================================================================
+namespace {
+constexpr int rdW = 680, rdRowH = 58, rdListMax = 6 * rdRowH;
+juce::String whenText (const std::string& iso)
+{
+    const auto t = juce::Time::fromISO8601 (utf8 (iso));
+    return t.toMilliseconds() == 0 ? utf8 (iso) : t.formatted ("%e %b %Y, %H:%M").trim();
+}
+}
+
+RecentlyDeletedDialog::RecentlyDeletedDialog (AppModel& m) : model (m)
+{
+    setWantsKeyboardFocus (true);
+    putAllBack.onClick = [this]
+    {
+        std::vector<std::int64_t> ids;
+        for (auto& r : rows) ids.push_back (r.id);
+        model.organise ("Could not put them back", [&] { return virt::putBackVirtualSamples (model.organisation(), [this] { return model.writesBlocked(); }, ids); });
+        reload();
+    };
+    done.onClick = [this] { close(); };
+    addAndMakeVisible (putAllBack);
+    addAndMakeVisible (done);
+    reload();
+}
+
+RecentlyDeletedDialog* RecentlyDeletedDialog::show (juce::Component& owner, AppModel& model)
+{
+    auto* d = new RecentlyDeletedDialog (model);
+    d->setBounds (owner.getLocalBounds());
+    owner.addAndMakeVisible (d);
+    d->grabKeyboardFocus();
+    return d;
+}
+
+void RecentlyDeletedDialog::reload()
+{
+    auto r = virt::recentlyDeletedVirtualSamples (model.organisation().database());
+    rows = r ? std::move (*r) : std::vector<virt::DeletedVirtualSample> {};
+    putAllBack.setEnabled (! rows.empty());
+    scrollY = 0;
+    resized();
+    repaint();
+}
+
+void RecentlyDeletedDialog::close()
+{
+    setVisible (false);
+    juce::Component::SafePointer<RecentlyDeletedDialog> self (this);
+    juce::MessageManager::callAsync ([self] { if (self != nullptr) delete self.getComponent(); });
+}
+
+juce::Rectangle<int> RecentlyDeletedDialog::box() const
+{
+    const int list = rows.empty() ? 60 : std::min ((int) rows.size() * rdRowH, rdListMax);
+    return getLocalBounds().withSizeKeepingCentre (rdW, 56 + 16 + 40 + 10 + list + 16 + 64);
+}
+
+juce::Rectangle<float> RecentlyDeletedDialog::listArea() const
+{
+    const auto b = box().toFloat();
+    return { b.getX() + 20, b.getY() + 56 + 16 + 40 + 10, b.getWidth() - 40, b.getHeight() - (56 + 16 + 40 + 10) - 16 - 64 };
+}
+
+void RecentlyDeletedDialog::resized()
+{
+    const auto b = box();
+    const int fy = b.getBottom() - 64 + 15;
+    done.setBounds (b.getRight() - 20 - done.idealWidth(), fy, done.idealWidth(), 34);
+    putAllBack.setBounds (b.getX() + 20, fy, putAllBack.idealWidth(), 34);
+}
+
+void RecentlyDeletedDialog::paint (juce::Graphics& g)
+{
+    const auto& t = theme();
+    g.fillAll (t.colour (C::scrim));
+    const auto b = box().toFloat();
+    juce::DropShadow (t.colour (C::scrim).withAlpha (0.6f), 60, { 0, 24 }).drawForRectangle (g, box());
+    g.setColour (t.colour (C::panel));
+    g.fillRoundedRectangle (b, 12);
+    g.setColour (t.colour (C::line));
+    g.fillRect (b.getX(), b.getY() + 55, b.getWidth(), 1.0f);
+    g.fillRect (b.getX(), b.getBottom() - 64, b.getWidth(), 1.0f);
+    g.drawRoundedRectangle (b.reduced (0.5f), 12, 1);
+    t.drawIcon (g, "ui.restore", { b.getX() + 20, b.getY() + 17, 22, 22 }, t.colour (C::sel));
+    g.setColour (t.colour (C::ink));
+    g.setFont (t.fontPx (18, Weight::bold));
+    g.drawText ("Recently deleted", juce::Rectangle<float> (b.getX() + 54, b.getY(), b.getWidth() - 74, 56), juce::Justification::centredLeft, true);
+    g.setColour (t.colour (C::ink2));
+    g.setFont (t.fontPx (14.5f));
+    g.drawFittedText ("Virtual samples you deleted. Put Back restores one exactly as it was, in every folder and collection that held it. "
+                      "Nothing here is deleted automatically.",
+                      juce::Rectangle<float> (b.getX() + 20, b.getY() + 56 + 16, b.getWidth() - 40, 40).toNearestInt(), juce::Justification::topLeft, 2, 1.0f);
+    const auto list = listArea();
+    buttons.clear();
+    if (rows.empty())
+    {
+        g.setColour (t.colour (C::ink3));
+        g.setFont (t.fontPx (15));
+        g.drawText ("Recently deleted is empty.", list, juce::Justification::centred);
+        return;
+    }
+    juce::Graphics::ScopedSaveState clip (g);
+    g.reduceClipRegion (list.toNearestInt());
+    const auto pill = [&] (juce::Rectangle<float> r, const juce::String& text, bool danger)
+    {
+        g.setColour (t.colour (C::raised)); g.fillRoundedRectangle (r, 7);
+        g.setColour (danger ? t.colour (C::coral) : t.colour (C::line)); g.drawRoundedRectangle (r.reduced (0.5f), 7, 1);
+        g.setColour (danger ? t.colour (C::coral) : t.colour (C::ink)); g.setFont (t.fontPx (14, Weight::semibold));
+        g.drawText (text, r, juce::Justification::centred);
+    };
+    float y = list.getY() - scrollY;
+    for (auto& r : rows)
+    {
+        const auto row = juce::Rectangle<float> (list.getX(), y, list.getWidth(), (float) rdRowH);
+        g.setColour (t.colour (C::line)); g.fillRect (row.getX(), row.getBottom() - 1, row.getWidth(), 1.0f);
+        const float delW = textWidth (t.fontPx (14, Weight::semibold), juce::String::fromUTF8 ("Delete Now\xE2\x80\xA6")) + 24;
+        const float backW = textWidth (t.fontPx (14, Weight::semibold), "Put Back") + 24;
+        const auto del = juce::Rectangle<float> (row.getRight() - delW, row.getCentreY() - 15, delW, 30);
+        const auto back = juce::Rectangle<float> (del.getX() - 8 - backW, row.getCentreY() - 15, backW, 30);
+        const float textW = back.getX() - row.getX() - 12;
+        g.setColour (t.colour (C::ink)); g.setFont (t.fontPx (15, Weight::semibold));
+        g.drawText (utf8 (r.name), juce::Rectangle<float> (row.getX(), y + 8, textW, 20), juce::Justification::centredLeft, true);
+        juce::String sub = "Made from " + utf8 (r.sourceFilename.empty() ? std::string ("its original") : r.sourceFilename) + juce::String::fromUTF8 (" \xC2\xB7 deleted ") + whenText (r.deletedAt);
+        if (r.references > 0) sub += juce::String::fromUTF8 (" \xC2\xB7 ") + (r.references == 1 ? juce::String ("in 1 folder (hidden)") : juce::String (r.references) + " folders (hidden)");
+        g.setColour (t.colour (C::ink2)); g.setFont (t.fontPx (13.5f));
+        g.drawText (sub, juce::Rectangle<float> (row.getX(), y + 30, textW, 18), juce::Justification::centredLeft, true);
+        pill (back, "Put Back", false);
+        pill (del, juce::String::fromUTF8 ("Delete Now\xE2\x80\xA6"), true);
+        buttons.push_back ({ back, del });
+        y += (float) rdRowH;
+    }
+}
+
+void RecentlyDeletedDialog::mouseUp (const juce::MouseEvent& e)
+{
+    if (! listArea().contains (e.position)) return;
+    for (std::size_t i = 0; i < buttons.size() && i < rows.size(); ++i)
+    {
+        if (buttons[i].first.contains (e.position))
+        {
+            const auto id = rows[i].id;
+            model.organise ("Could not put it back", [&] { return virt::putBackVirtualSamples (model.organisation(), [this] { return model.writesBlocked(); }, { id }); });
+            reload();
+            return;
+        }
+        if (buttons[i].second.contains (e.position)) { confirmDelete (rows[i]); return; }
+    }
+}
+
+void RecentlyDeletedDialog::confirmDelete (const virt::DeletedVirtualSample& d)
+{
+    auto* owner = getParentComponent();
+    if (owner == nullptr) return;
+    OrgDialog::Setup s;
+    s.title = juce::String::fromUTF8 ("Delete \xE2\x80\x9C") + utf8 (d.name) + juce::String::fromUTF8 ("\xE2\x80\x9D now?");
+    s.message = juce::String ("It is removed for good, with its saved versions") + (d.references > 0 ? " and its place in the folders that held it" : "")
+                + ". Its recipe and the original audio file are kept. This cannot be undone.";
+    s.confirm = "Delete Now";
+    s.danger = true;
+    s.icon = "ui.restore";
+    const auto id = d.id;
+    juce::Component::SafePointer<RecentlyDeletedDialog> self (this);
+    s.onConfirm = [self, id] (const juce::String&)
+    {
+        if (self == nullptr) return;
+        auto& m = self->model;
+        m.organise ("Could not delete it", [&]() -> sv::Result<void>
+        {
+            auto r = virt::deleteVirtualSamplesNow (m.organisation(), [&m] { return m.writesBlocked(); }, { id });
+            if (! r) return r.error();
+            return {};
+        });
+        self->reload();
+    };
+    OrgDialog::show (*owner, std::move (s));
+}
+
+void RecentlyDeletedDialog::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
+{
+    const float content = (float) rows.size() * (float) rdRowH;
+    scrollY = juce::jlimit (0.0f, std::max (0.0f, content - listArea().getHeight()), scrollY - w.deltaY * 80.0f);
+    repaint();
+}
+
+bool RecentlyDeletedDialog::keyPressed (const juce::KeyPress& k)
+{
+    if (k == juce::KeyPress::escapeKey || k == juce::KeyPress::returnKey) { close(); return true; }
+    return true;
 }
 
 } // namespace sv::gui

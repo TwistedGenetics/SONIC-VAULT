@@ -990,7 +990,27 @@ Result<void> Organiser::remove (NodeId id)
     return record (std::string ("Delete ") + kindLabel (n->kind) + " " + quote (n->name), [&] (ChangeRecorder& rec) -> Result<void>
     {
         rec.touchSubtree (id.value);
+        std::vector<std::int64_t> virtuals;
+        {
+            auto st = db.prepare ("WITH RECURSIVE sub(id) AS (SELECT ?1 UNION SELECT c.id FROM collection_nodes c JOIN sub ON c.parent_id = sub.id)"
+                                  " SELECT DISTINCT virtual_id FROM collection_items WHERE virtual_id IS NOT NULL AND node_id IN (SELECT id FROM sub)");
+            st.bind (1, id.value);
+            while (st.step()) virtuals.push_back (st.int64 (0));
+        }
         db.prepare ("DELETE FROM collection_nodes WHERE id = ?1").bind (1, id.value).exec();
+        // doc 10 §2 (owner question B-4, answer (b), provisional): the virtual samples only this folder used move to
+        // Recently deleted in the same step (never deleted; Put Back restores them). A slice its marker still points at
+        // stays: the sliced sample reaches it in the editor.
+        const bool markers = db.scalarInt ("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'virtual_slices'") > 0;
+        const auto now = nowIso();
+        for (auto v : virtuals)
+        {
+            if (db.prepare ("SELECT 1 FROM collection_items WHERE virtual_id = ?1").bind (1, v).step()) continue;
+            if (markers && db.prepare ("SELECT 1 FROM virtual_slices WHERE slice_virtual_id = ?1").bind (1, v).step()) continue;
+            if (! db.prepare ("SELECT 1 FROM virtual_samples WHERE id = ?1 AND trashed_at IS NULL").bind (1, v).step()) continue;
+            rec.touch ("virtual_samples", v);
+            db.prepare ("UPDATE virtual_samples SET trashed_at = ?1 WHERE id = ?2").bind (1, now).bind (2, v).exec();
+        }
         return {};
     });
 }

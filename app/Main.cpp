@@ -3296,6 +3296,34 @@ private:
                 check (duplicated && distinct > 0 && vsAfter == vsBefore + distinct && db.scalarInt ("SELECT count(*) FROM virtual_samples") == vsBefore,
                        "D-51 (D-09): duplicating the collection makes an independent copy of each of its " + std::to_string (distinct)
                            + " virtual samples; Edit > Undo removes them");
+                // Recently deleted (doc 10 §2; B-4 answer (b), provisional): the row menu's Move to Recently Deleted hides the
+                // row (its reference stays), the sidebar shows the Recently deleted row, its dialogue lists it, Put Back
+                // restores it; Edit > Undo goes back through both steps.
+                {
+                    juce::PopupMenu menu2;
+                    addItemCommands (*model, rowOf (vSliced), menu2, {});
+                    bool moved = false;
+                    for (juce::PopupMenu::MenuItemIterator it (menu2, true); it.next();)
+                        if (it.getItem().text == "Move to Recently Deleted" && it.getItem().action && ! moved) { it.getItem().action(); moved = true; }
+                    model->rebuildTree();
+                    const bool hidden = moved && rowOf (vSliced) < 0 && inCollection (vSliced);
+                    bool sidebarRow = false;
+                    for (auto& t : model->tree()) if (t.id == recentlyDeletedRowId && t.count >= 1) sidebarRow = true;
+                    RecentlyDeletedDialog dialog (*model);
+                    const bool listed = dialog.rowCount() >= 1;
+                    const auto movedLabel = model->undoLabel();
+                    const bool putBack = model->organise ("Could not put it back", [&] { return sv::virt::putBackVirtualSamples (org, {}, { vSliced }); });
+                    const bool back = rowOf (vSliced) >= 0;
+                    model->undo();                                      // Put Back
+                    const bool againHidden = rowOf (vSliced) < 0;
+                    model->undo();                                      // Move to Recently Deleted
+                    model->rebuildTree();
+                    bool rowGone = true;
+                    for (auto& t : model->tree()) if (t.id == recentlyDeletedRowId) rowGone = false;
+                    check (hidden && sidebarRow && listed && movedLabel.rfind ("Move ", 0) == 0 && putBack && back && againHidden && rowOf (vSliced) >= 0 && rowGone,
+                           "D-51 (doc 10 §2): Move to Recently Deleted hides the virtual row (\"" + movedLabel + "\"), the sidebar's Recently deleted row and dialogue list it, "
+                           "Put Back restores it, and Edit > Undo steps back through both");
+                }
                 // Screen 05 with screen 03's popover (deviation 6): a smart folder created with a colour and an icon is one undo step.
                 {
                     const auto icon = org.builtinIcon ("genre.jungle");

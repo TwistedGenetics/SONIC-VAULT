@@ -195,10 +195,11 @@ TEST_CASE ("Change records: an existing virtual sample changes only its recipe v
     };
     const std::string base = "{\"id\":1,\"uuid\":\"u\",\"source_sample_id\":1,\"name\":\"a\",\"rating\":null,\"notes\":null,\"variation_of_id\":null,\"trashed_at\":null,\"created_at\":\"c\"}";
     ORG_REQUIRE_OK (parse (base, "{\"id\":1,\"uuid\":\"u\",\"source_sample_id\":1,\"name\":\"b\",\"rating\":3,\"notes\":\"n\",\"variation_of_id\":null,\"trashed_at\":null,\"created_at\":\"c\"}"));
+    // Recently deleted (doc 10 §2) marks and unmarks trashed_at.
+    ORG_REQUIRE_OK (parse (base, "{\"id\":1,\"uuid\":\"u\",\"source_sample_id\":1,\"name\":\"a\",\"rating\":null,\"notes\":null,\"variation_of_id\":null,\"trashed_at\":\"t\",\"created_at\":\"c\"}"));
     for (const char* refused : { "{\"id\":1,\"uuid\":\"v\",\"source_sample_id\":1,\"name\":\"a\",\"rating\":null,\"notes\":null,\"variation_of_id\":null,\"trashed_at\":null,\"created_at\":\"c\"}",
                                  "{\"id\":1,\"uuid\":\"u\",\"source_sample_id\":2,\"name\":\"a\",\"rating\":null,\"notes\":null,\"variation_of_id\":null,\"trashed_at\":null,\"created_at\":\"c\"}",
                                  "{\"id\":1,\"uuid\":\"u\",\"source_sample_id\":1,\"name\":\"a\",\"rating\":null,\"notes\":null,\"variation_of_id\":5,\"trashed_at\":null,\"created_at\":\"c\"}",
-                                 "{\"id\":1,\"uuid\":\"u\",\"source_sample_id\":1,\"name\":\"a\",\"rating\":null,\"notes\":null,\"variation_of_id\":null,\"trashed_at\":\"t\",\"created_at\":\"c\"}",
                                  "{\"id\":1,\"uuid\":\"u\",\"source_sample_id\":1,\"name\":\"a\",\"rating\":null,\"notes\":null,\"variation_of_id\":null,\"trashed_at\":null,\"created_at\":\"d\"}" })
     {
         INFO (refused);
@@ -434,4 +435,98 @@ TEST_CASE ("INV-01: virtual sample edits, copies, removals and their undo change
     for (int i = 0; i < 3; ++i) ORG_REQUIRE_OK (o.redo());
     ORG_REQUIRE_OK (o.remove (f));
     CHECK (orgtest::hashTree (root) == before);
+}
+
+TEST_CASE ("Recently deleted (doc 10 §2): move, put back, folder deletion and Delete Now; undo and redo exact", "[organisation][virtual][trash]")
+{
+    Fixture f;
+    auto& db = *f.t.db;
+    Organiser o (db);
+    const auto a = f.make ("Reese_F"), b = f.make ("Reese_G", 1000), c = f.make ("Reese_A", 2000);
+    const auto bass = folder (o, "Bass"), set = folder (o, "Set");
+    ORG_REQUIRE_OK (o.addItems (bass, { { ItemRef::Kind::virtualSample, a }, { ItemRef::Kind::virtualSample, b }, { ItemRef::Kind::sample, f.source } }));
+    ORG_REQUIRE_OK (o.addItems (set, { { ItemRef::Kind::virtualSample, b } }));
+    const auto s0 = dump (db);
+    CHECK (recentlyDeletedVirtualSamples (db)->empty());
+
+    // Move to Recently deleted: one step; its references stay (hidden by the app), nothing else changes.
+    ORG_REQUIRE_OK (moveVirtualSamplesToRecentlyDeleted (o, noGuard, { a }));
+    CHECK (o.undoLabel() == "Move “Reese_F” to Recently Deleted");
+    auto deleted = *recentlyDeletedVirtualSamples (db);
+    REQUIRE (deleted.size() == 1);
+    CHECK (deleted[0].id == a);
+    CHECK (deleted[0].references == 1);
+    CHECK (virtualSampleInfo (db, a)->trashed);
+    CHECK (o.items (bass)->size() == 3);
+    { VirtualSampleEdit e; e.name = "x"; CHECK (editVirtualSample (o, noGuard, a, e).error().code == errc::notAllowed); }
+    const auto s1 = dump (db);
+    ORG_REQUIRE_OK (o.undo()); CHECK (dump (db) == s0);
+    ORG_REQUIRE_OK (o.redo()); CHECK (dump (db) == s1);
+    const auto n1 = steps (db);
+    ORG_REQUIRE_OK (moveVirtualSamplesToRecentlyDeleted (o, noGuard, { a }));          // already there: nothing recorded
+    CHECK (steps (db) == n1);
+    CHECK (moveVirtualSamplesToRecentlyDeleted (o, noGuard, { 999999 }).error().code == errc::notFound);
+    CHECK (moveVirtualSamplesToRecentlyDeleted (o, [] { return std::optional<std::string> ("a restore is running"); }, { b }).error().code == errc::notAllowed);
+
+    // Put Back: one step.
+    ORG_REQUIRE_OK (putBackVirtualSamples (o, noGuard, { a }));
+    CHECK (o.undoLabel() == "Put Back “Reese_F”");
+    CHECK (dump (db) == s0);                     // exactly as before it was moved
+    CHECK_FALSE (virtualSampleInfo (db, a)->trashed);
+    ORG_REQUIRE_OK (o.undo()); CHECK (dump (db) == s1);
+    ORG_REQUIRE_OK (o.redo());
+    CHECK (recentlyDeletedVirtualSamples (db)->empty());
+
+    // Deleting a folder moves the virtual samples only it used to Recently deleted, in the same step: a (only in
+    // Bass) goes; b (also in Set) stays; a slice its marker points at stays.
+    {
+        const auto sliced = f.make ("Break", 3000);
+        auto slice = f.base; slice.region.startFrame = 3000; slice.region.endFrame = 4000;
+        RecipeStoreSlices store;
+        ORG_REQUIRE_OK (saveSliceMarkers (o, noGuard, sliced, { SliceMarker { 3000 } }));
+        auto made = makeSlices (o, noGuard, store, sliced, { slice });
+        ORG_REQUIRE_OK (made);
+        ORG_REQUIRE_OK (o.addItems (bass, { { ItemRef::Kind::virtualSample, made->created[0] } }));
+        const auto beforeDelete = dump (db);
+        ORG_REQUIRE_OK (o.remove (bass));
+        CHECK (o.undoLabel() == "Delete folder “Bass”");
+        CHECK (virtualSampleInfo (db, a)->trashed);
+        CHECK_FALSE (virtualSampleInfo (db, b)->trashed);
+        CHECK_FALSE (virtualSampleInfo (db, made->created[0])->trashed);
+        CHECK_FALSE (virtualSampleInfo (db, c)->trashed);         // in no folder before: untouched
+        CHECK (db.scalarInt ("SELECT count(*) FROM sample_files") > 0);
+        const auto afterDelete = dump (db);
+        ORG_REQUIRE_OK (o.undo()); CHECK (dump (db) == beforeDelete);
+        ORG_REQUIRE_OK (o.redo()); CHECK (dump (db) == afterDelete);
+    }
+
+    // Delete Now: refused for one not in Recently deleted and one an export recorded; then a is removed for good, with
+    // its hidden reference and saved versions; its recipe stays; nothing is recorded; the step that moved it can
+    // no longer be undone (refused, nothing changes).
+    CHECK (deleteVirtualSamplesNow (o, noGuard, { b }).error().code == errc::notAllowed);
+    ORG_REQUIRE_OK (moveVirtualSamplesToRecentlyDeleted (o, noGuard, { c }));
+    db.prepare ("INSERT INTO export_jobs (uuid, destination_path, settings_json, state) VALUES ('job', '/tmp/x', '{}', 'completed')").exec();
+    db.prepare ("INSERT INTO export_items (job_id, item_kind, virtual_id, method, output_rel_path, state) VALUES (last_insert_rowid(), 'virtual', ?1, 'render', 'c.wav', 'done')")
+        .bind (1, c).exec();
+    CHECK (deleteVirtualSamplesNow (o, noGuard, { c }).error().code == errc::notAllowed);
+    const auto recipe = db.scalarInt ("SELECT recipe_id FROM virtual_samples WHERE id = " + std::to_string (a));
+    const auto n2 = steps (db);
+    const auto beforeNow = dump (db);
+    auto gone = deleteVirtualSamplesNow (o, noGuard, { a });
+    ORG_REQUIRE_OK (gone);
+    CHECK (*gone == 1);
+    CHECK (virtualSampleInfo (db, a).error().code == errc::notFound);
+    CHECK (db.scalarInt ("SELECT count(*) FROM virtual_recipe_history WHERE virtual_id = " + std::to_string (a)) == 0);
+    CHECK (db.scalarInt ("SELECT count(*) FROM collection_items WHERE virtual_id = " + std::to_string (a)) == 0);
+    CHECK (db.scalarInt ("SELECT count(*) FROM recipes WHERE id = " + std::to_string (recipe)) == 1);
+    CHECK (steps (db) == n2);
+    CHECK (db.scalarInt ("SELECT count(*) FROM pragma_foreign_key_check") == 0);
+    CHECK (dump (db) != beforeNow);
+    auto u = o.undo();     // moving c to Recently deleted: still undoable
+    ORG_REQUIRE_OK (u);
+    const auto now = dump (db);
+    auto u2 = o.undo();    // the folder deletion, which trashed a: a is gone, so it is refused
+    REQUIRE_FALSE (u2.ok());
+    CHECK (u2.error().code == errc::conflict);
+    CHECK (dump (db) == now);
 }

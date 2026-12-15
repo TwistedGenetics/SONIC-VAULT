@@ -259,4 +259,9 @@ No major deviation was built. Phase 1 baselines unchanged (7 of 7 PASS, mean 0.0
 
 **Done:** stream doc, "Tenth increment", which has the gap table, the hooks in Stream A's files and what is not done. Owner questions B-1 to B-11, with previews in `docs/parallel/owner-questions/B/`. Deviations resolved: screen 02/1 and 02/3, 04/4, 05/6, 05/8, 07/3; additions A-1 to A-3 recorded in `design/organisation/compare/README.md`.
 
-**Tested:** stream doc, tenth increment (gui suite, the app's self-tests, gui-asan).
+**Tested:** stream doc, tenth increment, which gives commands and counts:
+- organisation 91/91 and the integration self-test with 81 checks, 0 failed, on the merged tree with this branch (`dc937f1b`);
+- editor self-test 54 checks, 0 failed;
+- gui-asan, organisation and contracts, 91/91 with 0 sanitizer reports (`8e1ecc51`).
+
+**Pushed:** `5ce6f3ba` (merged by the lead as `7018bfcd`, integration run 18), then this increment's Recently deleted and records.

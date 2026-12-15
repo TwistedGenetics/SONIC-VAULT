@@ -200,7 +200,9 @@ public:
     /** Nest and reorder: moves the node (with everything inside it) under parent so that it becomes the
         child at index position (nothing, or past the end = last). */
     Result<void> move (NodeId id, std::optional<NodeId> parent, std::optional<std::size_t> position);
-    /** Deletes the node, its descendants and their references. Never touches audio. */
+    /** Deletes the node, its descendants and their references. Never touches audio. The virtual samples that only
+        these references used move to Recently deleted in the same step (doc 10 §2; VirtualSamples.h), except a
+        slice its marker still points at. */
     Result<void> remove (NodeId id);
     /** Deep copy next to the original: nodes, items, smart queries; new UUIDs. Virtual samples are
         copied independently by default (D-09; references between items inside the copy stay shared),
