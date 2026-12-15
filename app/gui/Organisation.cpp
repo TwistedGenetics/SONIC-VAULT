@@ -3465,7 +3465,8 @@ juce::String portableImportSummary (const virt::CollectionImportPlan& plan)
     const int samples = (int) plan.items.size();
     const int found = samples - plan.unresolved;
     juce::String m = juce::String::fromUTF8 ("\xE2\x80\x9C") + utf8 (s.rootName) + juce::String::fromUTF8 ("\xE2\x80\x9D") + ", made by " + utf8 (s.createdBy)
-                     + ": " + plural (s.nodes.nodes, "folder or collection", "folders and collections") + " and " + plural (samples, "sample", "samples") + ".\n\n";
+                     + ": " + plural (s.nodes.groups + s.nodes.folders + s.nodes.collections + s.nodes.songProjects + s.nodes.packProjects + s.nodes.smartFolders,
+                                      "folder or collection", "folders and collections") + " and " + plural (samples, "sample", "samples") + ".\n\n";
     m += plural (found, "sample was", "samples were") + " found in your libraries";
     if (found > 0)
         m += " (" + juce::String (plan.byContent + plan.byAudio) + " by their audio, " + juce::String (plan.byPath) + " by library and path, "
