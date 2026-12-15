@@ -228,3 +228,15 @@ nothing: the recommended answer is in use until you decide.
     its own size warning.
 - **Paused until answered:** nothing in the metadata-only export and import. Not built: the archive that
   includes audio.
+
+### B-11. Remembering recent searches between sessions (screen 06, deviation 2)
+
+- **Question:** screen 06 lists "Recent" searches. Should they be remembered when Sonic Vault is closed and
+  opened again? Today they last for the session only: at most eight are kept, five shown.
+- **Options:**
+  - (a) remember the last eight in the app's own settings file (on this Mac, never inside a library or a
+    backup), with "Clear recent searches" at the end of the list;
+  - (b) session only (as built).
+- **Recommended: (a).** It is what the screen implies, and the clear command keeps it in your hands.
+  A search history is personal data, so it is asked rather than assumed.
+- **Paused until answered:** remembering them; the list itself works.
