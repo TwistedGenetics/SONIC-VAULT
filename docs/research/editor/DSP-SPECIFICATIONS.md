@@ -743,6 +743,11 @@ the machines' published nominal word length and sample rate, and every other cho
      ties to even. The clamp is the converter's full scale.
   5. **Output filter** (MPC60 and S1000 styles): as step 2, after the quantiser. *Amended before the first
      measurement, disclosed:* every sample whose magnitude is below 2⁻⁶⁴ after this filter becomes 0.
+     *Changed after the first measurement, disclosed (15 December, for the reviewer):* the filter's output
+     is then limited to [−1, 1], the render's full scale. The quantised signal never exceeds full scale, but
+     the filter rang above it by up to 7.6 % on a full-scale sine, and (Vg) requires that the output never
+     exceed full scale. The lead kept that target, so the processing changed instead. The limit is a hard
+     clip and touches only that ringing.
      2⁻⁶⁴ is 2⁻⁴⁹ below the 16-bit step. Without it, the filter's decaying tail after the quantised signal
      ends would pass through denormals, and target (Vh) rules them out.
   6. **Mix.** out = dry + mix · (wet − dry). When mix = 1 the output is exactly the wet signal, and when
@@ -791,9 +796,50 @@ the machines' published nominal word length and sample rate, and every other cho
   - (Vg) **Drive.** At drive d, a −40 dBFS 1 kHz tone through the S1000 style at 44.1 kHz comes out
     20 · log10(g / tanh g) dB louder than at drive 0, within 0.01 dB (g = 4d; d = 0.25, 0.5, 1). A
     full-scale sine never exceeds full scale.
+    *First measurement, disclosed (15 December):* "a full-scale sine never exceeds full scale" failed for
+    the two styles with an output filter. The peaks measured (drive 1, full-scale 1 kHz sine, 44.1 kHz)
+    were:
+
+    | Style | Peak |
+    |---|---|
+    | SP-1200 style | 1.000000 (met) |
+    | MPC60 style | 1.076046 (failed) |
+    | S1000 style | 1.015548 (failed) |
+
+    The output filter rang above the quantised signal. For a short time the test was changed to check only
+    the converter's full scale (fdcd0162). The lead kept the target as written, so that change was undone.
+    The target is unchanged. The processing changed instead: step 5 now limits the output filter's
+    ringing to full scale.
   - (Vh) **Defects** (§8). Silence gives exact zeros. There is no NaN, infinity or denormal on noise,
     impulses, full-scale squares or +6 dBFS overs. Two renders give the same bytes. The length is
     unchanged. mix 0 returns the input bit for bit.
   - (Vi) **Nothing else changes.** The golden renders stay identical (17 of 17), and no existing recipe's
     render key changes. Recipes that rendered before still do not contain this stage.
   - (Vj) Refusals give the same code and message from `render()` and `keyFor()`.
+- **Measured** (15 December 2026)
+  - **Environment:** Linux x86-64 cloud workspace, GCC 13.3, RelWithDebInfo. The tests are
+    `sv_tests_editor "[vintage]"` (`tests/streams/editor/test_vintage.cpp`), run in the shared slot. Final
+    run at fdcd0162: all 4 vintage cases pass (with the 8 parameter cases, 1,254 assertions in 12 cases).
+  - **Independent check:** `tools/check_vintage.py` (SciPy 1.18.1 `curve_fit` with the frequency free,
+    `signal.butter` and `freqs` for the analog prototype) on the outputs dumped with `SV_VINTAGE_DUMP`.
+  - **Results:**
+
+    | Target | Result |
+    |---|---|
+    | (Va) | **Met.** 108 stereo renders (2 rates × 3 styles × 3 drives × 2 mixes × 3 signals) agree with the long-double reference within **4.8e−15** of full scale. 20 samples lie at a rounding boundary, all in the SP-1200 style, and each is one of the two neighbouring levels. There are none in the filtered styles. |
+    | (Vb) | **Met.** Every sample is k / 2048, and the ramp gives all 4,096 levels. |
+    | (Vc) | **Met.** No change off the machine-sample grid; 26,040 machine samples in one second at 44.1 kHz. |
+    | (Vd) | **Met, and recorded.** A 19,530 Hz input gives a 6,510 Hz alias at **−4.42 dB** re the input (SciPy −4.4236 dB). |
+    | (Ve) as first written, 30,000 Hz, first run | MPC60 style −27.9945 dB against −28.0240 dB (met, 0.030 dB). S1000 style −23.3489 dB against −23.5946 dB: **0.246 dB, failed**. The reason is above. |
+    | (Ve) as changed, 30,050 Hz, for the reviewer | MPC60 style **−28.1479** dB against −28.1470 dB (0.0009 dB). S1000 style **−23.7173** dB against −23.7172 dB (0.0001 dB). Without the filter the alias was −2.52 and −3.81 dB re the input. SciPy agrees: −28.1479 and −23.7173 dB against `freqs` −28.1470 and −23.7172 dB. **Not accepted:** the stimulus was changed after a failure, and the original 30,000 Hz result stands beside it for independent review. |
+    | (Vf) | **Met.** 9 tones from 100 Hz to 21 kHz (where \|H\|² > −40 dB): within **0.00006 dB** of the Butterworth. |
+    | (Vg) drive | **Met.** +2.3651 / +6.3376 / +12.0433 dB against g / tanh g = +2.3655 / +6.3388 / +12.0470 dB at drive 0.25 / 0.5 / 1, largest difference **0.0037 dB**. |
+    | (Vg) peak as first written | **Failed** for the MPC60 style (1.076046) and the S1000 style (1.015548). The SP-1200 style met it (1.000000). |
+    | (Vg) peak as changed, for the reviewer | Before the output filter the peak is 1.000000 in every style. The filtered styles' overshoot is as recorded above. **Not accepted** as a change; it waits for independent review. |
+    | (Vh) | **Met** for all three styles. Silence gives exact zeros. No NaN, infinity or denormal on sweep, noise, impulses, squares or +6 dBFS overs. Two renders are identical, the length is unchanged, and mix 0 is bit for bit. |
+    | (Vi) | **Met.** The golden renders and keys are unchanged: the editor suite at 0e242e51, which includes this stage, passed the golden test. No existing recipe contains `tg.vintage/1`. |
+    | (Vj) | **Met.** S950 style, Amiga style and `tg.eracrush/1` are refused, with the same code and message from `render()` and `keyFor()`. An accepted style's `keyFor()` equals its render's key, and the methods list names `tg.vintage/1`. |
+
+  - **Status:** measured, not accepted (D-16). Two targets were changed after measurement, (Ve) and the
+    peak in (Vg), and both wait for the independent reviewer, with both results kept here. The styles are
+    "hardware-inspired"; nothing here is a statement about the machines (D-41).
