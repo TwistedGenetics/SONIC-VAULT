@@ -26,6 +26,15 @@
 |---|---|---|---|
 | Unicode Character Database 15.1.0 (decomposition, composition, case folding; via Python 3.13's `unicodedata`) | `sv_export` generated tables (Stream F, branch `phase-6/export`) | Unicode License v3 — to verify against unicode.org, including the notice the app must carry | Proposed (2 December 2026) |
 
+## Evaluation-only third-party code (S-5, approved by the lead 14 December 2026, E-9)
+**Evaluation only: S-5 measurement, not linked into the app or any shipped target** (rows and pins in the
+[dependency register](dependency-register.md)).
+| Code | Licence | Commercial use if adopted later | Status |
+|---|---|---|---|
+| Signalsmith Stretch 1.4.0, Signalsmith Linear 0.6.4 | MIT | Yes, with the copyright notices | Evaluation only (`sv_s5_eval`) |
+| Bungee 2.4.43 Basic, with Eigen (MPL-2.0, `EIGEN_MPL2_ONLY`) and PFFFT (FFTPACKv5, BSD-style) | MPL-2.0 (file-level copyleft) | Yes: the app's own code is not affected; Bungee's and Eigen's files, if changed, are published | Evaluation only (`sv_s5_eval`) |
+| SoundTouch (LGPL-2.1+), zplane élastique (commercial), Rubber Band (GPL or commercial), AKAIZER (unknown) | — | Owner decisions | Not fetched, not evaluated |
+
 ## Planned reuse (later phases)
 | Source | Licence | Notes |
 |---|---|---|

@@ -34,6 +34,22 @@ merged into `develop` (licences first).
 | Python `jsonschema` | Optional, test-only: Stream F's profile tests (skipped when absent); Stream C's recipe corpus check (an independent reference, run in the sandbox) | 4.26.0 where installed; not required | MIT | Optional, test-only (as the Phase 0 row below) | Not installed by CI for F; F's tests report the skip |
 | Chromaprint | Audio fingerprinting (considered by Stream E) | 1.5.1 (Debian package checked) | **Correction (Stream E):** its own code is MIT ("Expat"); the bundled `src/avresample/*` (FFmpeg resampler) is LGPL-2.1+; KissFFT and googletest are BSD-3-Clause. A built binary's licence also depends on the FFT back end (FFmpeg LGPL or GPL, FFTW GPL, KissFFT BSD, or vDSP). Checked offline from `/usr/share/doc/libchromaprint1/copyright` (1.5.1-5); upstream terms to verify | **Not proposed** | Designed for identifying music recordings, not one-shots. Earlier notes said "LGPL"; that is only true of the bundled resampler. Stream E's own fingerprint is preferred (ADR draft E1) |
 
+## Evaluation only: S-5 stretcher candidates (approved by the lead, 14 December 2026, E-9)
+
+**Evaluation only: S-5 measurement, not linked into the app or any shipped target.** Fetched at the pinned
+commits by `tests/streams/editor.cmake` only when `-DSV_S5_CANDIDATES=ON` (off by default; CI never sets
+it) and compiled into the evaluation tool `sv_s5_eval` (Stream C, branch `phase-3/sample-editor`).
+Choosing one for the product is a separate ADR and an owner decision (S5-CRITERIA.md, S5-LICENCES.md).
+Licences read from the files at these commits on 14 December 2026 unless marked.
+
+| Dependency | Purpose | Pin | Licence | Status | Notes |
+|---|---|---|---|---|---|
+| Signalsmith Stretch 1.4.0 | Time stretch and pitch shift candidate (S-5) | `a670068d9aeb64913331d5cc29337b19a457a7df` (tag 1.4.0) | MIT, "Copyright (c) 2022 Geraint Luff / Signalsmith Audio Ltd." (`LICENSE.txt`) | Evaluation only | Header-only; its release pins Signalsmith Linear 0.6.4 |
+| Signalsmith Linear 0.6.4 | FFT and STFT for Signalsmith Stretch | `de55e6a50ffcf6f8f43f649692d94691c7025151` (tag 0.6.4) | MIT, "Copyright (c) 2025 Signalsmith Audio" (`LICENSE.txt`) | Evaluation only | Header-only; no optional back end enabled (no Accelerate, IPP, PFFFT, xsimd) |
+| Bungee 2.4.43 (open-source edition "Basic") | Time stretch and pitch shift candidate (S-5) | `f52feafedd8e7423982daba1a9a48f7ddfd76f85` (tag v2.4.43) | MPL-2.0 (`LICENSE`; SPDX headers in the sources) | Evaluation only | Compiled from its sources by our CMake, unmodified (MPL-2.0 is file-level: changes to its files would have to be published) |
+| Eigen (Bungee submodule) | Linear algebra inside Bungee | `c29c800126982c561e8d0b9255dc65474cd98de3` | MPL-2.0; built with `EIGEN_MPL2_ONLY`, so any non-MPL-2.0 Eigen code fails the build | Evaluation only | Header-only |
+| PFFFT, Bungee's fork (Bungee submodule) | FFT inside Bungee | `02fe7715a5bf8bfd914681c53429600f94e0f536` | FFTPACKv5 licence (BSD-style, UCAR) with Julien Pommier's changes under the same terms (`pffft.c` header) | Evaluation only | Compiled without the library's `-ffast-math` (no fast-math anywhere in this project) |
+
 ## Phase 0 proposals
 
 Status key: **Proposed** (Phase 0 recommendation, not yet added), **In use**, **Rejected**. Licences marked ✔ were checked against the publisher's pages in Nov 2026; others must be re-checked when the dependency is added.

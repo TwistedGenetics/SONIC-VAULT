@@ -5,6 +5,7 @@
 #include "gui/MainComponent.h"
 #include "gui/Settings.h"
 #include "gui/HealthWindow.h"
+#include "gui/EditorHost.h"
 #include "gui/MacSystem.h"
 #include "gui/StallMonitor.h"
 #include "gui/Theme.h"
@@ -13,6 +14,9 @@
 #include "sv/db/Database.h"
 #include "sv/platform/Platform.h"
 #include <juce_audio_utils/juce_audio_utils.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
 
 namespace fs = std::filesystem;
 using namespace sv::gui;
@@ -179,6 +183,249 @@ int runScreenshots (const juce::StringArray& args)
     }
     return ok ? 0 : 1;
 }
+
+/** E-6: the sample editor inside the app, run for real (as CI's other self-tests, under a virtual display
+    on Linux): the app's model on a library database with simulated audio output, the editor opened on a
+    sample through the app's own path (EditorHost::openAsync), an edit, Save (the library database is
+    checked), Play (the processed render on the app's AuditionEngine through the simulated device), the
+    window rendered to OUTDIR; the keyboard (P-11: a computer key, a MIDI note, a slice key; each note's
+    clip length checked against the render at the note's rate, released notes stop); then the quit
+    confirmation with an unsaved change, answered Cancel, Don't Save and Save in turn (review 03, stream A
+    finding 7); closed; the source file unchanged.
+    SonicVault --editor-selftest OUTDIR --db FILE --peaks FILE [--select NAME] */
+class EditorSelfTest final : private juce::Timer
+{
+public:
+    EditorSelfTest (const juce::StringArray& args, std::function<void (int)> finish) : done (std::move (finish))
+    {
+        out = argValue (args, "--editor-selftest").toStdString();
+        AppModel::Options o;
+        o.database = argValue (args, "--db").toStdString();
+        o.peaks = argValue (args, "--peaks").toStdString();
+        o.audio = false;
+        o.simulatedAudio = true;
+        o.watchFolders = false;
+        o.autoUpdate = false;
+        model = std::make_unique<AppModel> (o);
+        const auto name = args.contains ("--select") ? argValue (args, "--select").toStdString() : std::string ("Amen_Break");
+        if (! model->selectBySubstring (name) || ! model->selectedId()) { fail ("no sample matching " + name); return; }
+        sampleId = *model->selectedId();
+        before = model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history");
+        sourceFile = juce::File (juce::String (model->absolutePath (sampleId).string()));
+        sourceFile.loadFileAsData (sourceBefore);
+        std::fprintf (stdout, "editor self-test: sample %lld, %lld saved recipe versions before\n", (long long) sampleId, (long long) before);
+        EditorHost::openAsync (*model, sampleId, [this] (std::unique_ptr<EditorHost> h, std::string error)
+        {
+            if (! h) { fail ("the editor did not open: " + error); return; }
+            host = std::move (h);
+            startTimer (100);
+        });
+    }
+    ~EditorSelfTest() override { stopTimer(); host.reset(); model.reset(); }
+
+private:
+    void check (bool ok, const std::string& what)
+    {
+        std::fprintf (stdout, "%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
+        if (! ok) ++failures;
+    }
+    void fail (const std::string& why)
+    {
+        std::fprintf (stderr, "editor self-test failed: %s\n", why.c_str());
+        juce::MessageManager::callAsync ([this] { done (1); });
+    }
+    void event (sv::editor::gui::EditorWindowA::Event e) { if (host->editorWindow().onEvent) host->editorWindow().onEvent (e); }
+    /** True while the quit prompt's answer has not arrived (the modal callback is asynchronous: on a slow
+        machine, an ASan build or a loaded CI runner, it can come after the next timer tick); gives up after
+        10 s, and the step's checks then fail. */
+    bool awaitingAnswer()
+    {
+        if (quitAnswer != -1 || ++answerWaits > 100) { answerWaits = 0; return false; }
+        return true;
+    }
+    std::int64_t savedVersions() { return model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history"); }
+    /** True while `ready` is false, for up to 10 s (100 ticks); the step's checks then fail. */
+    bool waiting (bool ready)
+    {
+        if (ready || ++waits > 100) { waits = 0; return false; }
+        return true;
+    }
+    /** The length in seconds of `r` rendered from the editor's source, played at `ratio` (P-11). */
+    double renderedSeconds (const sv::recipe::Recipe& r, double ratio)
+    {
+        auto a = sv::render::renderAudio (*host->document().pcm(), r, {}, {});
+        return a && a->sampleRate > 0 ? (double) a->frames() / (a->sampleRate * ratio) : -1;
+    }
+    /** The sounding key clip's length matches the render at the note's rate, within two device frames. */
+    bool lengthMatches (double expected)
+    {
+        const double rate = model->auditionDeviceRate();
+        return expected > 0 && rate > 0 && std::abs (host->soundingSeconds() - expected) <= 2.0 / rate;
+    }
+    std::string seconds (double s) { char b[32]; std::snprintf (b, sizeof b, "%.4f s", s); return b; }
+    /** Starts the quit confirmation and answers its prompt with `button` (result `result`); the answer
+        arrives asynchronously, checked at the next step. */
+    void askQuit (const std::string& button, int result)
+    {
+        quitAnswer = -1;
+        EditorHost::confirmQuit ({ host.get() }, [this] (bool q) { quitAnswer = q ? 1 : 0; });
+        auto* prompt = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent());
+        check (prompt != nullptr && prompt->getName() == "Save changes?", "quitting with an unsaved change asks \"Save changes?\" (answered " + button + ")");
+        if (prompt != nullptr) prompt->exitModalState (result);
+    }
+    void timerCallback() override
+    {
+        auto& w = host->editorWindow();
+        const auto& c = w.content();
+        switch (step++)
+        {
+            case 0:
+                check (host->isVisible() && w.isShowing(), "the editor window opened from the app on the selected sample");
+                check (! w.drawsTitleBar() && host->getName().startsWith ("Sample Editor"), "the system title bar carries the window title: " + host->getName().toStdString());
+                check (c.pcm != nullptr && c.pcm->frames() > 0 && c.history.size() == 1, "the source is decoded and the history starts with the opened state");
+                event ({ "stage", 1, 0, "4" });   // Reverse, as a click on its row does
+                check (host->document().controller().recipe().region.reverse && c.history.size() == 2, "Reverse reverses the recipe: one undo step");
+                event ({ "save" });
+                check (model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history") == before + 1
+                           && model->database().scalarInt ("SELECT count(*) FROM virtual_samples WHERE source_sample_id = " + std::to_string (sampleId)) >= 1,
+                       "Save writes the virtual sample and its version to the library database");
+                check (! host->document().modified() && c.versions.size() >= 1, "after Save the window lists the saved version");
+                event ({ "play", 1 });   // A · Processed: rendered on a worker, played by the app's engine
+                break;
+            case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 8: case 9: case 10:
+                if (model->playing()) { played = true; positionSeen = std::max (positionSeen, model->positionSeconds()); }
+                break;
+            case 11:
+            {
+                check (played && positionSeen > 0, "Play renders the processed sample and the app's audio engine plays it (simulated device), at "
+                                                       + std::to_string (positionSeen) + " s");
+                event ({ "stop" });
+                fs::create_directories (out);
+                const auto img = w.createComponentSnapshot (w.getLocalBounds(), true, 1.0f);
+                juce::FileOutputStream f (juce::File (juce::String ((out / "editor-in-app.png").string())));
+                if (f.openedOk()) { f.setPosition (0); f.truncate(); juce::PNGImageFormat().writeImageToStream (img, f); }
+                check (img.getWidth() == w.getWidth() && img.getHeight() == w.getHeight(), "the window rendered to editor-in-app.png ("
+                                                                                       + std::to_string (img.getWidth()) + " x " + std::to_string (img.getHeight()) + ")");
+                // P-11, the keyboard (Loop on: a held note sounds until it is released, however short the sample)
+                event ({ "loop", 1 });
+                check (c.keys.root == 60 && c.rootSource == "default" && c.keys.zone == std::make_pair (48, 72),
+                       "the keys' root is MIDI 60 (no root in the recipe: shown as the default) with the zone an octave each way");
+                expected = renderedSeconds (host->document().controller().recipe(), std::pow (2.0, 4 / 12.0));
+                w.keyIsDown = [this] (int) { return qwertyDown; };
+                qwertyDown = true;
+                w.keyPressed (juce::KeyPress ('d'));
+                check (c.keysOn == std::vector<int> { 64 }, "the computer keyboard's D plays E above the root's C (MIDI 64)");
+                break;
+            }
+            case 12:
+                if (waiting (host->soundingNote() == 64 && model->playing())) { --step; break; }
+                check (host->soundingNote() == 64 && model->playing() && lengthMatches (expected),
+                       "the key plays the processed render at +4 semitones through the app's engine: " + seconds (host->soundingSeconds())
+                           + " (the render at 2^(4/12): " + seconds (expected) + ")");
+                qwertyDown = false;
+                w.keyStateChanged (false);
+                check (c.keysOn.empty() && host->soundingNote() == -1, "releasing the key releases the note");
+                break;
+            case 13:
+                if (waiting (! model->playing())) { --step; break; }
+                check (! model->playing(), "a released note stops sounding");
+                expected = renderedSeconds (host->document().controller().recipe(), std::pow (2.0, 7 / 12.0));
+                midiNote = 67;
+                host->midiSource = [this] (int n) { return n == midiNote ? 90 : 0; };   // the app's MIDI note state, replaced
+                break;
+            case 14:
+                if (waiting (host->soundingNote() == 67 && model->playing())) { --step; break; }
+                check (host->soundingNote() == 67 && c.keysOn == std::vector<int> { 67 } && c.playingVelocity == 90 && lengthMatches (expected),
+                       "a MIDI note (67, velocity 90, polled) plays the render at +7 semitones: " + seconds (host->soundingSeconds())
+                           + " (expected " + seconds (expected) + ")");
+                midiNote = -1;
+                break;
+            case 15:
+            {
+                if (waiting (host->soundingNote() == -1 && ! model->playing())) { --step; break; }
+                check (host->soundingNote() == -1 && c.keysOn.empty() && ! model->playing(), "the MIDI note-off stops the note");
+                const auto& r = host->document().controller().recipe();
+                event ({ "slice-add", r.region.startFrame + (r.region.endFrame - r.region.startFrame) / 3 });
+                const auto slices = host->document().controller().session().sliceRecipes();
+                check (slices.size() == 2, "a slice added a third of the way in: two slices");
+                if (slices.size() == 2) { expected = renderedSeconds (slices[1], 1.0); other = renderedSeconds (slices[0], 1.0); }
+                w.setKeysPlaySlices (true);
+                qwertyDown = true;
+                w.keyPressed (juce::KeyPress ('w'));   // C# above the root's C: root + 1
+                check (w.keysPlaySlices() && c.keysOn == std::vector<int> { 61 }, "Keys play Slices: the W key presses the key above the root");
+                break;
+            }
+            case 16:
+                if (waiting (host->soundingNote() == 61 && model->playing())) { --step; break; }
+                check (host->soundingNote() == 61 && lengthMatches (expected) && ! lengthMatches (other),
+                       "the key above the root plays the second slice: " + seconds (host->soundingSeconds()) + " (slice 2 " + seconds (expected)
+                           + ", slice 1 " + seconds (other) + ")");
+                qwertyDown = false;
+                w.keyStateChanged (false);
+                break;
+            case 17:
+                if (waiting (! model->playing())) { --step; break; }
+                check (host->soundingNote() == -1 && ! model->playing(), "releasing the slice key stops it");
+                check (host->noteClipCount() >= 3, "each note's clip is kept for the next press (" + std::to_string (host->noteClipCount()) + " clips)");
+                w.setKeysPlaySlices (false);
+                event ({ "loop", 0 });
+                // quitting with unsaved changes (review 03, stream A finding 7): the app's own quit path
+                // (MainWindow::requestQuit uses EditorHost::confirmQuit) asks first; Cancel keeps them
+                event ({ "stage", 0, 0, "4" });   // Reverse off: an unsaved change
+                askQuit ("Cancel", 0);
+                break;
+            case 18:
+                if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
+                check (quitAnswer == 0 && host->document().modified() && savedVersions() == before + 1,
+                       "Cancel in the quit prompt keeps the app open and the change unsaved");
+                askQuit ("Don't Save", 2);
+                break;
+            case 19:
+                if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
+                check (quitAnswer == 1 && host->document().modified() && savedVersions() == before + 1,
+                       "Don't Save in the quit prompt lets the app quit and writes nothing");
+                askQuit ("Save", 1);
+                break;
+            case 20:
+            {
+                if (awaitingAnswer()) { --step; break; }   // the prompt's answer arrives asynchronously
+                check (quitAnswer == 1 && ! host->document().modified() && savedVersions() == before + 2,
+                       "Save in the quit prompt saves the change as a new version, then lets the app quit");
+                quitAnswer = -1;
+                EditorHost::confirmQuit ({ host.get() }, [this] (bool q) { quitAnswer = q ? 1 : 0; });
+                check (quitAnswer == 1 && juce::Component::getCurrentlyModalComponent() == nullptr, "with nothing unsaved, quitting asks nothing");
+                host->onClosed = [this] (EditorHost*) { closed = true; };
+                host->closeButtonPressed();
+                host->onClosed = nullptr;
+                check (closed, "Close with nothing unsaved closes at once");
+                juce::MemoryBlock sourceAfter;
+                check (sourceBefore.getSize() > 0 && sourceFile.loadFileAsData (sourceAfter) && sourceAfter == sourceBefore,
+                       "the source file is byte-identical after opening, editing, saving and playing (rule 1)");
+                stopTimer();
+                std::fprintf (stdout, "%d check(s) failed\n", failures);
+                const int rc = failures == 0 ? 0 : 1;
+                juce::MessageManager::callAsync ([this, rc] { done (rc); });
+                break;
+            }
+            default: break;
+        }
+    }
+    fs::path out;
+    std::unique_ptr<AppModel> model;
+    std::unique_ptr<EditorHost> host;
+    std::function<void (int)> done;
+    std::int64_t sampleId = 0, before = 0;
+    int step = 0, failures = 0;
+    juce::File sourceFile;
+    juce::MemoryBlock sourceBefore;
+    bool played = false, closed = false;
+    int quitAnswer = -1, answerWaits = 0;
+    double positionSeen = 0;
+    // P-11
+    int waits = 0, midiNote = -1;
+    bool qwertyDown = false;
+    double expected = 0, other = 0;
+};
 
 /** Interface stall reproduction (SV-R26): the real window, a full rescan, and scripted actions
     while it runs (a selection deep in a long list, searches, view changes, Library Health, building
@@ -658,6 +905,7 @@ public:
         content = std::make_unique<MainComponent> (model);
         content->setPanelLayout (settings.panelLayout());
         content->onLayoutChanged = [this] { settings.setPanelLayout (content->panelLayout()); menuItemsChanged(); };
+        content->onOpenEditor = [this] { openEditor(); };   // E-6: Command-E on the browser
         setContentNonOwned (content.get(), false);
         setResizable (true, true);
         setResizeLimits (1200, 760, 10000, 10000);
@@ -673,6 +921,7 @@ public:
     }
     ~MainWindow() override
     {
+        editors.clear();
         health.reset();
         settings.setWindowState (getWindowStateAsString());
         settings.setPanelLayout (content->panelLayout());
@@ -687,6 +936,22 @@ public:
 #endif
     }
     void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
+
+    /** Quit (Command-Q, the window's close button, the system): first each sample editor with unsaved
+        changes asks whether to save them; Cancel in any of them keeps the app open (rule 4). */
+    void requestQuit()
+    {
+        if (quitRequested) return;   // a prompt is already up
+        std::vector<juce::Component::SafePointer<EditorHost>> open;
+        for (auto& e : editors) open.emplace_back (e.get());
+        quitRequested = true;
+        juce::Component::SafePointer<MainWindow> safe (this);
+        EditorHost::confirmQuit (std::move (open), [safe] (bool quit)
+        {
+            if (safe != nullptr) safe->quitRequested = false;
+            if (quit) juce::JUCEApplication::quit();
+        });
+    }
 
     juce::StringArray getMenuBarNames() override { return { "File", "Edit", "View", "Library", "Help" }; }
     juce::PopupMenu getMenuForIndex (int index, const juce::String&) override
@@ -708,6 +973,12 @@ public:
             juce::PopupMenu::Item redoItem (model.canRedo() ? "Redo " + juce::String (model.redoLabel()) : juce::String ("Redo"));
             redoItem.itemID = 91; redoItem.isEnabled = model.canRedo(); redoItem.shortcutKeyDescription = juce::String::fromUTF8 ("\xE2\x87\xA7\xE2\x8C\x98Z");
             m.addItem (redoItem);
+            m.addSeparator();
+            // E-6: the sample editor (variant A, D-36) on the selected sample
+            juce::PopupMenu::Item editItem (juce::String::fromUTF8 ("Open in Sample Editor"));
+            editItem.itemID = 95; editItem.isEnabled = model.selectedId().has_value();
+            editItem.shortcutKeyDescription = juce::String::fromUTF8 ("\xE2\x8C\x98" "E");
+            m.addItem (editItem);
         }
         else if (index == 2)
         {
@@ -772,6 +1043,7 @@ public:
     void menuItemSelected (int id, int) override
     {
         if (id == 90) { model.undo(); return; }
+        if (id == 95) { openEditor(); return; }
         if (id == 11) { model.setSource (Source()); content->refreshAll(); return; }   // SV-R43
         if (id == 91) { model.redo(); return; }
         if (id >= 20 && id < 25) { model.setView ((View) (id - 20)); return; }
@@ -1004,14 +1276,65 @@ private:
         o.launchAsync();
     }
 
+    /** E-6: opens the sample editor on the selected sample (decoded off the message thread); a sample
+        already open is brought to the front instead. */
+    void openEditor()
+    {
+        const auto id = model.selectedId();
+        if (! id) return;
+        for (auto& e : editors)
+            if (e->sampleId() == *id) { e->toFront (true); return; }
+        juce::Component::SafePointer<MainWindow> safe (this);
+        EditorHost::openAsync (model, *id, [safe] (std::unique_ptr<EditorHost> host, std::string error)
+        {
+            if (safe == nullptr) return;
+            if (! host)
+            {
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Could not open the sample editor",
+                                                        juce::String::fromUTF8 (error.c_str()));
+                return;
+            }
+            host->onClosed = [safe] (EditorHost* closed)
+            {
+                if (safe == nullptr) return;
+                // deleted after this callback returns (the window's own button or alert called it)
+                juce::MessageManager::callAsync ([safe, closed]
+                {
+                    if (safe == nullptr) return;
+                    auto& list = safe->editors;
+                    list.erase (std::remove_if (list.begin(), list.end(), [closed] (const auto& e) { return e.get() == closed; }), list.end());
+                });
+            };
+            safe->editors.push_back (std::move (host));
+        });
+    }
+
     AppModel& model;
     Settings& settings;
     std::unique_ptr<MainComponent> content;
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<HealthWindow> health;
+    std::vector<std::unique_ptr<EditorHost>> editors;   // E-6: open sample editors
+    bool quitRequested = false;
 };
 
 } // namespace
+
+/** Exit order (macOS CI run 49264623351: "mutex lock failed: Invalid argument" after --editor-selftest): every
+    typeface the app made must be released in shutdown(), while JUCE is still up. Registered with atexit
+    when the app starts, so it runs after JUCE has shut down and before the statics made earlier (the editor's
+    faces) are destroyed. A face still held then would be destroyed with the statics, after JUCE's CoreText
+    registry, which macOS turns into an abort; Linux would pass silently, so this check makes it fail on every
+    system. */
+static void checkNothingOutlivesJuce()
+{
+    if (const int held = sv::editor::gui::Theme::loadedFonts(); held != 0)
+    {
+        std::fprintf (stderr, "exit order: %d editor typeface(s) still held after JUCE shut down (release them in shutdown())\n", held);
+        std::fflush (stdout);
+        std::_Exit (70);
+    }
+}
 
 class SonicVaultApplication final : public juce::JUCEApplication
 {
@@ -1022,6 +1345,7 @@ public:
 
     void initialise (const juce::String& commandLine) override
     {
+        std::atexit (checkNothingOutlivesJuce);
         auto args = juce::StringArray::fromTokens (commandLine, true);
         for (auto& a : args) a = a.unquoted();
         if (args.contains ("--build-info") || args.contains ("--check-database"))
@@ -1042,6 +1366,11 @@ public:
         if (args.contains ("--interaction-selftest"))
         {
             interactionTest = std::make_unique<InteractionSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
+        if (args.contains ("--editor-selftest"))   // E-6
+        {
+            editorTest = std::make_unique<EditorSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
             return;
         }
         if (args.contains ("--screenshot"))
@@ -1083,14 +1412,20 @@ public:
     {
         selfTest.reset();
         interactionTest.reset();
+        editorTest.reset();
         window.reset();          // saves the window state and preferences into settings
         settings.reset();
         model.reset();
         juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
         lookAndFeel.reset();
         Theme::releaseResources();   // drawables and typefaces must not outlive JUCE (static destruction)
+        sv::editor::gui::Theme::releaseFonts();   // the sample editor's too (macOS aborted on exit without this)
     }
-    void systemRequestedQuit() override { quit(); }
+    void systemRequestedQuit() override
+    {
+        if (window) window->requestQuit();   // unsaved editor changes are asked about first
+        else quit();
+    }
 
 private:
     std::unique_ptr<ModularLookAndFeel> lookAndFeel;
@@ -1099,6 +1434,7 @@ private:
     std::unique_ptr<MainWindow> window;
     std::unique_ptr<EvidenceSelfTest> selfTest;
     std::unique_ptr<InteractionSelfTest> interactionTest;
+    std::unique_ptr<EditorSelfTest> editorTest;
 };
 
 START_JUCE_APPLICATION (SonicVaultApplication)
