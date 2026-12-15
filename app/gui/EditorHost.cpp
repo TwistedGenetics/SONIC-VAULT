@@ -204,6 +204,12 @@ void EditorHost::showIdentity()
     setName (juce::String::fromUTF8 ((window.windowTitle() + (unsaved() ? " \xe2\x80\x94 Edited" : "")).c_str()));
 }
 
+void EditorHost::connectExport (std::function<void (std::int64_t, std::string)> f)   // Stream F hook (D-51)
+{
+    exportHook = std::move (f);
+    window.setHostUnavailable ("export", exportHook ? std::string() : kExport);
+}
+
 void EditorHost::failed (const std::string& what, const std::string& why)
 {
     juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, juce::String::fromUTF8 (what.c_str()), juce::String::fromUTF8 (why.c_str()));
@@ -234,6 +240,11 @@ void EditorHost::hostEvent (const W::Event& e)
         if (auto r = doc->openVersion ((std::size_t) e.a); ! r) failed ("Could not open the version", r.error().message);
         binding->refresh();
         showIdentity();
+    }
+    else if (e.name == "export" && exportHook)   // Stream F hook (D-51): the saved version is what is exported
+    {
+        if (! doc->virtualSample() || doc->modified()) failed ("Save first", "Export writes the saved version of this virtual sample. Save your changes, then choose Export again.");
+        else exportHook (doc->virtualSample()->id, doc->name());
     }
     else if (e.name == "close") closeButtonPressed();
     else if (e.name == "audition") audition = (int) e.a;

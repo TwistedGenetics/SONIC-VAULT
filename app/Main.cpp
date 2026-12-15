@@ -6,6 +6,7 @@
 #include "gui/Settings.h"
 #include "gui/HealthWindow.h"
 #include "gui/EditorHost.h"
+#include "gui/ExportSheets.h"   // Stream F (D-51)
 #include "gui/MacSystem.h"
 #include "gui/StallMonitor.h"
 #include "gui/Theme.h"
@@ -20,6 +21,9 @@
 #include "sv/platform/Platform.h"
 #include "sv/library/NameParser.h"
 #include "sv/search/SmartQuery.h"
+#include "sv/audio_io/PcmReader.h"
+#include "sv/editor/RecipeStore.h"
+#include "sv/recipe/Recipe.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <algorithm>
 #include <cmath>
@@ -1706,8 +1710,8 @@ private:
 };
 
 // What this test build does and does not do (§21: implemented functionality and placeholders must be
-// clearly distinguished). The integrated build (integration/2026-12-14): Phase 1 plus Stream B's organisation
-// and Stream C's sample editor, which the app links; the similarity, AI and export engines are not linked.
+// clearly distinguished). The integrated build (integration/2026-12-14): Phase 1 plus Stream B's organisation,
+// Stream C's sample editor and Stream F's export (D-51), which the app links; the similarity and AI engines are not linked.
 // Each new "works" line is backed by a test or a self-test check; the Phase 1 lines keep the wording of the
 // accepted Phase 1 build, and the few with no automated test are named in the integration-work/A-status record. Keep in
 // step with docs/parallel/TESTING-THE-INTEGRATED-BUILD.md (and docs/phase-1/TESTING-ON-YOUR-MAC.md for
@@ -1767,11 +1771,30 @@ const char* const buildStatusText =
     "and MIDI (to the editor window used last) play the sample transposed from its root note, or its slices "
     "(Keys play Slices). Up to 16 notes sound at once, each at its velocity: MIDI's, 100 for the computer keys, "
     "and for the on-screen keys by where you press (lower is louder).\n\n"
+    "Export and sample packs (Stream F; the export screens are built to the proposed designs, not yet approved)\n"
+    "- File > Export exports the collection, pack project, smart folder or folder chosen in the sidebar, or the browser's library "
+    "folder; File > Export Selection the selected sample or edited version; the editor's Export its saved version. The Pack builder "
+    "tab lists your pack projects and collections with Export and Kit builder.\n"
+    "- Target profiles: a generic folder, SFZ and Decent Sampler, and draft profiles for the MPC, Polyend Tracker, M8, Push 3, "
+    "P-6 and MC-101/707. Every device profile is UNTESTED ON THE DEVICE: the screens, the manifest and the report say so, "
+    "and Sonic Vault does not claim that a device loads the export.\n"
+    "- Keep every file as it is (copied byte for byte), or convert only what the target does not take (sample rate, bit depth; "
+    "TPDF dither only when reducing). Folder or ZIP; names for the target's file system; clashes add _2, skip or stop; the "
+    "manifest inside, beside or not written. Edited versions are rendered from their recipes.\n"
+    "- Programs beside the samples: SFZ, Decent Sampler and MPC (.xpm). MPC programs are written from public format knowledge "
+    "only: HARDWARE COMPATIBILITY UNVERIFIED (your reference .xpm files have not arrived).\n"
+    "- Checks before anything is written (space, not inside a library, name case on the destination, clashes, path lengths, "
+    "pack QA), with the reasons when the export cannot start. The export runs in the background with progress and Stop; "
+    "afterwards every written file is read back and checked against the plan (format, length, rate, word length, checksum), "
+    "and the job is recorded in your library.\n"
+    "- Kit builder (File > Kit Builder): 16 pads from a collection, velocity layers, round robins, issues, SFZ, Decent Sampler "
+    "or MPC program.\n\n"
     "SHOWN BUT NOT WORKING YET (placeholders)\n\n"
-    "- Collections tab and Pack Builder tab (top of the window): only a message, and the Collections tab's message is out of "
-    "date. Collections, folders and projects are made and used in the sidebar.\n"
-    "- Export and pack building: no export screens yet; they wait for your decisions on the export designs. In the editor, "
-    "Render to store, Export, the WAV drag tile and the collection field are unavailable, with their reasons.\n"
+    "- Collections tab (top of the window): only a message, and it is out of date. Collections, folders and projects are made "
+    "and used in the sidebar.\n"
+    "- Export: previews (A/B), mono conversion, the pack metadata editor, naming templates and batch variations, and the "
+    "kept-renders cleanup are not in the window yet. In the editor, Render to store, the WAV drag tile and the collection "
+    "field are unavailable, with their reasons.\n"
     "- Edited versions and slices are kept in your library but are not listed in the browser or the sidebar yet; "
     "the editor reopens a sample's newest edited version. The inspector's Recipe tab still says they arrive in Phase 3.\n"
     "- Sharing a collection as a file (portable collections) is not in the window yet.\n"
@@ -1879,7 +1902,14 @@ public:
         : DocumentWindow (name, theme().colour (C::base), DocumentWindow::allButtons), model (m), settings (st)
     {
         setUsingNativeTitleBar (true);
+        exports = std::make_unique<ExportHost> (model);   // Stream F (D-51): export, kits and the render store
         content = std::make_unique<MainComponent> (model);
+        content->makePackBuilder = [this] () -> std::unique_ptr<juce::Component>   // Stream F hook (D-51)
+        {
+            return std::make_unique<PackBuilderPanel> (*exports, [this] (sv::exp::ExportScope s) { showExport (std::move (s)); },
+                                                       [this] (std::vector<sv::exp::ItemRef> items, std::string name) { showKitBuilder (std::move (items), std::move (name)); },
+                                                       [this] { return exportScope (true); });
+        };
         content->setPanelLayout (settings.panelLayout());
         content->onLayoutChanged = [this] { settings.setPanelLayout (content->panelLayout()); menuItemsChanged(); };
         content->onOpenEditor = [this] { openEditor(); };   // E-6: Command-E on the browser
@@ -1923,6 +1953,66 @@ public:
     }
     MainComponent& mainContent() { return *content; }
 
+    // ---- Stream F (D-51): export, the kit builder ----
+    ExportSheet* showExport (sv::exp::ExportScope scope) { return ExportSheet::show (*content, *exports, std::move (scope)); }
+    KitBuilderSheet* showKitBuilder (std::vector<sv::exp::ItemRef> items, std::string name)
+    {
+        auto* k = KitBuilderSheet::show (*content, *exports, std::move (items), std::move (name));
+        k->onExportKit = [this] (sv::exp::ExportScope s) { showExport (std::move (s)); };
+        return k;
+    }
+    ExportHost& exportHost() { return *exports; }
+    /** What File > Export exports: the sidebar's collection, pack project, smart folder or folder node, or the
+        library folder the browser shows; with selectionOnly (or when the browser shows neither) the selected
+        sample or virtual sample. Nothing when there is none. */
+    std::optional<sv::exp::ExportScope> exportScope (bool selectionOnly)
+    {
+        sv::exp::ExportScope scope;
+        const auto& src = model.source();
+        if (! selectionOnly && src.nodeId != 0)
+        {
+            scope.kind = sv::exp::ExportScope::Kind::node;
+            scope.node = { src.nodeId };
+            scope.label = src.label;
+            return scope;
+        }
+        if (! selectionOnly && src.kind == SourceKind::folder && src.libraryId != 0)
+        {
+            scope.kind = sv::exp::ExportScope::Kind::libraryFolder;
+            scope.libraryId = src.libraryId;
+            scope.relPath = src.relPath;
+            scope.label = src.label;
+            return scope;
+        }
+        const int index = model.selectedIndex();
+        const auto* row = model.row (index);
+        if (row == nullptr) return std::nullopt;
+        if (row->id > 0) scope.items.push_back ({ sv::exp::ItemRef::Kind::sample, row->id });
+        else if (const auto* m = model.manualRow (index); m && m->kind == AppModel::ManualRow::Kind::virtualSample)
+            scope.items.push_back ({ sv::exp::ItemRef::Kind::virtualSample, -row->id });
+        else return std::nullopt;
+        scope.label = sv::pathToUtf8 (sv::utf8ToPath (row->filename).stem());
+        return scope;
+    }
+    /** The items of a scope, for the kit builder (a library folder's samples, at most 64). */
+    std::vector<sv::exp::ItemRef> scopeItems (const sv::exp::ExportScope& scope)
+    {
+        using K = sv::exp::ExportScope::Kind;
+        if (scope.kind == K::items) return scope.items;
+        std::vector<sv::exp::ItemRef> items;
+        if (scope.kind == K::node)
+        {
+            auto store = sv::virt::makeDatabaseStore (model.database(), model.vocabulary());
+            if (auto r = store->items (scope.node, 0, 64)) items = *r;
+            return items;
+        }
+        auto st = model.database().prepare ("SELECT id FROM sample_files WHERE library_id = ?1 AND status = 'analysed'"
+                                            " AND (?2 = '' OR substr (rel_path, 1, length (?2) + 1) = ?2 || '/') ORDER BY rel_path LIMIT 64");
+        st.bind (1, scope.libraryId).bind (2, scope.relPath);
+        while (st.step()) items.push_back ({ sv::exp::ItemRef::Kind::sample, st.int64 (0) });
+        return items;
+    }
+
     /** Quit (Command-Q, the window's close button, the system): first each sample editor with unsaved
         changes asks whether to save them; Cancel in any of them keeps the app open (rule 4). */
     void requestQuit()
@@ -1949,6 +2039,11 @@ public:
             m.addItem (6, juce::String::fromUTF8 ("Back Up Database\xE2\x80\xA6"));
             m.addItem (12, juce::String::fromUTF8 ("Back Up Organisation\xE2\x80\xA6"));
             m.addItem (13, juce::String::fromUTF8 ("Restore Organisation\xE2\x80\xA6"));
+            m.addSeparator();
+            // Stream F (D-51): export of the sidebar's collection or project, the browser's folder or the selection
+            m.addItem (14, juce::String::fromUTF8 ("Export\xE2\x80\xA6"));
+            m.addItem (16, juce::String::fromUTF8 ("Export Selection\xE2\x80\xA6"), model.selectedIndex() >= 0);
+            m.addItem (15, juce::String::fromUTF8 ("Kit Builder\xE2\x80\xA6"));
             m.addSeparator();
             m.addItem (7, juce::String::fromUTF8 ("Audio, MIDI and Preferences\xE2\x80\xA6"));
         }
@@ -2035,6 +2130,23 @@ public:
         if (id == 11) { model.setSource (Source()); content->refreshAll(); return; }   // SV-R43
         if (id == 91) { model.redo(); return; }
         if (id == 12 && content) { OrganisationBackupDialog::showBackup (*content, model); return; }   // screen 08
+        if ((id == 14 || id == 16) && content)   // Stream F (D-51)
+        {
+            if (auto scope = exportScope (id == 16)) showExport (std::move (*scope));
+            else juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Nothing to export",
+                     "Select a sample, or choose a collection, pack project or folder in the sidebar, then choose Export again.");
+            return;
+        }
+        if (id == 15 && content)   // Stream F (D-51)
+        {
+            auto scope = exportScope (false);
+            const auto items = scope ? scopeItems (*scope) : std::vector<sv::exp::ItemRef> {};
+            if (items.empty())
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Nothing to build a kit from",
+                                                        "Choose a collection or folder of samples in the sidebar, then choose Kit Builder again.");
+            else showKitBuilder (items, scope->label.empty() ? std::string ("Kit") : scope->label + " Kit");
+            return;
+        }
         if (id == 13 && content)
         {
             restoreChooser = std::make_unique<juce::FileChooser> ("Choose an organisation backup", juce::File(), "*.svorg.json;*.json");
@@ -2292,6 +2404,15 @@ private:
                                                         juce::String::fromUTF8 (error.c_str()));
                 return;
             }
+            host->connectExport ([safe] (std::int64_t virtualId, std::string name)   // Stream F (D-51)
+            {
+                if (safe == nullptr) return;
+                sv::exp::ExportScope scope;
+                scope.items = { { sv::exp::ItemRef::Kind::virtualSample, virtualId } };
+                scope.label = name;
+                safe->toFront (true);
+                safe->showExport (std::move (scope));
+            });
             host->onClosed = [safe] (EditorHost* closed)
             {
                 if (safe == nullptr) return;
@@ -2309,6 +2430,7 @@ private:
 
     AppModel& model;
     Settings& settings;
+    std::unique_ptr<ExportHost> exports;   // Stream F (D-51); declared before the content, so the sheets go first
     std::unique_ptr<MainComponent> content;
     std::unique_ptr<juce::FileChooser> restoreChooser;
     std::unique_ptr<juce::FileChooser> chooser;
@@ -2682,6 +2804,369 @@ private:
     int step = 0, waits = 0, failures = 0, editorSteps = 0, editorCurrent = 0;
 };
 
+
+/** D-51 (Stream F): export in the integrated app, run for real (CI's other self-tests run the same way, under
+    a virtual display). On the showcase library: a virtual sample of the Amen break is saved through Stream C's
+    RecipeStore, then the export sheet (File > Export's sheet) exports the break and the virtual sample to a
+    folder under OUTDIR with SFZ and MPC programs, through the job engine on a worker, with progress and the
+    final report. Every written file is read back by the app's validation and again here, independently: the
+    copy byte for byte against its source, the render decoded and compared sample by sample with the source
+    reversed at -6 dB. A destination inside the library is refused before anything is written. The kit
+    builder plans a kit (SFZ; an MPC round robin is refused) and exports it as an MPC program. The Pack builder
+    tab shows the projects. Every library file is hashed before and after (rule 1). Screens are rendered to
+    OUTDIR for the owner's package.
+    SonicVault --export-selftest OUTDIR --db FILE --peaks FILE */
+class ExportSelfTest final : private juce::Timer
+{
+public:
+    ExportSelfTest (const juce::StringArray& args, std::function<void (int)> finish) : done (std::move (finish))
+    {
+        out = argValue (args, "--export-selftest").toStdString();
+        fs::create_directories (out);
+        AppModel::Options o;
+        o.database = argValue (args, "--db").toStdString();
+        o.peaks = argValue (args, "--peaks").toStdString();
+        o.audio = false;
+        o.simulatedAudio = true;
+        o.watchFolders = false;
+        o.autoUpdate = false;
+        model = std::make_unique<AppModel> (o);
+        model->setOrganisationSidebar (true);
+        settings = std::make_unique<Settings> (out / "settings.xml");
+        if (! model->selectBySubstring ("Amen_Break") || ! model->selectedId()) { fail ("no Amen_Break sample"); return; }
+        amen = *model->selectedId();
+        for (const auto& l : model->libraries()) roots.push_back (l.root);
+        before = hashLibraries();
+        check (! before.empty(), "the library's files are hashed before the test (" + std::to_string (before.size()) + " files)");
+        // A virtual sample of the break, saved as the editor's Save saves one (Stream C's RecipeStore)
+        auto& db = model->database();
+        auto st = db.prepare ("SELECT uuid, lower(hex(audio_hash)), sample_rate, channels, frames FROM sample_files WHERE id = ?1");
+        st.bind (1, amen);
+        if (! st.step()) { fail ("the break has no row"); return; }
+        auto recipe = sv::recipe::makeNeutral ({ st.text (0), sv::contracts::hashText (st.text (1)), st.int64 (2), st.int64 (3), st.int64 (4) });
+        recipe.region.reverse = true;
+        recipe.level.gainDb = -6.0;
+        auto made = sv::editor::RecipeStore (db).create (amen, "Amen reversed", recipe);
+        if (! made) { fail ("virtual sample: " + made.error().message); return; }
+        virtualId = made->id;
+        amenFile = model->absolutePath (amen);
+        destination = out / "exports";
+        fs::create_directories (destination);
+        window = std::make_unique<MainWindow> ("SONIC-VAULT", *model, *settings);
+        startTimer (100);
+    }
+    ~ExportSelfTest() override { stopTimer(); window.reset(); settings.reset(); model.reset(); }
+
+private:
+    std::map<std::string, std::string> hashLibraries()
+    {
+        std::map<std::string, std::string> h;
+        for (const auto& root : roots)
+        {
+            std::error_code ec;
+            for (auto it = fs::recursive_directory_iterator (root, ec); ! ec && it != fs::recursive_directory_iterator(); it.increment (ec))
+            {
+                if (! it->is_regular_file()) continue;
+                std::ifstream f (it->path(), std::ios::binary);
+                const std::string bytes ((std::istreambuf_iterator<char> (f)), std::istreambuf_iterator<char>());
+                h[sv::pathToUtf8 (it->path())] = sv::sha256Hex (bytes);
+            }
+        }
+        return h;
+    }
+    static std::string fileBytes (const fs::path& p)
+    {
+        std::ifstream f (p, std::ios::binary);
+        return std::string ((std::istreambuf_iterator<char> (f)), std::istreambuf_iterator<char>());
+    }
+    void check (bool ok, const std::string& what)
+    {
+        std::fprintf (stdout, "%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
+        std::fflush (stdout);
+        ++checks;
+        if (! ok) ++failures;
+    }
+    void fail (const std::string& why)
+    {
+        std::fprintf (stderr, "export self-test failed: %s\n", why.c_str());
+        juce::MessageManager::callAsync ([this] { done (1); });
+    }
+    void snap (const std::string& name)
+    {
+        auto& c = window->mainContent();
+        const auto img = c.createComponentSnapshot (c.getLocalBounds(), true, 1.0f);
+        juce::File file (juce::String ((out / name).string()));
+        file.deleteFile();
+        juce::FileOutputStream f (file);
+        const bool ok = f.openedOk() && juce::PNGImageFormat().writeImageToStream (img, f);
+        std::fprintf (stdout, "%s %s (%d x %d)\n", ok ? "rendered" : "COULD NOT RENDER", name.c_str(), img.getWidth(), img.getHeight());
+    }
+    /** True when `ready`; otherwise waits (up to `limit` ticks of 100 ms), then fails the step. */
+    bool waiting (bool ready, int limit, const std::string& what)
+    {
+        if (ready) { waits = 0; return false; }
+        if (++waits < limit) return true;
+        check (false, what + " (timed out)");
+        finish();
+        return true;
+    }
+    void finish()
+    {
+        stopTimer();
+        if (step != 99)
+        {
+            step = 99;
+            const auto after = hashLibraries();
+            check (after == before, "every file of the library is unchanged after the exports (" + std::to_string (after.size()) + " files; rule 1)");
+        }
+        std::fprintf (stdout, "export self-test: %d of %d checks passed\n", checks - failures, checks);
+        std::fflush (stdout);
+        juce::MessageManager::callAsync ([this] { done (failures == 0 ? 0 : 1); });
+    }
+    bool hasIssue (const sv::exp::PreparedExport& p, const std::string& code)
+    {
+        return std::any_of (p.plan.issues.begin(), p.plan.issues.end(), [&] (const sv::exp::PlanIssue& i) { return i.code == code; });
+    }
+    void checkWrittenExport (const sv::exp::ExportOutcome& o)
+    {
+        namespace ex = sv::exp;
+        check (o.report.state == ex::JobState::completed, std::string ("the export completed (") + ex::jobStateName (o.report.state) + ")");
+        check (o.verify.passed(), "the app's validation read every written file back and every check passed: " + o.verify.summary());
+        check (o.verify.files.size() == 5, "five files were read back: the break, the virtual sample, two programs and the manifest");
+        check (o.renders >= 1, "the virtual sample was rendered through C4 into the render store (C6)");
+        const auto pack = o.report.target;
+        // independent read-back: the copy is its source, byte for byte
+        const auto copy = pack / amenFile.filename();
+        check (fs::exists (copy) && sv::sha256Hex (fileBytes (copy)) == sv::sha256Hex (fileBytes (amenFile)),
+               "the original was copied byte for byte (SHA-256 equal to the source's)");
+        // the render, decoded by C1's reader: the source reversed at -6 dB, sample by sample
+        auto src = sv::audio::PcmReader::open (amenFile);
+        auto ren = sv::audio::PcmReader::open (pack / "Amen reversed.wav");
+        check (src.ok() && ren.ok(), "the source and the rendered virtual sample decode");
+        if (src.ok() && ren.ok())
+        {
+            const auto& si = (*src)->info();
+            const auto& ri = (*ren)->info();
+            check (ri.sampleRate == si.sampleRate && ri.channels == si.channels && ri.frames == si.frames,
+                   "the render has the source's rate, channels and length (" + std::to_string (ri.frames) + " frames)");
+            if (ri.frames == si.frames && ri.channels == si.channels && si.frames > 0)
+            {
+                const auto n = si.frames;
+                const int ch = si.channels;
+                std::vector<std::vector<float>> a ((std::size_t) ch, std::vector<float> ((std::size_t) n)), b = a;
+                std::vector<float*> pa, pb;
+                for (int c = 0; c < ch; ++c) { pa.push_back (a[(std::size_t) c].data()); pb.push_back (b[(std::size_t) c].data()); }
+                const bool readA = (*src)->read (0, n, pa.data()).ok(), readB = (*ren)->read (0, n, pb.data()).ok();
+                double worst = 0;
+                const double gain = std::pow (10.0, -6.0 / 20.0);
+                for (int c = 0; c < ch; ++c)
+                    for (std::int64_t i = 0; i < n; ++i)
+                        worst = std::max (worst, std::abs ((double) b[(std::size_t) c][(std::size_t) i] - gain * a[(std::size_t) c][(std::size_t) (n - 1 - i)]));
+                char buf[64];
+                std::snprintf (buf, sizeof buf, "%.2e", worst);
+                check (readA && readB && worst < 1.0e-3, std::string ("the render is the source reversed at -6 dB, sample by sample (largest difference ") + buf
+                                                       + ", within the word length's dither; limit 1e-3)");
+            }
+        }
+        const auto xpm = fileBytes (pack / (pack.filename().string() + ".xpm"));
+        check (xpm.find ("HARDWARE COMPATIBILITY UNVERIFIED") != std::string::npos, "the MPC program says in the file that its hardware compatibility is unverified");
+        const auto manifest = sv::json::parse (fileBytes (pack / sv::exp::manifestFileName));
+        bool marked = false;
+        if (manifest) for (const auto& i : (*manifest)["issues"].items()) marked = marked || i["code"].asString() == sv::exp::unverifiedIssueCode;
+        check (marked, "the manifest marks the MPC program's hardware compatibility as unverified");
+        auto& db = model->database();
+        auto job = db.prepare ("SELECT state, json_extract (report_json, '$.verification.passed'), id FROM export_jobs WHERE uuid = ?1");
+        job.bind (1, o.jobUuid);
+        const bool row = job.step();
+        check (row && job.text (0) == "completed" && job.int64 (1) == 1, "the job is recorded in the library (export_jobs: completed, with its validation)");
+        if (row)
+        {
+            auto items = db.prepare ("SELECT count(*), sum (state = 'done') FROM export_items WHERE job_id = ?1");
+            items.bind (1, job.int64 (2));
+            check (items.step() && items.int64 (0) == 2 && items.int64 (1) == 2, "both items are recorded as done (export_items)");
+        }
+        check (db.scalarInt ("SELECT count(*) FROM cache_pins WHERE owner_kind = 'export_job'") == 0,
+               "the job's render-store pins were released (cache_pins mirrored; ADR-0028)");
+        check (db.scalarInt ("SELECT count(*) FROM cache_entries WHERE kind = 'preview_render'") >= 1, "the render is mirrored into cache_entries");
+    }
+
+    void timerCallback() override
+    {
+        namespace ex = sv::exp;
+        switch (step)
+        {
+            case 0:
+            {
+                ex::ExportScope scope;
+                scope.items = { { ex::ItemRef::Kind::sample, amen }, { ex::ItemRef::Kind::virtualSample, virtualId } };
+                scope.label = "Export Self-Test";
+                sheet = window->showExport (scope);
+                sheet->setDestination (destination);
+                sheet->setPrograms ({ ex::ProgramFormat::sfz, ex::ProgramFormat::mpcXpm });
+                step = 1;
+                return;
+            }
+            case 1:
+            {
+                if (waiting (! sheet->planning() && sheet->prepared() != nullptr, 300, "the export was planned and checked")) return;
+                const auto& p = *sheet->prepared();
+                check (p.canExport(), "the selection can be exported to the chosen folder (every check passed)");
+                check (p.copies == 1 && p.renders == 1, "the plan copies the original and renders the virtual sample");
+                check (hasIssue (p, ex::unverifiedIssueCode), "the plan says that the MPC program's hardware compatibility is unverified");
+                check (p.programPaths.size() == 2, "the SFZ and MPC programs are planned");
+                snap ("export-01-settings.png");
+                sheet->showPage (ExportSheet::Page::qa);
+                step = 2;
+                return;
+            }
+            case 2:
+            {
+                check (sheet->prepared()->qa.itemsChecked == 2, "pack QA checked both items of the plan");
+                snap ("export-05-pack-qa.png");
+                sheet->showPage (ExportSheet::Page::settings);
+                sheet->setDestination (roots.front());   // inside the library: refused before anything is written
+                step = 3;
+                return;
+            }
+            case 3:
+            {
+                if (waiting (! sheet->planning() && sheet->prepared() != nullptr, 300, "the export to the library was planned")) return;
+                const auto& p = *sheet->prepared();
+                check (! p.canExport() && p.preflight.status.code == ex::errc::destinationInsideLibrary,
+                       "a destination inside the library is refused while planning (destination_inside_library)");
+                sheet->pressExport();
+                check (sheet->page() == ExportSheet::Page::refusals, "pressing Export shows the refusals, not a running export");
+                snap ("export-02-refusals.png");
+                sheet->showPage (ExportSheet::Page::settings);
+                sheet->setDestination (destination);
+                step = 4;
+                return;
+            }
+            case 4:
+            {
+                if (waiting (! sheet->planning() && sheet->prepared() != nullptr && sheet->prepared()->canExport(), 300, "the export was planned again")) return;
+                sheet->pressExport();
+                check (sheet->page() == ExportSheet::Page::running, "Export starts the job on a worker; the sheet shows its progress and Stop");
+                snap ("export-04-progress.png");
+                step = 5;
+                return;
+            }
+            case 5:
+            {
+                if (waiting (sheet->page() == ExportSheet::Page::report, 900, "the export finished")) return;
+                snap ("export-06-report.png");
+                if (! sheet->outcome()) { check (false, "the export has an outcome: " + sheet->statusLine().toStdString()); finish(); return; }
+                checkWrittenExport (*sheet->outcome());
+                sheet->close();
+                // the kit builder: the break, its virtual sample and seven more samples of the library
+                std::vector<ex::ItemRef> items { { ex::ItemRef::Kind::sample, amen }, { ex::ItemRef::Kind::virtualSample, virtualId } };
+                auto st = model->database().prepare ("SELECT id FROM sample_files WHERE status = 'analysed' AND id <> ?1 ORDER BY rel_path LIMIT 7");
+                st.bind (1, amen);
+                while (st.step()) items.push_back ({ ex::ItemRef::Kind::sample, st.int64 (0) });
+                kit = window->showKitBuilder (items, "Self-Test Kit");
+                step = 6;
+                return;
+            }
+            case 6:
+            {
+                if (waiting (! kit->planning() && kit->prepared() != nullptr, 300, "the kit was planned")) return;
+                check (kit->prepared()->canExport(), "the kit (one sample per pad) can be exported with an SFZ program");
+                kit->selectPad (0);
+                kit->addLayer ({ ex::ItemRef::Kind::virtualSample, virtualId });
+                kit->splitVelocityEvenly();
+                step = 7;
+                return;
+            }
+            case 7:
+            {
+                if (waiting (! kit->planning() && kit->prepared() != nullptr, 300, "the kit was planned with two velocity layers")) return;
+                check (kit->prepared()->canExport() && kit->spec().pads[0].layers.size() == 2 && kit->spec().pads[0].layers[1].loVel == 64,
+                       "pad 1 has two velocity layers (1-63, 64-127) and the kit can still be exported");
+                snap ("export-03-kit-builder.png");
+                kit->setFormat (ex::ProgramFormat::mpcXpm);
+                kit->makeRoundRobin();
+                step = 8;
+                return;
+            }
+            case 8:
+            {
+                if (waiting (! kit->planning() && kit->prepared() != nullptr, 300, "the kit was planned as an MPC program")) return;
+                const auto* p = kit->prepared();
+                const bool refused = p->kit && std::any_of (p->kit->issues.begin(), p->kit->issues.end(), [] (const ex::KitIssue& i)
+                                                            { return i.code == "program-refused" && i.severity == ex::KitIssue::Severity::error; });
+                check (refused && ! p->canExport(), "an MPC program refuses a round robin (the cycle mode is not known from public sources): an error, never a silent change");
+                snap ("export-03-kit-builder-mpc-refused.png");
+                kit->splitVelocityEvenly();
+                step = 9;
+                return;
+            }
+            case 9:
+            {
+                if (waiting (! kit->planning() && kit->prepared() != nullptr && kit->prepared()->canExport(), 300, "the MPC kit was planned with velocity layers")) return;
+                auto scope = ex::ExportScope {};
+                scope.kind = ex::ExportScope::Kind::kit;
+                scope.kit = kit->spec();
+                scope.kit.pads.erase (std::remove_if (scope.kit.pads.begin(), scope.kit.pads.end(), [] (const ex::KitPad& pad) { return pad.layers.empty(); }), scope.kit.pads.end());
+                scope.label = scope.kit.name;
+                kit->close();
+                sheet = window->showExport (scope);
+                sheet->setDestination (destination);
+                step = 10;
+                return;
+            }
+            case 10:
+            {
+                if (waiting (! sheet->planning() && sheet->prepared() != nullptr, 300, "the kit export was planned")) return;
+                check (sheet->prepared()->canExport() && hasIssue (*sheet->prepared(), ex::unverifiedIssueCode),
+                       "the MPC kit can be exported, marked hardware compatibility unverified");
+                sheet->pressExport();
+                step = 11;
+                return;
+            }
+            case 11:
+            {
+                if (waiting (sheet->page() == ExportSheet::Page::report, 900, "the kit export finished")) return;
+                const auto& o = sheet->outcome();
+                check (o && o->report.state == ex::JobState::completed && o->verify.passed(),
+                       "the kit was exported and read back (" + (o ? o->verify.summary() : std::string ("no outcome")) + ")");
+                if (o)
+                {
+                    const auto xpm = fileBytes (o->report.target / "Self-Test Kit.xpm");
+                    check (xpm.find ("<Program type=\"Drum\">") != std::string::npos && xpm.find ("<VelStart>64</VelStart>") != std::string::npos,
+                           "the kit's MPC drum program holds pad 1's two velocity layers");
+                }
+                sheet->close();
+                window->mainContent().selectTab (2);
+                step = 12;
+                return;
+            }
+            case 12:
+            {
+                PackBuilderPanel* panel = nullptr;
+                for (auto* c : window->mainContent().getChildren()) if (auto* p = dynamic_cast<PackBuilderPanel*> (c)) panel = p;
+                check (panel != nullptr && panel->isVisible(), "the Pack builder tab shows the export panel (no placeholder message)");
+                snap ("export-07-pack-builder-tab.png");
+                window->mainContent().selectTab (0);
+                finish();
+                return;
+            }
+            default: return;
+        }
+    }
+
+    std::function<void (int)> done;
+    fs::path out, destination, amenFile;
+    std::unique_ptr<AppModel> model;
+    std::unique_ptr<Settings> settings;
+    std::unique_ptr<MainWindow> window;
+    std::vector<fs::path> roots;
+    std::map<std::string, std::string> before;
+    std::int64_t amen = 0, virtualId = 0;
+    ExportSheet* sheet = nullptr;
+    KitBuilderSheet* kit = nullptr;
+    int step = 0, waits = 0, checks = 0, failures = 0;
+};
+
 } // namespace
 
 /** Exit order (macOS CI run 49264623351: "mutex lock failed: Invalid argument" after --editor-selftest): every
@@ -2737,6 +3222,11 @@ public:
             integrationTest = std::make_unique<IntegrationSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
             return;
         }
+        if (args.contains ("--export-selftest"))   // D-51, Stream F
+        {
+            exportTest = std::make_unique<ExportSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
         if (args.contains ("--editor-selftest"))   // E-6
         {
             editorTest = std::make_unique<EditorSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
@@ -2790,6 +3280,7 @@ public:
         interactionTest.reset();
         editorTest.reset();
         integrationTest.reset();
+        exportTest.reset();
         measurement.reset();
         window.reset();          // saves the window state and preferences into settings
         settings.reset();
@@ -2814,6 +3305,7 @@ private:
     std::unique_ptr<InteractionSelfTest> interactionTest;
     std::unique_ptr<EditorSelfTest> editorTest;
     std::unique_ptr<IntegrationSelfTest> integrationTest;
+    std::unique_ptr<ExportSelfTest> exportTest;   // D-51, Stream F
     std::unique_ptr<InterfaceMeasurement> measurement;
 };
 

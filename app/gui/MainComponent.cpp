@@ -109,6 +109,8 @@ void MainComponent::showTab (int tab)
     model.setSource (s);
     browserPanel.setVisible (phaseMessage.isEmpty());
     inspectorPanel.setVisible (phaseMessage.isEmpty() && ! layout.inspectorHidden);
+    packBuilder.reset();   // Stream F hook (D-51): the Pack builder tab's panel covers the message area
+    if (tab == 2 && makePackBuilder) { packBuilder = makePackBuilder(); if (packBuilder) addAndMakeVisible (*packBuilder); }
     resized();
     repaint();
 }
@@ -221,6 +223,7 @@ void MainComponent::resized()
     inspectorDivider->setBounds (inspGap.withSizeKeepingCentre (dividerHitSize, inspGap.getHeight()));
     browserPanel.setBounds (r);
     phaseArea = browserPanel.getBounds().getUnion (inspectorPanel.getBounds());
+    if (packBuilder) packBuilder->setBounds (phaseArea);   // Stream F hook (D-51)
     for (auto* d : { sidebarDivider.get(), inspectorDivider.get(), rackDivider.get() }) d->toFront (false);
 }
 
