@@ -341,3 +341,37 @@ written down first and the lead's agreement. T9 needs `tg.eval.stereo/1` defined
 T11 is the owner's. Material is synthetic only. **The S-5 test stays failing** (the WSOLA baseline,
 §7); no candidate is proposed for adoption, which would need an ADR and the owner's decision.
 
+
+## 9. Next research step, preregistered (15 December 2026; research only, S-5 gating unchanged)
+
+D-51 continues time-stretch research. The licence-free route found on 15 December (S5-LICENCES.md, last
+section) is an **own phase vocoder with phase-gradient heap integration (PGHI)**. Its references:
+- Z. Průša, P. Balazs and P. L. Søndergaard, "A Noniterative Method for Reconstruction of Phase From STFT
+  Magnitude", IEEE/ACM Transactions on Audio, Speech, and Language Processing 25 (5), 2017;
+- Z. Průša and N. Holighaus, "Phase Vocoder Done Right", EUSIPCO 2017.
+
+Our code would be written from the papers. The authors' reference code (in LTFAT, GPL) would not be read
+or used. It is written down here **before any code or measurement**, so that the settings cannot be tuned to
+the test.
+
+- **Method id:** `tg.eval.pghi/1`. It is evaluation code in the test tree (as `tg.eval.wsola/1` is), not a
+  product candidate until it passes and the owner decides.
+- **Settings, fixed now:**
+  - a Hann window of 2,048 samples, with an FFT of the same size, at 44.1 and 48 kHz;
+  - a synthesis hop of 256 samples (redundancy 8);
+  - analysis frame k taken at position round(k · 256 / r) for time ratio r. Pitch shifts are a time stretch
+    by 2^(st/12) followed by the renderer's own resampling (r8brain), as for the other candidates;
+  - phase from PGHI with the Gaussian equivalent of the Hann window (λ = 0.25645 · 2048², as given for
+    Hann windows in the first paper);
+  - coefficients below 10⁻⁵ of the frame's maximum get phase 0. The papers' tolerance idea gives them
+    a random phase; 0 keeps the result deterministic (T10);
+  - synthesis by overlap-add with the canonical dual window;
+  - no transient handling in this first version.
+- **Measured under S5-CRITERIA.md T1 to T8 and T10**, unchanged, with the harness and instruments of §7
+  and §8, in the same 16 conditions as the other candidates. T9 needs `tg.eval.stereo/1` first. T11 is
+  the owner's (owner question C-4).
+- **Recorded either way.** A failure is reported as measured. Nothing changes S-5's gate: stage 5b and
+  5a's keep-length modes stay refused, and the S-5 test keeps failing, until some candidate passes T1 to
+  T10, T11 is done, and the owner decides (D-11).
+- **Not started on 15 December:** the queue time went to the vintage sampler (DSP-SPECIFICATIONS §12).
+  This plan is the next research item.
