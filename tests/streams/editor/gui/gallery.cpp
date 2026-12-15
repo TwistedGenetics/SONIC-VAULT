@@ -1152,6 +1152,26 @@ int main (int argc, char** argv)
                        && bc.effects[3].detail == "150 %" && bc.history.back().title == "Stereo width 150 %",
                    "params: the stereo width's body sets 150 % (width 1.5)");
             check (overlaps (bound).empty(), "params: no layout fault with an effect's body open");
+            // the vintage sampler (tg.vintage/1): added from the Effects menu (as its choice does); its body sets the style, drive and mix
+            bound.onEvent ({ "effect-add", 0, 0, "Vintage sampler" });
+            bound.openParameters ("fx4");
+            const bool added = bound.parametersOpen() == "fx4" && bc.effects.size() == 5 && bc.effects[4].unavailable.empty()
+                               && body.cell ("vintage-style") != nullptr && body.cell ("vintage-style")->text == "SP-1200 style \xe2\x96\xbe"
+                               && text ("vintage-drive") == "0.00" && text ("vintage-mix") == "100 %";
+            bound.typeParameter ("vintage-style", "MPC60 style");
+            bound.typeParameter ("vintage-drive", "0.3");
+            bound.typeParameter ("vintage-mix", "70");
+            const auto& vs = std::get<sv::recipe::VintageSamplerParams> (ctl.recipe().effects[4].params);
+            check (added && vs == sv::recipe::VintageSamplerParams { sv::recipe::SamplerMachine::mpc60, 0.3, 0.7 } && ctl.recipe().effects[4].algorithm == "tg.vintage/1"
+                       && bc.effects[4].detail == "MPC60 style \xc2\xb7 drive 0.30 \xc2\xb7 mix 70 %" && bc.history.back().title == "Vintage sampler mix 70 %",
+                   "params: a vintage sampler added from the menu is the SP-1200 style (tg.vintage/1); its body sets the MPC60 style, drive 0.30 and mix 70 %");
+            bound.typeParameter ("vintage-style", "s950");
+            check (std::get<sv::recipe::VintageSamplerParams> (ctl.recipe().effects[4].params).machine == sv::recipe::SamplerMachine::mpc60
+                       && bound.refusalShown().find ("the S950 style") != std::string::npos,
+                   "params: the S950 style is refused with the renderer's reason (its rate needs a decision)");
+            check (bc.effects[1].unavailable == W::reason ("vintage") && ! bc.effects[1].editable,
+                   "params: the mockup's vintage sampler (it pins tg.eracrush/1) stays unavailable, with the window's reason");
+            save (bound, out, "window-params-vintage");
             bound.openParameters ("");
             check (! body.isVisible() && std::abs (bound.effectBounds (1).getY() - bound.effectBounds (0).getY() - fxStep) < 0.01f && std::abs (fxStep - 47) < 0.01f,
                    "params: closed, the effects are 47 px apart again");

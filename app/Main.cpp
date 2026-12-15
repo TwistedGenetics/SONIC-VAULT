@@ -972,6 +972,16 @@ private:
                     w.typeParameter ("fade-out", "1000 s");
                     check (w.refusalShown().find ("is longer than the output") != std::string::npos && pr.envelope.fadeOut.frames == paramFade,
                            "a fade longer than the output is refused; the window shows the renderer's reason (EditorBinding::onRefused connected)");
+                    // the vintage sampler (tg.vintage/1, F-10): added from the Effects menu, MPC60 style at drive 0.3 set in its body
+                    event ({ "effect-add", 0, 0, "Vintage sampler" });
+                    const auto& fx = host->document().controller().recipe().effects;
+                    const int vi = (int) fx.size() - 1;
+                    w.openParameters ("fx" + std::to_string (vi));
+                    const bool styled = w.typeParameter ("vintage-style", "mpc60") && w.typeParameter ("vintage-drive", "0.3");
+                    const auto* vs = vi >= 0 ? std::get_if<sv::recipe::VintageSamplerParams> (&fx[(std::size_t) vi].params) : nullptr;
+                    check (styled && vs != nullptr && vs->machine == sv::recipe::SamplerMachine::mpc60 && vs->drive == 0.3
+                               && fx[(std::size_t) vi].algorithm == "tg.vintage/1" && c.refusals.empty(),
+                           "a vintage sampler added in the integrated app is set to the MPC60 style at drive 0.30 in its body, and the recipe renders");
                     const auto versionsBeforeParams = savedVersions();
                     event ({ "save" });
                     paramSaves = savedVersions() - versionsBeforeParams;
@@ -1007,6 +1017,10 @@ private:
                     w.openParameters ("");
                     check (pr.envelope.fadeOut.frames == paramFade && pr.level.gainDb == -4.5 && fadeShown == "150 ms" && gainShown == "\xe2\x88\x92" "4.5 dB",
                            "reopened, the saved fade-out (" + fadeShown + ") and gain (" + gainShown + ") come back, in the recipe and in the window's bodies");
+                    const auto* vs = pr.effects.empty() ? nullptr : std::get_if<sv::recipe::VintageSamplerParams> (&pr.effects.back().params);
+                    check (vs != nullptr && vs->machine == sv::recipe::SamplerMachine::mpc60 && vs->drive == 0.3 && c.effects.back().detail == "MPC60 style \xc2\xb7 drive 0.30"
+                               && c.effects.back().unavailable.empty(),
+                           "reopened, the vintage sampler comes back as the MPC60 style at drive 0.30, available");
                 }
                 auto* s7 = w.button ("Slices \xe2\x86\x92");
                 check (c.slicesToMake == 5 && s7 != nullptr && s7->isAvailable() && s7->getText() == "Slices \xe2\x86\x92 5 virtual samples\xe2\x80\xa6",
@@ -3791,6 +3805,8 @@ public:
         if (args.contains ("--similarity-selftest"))   // Stream E (D-51): duplicates and Find Similar Sounds
         {
             similarityTest = std::make_unique<SimilaritySelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
         if (args.contains ("--export-selftest"))   // D-51, Stream F
         {
             exportTest = std::make_unique<ExportSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
