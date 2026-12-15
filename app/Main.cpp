@@ -448,6 +448,7 @@ int runScreenshots (const juce::StringArray& args)
     fs::create_directories (out);
     // D-24 (approved): refinements on; --original-design renders the earlier look for comparison.
     Theme::setProposedRefinements (! args.contains ("--original-design"));
+    setCandidateTexts (args.contains ("--candidate-texts"));   // owner question A-Q3: the proposed texts, for review only
     Theme::setScrollBars (Theme::ScrollBars::onHover);   // screenshots: macOS default (overlay), independent of the build machine
     AppModel::Options o;
     o.database = argValue (args, "--db").toStdString();

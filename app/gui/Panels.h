@@ -8,6 +8,11 @@
 
 namespace sv::gui {
 
+/** Owner question A-Q3 (docs/parallel/owner-questions/A.md): draw the proposed replacements for the two texts of the
+    approved screenshots that still say "arrive in Phase 3". Off by default, so the approved baselines are drawn as
+    approved; the screenshot mode turns it on with --candidate-texts to render the candidates for the owner. */
+void setCandidateTexts (bool on);
+
 class TopBar final : public juce::Component, private juce::TextEditor::Listener
 {
 public:
