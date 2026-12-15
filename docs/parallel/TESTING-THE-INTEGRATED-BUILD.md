@@ -42,10 +42,11 @@ If the status at the top right of the window shows work in progress, let it fini
 
 1. Select a break and choose **Edit › Open in Sample Editor** (⌘E).
 2. In the editor, click the **Reverse** row, drag the region markers to crop, set the pitch to +3 st, and click **Normalise**. Play with **A · Processed** and **B · Original**.
-3. Press ⌘Z in the editor: it undoes the editor's last edit only. Edit › Undo in the main window still offers its own last step.
-4. **Save**. The version appears in the editor's version list. Close the editor and open it again on the same sample: your edits are there.
-5. Click the **Spectrogram** tab: the processed result (A) or the original (B) as a spectrogram. Its design is not approved yet: say what you think of it (colours, frequency labels, detail).
-6. In Finder, the original file's modification date has not changed.
+3. Click the **Fades** row: set the fade-out to 150 ms (drag the box, or click it and type) and pick a curve. Click the **Gain** row and type −4.5 dB. Use **+ Add** in the Effects header to add an equaliser or a stereo width, then click it to set a band or the width. Then type a fade longer than the sample: it is refused, and the reason appears over the waveform. How these settings look (PB-1 to PB-10) is not approved yet: say what you think of them.
+4. Press ⌘Z in the editor: it undoes the editor's last edit only. Edit › Undo in the main window still offers its own last step.
+5. **Save**. The version appears in the editor's version list. Close the editor and open it again on the same sample: your edits, including the fade and the gain, are there.
+6. Click the **Spectrogram** tab: the processed result (A) or the original (B) as a spectrogram. Its design is not approved yet: say what you think of it (colours, frequency labels, detail).
+7. In Finder, the original file's modification date has not changed.
 
 ## 5. Slicing (about 5 minutes)
 
@@ -83,8 +84,8 @@ Note anything that clicks, cuts off, plays the wrong sound or the wrong level.
 
 ## 9. What this does not cover
 
-- It is not a beta and accepts nothing: each phase's exit criteria are still reviewed by you before that phase is accepted.
-- The placeholders in Help › What Works in This Build: export and pack building, Find Similar Sounds, AI classification and key detection, time stretching and pitch shift that keeps the length, adjusting effects, fades and gain in the editor, edited samples and slices outside folders and collections (where they should appear is your decision), dragging the tile out to a DAW.
+- This beta test accepts nothing: each phase's exit criteria are still reviewed by you before that phase is accepted.
+- The placeholders in Help › What Works in This Build: export and pack building, Find Similar Sounds, AI classification and key detection, time stretching and pitch shift that keeps the length, the editor's other effects (compressor, saturation, filter, transient shaper, DC removal), edited samples and slices outside folders and collections (where they should appear is your decision), dragging the tile out to a DAW.
 - The look of the Spectrogram tab and of the Virtual marks: neither is in an approved design yet.
 - No measurements on your Mac are asked for here, and none are claimed: CI ran this build only on generated test sounds.
 - DAW drag-and-drop, hardware devices, Intel Macs and Windows.
