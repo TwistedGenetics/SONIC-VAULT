@@ -281,7 +281,15 @@ From the draft budgets (ARCHITECTURE.md §6.1, for the reference Mac) and the Ph
 | No library file written | the end-to-end test and the self-test hash every file before and after (xxh3-128) |
 | Threads: queries, decisions and pausing while the indexer runs | `similarity service: queries, decisions and pausing while the indexer runs`, also under ThreadSanitizer (below) |
 
-**Tests** (Linux cloud workspace, 2 vCPU, GCC 13.3, system SQLite 3.45; commands through the shared slot): filled in below by the final run.
+**Tests** (Linux cloud workspace, 2 vCPU, GCC 13.3, system SQLite 3.45; every command through the shared slot):
+- `svtest.sh int-E gui -R similarity` at `e24ab567` (the first build with the service and the app hooks): **79/79 passed** (the similarity unit tests, the two integration similarity tests, the three service tests).
+- **The whole gui suite** (`svtest.sh int-E gui`, which contains the libs suite) at `a6f07408`: **605 tests, 602 passed, 3 failed: exactly the three intended failures** (key/0.3.0, the editor S-5 harness, `ai_dsp_port_validation_report`).
+- **App self-tests** (xvfb, a fresh generated showcase library each): `--similarity-selftest` 0 checks failed (at `e24ab567` and again at `a6f07408`); `--integration-selftest`, `--editor-selftest` and `--evidence-selftest` exit 0 on both builds.
+- **ThreadSanitizer** (`svbuild.sh int-E tsan`, libs only, once, at `697f4fba`'s code; `TSAN_OPTIONS=halt_on_error=1`; `svtest.sh int-E tsan -R similarity`): **79/79 passed, 0 ThreadSanitizer reports**, including the threading test (queries from two threads, decisions and pausing while the indexer writes; 52.5 s under TSan). The build directory was deleted afterwards (disk rule).
+- **Measurements, second run** at `8fe624d2`: near-duplicate precision against the generator's truth 0.238 (0.331 at high confidence), recall 1.000 (RESULTS.md §6.4): limitation L1 quantified on generated tonal one-shots; reported in E-Q1.
+- Measurements: RESULTS.md §6 (one run each, generated data).
+
+**Pushed:** `d21aadb1` (03:33 UTC; merged by the lead into the integration branch, b369f7ad), then `697f4fba`.
 
 **Defects found and fixed this session:** none in earlier code. In new code before the first build: a shadowed name (`-Wshadow`), and the confirm button's first wording ("Same sound", which D-43 uses for another classification).
 

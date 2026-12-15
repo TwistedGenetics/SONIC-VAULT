@@ -858,3 +858,56 @@ No positive of either mode was named the other classification (0/576 each way). 
   - pitch variants that are also trimmed, re-encoded or processed;
   - candidate generation for pitch variants beyond pools of 1,648 generated items (§4.1), through IVF rather than brute force, and on split 502 through C++ (§4.2, §4.3);
   - other notes of real multisampled instruments, whose body resonances and formants do not move with the note (§4.1 used noise-free synthetic patches).
+
+## 6. The integrated app (session of 15 December 2026, D-51)
+
+**Environment.** The Linux cloud workspace (2 vCPU, shared; GCC 13.3, RelWithDebInfo; system SQLite 3.45), each run alone in the shared build slot (`svrun.sh`). One run each. **Generated data only**: cost figures, and agreement with a generator's own truth, never real-world accuracy. Not the reference Mac.
+
+### 6.1 `fp-summary/0.1-proto` in C++ (parity)
+
+Tolerances were written in `test_spectral_summary.cpp` before its first run: frame counts identical; mel-bank row sums within 1e-12; each of the 66 components within 1e-6; cosine with Python's vector at least 1 - 1e-9; silence gives no vector. Fixture `spectral_summary_parity.json` (`make_cpp_fixtures.py spectral_summary_parity.json`, NumPy 2.5.3, SciPy 1.18.1): 11 signals (the fingerprint fixture's 9, the 13 s tone, a silent signal). **Passed** at `a6f07408` (the whole gui suite, below). The combined extraction (`computeSimilarityFeatures`) gives exactly each method's own result on 7 signals (fingerprint bits, both vectors bit for bit), and reads only the first 11 s.
+
+### 6.2 Exact search at the app's vector sizes
+
+`sv_tests_similarity_service "[.bench]"`, test "exact search at the app's vector sizes", binary built at `a6f07408`: BruteForceIndex (float16, F16C kernels), random unit vectors (the cost does not depend on the values), 200 queries, k = 48, one thread.
+
+| Values per vector | Items | p50 | p95 | Index memory |
+|---|---|---|---|---|
+| 66 (Spectral) | 10,000 | 0.181 ms | 0.208 ms | 2.6 MiB |
+| 66 | 100,000 | 1.686 ms | 2.044 ms | 22.0 MiB |
+| 160 (Pitch-independent) | 10,000 | 0.198 ms | 0.257 ms | 5.5 MiB |
+| 160 | 100,000 | 1.854 ms | 2.085 ms | 45.5 MiB |
+
+Against both budget sets (D-47, warm only; nothing cold was measured, and nothing at 1M or 5M: **ERROR**, not a pass): at 100k every figure is far inside the draft's 50 ms and the targets' 100 ms. 1M is not measured. Extrapolated linearly from 100k (labelled as such): about 17 to 21 ms p50; memory about 220 MiB for the Spectral index (inside the draft's 256 MiB) and 455 MiB for the Pitch-independent one (outside it), about 675 MiB together (inside the targets' 1 GB).
+
+### 6.3 The service end to end on a generated library
+
+Test "the similarity service on a generated library", same binary: 1,000 generated WAV files (random detuned-saw one-shots of 0.3 to 2 s, 30 % with noise; gain variants of about half of them and 48 kHz conversions of about a fifth), registered and scanned by the real scanner (one thread), then indexed by the service (its thread at normal priority for the measurement).
+
+| Measure | Result |
+|---|---|
+| Scan (Phase 1 scanner, 1 thread) | 17.6 s |
+| Indexing: 1,000 decoded audio | 32.9 s wall, 32.8 s working: **32.8 ms per decoded audio** (decode through C1, the three methods, writes, 20 candidates verified) |
+| Fingerprint comparisons | 19,856 |
+| Near-duplicate pairs at or above the threshold | 2,063, in 264 star groups |
+| Cache | 8.4 KiB per item (the main file after closing; fingerprints of these 0.3 to 2 s sounds) |
+| `findSimilar` (k 20, with rows), every sample once, the worker's connection | p50 0.78 ms, p95 0.90 ms |
+| `duplicatesOf` | p50 0.21 ms, p95 0.57 ms |
+
+The 2,063 pairs are far more than the variants the generator made: random saw one-shots whose fundamentals lie within about half an analysis bin match each other's fine structure, the limitation L1 (same-note tonal sounds) at scale. Precision and recall against the generator's truth: §6.4.
+
+### 6.4 Near-duplicate suggestions against the generator's truth
+
+The bench at `8fe624d2` (second run of §6.3 on the same generated set: the same 1,000 files, 19,856 comparisons, 2,063 pairs, 264 groups; indexing 34.3 ms per decoded audio, queries p95 0.94 ms; exact search p95 2.0 and 2.1 ms at 100k) compares every suggested "Near duplicate" pair with the generator's truth (files sharing a stem are variants of one sound: gain or 48 kHz):
+
+| Suggestions | Pairs | Variants of one sound | Precision on this set | Recall of the 492 variant pairs |
+|---|---|---|---|---|
+| All (medium and high confidence) | 2,063 | 492 | **0.238** | 1.000 |
+| High confidence only | 1,487 | 492 | **0.331** | 1.000 |
+
+**Finding (limitation L1, quantified on generated material).** Every gain and 48 kHz variant was found, but about three suggestions in four were wrong: different random saw one-shots whose fundamentals lie close together. This set is deliberately hard (only tonal one-shots of one timbre, 30 % noisy) and is not a library; precision on real libraries is unknown (no owner-judged set, E-Q5). It is reported to the owner in E-Q1. **Proposal (not built, not evaluated):** `near-duplicate/0.2` adding a duration-consistency gate (gain, conversion and re-encoding keep the duration; the trims of §1 shorten the tail by at most 30 %), to be evaluated with a protocol committed first and fresh seeds (rule 13), before any change to the app.
+
+### 6.5 The app (self-test)
+
+`SonicVault --similarity-selftest` on the generated showcase library plus six generated files, at `a6f07408` (xvfb): every check passed (indexing on the service's thread; the duplicates' wording; the near duplicates first among the closest matches; the second mode; a decision stored, shown and withdrawn; no file changed). On the 16 decoded sounds: 176 fingerprint comparisons, 3 near-duplicate groups, 1.06 s of work, a search over 16 items in about 1.2 ms. Two of the three groups are L1 errors in the showcase itself (two different generated basses on G1 at 0.999, two on F#1 at 0.999): `docs/parallel/owner-questions/E/similar-tab-same-note.png`.
+
