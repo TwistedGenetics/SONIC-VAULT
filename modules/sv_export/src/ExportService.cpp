@@ -340,7 +340,10 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
         p.profileName = profile ? profile->name + " " + profile->version + (profile->status == "draft" ? " (draft)" : "") : options.profileId;
 
         auto& s = p.options.settings;
-        if (s.pack.name.empty()) s.pack.name = scope.label.empty() ? std::string ("Export") : scope.label;
+        // The pack's name: the caller's, else the scope's label; a node or a library folder without one is
+        // named after itself by the planner (its root node's name); a selection is "Selection".
+        if (s.pack.name.empty()) s.pack.name = scope.label;
+        if (s.pack.name.empty() && scope.kind == ExportScope::Kind::items) s.pack.name = "Selection";
         s.profileId = profile ? profile->id : std::string();
         s.profileVersion = profile ? profile->version : std::string();
         s.programFormats.clear();
@@ -358,7 +361,7 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
             case ExportScope::Kind::items:
             {
                 if (scope.items.empty()) return fail (errc::invalidArgument, "nothing is selected to export");
-                root = memory.add (s.pack.name, std::nullopt, NodeKind::packProject);
+                root = memory.add (s.pack.name.empty() ? std::string ("Selection") : s.pack.name, std::nullopt, NodeKind::packProject);
                 for (const auto& r : scope.items) memory.addItem (root, r);
                 break;
             }
@@ -381,10 +384,12 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
                 if (scope.kit.pads.empty()) return fail (errc::invalidArgument, "the kit has no pads");
                 break;   // planned by planKit below
         }
+        if (s.pack.name.empty() && scope.kind != ExportScope::Kind::kit)
+            if (auto rootInfo = store->info (root)) s.pack.name = rootInfo->name;   // named after itself
         if (scope.kind == ExportScope::Kind::kit)
         {
             auto spec = scope.kit;
-            if (spec.name.empty()) spec.name = s.pack.name;
+            if (spec.name.empty()) spec.name = s.pack.name.empty() ? std::string ("Kit") : s.pack.name;
             p.scope.kit = spec;
             auto kp = planKit (spec, catalogue, s);
             if (! kp) return kp.error();
