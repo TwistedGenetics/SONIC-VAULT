@@ -53,7 +53,7 @@ class Sidebar final : public juce::Component, public juce::TooltipClient, public
                       private juce::Timer
 {
 public:
-    explicit Sidebar (AppModel& m) : model (m) {}
+    explicit Sidebar (AppModel& m) : model (m) { setWantsKeyboardFocus (true); }   // D-51: Return renames the pressed row
     ~Sidebar() override;
     // Screen 04: drag and drop. Rows are dragged inside the sidebar; samples arrive as files (from the
     // browser, which drags the original files out, or from the Finder) and become references.
