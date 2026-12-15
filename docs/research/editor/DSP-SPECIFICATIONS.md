@@ -743,6 +743,11 @@ the machines' published nominal word length and sample rate, and every other cho
      ties to even. The clamp is the converter's full scale.
   5. **Output filter** (MPC60 and S1000 styles): as step 2, after the quantiser. *Amended before the first
      measurement, disclosed:* every sample whose magnitude is below 2⁻⁶⁴ after this filter becomes 0.
+     *Changed after the first measurement, disclosed (15 December, for the reviewer):* the filter's output
+     is then limited to [−1, 1], the render's full scale. The quantised signal never exceeds full scale, but
+     the filter rang above it by up to 7.6 % on a full-scale sine, and (Vg) requires that the output never
+     exceed full scale. The lead kept that target, so the processing changed instead. The limit is a hard
+     clip and touches only that ringing.
      2⁻⁶⁴ is 2⁻⁴⁹ below the 16-bit step. Without it, the filter's decaying tail after the quantised signal
      ends would pass through denormals, and target (Vh) rules them out.
   6. **Mix.** out = dry + mix · (wet − dry). When mix = 1 the output is exactly the wet signal, and when
@@ -791,9 +796,9 @@ the machines' published nominal word length and sample rate, and every other cho
   - (Vg) **Drive.** At drive d, a −40 dBFS 1 kHz tone through the S1000 style at 44.1 kHz comes out
     20 · log10(g / tanh g) dB louder than at drive 0, within 0.01 dB (g = 4d; d = 0.25, 0.5, 1). A
     full-scale sine never exceeds full scale.
-    *Changed after the first measurement, disclosed (15 December, for the reviewer):* "a full-scale sine
-    never exceeds full scale" failed for the two styles with an output filter. The peaks measured (drive 1,
-    full-scale 1 kHz sine, 44.1 kHz) were:
+    *First measurement, disclosed (15 December):* "a full-scale sine never exceeds full scale" failed for
+    the two styles with an output filter. The peaks measured (drive 1, full-scale 1 kHz sine, 44.1 kHz)
+    were:
 
     | Style | Peak |
     |---|---|
@@ -801,14 +806,10 @@ the machines' published nominal word length and sample rate, and every other cho
     | MPC60 style | 1.076046 (failed) |
     | S1000 style | 1.015548 (failed) |
 
-    The output filter rings above the quantised signal, which stays within the converter's full scale. The
-    target now reads:
-    - everything before the output filter never exceeds full scale, in every style;
-    - a style without an output filter never exceeds it at all;
-    - the filtered styles' overshoot is recorded, not limited. The render path is float64, and overs are
-      counted at export (§3), with no hidden limiter.
-
-    The definition was not changed.
+    The output filter rang above the quantised signal. For a short time the test was changed to check only
+    the converter's full scale (fdcd0162). The lead kept the target as written, so that change was undone.
+    The target is unchanged. The processing changed instead: step 5 now limits the output filter's
+    ringing to full scale.
   - (Vh) **Defects** (§8). Silence gives exact zeros. There is no NaN, infinity or denormal on noise,
     impulses, full-scale squares or +6 dBFS overs. Two renders give the same bytes. The length is
     unchanged. mix 0 returns the input bit for bit.
