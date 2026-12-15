@@ -3844,6 +3844,14 @@ private:
                     const auto& pad = kit->spec().pads[9];
                     check (other != 0 && pad.layers.size() == 1 && pad.layers[0].item == ex::ItemRef { ex::ItemRef::Kind::sample, other },
                            "a sample dropped on pad 10 of the kit builder becomes its layer");
+                    {
+                        // the preview: pad 10 with the dropped sample, and the same file dragged over pad 11
+                        const auto over = kit->padArea (10).getCentre().roundToInt();
+                        const juce::StringArray dragged (juce::String (sv::pathToUtf8 (model->absolutePath (other))));
+                        kit->fileDragEnter (dragged, over.x, over.y);
+                        snap ("export-03-kit-drop.png");
+                        kit->fileDragExit (dragged);
+                    }
                     kit->filesDropped (juce::StringArray (juce::String (sv::pathToUtf8 (out / "settings.xml"))), at.x, at.y);
                     check (kit->spec().pads[9].layers.size() == 1 && kit->statusLine().contains ("not in a library"),
                            "a file outside every library is refused, and the kit builder says so");

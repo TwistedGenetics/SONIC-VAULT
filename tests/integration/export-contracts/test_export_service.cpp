@@ -23,7 +23,9 @@
 #include <cmath>
 #include <chrono>
 #include <functional>
+#include <optional>
 #include <thread>
+#include <vector>
 
 using namespace svtest;
 using namespace svtest::integration;
@@ -386,7 +388,7 @@ TEST_CASE ("integration, export in the app: previews (screen 04): the render the
     CHECK (fs::exists (first->preview.file));
     CHECK (first->exported.sampleRate == 44100);
     CHECK (first->exported.frames == first->source.frames);        // reversed: the same length
-    // Level matching: -6 dB of gain gives +6.02 dB (20 log10 2) back, by RMS, within the 16-bit dither.
+    // Level matching: -6 dB of gain gives +6.00 dB back, by RMS, within the 16-bit word length's dither.
     CHECK (std::abs (first->levelMatchDb - 20.0 * std::log10 (1.0 / std::pow (10.0, -6.0 / 20.0))) < 0.05);
     const auto stats = app.service->previewStats (owner);
     CHECK (stats.entries == 1);
@@ -448,5 +450,62 @@ TEST_CASE ("integration, export in the app: previews of a pack project are kept 
     app.reopen();
     CHECK (app.service->previewStats (session).entries == 0);
     CHECK (app.service->previewStats (prepared->packProjectUuid).entries >= 1);
+    CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+}
+
+TEST_CASE ("integration, export in the app: previews asked for on several workers at once render once, while another thread reads "
+           "the counts (as the sheet's play buttons and Make all previews do)", "[integration][export][app][preview][threads]")
+{
+    App app;
+    const auto quieter = app.addVirtual ("Drums/Kick 44k1 16 mono.wav", "Kick quieter", [] (rc::Recipe& r) { r.region.reverse = true; r.level.gainDb = -6.0; });
+    ex::ExportScope scope;
+    scope.items = { app.sample ("Drums/Snare 48k 24 mono.wav"), quieter };
+    scope.label = "Threads";
+    ex::ExportOptions o;
+    o.destination = app.out;
+    auto prepared = app.service->prepare (scope, o);
+    REQUIRE (prepared.ok());
+    const auto plan = std::make_shared<const ex::PreparedExport> (std::move (*prepared));
+    const std::string owner = ex::ExportService::sessionPreviewOwner();
+    c::CancelToken cancel;
+    constexpr int workers = 4;
+    std::vector<std::optional<sv::Result<ex::PreviewResult>>> results (workers);
+    std::atomic<bool> go { false }, done { false };
+    std::atomic<int> finished { 0 };
+    std::vector<std::thread> threads;
+    for (int t = 0; t < workers; ++t)
+        threads.emplace_back ([&, t]
+        {
+            while (! go.load()) std::this_thread::yield();
+            results[(std::size_t) t].emplace (app.service->preview (*plan, 1, owner, cancel, t % 2 == 0));   // half decode, half only render
+            ++finished;
+        });
+    std::atomic<bool> tooMany { false };
+    std::atomic<int> reads { 0 };
+    std::thread reader ([&]
+    {
+        while (! go.load()) std::this_thread::yield();
+        do { if (app.service->previewStats (owner).entries > 1) tooMany = true; ++reads; std::this_thread::yield(); } while (! done.load());
+    });
+    go = true;
+    for (auto& th : threads) th.join();
+    done = true;
+    reader.join();
+    REQUIRE (finished.load() == workers);
+    CHECK (reads.load() > 0);
+    CHECK_FALSE (tooMany.load());                                   // never more than one entry for the owner
+    int made = 0;
+    std::filesystem::path file;
+    for (auto& r : results)
+    {
+        REQUIRE (r.has_value());
+        REQUIRE (r->ok());
+        if ((*r)->madeNow) ++made;
+        if (file.empty()) file = (*r)->preview.file;
+        CHECK ((*r)->preview.file == file);                         // one file in the store for the key
+    }
+    CHECK (made == 1);                                              // concurrent requests for one key render once (C6)
+    CHECK (app.service->previewStats (owner).entries == 1);
+    CHECK (app.service->releasePreviews (owner) == 1);
     CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
 }

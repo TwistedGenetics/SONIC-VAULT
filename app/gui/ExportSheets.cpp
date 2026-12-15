@@ -1632,10 +1632,15 @@ void ExportSheet::paintPreviews (juce::Graphics& g, juce::Rectangle<float> body)
         hot.push_back ({ r, [this, asExported] { playSide (asExported); }, shownPreview != nullptr, "Make the preview first: press a file's play button." });
         bx += bw + 14;
     }
-    const juce::String lm = shownPreview && shownPreview->levelMatchDb != 0.0 && levelMatch
-        ? "switch while playing to compare (level matched: as exported " + juce::String (shownPreview->levelMatchDb >= 0 ? "+" : "") + juce::String (shownPreview->levelMatchDb, 1) + " dB)"
-        : juce::String ("switch while playing to compare") + (levelMatch ? " (level matched)" : " (not level matched)");
-    text (g, lm, { bx + 4, by, w - (bx - x) - 250, 42 }, 15.5f, Weight::regular, col (C::ink2));
+    // the mockup's line, and under it (F-8, provisional) the gain the level matching applies
+    const float lmw = w - (bx - x) - 250;
+    text (g, juce::String ("switch while playing to compare") + (levelMatch ? " (level matched)" : " (not level matched)"),
+          { bx + 4, by - 1, lmw, 22 }, 15.5f, Weight::regular, col (C::ink2));
+    const juce::String gain = ! shownPreview ? juce::String()
+        : ! levelMatch ? juce::String ("both play at their own level")
+        : shownPreview->levelMatchDb == 0.0 ? juce::String ("no gain needed")
+        : "as exported " + juce::String (shownPreview->levelMatchDb >= 0 ? "+" : "") + juce::String (shownPreview->levelMatchDb, 1) + " dB, to the source's RMS";
+    text (g, gain, { bx + 4, by + 21, lmw, 22 }, 15, Weight::regular, col (C::ink3));
     segs (g, x + w - 236, by + 4, { { "Level match", levelMatch, true, [this] { setLevelMatch (true); } }, { "Off", ! levelMatch, true, [this] { setLevelMatch (false); } } }, hot);
 
     // ---- right: the selected file, where previews are kept, the counts and actions
