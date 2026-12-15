@@ -281,7 +281,14 @@ From the draft budgets (ARCHITECTURE.md §6.1, for the reference Mac) and the Ph
 | No library file written | the end-to-end test and the self-test hash every file before and after (xxh3-128) |
 | Threads: queries, decisions and pausing while the indexer runs | `similarity service: queries, decisions and pausing while the indexer runs`, also under ThreadSanitizer (below) |
 
-**Tests** (Linux cloud workspace, 2 vCPU, GCC 13.3, system SQLite 3.45; commands through the shared slot): filled in below by the final run.
+**Tests** (Linux cloud workspace, 2 vCPU, GCC 13.3, system SQLite 3.45; every command through the shared slot):
+- `svtest.sh int-E gui -R similarity` at `e24ab567` (the first build with the service and the app hooks): **79/79 passed** (the similarity unit tests, the two integration similarity tests, the three service tests).
+- **The whole gui suite** (`svtest.sh int-E gui`, which contains the libs suite) at `a6f07408`: **605 tests, 602 passed, 3 failed: exactly the three intended failures** (key/0.3.0, the editor S-5 harness, `ai_dsp_port_validation_report`).
+- **App self-tests** (xvfb, a fresh generated showcase library each): `--similarity-selftest` 0 checks failed (at `e24ab567` and again at `a6f07408`); `--integration-selftest`, `--editor-selftest` and `--evidence-selftest` exit 0 on both builds.
+- ThreadSanitizer: see below (libs-only `tsan` build, once, at the end; deleted after).
+- Measurements: RESULTS.md §6 (one run each, generated data).
+
+**Pushed:** `d21aadb1` (03:33 UTC; merged by the lead into the integration branch, b369f7ad), then `697f4fba`.
 
 **Defects found and fixed this session:** none in earlier code. In new code before the first build: a shadowed name (`-Wshadow`), and the confirm button's first wording ("Same sound", which D-43 uses for another classification).
 
