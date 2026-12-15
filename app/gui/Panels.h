@@ -77,6 +77,10 @@ public:
     void itemDragExit (const SourceDetails&) override;
     void itemDropped (const SourceDetails&) override;
     std::function<void (std::int64_t editorToken, std::int64_t node)> onEditorTileDropped;
+    /** Stream F hook (D-51): "Export..." in the right-click menu of a folder, collection, project or smart folder,
+        and of a library's folder. Unset: no such item. */
+    std::function<void (std::int64_t node, std::string name)> onExportNode;
+    std::function<void (std::int64_t libraryId, std::string relPath, std::string name)> onExportLibraryFolder;
     /** Screenshots: the feedback of dragging `node` (or, with nodes empty, these samples) to `at` (sidebar
         coordinates), exactly as during a real drag. */
     void previewNodeDrag (std::int64_t node, juce::Point<float> at, bool copy = false);

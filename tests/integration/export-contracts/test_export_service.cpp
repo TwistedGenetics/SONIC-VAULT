@@ -20,6 +20,7 @@
 #include <fstream>
 #include <iterator>
 #include <atomic>
+#include <cmath>
 #include <chrono>
 #include <functional>
 #include <thread>
@@ -54,6 +55,12 @@ struct App
     {
         out = lib.tmp.path / "Exports";
         fs::create_directories (out);
+        reopen();
+    }
+    /** Opens the service (again: as at the next start of the app). */
+    void reopen()
+    {
+        service.reset();
         ex::ExportServiceConfig cfg;
         cfg.database = lib.dbFile;
         cfg.cacheRoot = lib.tmp.path / "Caches";
@@ -344,4 +351,102 @@ TEST_CASE ("integration, export in the app: a library folder as a ZIP; refusals 
     for (const auto& e : fs::directory_iterator (app.out))
         if (sv::pathToUtf8 (e.path().filename()).rfind (ex::stagingPrefix, 0) == 0) left.push_back (sv::pathToUtf8 (e.path().filename()));
     CHECK (left.empty());                                           // no staging folder left behind
+}
+
+TEST_CASE ("integration, export in the app: previews (screen 04): the render the export will write, kept for the project, level matched, "
+           "and reused by the export", "[integration][export][app][preview]")
+{
+    App app;
+    const auto kick = app.sample ("Drums/Kick 44k1 16 mono.wav");
+    const auto quieter = app.addVirtual ("Drums/Kick 44k1 16 mono.wav", "Kick quieter", [] (rc::Recipe& r) { r.region.reverse = true; r.level.gainDb = -6.0; });
+    ex::ExportScope scope;
+    scope.items = { kick, quieter };
+    scope.label = "Preview Pack";
+    ex::ExportOptions o;
+    o.destination = app.out;
+    auto prepared = app.service->prepare (scope, o);
+    REQUIRE (prepared.ok());
+    REQUIRE (prepared->canExport());
+    CHECK (prepared->packProjectUuid.empty());                     // a selection: the caller names the previews' owner
+    const std::string owner = ex::ExportService::sessionPreviewOwner();
+    c::CancelToken cancel;
+
+    // A copy is its source: nothing is rendered, and it is not level-shifted.
+    auto copy = app.service->preview (*prepared, 0, owner, cancel);
+    REQUIRE (copy.ok());
+    CHECK_FALSE (copy->madeNow);
+    CHECK (copy->preview.file == prepared->plan.items[0].info.sourcePath);
+    CHECK (copy->levelMatchDb == 0.0);
+
+    // The virtual sample: rendered once into the store, pinned for the owner, decoded as the export writes it.
+    auto first = app.service->preview (*prepared, 1, owner, cancel);
+    REQUIRE (first.ok());
+    CHECK (first->madeNow);
+    REQUIRE (first->preview.cacheEntry.has_value());
+    CHECK (fs::exists (first->preview.file));
+    CHECK (first->exported.sampleRate == 44100);
+    CHECK (first->exported.frames == first->source.frames);        // reversed: the same length
+    // Level matching: -6 dB of gain gives +6.02 dB (20 log10 2) back, by RMS, within the 16-bit dither.
+    CHECK (std::abs (first->levelMatchDb - 20.0 * std::log10 (1.0 / std::pow (10.0, -6.0 / 20.0))) < 0.05);
+    const auto stats = app.service->previewStats (owner);
+    CHECK (stats.entries == 1);
+    CHECK (stats.bytes == first->preview.cacheEntry->bytes);
+    auto again = app.service->preview (*prepared, 1, owner, cancel);
+    REQUIRE (again.ok());
+    CHECK_FALSE (again->madeNow);                                   // the store had it
+    CHECK (again->preview.file == first->preview.file);
+
+    // The export reuses the preview's render, and writes exactly the previewed bytes.
+    const auto outcome = app.exportOnWorker (*prepared, cancel);
+    REQUIRE (outcome.report.state == ex::JobState::completed);
+    CHECK (outcome.renders == 0);
+    CHECK (outcome.verify.passed());
+    CHECK (sv::sha256Hex (fileBytes (outcome.report.target / "Kick quieter.wav")) == first->preview.cacheEntry->outputSha256);
+
+    // Releasing the previews releases the pins; the render stays in the store until it needs the space.
+    CHECK (app.service->releasePreviews (owner) == 1);
+    CHECK (app.service->previewStats (owner).entries == 0);
+    CHECK (fs::exists (first->preview.file));
+    CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+}
+
+TEST_CASE ("integration, export in the app: previews of a pack project are kept for the project; a skipped or out-of-range item is refused",
+           "[integration][export][app][preview]")
+{
+    App app;
+    sv::virt::Organiser organiser (*app.lib.db);
+    sv::virt::NewNode pack;
+    pack.kind = ex::NodeKind::packProject;
+    pack.name = "Project Previews";
+    auto root = organiser.create (pack);
+    REQUIRE (root.ok());
+    const auto up = app.addVirtual ("Breaks/Amen 32k 16 mono.wav", "Amen up 3", [] (rc::Recipe& r) { r.pitch.transposeSemitones = 3; });
+    REQUIRE (organiser.addItems (*root, { up }).ok());
+    ex::ExportScope scope;
+    scope.kind = ex::ExportScope::Kind::node;
+    scope.node = *root;
+    ex::ExportOptions o;
+    o.destination = app.out;
+    auto prepared = app.service->prepare (scope, o);
+    REQUIRE (prepared.ok());
+    const auto info = organiser.node (*root);
+    REQUIRE (info.ok());
+    CHECK (prepared->packProjectUuid == info->uuid);
+    c::CancelToken cancel;
+    auto pv = app.service->preview (*prepared, 0, prepared->packProjectUuid, cancel);
+    REQUIRE (pv.ok());
+    CHECK (pv->madeNow);
+    CHECK (app.service->previewStats (prepared->packProjectUuid).entries >= 1);
+    CHECK_FALSE (app.service->preview (*prepared, 5, prepared->packProjectUuid, cancel).ok());
+    CHECK_FALSE (app.service->preview (*prepared, 0, std::string(), cancel).ok());
+
+    // A sheet's own (session) previews are released at the next start if the app stopped before the sheet
+    // closed; a pack project's previews stay pinned for the project.
+    const auto session = ex::ExportService::sessionPreviewOwner();
+    REQUIRE (app.service->preview (*prepared, 0, session, cancel, false).ok());
+    CHECK (app.service->previewStats (session).entries == 1);
+    app.reopen();
+    CHECK (app.service->previewStats (session).entries == 0);
+    CHECK (app.service->previewStats (prepared->packProjectUuid).entries >= 1);
+    CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
 }

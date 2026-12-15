@@ -80,14 +80,17 @@ generated showcase library, at 1600 x 976 in the Linux GUI build (JUCE's softwar
 - **Options.** (a) 16 pads, with each target's limits shown as "to verify" until verified; (b) more pages of 16.
 - **Recommended: (a).**
 - **Built, provisional:** (a): 16 pads from C1 (MIDI 36). MPC programs: 4 layers per pad, "to verify".
-- **Not built yet:** dropping samples onto a pad (Add layer chooses from the collection instead).
+- **Built (15 December, F-gui2):** samples dropped from the browser or the Finder onto a pad become its layers;
+  files outside every library are refused, and the kit builder says so.
 
 ## F-8. Preview A/B comparison level-matched by default?
 
 - **Options.** (a) Yes; (b) no.
 - **Recommended: (a)**, so the comparison is about the conversion, not the level.
-- **Not built:** the previews screen (04). Its engine exists (F-22); the screen was not built in this increment
-  for lack of time, not because of this question.
+- **Built, provisional (15 December, F-gui2):** (a). The previews page levels "As exported" to the source by RMS
+  (limited to +-24 dB) and shows the gain it applied; a "Level match / Off" switch beside the A/B buttons changes
+  it, and the default is one line (`ExportSheet::levelMatch`). Each preview is rendered once into the render cache,
+  pinned for the pack project (or, for a selection, while the sheet is open), and the export reuses it.
 
 ## F-9. Approval of the export screens, and the six proposals beyond the approved design
 
@@ -103,7 +106,10 @@ generated showcase library, at 1600 x 976 in the Linux GUI build (JUCE's softwar
     generation; the mockup has none.
   - **Mono** is shown but not offered: the renderer's channel conversion (`tg.channels/1`) is a proposed method,
     not validated, so it is not exposed (D-51: no unvalidated processing as production quality).
-  - Previews... is shown and unavailable (screen 04 not built).
+  - Previews (screen 04) is built (F-gui2): the play buttons, the A/B switch and Make all and Release previews
+    work as drawn; added: the "Level match / Off" switch (F-8).
+  - Right-click Export... in the sidebar (folders, collections, projects, smart folders, and a library's folders):
+    not drawn in any mockup; one menu item in the approved menu style.
   - The progress page and the final report are new pages in the same style (the mockups have none).
   - The Pack builder tab shows the pack projects and collections with Export and Kit builder; the Phase 0 pack
     builder (metadata, naming templates, batch variations) is not built, and the tab says so.
@@ -140,3 +146,28 @@ generated showcase library, at 1600 x 976 in the Linux GUI build (JUCE's softwar
   kept renders that DAW projects then refer to by path, so the folder cannot be changed afterwards without
   breaking those projects: not reversible, so not built on a provisional answer. The hook is ready
   (`ExportHost::service()->renderStore()`, contract C6).
+
+## F-13. The pack builder: pack details, naming templates and variations
+
+- **Question.** Should Stream F draw a Modular Dark design for the rest of the pack builder, for approval? That is:
+  the pack's details (name, short name, manufacturer, version, description, genre, artwork), the naming-template
+  editor with its live preview, and batch variations (for example chromatic variations from one recipe).
+- **Why it is asked.** These are in the Phase 0 secondary screen `design/mockups/screens/pack-builder.html`.
+  D-03 approved Concept 2 Modular for the main window only, not the secondary screens, and F's proposed export
+  screens (01 to 06) do not cover them. So no approved design exists.
+- **Options.**
+  - (a) F draws two screens in the approved style for the owner's approval, then builds them: a pack details and
+    naming sheet opened from the Pack builder tab, and a variations sheet.
+  - (b) Build them from the Phase 0 mockup as it is, in its Foundry theme.
+  - (c) Leave them out of 0.2.0.
+- **Recommended: (a).** The engine already supports them:
+  - the pack metadata goes into the manifest (`ExportSettings::pack`);
+  - `naming-template/1.0` with filters, collisions and file-system rules;
+  - the recipes exist for variations.
+
+  Only their screens are missing. (b) would bring an unapproved theme into the app.
+- **Paused until answered:** the pack details, naming-template and variations screens. Exports meanwhile use:
+  - the pack's name (the project's, the folder's or "Selection");
+  - the profile's naming template (`{name}`);
+  - the profile's file-system rules (chosen in the export sheet).
+
