@@ -304,7 +304,7 @@ TEST_CASE ("integration, export in the app: a library folder as a ZIP; refusals 
     }
     SECTION ("no destination, or a relative one, is refused: an export goes only where the person chose")
     {
-        for (const fs::path d : { fs::path(), fs::path ("Exports") })
+        for (const auto& d : { fs::path(), fs::path ("Exports") })
         {
             o.destination = d;
             auto prepared = app.service->prepare (folder, o);
