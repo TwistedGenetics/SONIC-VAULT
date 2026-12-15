@@ -85,6 +85,7 @@ void applyView (const EditorView& v, EditorWindowA::Content& c)
         row.editable = e.editable;
         row.bands = e.bands;
         row.width = e.width;
+        if (e.vintage) row.vintage = EditorWindowA::EffectRow::Vintage { e.vintage->machine, e.vintage->drive, e.vintage->mix };
         c.effects.push_back (std::move (row));
     }
 }

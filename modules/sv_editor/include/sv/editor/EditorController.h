@@ -21,6 +21,7 @@
 //   eq-band             b = effect, a = band (the band count appends one), text = "<kind> <freq_hz> <gain_db> <q>"
 //   eq-band-remove      b = effect, a = band
 //   width               b = effect, text = the width (0..2)
+//   vintage             b = effect, text = "<machine> <drive> <mix>" (the schema's machine names; drive and mix 0..1)
 // Numbers are JSON number text (recipe::parseDouble; U+2212 is read as a minus). The ranges are the schema's
 // (ParameterRanges.h): validation refuses a value outside them, with its reason. An edit that would make the
 // renderer refuse the recipe for a new reason (a fade longer than the output, a band at or above Nyquist, a
@@ -86,6 +87,9 @@ struct EffectView
     bool editable = false;
     std::vector<recipe::EqBand> bands;      // eq: the bands, in order
     std::optional<double> width;            // stereo width: 0 mono, 1 unchanged, 2 double the side
+    /** A vintage sampler's style (the recipe's machine name), drive and mix. */
+    struct Vintage { std::string machine; double drive = 0, mix = 1; };
+    std::optional<Vintage> vintage;
 };
 
 /** A fade's values (stage 8): output frames, the curve by its schema name, the tension when set. */
