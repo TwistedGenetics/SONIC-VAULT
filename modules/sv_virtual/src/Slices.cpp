@@ -165,6 +165,16 @@ bool storedRecipeIs (db::Database& db, std::int64_t recipeId, const recipe::Reci
 }
 
 Error storeMisbehaved (const std::string& what) { return fail (errc::conflict, "The recipe store " + what + "; nothing was changed."); }
+
+/** A new saved version changes only these columns of the virtual sample (editor::RecipeStore::save). */
+bool onlyVersionColumnsChanged (const RowImage& before, const RowImage& after)
+{
+    static const std::set<std::string> version { "recipe_id", "out_duration_ms", "out_root_midi", "out_bpm", "out_channels", "updated_at" };
+    if (before.size() != after.size()) return false;
+    for (std::size_t i = 0; i < before.size(); ++i)
+        if (before[i].first != after[i].first || (! version.count (before[i].first) && ! (before[i].second == after[i].second))) return false;
+    return true;
+}
 } // namespace
 
 // ---- rules -----------------------------------------------------------------------------------------
@@ -459,7 +469,8 @@ Result<void> saveSliceVersions (Organiser& organiser, const WriteGuard& guard, S
             ChangeSet written;     // the same table rules as every recorded step (ChangeSet.h)
             written.rows.push_back ({ "virtual_samples", slice, rowBefore, rowAfter });
             written.groups.push_back ({ historyTable, slice, historyBefore, historyAfter });
-            if (! checkTableRules (written)) return storeMisbehaved ("changed more of the slice than a new version");
+            if (! checkTableRules (written) || ! onlyVersionColumnsChanged (*rowBefore, *rowAfter))
+                return storeMisbehaved ("changed more of the slice than a new version");
             const bool versionAdded = historyAfter.size() == historyBefore.size() + 1;
             if (! versionAdded && historyAfter.size() != historyBefore.size()) return storeMisbehaved ("changed the slice's saved versions");
             if (! versionAdded && ! (*rowBefore == *rowAfter)) return storeMisbehaved ("changed the slice without saving a version");
