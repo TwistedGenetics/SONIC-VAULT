@@ -381,7 +381,7 @@ void Sidebar::mouseUp (const juce::MouseEvent& e)
 {
     if (model.organisationSidebar() && draggingNode)
     {
-        // Screen 04: the drop. One undo step (a copy is two: the duplicate and its move).
+        // Screen 04: the drop. One undo step (a copy too: the duplicate and its move in one batch, D-51).
         const auto plan = planNodeDrop (pressedNode, e.position, e.mods.isAltDown());
         const auto node = pressedNode;
         endDragPreview();
@@ -1124,7 +1124,13 @@ void Sidebar::mouseDown (const juce::MouseEvent& e)
         const float h = (float) rowHeight (it);
         if (e.position.y >= y && e.position.y < y + h)
         {
-            if (it.id > 0 && it.kind != TreeItem::Kind::folder && it.kind != TreeItem::Kind::library && it.kind != TreeItem::Kind::all) pressedNode = it.id;
+            if (it.id > 0 && it.kind != TreeItem::Kind::folder && it.kind != TreeItem::Kind::library && it.kind != TreeItem::Kind::all)
+            {
+                pressedNode = it.id;
+                // D-51 (screen 02's ↩ for Rename): the pressed organisation row takes the keyboard focus, as in the
+                // Finder; keys the sidebar does not use still reach the browser through MainComponent.
+                grabKeyboardFocus();
+            }
             break;
         }
         y += h;

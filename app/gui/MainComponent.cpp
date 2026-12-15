@@ -267,6 +267,13 @@ bool MainComponent::keyPressed (const juce::KeyPress& k)
             sidebar.repaint();
             return true;
         }
+        // Screen 02's ↩ for Rename (D-51, deviation 1 resolved): Return renames the selected row while the sidebar
+        // has the keyboard focus; elsewhere it keeps Phase 1's meaning (it auditions the selected sample).
+        if (k == juce::KeyPress::returnKey && sidebar.hasKeyboardFocus (true))
+        {
+            sidebar.startRename (node.value);
+            return true;
+        }
     }
     return browserPanel.keyPressed (k);
 }
