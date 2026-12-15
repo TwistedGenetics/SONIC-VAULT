@@ -1685,7 +1685,7 @@ void KitBuilderSheet::paint (juce::Graphics& g)
     y += 42;
     text (g, "Written beside the samples: " + u8 (kit.name) + "." + exp::programFormatName (kit.format), { x, y, w, 22 }, 15, Weight::regular, col (C::ink3));
     y += 30;
-    if (kit.format == exp::ProgramFormat::mpcXpm) { badge (g, x, y, "MPC program: hardware compatibility unverified", Tone::warn); y += 36; }
+    if (kit.format == exp::ProgramFormat::mpcXpm) { badge (g, x, y, "MPC: hardware compatibility unverified", Tone::warn); y += 36; }
     text (g, "Target limits", { x, y, w, 22 }, 15, Weight::bold, col (C::ink2));
     y += 28;
     const juce::String lim = juce::String ("16 pads") + juce::String::fromUTF8 (" \xC2\xB7 ") + (kit.format == exp::ProgramFormat::mpcXpm ? "4 layers per pad" : "no layer limit");

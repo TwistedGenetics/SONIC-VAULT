@@ -2999,7 +2999,7 @@ private:
             {
                 ex::ExportScope scope;
                 scope.items = { { ex::ItemRef::Kind::sample, amen }, { ex::ItemRef::Kind::virtualSample, virtualId } };
-                scope.label = "Export Self-Test";
+                scope.label = "Self-Test Pack";
                 sheet = window->showExport (scope);
                 sheet->setDestination (destination);
                 sheet->setPrograms ({ ex::ProgramFormat::sfz, ex::ProgramFormat::mpcXpm });
