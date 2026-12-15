@@ -108,7 +108,8 @@ void MainComponent::showTab (int tab)
 {
     phaseMessage.clear();
     if (tab == 1) phaseMessage = "Collections, folders and projects are in the sidebar: make one with the + beside a group, and drag samples onto it.";
-    if (tab == 2) phaseMessage = "Pack builder: naming templates, batch variations and pack export arrive in Phase 6.";
+    // Shown only where no pack builder panel is connected (makePackBuilder; the app's window always connects one)
+    if (tab == 2) phaseMessage = juce::String::fromUTF8 ("Pack builder: export a collection or pack project with File \xE2\x80\xBA Export, or build a kit with File \xE2\x80\xBA Kit Builder.");
     Source s;
     if (tab == 3) { s.kind = SourceKind::review; s.label = "Needs review (conflicting or weak evidence)"; }
     model.setSource (s);
