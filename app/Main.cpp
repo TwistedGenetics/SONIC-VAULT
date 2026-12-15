@@ -2152,8 +2152,10 @@ public:
             m.addItem (6, juce::String::fromUTF8 ("Back Up Database\xE2\x80\xA6"));
             m.addItem (12, juce::String::fromUTF8 ("Back Up Organisation\xE2\x80\xA6"));
             m.addItem (13, juce::String::fromUTF8 ("Restore Organisation\xE2\x80\xA6"));
-            m.addItem (14, juce::String::fromUTF8 ("Export Collection\xE2\x80\xA6"), canExportPortableCollection (model));   // D-51, doc 10 §5
-            m.addItem (15, juce::String::fromUTF8 ("Import Collection\xE2\x80\xA6"));
+            // D-51, doc 10 §5 (Stream B). 17 and 18, not 14 and 15: those are Stream F's Export and Kit Builder below, and
+            // menuItemSelected is given the ID alone (the integration self-test checks every ID is used once).
+            m.addItem (17, juce::String::fromUTF8 ("Export Collection\xE2\x80\xA6"), canExportPortableCollection (model));
+            m.addItem (18, juce::String::fromUTF8 ("Import Collection\xE2\x80\xA6"));
             m.addSeparator();
             // Stream F (D-51): export of the sidebar's collection or project, the browser's folder or the selection
             m.addItem (14, juce::String::fromUTF8 ("Export\xE2\x80\xA6"));
@@ -2271,8 +2273,8 @@ public:
             });
             return;
         }
-        if (id == 14 && content) { exportPortableCollection (*content, model, restoreChooser); return; }   // D-51 (Stream B), doc 10 §5
-        if (id == 15 && content) { importPortableCollection (*content, model, restoreChooser); return; }
+        if (id == 17 && content) { exportPortableCollection (*content, model, restoreChooser); return; }   // D-51 (Stream B), doc 10 §5
+        if (id == 18 && content) { importPortableCollection (*content, model, restoreChooser); return; }
         if (id >= 20 && id < 25) { model.setView ((View) (id - 20)); return; }
         if (id >= 60 && id <= 68)
         {
@@ -2647,6 +2649,7 @@ public:
         check (before.collectionItems.size() == 1 && before.membership.size() >= 1 && std::find (before.smartResults.begin(), before.smartResults.end(), amen) != before.smartResults.end(),
                "the sample sits in the collection \"Integration set\" and in the results of the smart folder \"Amen breaks\"");
         window = std::make_unique<MainWindow> ("SONIC-VAULT", *model, *settings);
+        checkMenuIds();
         startTimer (100);
     }
     ~IntegrationSelfTest() override { stopTimer(); window.reset(); settings.reset(); model.reset(); }
@@ -2685,6 +2688,31 @@ private:
     {
         std::fprintf (stdout, "%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
         if (! ok) ++failures;
+    }
+    /** menuItemSelected is given an item's ID alone, so two items with one ID run one command. The D-51 merge gave
+        Stream B's Export Collection and Import Collection the IDs of Stream F's Export and Kit Builder (14 and 15). */
+    void checkMenuIds()
+    {
+        juce::MenuBarModel& bar = *window;
+        const auto names = bar.getMenuBarNames();
+        std::map<int, std::string> seen;
+        std::string clashes;
+        int items = 0;
+        for (int i = 0; i < names.size(); ++i)
+        {
+            auto menu = bar.getMenuForIndex (i, names[i]);
+            for (juce::PopupMenu::MenuItemIterator it (menu, true); it.next();)
+            {
+                const auto& item = it.getItem();
+                if (item.itemID == 0) continue;   // separators, headers, submenu titles
+                const auto label = (names[i] + " > " + item.text).toStdString();
+                ++items;
+                if (const auto [at, fresh] = seen.emplace (item.itemID, label); ! fresh)
+                    clashes += " " + std::to_string (item.itemID) + " is " + at->second + " and " + label + ";";
+            }
+        }
+        check (items > 20 && clashes.empty(), "every menu item has its own ID (" + std::to_string (items) + " items in "
+                                                   + std::to_string (names.size()) + " menus), so each runs its own command" + clashes);
     }
     void fail (const std::string& why)
     {
