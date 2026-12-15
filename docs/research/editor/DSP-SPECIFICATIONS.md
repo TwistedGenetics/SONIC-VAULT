@@ -835,11 +835,15 @@ the machines' published nominal word length and sample rate, and every other cho
     | (Vf) | **Met.** 9 tones from 100 Hz to 21 kHz (where \|H\|² > −40 dB): within **0.00006 dB** of the Butterworth. |
     | (Vg) drive | **Met.** +2.3651 / +6.3376 / +12.0433 dB against g / tanh g = +2.3655 / +6.3388 / +12.0470 dB at drive 0.25 / 0.5 / 1, largest difference **0.0037 dB**. |
     | (Vg) peak as first written | **Failed** for the MPC60 style (1.076046) and the S1000 style (1.015548). The SP-1200 style met it (1.000000). |
-    | (Vg) peak as changed, for the reviewer | Before the output filter the peak is 1.000000 in every style. The filtered styles' overshoot is as recorded above. **Not accepted** as a change; it waits for independent review. |
+    | (Vg) peak after the processing change (step 5's limit, 2a5da159) | **Met as written.** The peak is 1.000000 in every style, and before the output filter it is also 1.000000. Samples at full scale on that sine at drive 1: 3,900 (SP-1200 style), 9,998 (MPC60 style), 3,802 (S1000 style) of 44,100. These counts include the quantiser's negative full scale, so they are not the limiter's own count. The limit is a processing change made after the measurement, and it waits for independent review. |
     | (Vh) | **Met** for all three styles. Silence gives exact zeros. No NaN, infinity or denormal on sweep, noise, impulses, squares or +6 dBFS overs. Two renders are identical, the length is unchanged, and mix 0 is bit for bit. |
     | (Vi) | **Met.** The golden renders and keys are unchanged: the editor suite at 0e242e51, which includes this stage, passed the golden test. No existing recipe contains `tg.vintage/1`. |
     | (Vj) | **Met.** S950 style, Amiga style and `tg.eracrush/1` are refused, with the same code and message from `render()` and `keyFor()`. An accepted style's `keyFor()` equals its render's key, and the methods list names `tg.vintage/1`. |
 
-  - **Status:** measured, not accepted (D-16). Two targets were changed after measurement, (Ve) and the
-    peak in (Vg), and both wait for the independent reviewer, with both results kept here. The styles are
+  - **Status:** measured, not accepted (D-16). Two changes were made after measurement, and both wait for
+    the independent reviewer, with both results kept here:
+    - (Ve)'s stimulus (30,000 → 30,050 Hz);
+    - step 5's limit, which makes (Vg)'s full-scale peak target, unchanged, hold.
+    The rerun at 2a5da159 (merged as cdaacc5e on integration-work/C-d51) passes all 12 vintage and parameter
+    cases (1,256 assertions), and SciPy agrees as above. The styles are
     "hardware-inspired"; nothing here is a statement about the machines (D-41).
