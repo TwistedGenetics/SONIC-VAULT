@@ -1751,9 +1751,9 @@ private:
 // step with docs/parallel/TESTING-THE-INTEGRATED-BUILD.md (and docs/phase-1/TESTING-ON-YOUR-MAC.md for
 // the Phase 1 lines). Plain ASCII: juce::String reads a const char* as ASCII.
 const char* const buildStatusText =
-    "THIS BUILD\n\n"
-    "A test build of the integration branch: Phase 1 with the library organisation and the sample editor added. "
-    "It is not an approved beta. This list says what you can use and what is only shown.\n\n"
+    "THIS BUILD: " SV_PRODUCT_NAME " " SV_VERSION " " SV_BUILD_NAME "\n\n"
+    "A beta test build: Phase 1 with the library organisation and the sample editor added. Nothing after Phase 1 is "
+    "accepted yet. This list says what you can use and what is only shown.\n\n"
     "WORKS IN THIS BUILD\n\n"
     "Library (as in Phase 1)\n"
     "- Add library folders. They are only read: the app never changes, moves, renames or tags your files.\n"
@@ -1813,14 +1813,13 @@ const char* const buildStatusText =
     "(Keys play Slices). Up to 16 notes sound at once, each at its velocity: MIDI's, 100 for the computer keys, "
     "and for the on-screen keys by where you press (lower is louder).\n\n"
     "SHOWN BUT NOT WORKING YET (placeholders)\n\n"
-    "- Collections tab and Pack Builder tab (top of the window): only a message, and the Collections tab's message is out of "
-    "date. Collections, folders and projects are made and used in the sidebar.\n"
+    "- Collections tab and Pack Builder tab (top of the window): only a message. Collections, folders and projects are "
+    "made and used in the sidebar.\n"
     "- Export and pack building: no export screens yet; they wait for your decisions on the export designs. In the editor, "
     "Render to store, Export and the collection field are unavailable, with their reasons; the tile drags into the sidebar "
     "only, not out to a DAW or the Finder.\n"
     "- Edited samples and slices are shown only in the folders and collections you put them in: not under their original, "
-    "in the library list or in search yet. Selecting one shows nothing in the inspector, and its Recipe tab still says "
-    "edited versions arrive in Phase 3.\n"
+    "in the library list or in search yet. Selecting one shows nothing in the inspector.\n"
     "- Sharing a collection as a file (portable collections) is not in the window yet.\n"
     "- Time stretching and pitch shift that keeps the length: unavailable until the stretcher passes its quality test (S-5). "
     "Classic Akai and the vintage sampler: unavailable until measured; no hardware emulation is claimed.\n"
@@ -1880,7 +1879,7 @@ juce::String databaseOpenError (const std::string& what)
 juce::String aboutText()
 {
     juce::String t;
-    t << SV_PRODUCT_NAME << " " << SV_VERSION << " (Phase 1 test build)\n\n"
+    t << SV_PRODUCT_NAME << " " << SV_VERSION << " (" << SV_BUILD_NAME << ")\n\n"
       << "Git commit: " << SV_GIT_COMMIT << "\n"
       << "Database schema: " << sv::db::builtinMigrations().back().version << "\n"
 #if defined(__arm64__) || defined(__aarch64__)

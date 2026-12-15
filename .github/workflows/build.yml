@@ -111,8 +111,12 @@ jobs:
       - name: Package the test build (DMG, ad-hoc signed) and run the app from it
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          VERSION="0.1.0-$(git rev-parse --short=8 HEAD)"
-          tools/package/make_dmg.sh build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app build/macos-arm64/dist "$VERSION"
+          # the project version and the build's name, from CMakeLists.txt and cmake/SvBranding.cmake (D-51)
+          PV="$(sed -n 's/^project(SonicVault VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)"
+          NAME="$(sed -n 's/^set(SV_BUILD_NAME *"\([^"]*\)").*/\1/p' cmake/SvBranding.cmake)"
+          test -n "$PV" && test -n "$NAME"
+          VERSION="$PV-$(git rev-parse --short=8 HEAD)"
+          tools/package/make_dmg.sh build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app build/macos-arm64/dist "$VERSION" "$NAME"
           MNT=$(mktemp -d)
           for i in 1 2 3 4 5; do hdiutil attach -nobrowse -readonly -mountpoint "$MNT" build/macos-arm64/dist/*.dmg && break; sleep 5; done
           ls -la "$MNT"
