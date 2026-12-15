@@ -87,25 +87,54 @@ GitHub's merge commit), 14 December 2026 02:55 to 03:12 UTC. **All five jobs suc
 - **KI-71 in the Linux sanitizer job:** the step that lists third-party UBSan reports printed none (its only
   "runtime error" match in the log is the script's own text).
 - **What this run is not.** It tested the pin on the code of `lead/sqlite-3.55.0` at the time (`develop` plus the
-  pin: 163 to 179 tests per system), not the integrated beta (about 590 tests). The beta carries the pin since
-  `98750919`; its integration CI run is the lead's to record here: **INTEGRATION-RUN (lead)**.
+  pin: 163 to 179 tests per system), not the integrated beta (about 600 tests). The beta carries the pin since
+  `98750919`.
+
+**The integrated beta on 3.55.0: integration run 17**, `Build and test` 49446656675, event `pull_request`, head
+`e1db3339` (`integration/2026-12-14` with this branch at `afe68c80`), 15 December 2026 from 02:25 UTC. Counts from
+the lead (03:25 UTC); Stream A read the job logs through the GitHub API at 03:55 UTC and found the same:
+
+| Job | Tests | Failed (the three intended: key/0.3.0, S-5 harness, ai_dsp_port_validation_report) | Skipped | Guard test (KI-73) | SQLite reported |
+|---|---|---|---|---|---|
+| macOS arm64 (app + tests) | 612 | 3 | 1 | Passed | "SQLite 3.55.0" |
+| Linux x64 (libraries + tests, sanitizers) | 607 | 3 | 0 | Passed | "SQLite 3.55.0" |
+| Windows x64 (libraries + tests, D-08) | 595 | 3 | 4 | Passed | "SQLite 3.55.0" |
+| macOS arm64 ThreadSanitizer | 609 | 3 | 1 | Passed | not printed in this job |
+| Linux GUI build and screenshot regression | (screenshots) | success | | | |
+
+- The four test jobs are marked failed by the three intended failures alone; nothing else failed.
+- The Linux job's step that lists third-party UBSan reports printed none (KI-71).
+- The guard test passed in all four test jobs. That shows the linked SQLite is 3.51.3 or later on every system;
+  it is not a test of the race (section 3).
 
 ## 6. What was run on 3.55.0 in this workspace, and what was not
 
 This workspace cannot reach sqlite.org, and its builds normally link the system SQLite 3.45.1
-(`SV_USE_SYSTEM_SQLITE`, KI-17). So every local test run before 15 December ran on **3.45.1**, not 3.55.0.
+(`SV_USE_SYSTEM_SQLITE`, KI-17). Every local run of Sonic Vault's tests was on **3.45.1**, not 3.55.0.
 
-**On 15 December, on 3.55.0.** The amalgamation regenerated on 14 December from SQLite's Git mirror (tag
-`version-3.55.0`) was used: `sqlite3.c` SHA3-256 `0ec0baba5c3f7d2a1b50193495f90d4336bf218d7d10ee29af0c7dedf16d3156`,
-identical to the release log; source id `2026-12-07 14:18:39 c63252be…a985`. Builds used it through
-`-DSV_USE_SYSTEM_SQLITE=OFF -DFETCHCONTENT_SOURCE_DIR_SQLITE=…`, with our pin's compile definitions
-(`third_party/CMakeLists.txt`).
-- **The libraries' whole test suite under ASan and UBSan** (the `asan` kind: what CI's Linux sanitizer job runs), at
-  `1f7ef1ae`: LOCAL-SUITE.
-- **Downgrade and backup:** LOCAL-DOWNGRADE.
+**The only local use of 3.55.0** was SQLite's own shell, built from the amalgamation regenerated on 14 December
+from SQLite's Git mirror (tag `version-3.55.0`): `sqlite3.c` SHA3-256
+`0ec0baba5c3f7d2a1b50193495f90d4336bf218d7d10ee29af0c7dedf16d3156`, identical to the release log; source id
+`2026-12-07 14:18:39 c63252be…a985`. It was used for the KI-71 reproduction (section 4), not for Sonic Vault's code.
 
-**Not run on 3.55.0 here:** the app and its self-tests (they ran on 3.45.1); ThreadSanitizer; macOS and Windows
-(CI only).
+**A local build of Sonic Vault on 3.55.0 was planned for 15 December and not run.** The plan was an `asan` build
+through `-DSV_USE_SYSTEM_SQLITE=OFF -DFETCHCONTENT_SOURCE_DIR_SQLITE=…`. It was dropped under the lead's throughput
+rule of 03:25 UTC: the build queue held 18 jobs on two cores, this branch changes no threading, and run 17's Linux
+job had already run the whole suite under ASan and UBSan on 3.55.0 (section 5).
+- **So the downgrade check (section 7, item 4) has not been run.** It needs a `svault` built on 3.55.0; none exists
+  here. The procedure, for a reviewer or a later job:
+  1. Copy `tests/fixtures/legacy/library-532f7f9-schema7.sqlite` to `<dir>/data/library.sqlite`.
+  2. Run `svault --db <dir>/data/library.sqlite libraries` with a 3.55.0 build. It migrates the library and
+     writes `<dir>/data/backups/*.sqlite`.
+  3. Open both files with SQLite 3.50.4's shell and run `PRAGMA integrity_check` (expected: `ok`).
+  4. Count `sample_files` and `sample_user` (unchanged by the migration).
+
+**Run locally on the system SQLite 3.45.1 (KI-17), not on 3.55.0:** the gui configuration's whole suite at
+`38a54b92`'s code. 607 tests: 601 passed, 3 skipped, 3 failed (the intended three). The guard test was skipped, as
+designed. The app's editor, integration and evidence self-tests also ran on 3.45.1.
+
+**Not run on 3.55.0 here:** any of Sonic Vault's tests, the app, or the downgrade check. On 3.55.0 the integrated beta
+ran only in CI (run 17), including ThreadSanitizer, macOS and Windows.
 
 ## 7. What a reviewer checks
 
@@ -115,8 +144,8 @@ identical to the release log; source id `2026-12-07 14:18:39 c63252be…a985`. B
 2. **The source.** `sqlite3.c` in a CI build (`build/*/_deps/sqlite-src/sqlite3.c`) has SHA3-256 `0ec0baba…3156`,
    as in the 3.55.0 release log. The `walCheckpoint` change is present (section 2), as is the KI-71 workaround
    (`balance_nonroot`, `if (nNew>nOld) …`).
-3. **CI.** Run 49201733924 (section 5) and the beta's integration run on or after `98750919`: all jobs pass apart
-   from the three intended failures. The guard test passes on every system. No third-party UBSan report.
+3. **CI.** Run 49201733924 and integration run 17, 49446656675 (section 5): all jobs pass apart from the three
+   intended failures. The guard test passes on every system. No third-party UBSan report.
 4. **Downgrade (ADR-0029 / proposal §8 item 4).** A library written by the new build, and its migration backup,
    open in SQLite 3.50.4 and pass `PRAGMA integrity_check`. Section 6 gives this workspace's check; a reviewer may
    repeat it on a Mac.
@@ -130,4 +159,5 @@ identical to the release log; source id `2026-12-07 14:18:39 c63252be…a985`. B
 - The race itself is not reproduced (section 3).
 - The 3.50.7 backport is not verified.
 - No macOS or Windows run outside CI.
-- The beta's integration run on 3.55.0 is the lead's (section 5).
+- The downgrade check (section 6) has not been run.
+- The 3.55.0 results for the integrated beta are CI's (run 17, section 5); none are local.
