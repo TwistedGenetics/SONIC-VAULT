@@ -30,6 +30,8 @@ add_executable(sv_s5_pghi "${CMAKE_CURRENT_LIST_DIR}/editor/eval/s5_pghi.cpp")
 target_include_directories(sv_s5_pghi PRIVATE "${CMAKE_CURRENT_LIST_DIR}/editor")
 target_compile_options(sv_s5_pghi PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>)
 target_link_libraries(sv_s5_pghi PRIVATE sv_dsp sv_tp_r8brain)
+# r8brain includes <windows.h>, whose min and max macros break std::max (MSVC C2589 in CI run 49480464423)
+target_compile_definitions(sv_s5_pghi PRIVATE $<$<PLATFORM_ID:Windows>:NOMINMAX>)
 # Review 03 (stream A, finding 6): the editor's host in the app starts no thread of its own (source check).
 add_test(NAME "editor: the app's sample editor starts no thread of its own (background jobs the app waits for)"
          COMMAND ${CMAKE_COMMAND} -DAPP_GUI_DIR=${PROJECT_SOURCE_DIR}/app/gui -P ${CMAKE_CURRENT_LIST_DIR}/editor/tools/check_editor_host_threads.cmake)
