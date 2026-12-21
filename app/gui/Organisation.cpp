@@ -1354,7 +1354,7 @@ void SmartFolderEditor::paint (juce::Graphics& g)
     {
         g.setFont (t.fontPx (14));
         g.setColour (t.colour (C::ink3));
-        g.drawText ("counting\xE2\x80\xA6", juce::Rectangle<float> (rx + textWidth (t.fontPx (28, Weight::bold), big) + 10, y, 120, 34), juce::Justification::centredLeft);
+        g.drawText (juce::String::fromUTF8 ("counting\xE2\x80\xA6"), juce::Rectangle<float> (rx + textWidth (t.fontPx (28, Weight::bold), big) + 10, y, 120, 34), juce::Justification::centredLeft);
     }
     y += 34 + 4;
     g.setFont (t.fontPx (14.5f));
@@ -3344,7 +3344,7 @@ void VirtualInspector::paint (juce::Graphics& g)
     y += 22 + 6;
     // Where it comes from.
     juce::String sub = "A recipe applied to " + utf8 (info.sourceFilename.empty() ? std::string ("its original") : info.sourceFilename);
-    if (info.variationOf && ! info.variationOfName.empty()) sub += ", made from \xE2\x80\x9C" + utf8 (info.variationOfName) + "\xE2\x80\x9D";
+    if (info.variationOf && ! info.variationOfName.empty()) sub += juce::String::fromUTF8 (", made from \xE2\x80\x9C") + utf8 (info.variationOfName) + "\xE2\x80\x9D";
     sub += ".";
     juce::AttributedString subText;
     subText.append (sub, t.fontPx (14.5f), t.colour (C::ink2));
@@ -3405,7 +3405,7 @@ void VirtualInspector::paint (juce::Graphics& g)
         {
             const juce::String places = info.references == 0 ? juce::String ("Not in a folder or collection")
                                       : info.references == 1 ? juce::String ("In 1 folder or collection")
-                                      : "Linked \xC2\xB7 in " + juce::String (info.references) + " places";
+                                      : juce::String::fromUTF8 ("Linked \xC2\xB7 in ") + juce::String (info.references) + " places";
             g.setColour (info.references > 1 ? t.colour (C::sky) : t.colour (C::ink)); g.setFont (t.fontPx (15));
             g.drawText (places, value, juce::Justification::centredLeft);
         }
