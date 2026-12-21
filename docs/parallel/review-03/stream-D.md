@@ -499,3 +499,34 @@ D-1 to D-10).
 
 **Not done:** genre from audio (D-5) and personal learning (D-15 approved; it needs an embedding model, D-7); the
 "Use suggestion" action (D-4). No new method revision was started.
+
+### 15 December 2026, the lead's item of 04:08 UTC (cost of the suggestion pass; the key/0.6.0 package)
+
+**Cost, with no result change** ([record](../../research/ai-dsp/validation/session-2026-12-15/suggestion-pass-cost.md))
+- Test first (`b8210420`): the pass must store exactly what an independent reference computation stores (fixtures and
+  the GUI showcase, all columns but timestamps).
+- Profile (callgrind): FFTs 60–88 % of the pass's instructions, `sincos` for twiddles about 28 %, HPSS medians 26 % on
+  loops, repeated partial analyses 23–42 %.
+- Changes (`b85ca5ee`, `a91df539`, `sv_analysis` only, no method revision): FFT twiddles kept per thread; resampling
+  filter designed once per rate pair; sliding-window HPSS medians; root-note's three analyses of the same audio reuse
+  one. `test_cost_identity.cpp` checks each against verbatim copies of the code at `35b4055b`, bit for bit.
+- Measured before and after in one `svrun` job, same machine and method, twice: short files 52 → 35 ms per file
+  (about −34 %), showcase 401 → 208 ms (−48 %), 48 kHz loops 565 → 289 ms (−49 %). Every stored suggestion identical
+  before and after (1,511, 65 and 118 rows, both runs).
+- Full gui suite at `a91df539`: **607 of 610**, only the three intended failures; the analytic port report unchanged
+  (463/465 gating, 32/36 characterisation).
+- Proposed, not done (they change output): compute-time gating by content type; a real-input FFT.
+
+**key/0.6.0 against key/0.3.0** ([package](../../research/ai-dsp/key060-review/README.md), for the reviewer; Q40/D-1)
+- fresh11 (used), 532 records, frozen Python references, re-run of 0.6.0 equal to the recorded run in all 532:
+  key/0.3.0 214 right, 243 wrong, 75 refused; key/0.6.0 134 right, 0 wrong, 398 refused. 0.6.0 refuses 120 that 0.3.0
+  gets right (89 two-chord vamps, 24 minor III-i-VII-i loops) and corrects 21 that 0.3.0 gets wrong.
+- The switch is one constant pair; what changes in the app is listed there. No switch made.
+
+**Merged** `origin/integration/2026-12-14` (`1be11acd`, with Stream A's `SuggestionControl::onlySamples` hook) into
+D-app at `1615c216`.
+- Full gui suite on the merged tree (`1615c216` code, 05:59 UTC): **646 of 650 pass**. Failures: the three intended
+  ones, and `integration, export in the app: a library folder as a ZIP; refusals before anything is written; Stop`
+  (expects the ZIP named after the folder, "Drums", gets "Export"; and a pre-flight `destination_exists` that is not
+  reported). That test and its code come with the integration branch (Stream F's export work); nothing of Stream D is
+  involved. Reported to the lead.

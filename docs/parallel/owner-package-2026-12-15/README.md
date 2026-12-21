@@ -1,6 +1,6 @@
 # Owner questions: one consolidated package (D-51)
 
-**Version 1, 15 December 2026, 02:38 UTC; updated 05:00 (Q72 added; built-provisional notes; Q50 precision).** It brings together every open owner question from the lead and the six streams, with a
+**Version 1, 15 December 2026, 02:38 UTC; updated 05:35 (Q72 added; built-provisional notes; Q50 precision; F's screens and E's same-note preview).** It brings together every open owner question from the lead and the six streams, with a
 recommended answer for each. Questions already decided in the decision register (D-01 to D-51) are not asked again. Where two streams asked
 the same thing, it appears here once.
 
@@ -14,8 +14,7 @@ everything else continues (D-51).
 **Detail and previews.** Each stream's full write-up is in this folder (`A-questions.md` to `F-questions.md`, copied from their branches with
 their preview images in `previews/`). Each table row names its source, for example "A-Q1".
 
-Sources (branch heads at the time of copying): A `afe68c80`, B `5ce6f3ba`, C `b108d656`, D `cbf6fe42`, E `a6f07408`, F `5f11b003`. F's
-screen previews will be added once F's build has produced them.
+Sources (branch heads at the time of copying): A `afe68c80`, B `5ce6f3ba`, C `b108d656`, D `cbf6fe42`, E `5e51c23b`, F `5c421d0c`.
 
 ---
 
@@ -121,7 +120,7 @@ Previews: [Spectrogram](previews/C-spectrogram.png), [fade body](previews/C-para
 | Q58 | May the **reference-Mac similarity benchmark** run on your Mac? (E-Q9) | **Yes, at a time you choose, outside music production.** | Reference-Mac figures |
 
 Previews: [Similar tab](previews/E-similar-tab.png), [pitch-independent](previews/E-similar-tab-pitch-independent.png),
-[decision](previews/E-similar-tab-decision.png).
+[decision](previews/E-similar-tab-decision.png), [same note, other pitch (the false pairs in Q50)](previews/E-similar-tab-same-note.png).
 
 ## 7. Export and packs (F)
 
@@ -140,7 +139,7 @@ Previews: [Similar tab](previews/E-similar-tab.png), [pitch-independent](preview
 | Q69 | Should the MPC profile **write MPC programs by default**? (F-11) | **No: you tick it per export** until the format is verified. | — |
 | Q70 | Where do **kept renders** ("Rendered Audio") live by default: `~/Music/Sonic Vault/Rendered/` (asking for another folder if a library contains it), the app's data folder, or your choice? (F-12) | **`~/Music/Sonic Vault/Rendered/`, as approved.** | The editor's Render to store and drag-out |
 
-F's screen previews: to follow (see `F-questions.md`).
+F's screens as built (proposed designs, for Q67): [export settings](previews/F-export-01-settings.png), [refusals](previews/F-export-02-refusals.png), [kit builder](previews/F-export-03-kit-builder.png), [kit builder, MPC refusal](previews/F-export-03-kit-builder-mpc-refused.png), [progress](previews/F-export-04-progress.png), [pack QA](previews/F-export-05-pack-qa.png), [report](previews/F-export-06-report.png), [Pack builder tab](previews/F-export-07-pack-builder-tab.png).
 
 ## 8. Runs on your Mac (none happens before you say when)
 
