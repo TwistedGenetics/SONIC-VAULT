@@ -1,7 +1,8 @@
 # Stream F (export): owner questions for the consolidated package (D-51)
 
-**Prepared by** Stream F, 15 December 2026, on `integration-work/F-gui`. **For** the lead's consolidated, numbered
-owner package. Decisions already in the register (D-01 to D-51) are not asked again.
+**Prepared by** Stream F, 15 December 2026, on `integration-work/F-gui`; updated on `integration-work/F-gui2`
+(F-13 added). **For** the lead's consolidated, numbered owner package. Decisions already in the register (D-01
+to D-51) are not asked again.
 
 **What D-51 changed.** The export GUI is built now, to Stream F's proposed screens of 2 December
 (`docs/streams/F-mockup-approval-package.md`), which the owner has not approved. Where a question below is still
@@ -10,7 +11,7 @@ open, the screens implement Stream F's recommended answer **only if it is easy t
 
 **Previews.** Every built screen is rendered by the app's own self-test (`SonicVault --export-selftest`), on the
 generated showcase library, at 1600 x 976 in the Linux GUI build (JUCE's software renderer under Xvfb), at
-`c4968baa` on the integrated tree (`origin/integration/2026-12-14` at `bcc68069` merged). They are in
+`e0d8a506` on `integration-work/F-gui2` (the integration head `0f3a3656` and F's later work). They are in
 `docs/parallel/owner-questions/F/`. The approved screenshot baselines are not changed.
 
 | Preview | Screen |
@@ -19,10 +20,13 @@ generated showcase library, at 1600 x 976 in the Linux GUI build (JUCE's softwar
 | ![](F/export-02-refusals.png) `F/export-02-refusals.png` | 02 Refusal: a destination inside the library, refused before anything is written |
 | ![](F/export-03-kit-builder.png) `F/export-03-kit-builder.png` | 03 Kit builder, pad 1 with two velocity layers, SFZ |
 | ![](F/export-03-kit-builder-mpc-refused.png) `F/export-03-kit-builder-mpc-refused.png` | 03 Kit builder, MPC program: a round robin is refused |
+| ![](F/export-03-kit-drop.png) `F/export-03-kit-drop.png` | 03 Kit builder: a sample dropped on pad 10, and a file dragged over pad 11 (F-7) |
+| ![](F/export-04-previews.png) `F/export-04-previews.png` | 04 Previews: the source playing (A) beside the file as exported, level matched (F-8, provisional) |
 | ![](F/export-04-progress.png) `F/export-04-progress.png` | Progress with Stop (not in the mockups; same style) |
 | ![](F/export-05-pack-qa.png) `F/export-05-pack-qa.png` | 05 Pack QA of the plan |
 | ![](F/export-06-report.png) `F/export-06-report.png` | The final report: every file read back and checked (not in the mockups) |
 | ![](F/export-07-pack-builder-tab.png) `F/export-07-pack-builder-tab.png` | The Pack builder tab (replaces its placeholder message) |
+| ![](F/export-08-sidebar-export.png) `F/export-08-sidebar-export.png` | Right-click > Export… on a pack project in the sidebar (not in the mockups; the approved menu style) |
 
 ---
 
@@ -96,7 +100,7 @@ generated showcase library, at 1600 x 976 in the Linux GUI build (JUCE's softwar
 
 - **Question.** Approve, approve with changes, or reject the built screens (previews above) and the six proposals
   of `docs/streams/F-mockup-approval-package.md` §2.
-- **Recommended:** approve 01, 02, 03 and 05 as built; 04 and 06 when they are built. Proposals: error fill and
+- **Recommended:** approve 01, 02, 03, 04 and 05 as built; 06 when it is built. Proposals: error fill and
   border **yes** (built with the approved danger colours of the organisation screens, `dangerBg`/`dangerBorder`,
   instead of a new coral fill: no new colour was added); "from its recipe" chip **yes** (the approved genre-chip
   violet); velocity map **yes**; destructive button **yes** (unused until screen 06); large sheets **yes**;

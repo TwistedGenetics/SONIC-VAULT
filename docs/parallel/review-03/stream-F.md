@@ -563,3 +563,38 @@ The hooks in A's and C's files are listed there.
 - Final previews at `c4968baa`.
 - Pushed head: `737ee939`.
 
+
+## Session of 15 December 2026, later (D-51, F-gui2)
+
+Branch `integration-work/F-gui2`, made by the lead at `0f3a3656` (the integration head after F-gui's merge,
+`3c6204b1`, with migrations up to 14). The lead asked for four items. Details, hooks and results are in
+`docs/streams/F-export.md`, "Session of 15 December 2026, later".
+
+**Built** (to F's proposed designs, not approved; provisional where an owner question is open):
+1. **Previews (screen 04).** A/B, level matched (F-8), rendered once into the render cache, kept for the pack
+   project (or while the sheet is open), and reused by the export.
+2. **Export… in the sidebar's right-click menus.** For folders, collections, projects and smart folders, and
+   for a library's folders. The hook is in A's `Panels` (the menu code is A's, not B's).
+3. **Samples dropped on kit pads.** Files outside every library are refused, with the reason.
+
+**Not built:**
+- The pack details, naming-template and variations editor (item 4): no approved design, and F's proposals do
+  not cover it. Recorded as owner question F-13.
+- Mono conversion: unavailable until C validates `tg.channels/1`.
+
+**Hooks:**
+- `AppModel::playEditorClip` takes a start frame;
+- `Sidebar::onExportNode` and `Sidebar::onExportLibraryFolder`;
+- the `Main.cpp` wiring.
+
+**Tested:**
+- At `ebdbb516`:
+  - the whole gui suite: 648 tests, 642 passed, 3 failed (the 3 intended), 3 skipped. F's tests: `export:` 113
+    passed, 2 skipped; `integration:` 14 of 14 passed;
+  - the app self-tests: export 40/40, editor 60/60, integration 88/88.
+- At `e0d8a506`:
+  - F's tests: 130, 128 passed, 2 skipped (the read-only case as root; no small volume);
+  - the export self-test: 40/40, 11 previews;
+  - TSan (libraries): 28 targeted tests passed, 0 ThreadSanitizer warnings; the build was deleted afterwards.
+
+**Open:** owner question F-13 (the pack builder's design), beside F-1 to F-12.
