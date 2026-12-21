@@ -25,13 +25,24 @@ generated showcase library plus a generated test library (generated sounds only,
   2. Show only the exact kinds ("Identical file", "Same audio"); hide near duplicates and closest matches until they
      are validated on real material.
   3. Hide the Similar tab's content entirely.
-- **Recommended: option 1.** D-51 asks for complete duplicate and similar-sound functionality. Nothing is automatic:
+- **Recommended: option 1**, with the measured precision above in mind: the beta's purpose is to see how these
+  suggestions behave on your material, and every wrong one costs one "Not a duplicate", which is kept for good. If
+  wrong suggestions would get in the way of testing, option 2 is the safe alternative. D-51 asks for complete duplicate and similar-sound functionality. Nothing is automatic:
   every result is a suggestion, no file is deleted, moved or merged, and your decisions win over every later analysis.
   The tab and the "This build" text say what the methods are and that their accuracy on real libraries is not
   measured. Real-world accuracy can only be measured with your own judged material (E-Q5), which the beta is the
   natural way to collect.
+- **Measured on generated sounds (RESULTS.md section 6.4).** On 1,000 generated detuned-saw one-shots with gain and
+  48 kHz variants, every variant was found (recall 1.000), but only 492 of 2,063 suggested pairs were real variants
+  (precision 0.238; 0.331 at high confidence): neighbouring pitches of one timbre match. Real libraries are not
+  measured. A fix (a duration-consistency gate, `near-duplicate/0.2`) is proposed, to be evaluated before it changes
+  the app.
+- **A known error you will see (limitation L1).** Tonal synth sounds on the same note can be suggested as near
+  duplicates. The beta's own generated showcase shows it: "Reese_Wide_Detuned_G1_172" and "Dread_Bass_Donk_G1_172"
+  (two different generated basses, both on G1) are verified at a fingerprint score of 0.999, and the two generated F#1
+  Reese basses at 0.999 too. They are suggestions only; "Not a duplicate" removes such a pair for good.
 - **Paused until answered.** Nothing; with option 2 or 3 the tab hides the sections (a small change).
-- **Preview.** [E/similar-tab.png](previews/E-similar-tab.png).
+- **Previews.** [E/similar-tab.png](previews/E-similar-tab.png); the L1 example [E/similar-tab-same-note.png](previews/E-similar-tab-same-note.png).
 
 ## E-Q2. Is the inspector's Similar tab acceptable for the beta in place of the full "Similar sounds" window? (deviation SIM-1)
 
@@ -80,8 +91,9 @@ generated showcase library plus a generated test library (generated sounds only,
   reviewer's targets (warm p95 < 100 ms, cold p95 < 500 ms, < 1 GB of additional engine memory at 1M, sizes 10k to
   5M, resource limits). Which applies?
 - **What the beta does.** Exact search (every result scored against every item; no approximate index, so no recall
-  loss) over the two DSP vectors. Measured in the cloud workspace: see RESULTS.md section 6 (exact search at 66 and
-  160 values for 10k and 100k items, and the service end to end on a generated library).
+  loss) over the two DSP vectors. Measured in the cloud workspace (RESULTS.md section 6, generated data, one run):
+  exact search p95 about 2 ms at 100k items for either vector (22 and 45.5 MiB); the Similar tab's whole query with
+  its rows p95 0.9 ms on a 1,000-sound library; indexing 33 ms per sound. Nothing at 1M, 5M, cold, or on a Mac.
 - **Options.** 1. The draft budgets. 2. The reviewer's targets. 3. The reviewer's targets as the acceptance set,
   the draft's stricter latency and memory figures kept as engineering goals for 1M.
 - **Recommended: option 3.** The reviewer's targets are end to end and cover cold search, 5M and resource limits,
@@ -116,7 +128,8 @@ generated showcase library plus a generated test library (generated sounds only,
 
 - **Question.** Verifying near duplicates needs each sound's fingerprint (its first 10 s). The app keeps them in a
   rebuildable cache file beside the peaks cache (`similarity-cache.sqlite`); deleting it costs only recomputation.
-  Measured size: see RESULTS.md section 6 (bytes per sound on generated audio). Approve, or set a limit?
+  Measured: 8.4 KiB per sound on generated one-shots of 0.3 to 2 s (RESULTS.md section 6.3); a sound's fingerprint
+  grows with its length up to 10 s (about 6 to 10 KiB per second of audio by the format). Approve, or set a limit?
 - **Options.** 1. Approve (no limit; Library Health could show its size later). 2. A size limit, above which near
   duplicates are verified by decoding again (slower).
 - **Recommended: option 1.** It is derived data in the cache folder, and decoding again would cost far more time.
