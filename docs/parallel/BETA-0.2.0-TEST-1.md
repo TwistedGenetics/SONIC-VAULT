@@ -8,9 +8,9 @@ candidate (owner package Q5). Every figure here was run. "Not run" means it was 
 | Item | Value |
 |---|---|
 | Branch | `integration/2026-12-14` (PR #15, draft, CI only, not merged) |
-| Latest fully tested head | `966fb2c5`: integration run 21 (49471963021), all six streams' D-51 work, only the 3 intended gating failures on every job |
-| DMG (CI test build) | `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-966fb2c5-macOS.dmg`, artifact `SONIC-VAULT-macOS-test-build` of run 49471963021 |
-| SHA-256 | `ae97eb07a383c245e1aaed06d2545711ec536fb44744f7e8791c7bfe9f6e2261` (printed by CI, beside the DMG as `.dmg.sha256`) |
+| Latest fully tested head | `0d4aeed0`: integration run 22 (49478790101), all six streams' D-51 work plus D's cheaper suggestion pass, only the 3 intended gating failures on every job (run 21 at `966fb2c5` likewise) |
+| DMG (CI test build) | `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-0d4aeed0-macOS.dmg`, artifact `SONIC-VAULT-macOS-test-build` of run 49478790101 |
+| SHA-256 | `98ea2ac497ee16eb652556085a73f56ac09ad6a615b4fe115bbfec1e5217f265` (printed by CI, beside the DMG as `.dmg.sha256`) |
 | Requirements | macOS 13 Ventura or later, Apple Silicon (as Phase 1) |
 | Database | migrates schema 7 → 14 on first start, after a backup (`backups/library-v7-<UTC time>.sqlite`); the Phase 1 build then refuses the library and changes nothing |
 | Protected | `beta/0.1.0-phase1` and the Phase 1 build are unchanged; source audio is read-only (rule 1) |

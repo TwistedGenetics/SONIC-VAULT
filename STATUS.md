@@ -5,6 +5,11 @@
 **Current session:** [docs/parallel/SESSION-2026-12-14.md](docs/parallel/SESSION-2026-12-14.md) (resumed 13 Dec 23:52; task in `TASK.md`).
 
 ## Now (15 December, 02:38 UTC)
+- **21 December 23:40 UTC, resumed.** Agents A, B, C, E and F were stopped by the account spend limit from 15 December 06:45 until
+  21 December 23:37, when they were resumed from their checkpoints (D had finished). Latest fully tested integration head: **`0d4aeed0`,
+  run 22 (49478790101), schema 14, only the 3 intended gating failures on every job**; DMG SHA-256
+  `98ea2ac497ee16eb652556085a73f56ac09ad6a615b4fe115bbfec1e5217f265`. Not proposed as a beta candidate until the run 20 macOS INV-01 abort is
+  understood (not seen in runs 21 and 22). Detail: [beta record](docs/parallel/BETA-0.2.0-TEST-1.md), [session log](docs/parallel/SESSION-2026-12-14.md).
 - **Integration branch `integration/2026-12-14`** (draft PR #15, CI only, not merged): `develop` plus the final heads of all six streams,
   migrations 0009–0012 and the D-48 integration tests, plus A's library disk checks and C's P-11 keyboard playback. **Run 7 (49342101090,
   `a68194ec`): only the 3 intended gating failures on every job**; every macOS app step passes (screenshots, evidence and editor self-tests,

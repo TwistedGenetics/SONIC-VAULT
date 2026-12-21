@@ -204,7 +204,12 @@ DMG `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-966fb2c5-macOS.dmg`, SHA-256
 (`0014_audio_hash_successions`, byte-identical to A's proposal; ADR-0033, proposed) and C's records. **Locally at `0f3a3656` (same code; 05:33):
 gui suite 643/646, only the 3 intended failures**; `--editor-selftest` 60/60, `--integration-selftest` 88/88, evidence exit 0, 0 sanitizer reports.
 
-**Run 22 (`0d4aeed0`, run 49478790101, started 06:23):** run 21 plus D's cheaper suggestion pass and records.
+**Run 22 (`0d4aeed0`, run 49478790101, 15 Dec 06:23 to 07:10; read 21 Dec 23:40): clean apart from the 3 intended gating failures on every job.**
+run 21 plus D's cheaper suggestion pass and records. Linux ASan/UBSan 649/652, no sanitizer report; Windows 637/640; macOS 654/657 (no
+"Subprocess aborted"; the INV-01 scan did not abort; export self-test 31/31; the other app steps pass); macOS TSan 651/654, no warning; Linux GUI passed.
+DMG `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-0d4aeed0-macOS.dmg`, SHA-256
+`98ea2ac497ee16eb652556085a73f56ac09ad6a615b4fe115bbfec1e5217f265`. The INV-01 abort of run 20 has now not recurred in two runs; that is not a
+fix (rule 5) and Stream A's investigation continues.
 
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks
