@@ -187,8 +187,18 @@ union-resolved (Main.cpp What Works, Inspector, EditorHost.h, MainComponent.h, a
 `return; }` in the self-test dispatch) was caught by the local build and fixed in `36a1fd96`; one merge defect (B's and F's File-menu IDs
 14 and 15 collided) was caught by A's review and fixed in `e573a443`. Local build of `e268da00` (A to F without A's last fixes) compiled.
 
-**Run 20 (`1be11acd`, run 49467193172, started about 05:00):** run 19's head plus A's D-11 option b (provisional) and focus fix, C's vintage
+**Run 20 (`1be11acd`, run 49467193172; its macOS TSan was superseded by run 21):** the only failures beyond the 3 intended were F's
+(the export service ZIP test, and the export self-test given a relative folder on CI), both fixed in `5c421d0c`. Linux ASan/UBSan 640/644 with no
+sanitizer report; Windows 628/632 (B's Recently deleted test now runs there and passes); macOS 644/649. **Correction (05:46):** the macOS job also
+had **test 37 "Scanning a library … (INV-01)" abort** (`libc++abi: … std::system_error: mutex lock failed: Invalid argument`, after
+test_library.cpp:190; job 152278893955). The lead's summary filter did not match "(Subprocess aborted)" and missed it; Stream A found it. It
+passed in run 19 and on the other platforms; Stream A is investigating (a mutex used after destruction in the scan path is suspected). The macOS integration self-test passes
+with A's activation step ("app not active, window not focused" at the start; focused after one 100 ms tick). run 19's head plus A's D-11 option b (provisional) and focus fix, C's vintage
 peak fix, E's latest similarity work and the Windows test-name fix. F's export fixes are still to come.
+
+**Run 21 (`966fb2c5`, run 49471963021, started 05:34):** run 20 plus F's export fixes, A's audio-hash successions with **migration 14**
+(`0014_audio_hash_successions`, byte-identical to A's proposal; ADR-0033, proposed) and C's records. **Locally at `0f3a3656` (same code; 05:33):
+gui suite 643/646, only the 3 intended failures**; `--editor-selftest` 60/60, `--integration-selftest` 88/88, evidence exit 0, 0 sanitizer reports.
 
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks

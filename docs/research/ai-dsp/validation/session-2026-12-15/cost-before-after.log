@@ -1,0 +1,23 @@
+[svrun] 05:09:07 waiting for slot (intD-cost)
+[svrun] 05:16:14 running (intD-cost)
+after = fd8531bb, working tree changes: 0
+rep 1  gen300  before  suggestions: 300 files in 15.25 s
+rep 1  gen300  after  suggestions: 300 files in 10.65 s
+rep 1  gen300  identical: 1511 rows
+rep 1  showcase  before  suggestions: 12 files in 4.87 s
+rep 1  showcase  after  suggestions: 12 files in 2.40 s
+rep 1  showcase  identical: 65 rows
+rep 1  loops48k  before  suggestions: 20 files in 11.45 s
+rep 1  loops48k  after  suggestions: 20 files in 5.73 s
+rep 1  loops48k  identical: 118 rows
+rep 2  gen300  before  suggestions: 300 files in 16.00 s
+rep 2  gen300  after  suggestions: 300 files in 10.15 s
+rep 2  gen300  identical: 1511 rows
+rep 2  showcase  before  suggestions: 12 files in 4.76 s
+rep 2  showcase  after  suggestions: 12 files in 2.59 s
+rep 2  showcase  identical: 65 rows
+rep 2  loops48k  before  suggestions: 20 files in 11.13 s
+rep 2  loops48k  after  suggestions: 20 files in 5.81 s
+rep 2  loops48k  identical: 118 rows
+[svrun] rc=0 in 120s (intD-cost)
+chain2-done
