@@ -219,6 +219,11 @@ struct DragView
     int badge = 0;                             // samples: how many
 };
 
+/** Screens 04 and 07: the chip that follows the pointer during a drag (`.drag`: raised, 32 px, the icon and
+    name, a count badge for samples, a coral border and no-entry icon when refused). Returns its bounds. */
+juce::Rectangle<float> drawDragChip (juce::Graphics&, juce::Point<float> pointer, const std::string& icon, juce::Colour iconColour,
+                                     const juce::String& name, bool deny = false, int badge = 0);
+
 /** Draws screen 04's drag chip (raised, 32 px, the icon and name, a count badge for samples, a coral
     border and no-entry icon when refused) and the explanation box (the reason in words) over the window. */
 class DragOverlay final : public juce::Component

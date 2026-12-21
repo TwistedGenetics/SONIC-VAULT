@@ -1751,7 +1751,33 @@ void Browser::paint (juce::Graphics& g)
         g.setFont (t.fontPx (14.5f));
         g.drawFittedText (note, juce::Rectangle<float> (last.getX(), last.getBottom() + 8, last.getWidth(), 42).toNearestInt(), juce::Justification::topLeft, 2, 1.0f);
     }
+    // Screen 07 deviation 5 (Stream B): the dragged row's chip follows the pointer, over the rows and the
+    // note (screen 04's chip: the row's icon in its category colour, and its name).
+    reorderChip = {};
+    if (manualList() && reorderFrom >= 0 && reorderTo >= 0)
+        if (const auto* row = model.row (reorderFrom))
+        {
+            const auto top = row->categorySlug.substr (0, row->categorySlug.find ('.'));
+            reorderChip = drawDragChip (g, reorderPointer, top.empty() ? std::string ("ui.drag-handle") : "category." + top,
+                                        top.empty() ? t.colour (C::ink2) : t.categoryColour (row->categorySlug), juce::String (row->filename));
+        }
 }
+
+bool Browser::previewReorder (int from, int to)
+{
+    if (! manualList() || from < 0 || from >= (int) model.resultCount()) return false;
+    if (auto* mr = model.manualRow (from); mr && mr->kind == AppModel::ManualRow::Kind::pending) return false;
+    reorderFrom = from;
+    reorderTo = juce::jlimit (0, (int) model.resultCount(), to);
+    const auto at = itemBounds (std::min (reorderTo, (int) model.resultCount() - 1));
+    const float ly = reorderTo >= (int) model.resultCount() ? at.getBottom() : at.getY();
+    // itemBounds is in the component's coordinates (scrolled), as the insert line is drawn and as a mouse drag reports.
+    reorderPointer = { at.getX() + 150, ly + 6 };
+    repaint();
+    return true;
+}
+
+void Browser::endReorderPreview() { reorderFrom = reorderTo = -1; reorderChip = {}; repaint(); }
 
 bool Browser::manualList() const { return model.manualOrder() && model.currentView() == View::list && ! model.prefs.anyExtraColumn(); }
 
@@ -2146,6 +2172,7 @@ void Browser::mouseDrag (const juce::MouseEvent& e)
         const float rowH = itemHeight();
         const float y = e.position.y - (float) c.getY() - 30 + (float) scrollY;
         reorderTo = juce::jlimit (0, (int) model.resultCount(), (int) std::floor (y / rowH + 0.5f));
+        reorderPointer = e.position;
         repaint();
         return;
     }

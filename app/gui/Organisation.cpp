@@ -1899,9 +1899,8 @@ IconImportDialog::IconImportDialog (AppModel& m, std::int64_t n, std::filesystem
     if (ec) refuse ("The file cannot be read", fileName + " could not be opened.");
     else if (bytes > limits.maxFileBytes)
     {
-        char size[32];
-        std::snprintf (size, sizeof size, "%.1f MB", (double) bytes / (1024.0 * 1024.0));
-        refuse ("File too big", fileName + " is " + size + ". Icons can be up to 2 MB.");
+        const auto r = virt::png::refusalForFileSize (fileName, bytes, limits);
+        refuse (r.title, r.reason);
     }
     else
     {
@@ -1910,21 +1909,10 @@ IconImportDialog::IconImportDialog (AppModel& m, std::int64_t n, std::filesystem
         auto canonical = virt::png::canonicalise (data, limits);
         if (! canonical)
         {
-            const auto& code = canonical.error().code;
-            const auto& message = canonical.error().message;
-            const std::string title = code == virt::errc::notPng ? "Not a PNG file"
-                                    : code == virt::errc::tooSmall ? "Image too small"
-                                    : code == virt::errc::tooLarge ? "Image too large"
-                                    : code == virt::errc::damaged ? "The PNG is damaged"
-                                    : message.find ("nterlac") != std::string::npos ? "Interlaced PNG" : "This PNG cannot be used";
-            // Screen 09's wording where the reason is known here; otherwise the checker's own message.
+            // Screen 09's wording for each case, with the checker's measured sizes and kind of damage (virt::png::refusal).
             const bool jpeg = data.size() >= 3 && (unsigned char) data[0] == 0xFF && (unsigned char) data[1] == 0xD8 && (unsigned char) data[2] == 0xFF;
-            if (code == virt::errc::notPng)
-                refuse (title, fileName + (jpeg ? " is a JPEG image." : " is not a PNG image.") + " Icons must be PNG files: export it as PNG and try again.");
-            else if (title == "Interlaced PNG")
-                refuse (title, fileName + " is interlaced, which icons don\xE2\x80\x99t support yet. Save it again without interlacing.");
-            else
-                refuse (title, fileName + ": " + message);
+            const auto r = virt::png::refusal (fileName, canonical.error(), jpeg);
+            refuse (r.title, r.reason);
         }
         else
         {
@@ -2126,32 +2114,40 @@ void IconImportDialog::paint (juce::Graphics& g)
 namespace sv::gui {
 
 // ---- screen 04: the drag chip and the explanation --------------------------------------------------------
-void DragOverlay::paint (juce::Graphics& g)
+juce::Rectangle<float> drawDragChip (juce::Graphics& g, juce::Point<float> pointer, const std::string& icon, juce::Colour iconColour,
+                                     const juce::String& name, bool deny, int badgeCount)
 {
-    if (view.mode == DragView::Mode::none) return;
     const auto& t = theme();
-    const bool deny = view.mode == DragView::Mode::deny;
     // `.drag`: 32 px, padding 0 12 0 10, 8 px gaps, semibold 15 px, raised with a line border and a shadow.
     const auto cf = t.fontPx (15, Weight::semibold);
     const auto bf = t.fontPx (14, Weight::bold);
-    const juce::String badge = view.badge > 0 ? juce::String (view.badge) : juce::String();
+    const juce::String badge = badgeCount > 0 ? juce::String (badgeCount) : juce::String();
     const float badgeW = badge.isEmpty() ? 0.0f : textWidth (bf, badge) + 16 + 8;
-    const float w = 10 + 18 + 8 + textWidth (cf, view.chip) + badgeW + 12;
-    const auto chip = juce::Rectangle<float> (view.pointer.x + 6, view.pointer.y - 8, w, 32);
+    const float w = 10 + 18 + 8 + textWidth (cf, name) + badgeW + 12;
+    const auto chip = juce::Rectangle<float> (pointer.x + 6, pointer.y - 8, w, 32);
     juce::DropShadow (t.colour (C::scrim).withAlpha (0.45f), 22, { 0, 8 }).drawForRectangle (g, chip.toNearestInt());
     g.setColour (t.colour (C::raised));
     g.fillRoundedRectangle (chip, 8);
     g.setColour (deny ? t.colour (C::coral) : t.colour (C::line));
     g.drawRoundedRectangle (chip.reduced (0.5f), 8, 1);
-    t.drawIcon (g, deny ? "ui.not-allowed" : view.chipIcon, { chip.getX() + 10, chip.getCentreY() - 9, 18, 18 }, deny ? t.colour (C::coral) : view.chipColour);
+    t.drawIcon (g, deny ? "ui.not-allowed" : icon, { chip.getX() + 10, chip.getCentreY() - 9, 18, 18 }, deny ? t.colour (C::coral) : iconColour);
     g.setColour (t.colour (C::ink));
     g.setFont (cf);
-    g.drawText (view.chip, juce::Rectangle<float> (chip.getX() + 36, chip.getY(), textWidth (cf, view.chip) + 2, 32), juce::Justification::centredLeft);
+    g.drawText (name, juce::Rectangle<float> (chip.getX() + 36, chip.getY(), textWidth (cf, name) + 2, 32), juce::Justification::centredLeft);
     if (badge.isNotEmpty())
     {
         const auto b = juce::Rectangle<float> (chip.getRight() - 12 - (badgeW - 8), chip.getCentreY() - 10, badgeW - 8, 20);
         drawPill (g, b, badge, t.colour (C::sel), t.colour (C::selInk), bf);
     }
+    return chip;
+}
+
+void DragOverlay::paint (juce::Graphics& g)
+{
+    if (view.mode == DragView::Mode::none) return;
+    const auto& t = theme();
+    const bool deny = view.mode == DragView::Mode::deny;
+    const auto chip = drawDragChip (g, view.pointer, view.chipIcon, view.chipColour, view.chip, deny, view.badge);
     if (view.tipTitle.isEmpty()) return;
     // `.tip`: well, line border (coral when refused), 8 px corners, padding 8 12, 14.5 px, the first line bold.
     const auto tf = t.fontPx (14.5f, Weight::bold), rf = t.fontPx (14.5f);
