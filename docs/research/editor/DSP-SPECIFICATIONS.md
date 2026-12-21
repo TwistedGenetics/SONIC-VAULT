@@ -184,6 +184,14 @@ enabled by default.
 - The whole editor Catch2 suite: 113 of 114 cases pass. The only failure is the S-5 harness, which is
   intended.
 
+**CI at 3726b34a** (PR run 49480464423 and stream checks 49480459192, 15 December):
+- Linux x64 with sanitizers: 285 of 286 pass. macOS arm64: 293 of 294. macOS ThreadSanitizer: 290 of 291.
+  Stream checks: 285 of 286. In each, the only failure is the S-5 harness (intended).
+- **Windows x64: the suite did not run (ERROR, no result).** The build stopped in `sv_s5_pghi` (MSVC C2589:
+  the `max` macro of `<windows.h>`, included by r8brain). Only the golden print step ran there (18 of 18).
+  Fixed in 2043c3a9 by defining `NOMINMAX` for that target on Windows; the Windows suite's result is the
+  next CI run's.
+
 ## 3. Clipping — implemented
 
 - The render path (float64) never clips and never limits. Values above full scale pass through every
@@ -955,3 +963,24 @@ the machines' published nominal word length and sample rate, and every other cho
     The rerun at 2a5da159 (merged as cdaacc5e on integration-work/C-d51) passes all 12 vintage and parameter
     cases (1,256 assertions), and SciPy agrees as above. The styles are
     "hardware-inspired"; nothing here is a statement about the machines (D-41).
+
+  - **Cross-platform golden case (the lead's item of 15 December, 05:27).** One vintage render is in the
+    golden table (`tests/streams/editor/data/render_golden.json`, b40835f7): "vintage: MPC60 style, drive
+    0.3, mix 0.7, 24-bit". It was recorded on linux-x86_64 (GCC 13.3) at b010a18b.
+    - Render SHA-256 `11cd3416fb3d83b1011d5b51bccce19379fc7b59a5683fac7c012dca6aabba01`.
+    - Key digest `e968ae648357d89f43591a552734e83952c87e0925a35af5ad4fac7441c0ec73`.
+    - CI at 3726b34a (PR run 49480464423, 15 December 06:35 to 06:58 UTC) printed the same hash and key on
+      all three platforms, each with 18 of 18 renders and 18 of 18 keys identical to the recording:
+
+      | platform | job | vintage render | vintage key |
+      |---|---|---|---|
+      | linux-x86_64 (GCC, sanitizers) | 152322405991 | identical | identical |
+      | macos-arm64 (Apple clang) | 152322406151 | identical | identical |
+      | windows-x86_64 (MSVC) | 152322405689 | identical | identical |
+
+    - No platform differs, so there is no finding. Nothing was loosened.
+    - Limit of this record: it is stream CI on the phase-3 pull request, not yet the integration CI the item
+      names. The integration run is the lead's, after C-d51b is merged.
+    - The case is rendered with step 5's limit in place, so it fixes the processing as changed after
+      measurement. It does not settle the two reviewer items above ((Ve)'s stimulus and step 5's limit);
+      if the reviewer rejects the limit, the case's hash changes and is recorded again.
