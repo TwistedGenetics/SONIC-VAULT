@@ -122,7 +122,7 @@ The pixel offsets of the sidebar rows themselves are within 1 to 2 px of the moc
 | 2 | Inspector "Collection" / "Folder" tab | Contents, warning, Duplicate, Colour and icon, the note | As drawn (component 9): Contents (originals and virtual, linked with where, offline with which library, not found), the warning with "Find it…" (selects the first not-found row), Duplicate collection, Colour and icon… (screen 03), the note | Built 14 December | **Resolved** (tab row as screen 01 deviation 6) |
 | 3 | "Play in order" | A button | "▶ Play in order" beside "Order: Manual" in the saved order: the rows play one after another through the app's audition (virtual samples rendered first, references not found skipped); it reads "■ Stop" while playing and stops when the person selects another row | Built with the app's single-sound audition; no playlist in the engine was needed | **Resolved** (D-51) |
 | 4 | Top bar | "Collections" tab active | "Browse" stays active; the view switcher stays | The Phase 1 tabs do not follow the source | Minor |
-| 5 | Dragging a row | Floating chip and line | The line only | Minor | Minor |
+| 5 | Dragging a row | Floating chip and line | The chip (screen 04's: the row's icon in its category colour and its name) at the pointer, and the line | Built 21 December (`drawDragChip`, shared with screen 04) | **Resolved** (D-51) |
 | 6 | The rows | Samples SSD files, one on the offline Archive HDD | Synthetic catalogue rows (the showcase library has only 15 files), all on the offline "Synthetic" library, so each carries the tag (in the rating's place: the list is narrower than drawn because of the Phase 1 rating column and inspector) | Example content | Example content |
 | 7 | Title line | "Collection in My projects › Live sets · 18 samples" | Cut short ("… › Live se…") | The Phase 1 view switcher stays to the right of "Order" (screen 01 deviation 2) | Minor |
 | 8 | Sorted view ("Order: Name") | — | Lists the catalogue samples only; virtual and not-found rows appear in the saved order | A sorted view is a search, which finds catalogue samples | Minor |
@@ -146,7 +146,7 @@ The pixel offsets of the sidebar rows themselves are within 1 to 2 px of the moc
 | # | Where | Mockup | Implementation | Why | Status |
 |---|---|---|---|---|---|
 | 1 | The whole screen | A board: the dialogue and six refusal cards | The dialogue in the window; a refusal in the same card style, one at a time | The board is a specification | Layout of the board only |
-| 2 | Refusal wording | Written per case | As drawn for "Not a PNG file" (JPEG recognised by its first bytes) and "Interlaced PNG", and for "File too big"; the size and damage cases give the decoder's reason after the file name | The decoder's messages carry the measured sizes | Minor |
+| 2 | Refusal wording | Written per case | As drawn for all six cases (`virt::png::refusal`): the file's name, then the measured size and the limit ("logo.png is 3000 × 3000 px. Icons can be up to 1024 × 1024 px."), or the kind of damage found and "so it may be incomplete" | The sizes and the kind of damage are the checker's own | **Resolved** (D-51) |
 
 No major deviation was built; none is proposed in this increment.
 
