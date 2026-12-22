@@ -315,3 +315,46 @@ Branch `integration-work/A-beta5`. Record: `design/organisation/compare/README.m
   A-Q10's alternative: all 7. The organisation comparison images (`design/organisation/compare/*`, not baselines) would
   change for screens 01 and 07 when Stream B next regenerates them; they were not regenerated here.
 - Renders for the owner: `docs/parallel/owner-questions/A/aq9-screen01-rail-and-scope.png`, `screen07-tab-highlight-now.png`.
+
+## Review of Stream B's and F's hooks in Stream A's files; the exit rule's guard (22 December 2026, `integration-work/A-beta6`)
+
+**Reviewed:** `AppModel::buildManualOrder`, `manualRow`, `moveManualItem`, `Browser::paintItem`, `previewReorder`,
+`endReorderPreview`, `reorderChipBounds` (Stream B); `AppModel::playEditorClip (startFrame)`, `Sidebar::onExportNode`,
+`onExportLibraryFolder` (Stream F). All run on the message thread; none starts a thread.
+
+**Defects found and fixed** (`43581aea`):
+1. **The selection jumped to the first row after any organisation change in a folder or collection** (a rename or a rating
+   in a virtual sample's Info tab, an undo): `afterOrganisationChange` lists the source again and `runQuery` selects row 0.
+   With Stream B's sorted view a renamed row also moves. The inspector then showed another row, and the next edit would
+   change that one. Found by reading the code; not shown on the old build. Now the selection stays on the same row, matched
+   by id and kind together, in `afterOrganisationChange`, `refresh`, `afterEdit` and `moveManualItem`.
+2. **Row ids are not unique in a saved order:** a virtual sample is listed as minus its id and a reference not found as
+   minus its own id, so two rows can share an id. Selection was matched by id alone; it is matched by id and kind now.
+3. **A stale list:** when the browsed node stopped listing its own items (it was removed, or gained a sub-folder), `refresh`
+   and `afterEdit` kept the old rows. They list the source again now.
+4. **The highlighted Collections tab depended on the sidebar's visible rows** (my own, of 22 December): with the
+   collection's group folded it fell back to Browse. The model answers now (`AppModel::sourceIsCollection`, asked of the
+   Organiser once when the source is set).
+
+**Found correct:** `moveManualItem` refuses in the sorted view and for a reference not found; `previewReorder` checks its
+indices; `playEditorClip`'s start frame is clamped on the audio thread (`AuditionEngine::startVoice`; unit test added); the
+sidebar's export actions run from the sidebar's own menu, like its other actions.
+
+**Left, recorded:** a row drag in the saved order keeps row indices from mouse-down to mouse-up; if the list is made again
+during the drag (a scan finishing, an edit elsewhere) the drop is applied to whatever rows are at those indices then.
+`moveManualItem` checks the bounds, so nothing is corrupted, but another row could move. Not reproduced; Stream B's to
+decide (end the drag when the list changes).
+
+**The exit rule's guard.** A job still running after the destructor's waits, or when the members are destroyed, is logged
+as an error always and stops the process in self-test, measurement and screenshot modes
+(`AppModel::abortOnTeardownViolation`). `tests/unit/test_layout.cpp` ("AppModel's exit rule…") reads the source: the
+destructor's eleven steps in order, every thread and future member waited for and counted, the teardown check the last
+member. It cannot see a new member that hides its thread inside another class.
+
+**Raw threads in the tests:** 27 found (not 17: my earlier count missed 10). One had a `REQUIRE` between start and join
+(Stream E's `test_library_similarity.cpp`, three reader threads): the condition is now evaluated before the joins and
+required after them. The other 26 join before any `REQUIRE`.
+
+**Checks** (gui build at `43581aea`, Linux, system SQLite 3.45.1): integration self-test 100 ok, 0 failed (6 new checks);
+editor 60, 0; evidence exit 0; 39 of 39 touched ctest cases (engine, audition, layout, similarity service, the exit rule).
+The whole suite was not rerun locally.
