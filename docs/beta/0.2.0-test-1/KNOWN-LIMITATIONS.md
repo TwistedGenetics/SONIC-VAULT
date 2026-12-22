@@ -41,6 +41,17 @@ it stood on 22 December 2026. Only the wording is shortened; nothing is added ex
 - **Export onto a card or a Windows disk (Stream 3):** if a pack, folder or sample name has a character the
   destination does not allow, the export is refused before anything is written, and says which names. Tested with
   an emulation only, not on a real card.
+- **Export interrupted (Stream 3):** if the app stops or the card is removed while a pack is being put in place,
+  the next start puts the destination back as it was (a pack you were replacing is restored) and lists the
+  export as failed; a pack is in its place only when everything it needs is there. Tested with simulated faults
+  on Linux only: not with a card really pulled out, not with power loss, not on a real exFAT or FAT32 card, and
+  not on Windows (where the app cannot ask the system to flush a folder). Wait for the export to finish and
+  eject the card before removing it.
+- **Export beside other programs (Stream 3):** on exFAT, FAT32, network folders and Windows, the app checks that a
+  name is free and then renames; another program creating the same name in that instant could be written over.
+- **Dither (Stream 3; proposed rule, not yet accepted by the reviewer):** with "When reducing (TPDF)" a file is
+  dithered only when it is written with fewer bits than its audio has, or after resampling or processing. A
+  sample you only trimmed or reversed is still dithered when written as 16 or 24 bit.
 - **Unsigned build:** macOS asks for confirmation the first time it opens.
 
 ## Tests that fail on purpose
