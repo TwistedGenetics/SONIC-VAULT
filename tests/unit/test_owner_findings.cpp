@@ -308,12 +308,43 @@ TEST_CASE ("SV-BETA-009: the update of names, stopped part-way and started again
     CHECK (nameState (*stopped) == nameState (*whole));
 }
 
+TEST_CASE ("SV-BETA-009: edits made while names are updated are kept and do not stop the update", "[library][owner]")
+{
+    TempDir t;
+    const auto file = t.path / "lib.sqlite";
+    { auto db = sv::db::openLibraryDatabase (file); svault::generateRows (*db, 800, 5); db->exec ("DELETE FROM analysis_stages WHERE stage IN ('filename', 'folder')"); }
+    auto db = sv::db::openLibraryDatabase (file), app = sv::db::openLibraryDatabase (file);
+    app->setInteractive();                                                          // as the app's own connection
+    std::atomic<bool> running { true };
+    std::atomic<int> edits { 0 }, failed { 0 };
+    std::thread person ([&]
+    {
+        for (int i = 0; running && i < 200; ++i)
+        {
+            try { lib::setRating (*app, i + 1, i % 5 + 1); ++edits; } catch (const std::exception&) { ++failed; }
+            std::this_thread::sleep_for (std::chrono::milliseconds (2));
+        }
+    });
+    std::string problem;
+    std::int64_t n = 0;
+    try { n = lib::updateMetadata (*db, {}, false); } catch (const std::exception& e) { problem = e.what(); }
+    running = false;
+    person.join();
+    CHECK (problem == "");
+    CHECK (n == 800);
+    CHECK (failed == 0);
+    CHECK (edits >= 3);                                                             // they did overlap
+    CHECK (db->scalarInt ("SELECT count(*) FROM sample_user WHERE rating = sample_id - 1 - (sample_id - 1) / 5 * 5 + 1") == edits);
+    CHECK (lib::outdatedMetadataCount (*db, 0) == 0);
+}
+
 TEST_CASE ("SV-BETA-009: measured, 10,000 names updated while ratings are being set", "[library][owner][.measure]")
 {
     TempDir t;
     const auto file = t.path / "lib.sqlite";
     { auto db = sv::db::openLibraryDatabase (file); svault::generateRows (*db, 10000, 5); db->exec ("DELETE FROM analysis_stages WHERE stage IN ('filename', 'folder')"); }
     auto db = sv::db::openLibraryDatabase (file), other = sv::db::openLibraryDatabase (file);
+    other->setInteractive();
     const auto outdated = lib::outdatedMetadataCount (*db, 0);
     using clock = std::chrono::steady_clock;
     std::atomic<bool> running { true };

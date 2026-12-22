@@ -1780,7 +1780,14 @@ Detail AppModel::detail (std::int64_t id)
                 r.meta = (e.hz ? fmt1 (*e.hz, 1) + " Hz, " : std::string()) + "MIDI " + fmt1 (exact, 2);
             }
             else if (! e.explicitOctave) continue;       // the measured pitch under the name's letter: listed as both
-            else { r.label = e.source == "folder" ? "Folder" : "File name"; r.value = note (e.midi); r.meta = "octave written in the name"; }
+            else { r.label = e.source == "folder" ? "Folder" : "File name"; r.value = note (e.midi); 
+                // A name written in the other octave convention (C4 = middle C against C3) says so, or "E1" shown as E0 looks like a mistake.
+                auto w = db->prepare ("SELECT COALESCE(json_extract(evidence_json, '$.matched'), ''), json_extract(evidence_json, '$.convention_note') IS NOT NULL FROM assertions"
+                                      " WHERE sample_id = ?1 AND subject = 'root_note' AND source = ?2 AND superseded_at IS NULL AND value_num = ?3");
+                w.bind (1, id).bind (2, e.source).bind (3, (double) e.midi);
+                const bool found = w.step();
+                r.meta = found && w.int32 (1) != 0 ? "written \"" + w.text (0) + "\" in the other octave convention; the measured pitch agrees" : std::string ("octave written in the name");
+            }
             d.rootReview.push_back (std::move (r));
         }
         for (const char* source : { "filename", "folder" })
