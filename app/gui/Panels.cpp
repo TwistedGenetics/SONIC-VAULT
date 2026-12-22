@@ -621,6 +621,14 @@ void Sidebar::organisationClick (const juce::MouseEvent& e)
             if (it.kind == TreeItem::Kind::library) showLibraryMenu (it.libraryId);
             else if (it.kind == TreeItem::Kind::heading && it.id > 0) showAddMenu (it);
             else if (it.id > 0 && it.kind != TreeItem::Kind::folder) showNodeMenu (it.id, overlayOwner() != nullptr ? overlayOwner()->getLocalPoint (this, e.position.toInt()) : e.position.toInt());
+            else if (it.kind == TreeItem::Kind::folder && onExportLibraryFolder && overlayOwner() != nullptr)   // Stream F hook (D-51): a library's folder
+            {
+                OrgMenu::Item ex;
+                ex.icon = "ui.pack-project";
+                ex.text = juce::String::fromUTF8 ("Export\xE2\x80\xA6");
+                ex.action = [this, lib = it.libraryId, rel = it.relPath, name = it.label] { onExportLibraryFolder (lib, rel, name); };
+                OrgMenu::show (*overlayOwner(), { ex }, overlayOwner()->getLocalPoint (this, e.position.toInt()), 220);
+            }
             return;
         }
         if (it.kind == TreeItem::Kind::heading && ! it.subgroup)
@@ -828,6 +836,8 @@ OrgMenu* Sidebar::showNodeMenu (std::int64_t node, std::optional<juce::Point<int
         };
         items.push_back (move);
     }
+    if (onExportNode && kind != virt::NodeKind::group)   // Stream F hook (D-51)
+        action ("ui.pack-project", juce::String::fromUTF8 ("Export\xE2\x80\xA6"), {}, [this, node, name] { onExportNode (node, name); });
     action ({}, "Duplicate " + juce::String (word), juce::String::fromUTF8 ("\xE2\x8C\x98" "D"), [this, id]
     {
         model.organise ("Could not duplicate it", [&]() -> sv::Result<void> { auto r = model.organisation().duplicate (id); if (! r) return r.error(); return {}; });

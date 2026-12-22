@@ -5,6 +5,7 @@
 #include "sv/core/Json.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
+#include "sv/editor/Audition.h"
 #include "sv/platform/Platform.h"
 #include "sv/virtual/CollectionStore.h"
 
@@ -366,11 +367,13 @@ ExportSheet* ExportSheet::show (juce::Component& owner, ExportHost& host, exp::E
 ExportSheet::ExportSheet (ExportHost& h, exp::ExportScope sc) : host (h), scope (std::move (sc))
 {
     setWantsKeyboardFocus (true);
-    for (auto* b : { &cancelButton, &previewsButton, &qaButton, &exportButton, &backButton, &saveButton, &stopButton, &revealButton, &doneButton })
+    for (auto* b : { &cancelButton, &previewsButton, &qaButton, &exportButton, &backButton, &saveButton, &stopButton, &revealButton, &doneButton,
+                     &makeAllButton, &releaseButton })
         addChildComponent (b);
     cancelButton.onClick = [this] { close(); };
-    previewsButton.setEnabled (false);
-    previewsButton.setTooltip ("Previews (screen 04) are not built in this build: the engine exists, the screen waits.");
+    previewsButton.onClick = [this] { showPage (Page::previews); };
+    makeAllButton.onClick = [this] { makeAllPreviews(); };
+    releaseButton.onClick = [this] { releasePreviews(); };
     qaButton.onClick = [this] { showPage (Page::qa); };
     exportButton.onClick = [this] { pressExport(); };
     backButton.onClick = [this] { showPage (Page::settings); };
@@ -387,6 +390,10 @@ ExportSheet::~ExportSheet() { stopTimer(); }
 void ExportSheet::close()
 {
     if (current == Page::running) return;   // Stop first: the export stops between files and cleans up
+    previewCancel->cancel();
+    if (playingSide && host.appModel().playing()) host.appModel().stop();
+    if (ownOwner)   // this sheet's own previews (a selection or folder): released; a pack project's stay for the project
+        if (auto svc = host.service()) svc->releasePreviews (pinOwner);
     setVisible (false);
     juce::Component::SafePointer<ExportSheet> self (this);
     juce::MessageManager::callAsync ([self] { if (self != nullptr) delete self.getComponent(); });
@@ -450,7 +457,9 @@ void ExportSheet::replan()
 
 void ExportSheet::showPage (Page p)
 {
+    if (current == Page::previews && p != Page::previews && playingSide && host.appModel().playing()) { host.appModel().stop(); playingSide = false; }
     current = p;
+    if (p == Page::previews) { if (pinOwner.empty() && plan && ! plan->plan.items.empty()) previewItem (std::min (selectedItem, plan->plan.items.size() - 1), false); refreshPreviewStats(); }
     resized();
     repaint();
 }
@@ -504,7 +513,174 @@ void ExportSheet::pressStop()
 
 void ExportSheet::timerCallback()
 {
-    if (current == Page::running) repaint();
+    if (current == Page::running || (current == Page::previews && (previewJobs > 0 || (playingSide && host.appModel().playing())))) repaint();
+    if (current == Page::previews && playingSide && ! host.appModel().playing()) { playingSide = false; repaint(); }
+}
+
+// ---- previews (screen 04) -----------------------------------------------------------------------------------
+
+namespace {
+
+std::int64_t nextPreviewClipId() { static std::atomic<std::int64_t> next { (std::int64_t) 1 << 42 }; return ++next; }   // called from workers
+
+/** An audition clip of decoded preview audio at the device's rate, with a gain (level matching). */
+engine::ClipPtr previewClip (const exp::PreviewAudio& a, double gainDb, double deviceRate)
+{
+    if (deviceRate <= 0 || a.frames <= 0) return nullptr;
+    render::RenderedAudio r;
+    r.sampleRate = (int) std::lround (a.sampleRate);
+    const double g = std::pow (10.0, gainDb / 20.0);
+    for (const auto& c : a.channels)
+    {
+        std::vector<double> d (c.size());
+        for (std::size_t i = 0; i < c.size(); ++i) d[i] = (double) c[i] * g;
+        r.channels.push_back (std::move (d));
+    }
+    return editor::makeAuditionClip (r, deviceRate, nextPreviewClipId());
+}
+
+} // namespace
+
+ExportSheet::PreviewState ExportSheet::previewState (std::size_t index) const
+{
+    const auto it = states.find (index);
+    return it == states.end() ? PreviewState::none : it->second;
+}
+
+void ExportSheet::refreshPreviewStats()
+{
+    if (auto svc = host.service(); svc && ! pinOwner.empty()) stats = svc->previewStats (pinOwner);
+}
+
+void ExportSheet::previewItem (std::size_t index, bool play)
+{
+    auto svc = host.service();
+    if (! svc || ! plan || index >= plan->plan.items.size()) return;
+    if (pinOwner.empty())
+    {
+        ownOwner = plan->packProjectUuid.empty();
+        pinOwner = ownOwner ? exp::ExportService::sessionPreviewOwner() : plan->packProjectUuid;
+    }
+    selectedItem = index;
+    if (shownPreview && shownPreview->item == index && previewState (index) == PreviewState::made && clipB)
+    {
+        if (play) playSide (true);
+        repaint();
+        return;
+    }
+    if (playingSide && host.appModel().playing()) host.appModel().stop();
+    playingSide = false;
+    shownPreview.reset();
+    clipA = clipB = nullptr;
+    states[index] = PreviewState::making;
+    ++previewJobs;
+    const double rate = host.appModel().auditionDeviceRate();
+    const bool lm = levelMatch;
+    juce::Component::SafePointer<ExportSheet> safe (this);
+    auto alive = host.appModel().aliveFlag();
+    auto prepared = plan;
+    auto token = previewCancel;
+    const auto who = pinOwner;
+    host.appModel().startWorker ([svc, prepared, index, who, token, rate, lm, play, safe, alive]
+    {
+        auto r = std::make_shared<Result<exp::PreviewResult>> (svc->preview (*prepared, index, who, *token));
+        engine::ClipPtr a, b;
+        if (*r) { a = previewClip ((*r)->source, 0, rate); b = previewClip ((*r)->exported, lm ? (*r)->levelMatchDb : 0.0, rate); }
+        juce::MessageManager::callAsync ([r, a, b, index, play, safe, alive]
+        {
+            if (! alive->load() || safe == nullptr) return;
+            --safe->previewJobs;
+            if (! *r) { safe->states[index] = PreviewState::failed; safe->previewErrors[index] = r->error().message; safe->repaint(); return; }
+            safe->states[index] = PreviewState::made;
+            safe->previewErrors.erase (index);
+            if (safe->selectedItem == index)
+            {
+                safe->shownPreview = std::make_shared<const exp::PreviewResult> (std::move (**r));
+                safe->clipA = a;
+                safe->clipB = b;
+                if (play) safe->playSide (true);
+            }
+            safe->refreshPreviewStats();
+            safe->repaint();
+        });
+    });
+    repaint();
+}
+
+void ExportSheet::playSide (bool exported)
+{
+    auto& model = host.appModel();
+    const auto& clip = exported ? clipB : clipA;
+    if (! clip) { status = model.canAudition() ? "The preview is not ready yet." : "No audio output (Audio, MIDI and Preferences)."; repaint(); return; }
+    if (playingSide && exportedSide == exported && model.playing()) { model.stop(); playingSide = false; repaint(); return; }
+    std::int64_t start = 0;
+    if (playingSide && model.playing()) start = (std::int64_t) std::llround (model.positionSeconds() * model.auditionDeviceRate());   // A/B: the same place
+    if (start < 0 || start >= clip->frames()) start = 0;
+    model.playEditorClip (clip, false, start);
+    playingSide = true;
+    exportedSide = exported;
+    repaint();
+}
+
+void ExportSheet::setLevelMatch (bool on)
+{
+    if (levelMatch == on) return;
+    levelMatch = on;
+    if (shownPreview) { const auto i = shownPreview->item; const bool was = playingSide; shownPreview.reset(); states[i] = PreviewState::none; previewItem (i, was); }
+    repaint();
+}
+
+void ExportSheet::makeAllPreviews()
+{
+    auto svc = host.service();
+    if (! svc || ! plan) return;
+    if (pinOwner.empty()) { ownOwner = plan->packProjectUuid.empty(); pinOwner = ownOwner ? exp::ExportService::sessionPreviewOwner() : plan->packProjectUuid; }
+    std::vector<std::size_t> todo;
+    for (const auto& item : plan->plan.items)
+        if (! item.skipped && item.method == PlannedItem::Method::render && previewState (item.index) != PreviewState::made)
+        {
+            todo.push_back (item.index);
+            states[item.index] = PreviewState::making;
+        }
+    if (todo.empty()) return;
+    ++previewJobs;
+    juce::Component::SafePointer<ExportSheet> safe (this);
+    auto alive = host.appModel().aliveFlag();
+    auto prepared = plan;
+    auto token = previewCancel;
+    const auto who = pinOwner;
+    host.appModel().startWorker ([svc, prepared, todo, who, token, safe, alive]
+    {
+        for (auto index : todo)
+        {
+            if (token->cancelled()) break;
+            auto r = svc->preview (*prepared, index, who, *token, false);   // renders only: nothing is decoded
+            const bool ok = r.ok();
+            const std::string why = ok ? std::string() : r.error().message;
+            juce::MessageManager::callAsync ([index, ok, why, safe, alive]
+            {
+                if (! alive->load() || safe == nullptr) return;
+                safe->states[index] = ok ? PreviewState::made : PreviewState::failed;
+                if (! ok) safe->previewErrors[index] = why;
+                safe->refreshPreviewStats();
+                safe->repaint();
+            });
+        }
+        juce::MessageManager::callAsync ([safe, alive] { if (alive->load() && safe != nullptr) { --safe->previewJobs; safe->repaint(); } });
+    });
+    repaint();
+}
+
+void ExportSheet::releasePreviews()
+{
+    auto svc = host.service();
+    if (! svc || pinOwner.empty()) return;
+    svc->releasePreviews (pinOwner);
+    for (auto& [i, st] : states)
+        if (plan && i < plan->plan.items.size() && plan->plan.items[i].method == PlannedItem::Method::render) st = PreviewState::none;
+    refreshPreviewStats();
+    status = "Previews released: they stay in the render cache until it needs the space.";
+    repaint();
 }
 
 bool ExportSheet::keyPressed (const juce::KeyPress& k)
@@ -616,7 +792,8 @@ void ExportSheet::resized() { layoutFooter(); }
 
 void ExportSheet::layoutFooter()
 {
-    for (auto* b : { &cancelButton, &previewsButton, &qaButton, &exportButton, &backButton, &saveButton, &stopButton, &revealButton, &doneButton })
+    for (auto* b : { &cancelButton, &previewsButton, &qaButton, &exportButton, &backButton, &saveButton, &stopButton, &revealButton, &doneButton,
+                     &makeAllButton, &releaseButton })
         b->setVisible (false);
     const auto b = box();
     const int y = b.getBottom() - 72 + 17;
@@ -637,6 +814,7 @@ void ExportSheet::layoutFooter()
             exportButton.setEnabled (plan != nullptr && ! planningNow && writes > 0);
             place (exportButton); place (qaButton); place (previewsButton); place (cancelButton);
             qaButton.setEnabled (plan != nullptr);
+            previewsButton.setEnabled (plan != nullptr && writes > 0);
             break;
         case Page::refusals:
             exportButton.setButtonText ("Export");
@@ -652,13 +830,30 @@ void ExportSheet::layoutFooter()
         case Page::running:
             place (stopButton);
             break;
+        case Page::previews:
+            exportButton.setButtonText ("Export " + plural (writes, "file", "files"));
+            exportButton.setEnabled (plan && plan->canExport());
+            backButton.setButtonText ("Back");
+            place (exportButton); place (backButton);
+            break;
         case Page::report:
             place (doneButton);
             revealButton.setEnabled (result && ! result->report.target.empty() && fs::exists (result->report.target));
             place (revealButton);
             break;
     }
-    if (current != Page::qa) backButton.setButtonText ("Back to the settings");
+    if (current != Page::qa && current != Page::previews) backButton.setButtonText ("Back to the settings");
+    if (current == Page::previews)
+    {
+        // the right column's actions (the mockup's "Make all previews" and "Release previews")
+        const float rightW = 420 * (float) b.getWidth() / 1400;
+        const int rx = b.getRight() - (int) rightW + 30;
+        const int ry = b.getY() + 69 + previewButtonsTop;
+        makeAllButton.setBounds (rx, ry, makeAllButton.idealWidth() + 8, 40);
+        releaseButton.setBounds (makeAllButton.getRight() + 12, ry, releaseButton.idealWidth() + 8, 40);
+        makeAllButton.setVisible (true);
+        releaseButton.setVisible (true);
+    }
 }
 
 // ---- painting ----------------------------------------------------------------------------------------------
@@ -726,6 +921,11 @@ void ExportSheet::paint (juce::Graphics& g)
             paintHeader (g, b, "Exporting " + u8 (pack), what);
             paintRunning (g, body);
             footer = "Stop ends the export between files; nothing half-written is left, and your sources are only read.";
+            break;
+        case Page::previews:
+            paintHeader (g, b, "Previews: " + u8 (pack), "hear each file as the export will write it, before exporting");
+            paintPreviews (g, body);
+            footer = "Previews never change your files or the pack.";
             break;
         case Page::report:
             paintHeader (g, b, result ? juce::String (result->report.state == exp::JobState::completed ? "Exported " : "Export ended: ") + u8 (pack)
@@ -1254,6 +1454,243 @@ void ExportSheet::paintRunning (juce::Graphics& g, juce::Rectangle<float> body)
     if (cancel && cancel->cancelled()) text (g, "Stopping...", { x, y + 90, w, 26 }, 16.5f, Weight::bold, col (C::amber));
 }
 
+
+namespace {
+
+juce::String kHzText (double rate)
+{
+    const double k = rate / 1000.0;
+    if (std::fabs (k - std::round (k)) < 1e-9) return juce::String ((int) std::lround (k));
+    juce::String r (k, 2);
+    while (r.endsWithChar ('0')) r = r.dropLastCharacters (1);
+    return r;
+}
+
+juce::String formatText (double rate, int bits, bool isFloat, int channels)
+{
+    const juce::String r = kHzText (rate);
+    return r + juce::String::fromUTF8 (" kHz \xC2\xB7 ") + juce::String (bits) + (isFloat ? "-bit float" : "-bit") + juce::String::fromUTF8 (" \xC2\xB7 ")
+         + (channels == 1 ? juce::String ("mono") : channels == 2 ? juce::String ("stereo") : juce::String (channels) + " ch");
+}
+
+juce::String stepsText (const PlannedItem& i, const exp::OutputFormat& f)
+{
+    if (i.method == PlannedItem::Method::copy) return "none: the file is copied byte for byte, with its metadata";
+    juce::StringArray parts;
+    if (i.info.ref.kind == exp::ItemRef::Kind::virtualSample) parts.add ("rendered from its recipe");
+    if (std::fabs (f.sampleRate - i.info.sampleRate) > 1e-9) parts.add ("resampled to " + kHzText (f.sampleRate) + " kHz");
+    if (f.bitDepth != i.info.bitDepth || f.isFloat != i.info.isFloat)
+        parts.add (juce::String (i.info.bitDepth) + juce::String::fromUTF8 (" \xE2\x86\x92 ") + juce::String (f.bitDepth) + (f.isFloat ? "-bit float" : "-bit")
+                   + (f.dither == "tpdf" ? " with TPDF dither" : ""));
+    if (f.container != i.info.container) parts.add (u8 (i.info.container) + juce::String::fromUTF8 (" \xE2\x86\x92 ") + u8 (f.container));
+    if (parts.isEmpty()) parts.add ("written again in the same format");
+    return parts.joinIntoString ("; ");
+}
+
+void playGlyph (juce::Graphics& g, juce::Rectangle<float> r, bool pause, juce::Colour c)
+{
+    g.setColour (c);
+    if (pause)
+    {
+        const float w = r.getWidth() * 0.18f;
+        g.fillRoundedRectangle ({ r.getCentreX() - w * 1.6f, r.getY() + r.getHeight() * 0.22f, w, r.getHeight() * 0.56f }, 1.5f);
+        g.fillRoundedRectangle ({ r.getCentreX() + w * 0.6f, r.getY() + r.getHeight() * 0.22f, w, r.getHeight() * 0.56f }, 1.5f);
+        return;
+    }
+    juce::Path t;
+    t.addTriangle (r.getX() + r.getWidth() * 0.34f, r.getY() + r.getHeight() * 0.22f, r.getX() + r.getWidth() * 0.34f, r.getBottom() - r.getHeight() * 0.22f,
+                   r.getRight() - r.getWidth() * 0.22f, r.getCentreY());
+    g.fillPath (t);
+}
+
+} // namespace
+
+void ExportSheet::paintPreviews (juce::Graphics& g, juce::Rectangle<float> body)
+{
+    const float rightW = 420 * body.getWidth() / 1400;
+    const auto left = body.withRight (body.getRight() - rightW - 1), right = body.withLeft (body.getRight() - rightW);
+    g.setColour (col (C::line));
+    g.fillRect (right.getX() - 1, body.getY(), 1.0f, body.getHeight());
+    if (! plan) return;
+    auto& model = host.appModel();
+    const auto& p = plan->plan;
+    const auto* profile = exp::findProfile (options.profileId);
+    const auto& a = p.settings.audio;
+
+    // ---- left: target, the files, the selected file's waveform and the A/B switch
+    float x = left.getX() + 30, y = body.getY() + 22, w = left.getWidth() - 60;
+    juce::String target = (profile ? u8 (profile->name) + " " + u8 (profile->version) : u8 (options.profileId)) + ": ";
+    if (a.mode == exp::AudioTarget::Mode::keepOriginal) target += "every file kept as it is";
+    else
+    {
+        target += "convert to " + (a.sampleRate > 0 ? kHzText (a.sampleRate) + " kHz" : juce::String ("the same rate"))
+                + ", " + (a.bitDepth > 0 ? juce::String (a.bitDepth) + "-bit" : juce::String ("the same depth")) + ", channels kept";
+    }
+    text (g, "Target", { x, y, 70, 26 }, 15.5f, Weight::bold, col (C::ink2));
+    text (g, target, { x + 72, y, w - 330, 26 }, 15.5f, Weight::regular, col (C::ink));
+    if (profile && profile->device()) badge (g, x + w - 200, y, "Untested on the device", Tone::warn);
+    y += 46;
+    const float cFile = x + 66, cHow = x + w * 0.37f, cWrites = x + w * 0.55f, cPrev = x + w * 0.77f;
+    text (g, "File in the pack", { cFile, y, 260, 26 }, 15.5f, Weight::bold, col (C::ink2));
+    text (g, "How it is made", { cHow, y, 200, 26 }, 15.5f, Weight::bold, col (C::ink2));
+    text (g, "Writes", { cWrites, y, 200, 26 }, 15.5f, Weight::bold, col (C::ink2));
+    text (g, "Preview", { cPrev, y, 200, 26 }, 15.5f, Weight::bold, col (C::ink2));
+    y += 34;
+    g.setColour (col (C::line));
+    g.fillRect (x, y, w, 1.0f);
+    const float waveTop = body.getBottom() - 300;
+    std::size_t shown = 0;
+    for (const auto& item : p.items)
+    {
+        const float rh = 50;
+        if (y + rh > waveTop - 10) break;
+        const juce::Rectangle<float> row (x, y, w, rh);
+        const bool sel = item.index == selectedItem;
+        if (sel) { g.setColour (col (C::sel).withAlpha (0.14f)); g.fillRect (row.reduced (0, 1)); }
+        const juce::Rectangle<float> btn (x + 14, y + 9, 32, 32);
+        const bool thisPlaying = sel && playingSide && exportedSide && model.playing();
+        g.setColour (thisPlaying ? col (C::sel) : col (C::raised));
+        g.fillEllipse (btn);
+        g.setColour (col (C::line));
+        if (! thisPlaying) g.drawEllipse (btn.reduced (0.5f), 1);
+        playGlyph (g, btn.reduced (6), thisPlaying, thisPlaying ? col (C::selInk) : (item.skipped || ! item.info.online ? col (C::ink3) : col (C::ink)));
+        const bool usable = ! item.skipped && item.info.online;
+        hot.push_back ({ btn, [this, i = item.index] { if (thisPlayingFor (i)) { host.appModel().stop(); playingSide = false; repaint(); } else previewItem (i, true); }, usable,
+                         item.skipped ? u8 (item.skipReason) : juce::String ("The source is offline.") });
+        hot.push_back ({ row.withLeft (btn.getRight() + 4), [this, i = item.index] { previewItem (i, false); }, true, {} });
+        text (g, u8 (item.skipped ? item.info.name : item.relativePath), { cFile, y, cHow - cFile - 12, rh }, 16, Weight::regular, usable ? col (C::ink) : col (C::ink3));
+        const bool copy = item.method == PlannedItem::Method::copy;
+        const bool virt = item.info.ref.kind == exp::ItemRef::Kind::virtualSample;
+        badge (g, cHow, y + 12, copy ? "Copied as it is" : virt ? "From its recipe" : "Converted", copy ? Tone::copy : virt ? Tone::render : Tone::conv);
+        const auto f = exp::outputFormatFor (item, a);
+        text (g, usable ? formatText (f.sampleRate, f.bitDepth, f.isFloat, f.channels) : juce::String::fromUTF8 ("\xE2\x80\x94"), { cWrites, y, cPrev - cWrites - 10, rh }, 15.5f,
+              Weight::regular, col (C::ink));
+        juce::String pv;
+        juce::Colour pc = col (C::ink3);
+        const auto st = previewState (item.index);
+        if (! item.info.online) pv = "source offline";
+        else if (item.skipped) pv = "not exported";
+        else if (copy) pv = "the source file itself";
+        else if (st == PreviewState::making) { pv = juce::String::fromUTF8 ("rendering\xE2\x80\xA6"); pc = col (C::ink2); }
+        else if (st == PreviewState::made) { pv = "rendered, kept in the cache"; pc = col (C::ink); }
+        else if (st == PreviewState::failed) { pv = "failed: " + u8 (previewErrors[item.index]); pc = col (C::coral); }
+        else pv = "not made yet";
+        text (g, pv, { cPrev, y, x + w - cPrev, rh }, 15.5f, Weight::regular, pc);
+        y += rh;
+        g.setColour (col (C::line));
+        g.fillRect (x, y, w, 1.0f);
+        ++shown;
+    }
+    if (shown < p.items.size())
+        text (g, juce::String::fromUTF8 ("\xE2\x80\xA6 and ") + juce::String ((int) (p.items.size() - shown)) + " more files", { cFile, y + 4, 300, 24 }, 15, Weight::regular, col (C::ink3));
+
+    // the selected file, as written (or its source while A plays)
+    const PlannedItem* sel = selectedItem < p.items.size() ? &p.items[selectedItem] : nullptr;
+    const bool showingSource = playingSide && ! exportedSide;
+    if (sel)
+        text (g, u8 (sel->info.name) + (showingSource ? ": the source" : ": as written for the target"), { x, waveTop, w, 26 }, 16.5f, Weight::bold, col (C::ink));
+    const juce::Rectangle<float> wave (x, waveTop + 34, w, 190);
+    boxFill (g, wave, col (C::well), col (C::line));
+    const exp::PreviewAudio* audio = shownPreview ? (showingSource ? &shownPreview->source : &shownPreview->exported) : nullptr;
+    const auto inner = wave.reduced (16, 14);
+    if (audio && audio->frames > 0)
+    {
+        const int cols = (int) inner.getWidth();
+        const double dur = (double) audio->frames / std::max (1.0, audio->sampleRate);
+        double pos = playingSide && model.playing() ? model.positionSeconds() : -1;
+        const float playX = pos >= 0 ? inner.getX() + inner.getWidth() * (float) std::min (1.0, pos / dur) : -1.0f;
+        if (playX > 0) { g.setColour (col (C::sel).withAlpha (0.18f)); g.fillRect (inner.withRight (playX)); }
+        g.setColour (col (C::waveTile));
+        const float mid = inner.getCentreY(), half = inner.getHeight() * 0.5f;
+        for (int c = 0; c < cols; ++c)
+        {
+            const auto from = (std::size_t) ((double) c / cols * (double) audio->frames), to = (std::size_t) ((double) (c + 1) / cols * (double) audio->frames);
+            float lo = 0, hi = 0;
+            for (const auto& ch : audio->channels)
+                for (std::size_t k = from; k < std::max (from + 1, to) && k < ch.size(); ++k) { lo = std::min (lo, ch[k]); hi = std::max (hi, ch[k]); }
+            g.fillRect (inner.getX() + (float) c, mid - hi * half, 1.0f, std::max (1.0f, (hi - lo) * half));
+        }
+        if (playX > 0) { g.setColour (col (C::amber)); g.fillRect (playX, inner.getY(), 2.0f, inner.getHeight()); }
+    }
+    else
+        text (g, sel && previewState (selectedItem) == PreviewState::making ? juce::String::fromUTF8 ("Rendering the preview\xE2\x80\xA6")
+                 : sel && previewState (selectedItem) == PreviewState::failed ? "The preview could not be made: " + u8 (previewErrors[selectedItem])
+                 : juce::String ("Choose a file, or press its play button."), inner, 16, Weight::regular, col (C::ink3), juce::Justification::centred);
+    float bx = x;
+    const float by = wave.getBottom() + 20;
+    for (int side = 0; side < 2; ++side)
+    {
+        const bool asExported = side == 1;
+        const juce::String label = asExported ? "As exported" : "Source";
+        const float bw = textWidth (fnt (16, Weight::semibold), label) + 56;
+        const juce::Rectangle<float> r (bx, by, bw, 42);
+        const bool on = playingSide && exportedSide == asExported && model.playing();
+        const bool chosen = exportedSide == asExported;
+        boxFill (g, r, col (C::raised), chosen ? col (C::sel) : col (C::line));
+        playGlyph (g, { r.getX() + 12, r.getY() + 11, 20, 20 }, on, col (C::ink));
+        text (g, label, r.withTrimmedLeft (38), 16, Weight::semibold, col (C::ink));
+        hot.push_back ({ r, [this, asExported] { playSide (asExported); }, shownPreview != nullptr, "Make the preview first: press a file's play button." });
+        bx += bw + 14;
+    }
+    // the mockup's line, and under it (F-8, provisional) the gain the level matching applies
+    const float lmw = w - (bx - x) - 250;
+    text (g, juce::String ("switch while playing to compare") + (levelMatch ? " (level matched)" : " (not level matched)"),
+          { bx + 4, by - 1, lmw, 22 }, 15.5f, Weight::regular, col (C::ink2));
+    const juce::String gain = ! shownPreview ? juce::String()
+        : ! levelMatch ? juce::String ("both play at their own level")
+        : shownPreview->levelMatchDb == 0.0 ? juce::String ("no gain needed")
+        : "as exported " + juce::String (shownPreview->levelMatchDb >= 0 ? "+" : "") + juce::String (shownPreview->levelMatchDb, 1) + " dB, to the source's RMS";
+    text (g, gain, { bx + 4, by + 21, lmw, 22 }, 15, Weight::regular, col (C::ink3));
+    segs (g, x + w - 236, by + 4, { { "Level match", levelMatch, true, [this] { setLevelMatch (true); } }, { "Off", ! levelMatch, true, [this] { setLevelMatch (false); } } }, hot);
+
+    // ---- right: the selected file, where previews are kept, the counts and actions
+    x = right.getX() + 30; y = body.getY() + 22; w = rightW - 60;
+    if (sel)
+    {
+        text (g, u8 (sel->fileName), { x, y, w, 28 }, 18, Weight::bold, col (C::ink));
+        y += 44;
+        const auto f = exp::outputFormatFor (*sel, a);
+        const double secs = sel->info.sampleRate > 0 ? (double) sel->info.frames / sel->info.sampleRate : 0;
+        auto row = [&] (const juce::String& k, const juce::String& v)
+        {
+            text (g, k, { x, y, 130, 26 }, 16, Weight::bold, col (C::ink2));
+            y += std::max (34.0f, para (g, v, x + 140, y + 2, w - 140, 16, col (C::ink)) + 10);
+        };
+        row ("Source", formatText (sel->info.sampleRate, sel->info.bitDepth, sel->info.isFloat, sel->info.channels) + ", " + juce::String (secs, 2) + " s");
+        row ("As exported", formatText (f.sampleRate, f.bitDepth, f.isFloat, f.channels));
+        row ("Steps", stepsText (*sel, f));
+        row ("Channels", f.channels == sel->info.channels ? "kept (" + juce::String (f.channels == 1 ? "mono" : f.channels == 2 ? "stereo" : juce::String (f.channels) + " ch") + ")"
+                                                         : juce::String (sel->info.channels) + juce::String::fromUTF8 (" \xE2\x86\x92 ") + juce::String (f.channels));
+    }
+    y = std::max (y + 6, body.getY() + 270.0f);
+    const juce::String lead = "Where previews are kept. ";
+    const juce::String rest = plan->packProjectUuid.empty()
+        ? "A converted or rendered preview is made once, in Sonic Vault's render cache, and kept while this sheet is open. The export uses the same file. "
+          "Nothing is written into the pack or into your library."
+        : "A converted or rendered preview is made once, in Sonic Vault's render cache, and kept for this pack project. The export uses the same file. "
+          "Nothing is written into the pack or into your library.";
+    const float nh = paraHeight (lead + rest, w - 26, 15) + 22;
+    boxFill (g, { x, y, w, nh }, col (C::well), col (C::line));
+    para (g, rest, x + 13, y + 11, w - 26, 15, col (C::ink2), Weight::regular, lead, col (C::ink));
+    y += nh + 14;
+    std::size_t toRender = 0, made = 0;
+    for (const auto& item : p.items)
+        if (! item.skipped && item.method == PlannedItem::Method::render) { ++toRender; if (previewState (item.index) == PreviewState::made) ++made; }
+    const juce::Rectangle<float> sum (x, y, w, 132);
+    boxFill (g, sum, col (C::well), col (C::line));
+    const std::pair<juce::String, juce::String> rows[] = {
+        { "Previews made", juce::String ((int) made) + " of " + juce::String ((int) toRender) + " to render" },
+        { plan->packProjectUuid.empty() ? "Kept while open" : "Kept for this project", bytesText (stats.bytes) },
+        { "Copies", "play the source" } };
+    for (int i = 0; i < 3; ++i)
+    {
+        const float ry = sum.getY() + 12 + i * 38;
+        text (g, rows[i].first, { sum.getX() + 20, ry, sum.getWidth() - 190, 30 }, 16.5f, Weight::regular, col (C::ink));
+        text (g, rows[i].second, { sum.getRight() - 190, ry, 170, 30 }, 16.5f, Weight::bold, col (C::ink), juce::Justification::centredRight);
+    }
+    para (g, "Released previews stay in the cache until it needs the space.", x, body.getY() + previewButtonsTop + 56, w, 15, col (C::ink3));
+}
+
 void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
 {
     const float rightW = 460 * body.getWidth() / 1400;
@@ -1422,10 +1859,7 @@ KitBuilderSheet::KitBuilderSheet (ExportHost& h, std::vector<exp::ItemRef> items
     };
     splitButton.onClick = [this] { splitVelocityEvenly(); };
     rrButton.onClick = [this] { makeRoundRobin(); };
-    removeButton.onClick = [this]
-    {
-        if (selected >= 0 && selected < (int) kit.pads.size() && ! kit.pads[(std::size_t) selected].layers.empty()) { kit.pads[(std::size_t) selected].layers.pop_back(); replan(); }
-    };
+    removeButton.onClick = [this] { removeLayer(); };
     addButton.onClick = [this]
     {
         std::vector<OrgMenu::Item> items;
@@ -1473,6 +1907,11 @@ void KitBuilderSheet::splitVelocityEvenly()
         layers[(std::size_t) i].roundRobin = 0;
     }
     replan();
+}
+
+void KitBuilderSheet::removeLayer()
+{
+    if (selected >= 0 && selected < (int) kit.pads.size() && ! kit.pads[(std::size_t) selected].layers.empty()) { kit.pads[(std::size_t) selected].layers.pop_back(); replan(); }
 }
 
 void KitBuilderSheet::makeRoundRobin()
@@ -1539,6 +1978,46 @@ void KitBuilderSheet::resized()
     }
 }
 
+int KitBuilderSheet::padAt (juce::Point<float> p) const
+{
+    for (std::size_t i = 0; i < padAreas.size(); ++i) if (padAreas[i].contains (p)) return (int) i;
+    return -1;
+}
+
+bool KitBuilderSheet::isInterestedInFileDrag (const juce::StringArray& files)
+{
+    for (const auto& f : files)
+        if (juce::File (f).hasFileExtension ("wav;wave;aif;aiff;aifc;flac;mp3;ogg;m4a;caf")) return true;
+    return false;
+}
+
+void KitBuilderSheet::filesDropped (const juce::StringArray& files, int x, int y)
+{
+    const int pad = padAt ({ (float) x, (float) y });
+    dropPad = -1;
+    if (pad < 0 || pad >= (int) kit.pads.size()) { status = "Drop samples on a pad."; repaint(); return; }
+    auto& model = host.appModel();
+    std::size_t added = 0, outside = 0;
+    for (const auto& f : files)
+    {
+        // only samples of a registered library: the kit refers to the catalogue's samples, never to loose files
+        const auto id = model.sampleIdForPath (utf8ToPath (f.toStdString()));
+        if (! id) { ++outside; continue; }
+        const exp::ItemRef ref { exp::ItemRef::Kind::sample, *id };
+        if (std::find (pool.begin(), pool.end(), ref) == pool.end()) pool.push_back (ref);
+        if (! names.count (ref)) for (auto& [r, n] : itemNames (model, { ref })) names[r] = n;
+        auto& layers = kit.pads[(std::size_t) pad].layers;
+        layers.push_back ({ ref, 1, 127, 0 });
+        if (kit.pads[(std::size_t) pad].label.empty() && names.count (ref)) kit.pads[(std::size_t) pad].label = names[ref];
+        ++added;
+    }
+    selected = pad;
+    status = added ? plural (added, "sample", "samples") + " added to pad " + juce::String (pad + 1)
+                       + (outside ? "; " + plural (outside, "file is", "files are") + " not in a library (add its folder as a library first)" : juce::String())
+                   : juce::String ("Those files are not in a library: add their folder as a library first.");
+    if (added) replan(); else repaint();
+}
+
 bool KitBuilderSheet::keyPressed (const juce::KeyPress& k)
 {
     if (k == juce::KeyPress::escapeKey) { close(); return true; }
@@ -1603,13 +2082,15 @@ void KitBuilderSheet::paint (juce::Graphics& g)
     // ---- pads
     float x = left.getX() + 30, y = body.getY() + 22, w = leftW - 60;
     text (g, "Pads", { x, y, 120, 24 }, 18, Weight::bold, col (C::ink));
-    text (g, "click a pad; Add layer puts a sample on it", { x + 80, y, w - 80, 24 }, 15, Weight::regular, col (C::ink3), juce::Justification::centredRight);
+    text (g, "drop samples on a pad to add layers", { x + 80, y, w - 80, 24 }, 15, Weight::regular, col (C::ink3), juce::Justification::centredRight);
     y += 40;
     const float gap = 10, pw = (w - 3 * gap) / 4, ph = 132;
+    padAreas.clear();
     for (std::size_t i = 0; i < kit.pads.size() && i < 16; ++i)
     {
         const auto& pad = kit.pads[i];
         const juce::Rectangle<float> r (x + (float) (i % 4) * (pw + gap), y + (float) (i / 4) * (ph + gap), pw, ph);
+        padAreas.push_back (r);
         const bool on = (int) i == selected, empty = pad.layers.empty();
         g.setColour (empty ? col (C::well) : col (C::raised));
         g.fillRoundedRectangle (r, 8);
@@ -1634,6 +2115,7 @@ void KitBuilderSheet::paint (juce::Graphics& g)
         if (std::any_of (pad.layers.begin(), pad.layers.end(), [] (const exp::KitLayer& l) { return l.roundRobin > 0; })) sub += juce::String::fromUTF8 (" \xC2\xB7 round robin");
         text (g, sub, { r.getX() + 14, r.getBottom() - 38, r.getWidth() - 24, 28 }, 15, Weight::regular, empty ? col (C::ink3) : col (C::ink2));
         hot.push_back ({ r, [this, i] { selectPad ((int) i); }, true, {} });
+        if ((int) i == dropPad) { g.setColour (col (C::sel)); g.drawRoundedRectangle (r.reduced (1.5f), 8, 3.0f); }
     }
     y += 4 * (ph + gap) + 8;
     float bx = x;

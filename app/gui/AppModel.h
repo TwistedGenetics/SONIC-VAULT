@@ -550,10 +550,10 @@ public:
     }
     std::shared_ptr<const std::atomic<bool>> aliveFlag() const { return alive; }
     bool canAudition() const { return audioAvailable(); }
-    void playEditorClip (engine::ClipPtr clip, bool loopIt)
+    void playEditorClip (engine::ClipPtr clip, bool loopIt, std::int64_t startFrame = 0)   // startFrame: Stream F hook (D-51), the previews' A/B switch
     {
         if (! clip || ! audioAvailable()) return;
-        engine.play (std::move (clip), loopIt);
+        engine.play (std::move (clip), loopIt, startFrame);
         notify (onTransport);
     }
     /** P-11 (GUI-DEVIATIONS K-1, K-2): the editor's keyboard plays on the engine's note voices, beside the

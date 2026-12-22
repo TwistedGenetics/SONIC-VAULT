@@ -10,12 +10,16 @@
 //   still running when the window closes finishes safely (it is told to stop first).
 // - ExportSheet: screen 01 (settings with live checks), 02 (refusals), 05 (pack QA), and the progress and
 //   final report of the export (not drawn in the mockups; in the same style).
-// - KitBuilderSheet: screen 03 (pads, velocity layers, round robins, issues, program format).
+// - ExportSheet's previews page: screen 04 (each file as the export will write it; A/B with the source, level
+//   matched by default: owner question F-8, provisional).
+// - KitBuilderSheet: screen 03 (pads, velocity layers, round robins, issues, program format); samples dropped
+//   from the browser or the Finder onto a pad become its layers.
 // Nothing here writes a file itself: the service writes only into the destination the person chose, never
 // inside a library (rule 1), and only after every check passed.
 #include "AppModel.h"
 #include "Organisation.h"
 #include "Theme.h"
+#include "sv/engine/Audition.h"
 #include "sv/export/ExportService.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <atomic>
@@ -62,7 +66,7 @@ struct Hotspot
 class ExportSheet final : public juce::Component, private juce::Timer
 {
 public:
-    enum class Page { settings, refusals, qa, running, report };
+    enum class Page { settings, refusals, qa, running, report, previews };
     /** Opens the sheet over `owner` (the main window's content) for `scope`. */
     static ExportSheet* show (juce::Component& owner, ExportHost& host, exp::ExportScope scope);
     ExportSheet (ExportHost& host, exp::ExportScope scope);
@@ -92,6 +96,21 @@ public:
     const std::optional<exp::ExportOutcome>& outcome() const { return result; }
     juce::String statusLine() const { return status; }
 
+    // ---- previews (screen 04) ----
+    /** Makes (or takes from the render store) item `index`'s preview on a worker and selects it; with
+        `play`, plays it as exported once it is ready. */
+    void previewItem (std::size_t index, bool play);
+    /** Plays the source (A) or the file as exported (B); while one plays, switching keeps the position. */
+    void playSide (bool exported);
+    void makeAllPreviews();
+    void releasePreviews();
+    void setLevelMatch (bool on);
+    enum class PreviewState { none, making, made, failed };
+    PreviewState previewState (std::size_t index) const;
+    const exp::PreviewResult* selectedPreview() const { return shownPreview.get(); }
+    bool previewBusy() const { return previewJobs > 0; }
+    const std::string& previewOwner() const { return pinOwner; }
+
 private:
     juce::Rectangle<int> box() const;
     void replan();
@@ -102,6 +121,10 @@ private:
     void paintQa (juce::Graphics&, juce::Rectangle<float> body);
     void paintRunning (juce::Graphics&, juce::Rectangle<float> body);
     void paintReport (juce::Graphics&, juce::Rectangle<float> body);
+    void paintPreviews (juce::Graphics&, juce::Rectangle<float> body);
+    bool thisPlayingFor (std::size_t index) const { return index == selectedItem && playingSide && exportedSide && host.appModel().playing(); }
+    static constexpr int previewButtonsTop = 594;   // the right column's actions, below the summary
+    void refreshPreviewStats();
     void layoutFooter();
     void chooseDestination();
     void chooseProfile (juce::Point<int> at);
@@ -128,9 +151,22 @@ private:
               stopButton { "Stop" }, revealButton { "Show in Finder" }, doneButton { "Done", {}, true };
     std::unique_ptr<juce::FileChooser> chooser;
     double startedMs = 0;
+    // previews
+    std::string pinOwner;                    // the pins' owner: the pack project's uuid, or this sheet's own id
+    bool ownOwner = false;                   // this sheet's own id: its previews are released when it closes
+    std::map<std::size_t, PreviewState> states;
+    std::map<std::size_t, std::string> previewErrors;
+    std::size_t selectedItem = 0;
+    std::shared_ptr<const exp::PreviewResult> shownPreview;
+    engine::ClipPtr clipA, clipB;
+    bool playingSide = false, exportedSide = true, levelMatch = true;
+    int previewJobs = 0;
+    exp::PreviewStats stats;
+    std::shared_ptr<contracts::CancelToken> previewCancel = std::make_shared<contracts::CancelToken>();
+    OrgButton makeAllButton { "Make all previews" }, releaseButton { "Release previews" };
 };
 
-class KitBuilderSheet final : public juce::Component, private juce::Timer
+class KitBuilderSheet final : public juce::Component, public juce::FileDragAndDropTarget, private juce::Timer
 {
 public:
     /** The kit is filled from `items` (originals and virtual samples): one per pad from C1 (36), in order,
@@ -146,8 +182,20 @@ public:
 
     // ---- for the self-test and the screenshots ----
     void selectPad (int index) { selected = index; repaint(); }
+    /** Samples dropped on a pad (files from the browser or the Finder): each file of a registered library
+        becomes a layer of the pad under the drop; files outside every library are refused, and said so. */
+    bool isInterestedInFileDrag (const juce::StringArray& files) override;
+    void filesDropped (const juce::StringArray& files, int x, int y) override;
+    void fileDragEnter (const juce::StringArray&, int x, int y) override { dropPad = padAt ({ (float) x, (float) y }); repaint(); }
+    void fileDragMove (const juce::StringArray&, int x, int y) override { dropPad = padAt ({ (float) x, (float) y }); repaint(); }
+    void fileDragExit (const juce::StringArray&) override { dropPad = -1; repaint(); }
+    /** The pad's area in this component (empty when it is not drawn yet), and the pad under a point. */
+    juce::Rectangle<float> padArea (int index) const { return index >= 0 && index < (int) padAreas.size() ? padAreas[(std::size_t) index] : juce::Rectangle<float>(); }
+    int padAt (juce::Point<float> p) const;
+    juce::String statusLine() const { return status; }
     void splitVelocityEvenly();
     void makeRoundRobin();
+    void removeLayer();   // the selected pad's last layer
     void addLayer (exp::ItemRef item);
     void setFormat (exp::ProgramFormat f) { kit.format = f; replan(); }
     const exp::KitSpec& spec() const { return kit; }
@@ -168,6 +216,8 @@ private:
     std::uint64_t generation = 0;
     bool planningNow = false;
     std::vector<Hotspot> hot;
+    std::vector<juce::Rectangle<float>> padAreas;
+    int dropPad = -1;
     OrgButton closeButton { "Close" }, exportButton { juce::String::fromUTF8 ("Export kit\xE2\x80\xA6"), {}, true },
               addButton { juce::String::fromUTF8 ("Add layer\xE2\x80\xA6") }, splitButton { "Split velocity evenly" }, rrButton { "Make a round robin" },
               removeButton { "Remove layer" };

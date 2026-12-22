@@ -518,3 +518,95 @@ build, Linux, Xvfb)
 | `F-scripts/selftests.sh` (fresh showcase libraries) | `--export-selftest` 31/31, `--editor-selftest` 60/60, `--integration-selftest` 82/82 |
 | `F-scripts/relative-outdir.sh`: `--export-selftest rel/export-selftest`, run from another folder, as CI calls it | exit 0, 31/31 checks, 8 previews |
 
+
+### Session of 15 December 2026, later (D-51, F-gui2): previews, Export in the sidebar, drops on kit pads
+
+Branch `integration-work/F-gui2`, from the integration head `0f3a3656` (migrations up to 14), as the lead asked
+at 05:20 UTC. The screens follow F's proposed designs, which are not yet approved. Where an owner question is
+open, they use F's recommended answer, marked provisional (`docs/parallel/owner-questions/F.md`).
+
+**Delivered**
+- **Previews (screen 04), to F's proposed design, provisional (F-8, F-9).**
+  - **`ExportService::preview`.** Shows one file of the plan as the export will write it.
+    - A copy is its own source file: nothing is made.
+    - A conversion or a virtual sample is rendered by the export's own `renderToCache` into the render cache
+      (C6), pinned for an owner. The export then reuses that render: no second render, and exactly the
+      previewed bytes are written.
+    - The source and the result are decoded by C1 for the A/B comparison, at most 120 s each.
+  - **Who owns the pins.**
+    - Exporting a pack project: the project's node uuid (`PreparedExport::packProjectUuid`). Its previews stay
+      kept for the project.
+    - Anything else: the sheet's own `session-<uuid>`. Released when the sheet closes, and released at the
+      next start (`ExportService::open`) if the app stopped first.
+  - **Level match** (F-8, recommended (a)). "As exported" plays with a gain of 20 log10(RMS of the source /
+    RMS of the result), limited to ±24 dB. The gain is shown, and a "Level match / Off" switch turns it off.
+  - **A/B.** Source and As exported switch while playing, from the same place (start frame, hook below).
+  - **Make all previews** renders the rest on a worker without decoding. **Release previews** releases the
+    pins; the files stay in the cache until it needs the space. The page shows how many previews are made and
+    how many bytes are kept.
+  - The export sheet's Previews button opens the page; before, it was unavailable.
+- **Export… in the sidebar's right-click menus.**
+  - Covered: folders, collections, pack and song projects, and smart folders (not groups), plus a library's
+    folders (a one-item menu).
+  - It opens the export sheet for that scope.
+  - The menu code is A's (`Panels.cpp`), not B's, so the hook is in A's file (below).
+- **Samples dropped on kit pads.**
+  - Files dragged from the browser or the Finder onto a pad become its layers, and the pad under the drag is
+    outlined.
+  - Files outside every registered library are refused, and the kit builder says so: a kit refers to the
+    catalogue's samples, never to loose files.
+  - `KitBuilderSheet::removeLayer` (the Remove layer button's action) is now public, for the self-test.
+- **Not built.**
+  - The pack details, naming-template and variations editor: D-03 approved no design for it, and F's
+    proposals do not cover it. It is owner question F-13.
+  - Mono conversion: still unavailable until Stream C validates `tg.channels/1`.
+
+**Hooks in other streams' files** (minimal, each marked in the code)
+- `app/gui/AppModel.h` (A): `playEditorClip (clip, loop, startFrame = 0)` passes a start frame to the
+  engine's existing `AuditionEngine::play` (the A/B switch).
+- `app/gui/Panels.h/.cpp` (A): `Sidebar::onExportNode` and `Sidebar::onExportLibraryFolder`. Each adds one
+  "Export…" menu item, only when it is set.
+- `app/Main.cpp` (A): the two callbacks are wired to `showExport`; the export self-test's new steps; the "What
+  works" text.
+
+**One expectation of the export self-test moved, and is stricter.** Before, the export itself rendered the
+virtual sample, and the self-test checked `renders >= 1`. Now the self-test previews that file first, so the
+render is checked at the preview step: made now, a cache entry, the file present, and the level match. The export
+is then checked to render nothing (`renders == 0`, reused from the render cache), and its read-back checks are
+unchanged.
+
+**Tests** (development workspace: Linux x86-64, GCC 13, RelWithDebInfo; built and run only with the lead's
+`svbuild.sh`, `svtest.sh` and `svrun.sh`)
+
+| Commit | Command | Result |
+|---|---|---|
+| `8eac6450` | `svbuild.sh <F> gui` | failed: the preview member `current` clashed with the sheet's page member; fixed in `8a9b5d2b` (nothing was tested on the broken tree) |
+| `ebdbb516` | `svtest.sh <F> gui` (the whole suite) | 648 tests: 642 passed, 3 failed (the 3 intended: key/0.3.0, the editor S-5 harness, ai_dsp_port_validation_report), 3 skipped. F's tests: `export:` 115, 113 passed, 2 skipped (the read-only case as root; no small volume); `integration:` 14 of 14 passed |
+| `ebdbb516` | `F-scripts/selftests.sh` (fresh showcase libraries, Xvfb) | `--export-selftest` 40/40 (was 31), `--editor-selftest` 60/60, `--integration-selftest` 88/88 |
+| `e0d8a506` | `svtest.sh <F> gui -R "^export: \|^integration: "` | 130 tests: 128 passed, 0 failed, 2 skipped (the read-only case as root; no small volume); the 15 integration tests include the 3 preview tests |
+| `e0d8a506` | `--export-selftest` again (level-match line, the kit-drop preview) | 40 of 40 checks, exit 0; 11 previews |
+| `e0d8a506`, `tsan` build (libraries) | `svtest.sh <F> tsan -R "export in the app\|^export: export validation\|^export: rendering\|^export: render cache\|^export: previews\|export end to end"` | 28 tests: 28 passed, **0 ThreadSanitizer warnings**; started with 14 GB free, deleted afterwards (lead's disk rule). The app itself was not run under TSan |
+| `3c576048` (`origin/integration/2026-12-14` at `0d4aeed0` merged, 21 December; no conflicts) | `svtest.sh <F> gui` (the whole suite); `F-scripts/selftests.sh` | 655 tests: 649 passed, 3 failed (the 3 intended), 3 skipped; `export:` 113 passed, 2 skipped; `integration:` 15 of 15. `--export-selftest` 40/40, `--editor-selftest` 60/60, `--integration-selftest` 88/88 (it includes A's check that every menu item has its own ID) |
+
+New checks of `--export-selftest`:
+- **Previews.**
+  - The virtual sample is rendered through C4 into the render cache, with a cache entry and its file.
+  - The level match is 6.000 dB for the render made 6 dB quieter (expected 6.000, limit ±0.05).
+  - As exported plays (B), and switching to the source (A) keeps playing.
+  - The export renders nothing: it reuses the preview.
+- **Kit pads.** A library sample dropped on pad 10 becomes its layer. A file outside every library is refused,
+  with the reason. Remove layer takes the dropped sample off again.
+- **Sidebar.** Right-click > Export… on the showcase's pack project opens a planned export sheet for that
+  node, with the project's uuid as the previews' owner.
+
+New integration tests (`tests/integration/export-contracts/test_export_service.cpp`):
+- **Previews of a selection.**
+  - A copy is its source and gets no gain.
+  - A render is made once and pinned, and a second request is served from the store.
+  - The level match is +6.00 dB for -6 dB of gain (within ±0.05).
+  - The export renders 0 and writes the previewed bytes (SHA-256).
+  - Release frees the pin, and the file stays.
+- **Previews of a pack project** stay kept for the project after a restart, while a session's are released. An
+  out-of-range item and an empty owner are refused.
+- **On four workers at once.** Previews asked for together while another thread reads the counts render
+  exactly once, give one file, and never show more than one entry.

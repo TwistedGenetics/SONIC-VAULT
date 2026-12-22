@@ -1919,11 +1919,14 @@ const char* const buildStatusText =
     "afterwards every written file is read back and checked against the plan (format, length, rate, word length, checksum), "
     "and the job is recorded in your library.\n"
     "- Kit builder (File > Kit Builder): 16 pads from a collection or folder, velocity layers, round robins, issues, SFZ, Decent Sampler "
-    "or MPC program.\n\n"
+    "or MPC program. Drop samples from the browser or the Finder onto a pad to add them.\n"
+    "- Previews (the export sheet's Previews button): each file as the export will write it, rendered once into the render cache "
+    "and reused by the export; Source and As exported switch while playing, level matched.\n"
+    "- Right-click a folder, collection, project or smart folder in the sidebar, or a library's folder: Export.\n\n"
     "SHOWN BUT NOT WORKING YET (placeholders)\n\n"
     "- Collections tab (top of the window): only a message. Collections, folders and projects are made and used in the "
     "sidebar.\n"
-    "- Export: previews (A/B), mono conversion, the pack metadata editor, naming templates and batch variations, and the "
+    "- Export: mono conversion, the pack metadata editor, naming templates and batch variations, and the "
     "kept-renders cleanup are not in the window yet. In the editor, Render to store and the collection field are "
     "unavailable, with their reasons; the tile drags into the sidebar only, not out to a DAW or the Finder.\n"
     "- Edited samples and slices are shown only in the folders and collections you put them in: not under their original, "
@@ -2043,6 +2046,23 @@ public:
             return std::make_unique<PackBuilderPanel> (*exports, [this] (sv::exp::ExportScope s) { showExport (std::move (s)); },
                                                        [this] (std::vector<sv::exp::ItemRef> items, std::string name) { showKitBuilder (std::move (items), std::move (name)); },
                                                        [this] { return exportScope (true); });
+        };
+        content->sidebarView().onExportNode = [this] (std::int64_t node, std::string name)   // Stream F (D-51): right-click > Export
+        {
+            sv::exp::ExportScope scope;
+            scope.kind = sv::exp::ExportScope::Kind::node;
+            scope.node = { node };
+            scope.label = std::move (name);
+            showExport (std::move (scope));
+        };
+        content->sidebarView().onExportLibraryFolder = [this] (std::int64_t library, std::string relPath, std::string name)
+        {
+            sv::exp::ExportScope scope;
+            scope.kind = sv::exp::ExportScope::Kind::libraryFolder;
+            scope.libraryId = library;
+            scope.relPath = std::move (relPath);
+            scope.label = std::move (name);
+            showExport (std::move (scope));
         };
         content->setPanelLayout (settings.panelLayout());
         content->onLayoutChanged = [this] { settings.setPanelLayout (content->panelLayout()); menuItemsChanged(); };
@@ -3640,7 +3660,7 @@ private:
         check (o.report.state == ex::JobState::completed, std::string ("the export completed (") + ex::jobStateName (o.report.state) + ")");
         check (o.verify.passed(), "the app's validation read every written file back and every check passed: " + o.verify.summary());
         check (o.verify.files.size() == 5, "five files were read back: the break, the virtual sample, two programs and the manifest");
-        check (o.renders >= 1, "the virtual sample was rendered through C4 into the render store (C6)");
+        check (o.renders == 0, "the export reused the preview's render from the render store (C6): no second render");
         const auto pack = o.report.target;
         // independent read-back: the copy is its source, byte for byte
         const auto copy = pack / amenFile.filename();
@@ -3732,7 +3752,27 @@ private:
             {
                 check (sheet->prepared()->qa.itemsChecked == 2, "pack QA checked both items of the plan");
                 snap ("export-05-pack-qa.png");
-                sheet->showPage (ExportSheet::Page::settings);
+                sheet->showPage (ExportSheet::Page::previews);   // screen 04
+                sheet->previewItem (1, true);                    // the virtual sample, played as it will be written
+                step = 20;
+                return;
+            }
+            case 20:
+            {
+                const auto* pv = sheet->selectedPreview();
+                // the engine reports playing once its (simulated) audio thread has taken the clip: wait for that too
+                if (waiting (pv != nullptr && pv->item == 1 && ! sheet->previewBusy() && model->playing(), 300, "the virtual sample's preview was made and plays")) return;
+                check (pv->madeNow && pv->preview.cacheEntry.has_value() && fs::exists (pv->preview.file),
+                       "previews: the virtual sample was rendered through C4 into the render store (C6), as the export will write it");
+                const double expected = 20.0 * std::log10 (1.0 / std::pow (10.0, -6.0 / 20.0));
+                char buf[96];
+                std::snprintf (buf, sizeof buf, "%.3f dB (expected %.3f)", pv->levelMatchDb, expected);
+                check (std::abs (pv->levelMatchDb - expected) < 0.05, std::string ("previews: level matched by RMS, the render 6 dB quieter is brought up by ") + buf);
+                check (model->playing(), "previews: the file as exported plays (B)");
+                sheet->playSide (false);                         // A/B: switch to the source while it plays
+                check (model->playing(), "previews: switching to the source (A) keeps playing");
+                snap ("export-04-previews.png");
+                sheet->showPage (ExportSheet::Page::settings);   // stops the preview
                 sheet->setDestination (roots.front());   // inside the library: refused before anything is written
                 step = 3;
                 return;
@@ -3792,7 +3832,33 @@ private:
                 if (waiting (! kit->planning() && kit->prepared() != nullptr, 300, "the kit was planned with two velocity layers")) return;
                 check (kit->prepared()->canExport() && kit->spec().pads[0].layers.size() == 2 && kit->spec().pads[0].layers[1].loVel == 64,
                        "pad 1 has two velocity layers (1-63, 64-127) and the kit can still be exported");
-                snap ("export-03-kit-builder.png");
+                snap ("export-03-kit-builder.png");   // also lays out the pads for the drops below
+                {
+                    // a library file dropped on pad 10 (empty) becomes its layer; a file outside every library is refused
+                    std::int64_t other = 0;
+                    auto st = model->database().prepare ("SELECT id FROM sample_files WHERE status = 'analysed' AND id <> ?1 ORDER BY rel_path DESC LIMIT 1");
+                    st.bind (1, amen);
+                    if (st.step()) other = st.int64 (0);
+                    const auto at = kit->padArea (9).getCentre().roundToInt();
+                    kit->filesDropped (juce::StringArray (juce::String (sv::pathToUtf8 (model->absolutePath (other)))), at.x, at.y);
+                    const auto& pad = kit->spec().pads[9];
+                    check (other != 0 && pad.layers.size() == 1 && pad.layers[0].item == ex::ItemRef { ex::ItemRef::Kind::sample, other },
+                           "a sample dropped on pad 10 of the kit builder becomes its layer");
+                    {
+                        // the preview: pad 10 with the dropped sample, and the same file dragged over pad 11
+                        const auto over = kit->padArea (10).getCentre().roundToInt();
+                        const juce::StringArray dragged (juce::String (sv::pathToUtf8 (model->absolutePath (other))));
+                        kit->fileDragEnter (dragged, over.x, over.y);
+                        snap ("export-03-kit-drop.png");
+                        kit->fileDragExit (dragged);
+                    }
+                    kit->filesDropped (juce::StringArray (juce::String (sv::pathToUtf8 (out / "settings.xml"))), at.x, at.y);
+                    check (kit->spec().pads[9].layers.size() == 1 && kit->statusLine().contains ("not in a library"),
+                           "a file outside every library is refused, and the kit builder says so");
+                    kit->removeLayer();   // the drop selected pad 10: the kit exported below stays as it was
+                    check (kit->spec().pads[9].layers.empty(), "Remove layer takes the dropped sample off pad 10 again");
+                    kit->selectPad (0);   // back to pad 1 for the round robin below
+                }
                 kit->setFormat (ex::ProgramFormat::mpcXpm);
                 kit->makeRoundRobin();
                 step = 8;
@@ -3846,6 +3912,42 @@ private:
                            "the kit's MPC drum program holds pad 1's two velocity layers");
                 }
                 sheet->close();
+                // right-click > Export... on a pack project in the sidebar opens the export sheet for it
+                {
+                    auto store = sv::virt::makeDatabaseStore (model->database(), model->vocabulary());
+                    std::function<std::optional<ex::NodeId> (std::optional<ex::NodeId>)> find = [&] (std::optional<ex::NodeId> parent) -> std::optional<ex::NodeId>
+                    {
+                        auto kids = store->children (parent);
+                        if (! kids) return std::nullopt;
+                        for (const auto& id : *kids)
+                        {
+                            if (auto i = store->info (id); i && i->kind == ex::NodeKind::packProject) return id;
+                            if (auto deeper = find (id)) return deeper;
+                        }
+                        return std::nullopt;
+                    };
+                    packNode = find (std::nullopt);
+                }
+                if (! packNode) { check (false, "the showcase library has a pack project"); finish(); return; }
+                if (auto* menu = window->mainContent().sidebarView().showNodeMenu (packNode->value))
+                {
+                    menu->setHighlighted (juce::String::fromUTF8 ("Export\xE2\x80\xA6"));
+                    snap ("export-08-sidebar-export.png");
+                    menu->keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
+                }
+                step = 13;
+                return;
+            }
+            case 13:
+            {
+                ExportSheet* opened = nullptr;
+                for (auto* c : window->mainContent().getChildren()) if (auto* e = dynamic_cast<ExportSheet*> (c); e && e->isVisible()) opened = e;
+                if (waiting (opened != nullptr && ! opened->planning() && opened->prepared() != nullptr, 300,
+                             "right-click > Export... on a pack project in the sidebar opened an export sheet, planned")) return;
+                check (true, "right-click > Export... on a pack project in the sidebar opens the export sheet");
+                check (opened->prepared()->sourceNodeId == packNode->value && ! opened->prepared()->packProjectUuid.empty(),
+                       "the sheet exports that pack project (and keeps its previews for it)");
+                opened->close();
                 window->mainContent().selectTab (2);
                 step = 12;
                 return;
@@ -3874,6 +3976,7 @@ private:
     std::int64_t amen = 0, virtualId = 0;
     ExportSheet* sheet = nullptr;
     KitBuilderSheet* kit = nullptr;
+    std::optional<sv::exp::NodeId> packNode;
     int step = 0, waits = 0, checks = 0, failures = 0;
 };
 
