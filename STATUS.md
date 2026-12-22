@@ -5,6 +5,12 @@
 **Current session:** [docs/parallel/SESSION-2026-12-14.md](docs/parallel/SESSION-2026-12-14.md) (resumed 13 Dec 23:52; task in `TASK.md`).
 
 ## Now (15 December, 02:38 UTC)
+- **22 December 04:10 UTC.** Runs 24 and 25 carried three more rounds from all streams. Run 25 (`9b458182`) is NOT clean: Windows had one test
+  defect left (fixed in F-gui5, not yet run) and **macOS failed A's new ClipLoader regression test once (2 callbacks where 1 is expected;
+  intermittent; cause not yet known, Stream A)**. Found and fixed on the way: an export defect (names the destination file system refuses)
+  and a restore defect (references to Recently-deleted virtual samples). The tree has **four** intended gating failures since `e063d97a`
+  (C's S-5 harness finding H1 added). Latest fully clean head is still `1a58ba3b` (run 23). B, C, E, F have no authorised work left that is
+  not waiting on owner (Q1 to Q76) or reviewer answers. Detail: [integration log](docs/parallel/INTEGRATION-TESTS.md), session log.
 - **22 December 01:31 UTC.** Latest fully tested integration head: **`1a58ba3b`, run 23 (50938172830), only the 3 intended gating failures on
   every job**; DMG SHA-256 `60bfdcc8a1ec132ed5698f05634d12ca8da7f10de3204a4d0445ceba6cf94078`. It holds all five resumed streams' branches. The INV-01 macOS abort is
   explained (a test defect, KI-74) and fixed in the tests. Held: tg.channels/1 (mono export unavailable) and near-duplicate/0.2, both for the
