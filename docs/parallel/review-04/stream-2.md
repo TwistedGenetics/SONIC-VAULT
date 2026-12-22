@@ -1160,12 +1160,38 @@ off. One constant holds it back: `suggestionTempoMethod` in `modules/sv_analysis
 
 All results are implementation-reported, on generated drums. **They are not real-world accuracy.** No recorded break was used.
 
-## L.1 The problem
+## L.1 Every wrong and every half or double answer, one by one
+All 16 from the one run on the untouched set `fresh12` (307 files). Case 1 is new with `tempo/0.8.0`. Cases 2 to 16 are files
+of 2 s or more, where `tempo/0.4.0`, the method in the app now, gives exactly the same answer.
+
+| # | File | Length | True tempo | Answer | Kind | Why |
+|---:|---|---:|---:|---:|---|---|
+| 1 | `F12-EXCERPT-techno-134-1.83s` | 1.83 s | 134 | 131.15 | wrong | A piece cut from a loop. Its length is only 39 ms from a true bar (1.791 s), and its best grid starts 18.9 ms from the file's start, inside the 25 ms limit. All tests passed, so the tempo followed the file's length. |
+| 2 | `F12-LOOP-dnb-fast-fr_step-180-2bar-kit0` | 2.67 s | 180 | 89.92 | half | 180 is above the preferred range of 88 to 176 BPM, so its half was chosen. |
+| 3 | `F12-LOOP-dnb-fast-fr_step-180-2bar-kit1` | 2.67 s | 180 | 89.90 | half | 180 is above the preferred range of 88 to 176 BPM, so its half was chosen. |
+| 4 | `F12-LOOP-dnb-fast-fr_step-180-2bar-kit2` | 2.67 s | 180 | 90.05 | half | 180 is above the preferred range of 88 to 176 BPM, so its half was chosen. |
+| 5 | `F12-LOOP-dnb-fast-fr_step-180-4bar-kit0` | 5.33 s | 180 | 90.00 | half | 180 is above the preferred range of 88 to 176 BPM, so its half was chosen. |
+| 6 | `F12-LOOP-dnb-fast-fr_step-180-8bar-kit0` | 10.67 s | 180 | 90.00 | half | 180 is above the preferred range of 88 to 176 BPM, so its half was chosen. |
+| 7 | `F12-LOOP-dnb-fast-fr_step-180-16bar-kit0` | 21.33 s | 180 | 90.00 | half | 180 is above the preferred range of 88 to 176 BPM, so its half was chosen. |
+| 8 | `F12-LOOP-hiphop-slow-fr_hop-85-1bar-kit0` | 2.82 s | 85 | 170.00 | double | 85 is below the preferred range of 88 to 176 BPM, so its double was chosen. |
+| 9 | `F12-LOOP-hiphop-slow-fr_hop-85-1bar-kit1` | 2.82 s | 85 | 170.39 | double | 85 is below the preferred range of 88 to 176 BPM, so its double was chosen. |
+| 10 | `F12-LOOP-hiphop-slow-fr_hop-85-1bar-kit2` | 2.82 s | 85 | 169.46 | double | 85 is below the preferred range of 88 to 176 BPM, so its double was chosen. |
+| 11 | `F12-LOOP-hiphop-slow-fr_hop-85-2bar-kit0` | 5.65 s | 85 | 170.00 | double | 85 is below the preferred range of 88 to 176 BPM, so its double was chosen. |
+| 12 | `F12-LOOP-hiphop-slow-fr_hop-85-2bar-kit1` | 5.65 s | 85 | 169.89 | double | 85 is below the preferred range of 88 to 176 BPM, so its double was chosen. |
+| 13 | `F12-LOOP-hiphop-slow-fr_hop-85-2bar-kit2` | 5.65 s | 85 | 170.15 | double | 85 is below the preferred range of 88 to 176 BPM, so its double was chosen. |
+| 14 | `F12-LOOP-hiphop-slow-fr_hop-85-4bar-kit0` | 11.29 s | 85 | 169.99 | double | 85 is below the preferred range of 88 to 176 BPM, so its double was chosen. |
+| 15 | `F12-LOOP-hiphop-slow-fr_hop-85-8bar-kit0` | 22.59 s | 85 | 170.00 | double | 85 is below the preferred range of 88 to 176 BPM, so its double was chosen. |
+| 16 | `F12-LOOP-hiphop-slow-fr_hop-85-16bar-kit0` | 45.18 s | 85 | 169.99 | double | 85 is below the preferred range of 88 to 176 BPM, so its double was chosen. |
+
+What case 1 means in use: **a badly trimmed one-bar loop will get a tempo from its length, not from its drums.**
+Cases 2 onward are the open question F-D17 (which octave to prefer). This change does not touch it.
+
+## L.2 The problem
 The owner's one-bar jungle break at 172 BPM lasts about 1.39 s. The app's method, `tempo/0.4.0`, refuses every file under 2.0 s
 (`minSeconds`, `ml_Tempo.cpp`), so no one-bar loop above 120 BPM can get a tempo. The owner's 22.07 s break at 174 BPM was
 measured correctly; that path must not change.
 
-## L.2 The method
+## L.3 The method
 From 2.0 s up, `tempo/0.8.0` calls `tempo/0.4.0` and returns its result unchanged. Under 2.0 s:
 
 1. **Hypothesis.** The file is one 4/4 bar, so its tempo would be 240 / duration. Only 118 to 200 BPM is considered.
@@ -1181,7 +1207,7 @@ From 2.0 s up, `tempo/0.8.0` calls `tempo/0.4.0` and returns its result unchange
 
 Failing 2 to 5 gives "undetermined" with no tempo at all.
 
-## L.3 How it was judged
+## L.4 How it was judged
 - The untouched set `fresh12` (307 files) was committed before any method code: `e7d13834`, 18:39 UTC, 22 December 2026, SHA-256
   `25818a31…cb4e` in `prototypes/ai-dsp/short_loops_manifest.json`.
 - The method was developed on `dev12` and generated stress material only, then frozen by hash: `5f3354fc`, 18:41 UTC.
@@ -1189,7 +1215,7 @@ Failing 2 to 5 gives "undetermined" with no tempo at all.
   `docs/research/ai-dsp/short-loops/fresh12-run/`. `fresh12` is now used and cannot judge another revision.
 - "Right" means within 1 % of the written tempo.
 
-## L.4 Results on fresh12
+## L.5 Results on fresh12
 
 | Loops | Files | Method | Right | Half or double | Wrong | Both offered | No tempo |
 |---|---:|---|---:|---:|---:|---:|---:|
@@ -1225,12 +1251,9 @@ One-bar loops under 2 s, by style (3 files a row unless shown):
 | Dubstep, half-time | 0 | 3 | 0 |
 | Half-time, sparse | 0 | 0 | 3 |
 
-## L.5 Representative failures
+## L.6 Other failures: refusals and undecided loops
 
-**A wrong tempo.** `F12-EXCERPT-techno-134-1.83s`: a 1.83 s piece of a 134 BPM loop, cut 0.41 s in. A bar at 134 BPM lasts 1.79 s, so
-the cut is only 39 ms from a true bar. The method answered 131.15 BPM. Every test passed: grid 0.85, best rival 0.28, repetition
-0.21, and a grid start 18.9 ms from the file's start, under the 25 ms limit. **A badly trimmed one-bar loop will do the same: the
-tempo follows the file's length, not the drums.**
+The wrong tempo and the half and double answers are in L.1. Case 1 measured: grid 0.85, best rival 0.28, repetition 0.21.
 
 **Refused although it is a loop.**
 
@@ -1250,26 +1273,23 @@ The first two are the owner's own case, a one-bar jungle break at 172 BPM: of th
 moved off beat 4 (beat strengths 0.97, 0.11, 0.00, 0.21 in kit 0). Techno at 146 BPM, kit 0, offers 73 and 146: beat 4 measured
 0.356 against the limit of 0.36.
 
-**Existing half and double errors, unchanged.** The longer path gives 90 for 180 BPM and 170 for 85 BPM, because it prefers 88 to
-176 BPM. That is the open question F-D17, not part of this change.
-
-## L.6 Development results that limit the claim
+## L.7 Development results that limit the claim
 From `docs/research/ai-dsp/short-loops/dev-stress.txt`. This is development material, so it is optimistic.
 - **Loose timing.** With hits spread by 10 ms (standard deviation), 12 to 15 of 30 one-bar loops got the right tempo. At 15 ms it was
   4 to 8 of 30. Most of the rest were refused. Played breaks may well be this loose.
 - **Random hits.** Of 500 files, 1 got a tempo and 3 got a pair.
 - **Cut pieces.** Of 400, 2 got a wrong tempo and 9 a wrong pair.
 
-## L.7 What it does not do
+## L.8 What it does not do
 - It takes a short file for one bar only. A two-beat loop, a two-bar loop under 2 s, and other time signatures are not recognised.
 - It has not met a recorded break. The real-world reference set (K.7) does not exist yet.
 - When the answer is "undetermined", the app would today show no tempo and record only the reason. Showing both candidates needs a
   small addition to the suggestion record and the Analysis tab. It is not built, pending this decision.
 
-## L.8 The C++ version
+## L.9 The C++ version
 `ml_Tempo.cpp`, `TempoMethod::v080`. @PORT@
 
-## L.9 Questions
+## L.10 Questions
 1. Is one wrong tempo in 32 cut pieces acceptable for a suggestion that is never applied by itself?
 2. Should it become the default now, stay off until recorded breaks have been measured, or be offered as "undetermined" only?
 3. If a revision is wanted (for example a stricter grid start, against badly trimmed loops), a new untouched set comes first.
