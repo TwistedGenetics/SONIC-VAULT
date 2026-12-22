@@ -16,11 +16,11 @@ with a regression test on a branch) · VERIFIED (passes in CI on macOS) · OWNER
 | ID | Defect | Work | State | Cause as far as known |
 |---|---|---|---|---|
 | 001 | No collection groups or way to make one | A | CAUSE FOUND | New items are added only with the "+" on an existing group's heading. Only the demonstration data creates groups, so a real library has none and no "+" |
-| 002 | Stereo width makes no audible difference | B | INVESTIGATE | The formula is a correct mid/side one. Two suspects: the stage starts at 100 % (no change), and Play falls back to the **original** without saying so when a stage is refused, as width is on a mono file |
+| 002 | Stereo width makes no audible difference | B | CAUSE FOUND | The formula is a correct mid/side one. Two suspects: the stage starts at 100 % (no change), and Play falls back to the **original** without saying so when a stage is refused, as width is on a mono file. **Confirmed by B:** changes made during playback were not heard until Play was pressed again, and after a refused stage was removed the window stayed on "B Original". The width calculation itself measures correctly (0 to 200 %, four known signals; SONIC-VAULT's own test, DSP-Lab still to measure) |
 | 003 | Region Start/End tabs hard to drag | B | OPEN | |
 | 004 | Slice markers cannot be moved | B | OPEN | |
 | 005 | MIDI device change needs a restart | D | CAUSE FOUND | MIDI inputs are opened once, at launch; the editor shows the first one opened |
-| 006 | Equal slicing does nothing at first | B | CAUSE FOUND | "Equal" makes as many slices as there already are; with none there is nothing to divide, and there is no count control |
+| 006 | Equal slicing does nothing at first | B | CAUSE FOUND | "Equal" makes as many slices as there already are; with none there is nothing to divide, and there is no count control. Also open: Sensitivity did not change the number of transients on a clean sample (18 at 5, 30, 60 and 95) |
 | 007 | One-bar breaks refused for tempo | D | CAUSE FOUND | The tempo method refuses anything under 2.0 seconds. A bar at 172 BPM is about 1.4 s |
 | 008 | Conflicting root notes, embedded C3 shown | C | FIXED | Embedded WAV root outranks other evidence; no review or accept control |
 | 009 | Generic FX filed as Vocal effect | C | CAUSE FOUND | The taxonomy node `vocals.fx` lets the bare word "fx" mean "Vocal effect" |
