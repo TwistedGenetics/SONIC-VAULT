@@ -1,0 +1,63 @@
+[svrun] 19:31:46 waiting for slot (fixB-3)
+[svrun] 19:35:00 running (fixB-3)
+editor-selftest: exit 1 in 31 s; 132 ok, 7 FAIL
+integration-selftest: exit 0 in 8 s; 104 ok, 0 FAIL
+0 check(s) failed
+FAIL  002: stereo width is added at 100 %, and says that it changes nothing yet
+FAIL  002: A plays the edit
+FAIL  waited 10 s for: A to be heard again
+FAIL  waited 10 s for: the new width to be heard without pressing Play again
+FAIL  002: a width set while playing is rendered and heard in place
+FAIL  006: more sensitivity never gives fewer slices; at 5, 30, 60 and 95: 18 18 18 18 
+FAIL  006: back to Equal, its own count (64) is used, not the number of transients
+editor fixes: 7 check(s) failed
+0 check(s) failed
+gallery exit 139: 36 ok
+FAIL  the mockup's break: 249,035 frames, stereo
+width paths: pure mid (440 Hz)            0 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+width paths: pure mid (440 Hz)           50 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+width paths: pure mid (440 Hz)          100 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+width paths: pure mid (440 Hz)          150 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+width paths: pure mid (440 Hz)          200 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+width paths: pure side (1 kHz)            0 %: mid  +0.0000 dB, side -999.0000 dB re the input's (expected -999.0000); preview and file differ by 0
+width paths: pure side (1 kHz)           50 %: mid  +0.0000 dB, side   -6.0206 dB re the input's (expected   -6.0206); preview and file differ by 0
+width paths: pure side (1 kHz)          100 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+width paths: pure side (1 kHz)          150 %: mid  +0.0000 dB, side   +3.5218 dB re the input's (expected   +3.5218); preview and file differ by 0
+width paths: pure side (1 kHz)          200 %: mid  +0.0000 dB, side   +6.0206 dB re the input's (expected   +6.0206); preview and file differ by 0
+width paths: mid 440 Hz and side 1 kHz    0 %: mid  +0.0000 dB, side -999.0000 dB re the input's (expected -999.0000); preview and file differ by 0
+width paths: mid 440 Hz and side 1 kHz   50 %: mid  +0.0000 dB, side   -6.0206 dB re the input's (expected   -6.0206); preview and file differ by 0
+width paths: mid 440 Hz and side 1 kHz  100 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+width paths: mid 440 Hz and side 1 kHz  150 %: mid  -0.0000 dB, side   +3.5218 dB re the input's (expected   +3.5218); preview and file differ by 0
+width paths: mid 440 Hz and side 1 kHz  200 %: mid  +0.0000 dB, side   +6.0206 dB re the input's (expected   +6.0206); preview and file differ by 0
+width paths: uncorrelated noise           0 %: mid  +0.0000 dB, side -999.0000 dB re the input's (expected -999.0000); preview and file differ by 0
+width paths: uncorrelated noise          50 %: mid  -0.0000 dB, side   -6.0206 dB re the input's (expected   -6.0206); preview and file differ by 0
+-------------------------------------------------------------------------------
+--
+../../tests/streams/editor/test_width_paths.cpp:197: FAILED:
+  CHECK( std::abs (dev.side * k - out.side) <= 0.01 * out.side + 1e-6 * (in.mid + in.side) )
+with expansion:
+  1.44601287874364459 <= 0.73282695815995724
+--
+width paths: uncorrelated noise         100 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+../../tests/streams/editor/test_width_paths.cpp:197: FAILED:
+  CHECK( std::abs (dev.side * k - out.side) <= 0.01 * out.side + 1e-6 * (in.mid + in.side) )
+with expansion:
+  5.78405152958924873 <= 2.9295420031798054
+--
+width paths: uncorrelated noise         150 %: mid  +0.0000 dB, side   +3.5218 dB re the input's (expected   +3.5218); preview and file differ by 0
+../../tests/streams/editor/test_width_paths.cpp:197: FAILED:
+  CHECK( std::abs (dev.side * k - out.side) <= 0.01 * out.side + 1e-6 * (in.mid + in.side) )
+with expansion:
+  13.01411550635850745 <= 6.59073374716683702
+--
+width paths: uncorrelated noise         200 %: mid  -0.0000 dB, side   +6.0206 dB re the input's (expected   +6.0206); preview and file differ by 0
+../../tests/streams/editor/test_width_paths.cpp:197: FAILED:
+  CHECK( std::abs (dev.side * k - out.side) <= 0.01 * out.side + 1e-6 * (in.mid + in.side) )
+with expansion:
+  23.136206077895622 <= 11.71640218396608013
+--
+test cases:   30 |   29 passed | 1 failed
+assertions: 2592 | 2588 passed | 4 failed
+
+[svrun] rc=0 in 48s (fixB-3)
+chain-end

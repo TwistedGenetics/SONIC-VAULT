@@ -1,6 +1,6 @@
 # SV-BETA-002: stereo width was not heard
 
-State: **implemented, not yet built or tested**. Branch `integration-work/fix-B`, from `69787c12`. Implementation-reported (Linux; synthetic showcase samples).
+State: **passed on Linux, macOS still to come**. Branch `integration-work/fix-B`, from `69787c12`. Implementation-reported (Linux; synthetic showcase samples).
 
 **Symptom.** Changing Width made no audible difference in the editor.
 
@@ -8,9 +8,11 @@ State: **implemented, not yet built or tested**. Branch `integration-work/fix-B`
 
 **Change.** Edits and A/B are heard while playing (after a pause of 0.12 s in the movement). Width at 100 % says "no change". A refused stage is named for as long as it is refused, with the sentence that Play and the keys give the ORIGINAL until it is switched off; the transport's position line says "original" or "processed". Export, Save As and dragging out are refused with the stage named.
 
-**Commits.** `31e72c7b`, `2b7041bd`, `3f523e12`
+**Commits.** `31e72c7b`, `2b7041bd`, `3f523e12`, `cefe3b04`, `c55ad8c4`
 
-**Tests.** PENDING-COUNTS `test_width_paths.cpp`: four signals of known mid and side (mid only, side only, both, uncorrelated) at 0, 50, 100, 150 and 200 % and bypassed, through the editor's commands, the preview and the exported 32-bit float file.
+**Tests.** `test_width_paths.cpp`, four signals of known mid and side at 0, 50, 100, 150 and 200 %: side energy -infinity, -6.0206, 0, +3.5218 and +6.0206 dB, mid 0.0000 dB, as expected; the preview and the exported 32-bit float file are the same sample for sample; bypass gives the input back. At a 48 kHz device the side keeps its level within 0.01 dB at 1, 10 and 20 kHz, and is 3 dB down (within 0.1 dB) at 21,609 Hz, where the converter documents it. App checks on a generated stereo sample: a width set while playing is heard in place, A plays the edit, B the original. On a mono sample: refused by name in play, keys and export, and the window says ORIGINAL (`images/fix-refused-stage.png`). First run, 19:35: 7 app checks and 4 assertions failed (`evidence/B-first-run-failures-1935.txt`): the showcase has no stereo sample, one 48 kHz check assumed no loss at the band's edge, two checks of 006 were wrong. The tests were corrected; the edge is now tested against the converter's documented response.
+
+Run at `042f0bdc` (21:09 UTC, 22 December): all four app self-tests without a failure (editor 145 ok), window gallery 122 ok, 32 targeted editor cases pass (2,684 assertions). Full suite at `71d2fd7b`: 760 of 764 pass; the four failures are the known ones that are left failing on purpose. The later commits add only app checks and one status flag of the window. Logs: `evidence/B-editor-selftests-042f0bdc.txt`, `B-targeted-042f0bdc.txt`, `B-gallery-042f0bdc.txt`, `B-integration-selftest-042f0bdc.txt`, `B-full-suite-71d2fd7b.txt`.
 
 **Not verified.** macOS; listening. DSP-Lab's independent measurement of the same files is workstream D's.
 
