@@ -12,6 +12,10 @@ Reply by number, for example "1 yes, 3 b, 42 b". Nothing is treated as approved 
 
 ## Part 1. Needed before Beta Test 1
 
+**The current version of these eight is [ESSENTIAL-8.md](ESSENTIAL-8.md)** (D-55, D-56). It differs from the table below in two recommendations:
+item 43 is now (b), a 115 % interface setting before the beta, because the rendered comparison showed it needs little layout work;
+item 2 is now to keep the repository public until the beta is out, then make it private.
+
 | # | Decision | Recommended, and why | If you choose otherwise | Preview |
 |---|---|---|---|---|
 | 3 | **Near-duplicate suggestions in the beta (Q50).** They are wrong far too often on tonal one-shots (7 in 100 right on a 10,000-sound generated set). (a) on, labelled experimental; (b) **off by default**, with a switch in the Similar tab to turn them on; (c) no similarity at all. Also: should "Repitched copy / Same sound, other note" (the same kind of unproven method) go under the same switch? | **(b), and yes.** Exact matches ("Identical file", "Same audio") and Find Similar stay on because they are reliable by construction; the unproven suggestions cannot mislead you unless you ask for them. Nothing is ever deleted, moved or changed in any option. | (a): the beta shows many wrong pairs, clearly labelled. (c): you cannot test any similarity work. | `E/similar-tab.png` (on), `E/similar-tab-near-off.png` (off); sent with this package |
