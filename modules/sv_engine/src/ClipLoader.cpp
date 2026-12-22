@@ -32,6 +32,7 @@ ClipLoader::~ClipLoader()
 {
     { std::lock_guard<std::mutex> l (m); stopping = true; }
     cv.notify_all();
+    if (const auto seams = seamsForTests; seams && seams->destructionBegun) seams->destructionBegun();
     thread.join();
 }
 
@@ -91,6 +92,9 @@ ClipPtr ClipLoader::load (const Job& job, bool isUrgent, std::string& error, boo
 {
     handedOver = false;
     loadsBegunForTests.fetch_add (1);
+    const auto seams = seamsForTests;   // tests only; null in the app
+    if (seams && seams->loadBegun) seams->loadBegun (job.id);
+    int blocksRead = 0;
     // A newer request makes this load obsolete: the urgent one by generation, a prefetch by any request.
     auto superseded = [&] { return stopping || (isUrgent ? generation.load() != job.generation : urgentWaiting.load()); };
     auto c = std::make_shared<AudioClip>();
@@ -194,6 +198,7 @@ ClipPtr ClipLoader::load (const Job& job, bool isUrgent, std::string& error, boo
         const auto got = reader->read (block.data(), (std::int64_t) std::min<std::int64_t> (chunk, inFrames - consumed));
         if (const int d = readDelayMicrosForTests.load()) std::this_thread::sleep_for (std::chrono::microseconds (d));
         if (got <= 0) break;
+        if (seams && seams->blockRead) seams->blockRead (job.id, ++blocksRead);
         consumed += got;
         feed (block.data(), (int) got, false);
         if (superseded())

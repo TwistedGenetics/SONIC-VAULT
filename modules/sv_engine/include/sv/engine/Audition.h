@@ -257,6 +257,20 @@ public:
     /** Tests only: how many loads the loader threads have begun (a request taken from the queue and its file about to be
         opened), so a test can wait until its request is really being loaded instead of sleeping and hoping. */
     static inline std::atomic<int> loadsBegunForTests { 0 };
+    /** Tests only (D-52): seams at the points where a load's lifetime is decided, each called on the thread named. A
+        test blocks in one (a gate it opens itself) to hold the loader exactly there, so every lifetime and cancellation
+        path is reached without sleeps. Set before a loader is made and cleared after it is destroyed; null in the app.
+        - loadBegun: loader thread; a request was taken from the queue, its file is about to be opened.
+        - blockRead: loader thread; block number `n` (1, 2, ...) of the known-length path was read from the decoder and
+          has not been fed yet (the early hand-over and the superseded check come after it).
+        - destructionBegun: the destroying thread; the loader was told to stop and its thread is about to be joined. */
+    struct TestSeams
+    {
+        std::function<void (std::int64_t sampleId)> loadBegun;
+        std::function<void (std::int64_t sampleId, int n)> blockRead;
+        std::function<void()> destructionBegun;
+    };
+    static inline std::shared_ptr<const TestSeams> seamsForTests;
     explicit ClipLoader (std::size_t cacheClips = 24);
     ~ClipLoader();
     /** Most recent request wins; older pending requests are dropped (fast browsing). */
