@@ -75,6 +75,26 @@ std::optional<std::int64_t> outputToSourceBoundary (const Recipe& r, std::int64_
     return r.region.reverse ? r.region.endFrame - rel : r.region.startFrame + rel;
 }
 
+contracts::SampleMetadata recipeMetadata (const Recipe& r)
+{
+    contracts::SampleMetadata m;
+    // A field (or the whole object) a stored recipe lacks means true: schema/recipe.schema.json's defaults. The recipe
+    // itself keeps it absent, so its canonical text and hash never change.
+    const auto wanted = r.metadataOut.value_or (MetadataOut {});
+    if (wanted.writeLoopPoints.value_or (true) && r.loop.enabled && r.loop.startFrame && r.loop.endFrame)
+    {
+        const auto a = sourceToOutputBoundary (r, *r.loop.startFrame), b = sourceToOutputBoundary (r, *r.loop.endFrame);
+        if (a && b)
+        {
+            m.loop = std::make_pair (std::min (*a, *b), std::max (*a, *b));
+            m.pingPong = r.loop.mode.value_or (LoopMode::forward) == LoopMode::pingPong;
+        }
+    }
+    if (wanted.writeRootNote.value_or (true) && r.pitch.rootNote.hasValue())
+        if (const auto note = r.pitch.rootNote.value->midi + r.pitch.transposeSemitones; note >= 0 && note <= 127) m.rootMidi = (int) note;
+    return m;
+}
+
 namespace {
 
 bool compatibleVersion (std::string_view v)
