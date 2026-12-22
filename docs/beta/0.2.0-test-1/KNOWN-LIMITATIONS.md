@@ -16,7 +16,8 @@ it stood on 22 December 2026. Only the wording is shortened; nothing is added ex
   warns about it.
 - **Pack details, file-name and variations screens:** not built. They wait for your decision on the designs.
 - **Genre from audio, personal learning, model evaluation:** not available.
-- **Dragging out to a DAW:** the editor's tile drags into the sidebar only.
+- **Dragging out to a DAW:** the editor's tile now hands over a WAV of the current edits. It has not been tried with any DAW.
+- **Tempo of one-bar loops under 2 seconds:** none is given. A method is built but off until the independent review.
 - **Saved layouts, density settings, column reordering:** not available.
 
 ## Works, with a limit you should know
@@ -57,6 +58,12 @@ it stood on 22 December 2026. Only the wording is shortened; nothing is added ex
 - **Slicing, markers kept:** slices you placed by hand are kept when slices are found again, so the total can be more than
   the number you asked for.
 - **Editor, "Copy as: Independent or Linked":** the choice has no effect yet; a new variation is always a separate one.
+- **Editing thousands of samples at once:** in one test on 13,012 samples, Undo of a category change held the window for about 3
+  seconds (cloud workspace, without the window's own refresh). Nothing is lost.
+- **Root note in exported loops:** when no root is known, other samplers show C3 or C4, because the file format needs a value.
+- **Another program changing the sample rate:** a sound already playing then plays at the wrong speed until you play it again (read from
+  the code, not reproduced).
+- **MIDI input switched off in Preferences:** it is on again after a restart. Your decision is open.
 - **Unsigned build:** macOS asks for confirmation the first time it opens.
 
 ## Tests that fail on purpose
