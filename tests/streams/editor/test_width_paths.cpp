@@ -13,6 +13,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <fstream>
 #include <functional>
 
 using namespace sv::editor;
@@ -120,6 +122,30 @@ Stereo exported (const std::shared_ptr<rd::SourcePcm>& pcm, const rc::Recipe& r,
     return of (*back);
 }
 
+/** With SV_WIDTH_DUMP=<dir>, the exported files and their recipes for an independent measurement (DSP-Lab, workstream D):
+    <signal>-input.wav, <signal>-width-<percent>.wav and .json, 32-bit float, 44.1 kHz. */
+void dumpFor (const std::shared_ptr<rd::SourcePcm>& pcm, const rc::Recipe& r, std::string signal, double width)
+{
+    const char* dir = std::getenv ("SV_WIDTH_DUMP");
+    if (dir == nullptr) return;
+    for (auto& ch : signal) if (! std::isalnum ((unsigned char) ch)) ch = '_';
+    svtest::TempDir tmp;
+    auto put = [&] (const rc::Recipe& recipe, const std::string& name)
+    {
+        const rd::MemoryPcmSource src (*pcm);
+        rd::RenderSettings s;
+        s.bitDepth = 32;
+        s.floatOutput = true;
+        sv::contracts::CancelToken cancel;
+        const auto made = rd::FileRenderer().render (src, recipe, s, tmp.path, cancel);
+        REQUIRE (made.ok());
+        std::filesystem::copy_file (made->file, std::filesystem::path (dir) / (name + ".wav"), std::filesystem::copy_options::overwrite_existing);
+        std::ofstream (std::filesystem::path (dir) / (name + ".json")) << rc::canonicalJson (recipe);
+    };
+    put (neutralFor (*pcm), signal + "-input");
+    put (r, signal + "-width-" + std::to_string ((int) std::lround (width * 100)));
+}
+
 double worstDifference (const Stereo& a, const Stereo& b)
 {
     if (a.size() != b.size() || a[0].size() != b[0].size()) return 1e9;
@@ -156,6 +182,7 @@ TEST_CASE ("SV-BETA-002: stereo width by known mid and side, through the command
             REQUIRE (clip.ok());
             const Stereo preview = of (*clip), file = exported (pcm, c.recipe(), tmp.path);
             CHECK (worstDifference (preview, file) == 0.0);   // what is heard is what is written, sample for sample
+            dumpFor (pcm, c.recipe(), sig.name, w);
             const Energy out = energy (file);
             const double floor = 1e-10 * (in.mid + in.side);
             CHECK (std::abs (out.mid - in.mid) <= 1e-6 * in.mid + floor);
