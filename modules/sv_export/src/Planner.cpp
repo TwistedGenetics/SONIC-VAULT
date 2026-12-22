@@ -1,4 +1,5 @@
 #include "sv/export/Planner.h"
+#include <cmath>
 
 #include <algorithm>
 #include <map>
@@ -33,8 +34,27 @@ OutputFormat outputFormatFor (const PlannedItem& p, const AudioTarget& a)
     if (a.sampleRate > 0) f.sampleRate = a.sampleRate;
     if (a.bitDepth > 0) { f.bitDepth = a.bitDepth; f.isFloat = a.floatOutput; }
     if (a.channels > 0) f.channels = a.channels;
-    f.dither = f.isFloat ? "none" : a.ditherMode;   // a render quantises from float64 (doc 11 §2.3)
+    // Dither policy (D-55, proposed, not accepted; docs/parallel/review-04/stream-3.md): dither only where
+    // the word length is really reduced, once, at the final quantisation. The renderer applies exactly
+    // the mode it is given (sv_render Encode.h), and a two-step export gives it to the last step only.
+    f.dither = reducesWordLength (p, f) ? a.ditherMode : "none";
     return f;
+}
+
+bool reducesWordLength (const PlannedItem& p, const OutputFormat& f)
+{
+    if (p.method == PlannedItem::Method::copy || f.isFloat) return false;   // bytes copied; float is not quantised
+    const auto& i = p.info;
+    // A recipe's result is float64 (doc 11 §2.3): writing it as integers is a word-length reduction. Not
+    // examined: a recipe that leaves every sample value as it was (a trim only); it is dithered too.
+    if (i.ref.kind == ItemRef::Kind::virtualSample) return true;
+    // Sources reach the renderer as float32 (C1): integers of up to 24 bits are exact there, others are not.
+    if (i.isFloat || i.bitDepth <= 0 || i.bitDepth > 24) return true;
+    std::string c = i.container;
+    for (auto& ch : c) if (ch >= 'A' && ch <= 'Z') ch = (char) (ch - 'A' + 'a');
+    if (c == "mp3" || c == "ogg" || c == "oga" || c == "m4a") return true;   // decoded lossy audio is not on integer steps
+    if (std::fabs (f.sampleRate - i.sampleRate) > 1e-9 || f.channels != i.channels) return true;   // resampled or mixed: new values
+    return f.bitDepth < i.bitDepth;   // same samples: exact at the same or a longer word, reduced at a shorter one
 }
 
 bool ExportPlan::hasErrors() const

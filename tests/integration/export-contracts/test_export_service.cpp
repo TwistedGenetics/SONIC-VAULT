@@ -174,7 +174,7 @@ TEST_CASE ("integration, export in the app: a selection of an original and a vir
     CHECK (prepared->renders == 1);
     CHECK (prepared->plan.rootName == "Selection");
     CHECK (ex::methodText (prepared->plan.items[0], prepared->plan.settings.audio) == "copied as it is");
-    CHECK (ex::methodText (prepared->plan.items[1], prepared->plan.settings.audio) == "rendered from its recipe");
+    CHECK (ex::methodText (prepared->plan.items[1], prepared->plan.settings.audio) == "rendered from its recipe, TPDF dither");   // D-55: each integer file says what is done about dither
 
     c::CancelToken cancel;
     const auto outcome = app.exportOnWorker (*prepared, cancel);

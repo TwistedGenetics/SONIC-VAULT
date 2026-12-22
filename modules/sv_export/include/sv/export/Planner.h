@@ -116,8 +116,15 @@ struct OutputFormat
     int bitDepth = 0;
     bool isFloat = false;
     int channels = 0;
-    std::string dither;   // "tpdf" for integer renders that change the word length; "none" otherwise
+    std::string dither;   // what is applied to this file: the target's mode where reducesWordLength(), "none" otherwise
 };
 OutputFormat outputFormatFor (const PlannedItem&, const AudioTarget&);
+
+/** True when writing this item in `f` quantises sample values that are not already on `f`'s integer steps
+ *  (dither policy, D-55, proposed): never for a copy or float output; always for a virtual sample (its
+ *  render is float64), a float, lossy or longer-than-24-bit source, a sample-rate or channel change, and
+ *  a shorter word. False for the same samples at the same or a longer word (16 -> 24, WAV <-> AIFF/FLAC),
+ *  which the renderer writes exactly. Dither is applied only where this is true, by the last step. */
+bool reducesWordLength (const PlannedItem&, const OutputFormat&);
 
 } // namespace sv::exp

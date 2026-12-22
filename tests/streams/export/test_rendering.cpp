@@ -360,7 +360,13 @@ TEST_CASE ("convert: an explicit target converts only what does not conform", "[
         CHECK (it["output_format"]["sample_rate"].asNumber() == 44100);
         CHECK (it["output_format"]["bit_depth"].asNumber() == 16);
         CHECK (it["output_format"]["channels"].asNumber() == it["source_format"]["channels"].asNumber());   // channels kept (0)
-        CHECK (it["output_format"]["dither"].asString() == (it["method"].asString() == "render" ? "tpdf" : "none"));
+        // Dither policy (D-55, proposed): a render is dithered only where the word length is really reduced:
+        // a recipe's result, a float or longer source, or a resampled one; never a copy.
+        const auto& sf = it["source_format"];
+        const bool reduces = it["method"].asString() == "render"
+                             && (! it["recipe_hash"].asString().empty() || sf["float"].asBool() || sf["bit_depth"].asNumber() > 16 || sf["sample_rate"].asNumber() != 44100);
+        INFO (it["source_format"]["sample_rate"].asNumber() << " Hz, " << sf["bit_depth"].asNumber() << " bit, method " << it["method"].asString());
+        CHECK (it["output_format"]["dither"].asString() == (reduces ? "tpdf" : "none"));
     }
     const int rc = validate (rep.target, f.sourceMap);
     if (rc == -1) SKIP ("python3 was not found when configuring; the independent readers did not run");

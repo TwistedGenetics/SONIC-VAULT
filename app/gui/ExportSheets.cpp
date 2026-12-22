@@ -1487,10 +1487,12 @@ juce::String stepsText (const PlannedItem& i, const exp::OutputFormat& f)
     if (i.info.ref.kind == exp::ItemRef::Kind::virtualSample) parts.add ("rendered from its recipe");
     if (std::fabs (f.sampleRate - i.info.sampleRate) > 1e-9) parts.add ("resampled to " + kHzText (f.sampleRate) + " kHz");
     if (f.bitDepth != i.info.bitDepth || f.isFloat != i.info.isFloat)
-        parts.add (juce::String (i.info.bitDepth) + juce::String::fromUTF8 (" \xE2\x86\x92 ") + juce::String (f.bitDepth) + (f.isFloat ? "-bit float" : "-bit")
-                   + (f.dither == "tpdf" ? " with TPDF dither" : ""));
+        parts.add (juce::String (i.info.bitDepth) + juce::String::fromUTF8 (" \xE2\x86\x92 ") + juce::String (f.bitDepth) + (f.isFloat ? "-bit float" : "-bit"));
     if (f.container != i.info.container) parts.add (u8 (i.info.container) + juce::String::fromUTF8 (" \xE2\x86\x92 ") + u8 (f.container));
     if (parts.isEmpty()) parts.add ("written again in the same format");
+    // Dither as it is applied to this file (the planner's decision, D-55), whether or not the depth changes.
+    if (! f.isFloat) parts.add (f.dither == "tpdf" ? "TPDF dither, once, at the final word length"
+                                : exp::reducesWordLength (i, f) ? "no dither (switched off)" : "no dither: the samples are exact at this word length");
     return parts.joinIntoString ("; ");
 }
 
