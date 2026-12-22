@@ -89,13 +89,13 @@ how long anything takes**; every wait is for an event, bounded at 60 s for a han
 Not covered: the path for a file whose length is unknown before decoding (`ClipLoader.cpp:127` to 143; no seam in it);
 `prefetch` beyond its use as the busy load; anything on macOS or Windows.
 
-**Results** (implementation-reported; code at `51e8cd76`):
+**Results** (implementation-reported; code at `51e8cd76`; Linux x64 cloud VM, 2 cores, GCC 13.3.0, system SQLite 3.45.1):
 
 | Run | Command | Result |
 |---|---|---|
 | gui build, once | `ctest -R "ClipLoader: "` | 5 of 5 |
 | gui build, repeated under load | `ctest -R "ClipLoader: " --repeat until-fail:200` beside 8 busy-loop processes | 1,000 of 1,000 (200 of each), 737 s |
-| ThreadSanitizer, repeated under load | the same with `until-fail:100`, `tsan` build, 4 busy loops | TSAN-RESULT |
+| ThreadSanitizer, repeated under load | the same with `until-fail:100`, `tsan` build, 4 busy loops | 500 of 500 (100 of each), **0 ThreadSanitizer reports**, 882 s (22 December 09:58 to 10:13 UTC; build of `51e8cd76`, deleted afterwards) |
 
 **For the reviewer to decide:** whether this evidence settles "test harness, not application"; whether the loader should
 also check for a newer request before handing over (it would end the one answer to a replaced request; the app does not
@@ -103,3 +103,143 @@ need it); and how many clean macOS runs of the new tests are wanted before KI-74
 
 **Reproduce:** `svbuild.sh <worktree> gui`, then `ctest --test-dir build/local-gui -R "ClipLoader: " --repeat
 until-fail:200`; for TSan `svbuild.sh <worktree> tsan` and the same in `build/local-tsan`.
+
+**After these runs the loader changed once more** (`fc2e5a6e`, section 5.3: a test-only seam `loadEnded`, and a clip that
+read short of its header is no longer cached). The five tests above passed again on that code in the gui build (section
+6); ThreadSanitizer has **not** been run on it. KI-74 stays open: nothing here was run on macOS, and an intermittent failure
+that has not recurred is not thereby resolved.
+
+## 2. Migration safety and database protection (P0-2)
+
+All results implementation-reported. Code at `6e19d737`; tests run in the gui build of `ade0c891` (the same `sv_db` and
+`test_upgrade.cpp`), Linux x64 cloud VM, 2 cores, GCC 13.3.0, **system SQLite 3.45.1** (KI-17), 22 December 10:33 UTC.
+
+### 2.1 What the runner does, in order (`modules/sv_db/src/Migrations.cpp`, `migrate`, line 46)
+
+| Step | Source | If it fails |
+|---|---|---|
+| A library from a newer build is refused | line 53 | nothing written |
+| Every recorded migration must be this build's script, by SHA-256 | lines 59 to 66 | refused, nothing written |
+| Backup first: `backups/<name>-v<N>-<time>.sqlite` through SQLite's backup interface | line 78; `Database.cpp:209` | the partial file is removed (`Database.cpp:226`), the upgrade stops |
+| **New:** the backup is read back: it opens, is at the version being left, passes `PRAGMA integrity_check` | lines 79 to 97 | the backup is removed, "nothing was changed", the upgrade stops |
+| All pending scripts and their records in **one transaction**, foreign keys off | lines 100 to 114 | rolled back |
+| `PRAGMA foreign_key_check` before the commit | line 116 | rolled back |
+
+The application opens a library only through this (`openLibraryDatabase`, `Migrations.cpp:191`).
+
+**Changed on this branch, in the lead's module, for the lead's review:** `51e8cd76` and `6e19d737` (the partial backup
+removed; the read-back). Found by the new tests: before, a backup that failed on its first write left a 0-byte file with a
+backup's name in `backups/` (tests 142 and 143 failed at `d63be8c6`).
+
+### 2.2 Tests (`tests/unit/test_upgrade.cpp`; fault injection in `tests/unit/FaultVfs.h`)
+
+Every test starts from the schema-7 fixture `tests/fixtures/legacy/library-532f7f9-schema7.sqlite` (written by build
+`532f7f9`), copied; "as it was" means the library file's SHA-256 or every row of every table, as each test says.
+
+| Case | Test (line) | Method | Result |
+|---|---|---|---|
+| Killed during migration | "…the process killed inside any migration…" (987) | a child process is sent SIGKILL after the script of migration 8, 9, … newest ran, before the commit; the parent then checks the file, the backup, and upgrades | Passed, 0.63 s; 7 kill points |
+| Disk too full for the backup | "…a disk too full for the backup…" (1022) | child process with `RLIMIT_FSIZE` 64 KiB | Passed |
+| Backup cannot be made | "…when the backup cannot be made…" (1058) | a file where the folder should be; first backup write `SQLITE_FULL`; `SQLITE_IOERR_WRITE` after 40 writes | Passed (failed before the fix) |
+| Disk full or device error during the migration | "…at any write of the library…" (1106) | the upgrade is repeated, failing from write 1, 2, … of the library's files (database, WAL, shm) to the last | Passed, 29 s, 3,812 assertions: 197 attempts each for disk full and device error; 131 left schema 7 with every row unchanged, 66 ended fully upgraded (the failure came after the commit); a clean upgrade writes 196 times |
+| Read-only volume | "…every write refused at SQLite's file layer" (1161) | every write returns `SQLITE_READONLY` | Passed |
+| Read-only folder, the system's refusal | "…a folder this user may not write to…" (1176) | `chmod` | **Skipped here** (the workspace runs as root, which ignores permissions); it runs where tests are not root |
+| Recorded migrations altered | "…recorded migrations are not this build's…" (1196) | a checksum changed | Passed |
+| Earlier tests, unchanged | lines 437, 508, 687, 868: every released schema (2 to 7) to the newest with backup, integrity and foreign keys checked; a failed upgrade rolled back; the backup restores; a newer library refused | | Passed |
+
+`ctest -R "Migration safety|upgrade|Upgrade|migration|Migration|backup|Backup|schema"`: **59 of 59, 1 of them the skip
+above**, 78 s.
+
+**Original criterion** (lead, 22 December 08:57): "tests for kill-during-migration, backup failure, disk full, read-only
+volume proving a schema-7 library is intact or restorable byte for byte".
+
+**Limitations.** (1) The kill points are inside the transaction; a kill during the commit itself or a power loss (lost
+writes that were reported as written) is SQLite's WAL guarantee and is not simulated. (2) The read-back checks version and
+integrity, not that every row equals the library's. (3) After migrating, the runner checks foreign keys, not
+`integrity_check`, on the library (a proposal for the reviewer, not built: it costs a full read of a large library at every
+upgrade). (4) The kill and `RLIMIT` tests use `fork` and do not run on Windows. (5) **None of these tests has run on macOS
+or Windows, nor on SQLite 3.55.0**: the next CI run is the first.
+
+**Reproduce:** `svbuild.sh <worktree> gui`; `ctest --test-dir build/local-gui -R "Migration safety" --output-on-failure`;
+the sweep's counts: `build/local-gui/tests/sv_tests "Migration safety: the disk full*"`.
+
+## 3. Reviewer decision Q3: acceptance of the SQLite 3.55.0 pin (ADR-0029)
+
+The full package is `docs/parallel/SQLITE-3.55.0-ACCEPTANCE.md`; this is its index. All implementation-reported.
+
+- **What is decided:** `cmake/SvDependencies.cmake:29` to 37 pins `sqlite-amalgamation-3550000.zip` by SHA3-256 (commit
+  `1b693c2b`), replacing 3.50.4, for KI-73 (WAL-reset corruption, fixed in 3.51.3) and KI-71 (GCC UBSan report, worked
+  around upstream from 3.51.0).
+- **Original criterion** (ADR-0029 and the proposal's section 8; package section 7): the archive hash matches sqlite.org;
+  the source is the released `sqlite3.c`; CI passes on all systems apart from the intended failures; the guard test passes
+  everywhere; a library and its backup written by the new build open in 3.50.4 with integrity ok; SV-R03 and SV-R26 limits
+  unchanged; registers updated.
+- **Guard test:** `tests/unit/test_db.cpp:92`, "The pinned SQLite has the WAL-reset fix: 3.51.3 or later (KI-73)": the
+  linked library is 3.51.3 or later and is the header compiled against; skipped, never passed, on the system SQLite.
+
+| Evidence | Where | Result |
+|---|---|---|
+| Pin alone, PR #14, run 49201733924, head `1b693c2b` | package section 5 | 5 of 5 jobs succeeded; "SQLite 3.55.0" printed on Linux, macOS, Windows |
+| Integrated beta, run 49446656675, head `e1db3339` | section 5 | only the intended failures; guard Passed in all four test jobs |
+| Linked version per job, run 50951330923, head `b04b31bd` | section 5 | macOS 157291189305, Windows 157291189321, Linux ASan 157291189259: "SQLite 3.55.0", guard Passed. **macOS ThreadSanitizer 157291189299 (read 22 December 10:35 UTC, now complete): guard test #12 Passed, so 3.51.3 or later and header equal to library; the version text is not printed in that job; 698 tests, 4 failed, the four intended** |
+| Downgrade check, 22 December, Linux, `asan` build on 3.55.0 at `bbf1cbae`'s code | section 6 | the migrated library (schema 14) and its schema-7 backup open in 3.50.4, integrity ok, 13 `sample_files`, 4 `sample_user`; 3.50.4 wrote to the library and 3.55.0 reopened it; 39 of 39 database tests on that build |
+| KI-71 | section 4 | 3.50.4 reproduces CI's report at `sqlite3.c:80248:14`; 3.55.0 gives none |
+
+- **Procedure to repeat:** package section 7, items 1 to 6; the downgrade method is section 6 (three steps).
+- **Limitations:** the KI-73 race itself is not reproduced (no test can time it; section 3); the 3.50.7 backport is not
+  verified; the archive hash was read from sqlite.org through a page summary, not by a download from this workspace;
+  local test runs link the system 3.45.1 except the 22 December `asan` build; the downgrade check was not run on a Mac;
+  no step prints the version from the packaged application; **section 2's new migration tests have not yet run on 3.55.0**.
+
+## 4. Reviewer decision Q2 (Stream 1's part): ADR-0031, ADR-0032, ADR-0033
+
+All three are "Proposed" by the lead and implemented. Results implementation-reported. Cross-platform: the tests named
+ran in integration run 50951330923 (`b04b31bd`, 22 December) on macOS, Windows, Linux ASan and macOS ThreadSanitizer,
+whose only failures were the intended ones (and four export tests on Windows, reported to the lead then); I read the
+ThreadSanitizer job's log (157291189299) for this record and not the other three again.
+
+### 4.1 ADR-0031: slice markers in `virtual_slices` (migration 13)
+
+- **Decides:** where the editor's slice markers live; a slice is an ordinary virtual sample with its own recipe and
+  `variation_of_id`; `sv_virtual` owns the writes, one transaction and one undo step per command; automatic detection
+  never removes or moves a user marker or a marker that has a slice; making slices twice makes no duplicates.
+- **Implemented:** `schema/migrations/0013_slice_markers.sql` (33 lines, `e8620efb`; byte-identical to
+  `schema/proposed/C-slice-markers.sql`, compared with `cmp` on 22 December); `modules/sv_virtual/src/Slices.cpp`:
+  `saveSliceMarkers` 244, `replaceDetectedMarkers` 274, `makeSlices` 317, `saveSliceVersions` 398.
+- **Tests:** `tests/streams/organisation/test_slices.cpp`, 11 cases (lines 122 to 700): validation and order (154), rule 4
+  (237), independent slices and no duplicates (285), deletion in both directions (479), refusals (522), the write guard
+  (629), no library file changed (700). Upgrade: `test_upgrade.cpp:868` takes every released schema through 13.
+  `ctest -R "organisation: Slices|organisation: INV-01: slice"`.
+- **Not covered:** `tests/streams/editor/tools/check_slice_storage.py` (the lead's 14 checks) is run by hand, not by
+  ctest; more than 4,096 markers is refused by a design bound, not a measurement; no test with a real long recording;
+  slice names have no approved design (owner question in B's record).
+
+### 4.2 ADR-0032: organisation undo records, version 2
+
+- **Decides:** how undo records rows that the row-image scheme could not: the marker and history tables as whole groups
+  per virtual sample, recipes only as created, a new recipe version as three fields; a record holding any of these is
+  version 2, refused whole (`newer_version`) by a build that does not know it; version-1 records keep their bytes.
+- **Implemented:** `modules/sv_virtual/src/ChangeSet.cpp`: the version written 438, an unknown version refused 477, a
+  version-1 record holding version-2 rows refused 503, the table rules `checkTableRules` (about line 204), conflict on
+  apply 673.
+- **Tests:** `test_slices.cpp`: undo and redo restore the exact rows (372), undo refused when the slices changed since
+  (437), records keep to the table rules (597); `test_backup_acceptance.cpp:285` (a schema-14 library holding version-2
+  records); and new on this branch, section 5.2's property test (seeded sequences of every command, slice commands
+  among them, with every undo and redo compared table for table).
+- **Not covered:** an older build reading a version-2 record is shown only by the version check in this build, not by
+  running an older build; undo across an editor save between steps is refused by design and is outside the property test.
+
+### 4.3 ADR-0033: audio-hash successions (migration 14)
+
+- **Decides:** when a rescan gives a file a new decoded-audio hash while its bytes are unchanged, the scanner records
+  old and new hash, method, decoder and evidence (`frames_identical`, `frames_differ`, `not_checked`) in the same
+  transaction; rows are history (a trigger refuses UPDATE); nothing is carried over automatically (Q55, Q57 with the owner).
+- **Implemented:** `schema/migrations/0014_audio_hash_successions.sql` (43 lines, `0f3a3656`; byte-identical to
+  `schema/proposed/A-audio-hash-successions.sql`, `cmp`, 22 December); `modules/sv_library/src/Scanner.cpp`: table
+  detection 30, the reader `audioHashSuccessions` 34, the insert 150; `Library.h:146`.
+- **Tests:** `tests/unit/test_scanning.cpp:821` (recorded with evidence, through the test-only method and decode hooks)
+  and 916 (a database without the migration scans as before); Stream 3's
+  `tests/streams/similarity_service/test_keep_preview.cpp:94` reads real scanner output. `ctest -R "uccession"`.
+- **Not covered:** no shipped decoder or method has changed yet, so every succession in a test comes from the test
+  hooks; evidence `not_checked` is written when the old method cannot be computed, which no shipped method can cause
+  today; nothing run on the owner's library.

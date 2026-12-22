@@ -118,7 +118,7 @@ that the header compiled against is the library linked.
 | Windows x64 (157291189321) | "SQLite 3.55.0" | Passed | |
 | Linux x64, ASan + UBSan (157291189259) | "SQLite 3.55.0" | Passed | `sqlite-src/sqlite3.c` compiled as `sv_tp_sqlite`; no third-party UBSan report |
 | Linux GUI (157291188911) | not printed (the job runs no unit tests) | not run | `_deps/sqlite-src/sqlite3.c` compiled and linked as `libsv_tp_sqlite.a`: the pinned amalgamation, not the system library |
-| macOS arm64 ThreadSanitizer (157291189299) | **not known yet**: the job was still running when this was written | | to be read when it ends |
+| macOS arm64 ThreadSanitizer (157291189299) | version text not printed in this job (the STAT4 test does not print it there) | Passed (test #12): 3.51.3 or later, and the header compiled against is the library linked | read 22 December 10:35 UTC, the job complete (02:10 to 02:58 UTC): 698 tests, 4 failed, the four intended |
 
 - The run's other results are not this document's subject; its test jobs end "failure" because of the intended failing tests
   (and, on Windows, four export tests: reported to the lead).
