@@ -3,22 +3,21 @@
 Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any interruption, read this first, then act on
 "Exact next actions". History is in `SESSION-2026-12-14.md`; the model is in `ADAPTIVE-MODEL.md`.
 
-**Updated:** 22 December 2026, 11:39 UTC. **State: RUNNING.**
+**Updated:** 22 December 2026, 11:44 UTC. **State: RUNNING.**
 
 ## Objective
 
 SONIC-VAULT 0.2.0 Integrated Beta Test 1: one integration checkpoint with the essential corrections, one full CI matrix,
 a macOS Apple Silicon DMG (an engineering test build until the owner approves a beta).
 
-## Active workers (3; D-55 justifies the third; one or two is the norm, D-56)
+## Active workers (2)
 
 | Worker | Agent id | Branch and worktree | Doing now | Stops when |
 |---|---|---|---|---|
 | Stream 1 (former A) | `a032969479c99a351` | `integration-work/A-d52`, `sv-wt/int-A` | Full local suite on the final head; final ThreadSanitizer pass on the loader; record sections 5 and 6 | It reports; then it is suspended unless the CI run finds something in its modules |
-| Stream 2 (former C, short documentation task) | `a4fe2ea96f8cbeb6b` | `integration-work/S2-review04` from `D-d52` | Review 04 subsections for Q23, Q24, Q36, Q13; then the former E worker adds Q53 and Q56 | It reports; then Stream 2 is suspended |
 | Export worker (former F, temporary) | `ac3b4d4e73e99aa48` | `integration-work/F-d52`, `sv-wt/int-F` | Export transaction and recovery (finding 1), then dither (finding 2), then the item 43 text-size comparison | It reports; then suspended |
 
-Suspended with checkpoints: former B (`ad80b60a42e472843`, `B-d52` `318527b1`), former C (`a4fe2ea96f8cbeb6b`, `C-d52`
+Suspended: **Stream 2, complete for this checkpoint** (`integration-work/S2-review04` `3234080e` carries the former C, D and E work and all of `review-04/stream-2.md`; merged into the lead's local integration tree, not pushed). Suspended with checkpoints: former D (`a823e6527c0ebd85f`), former B (`ad80b60a42e472843`, `B-d52` `318527b1`), former C (`a4fe2ea96f8cbeb6b`, `C-d52`
 `43e789ee`), former E (`afd7632dc62239add`, `E-d52` `9f444e98`). Resume any agent with a message to its id; never re-create.
 
 ## Latest commits
@@ -43,7 +42,7 @@ specification; export failure safety (44 cases), three export defects fixed, lab
 
 1. Stream 1's final suite, TSan pass and report.
 2. Export transaction integrity with fault injection (P0); dither policy, fix and evidence (P1).
-3. Review 04: the key section is written (`D-d52` `53868953`); per-decision subsections for Q23, Q24, Q36, Q13 (in progress) and Q53, Q56 (next).
+3. Review 04, Stream 2's part: complete (`S2-review04` `3234080e`).
 4. Lead: merge `A-d52`, `D-d52` (which carries C and E), `F-d52` into the integration branch; add the Linux dependency
    cache to the workflows; one local gui suite and the app self-tests on the merged tree; push; **one** CI run.
 5. Lead: assemble Review 04 on `develop` from the three stream files and notify the owner that it is ready.

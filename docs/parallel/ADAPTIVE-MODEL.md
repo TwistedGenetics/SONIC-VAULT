@@ -33,6 +33,7 @@ evidence (former C), then near duplicates (former E), then key and analysis (for
 | 22 Dec 10:26 | 2 | Stream 3 suspended (D-54 §5: no meaningful authorised work left before the checkpoint; `F-d52` `fc93d7bc`; P2.6 and P3 outstanding). Streams 1 and 2 running |
 | 22 Dec 10:42 | 3 | D-55: the former export worker is reactivated temporarily for two reviewer findings (export transaction integrity; dither behaviour) and the item 43 text-size comparison. Justification: named by the owner, independent files (`sv_export`, export sheets), defined deliverables, needed before the checkpoint. It is suspended again when they are pushed |
 | 22 Dec 11:39 | 3 | Stream 2's third worker (former D) finished (`D-d52` `53868953`); the former C worker has a short documentation task for Review 04, then former E. Stream 1 and the export worker running |
+| 22 Dec 11:44 | 2 | Stream 2 suspended: its Review 04 part is complete (`S2-review04` `3234080e`). Stream 1 and the temporary export worker running |
 
 ## 3. Preserved checkpoints (nothing is deleted, reset or restarted; rule 11)
 

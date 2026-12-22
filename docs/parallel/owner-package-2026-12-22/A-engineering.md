@@ -18,7 +18,7 @@ will be added to, `docs/parallel/review-04/`. Every result cited is implementati
 | Q53 | Which budget set applies to similarity search (D-47 provisional): the reviewer's end-to-end targets or the stricter draft figures; at one million sounds memory misses both (1,120 to 1,453 MiB). | The reviewer's targets as acceptance, the draft as goals; the memory budget is confirmed with the owner once options are measured. | RESULTS.md §8 |
 | Q56 | May the similarity cache keep fingerprints of every sound (derived data, in the cache folder, about 3 KB each)? | Yes. | Stream E records |
 | Q61 | Pack-QA content limits (true peak, DC offset, leading silence, loudness spread, clipping): which values. | F's proposed starting values (true peak ≤ −1.0 dBTP and the rest in F's file); today none is set, so these checks only report. | `docs/parallel/owner-questions/F.md` |
-| Q13 (part) | The maximum number of slice markers per sample: 4,096, 16,384 or none. | 4,096. The naming part of Q13 is with the owner. | ADR-0031 |
+| Q13 (part) | The maximum number of slice markers per sample: 4,096, 16,384 or none. | 4,096. The naming part of Q13 is with the owner. | `review-04/stream-2.md`, Q13. Correction (22 December): the limit is enforced in code only (`sv_virtual` `Slices.h:87`, `Slices.cpp:110` and `:306`), not in ADR-0031 or migration 13, and nothing was measured at the limit |
 
 New engineering items raised since the package, also for the reviewer (not among the 76): the S-5 fit defect H1 and which
 instrument T2 should use; the definition of `tg.eval.stereo/1` and how T9 treats pitch shifts; near-duplicate/0.2 and the
