@@ -227,7 +227,7 @@ reported after `test_library.cpp:190` with 32 assertions passed. It passed in ru
   that (`EINVAL`, then the abort); Linux's and Windows's do not, so they passed silently.
 - The app is not affected: its loader callbacks capture only the model's shared `alive` flag and post to the message thread.
 
-**Fix** (`7a837899`, in the integration branch since run 21). The callback state is declared before the loader in INV-01
+**Fix** (`7a837899`; in the integration branch from `1a58ba3b`, 22 December, not before). The callback state is declared before the loader in INV-01
 and in every other loader test with that order (`test_discovery.cpp`, `test_engine.cpp`). No check changed. Regression
 test: "ClipLoader: a request still loading when the loader is destroyed calls back inside the destructor, never after it"
 (`test_engine.cpp`; deterministic, slow reads).
@@ -241,10 +241,14 @@ test: "ClipLoader: a request still loading when the loader is destroyed calls ba
 - **With the fix** (`7a837899`): 100 of 100 passed, 0 ThreadSanitizer reports.
 - gui build (no sanitizer), 15 December: the regression test 20 of 20, INV-01 20 of 20, the 33 engine, audition, alias and
   INV-01 tests all passed.
-- The macOS abort itself was not reproduced here (it needs macOS's mutex check). On macOS, INV-01 has passed in integration
-  runs 21 and 22 since the fix (the lead's reading). Two clean runs of a 1-in-170 fault are not proof by themselves; the
-  proof is the TSan report above on the old code and its absence on the new.
+- The macOS abort itself was not reproduced here (it needs macOS's mutex check).
+- **Correction (22 December).** An earlier version of this record said the fix was in integration runs 21 and 22. It was
+  not: `git merge-base --is-ancestor 7a837899 0d4aeed0` fails. Those runs ran the old test and passed by chance (about 1 in
+  170 here). They say nothing about the fix. The evidence is the TSan report on the old test and its absence on the new.
+- **State: fixed in the tests; the macOS abort itself not reproduced.** Not closed until macOS CI has run the fixed test
+  repeatedly.
 
 **Proposed known-issue entry (for the lead to number):** "INV-01 (`test_library.cpp`) aborted once on macOS (run 20, job
 152278893955, `mutex lock failed: Invalid argument`). Test defect: loader callback state declared after the `ClipLoader`.
-Reproduced under TSan on the old test (1 in 168); fixed in `7a837899` with a regression test; app unaffected. Closed."
+Reproduced under TSan on the old test (1 in 168); fixed in the tests in `7a837899` with a regression test; app unaffected; the macOS abort itself not reproduced. Open
+until macOS CI has run the fixed test repeatedly."
