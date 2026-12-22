@@ -1,6 +1,6 @@
 # SV-BETA-010: duplicate results easy to find, a library-wide review, and odd similarity scores
 
-State: RESULT-010. Branch `integration-work/fix-E`. Implementation-reported. Also builds owner item 3 = b (D-58).
+State: corrected, except the length part, which waits for the reviewer (FIXED on this branch; macOS not run). Branch `integration-work/fix-E`. Implementation-reported. Also builds owner item 3 = b (D-58).
 
 **Symptom (owner).** Exact duplicates were found correctly but hard to locate in the Similar tab; there was no practical library-wide review;
 short samples scored as very similar to much longer, unrelated recordings.
@@ -24,9 +24,19 @@ short samples scored as very similar to much longer, unrelated recordings.
 
 **Where the note is kept.** In the library database's existing `app_meta` table (no schema change), so a database backup has it.
 
-**Commits.** COMMITS-010
+**Commits.** `8c60558a` (switch, tab, review window, tests), `8cd903a2` (length study and submission), `082e4d6f`, `a2e6d2c5` (wording, an overlapping heading).
 
-**Tests.** COUNTS-010
+**Tests.** Commit `a2e6d2c5`, Linux cloud workspace, 22 December 2026. No test failed first: the results were hard to find, not wrong, so the exact
+classes got a test that they stay as they were.
+- `ctest -R similarity` (at `082e4d6f`): 90 of 90. New: `test_duplicate_review.cpp`, 4 cases (exact duplicates across two libraries under other
+  names, with nothing indexed; the two classes, apart; drives away, missing files, disabled libraries; the note, with every file and sample
+  unchanged).
+- `--similarity-selftest`: 48 checks, 0 failed (defaults off, saved choice kept on and off, the answer in words, the review window and its
+  buttons, all eight files' hashes before and after). `--integration-selftest`: 104 checks, 0 failed.
+- Whole gui suite, 764 tests: 4 failed, 4 skipped. The four are the intended ones: key/0.3.0, the S-5 harness, S-5 finding H1,
+  `ai_dsp_port_validation_report`. The skipped: the pinned SQLite check, two that need a folder this user may not write to, one that needs a full disk.
+- Not covered by a test: Reveal in Finder, and Show in Browser through the main window (the window's calls and the selection are tested apart).
+- Preview: [duplicate-review.png](../../../parallel/owner-questions/E/duplicate-review.png).
 
 **Not verified.** macOS. The owner's own short and long pairs. Speed on a library of hundreds of thousands of files. Library Health counts
 identical files in disabled libraries too; the review does not, so the two numbers can differ.
