@@ -27,6 +27,7 @@ generated showcase library, at 1600 x 976 in the Linux GUI build (JUCE's softwar
 | ![](F/export-06-report.png) `F/export-06-report.png` | The final report: every file read back and checked (not in the mockups) |
 | ![](F/export-07-pack-builder-tab.png) `F/export-07-pack-builder-tab.png` | The Pack builder tab (replaces its placeholder message) |
 | ![](F/export-08-sidebar-export.png) `F/export-08-sidebar-export.png` | Right-click > Export… on a pack project in the sidebar (not in the mockups; the approved menu style) |
+| ![](F/export-09-failed-report.png) `F/export-09-failed-report.png` | The report of an export that failed: "Failed", "Nothing was written", the reason, and no pack (22 December) |
 
 ---
 

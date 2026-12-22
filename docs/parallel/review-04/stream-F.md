@@ -92,7 +92,21 @@ separate program that ends itself in the middle of an export (`sv_export_abort_h
 
 ## 7. Test results
 
-@@S3RESULTS@@
+At `8edd60a9` (the last commit that changes code or tests), one build, run once:
+
+| Command | Wall time | Result |
+|---|---|---|
+| `svbuild.sh <worktree> gui` (first build of the branch) | 259 s | built |
+| `svbuild.sh <worktree> gui` (after the corrections) | 66 s | built |
+| `svtest.sh <worktree> gui` (the whole suite, once) | 321 s | 717 tests: 710 passed, 4 failed, 3 skipped. The 4 failures are the intended gating failures, untouched: key/0.3.0, the S-5 harness, the S-5 harness finding H1, ai_dsp_port_validation_report |
+| the same run, Stream 3's tests | | `export:` 129, 127 passed, 2 skipped (the read-only case as root; no small volume); `integration:` 31 of 31 passed |
+| `svtest.sh <worktree> gui -R "^export: \|^integration: "` (first run, before the corrections) | 17 s | 160 tests: 155 passed, 3 failed, 2 skipped. The failures: two wrong expectations in the new tests (the report's key is `plan_issues`; an export ended at its last file has a finished pack), and the rendering expectation of section 2 |
+| the same, after the corrections | 15 s | 160 tests: 158 passed, 0 failed, 2 skipped |
+| `svrun.sh` + `F-scripts/selftests.sh` (fresh showcase libraries, Xvfb) | 18 s | `--export-selftest` 47/47 (was 40), `--editor-selftest` 60/60, `--integration-selftest` 103/103 |
+| `svrun.sh` + `F-scripts/shots.sh` (the 44 pictures of the consistency pass) | 35 s | rendered |
+
+No sanitizer build was made: no threading changed in this branch. To reproduce: check out the commit and run the
+commands above with the lead's scripts.
 
 ## 8. For the owner (not for the reviewer)
 

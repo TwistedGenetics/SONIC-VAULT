@@ -727,3 +727,37 @@ the ANSI code page, and the pack's name has an "ä", so the check looked for ano
   (`manifestFileName`, `stagingMarkerName`, the render store's hexadecimal ids).
 - At `6329a85a` (Linux): F's tests, 152: 150 passed, 2 skipped (the read-only case as root; no small volume);
   `--export-selftest` 40/40. **Not verified:** Windows.
+
+### Session of 22 December 2026, D-52 and D-53: Stream 3 (Product, Export and Beta Integration)
+
+Branch `integration-work/F-d52`, from `origin/integration/2026-12-14` at `e392b525`. The owner's direction D-53
+made the former Stream F "Stream 3". The lead's list of 08:57 UTC, priority 1 first. Every result is
+implementation-reported; the reviewer's package is `docs/parallel/review-04/stream-F.md`.
+
+**Done (P1)**
+1. **Export failure safety.** A matrix of failure points as folder and ZIP, manifest inside and beside; a separate
+   program ends itself at every file an export creates; the app's service records a failed and a stopped job.
+   Fixed: an export none of whose files could be written wrote a manifest-only pack and was reported completed
+   with errors; the report page told a failed export "Read back: 0 problems".
+2. **Source files unchanged.** A guard on every library fixture and on the integration library; the self-test
+   checks the hashes after previews, kit drops and a failed export.
+3. **Labels.** One source for every label; SFZ and Decent Sampler are now labelled too ("untested in a player");
+   the service refuses mono; tests fail when a label is missing or a text claims mono.
+4. **Beta documents** in `docs/beta/0.2.0-test-1/`: migration and recovery, the owner's checklist, known
+   limitations.
+5. **GUI and workflow consistency pass**: `docs/beta/0.2.0-test-1/GUI-CONSISTENCY.md`.
+
+**Done (P2, in part)**
+- The search for narrow-string paths across the whole tree: `docs/parallel/review-04/stream-3-narrow-paths.md`.
+- The workflow review is in the stream's report to the lead (a proposal; no workflow file was changed).
+
+**Not done**
+- P2: the macOS / FAT32 / exFAT matrix, and the further Windows-name cases (combining marks, emoji, right-to-left
+  names, device names, long non-ASCII paths).
+- P3 (deferred by the lead): hardware acceptance procedures for MPC Live 3, Polyend Tracker, Ableton Push 3 and
+  Dirtywave M8.
+- The pack builder's screens (F-13) and storing pack details (a schema change).
+
+**Results** at `8edd60a9`: the whole gui suite 717 tests, 710 passed, 4 failed (the four intended gating failures),
+3 skipped; Stream 3's tests `export:` 127 passed and 2 skipped, `integration:` 31 of 31; app self-tests export
+47/47, editor 60/60, integration 103/103. No sanitizer build (no threading changed).
