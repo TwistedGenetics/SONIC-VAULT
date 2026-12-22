@@ -1,81 +1,74 @@
 # B. Owner approval package
 
-22 December 2026. 44 items (41 covering 52 of the 76 questions, and three new on 22 December), grouped so most can be answered in one line each. Reply with the item numbers, for example
-"1 yes, 2 yes, 3 b, 7 all as built except Q33". Recommended answers are in **bold**. "Q" numbers are the 15 December package's.
-Previews named below are PNG files on the integration branch under `docs/parallel/owner-questions/<stream>/` unless a path is given.
+Revised 22 December 2026 for D-54. Item numbers are unchanged from the first version (1 to 41 are the consolidated owner
+items; 42 to 46 are new since). The items are now in three parts:
 
-## 1. Beta release and repository (4)
+- **Part 1: needed before Beta Test 1 (8 items).** Each changes what the beta contains or whether it can be delivered.
+- **Part 2: best answered while you test the beta (27 items).** Each is already built on the recommended answer; testing it is the easiest way to decide. None blocks the beta.
+- **Part 3: can wait for later stages (11 items, and the release approval itself).** Your time, your Mac, paid licences, or work after the beta.
 
-| # | Question | Recommended |
-|---|---|---|
-| 1 | **Q5.** When you approve a candidate as 0.2.0 Integrated Beta Test 1, may the lead create the branch `beta/0.2.0-integrated-test-1` at that commit? Phase 1's beta branch, `develop` and `main` stay untouched. | **Yes.** This is not the release approval itself; that comes with the beta gate package (D-52 §8). |
-| 2 | **Q1.** The repository is public; D-04 and D-21 say private. Only you can change it (GitHub, Settings, Danger Zone). **Cost:** GitHub Actions minutes are free while public and billed once private. | **Make it private, after deciding the Actions budget.** A full run is 5 jobs, about 45 minutes wall time; macOS minutes count ten times on GitHub's price list. Until you decide, nothing changes. |
-| 3 | **Q50, revised after D-52.** Near-duplicate suggestions are wrong far too often on tonal one-shots (7 in 100 right on the 10,000-sound generated set). What may the beta show? (a) everything, labelled experimental; (b) exact matches ("Identical file", "Same audio") and Find Similar on, **near-duplicate suggestions off** unless you turn on an "experimental" switch; (c) no similarity at all. | **(b).** Exact matches are reliable by construction; near duplicates stay available for you to test but cannot mislead by default. Nothing is ever deleted or changed automatically in any option. The switch is built (default still on until you answer); previews `E/similar-tab.png` (on) and `E/similar-tab-near-off.png` (off). The "Repitched copy / Same sound, other note" section is the same kind of generated-data-only method: say if it should go under the same switch (**recommended: yes**). |
-| 4 | **Q71.** Run the Finder-alias check (testing guide §20) on your Mac as part of the beta test? | **Yes**, at a time you choose. |
+Reply by number, for example "1 yes, 3 b, 42 b". Nothing is treated as approved until you say so. "Q" numbers are the
+15 December package's. Previews are PNG files on the integration branch under `docs/parallel/owner-questions/<stream>/`.
 
-## 2. Runs on your Mac and your time (5): nothing runs before you say when
+## Part 1. Needed before Beta Test 1
 
-| # | Question | Recommended |
-|---|---|---|
-| 5 | **Q46.** Model evaluation on your Mac: speed, memory and size only now; full evaluation; or not yet? | **Not yet**: wait until the reference set (item 7) exists. |
-| 6 | **Q58.** May the similarity benchmark run on your Mac, outside music production? | **Yes, later**, after the near-duplicate method is revised; a date is yours to pick. |
-| 7 | **Q45.** Approve the reference-set plan (about 500 confirmed items, at most 5 per pack, everything stays on your Mac, commercial items never train a shipped model), and when to start? | **Approve; start after Beta Test 1**, using the Review tab. Stream D is writing the exact procedure for the reviewer first. |
-| 8 | **Q54.** Will you judge a set of sample pairs from your own library (same / not the same) so near duplicates can be measured on real material? | **Yes, after Beta Test 1**; file names never leave your Mac unless you choose. |
-| 9 | **Q27.** Which time-stretch libraries may be evaluated: SoundTouch (LGPL, evaluation only, never linked into the app), zplane élastique's evaluation SDK, Rubber Band's commercial licence (**paid**), or none? | **Decide after Stream C's comparison** (quality, performance, licence and cost class), due in this round. No paid licence is requested now. |
+| # | Decision | Recommended, and why | If you choose otherwise | Preview |
+|---|---|---|---|---|
+| 3 | **Near-duplicate suggestions in the beta (Q50).** They are wrong far too often on tonal one-shots (7 in 100 right on a 10,000-sound generated set). (a) on, labelled experimental; (b) **off by default**, with a switch in the Similar tab to turn them on; (c) no similarity at all. Also: should "Repitched copy / Same sound, other note" (the same kind of unproven method) go under the same switch? | **(b), and yes.** Exact matches ("Identical file", "Same audio") and Find Similar stay on because they are reliable by construction; the unproven suggestions cannot mislead you unless you ask for them. Nothing is ever deleted, moved or changed in any option. | (a): the beta shows many wrong pairs, clearly labelled. (c): you cannot test any similarity work. | `E/similar-tab.png` (on), `E/similar-tab-near-off.png` (off); sent with this package |
+| 42 | **Vintage sampler styles while unreviewed (C-18).** SP-1200, MPC60 and S1000 styles work but have not been independently reviewed, and two of their targets were changed after measurement. (a) on, with a tooltip and a known-limitations line (built now); (b) on, with a visible "not reviewed" badge; (c) off until reviewed. | **(b).** A tooltip is easy to miss; a badge keeps them testable and honest. About an hour of work. | (a): no further work. (c): you cannot hear them in this beta. | None yet; a badge preview is drawn if you choose (b) |
+| 43 | **Text size (S3-1).** The approved design uses 13.5 to 15 px text and the app follows it; you have said small on-screen text is hard to read. (a) keep the approved sizes for Beta Test 1, add a "Larger text" setting afterwards; (b) add the setting **before** the beta; (c) raise the sizes everywhere. | **(a), unless the current sizes would stop you testing.** Look at the main-window preview at actual size on your Mac's screen to judge. | (b): every screen is laid out again and re-tested; the beta is later (estimate: one to two days). (c): every approved screenshot changes and needs your approval again. | `tests/gui/baselines/macos/main-list.png`; sent with this package |
+| 45 | **Mono export unavailable in Beta Test 1 (new).** Channel conversion met every target but one, which failed as written at 19 of 8,820 frames of one test file (floating-point rounding); the reworded target is with ChatGPT. | **Approve as a known limitation.** Stereo and multichannel files export as they are. It is switched on as soon as the reviewer accepts. | Wait for the review before the beta: the beta is later by however long the review takes. | None |
+| 46 | **Time stretch and pitch shift that keep length unavailable in Beta Test 1 (new).** No algorithm tested passes the agreed quality criteria (WSOLA, a phase-vocoder variant, Signalsmith Stretch and Bungee were measured). Repitching by resampling, as a sampler does, works. | **Approve as a known limitation.** A wrong-sounding stretcher labelled as working would be worse than none. | No alternative exists today: nothing passes. | None |
+| 32 | **Phase 1 screens (Q9, Q75, Q76, Q19).** Two approved screens still say features "arrive in Phase 3", which is now false; the organisation mockups also omit the scope control and draw a different audition bar from the approved Phase 1 design. | **Correct the two texts; keep the scope control; keep the Phase 1 audition bar.** Correcting the texts re-captures all 7 Phase 1 reference screenshots, which you then approve by eye. | Leave the texts: the beta shows two false sentences (listed as a known limitation). | `A/aq3-now-and-proposed.png`, `A/aq9-screen01-rail-and-scope.png`; the first is sent with this package |
+| 1 | **Beta branch (Q5).** When you approve a candidate, may the lead create `beta/0.2.0-integrated-test-1` at that commit? | **Yes.** It only names the commit; Phase 1's beta, `develop` and `main` stay untouched. This is not the release approval, which you give separately on the beta gate package. | The beta exists only as a CI artifact, which GitHub deletes after its retention period. | None |
+| 2 | **Repository visibility (Q1).** It is public; D-04 and D-21 say private. Only you can change it. **Cost:** GitHub Actions is free while public and billed once private (macOS minutes count ten times). | **Make it private once you have set an Actions budget**, or keep it public knowingly until after the beta. Either way, tell me which. | Public: the source and every record are readable by anyone. Private without a budget: CI can stop mid-beta. | None |
 
-## 3. Approve as built (11): each is in the build you will test; previews exist
+## Part 2. Best answered while you test the beta (none blocks it)
 
-Answer "all as built" or name exceptions.
+Every item is built on the recommended answer. If you change one, it is changed after the beta.
 
-| # | Built feature | Recommended |
-|---|---|---|
-| 10 | **Q7.** Marks for virtual samples (the "Virtual" tag, offline badge, "Put them in", tile drag into the sidebar). | **Approve.** |
-| 11 | **Q8.** The virtual sample's Info tab (name, rating, favourite, colour, notes). | **Approve.** |
-| 12 | **Q30.** Spectrogram view. | **Approve.** |
-| 13 | **Q31.** Parameter panels for fades, gain, EQ bands and width. | **Approve**; fade handles on the waveform later. |
-| 14 | **Q32.** Slices made into virtual samples; new slices go in no collection by default. | **Approve.** |
-| 15 | **Q34.** Six differences inside the editor (I-1 to I-6); "load" for versions rather than an A/B view. | **Approve**; A/B view later. |
-| 16 | **Q21.** Portable collections (`.svcollection`), plus a sidebar right-click entry. | **Approve.** |
-| 17 | **Q51.** The inspector's Similar tab in place of a separate "Similar sounds" window for the beta. | **Approve for the beta.** |
-| 18 | **Q67.** Export screens 01, 02, 03, 05 and now 04 (previews with A/B), plus F's proposals beyond the approved design. | **Approve 01 to 05**; 06 when built. |
-| 19 | **Q20.** The five organisation defaults still open from the earlier approval package (its questions 1, 2, 6, 9, 12), each built as stated. | **Confirm all five.** |
-| 20 | **Q39.** Earlier appearance items A-1 to A-4 and A-7 in the editor. | **As C proposes.** |
+| # | Decision (as built) | Recommended | If you choose otherwise |
+|---|---|---|---|
+| 10 | **Q7.** Marks for virtual samples: "Virtual" tag, offline badge, "Put them in", tile drag into the sidebar. | Approve. | Reworked to your notes. |
+| 11 | **Q8.** Virtual sample Info tab: name, rating, favourite, colour, notes. | Approve. | Reworked. |
+| 12 | **Q30.** Spectrogram view. | Approve. | Reworked. |
+| 13 | **Q31.** Panels for fades, gain, EQ bands and width. | Approve; fade handles on the waveform later. | Reworked. |
+| 14 | **Q32.** Slices become virtual samples; new slices go in no collection by default. | Approve. | A default collection is added. |
+| 15 | **Q34.** Six editor differences from the mockup; "load" for versions. | Approve; an A/B view later. | An A/B view is built first. |
+| 16 | **Q21.** Portable collections (`.svcollection`). | Approve. | Removed from menus until redesigned. |
+| 17 | **Q51.** The Similar tab instead of a separate window. | Approve for the beta. | The separate window is built later. |
+| 18 | **Q67.** Export screens 01 to 05 and F's additions. | Approve 01 to 05. | Reworked. |
+| 19 | **Q20.** Five organisation defaults from the earlier package. | Confirm all five. | Changed individually. |
+| 20 | **Q39.** Editor appearance items A-1 to A-4, A-7. | As built. | Reworked. |
+| 21 | **Q6.** Edited samples and slices appear under an "Edited samples" sidebar entry. | (b), as built provisionally. | (a) under their original, or (c) mixed into All Samples. |
+| 22 | **Q10.** The editor opens by double-click, right-click menu and ⌘E. | All three. | Fewer ways to open it. |
+| 23 | **Q11, Q13.** Names: "<name> edit", slices "<name> S01"; a marker you move becomes yours. | Yes. | Other naming. |
+| 24 | **Q12.** Keyboard velocity: square law (softer at low velocities). | Square law. | Linear. |
+| 25 | **Q33.** A Root note field for the keyboard, no zone control yet. | Yes. | Zone control added later. |
+| 26 | **Q14.** Row command wording. (Dragging rows onto sidebar folders is in Part 3.) | Approve the wording. | Reworded. |
+| 27 | **Q15.** Deleted virtual samples go to "Recently deleted" and are never removed for good except by "Delete Now". | Yes. | Automatic final deletion after a period. |
+| 28 | **Q16.** An independent copy keeps name, rating, favourite, colour, notes and lineage. | Yes. | " copy" added to the name. |
+| 29 | **Q17, Q18.** Smart folders: All / Any inside the sentence; saved searches from the magnifier. | As built. | A separate switch or button. |
+| 34 | **Q42, Q43, Q72.** Relative keys shown as a pair; a "Use suggestion" button, nothing filled automatically; existing libraries are measured only when you choose Library › Measure Suggestions. | Yes to all three. | (Q72) automatic measuring means about an hour of background work per 100,000 files after installing. |
+| 36 | **Q62, Q69.** Pack-QA errors block an export; MPC programs are written only when you tick the box. | Yes to both. | Errors become warnings; programs written by default while unverified. |
+| 38 | **Q59, Q60.** Kept renders are deleted after a two-step confirmation; one still used by a pack project cannot be chosen. | Yes. | Moved to the Trash instead. |
+| 39, 40, 41 | **Q63 to Q66.** Manifest inside generic packs and beside device packs; kit builder as a sheet with 16 pads; preview A/B level-matched. | Yes to all. | Reworked. |
+| 44 | **S3-2.** SFZ and Decent Sampler packs are labelled "Untested in a player". | Keep the wording. | Reworded. |
 
-## 4. Choices in how the app behaves (16)
+## Part 3. Can wait for later stages
 
-| # | Question | Recommended |
-|---|---|---|
-| 21 | **Q6.** Where do edited samples and slices appear outside folders and collections? (a) under their original, (b) an "Edited samples" sidebar entry, (c) mixed into All Samples with a "Virtual" mark. | **(b).** |
-| 22 | **Q10.** How does the sample editor open? | **Double-click, a right-click "Open in Sample Editor", and ⌘E.** |
-| 23 | **Q11 and Q13 (names).** New edited sample: "<name> edit", "<name> edit 2"…; slices: "<name> S01"; a slice marker you move becomes your marker. | **Yes to all three.** |
-| 24 | **Q12.** Keyboard velocity feel: square law (softer at low velocities) or linear? | **Square law.** |
-| 25 | **Q33.** A Root note field for the keyboard, with or without a zone control? | **A Root field, no zone control yet.** |
-| 26 | **Q14.** Row commands wording in folders and collections; dragging rows onto a sidebar folder to move them (⌥ to copy)? | **Approve the wording; add the drag after the beta.** |
-| 27 | **Q15.** Deleted virtual samples: a "Recently deleted" row with Put Back; never deleted for good except by "Delete Now"? | **Yes: nothing is deleted for good automatically** (built provisionally). |
-| 28 | **Q16.** An independent copy keeps the same name, rating, favourite, colour, notes and lineage? | **Yes.** |
-| 29 | **Q17 and Q18.** Smart folders: All / Any inside the sentence; saved searches open from the magnifier. | **Both as built.** |
-| 30 | **Q22.** Remember the last eight searches between sessions (in app settings, never in a library)? | **Yes.** |
-| 31 | **Q74.** Should an organisation backup carry virtual samples (recipes, versions, metadata, slice markers)? | **Yes (option b).** Stream B is writing the full proposal for you and the reviewer; today the backup dialogue says plainly what is not carried. |
-| 32 | **Q9, Q75, Q76 and Q19 (Phase 1 screens).** Two approved screenshots still say features "arrive in Phase 3" (now false); the organisation mockups omit the scope control and draw a different audition bar from the approved Phase 1 design. | **Correct the two texts (all 7 Phase 1 baselines are re-captured for your approval); keep the scope control; keep the Phase 1 audition bar.** Preview: `A/aq9-screen01-rail-and-scope.png`. |
-| 33 | **Q41.** Tempo range: fixed 88 to 176 BPM (a 174 BPM break can read 87), a per-library range with a drum & bass and jungle preset, or none? | **Per-library range with a jungle / drum & bass preset**, half and double tempo always offered. Stream D is testing jungle-specific cases now. |
-| 34 | **Q42, Q43, Q72.** Show relative keys as a pair ("C major / A minor") and match a search for either; a "Use suggestion" button, nothing filled in automatically; an existing library gets suggestions only when you choose Library › Measure Suggestions. | **Yes to all three** (the last is built provisionally). |
-| 35 | **Q44 and Q47.** Genre from the audio: loops only, as weak labelled evidence; personal learning starts only from your button, with a before/after report. | **Yes to both.** |
-| 36 | **Q62, Q69.** Pack-QA errors block an export until fixed (warnings do not); the MPC profile writes MPC programs only when you tick it. | **Yes to both.** |
-
-## 5. Export and packs (5)
-
-| # | Question | Recommended |
-|---|---|---|
-| 37 | **Q73.** The pack builder's remaining screens (pack details and naming template; variations). Previews sent 22 December: `F/proposal-07-pack-details-names.png`, `F/proposal-08-variations.png`. | **Approve both**, with no cover artwork in 0.2.0, "keep length" unavailable until validated, details stored with the pack project. |
-| 38 | **Q59 and Q60.** Kept renders: deleted after the two-step confirmation (each can be made again bit for bit), or moved to the Trash; a render still used by a pack project cannot be chosen. | **Deleted; and no, as drawn.** |
-| 39 | **Q63.** The manifest goes inside generic and format packs, beside the pack for device profiles. | **Yes, as drawn.** |
-| 40 | **Q64 and Q65.** Kit builder as a sheet (not a tab); a 16-pad grid with each device's limits shown "to verify". | **Yes to both.** |
-| 41 | **Q66.** Preview A/B level-matched by default. | **Yes.** |
-
-## 6. New since the 76 (3)
-
-| # | Question | Recommended |
-|---|---|---|
-| 42 | **C-18 (new, 22 December).** The vintage sampler styles (SP-1200, MPC60, S1000 style) work in the beta but have not been independently reviewed, and two of their targets were changed after measurement. How should the beta show them? (a) on, with a tooltip and a known-limitations line saying they are not independently reviewed (built now); (b) on, with a visible "not reviewed" badge beside the style control; (c) off until reviewed. | **(b).** A tooltip is easy to miss; a badge keeps the feature testable and honest. |
-| 43 | **S3-1 (new).** Text size. The approved Modular Dark design uses 15, 14 and 13.5 px text, and the app follows it; you have said small on-screen text is hard to read. (a) keep the approved sizes for Beta Test 1 and add a "Larger text" setting afterwards; (b) add the "Larger text" setting before Beta Test 1 (it re-lays-out every screen and delays the beta); (c) raise the design's sizes everywhere (changes every approved screenshot). | **(a)**, unless the current sizes would stop you testing; say so and it becomes (b). |
-| 44 | **S3-2 (new).** SFZ and Decent Sampler packs had no "unverified" label; they now say "Untested in a player" (built provisionally). Keep that wording? | **Yes.** |
+| # | Decision | Recommended | Stage | Depends on |
+|---|---|---|---|---|
+| 4 | **Q71.** Run the Finder-alias check on your Mac. | Yes, during your beta testing, at a time you choose. | Beta testing | Your permission on the day |
+| 5 | **Q46.** Model evaluation on your Mac. | Not yet. | After the reference set | Item 7 |
+| 6 | **Q58.** Similarity benchmark on your Mac. | Yes, later. | After the near-duplicate method is revised | ChatGPT's review |
+| 7 | **Q45.** The reference-set plan (about 500 confirmed items, nothing leaves your Mac). | Approve; start after the beta. | After the beta | Stream 2's procedure, reviewed |
+| 8 | **Q54.** Judging sample pairs from your own library. | Yes, after the beta. | After the beta | Your time |
+| 9 | **Q27.** Which time-stretch libraries may be evaluated (one option is a **paid** licence). | Decide after the comparison is completed. | After the beta | No cost is requested now |
+| 30 | **Q22.** Remember the last eight searches between sessions. | Yes. | After the beta | |
+| 31 | **Q74.** Backups that carry virtual samples (recipes, versions, slice markers). | Yes. Today the backup dialogue says what is not carried. | After the beta | Proposal, reviewed |
+| 33 | **Q41.** Tempo range with a jungle / drum & bass preset (a 174 BPM break can read as 87 today). | A per-library range with the preset; half and double tempo always offered. | After the beta | Stream 2's jungle test cases |
+| 35 | **Q44, Q47.** Genre from audio for loops only; personal learning only from your button. | Yes to both. | Later phases | |
+| 37 | **Q73.** Pack builder screens for details, naming and variations (previews sent 22 December). | Approve both designs; no cover artwork in 0.2.0. | After the beta unless you approve now | A schema change (the lead's) |
+| 26 (part) | **Q14.** Dragging rows onto a sidebar folder to move them. | Add after the beta. | After the beta | Changes a Phase 1 drag |
+| Release | **Formal approval of Beta Test 1.** | Asked once, with the beta gate package (commit, test report, review findings, limitations, DMG, checksum, checklist). | At the gate | P0 items and the CI run |

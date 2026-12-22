@@ -7,7 +7,7 @@ none of Q1 to Q76 is missing). A question with separable parts is split, each pa
 | Category | Count | Where |
 |---|---|---|
 | A. Engineering decisions, for ChatGPT's independent review | 13 items | [A-engineering.md](A-engineering.md), and the review package `docs/parallel/review-04/` |
-| B. Owner decisions | 41 items covering 52 questions, grouped so most take one line | **[B-owner-approval.md](B-owner-approval.md): the one list for you** |
+| B. Owner decisions | 46 items: the 41 consolidated ones and 5 new since; 8 are needed before the beta, 27 are best answered while testing it, 11 can wait | **[B-owner-approval.md](B-owner-approval.md): the one list for you** |
 | C. Already approved or redundant: not asked again | 8 items | [C-already-decided.md](C-already-decided.md) |
 | D. Non-blocking: moved to the roadmap | 14 items (7 whole questions, 7 deferred parts) | [D-roadmap.md](D-roadmap.md) |
 

@@ -93,6 +93,9 @@ hardware acceptance on MPC Live 3, Polyend Tracker, Push 3 and M8 (deferred by D
 
 ## 5. Proposed beta scope changes awaiting the owner
 
+Each is a numbered item in Part 1 of [the owner approval package](owner-package-2026-12-22/B-owner-approval.md) (D-54 §4):
+items 3, 42, 45, 46, 37 and 43.
+
 1. Near-duplicate suggestions off by default (owner approval item 3).
 2. Mono export unavailable in Beta Test 1 (tg.channels/1 held for the reviewer).
 3. Time stretch and pitch shift keeping length unavailable (no candidate passes S-5).
