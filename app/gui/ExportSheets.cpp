@@ -346,6 +346,7 @@ const char* refusalTitle (const std::string& code)
     if (code == e::destinationMissing) return "Choose a destination folder";
     if (code == e::nameCollision) return "Names clash on this destination";
     if (code == e::pathTooLong) return "A path is too long for the target";
+    if (code == e::nameNotAccepted) return "The destination does not take these names";
     if (code == e::caseProbeFailed) return "How the destination compares names is not known";
     if (code == e::permissionDenied) return "The destination cannot be written";
     return "The export cannot start";
