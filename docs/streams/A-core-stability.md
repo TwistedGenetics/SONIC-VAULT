@@ -300,3 +300,18 @@ Callbacks that capture no `this` on the worker (safe pointers or copies): `Edito
 `ExportSheets.cpp:442, 492, 584, 652, 1942`, `SimilarPanel.cpp:455`, `AppModel.cpp:1285, 2543, 2598, 2640`.
 One fragile point, not a defect today: these all depend on the destructor's waits staying first; a new member with its own
 thread must be added to them.
+
+## Organisation screens 01 (deviations 7 to 9) and 07 (deviation 4) in Stream A's components (22 December 2026)
+
+Branch `integration-work/A-beta5`. Record: `design/organisation/compare/README.md` (rows updated).
+- **01/7 rail and 07/4 tab: built.** The rail's highlight and the highlighted tab follow what is browsed
+  (`MainComponent::syncChromeToSource`; no database work). Integration self-test: 4 new checks (94 ok, 0 failed).
+- **01/8 scope control: not changed.** It is SV-R43's; the organisation mockups omit it. Candidate render behind
+  `--candidate-no-scope` (off by default); owner question A-Q9.
+- **01/9 audition bar: nothing to build.** The key labels differ only by the note-naming setting; the text is A-Q3; the
+  volume and tempo button are the approved Phase 1 bar's. Owner question A-Q10.
+- **Screenshot baselines** (Linux, this branch, CI's command): all 7 Phase 1 baselines are pixel for pixel unchanged, so
+  none needs re-capturing for what was built. Under A-Q9 a or b: none. Under A-Q3: all 7 (6 for the keyboard text). Under
+  A-Q10's alternative: all 7. The organisation comparison images (`design/organisation/compare/*`, not baselines) would
+  change for screens 01 and 07 when Stream B next regenerates them; they were not regenerated here.
+- Renders for the owner: `docs/parallel/owner-questions/A/aq9-screen01-rail-and-scope.png`, `screen07-tab-highlight-now.png`.
