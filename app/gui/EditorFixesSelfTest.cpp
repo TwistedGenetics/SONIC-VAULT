@@ -465,8 +465,15 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             check (id != 0, "006: the sample opened is a saved one");
             host.reset();
             // as an earlier version could have saved it: a detected marker one frame after the region start
-            const auto r = virt::saveSliceMarkers (model->organisation(), [] { return std::optional<std::string>(); }, id,
-                                                   { { 1, "tg.onset.flux/1", 0.95, 0.04, std::nullopt }, { 40000, "tg.onset.flux/1", 0.95, 0.9, std::nullopt } });
+            std::vector<virt::SliceMarker> old (2);
+            old[0].startFrame = 1;
+            old[0].detector = "tg.onset.flux/1";
+            old[0].sensitivity = 0.95;
+            old[0].strength = 0.04;
+            old[1] = old[0];
+            old[1].startFrame = 40000;
+            const virt::WriteGuard mayWrite = [] { return std::optional<std::string>(); };
+            const auto r = virt::saveSliceMarkers (model->organisation(), mayWrite, id, old);
             check (r.ok(), "006: the markers of an earlier version are stored");
             open (stereoId, host);
         });
