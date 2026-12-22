@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 #include <atomic>
 #include <chrono>
@@ -235,23 +236,31 @@ TEST_CASE ("SV-BETA-009: against the rules before, only an FX that was a Vocal e
     std::map<std::string, std::string> old;
     { std::ifstream in (fs::path (SV_SOURCE_DIR) / "tests" / "unit" / "fixtures" / "name-rules" / "name-parser-1.4.txt");
       std::string line; while (std::getline (in, line)) { if (! line.empty() && line.back() == '\r') line.pop_back(); if (const auto tab = line.find ('\t'); tab != std::string::npos) old[line.substr (0, tab)] = line.substr (tab + 1); } }
-    int compared = 0, changed = 0;
+    // Every changed outcome is committed too; the list and the rules must agree.
+    std::map<std::string, std::string> listed;
+    { std::ifstream in (fs::path (SV_SOURCE_DIR) / "tests" / "unit" / "fixtures" / "name-rules" / "changes-1.4-to-1.5.txt");
+      std::string line; while (std::getline (in, line)) { if (! line.empty() && line.back() == '\r') line.pop_back(); if (line.empty() || line[0] == '#') continue; const auto tab = line.find ('\t'); REQUIRE (tab != std::string::npos); listed[line.substr (0, tab)] = line.substr (tab + 1); } }
+    auto categoriesOf = [] (const std::string& s) { return s.substr (0, s.find (" genres=")); };
+    auto isEffect = [] (const std::string& s) { return s.find ("vocals.fx:") != std::string::npos; };
+    std::set<std::string> seen;
+    int compared = 0, changed = 0, voices = 0;
     for (const auto& n : namerules::corpus (namerules::words (v, synonyms)))
     {
         const auto key = namerules::key (n), now = namerules::outcome (v, n);
+        if (! seen.insert (key).second) continue;
         CAPTURE (key);
         REQUIRE (old.count (key) == 1);
+        const auto& was = old[key];
+        INFO ("before: " << was); INFO ("now:    " << now);
         ++compared;
-        if (old[key] == now) continue;
+        CHECK ((isEffect (was) || ! isEffect (now)));                               // nothing becomes a Vocal effect
+        if (namerules::saysVoice (key)) { if (isEffect (was)) ++voices; CHECK (was == now); }   // with a voice, nothing changes at all
+        else CHECK_FALSE (isEffect (now));                                           // without one, no FX is a Vocal effect
+        if (was == now) { CHECK (listed.count (key) == 0); continue; }
         ++changed;
-        // Read here from the name itself, not from the rules: with a word for a voice nothing may change.
-        std::string plain;
-        for (char c : key) plain += std::isalpha ((unsigned char) c) ? (char) std::tolower ((unsigned char) c) : ' ';
-        std::istringstream each (plain);
-        for (std::string word; each >> word;) CHECK_FALSE ((word == "vocal" || word == "vocals" || word == "vox" || word == "voice"));
-        INFO ("before: " << old[key]); INFO ("now:    " << now);
+        CHECK (listed[key] == categoriesOf (was) + "\t" + categoriesOf (now));
         // The only change allowed: the label vocals.fx, made from the word "fx", is gone; everything else is the same.
-        std::string without = old[key];
+        std::string without = was;
         const auto at = without.find ("vocals.fx:");
         REQUIRE (at != std::string::npos);
         auto end = without.find_first_of (", ", at);
@@ -261,8 +270,11 @@ TEST_CASE ("SV-BETA-009: against the rules before, only an FX that was a Vocal e
         CHECK (rest (without) == rest (now));
         // And the primary category changes only from Vocal effect.
         const auto primaryOf = [] (const std::string& s) { return s.substr (8, s.find (' ') - 8); };
-        if (primaryOf (old[key]) != primaryOf (now)) CHECK (primaryOf (old[key]) == "vocals.fx");
+        if (primaryOf (was) != primaryOf (now)) CHECK (primaryOf (was) == "vocals.fx");
     }
+    CHECK (voices > 300);
+    CHECK ((int) listed.size() == changed);
+    WARN (compared << " names compared, " << changed << " changed; " << voices << " Vocal effects with a voice kept");
     CHECK (compared > 1500);
     CHECK (changed > 0);
 }

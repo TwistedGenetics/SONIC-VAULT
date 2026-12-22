@@ -41,7 +41,37 @@ inline std::vector<Name> corpus (const std::set<std::string>& words)
         v.push_back ({ { w, "FX" }, "Sound_01" });
         v.push_back ({ { "FX", w }, "Sound_01" });
     }
+    // Words for a voice, and words near them, in names and folders, with each separator, in the plural and joined to FX.
+    for (const std::string w : { "Vocal", "Vocals", "VOCALS", "Voc", "Vox", "vox", "Voice", "Voices", "Choir", "Choirs", "Acapella", "Acapellas", "Acappella", "A Capella", "Shout", "Shouts",
+                                 "Chant", "Chants", "Spoken", "Spoken Word", "Speech", "Dialogue", "Singer", "Singers", "Singing", "Sung", "Whisper", "Whispers", "MC", "MCs", "Ragga", "Hype", "Chop", "Phrase",
+                                 "Vocal Chop", "Vocal Loop", "Vox Chops" })
+    {
+        std::string low;
+        for (char c : w) low += c >= 'A' && c <= 'Z' ? (char) (c - 'A' + 'a') : c;
+        for (const auto& n : { w + " FX_01", w + "_FX_01", w + "-FX-01", w + ".FX.01", w + "FX_01", low + "fx_01", "FX_" + w + "_01", "FX" + w, w + "_Dub_FX", w + "_01" }) v.push_back ({ {}, n });
+        for (const auto& f : { std::vector<std::string> { w }, { "Pack " + w, "One Shots" }, { w, "FX" }, { w + "_FX" }, { w + "FX" } }) { v.push_back ({ f, "Dark FX 02" }); v.push_back ({ f, "Sound_02" }); }
+        v.push_back ({ { "FX" }, w + "_02" });
+    }
     return v;
+}
+
+/** Whether a person reads a word for a voice in the name or its folders. Written out here on its own, not taken from the parser. */
+inline bool saysVoice (const std::string& key)
+{
+    static const std::set<std::string> list { "vocal", "vocals", "voc", "vocs", "vox", "voxes", "voice", "voices", "choir", "choirs", "acapella", "acapellas", "acappella", "acappellas", "accapella", "capella", "cappella",
+                                              "shout", "shouts", "chant", "chants", "spoken", "speech", "dialogue", "singer", "singers", "singing", "sung", "whisper", "whispers" };
+    auto upper = [] (char c) { return c >= 'A' && c <= 'Z'; };
+    auto lower = [] (char c) { return c >= 'a' && c <= 'z'; };
+    std::string word;
+    for (std::size_t i = 0; i <= key.size(); ++i)
+    {
+        const char c = i < key.size() ? key[i] : ' ', before = i > 0 ? key[i - 1] : ' ', after = i + 1 < key.size() ? key[i + 1] : ' ';
+        const bool starts = upper (c) && (lower (before) || (upper (before) && lower (after)));      // "VocalFX", "FXVocal"
+        if (starts || ! (upper (c) || lower (c))) { if (list.count (word) > 0) return true; word.clear(); }
+        if (upper (c)) word += (char) (c - 'A' + 'a');
+        else if (lower (c)) word += c;
+    }
+    return false;
 }
 
 inline std::set<std::string> words (const sv::library::Vocabulary& vocab, const std::vector<std::string>& synonyms)

@@ -282,20 +282,17 @@ ParsedName parseName (const Vocabulary& vocab, std::string_view stem, const std:
         }
     }
 
-    // SV-BETA-009: an "FX" is a Vocal effect only with vocal evidence: a word for a voice in the file name or a
-    // folder ("Vocal FX", "Vocals/FX"). "ragga", "hype", "mc", "chop" and "phrase" name styles and edits too, so
-    // they are not that evidence. The effect keeps the strength of the FX word, one level more specific.
+    // SV-BETA-009: an "FX" is a Vocal effect only with vocal evidence: a word for a voice in the file name or a folder
+    // ("Vocal FX", "Vocals/FX", "Vox chop FX"), read from the words themselves because it can be inside a longer phrase.
+    // "mc", "ragga", "hype", "chop" and "phrase" name artists, styles and edits too, so they are not that evidence
+    // (fixes/SV-BETA-009.md). The effect keeps the strength of the FX word, one level more specific.
     {
-        auto voice = [] (const LabelHit& h)
-        {
-            if (h.term.slug == "vocals") return true;
-            if (! startsWith (h.term.slug, "vocals.") || h.term.slug == "vocals.chop" || h.term.slug == "vocals.phrase") return false;
-            return h.matched != "ragga" && h.matched != "mc" && h.matched != "hype";
-        };
+        static const char* voices[] = { "vocal", "voc", "vox", "voxes", "voice", "choir", "acapella", "acappella", "accapella", "capella", "cappella",
+                                        "shout", "chant", "spoken", "speech", "dialogue", "singer", "singing", "sung", "whisper" };
+        const bool voice = std::any_of (tokens.begin(), tokens.end(), [] (const Token& t)
+        { return std::any_of (std::begin (voices), std::end (voices), [&] (const char* w) { return t.lower == w || singular (t.lower) == w; }); });
         const auto fx = std::find_if (out.categories.begin(), out.categories.end(), [] (const LabelHit& h) { return h.term.slug == "fx" && h.matched == "fx"; });
-        // "vocal loop", "vox chop": the word for a voice can be inside a longer phrase, so the words themselves are read too.
-        const bool said = std::any_of (tokens.begin(), tokens.end(), [] (const auto& t) { return t.text == "vocal" || t.text == "vocals" || t.text == "vox" || t.text == "voice"; });
-        if (fx != out.categories.end() && (said || std::any_of (out.categories.begin(), out.categories.end(), voice)))
+        if (fx != out.categories.end() && voice)
             if (auto effect = vocab.bySlug ("category", "vocals.fx"))
             {
                 // Beside the FX it came from: of labels equally strong, the first is the primary one.
