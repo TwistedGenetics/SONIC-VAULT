@@ -262,7 +262,10 @@ TEST_CASE ("replace: a failed commit puts the previous export back", "[export][s
         CHECK (listNames (f.out) == std::vector<std::string> { "Stage Pack" });
         CHECK (rep.leftover.empty());
     }
-    SECTION ("restoring also fails: the staging folder is kept, and cleanup will not delete it")
+    // D-55 (export-transaction/1): until recovery, the previous export is kept in the staging folder and nothing
+    // deletes it; recovery at the next start then puts it back in its place (before D-55 clean-up only left
+    // the folder with a message, and the user had to move it back by hand).
+    SECTION ("restoring also fails: the staging folder is kept with the previous export in it, and recovery puts it back")
     {
         fsys.faults().failFinalRename = true;
         fsys.faults().failRestore = true;
@@ -270,12 +273,15 @@ TEST_CASE ("replace: a failed commit puts the previous export back", "[export][s
         CHECK (rep.state == JobState::failed);
         REQUIRE_FALSE (rep.leftover.empty());
         CHECK (snapshot (rep.leftover / "replaced" / "Stage Pack") == previous);   // nothing lost
+        CHECK_FALSE (fs::exists (target));                                            // and nothing looks like an export
         auto real = makeRealExportFs();
         const auto clean = cleanUpStaging ({ f.out }, {}, { { f.lib } }, *real);
-        CHECK (clean.removed.empty());
-        REQUIRE (clean.left.size() == 1);
-        CHECK (clean.left[0].second.find ("previous export") != std::string::npos);
-        CHECK (snapshot (rep.leftover / "replaced" / "Stage Pack") == previous);
+        REQUIRE (clean.recovered.size() == 1);
+        CHECK (clean.recovered[0].outcome == StagingRecovery::Outcome::rolledBack);
+        CHECK (clean.recovered[0].restored == 1);
+        CHECK (clean.left.empty());
+        CHECK (snapshot (target) == previous);                                        // the user's previous export, byte for byte
+        CHECK (listNames (f.out) == std::vector<std::string> { "Stage Pack" });
     }
     SECTION ("committed, but the replaced copy cannot be removed: cleanup finishes it later")
     {

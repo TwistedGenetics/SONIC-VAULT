@@ -121,8 +121,12 @@ std::string methodText (const PlannedItem& p, const AudioTarget& target)
 {
     if (p.skipped) return "not exported: " + p.skipReason;
     if (p.method == PlannedItem::Method::copy) return "copied as it is";
-    if (p.info.ref.kind == ItemRef::Kind::virtualSample) return "rendered from its recipe";
     const auto f = outputFormatFor (p, target);
+    // What is done about dither is said for every file written as integers (D-55): applied (once, by the
+    // last step), switched off, or not needed because the samples are exact at this word length.
+    const std::string dither = f.isFloat ? std::string() : f.dither == "tpdf" ? ", TPDF dither"
+                             : reducesWordLength (p, f) ? ", dither off" : ", no dither (exact)";
+    if (p.info.ref.kind == ItemRef::Kind::virtualSample) return "rendered from its recipe" + dither;
     std::vector<std::string> parts;
     if (std::fabs (f.sampleRate - p.info.sampleRate) > 1e-9) parts.push_back (khz (p.info.sampleRate) + " \xE2\x86\x92 " + khz (f.sampleRate) + " kHz");
     if (f.bitDepth != p.info.bitDepth || f.isFloat != p.info.isFloat)
@@ -131,7 +135,7 @@ std::string methodText (const PlannedItem& p, const AudioTarget& target)
     if (f.container != p.info.container) parts.push_back (p.info.container + " \xE2\x86\x92 " + f.container);
     std::string s = "converted";
     for (std::size_t i = 0; i < parts.size(); ++i) s += (i == 0 ? " " : ", ") + parts[i];
-    return s;
+    return s + dither;
 }
 
 // ---- scopes of the app's own ------------------------------------------------------------------------------
@@ -810,7 +814,7 @@ PreviewStats ExportService::previewStats (const std::string& owner) const
 
 QaReport ExportService::checkWritten (const PreparedExport& p, const ExportOutcome& o)
 {
-    auto fsys = newFs();
+    auto fsys = makeRealExportFs();
     if (p.options.kind != TargetKind::folder || o.report.target.empty())
     {
         QaReport r;
