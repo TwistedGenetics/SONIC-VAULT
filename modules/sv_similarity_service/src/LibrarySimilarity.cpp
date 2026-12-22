@@ -781,15 +781,15 @@ struct LibrarySimilarity::Impl
         // sounds the whole catalogue is not read for a regrouping; the rows are the same ones, in the same order).
         std::unordered_map<Hash128, Representative, HashKey> reps;
         {
-            std::vector<Hash128> wanted (involved.begin(), involved.end());
+            std::vector<Hash128> needed (involved.begin(), involved.end());
             {
                 std::shared_lock<std::shared_mutex> g (lock);
                 for (const auto& [h, list] : pairs)
                     if (! list.empty() && ! involved.count (h))
-                        wanted.push_back (h);
+                        needed.push_back (h);
             }
             involved.clear();
-            for (const auto& h : wanted)
+            for (const auto& h : needed)
                 if (auto r = representative (*lib, h))
                     reps.emplace (h, std::move (*r));
             for (const auto& d : decisions)
