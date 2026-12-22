@@ -130,13 +130,16 @@ TEST_CASE ("tg.eval.stereo/1 checks (S1, S2): correlation is cos(phi) within 0.0
 // fit, started at the nominal frequency, stops converging. They assert only that the zero crossings stay right
 // and that the fixture count is as written; the fit's failures are counted and printed, not asserted, because the
 // gating regression test for the finding is the case above. SineFit.h is not changed.
-TEST_CASE ("S-5 harness measurement (L1, L2): the drift at which the fit started at the nominal frequency stops converging", "[editor][harness]")
+namespace {
+/** Steps first..last of the (L1) range (0.50 + 0.02 x step cycles; 0 to 25 in all: 3,328 fixtures). Two cases share
+ *  them only to stay well inside the test time limit under the sanitizers (454 s of 600 s in CI run 27). */
+void measureL1 (int first, int last)
 {
     int fixtures = 0, zcWrong = 0;
     double lastAllRight = 0, firstAllWrong = 0;
     bool anyWrongSoFar = false;
     std::vector<std::pair<double, int>> perDrift;
-    for (int step = 0; step <= 25; ++step)
+    for (int step = first; step <= last; ++step)
     {
         const double d = 0.50 + 0.02 * step;
         int wrong = 0, count = 0;
@@ -163,10 +166,17 @@ TEST_CASE ("S-5 harness measurement (L1, L2): the drift at which the fit started
         if (! anyWrongSoFar) lastAllRight = d;
     }
     for (auto it = perDrift.rbegin(); it != perDrift.rend() && it->second == 128; ++it) firstAllWrong = it->first;
-    std::printf ("harness (L1): %d fixtures; no fixture wrong up to and including %.2f cycles; every fixture wrong from %.2f cycles (0 = none)\n", fixtures, lastAllRight, firstAllWrong);
-    CHECK (fixtures == 3328);
+    std::printf ("harness (L1), %.2f to %.2f cycles: %d fixtures; in this range no fixture wrong up to and including %.2f cycles (0 = the first already is); every fixture wrong from %.2f cycles (0 = none)\n", 0.50 + 0.02 * first, 0.50 + 0.02 * last, fixtures, lastAllRight, firstAllWrong);
+    CHECK (fixtures == 128 * (last - first + 1));
     CHECK (zcWrong == 0);
+}
+}
 
+TEST_CASE ("S-5 harness measurement (L1): where the fit started at the nominal frequency stops converging, 0.50 to 0.74 cycles", "[editor][harness]") { measureL1 (0, 12); }
+TEST_CASE ("S-5 harness measurement (L1): where the fit started at the nominal frequency stops converging, 0.76 to 1.00 cycles", "[editor][harness]") { measureL1 (13, 25); }
+
+TEST_CASE ("S-5 harness measurement (L2): the fit started at the nominal frequency, 880 Hz +1.186 cents at 48 kHz", "[editor][harness]")
+{
     // (L2) the +12 st case of 48 kHz: 880 Hz +1.186 cents, 2 s, the fit started at 880 Hz
     int wrong = 0;
     for (int k = 0; k < 8; ++k)

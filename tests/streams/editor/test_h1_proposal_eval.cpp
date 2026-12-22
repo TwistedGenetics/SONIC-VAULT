@@ -20,9 +20,42 @@ std::vector<double> sine (double f, int rate, double seconds, double phi)
     return x;
 }
 double cents (double got, double f) { return 1200 * std::log2 (got / f); }
+
+// One drift value of the (L1) fixtures: 128 tones. Used by the cases below, which divide the fixtures between them
+// only so that each finishes inside the test time limit under the sanitizers (CI run 27: one case with all of them
+// passed on macOS and Windows and timed out at 600 s under ASan). The fixtures and the checks are the same.
+struct Drift { int n = 0, wrong = 0, nominalWrong = 0; double worst = 0; };
+void drift (double d, Drift& r, bool alsoNominal)
+{
+    using svtest::eval::proposal::fitMiddleFromZeroCrossings;
+    for (int rate : { 44100, 48000 })
+        for (double f0 : { 440.0, 880.0 })
+            for (double seconds : { 2.0, 4.0 })
+                for (double sign : { 1.0, -1.0 })
+                    for (int k = 0; k < 8; ++k)
+                    {
+                        const double f = f0 + sign * d / (0.8 * seconds);
+                        const auto x = sine (f, rate, seconds, k * kPi / 4);
+                        const double e = cents (fitMiddleFromZeroCrossings (x, f0, rate).frequency, f);
+                        r.worst = std::max (r.worst, std::abs (e));
+                        r.wrong += std::abs (e) <= 0.01 ? 0 : 1;
+                        if (alsoNominal) r.nominalWrong += std::abs (cents (svtest::sinefit::fitMiddle (x, f0, rate).frequency, f)) <= 0.01 ? 0 : 1;
+                        ++r.n;
+                    }
+}
+/** Steps first..last of the (L1) range (0.50 + 0.02 x step cycles; 0 to 25 in all: 3,328 fixtures). */
+void l1Range (int first, int last)
+{
+    Drift r;
+    for (int step = first; step <= last; ++step) drift (0.50 + 0.02 * step, r, false);
+    std::printf ("H1 proposal, the (L1) fixtures %.2f to %.2f cycles: wrong at %d of %d, largest error %.3g cents\n",
+                 0.50 + 0.02 * first, 0.50 + 0.02 * last, r.wrong, r.n, r.worst);
+    CHECK (r.n == 128 * (last - first + 1));
+    CHECK (r.wrong == 0);
+}
 }
 
-TEST_CASE ("H1 proposal evaluation: the fit started from the zero-crossing estimate, on the H1, L1 and L2 fixtures", "[editor][harness][h1proposal]")
+TEST_CASE ("H1 proposal evaluation: the fit started from the zero-crossing estimate, on the H1 and L2 fixtures", "[editor][harness][h1proposal]")
 {
     using svtest::eval::proposal::fitMiddleFromZeroCrossings;
     // (H1) the 168 fixtures; the nominal frequency passed is 440 Hz for the tones near it, else the tone's own
@@ -44,35 +77,6 @@ TEST_CASE ("H1 proposal evaluation: the fit started from the zero-crossing estim
     CHECK (n1 == 168);
     CHECK (wrong1 == 0);
 
-    // (L1) the 3,328 drift fixtures, 0.50 to 1.00 cycles, and beyond them 1.5, 2, 5 and 20 cycles (832 more)
-    int n2 = 0, wrong2 = 0, n3 = 0, wrong3 = 0, nominalWrong3 = 0;
-    double worst2 = 0, worst3 = 0;
-    auto drift = [&] (double d, int& n, int& wrong, double& worst, int* nominalWrong)
-    {
-        for (int rate : { 44100, 48000 })
-            for (double f0 : { 440.0, 880.0 })
-                for (double seconds : { 2.0, 4.0 })
-                    for (double sign : { 1.0, -1.0 })
-                        for (int k = 0; k < 8; ++k)
-                        {
-                            const double f = f0 + sign * d / (0.8 * seconds);
-                            const auto x = sine (f, rate, seconds, k * kPi / 4);
-                            const double e = cents (fitMiddleFromZeroCrossings (x, f0, rate).frequency, f);
-                            worst = std::max (worst, std::abs (e));
-                            wrong += std::abs (e) <= 0.01 ? 0 : 1;
-                            if (nominalWrong) *nominalWrong += std::abs (cents (svtest::sinefit::fitMiddle (x, f0, rate).frequency, f)) <= 0.01 ? 0 : 1;
-                            ++n;
-                        }
-    };
-    for (int step = 0; step <= 25; ++step) drift (0.50 + 0.02 * step, n2, wrong2, worst2, nullptr);
-    for (double d : { 1.5, 2.0, 5.0, 20.0 }) drift (d, n3, wrong3, worst3, &nominalWrong3);
-    std::printf ("H1 proposal, the (L1) fixtures 0.50 to 1.00 cycles: wrong at %d of %d, largest error %.3g cents\n", wrong2, n2, worst2);
-    std::printf ("H1 proposal, drifts of 1.5, 2, 5 and 20 cycles: wrong at %d of %d, largest error %.3g cents (the instrument as it is, started at the nominal: wrong at %d of %d)\n",
-                 wrong3, n3, worst3, nominalWrong3, n3);
-    CHECK (n2 == 3328);
-    CHECK (wrong2 == 0);
-    CHECK (wrong3 == 0);
-
     // (L2) 880 Hz +1.186 cents at 48 kHz, 2 s
     int wrong4 = 0;
     double worst4 = 0;
@@ -85,6 +89,21 @@ TEST_CASE ("H1 proposal evaluation: the fit started from the zero-crossing estim
     }
     std::printf ("H1 proposal, the (L2) fixture: wrong at %d of 8 phases, largest error %.3g cents\n", wrong4, worst4);
     CHECK (wrong4 == 0);
+}
+
+// The 3,328 (L1) fixtures, steps 0 to 25, in three parts (1,152 + 1,152 + 1,024).
+TEST_CASE ("H1 proposal evaluation: the fit started from the zero-crossing estimate, L1 fixtures, 0.50 to 0.66 cycles", "[editor][harness][h1proposal]") { l1Range (0, 8); }
+TEST_CASE ("H1 proposal evaluation: the fit started from the zero-crossing estimate, L1 fixtures, 0.68 to 0.84 cycles", "[editor][harness][h1proposal]") { l1Range (9, 17); }
+TEST_CASE ("H1 proposal evaluation: the fit started from the zero-crossing estimate, L1 fixtures, 0.86 to 1.00 cycles", "[editor][harness][h1proposal]") { l1Range (18, 25); }
+
+TEST_CASE ("H1 proposal evaluation: the fit started from the zero-crossing estimate, drifts of 1.5, 2, 5 and 20 cycles", "[editor][harness][h1proposal]")
+{
+    Drift r;
+    for (double d : { 1.5, 2.0, 5.0, 20.0 }) drift (d, r, true);
+    std::printf ("H1 proposal, drifts of 1.5, 2, 5 and 20 cycles: wrong at %d of %d, largest error %.3g cents (the instrument as it is, started at the nominal: wrong at %d of %d)\n",
+                 r.wrong, r.n, r.worst, r.nominalWrong, r.n);
+    CHECK (r.n == 512);
+    CHECK (r.wrong == 0);
 }
 
 TEST_CASE ("H1 proposal evaluation, recorded only: noisy and two-tone signals, the three ways of measuring T2 side by side", "[editor][harness][h1proposal]")
