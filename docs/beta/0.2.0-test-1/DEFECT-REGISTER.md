@@ -78,13 +78,13 @@ every branch and runs one CI matrix for the consolidated build.
 How it is counted: an entry scores **half** when its correction is committed and **full** when its regression tests pass and its `fixes/<ID>.md`
 exists. Work not committed scores nothing. FIXED is not VERIFIED: that needs the consolidated CI run on macOS.
 
-| Stream | Entries | Corrections committed | Tests passed | Score at 18:46 |
+| Stream | Entries | Corrections committed | Tests passed | Score at 18:54 |
 |---|---|---|---|---|
 | A | 4 | 4 | 0 | 50 % |
-| B | 10 (with the badge) | 2 | 0 | 10 % |
+| B | 10 (with the badge) | 10 | 2 (019, 021; fix records to follow) | 50 % |
 | C | 5 | 5 | 0 | 50 % |
-| D | 4 (with DSP-Lab) | 1 | 0 | 13 % |
-| Second wave | 4 (010 with item 3; analyse selected; 43; 32) | 0 | 0 | 0 % |
+| D | 4 (with DSP-Lab) | 4 | 1 (015: investigated, no defect shown, nothing changed) | 63 % |
+| Second wave | 4 (010 with item 3; analyse selected; 43; 32) | 1 (analyse selected) | 0 | 13 % |
 
 ## 3. Rules specific to this round
 
