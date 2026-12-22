@@ -47,7 +47,10 @@ Vocabulary Vocabulary::load (db::Database& db)
         // "percussion", "melodic"), not a loop. "Bass" alone is a bass, never a "Bass loop"; these
         // nodes match only by their name ("bass loop") or a listed synonym.
         const bool loopChild = t.depth == 1 && startsWith (t.slug, "loop.");
-        if (t.kind == "category" && t.depth <= 1 && ! loopChild && last.find ('_') == std::string::npos && ! std::isdigit ((unsigned char) last[0])) v.add (last, t);
+        // SV-BETA-009: "fx" alone is a sound effect, not a "Vocal effect" (parseName adds that when the name
+        // or folder also speaks of a voice).
+        const bool vocalEffect = t.slug == "vocals.fx";
+        if (t.kind == "category" && t.depth <= 1 && ! loopChild && ! vocalEffect && last.find ('_') == std::string::npos && ! std::isdigit ((unsigned char) last[0])) v.add (last, t);
         if (! st.isNull (4))
             if (auto syn = json::parse (st.text (4)))
                 for (auto& s : syn->items()) v.add (s.asString(), t);
@@ -275,6 +278,25 @@ ParsedName parseName (const Vocabulary& vocab, std::string_view stem, const std:
             for (int k = 0; k < len; ++k) used[i + (std::size_t) k] = true;
             break;
         }
+    }
+
+    // SV-BETA-009: an "FX" is a Vocal effect only with vocal evidence: a word for a voice in the file name or a
+    // folder ("Vocal FX", "Vocals/FX"). "ragga", "hype", "mc", "chop" and "phrase" name styles and edits too, so
+    // they are not that evidence. The effect keeps the strength of the FX word, one level more specific.
+    {
+        auto voice = [] (const LabelHit& h)
+        {
+            if (h.term.slug == "vocals") return true;
+            if (! startsWith (h.term.slug, "vocals.") || h.term.slug == "vocals.chop" || h.term.slug == "vocals.phrase") return false;
+            return h.matched != "ragga" && h.matched != "mc" && h.matched != "hype";
+        };
+        const auto fx = std::find_if (out.categories.begin(), out.categories.end(), [] (const LabelHit& h) { return h.term.slug == "fx" && h.matched == "fx"; });
+        if (fx != out.categories.end() && std::any_of (out.categories.begin(), out.categories.end(), voice))
+            if (auto effect = vocab.bySlug ("category", "vocals.fx"))
+            {
+                const LabelHit base = *fx;
+                addLabel (out.categories, *effect, base.confidence * 0.65 / 0.6, base.source, base.matched);
+            }
     }
 
     // Tempo, notes, loop/one-shot, variation (filename first, then nearest folders).
