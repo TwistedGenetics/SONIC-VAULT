@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""D-57 section 9: does an existing library survive the corrective build? Runs the owner's build and the new one, as they start for a user
+(no test switch), on a library that d57_library.cpp made with the owner's build. Reads the database with Python's own SQLite.
+
+  run.py old | new | kill | back     (in this order; WORK holds everything; OLD, NEW: d57_library; OLDAPP, NEWAPP: SonicVault)"""
+import hashlib, json, os, shutil, signal, sqlite3, struct, subprocess, sys, time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+E = os.environ
+WORK = Path(E["WORK"]); ROOT, HOME = WORK / "libraries", WORK / "home"
+DATA, CACHE = HOME / ".local/share/SONIC-VAULT", HOME / ".cache/SONIC-VAULT"
+DB = DATA / "library.sqlite"
+ENV = {**{k: v for k, v in E.items() if not k.startswith("XDG_")}, "HOME": str(HOME), "DISPLAY": ":97"}
+VERSIONS = {"old": ("filename/1.4", "folder/1.3"), "new": ("filename/1.5", "folder/1.4")}
+fails = []
+
+def say(*a): print(time.strftime("%H:%M:%S"), *a, flush=True)
+def check(ok, what):
+    say("PASS" if ok else "FAIL", what)
+    if not ok: fails.append(what)
+def con(p=DB): return sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=30)
+def sh(*c, out=None, ok=(0,)):
+    r = subprocess.run([str(x) for x in c], env=ENV, capture_output=True, text=True, timeout=900)
+    if out: Path(out).write_text(r.stdout)
+    say(Path(str(c[0])).name, " ".join(str(x) for x in c[1:2]), "exit", r.returncode, (r.stderr.strip() or "")[-300:])
+    if r.returncode not in ok: raise SystemExit(f"{c}: exit {r.returncode}\n{r.stdout[-800:]}{r.stderr[-800:]}")
+    return r
+def hashes(): return {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(ROOT.rglob("*")) if p.is_file()}
+def snapshot(to):
+    to = Path(to); shutil.rmtree(to, ignore_errors=True); shutil.copytree(HOME, to)
+def restore(frm): shutil.rmtree(HOME, ignore_errors=True); shutil.copytree(frm, HOME)
+def outdated(which):
+    f, d = VERSIONS[which]
+    return con().execute("SELECT count(*) FROM sample_files s JOIN libraries l ON l.id=s.library_id WHERE l.enabled=1 AND s.status NOT IN ('missing','trashed')"
+        " AND NOT (EXISTS(SELECT 1 FROM analysis_stages a WHERE a.sample_id=s.id AND a.stage='filename' AND a.version=?) AND EXISTS(SELECT 1 FROM analysis_stages a WHERE a.sample_id=s.id AND a.stage='folder' AND a.version=?))", (f, d)).fetchone()[0]
+def start(app): return subprocess.Popen([app], env=ENV, stdout=open(WORK / "app.out", "a"), stderr=subprocess.STDOUT)
+def settle(p, which, limit=400):
+    """Waits until the names are up to date, no scan is running and the database has not been written for five seconds."""
+    t0, last, since = time.time(), None, time.time(); time.sleep(4)
+    while time.time() - t0 < limit:
+        if p.poll() is not None: raise SystemExit(f"the app stopped by itself: {p.returncode}")
+        now = [(x.stat().st_size, x.stat().st_mtime_ns) for x in (DB, Path(str(DB) + "-wal")) if x.exists()]
+        if now != last: last, since = now, time.time()
+        if time.time() - since > 5 and outdated(which) == 0 and not con().execute("SELECT count(*) FROM scan_jobs WHERE state IN ('queued','running')").fetchone()[0]: return round(time.time() - t0, 1)
+        time.sleep(0.3)
+    raise SystemExit("the app did not settle")
+def quit_app(p):
+    p.send_signal(signal.SIGINT)
+    try: rc = p.wait(60)
+    except subprocess.TimeoutExpired: p.kill(); rc = "killed after 60 s"
+    say("quit: exit", rc); return rc
+def session(app, which):
+    p = start(app); s = settle(p, which); say(f"started, settled after {s} s"); return quit_app(p)
+
+SHADOW = ("_data", "_idx", "_content", "_docsize", "_config")
+def tables(c):
+    n = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY 1")]
+    v = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE sql LIKE 'CREATE VIRTUAL%'")]
+    return [t for t in n if not any(t == x + s for x in v for s in SHADOW)]
+def rows(c, t):
+    """{key: {column: value}}: the primary key, or the row id."""
+    info = c.execute(f'PRAGMA table_info("{t}")').fetchall(); cols = [i[1] for i in info]; pk = [i[1] for i in sorted(info, key=lambda i: i[5]) if i[5]]
+    q = f'SELECT * FROM "{t}"' if pk else f'SELECT rowid, * FROM "{t}"'
+    out = {}
+    for r in c.execute(q):
+        d = dict(zip(cols if pk else ["rowid"] + cols, r)); out[tuple(d[k] for k in pk) if pk else d["rowid"]] = d
+    return out
+def diff(a, b):
+    """Every row of every table that is not the same: {table: {"changed": {key: {column: [before, after]}}, "gone": {...}, "new": {...}}}."""
+    ca, cb, out = con(a), con(b), {}
+    for t in sorted(set(tables(ca)) | set(tables(cb))):
+        x, y = rows(ca, t), rows(cb, t); d = dict(changed={}, gone={}, new={})
+        for k in x.keys() | y.keys():
+            if k not in y: d["gone"][k] = x[k]
+            elif k not in x: d["new"][k] = y[k]
+            elif x[k] != y[k]: d["changed"][k] = {c: [x[k][c], y[k][c]] for c in x[k] if x[k][c] != y[k][c]}
+        if any(d.values()): out[t] = d
+    return out
+def summary(d): return {t: {k: len(v) for k, v in x.items() if v} for t, x in d.items()}
+
+# What a person set. Everything here must be identical, row for row and column for column.
+USER = {
+ "sample_user": "SELECT * FROM sample_user ORDER BY 1", "sample_tags": "SELECT * FROM sample_tags ORDER BY 1,2", "tags": "SELECT * FROM tags ORDER BY 1",
+ "sample_attributes (yours, cleared or locked)": "SELECT * FROM sample_attributes WHERE source LIKE 'user_%' OR locked=1 ORDER BY 1,2",
+ "sample_labels (yours, rejected or locked)": "SELECT * FROM sample_labels WHERE source LIKE 'user_%' OR state='rejected' OR locked=1 ORDER BY 1,2",
+ "assertions (yours)": "SELECT * FROM assertions WHERE source LIKE 'user_%' ORDER BY 1", "label_feedback": "SELECT * FROM label_feedback ORDER BY 1",
+ "sample_files.content_type_user": "SELECT id, content_type_user FROM sample_files ORDER BY 1", "libraries (name, purpose, on or off, colour)": "SELECT id, uuid, name, purpose, enabled, colour FROM libraries ORDER BY 1",
+ **{t: f"SELECT * FROM {t} ORDER BY 1,2" for t in ("warning_acknowledgements", "near_duplicate_decisions", "collection_nodes", "collection_items", "collection_pending_items", "saved_queries", "icons",
+  "pack_projects", "virtual_samples", "virtual_slices", "virtual_recipe_history", "recipes", "virtual_labels", "virtual_tags", "command_journal", "export_jobs", "export_items")}}
+def user(p): c = con(p); return {k: c.execute(q).fetchall() for k, q in USER.items()}
+def check_user(a, b, when):
+    x, y = user(a), user(b)
+    for k in x: check(x[k] == y[k], f"{when}: {k}: {len(x[k])} rows identical" + ("" if x[k] == y[k] else f"; {len(set(map(repr, x[k])) ^ set(map(repr, y[k])))} differ"))
+
+def meaning(p):
+    """The database without what may differ between two runs of the same work: times, row ids of derived rows, the scan history."""
+    c = con(p); c.row_factory = sqlite3.Row; out = {}
+    for t in tables(c):
+        if t in ("scan_jobs", "scan_errors", "schema_migrations", "app_meta"): continue
+        s = []
+        for r in c.execute(f'SELECT * FROM "{t}"'):
+            d = {k: r[k] for k in r.keys() if not k.endswith("_at") and not (t == "assertions" and k == "id")}
+            if t == "assertions" and r["superseded_at"] is not None: d["superseded"] = 1
+            s.append(repr(sorted(d.items(), key=lambda i: i[0])))
+        out[t] = sorted(s)
+    return out
+
+def chunks(p):
+    b, i, c = p.read_bytes(), 12, {}
+    while i + 8 <= len(b): n = struct.unpack("<I", b[i + 4:i + 8])[0]; c[b[i:i + 4].decode()] = b[i + 8:i + 8 + n]; i += 8 + n + n % 2
+    return c
+def health(p, when):
+    c = con(p)
+    check(c.execute("SELECT max(version) FROM schema_migrations").fetchone()[0] == 14, f"{when}: schema 14")
+    check(c.execute("PRAGMA integrity_check").fetchall() == [("ok",)] and not c.execute("PRAGMA foreign_key_check").fetchall(), f"{when}: integrity and foreign keys ok")
+def export(which, exe, out):
+    shutil.rmtree(out, ignore_errors=True); r = sh(exe, "export", DB, DATA, CACHE, out, out=str(out) + ".txt"); say(f"export, {which}:\n" + r.stdout)
+
+def old():
+    shutil.rmtree(WORK, ignore_errors=True); WORK.mkdir(parents=True)
+    say(subprocess.run([sys.executable, HERE / "make_audio.py", ROOT, E.get("BULK", "3000")], capture_output=True, text=True, check=True).stdout.strip())
+    before = hashes(); (WORK / "sources.json").write_text(json.dumps(before))
+    sh(E["OLD"], "make", ROOT, DATA, CACHE); session(E["OLDAPP"], "old")
+    export("owner's build", E["OLD"], WORK / "exports-old"); export("owner's build, again (from its cache)", E["OLD"], WORK / "exports-old-again")
+    (ROOT / "Drive").rename(ROOT / "Drive.away"); session(E["OLDAPP"], "old")
+    say("libraries:", con().execute("SELECT name, state, enabled FROM libraries").fetchall()); health(DB, "owner's build")
+    sh(E["OLD"], "lists", DB, out=WORK / "lists-old.txt"); snapshot(WORK / "base")
+def new():
+    restore(WORK / "base"); r = sh(E["NEWAPP"], "--check-database", DB, ok=(0, 3)); say(r.stdout.strip()); check("schema 14 -> 14" in r.stdout and "backup" not in r.stdout, "the new build opens the library as schema 14, no migration, no backup needed")
+    check(not diff(WORK / "base/.local/share/SONIC-VAULT/library.sqlite", DB), "opening alone changes no row")
+    say("names to update:", outdated("new")); b = WORK / "base/.local/share/SONIC-VAULT/library.sqlite"
+    session(E["NEWAPP"], "new"); snapshot(WORK / "after1"); a1 = WORK / "after1/.local/share/SONIC-VAULT/library.sqlite"
+    health(a1, "after the first start"); check_user(b, a1, "after the first start")
+    d = diff(b, a1); say("rows changed by the first start:", json.dumps(summary(d))); (WORK / "diff-first-start.json").write_text(json.dumps({t: {k: {str(i): repr(v) for i, v in x.items()} for k, x in y.items()} for t, y in d.items()}, indent=1))
+    sh(E["NEW"], "lists", DB, out=WORK / "lists-new.txt"); one, two = (set((WORK / f).read_text().splitlines()) for f in ("lists-old.txt", "lists-new.txt"))
+    check((WORK / "lists-old.txt").read_text() == (WORK / "lists-new.txt").read_text(), f"smart folders and saved searches list the same, in the same order ({len(one - two)} lines gone, {len(two - one)} new)")
+    session(E["NEWAPP"], "new"); d = diff(a1, DB); say("rows changed by the second start:", json.dumps(summary(d)), {t: list(x["changed"].items())[:3] for t, x in d.items()}); check(not {t for t in d if t not in ("volumes",)}, "a second start adds and changes nothing"); check(not d, "a second start changes no row at all")
+    export("new build", E["NEW"], WORK / "exports-new")
+    def files(x): return {p.relative_to(x): p for p in Path(x).rglob("*.wav")}
+    o, n = files(WORK / "exports-old"), files(WORK / "exports-new"); check(o.keys() == n.keys() and len(o) > 5, f"the same {len(o)} files exported")
+    for k in sorted(o):
+        x, y = chunks(o[k]), chunks(n[k]); extra = {c: y[c] for c in y if c not in x}; s = y.get("smpl")
+        check(all(x[c] == y.get(c) for c in x) and set(extra) <= {"smpl"}, f"{k}: every chunk of the owner's build's file is bit for bit the same" + (f"; added smpl: loop {struct.unpack('<2I', s[44:52]) if len(s) >= 52 else None}, root {struct.unpack('<I', s[12:16])[0]}" if "smpl" in extra else ""))
+    check(hashes() == {k.replace("Drive/", "Drive.away/", 1) if k.startswith("Drive/") else k: v for k, v in json.loads((WORK / "sources.json").read_text()).items()}, "every source file: same path, same SHA-256")
+def kill():
+    want = meaning(WORK / "after1/.local/share/SONIC-VAULT/library.sqlite"); b = WORK / "base/.local/share/SONIC-VAULT/library.sqlite"
+    for share in (0.0, 0.05, 0.3, 0.6, 0.9, 0.99):
+        restore(WORK / "base"); total = outdated("new"); p = start(E["NEWAPP"]); t0 = time.time()
+        while time.time() - t0 < 200 and outdated("new") > total * (1 - share) - (share == 0): time.sleep(0.01)
+        p.kill(); p.wait(); left = outdated("new"); say(f"kill -9 with {total - left} of {total} names updated"); check(0 < left < total, "stopped in the middle")
+        health(DB, "after kill"); session(E["NEWAPP"], "new"); got = meaning(DB); bad = [t for t in want if want[t] != got.get(t)]
+        check(not bad, f"killed at {total - left} of {total}, started again: the same state as an uninterrupted run" + (f"; differs: {[(t, len(set(want[t]) - set(got[t])), len(set(got[t]) - set(want[t]))) for t in bad]}" if bad else "")); check(user(b) == user(DB), "every value a person set is identical")
+        for t in bad: (WORK / f"kill-{share}-{t}.txt").write_text("\n".join(["- " + x for x in sorted(set(want[t]) - set(got[t]))] + ["+ " + x for x in sorted(set(got[t]) - set(want[t]))]))
+        say("scan jobs:", con().execute("SELECT state, count(*) FROM scan_jobs GROUP BY 1").fetchall())
+def back():
+    restore(WORK / "after1"); a1 = WORK / "after1/.local/share/SONIC-VAULT/library.sqlite"
+    r = sh(E["NEW"], "newer", DB); say("version 3 search stored:", r.stdout.strip()); three = WORK / "with-v3.sqlite"; con().backup(sqlite3.connect(three))
+    r = sh(E["OLDAPP"], "--check-database", DB, ok=(0, 3)); say(r.stdout.strip(), r.stderr.strip()); check(r.returncode == 0, "the owner's build opens the library after the new one")
+    r = sh(E["OLD"], "lists", DB, out=WORK / "lists-back.txt"); say("the owner's build on the version 3 search:", [l for l in r.stdout.splitlines() if "REFUSED" in l]); check(any(l.startswith("search: Exact Test123\tREFUSED") for l in r.stdout.splitlines()), "the owner's build refuses the version 3 search with a reason, and does not misread it")
+    session(E["OLDAPP"], "old"); health(DB, "after going back"); check_user(three, DB, "after going back")
+    base = WORK / "base/.local/share/SONIC-VAULT/library.sqlite"; w, g = meaning(base), meaning(DB); say("after going back, tables that differ from before the new build:", [(t, len(set(w[t]) - set(g[t])), len(set(g[t]) - set(w[t]))) for t in w if w[t] != g[t]])
+    r = sh(E["OLD"], "lists", DB); check([l for l in r.stdout.splitlines() if "Exact Test123" not in l] == (WORK / "lists-old.txt").read_text().splitlines(), "after going back, smart folders and saved searches list as they did before the new build")
+    session(E["NEWAPP"], "new"); w, g = meaning(three), meaning(DB); bad = [(t, len(set(w[t]) - set(g[t])), len(set(g[t]) - set(w[t]))) for t in w if w[t] != g[t]]; check(not bad, f"and forward again: the same state as before going back {bad or ''}")
+
+if __name__ == "__main__":
+    x = subprocess.Popen(["Xvfb", ":97", "-screen", "0", "1600x1000x24"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)
+    try: {"old": old, "new": new, "kill": kill, "back": back}[sys.argv[1]]()
+    finally: x.terminate()
+    say(f"{sys.argv[1]}: {len(fails)} failed"); [print("  FAILED", f) for f in fails]; sys.exit(1 if fails else 0)
