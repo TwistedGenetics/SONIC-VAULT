@@ -247,8 +247,8 @@ public:
         sample's own name), and where the file is. In the order selected. */
     struct Chosen { exp::ItemRef ref; std::string name, where; };
     std::vector<Chosen> chosen() const;
-    /** What the panel says will be exported: "3 samples will be exported: ...". */
-    juce::String statement (const std::vector<Chosen>& items) const;
+    /** What the panel says will be exported, for `n` samples of which `first` is the first. */
+    juce::String statement (std::size_t n, const std::string& first) const;
     /** Takes one sample out of the selection (its x). */
     void leaveOut (const exp::ItemRef& ref);
     struct Entry { exp::NodeId node; std::string name, kind; std::int64_t items = 0; int depth = 0; };
@@ -261,6 +261,8 @@ private:
     std::vector<Entry> rows;
     std::vector<Hotspot> hot;
     juce::String problem;
+    /** Names and places of items[from] to items[from + count - 1] (only the rows drawn are read from the library). */
+    std::vector<Chosen> describe (const std::vector<exp::ItemRef>& items, std::size_t from, std::size_t count) const;
     int firstChosen = 0;                       // the list of selected samples, scrolled
     juce::Rectangle<float> chosenArea;
 };

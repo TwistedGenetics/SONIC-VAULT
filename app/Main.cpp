@@ -4874,7 +4874,8 @@ private:
                 check (ok && cat && fav && changedSince (sortedBefore).empty(), "SV-BETA-022: a tag, a category and Favourite reach only the 3 selected samples, each one Undo step");
                 // the menu of the selection
                 std::string items;
-                for (juce::PopupMenu::MenuItemIterator it (browser().selectionMenu()); it.next();) if (it.getItem().text.isNotEmpty()) items += (items.empty() ? "" : "; ") + it.getItem().text.toStdString();
+                const auto offered = browser().selectionMenu();         // the iterator refers to it
+                for (juce::PopupMenu::MenuItemIterator it (offered); it.next();) if (it.getItem().text.isNotEmpty()) items += (items.empty() ? "" : "; ") + it.getItem().text.toStdString();
                 check (items.find ("3 selected") != std::string::npos && items.find ("Rating") != std::string::npos && items.find ("Category") != std::string::npos
                            && items.find ("Add to") != std::string::npos && items.find ("Export 3 Samples") != std::string::npos,
                        "SV-BETA-022: a right-click on the selection offers: " + items);
@@ -4889,7 +4890,8 @@ private:
                 snap ("groups-none.png");
                 auto& side = main.sidebarView();
                 std::string menu;
-                for (juce::PopupMenu::MenuItemIterator it (side.addRootMenu()); it.next();) if (it.getItem().text.isNotEmpty()) menu += (menu.empty() ? "" : "; ") + it.getItem().text.toStdString();
+                const auto offered = side.addRootMenu();
+                for (juce::PopupMenu::MenuItemIterator it (offered); it.next();) if (it.getItem().text.isNotEmpty()) menu += (menu.empty() ? "" : "; ") + it.getItem().text.toStdString();
                 check (there, "SV-BETA-001: the sidebar of a library with no groups has a control that makes one: " + menu);
                 using K = sv::virt::NodeKind;
                 std::map<K, std::int64_t> made;
@@ -5017,7 +5019,7 @@ private:
                 const auto chosen = model->selectedSampleIds();
                 main.selectTab (2);
                 panel = packPanel();
-                const bool three = listed() == chosen && chosen.size() == 3 && panel->statement (panel->chosen()).startsWith ("3 samples will be exported");
+                const bool three = listed() == chosen && chosen.size() == 3 && panel->statement (chosen.size(), {}).startsWith ("3 samples will be exported");
                 snap ("pack-builder-three.png");
                 panel->leaveOut ({ sv::exp::ItemRef::Kind::sample, chosen[0] });
                 const bool out1 = listed() == std::vector<std::int64_t> { chosen[1], chosen[2] };
@@ -5085,7 +5087,7 @@ private:
     {
         model->clearSelection();
         auto* panel = packPanel();
-        check (panel != nullptr && panel->chosen().empty() && ! window->exportScope (true) && panel->statement ({}).startsWith ("Nothing is selected"),
+        check (panel != nullptr && panel->chosen().empty() && ! window->exportScope (true) && panel->statement (0, {}).startsWith ("Nothing is selected"),
                "SV-BETA-011: with the selection cleared the open Pack builder has nothing to export and says so");
         snap ("pack-builder-none.png");
     }
