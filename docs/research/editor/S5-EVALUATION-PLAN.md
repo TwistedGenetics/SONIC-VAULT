@@ -666,3 +666,33 @@ or fail. Run 1's verdicts were decided by the zero crossings.
   double, so the column is exactly zero and the Jacobian is singular. It is not a perfect fit (residual
   4.99e-09 RMS) and not an ill-posed model.
 - The fitted amplitudes are unaffected: the warning concerns only the unused covariance.
+
+### 11.2 T9 for Signalsmith Stretch and Bungee (22 December 2026, 02:38 UTC)
+
+One run of `sv_s5_stereo_candidates` at a0f95abd: clang 18.1.3, `svbuild.sh clang -DSV_S5_CANDIDATES=ON`, job
+`c-batch6`. The output is verbatim in [S5-STEREO-run2.txt](S5-STEREO-run2.txt). Both libraries' rows were in
+`docs/registers/` before the build. 17 GB was free; the clang build directory was deleted afterwards. The
+instrument is not reviewed.
+
+| candidate | within T9 | failing | not measured (ERROR) |
+|---|---|---|---|
+| `tg.eval.wsola/1` | 8 of 8 time ratios | 0 | 8: it refuses pitch shifts |
+| `tg.eval.pghi/1` | 1 of 16 | 15 | 0 |
+| `signalsmith.stretch/1.4.0` | 8 of 16: every time ratio | 8: every pitch shift | 0 |
+| `bungee.basic/2.4.43` | 0 of 16 | 16 | 0 |
+
+- WSOLA and PGHI give the same values under clang as in run 1 under GCC, to the four decimals printed.
+- **Signalsmith Stretch.** In the time ratios the correlation moves by at most +0.0203 and the time
+  difference by at most 0.0003 ms. In the pitch shifts the correlation stays within 0.05, but the time
+  difference becomes 0.92, 0.71, 0.36 and 0.28 ms for −12, −7, +7 and +12 st (input 0.5 ms).
+- **Bungee.** The correlation rises in every condition, by +0.0919 to +0.2591, which is outside ±0.05. Its
+  time difference is within 0.0003 ms in the time ratios, and 1.00, 0.75, 0.33 and 0.25 ms in the pitch
+  shifts.
+- **Observation for the reviewer.** In the pitch shifts, both libraries' time difference is close to
+  0.5 ms divided by the pitch ratio (Bungee: 0.9994, 0.7482, 0.3336, 0.2500 against 1.0000, 0.7492, 0.3337,
+  0.2500). That is what a resampling step does to a delay between channels. Whether that should count
+  against T9, whose criterion compares with the input's time difference, is a question about the criterion
+  and this unreviewed instrument. The cause was not investigated further.
+- T9 is now measured for all four on record. It is ERROR only for WSOLA's eight pitch shifts, which it
+  refuses.
+- No candidate passes T9 in all 16 conditions. Nothing changes for S-5.
