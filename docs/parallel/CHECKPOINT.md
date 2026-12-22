@@ -3,7 +3,7 @@
 Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any interruption, read this first, then act on
 "Exact next actions". History is in `SESSION-2026-12-14.md`; the model is in `ADAPTIVE-MODEL.md`.
 
-**Updated:** 22 December 2026, 11:44 UTC. **State: RUNNING.**
+**Updated:** 22 December 2026, 11:59 UTC (check-in: both workers verified working; Stream 1 in its final ThreadSanitizer pass, the export worker running its tests). **State: RUNNING.**
 
 ## Objective
 
