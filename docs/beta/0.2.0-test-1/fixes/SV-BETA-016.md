@@ -4,7 +4,7 @@ State: **implemented, not yet built or tested**. Branch `integration-work/fix-B`
 
 **Symptom.** The edited sound could not be dragged to Finder or a DAW.
 
-**Cause.** Not built: the tile could be dropped only inside the app; nothing turned the drag into a file.
+**Cause.** Not built: at `69787c12` the tile's drag was an in-app one to the sidebar (`app/gui/EditorHost.cpp:120`); nothing turned it into a file.
 
 **Change.** The tile, dragged out of the app, hands over a finished 24-bit WAV of the current edits, unsaved ones included. With a refused stage there is no file, and the stage is named.
 

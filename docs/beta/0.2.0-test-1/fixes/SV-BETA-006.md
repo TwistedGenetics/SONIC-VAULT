@@ -4,7 +4,7 @@ State: **implemented, not yet built or tested**. Branch `integration-work/fix-B`
 
 **Symptom.** Equal slices could not be set to a number, and moving Sensitivity did not visibly change the markers.
 
-**Cause.** Equal took its number from the Sensitivity slider, and that slider was also shown for methods that do not use it (`ParameterBody`, `EditorGui.cpp`).
+**Cause.** At `69787c12` Equal made "as many slices as now" (`modules/sv_editor/gui/EditorWindowA.cpp:1227`): there was no way to give a number. The Sensitivity slider was shown for every method but acted only for Transients (`EditorWindowA.cpp:825`), so with Equal or Beat grid it moved and nothing happened.
 
 **Change.** Equal has 4, 8, 16, 32, 64 and a field for any other number. Sensitivity is shown only for Transients, where the markers follow it. The pads show the page of 16 that holds the selected slice.
 

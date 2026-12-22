@@ -4,7 +4,7 @@ State: **implemented, not yet built or tested**. Branch `integration-work/fix-B`
 
 **Symptom.** The white tabs did not react to the mouse.
 
-**Cause.** Only the thin line, a few pixels wide, could be grabbed; the tabs were drawn but were not part of the area that takes the mouse (`WaveformView`, `modules/sv_editor/gui/EditorGui.cpp`).
+**Cause.** At `69787c12` only the line could be grabbed, within 4 pixels (`WaveformView::mouseDown`, `modules/sv_editor/gui/EditorGui.cpp:519`); the tabs beside it were drawn (`paintTags`) but did not take the mouse.
 
 **Change.** The whole tab and the line are the handle, with a resize cursor and highlight. The point grabbed stays under the mouse; zero-crossing Snap and sample accuracy are unchanged, but the sample's own first and last positions can be reached with Snap on. One drag is one undo step.
 
