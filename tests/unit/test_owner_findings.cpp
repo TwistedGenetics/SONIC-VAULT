@@ -1,14 +1,22 @@
 #include <catch2/catch_test_macros.hpp>
 #include "TestSupport.h"
+#include "Synthetic.h"
 #include "MenuSearch.h"
+#include "NameRulesCorpus.h"
 #include "NoteEntry.h"
+#include "sv/core/Json.h"
 #include "sv/db/Database.h"
 #include "sv/library/Edits.h"
 #include "sv/library/Library.h"
 #include "sv/library/NameParser.h"
 #include "sv/library/Stages.h"
+#include <algorithm>
 #include <fstream>
+#include <map>
 #include <sstream>
+#include <atomic>
+#include <chrono>
+#include <thread>
 
 using namespace svtest;
 namespace lib = sv::library;
@@ -205,4 +213,126 @@ TEST_CASE ("SV-BETA-017: typing in a long menu finds the entry, shows it with it
     const auto untouched = filter (all, "", 1001);
     CHECK (untouched.rows.size() == all.size());
     CHECK (lit (untouched) == "No category");
+}
+
+TEST_CASE ("SV-BETA-009: against the rules before, only an FX that was a Vocal effect without a voice changes", "[library][owner][namerules]")
+{
+    auto db = sv::db::Database::openInMemory();
+    sv::db::migrate (*db, fs::temp_directory_path());
+    sv::db::seedTaxonomy (*db);
+    const auto v = lib::Vocabulary::load (*db);
+    std::vector<std::string> synonyms;
+    { auto st = db->prepare ("SELECT synonyms FROM taxonomy WHERE synonyms IS NOT NULL ORDER BY id");
+      while (st.step()) if (auto j = sv::json::parse (st.text (0))) for (auto& s : j->items()) synonyms.push_back (s.asString()[0] == '=' ? s.asString().substr (1) : s.asString()); }
+    std::map<std::string, std::string> old;
+    { std::ifstream in (fs::path (SV_SOURCE_DIR) / "tests" / "unit" / "fixtures" / "name-rules" / "name-parser-1.4.txt");
+      std::string line; while (std::getline (in, line)) { if (! line.empty() && line.back() == '\r') line.pop_back(); if (const auto tab = line.find ('\t'); tab != std::string::npos) old[line.substr (0, tab)] = line.substr (tab + 1); } }
+    int compared = 0, changed = 0;
+    for (const auto& n : namerules::corpus (namerules::words (v, synonyms)))
+    {
+        const auto key = namerules::key (n), now = namerules::outcome (v, n);
+        CAPTURE (key);
+        REQUIRE (old.count (key) == 1);
+        ++compared;
+        if (old[key] == now) continue;
+        ++changed;
+        INFO ("before: " << old[key]); INFO ("now:    " << now);
+        // The only change allowed: the label vocals.fx, made from the word "fx", is gone; everything else is the same.
+        std::string without = old[key];
+        const auto at = without.find ("vocals.fx:");
+        REQUIRE (at != std::string::npos);
+        auto end = without.find_first_of (", ", at);
+        if (without[end] == ',') without.erase (at, end - at + 1);
+        else { without.erase (at, end - at); if (without[at - 1] == ',') without.erase (at - 1, 1); }
+        const auto rest = [] (const std::string& s) { return s.substr (s.find (" categories=")); };
+        CHECK (rest (without) == rest (now));
+        // And the primary category changes only from Vocal effect.
+        const auto primaryOf = [] (const std::string& s) { return s.substr (8, s.find (' ') - 8); };
+        if (primaryOf (old[key]) != primaryOf (now)) CHECK (primaryOf (old[key]) == "vocals.fx");
+    }
+    CHECK (compared > 1500);
+    CHECK (changed > 0);
+}
+
+namespace {
+/** Everything automatic, and everything of yours, about the names, without ids and times. */
+std::string nameState (sv::db::Database& db)
+{
+    std::string out;
+    auto add = [&] (const char* sql) { auto st = db.prepare (sql); while (st.step()) out += st.text (0) + "\n"; };
+    add ("SELECT s.rel_path || '|' || t.slug || '|' || l.state || '|' || l.source || '|' || l.confidence || '|' || l.is_primary || '|' || l.locked FROM sample_labels l"
+         " JOIN sample_files s ON s.id = l.sample_id JOIN taxonomy t ON t.id = l.taxon_id ORDER BY 1");
+    add ("SELECT s.rel_path || '|' || a.attr_key || '|' || COALESCE(a.value_num, '') || '|' || COALESCE(a.value_text, '') || '|' || a.source || '|' || a.locked FROM sample_attributes a JOIN sample_files s ON s.id = a.sample_id ORDER BY 1");
+    add ("SELECT s.rel_path || '|' || a.subject || '|' || COALESCE(a.taxon_id, '') || '|' || COALESCE(a.value_num, '') || '|' || a.source || '|' || a.producer FROM assertions a JOIN sample_files s ON s.id = a.sample_id WHERE a.superseded_at IS NULL ORDER BY 1");
+    add ("SELECT rel_path || '|' || status || '|' || COALESCE(content_type, '') FROM sample_files ORDER BY 1");
+    return out;
+}
+} // namespace
+
+TEST_CASE ("SV-BETA-009: the update of names, stopped part-way and started again, ends as an uninterrupted one; offline files are updated and never marked missing", "[library][owner]")
+{
+    TempDir t;
+    const auto root = t.path / "Pack";
+    for (int i = 0; i < 160; ++i) writeWav (root / (i % 2 ? "09 FX" : "Vocals") / ("Tribe FX_" + std::to_string (i) + ".wav"), noise (0.3, 0.02, 8000, (unsigned) i + 1), 8000, 1);
+    auto build = [&] (const fs::path& file)
+    {
+        { auto db = sv::db::openLibraryDatabase (file); lib::registerLibrary (*db, root); }
+        scan (file);
+        auto db = sv::db::openLibraryDatabase (file);
+        db->exec ("UPDATE analysis_stages SET version = 'filename/1.4' WHERE stage = 'filename'");      // as the build before left it
+        db->exec ("UPDATE analysis_stages SET version = 'folder/1.3' WHERE stage = 'folder'");
+        CHECK (lib::outdatedMetadataCount (*db, 0) == 160);
+        return db;
+    };
+    auto whole = build (t.path / "a.sqlite"), stopped = build (t.path / "b.sqlite");
+    CHECK (lib::updateMetadata (*whole, {}, false) == 160);
+    std::atomic<bool> cancel { false };
+    std::atomic<std::int64_t> done { 0 };
+    std::int64_t first = 0;
+    {
+        std::thread stop ([&] { while (done.load() < 16) std::this_thread::yield(); cancel = true; });
+        first = lib::updateMetadata (*stopped, {}, false, &cancel, &done);
+        stop.join();
+    }
+    CHECK (first >= 16);
+    CHECK (lib::outdatedMetadataCount (*stopped, 0) == 160 - first);
+    // The drive goes away before the update goes on: names need no disk.
+    stopped->exec ("UPDATE libraries SET state = 'offline'");
+    fs::rename (root, t.path / "away");
+    CHECK (first + lib::updateMetadata (*stopped, {}, false) == 160);
+    CHECK (lib::outdatedMetadataCount (*stopped, 0) == 0);
+    CHECK (lib::updateMetadata (*stopped, {}, false) == 0);                 // nothing is done twice
+    CHECK (stopped->scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'missing'") == 0);
+    CHECK (nameState (*stopped) == nameState (*whole));
+}
+
+TEST_CASE ("SV-BETA-009: measured, 10,000 names updated while ratings are being set", "[library][owner][.measure]")
+{
+    TempDir t;
+    const auto file = t.path / "lib.sqlite";
+    { auto db = sv::db::openLibraryDatabase (file); svault::generateRows (*db, 10000, 5); db->exec ("DELETE FROM analysis_stages WHERE stage IN ('filename', 'folder')"); }
+    auto db = sv::db::openLibraryDatabase (file), other = sv::db::openLibraryDatabase (file);
+    const auto outdated = lib::outdatedMetadataCount (*db, 0);
+    using clock = std::chrono::steady_clock;
+    std::atomic<bool> running { true };
+    std::vector<double> waits;
+    std::thread person ([&]
+    {
+        for (int i = 1; running; ++i)
+        {
+            const auto t0 = clock::now();
+            lib::setRating (*other, i % 1000 + 1, i % 6);
+            waits.push_back (std::chrono::duration<double, std::milli> (clock::now() - t0).count());
+            std::this_thread::sleep_for (std::chrono::milliseconds (50));
+        }
+    });
+    const auto t0 = clock::now();
+    const auto n = lib::updateMetadata (*db, {}, false);
+    const double seconds = std::chrono::duration<double> (clock::now() - t0).count();
+    running = false;
+    person.join();
+    std::sort (waits.begin(), waits.end());
+    CHECK (n == outdated);
+    std::printf ("[measure] %lld of %lld names updated in %.2f s; %zu ratings set meanwhile, median wait %.1f ms, longest %.1f ms\n", (long long) n, (long long) outdated, seconds,
+                 waits.size(), waits.empty() ? 0.0 : waits[waits.size() / 2], waits.empty() ? 0.0 : waits.back());
 }
