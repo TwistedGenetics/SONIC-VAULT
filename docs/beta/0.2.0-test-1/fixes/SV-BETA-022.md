@@ -52,7 +52,15 @@ Data path alone, 13,012 synthetic rows, Linux cloud machine, 22 December, `35ccc
 | Tag | 2,831 | 300 | 2,253 | 232 | 2,465 | 275 |
 | Category | 4,248 | 465 | 31,690 | **3,046** | 3,653 | 523 |
 
-APP-TIMES
+In the app, with the window's own refresh, 3,012 real files and 10,000 synthetic rows, `5bae1a1b` (edit / Undo / Redo, ms): rating 49 / 27 / 28,
+tag 673 / 566 / 631, category 810 / **3,496** / 871. After each edit's Undo, Redo and Undo, all 3,012 real files had the rating,
+favourite, category and tags they had before (53 of 53 checks, `evidence/A2-selection-selftest-5bae1a1b-3012-real-files.txt`).
+
+The run before it (`aec845c3`) failed one check, 1 of 51: 3,242 synthetic rows came back from the category Undo with another category, for example
+Dark_Clap_3.wav, percussion before and clap after. No real file did. Undo of a category that was automatic reads the name again, before this change
+and now, and the generator gives its rows a category without reading their names. The check now asks this of real files and shows the count for
+synthetic rows. For a real library it means: if the naming rules have changed since a file was last read, Undo gives the
+category of the present rules.
 
 - **Where the time went.** SQLite wrote the search index out for every sample, at each sample's savepoint and before each statement that can
   abort. Every statement was compiled again for every sample. Undo of a category loaded the vocabulary and searched the
@@ -62,7 +70,7 @@ APP-TIMES
 - **Same result.** "Batch edits store exactly what editing one sample after another stored: ..." compares every table and every word of
   the search index with a frozen copy of the old code, after edit, Undo, Redo and Undo, with values you set, locked, rejected
   and cleared, in an online, offline, disabled and reference library. "A batch is one transaction: ..." covers failures.
-- **Limitation that stays:** Undo of a category change on about 13,000 samples takes about 3 s, because it reads all those names again. In
+- **Limitation that stays:** Undo of a category change on about 13,000 samples takes 3 to 3.5 s, because it reads all those names again. In
   that time the window does not react and shows no progress. Nothing is lost: it is one transaction, done whole or not at all.
 - A category over a locked automatic label is refused by the database, before and now. Nothing in the app locks a label today;
   a test pins that such an edit is refused whole.
@@ -78,6 +86,9 @@ different, `main-grid-search`: a search that hides the sample you selected. Befo
 look. Now it has only an outline, and "1 selected, not in this list" stands above the list. That is the rule of this correction
 (what looks selected is what a command acts on). Before and after: `images/SV-BETA-022-search-baseline-before-after.png`. The
 baseline was not re-captured. A selection with its count: `images/SV-BETA-022-two-selected.png`.
+
+**Full suite after the large-edit correction**, `aec845c3` (Linux gui build): 804 tests, the only failures the four intended ones
+(`evidence/A2-full-suite-aec845c3.txt`); later commits change only the self-test and records.
 
 **Full suite** at `8d27fb33` (Linux gui build): the only failures are the four intended gating ones. `evidence/A-full-suite-8d27fb33.txt`.
 
