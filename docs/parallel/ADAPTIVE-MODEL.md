@@ -29,6 +29,7 @@ evidence (former C), then near duplicates (former E), then key and analysis (for
 | 22 Dec 09:01 | 3 | Former B, D and E agents have stopped with pushed checkpoints, clean worktrees and no queued jobs |
 | 22 Dec 09:27 | 3 | Stream 2's first worker (former C) finished and stopped (`C-d52` `43e789ee`); its second (former E) started on near duplicates |
 | 22 Dec 09:57 | 3 | Stream 3 finished its P1 list (`F-d52` `5c4ba886`) and has one short follow-up; it stops after it until the checkpoint |
+| 22 Dec 09:59 | 2 to 3 | Stream 2's second worker (former E) finished (`E-d52` `9f444e98`); its third (former D) started on key and the port report. Stream 3 on a short follow-up; Stream 1 running |
 
 ## 3. Preserved checkpoints (nothing is deleted, reset or restarted; rule 11)
 
@@ -71,7 +72,7 @@ Classification is the lead's proposal. **Deferring any approved functionality fr
 | P1-3 | Library volume disappearing mid-scan, mid-audition, mid-migration | 1 | Open |
 | P1-4 | Reviewer evidence: H1 (S-5 fit), tg.channels/1 target (Ca), vintage targets changed after measurement | 2 | Written (`C-d52` `43e789ee`, `review-04/stream-2.md`); awaiting the reviewer |
 | P1-5 | Isolation audit: every unvalidated editor/DSP function refused or labelled by default, proven by test | 2 | Done for the editor: 22 of 22 unvalidated functions refused by default; one gap, the vintage styles (tooltip added; owner item 42) |
-| P1-6 | Near duplicates: off by default behind an experimental switch (owner item 3), or the owner's other choice | 2 | Awaiting the owner; root cause and validation specification for the reviewer follow |
+| P1-6 | Near duplicates: off by default behind an experimental switch (owner item 3), or the owner's other choice | 2 | Switch built on `E-d52` `9f444e98`, default still on in one constant until the owner answers. Root cause established on development seed 701 (the score counts only cells masked in both sounds; two notes of one patch share about 37 % and those agree); a second cause (near-unison sounds below the fingerprint's 21.5 Hz resolution) is a hypothesis. Validation specification written for the reviewer; evaluation seeds untouched |
 | P1-7 | Export failure never leaves a pack that looks complete; sources unchanged; "unverified" labels and no mono claim enforced by test | 3 | Done on `F-d52` `5c4ba886` (44 failure cases; three defects fixed: an all-failed export wrote a manifest-only pack and reported completed with errors; a failed export's report said "0 problems"; the service accepted a mono request). Two small gaps being closed |
 | P1-8 | Owner testing checklist, migration and recovery instructions, known limitations | 3 | Written (`docs/beta/0.2.0-test-1/` on `F-d52`); the lead checks them against Stream 1's migration evidence before the gate |
 | P1-9 | GUI and workflow consistency pass across streams' screens | 3 | Done: four fixed in the export sheets, nine listed by owner (plain defects being fixed; two wait on owner item 32) |
