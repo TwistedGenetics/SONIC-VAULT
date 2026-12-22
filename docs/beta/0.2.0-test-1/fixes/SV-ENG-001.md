@@ -31,6 +31,11 @@ editor's tile has no file to drag outside the app (`fileToDrag` is set by nobody
   mark is honoured only together with 60, so a program that later sets a real note is believed.
   **Other samplers do not know the mark: they show 60 (C3 or C4, by their convention) as the root,** and play the sound
   at its own pitch on that key. That is what they show for most looped files with no root set.
+- **Fields a stored recipe lacks.** `schema/recipe.schema.json` gives `write_loop_points` and `write_root_note` the
+  default true; that is what now decides when the field, or all of `metadata_out`, is absent, so an existing edit
+  with a loop exports it. Only an explicit `false` stops it. `RecipeRead.cpp` was already right (its `false` argument
+  means "not required"; it keeps "absent" as absent); the mistake was in this fix's first version, in the renderer.
+  The recipe's stored text and hash do not change.
 - **Neither.** No chunk; the file is byte for byte as before.
 
 ## Cached renders (the mechanism proposed, for the lead to accept)
@@ -48,8 +53,46 @@ because four recorded golden renders have a loop and must not change. **A tool t
 directly with default settings still gets no chunk: it must set the flag.** This adds two fields and one defaulted
 function to contract C4 (documented as proposed `render/1.3`).
 
+## Every caller that writes a rendered file
+The flag is set in one place, `renderSettingsFor` (`modules/sv_export/src/Rendering.cpp`).
+
+| Caller | How it asks | Shown by |
+|---|---|---|
+| Pack export, `ExportService.cpp:641` (`run`) | `RenderingItemSource` → `renderToCache` → `renderSettingsFor` | exported file read by Python |
+| Preview, `ExportService.cpp:737` | `renderToCache` → `renderSettingsFor` | preview file read by Python; the export then uses that very file |
+| Export Audio, `fix-B` `EditorAudioExport.cpp` | line 141, `exp::renderSettingsFor (format)`, already there | the same calls in the same order in a test here; the file itself has not been built with this branch (a trial merge has no conflict) |
+| Drag-out | not a render: the browser (also on `fix-C`) offers the original files; the editor tile's `fileToDrag` is set by nobody | read in the code of `fix-B` to `fix-E` |
+| The editor's render key text and `AppModel`'s cache key | compute a key only, write no file | read in the code |
+
+**A caller that forgets** no longer fails silently: `RenderResult.metadataNotWritten` is true when the recipe asks for
+a loop or root and the caller did not ask. The export path refuses such a file (`render_mismatch`).
+**Export Audio needs no line to work.** To make it refuse too, add directly after
+`if (! made) return made.error();` in `EditorAudioExport.cpp`:
+
+    if (made->metadataNotWritten) return Error { "verify_failed", "the render does not carry the loop points or root note its recipe asks for" };
+
 ## Tests
-RESULTS
+Five new cases, tag `[smpl]`, in `tests/integration/export-contracts/test_export_service.cpp` (619 assertions, all
+passed at `102838ed`). Files are read by Python code that shares nothing with the app (`SmplReader.h`); expected frames
+were worked out by hand.
+1. 18 exports through `ExportService`: as recorded, whole sound, first frame only, last frame only, region one frame
+   in, reversed, octave up, five semitones down, 44.1 to 48 kHz, all of these at once, ping-pong, root with and
+   without loop, root out of range, neither, and not asked for. The source has a click on the first and the last loop frame, and
+   the audio shows them at the chunk's frames (within one frame where resampled). The app's reader gives no root for
+   a marked file. The library is hashed before and after.
+2. `FileRenderer` at 16-bit TPDF, 24-bit TPDF, 24-bit and 32-bit float: with a loop, the file is the one without plus the
+   chunk (only the RIFF size differs); with neither, same key and same bytes.
+3. The cache filled with the settings of the earlier build: the looped sound is rendered again and has its loop (the
+   old file, checked, has none: the defect reproduced); the sound without a loop is still served.
+4. Stored recipes without `metadata_out`, with an empty one, with a field missing, true, and false.
+5. Every caller, as in the table above.
+
+| Commit | Run | Result |
+|---|---|---|
+| `102838ed` | export, integration, contract and renderer tests | 211 of 211 passed |
+| `102838ed` | whole gui suite, 367 s | 765 tests: 757 passed, 4 failed, 4 skipped. The 4 failures are the intended ones (key/0.3.0, S-5 harness, S-5 finding H1, ai_dsp_port_validation_report) |
+
+Every golden render test passed with no recorded value changed.
 
 ## Reported, not built: converting an unedited sample
 **Yes, it loses the source's own loop and root.** When a target asks for another rate or bit depth, an original goes
