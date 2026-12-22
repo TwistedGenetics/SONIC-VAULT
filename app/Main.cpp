@@ -3434,6 +3434,9 @@ private:
                 // name) at the pointer, with the insert line. Shown as a preview: nothing is moved.
                 {
                     auto& browser = main.browser();
+                    const auto viewBefore = model->currentView();
+                    model->setView (View::list);                 // the saved order is a list (the test was in Grid)
+                    browser.updateFromModel();
                     const int rows = (int) model->resultCount();
                     const auto beforeOrder = snapshotState().collectionItems;
                     const auto plain = browser.createComponentSnapshot (browser.getLocalBounds(), true, 1.0f);
@@ -3452,6 +3455,8 @@ private:
                     check (drawn && gone && snapshotState().collectionItems == beforeOrder,
                            "D-51 (screen 07 deviation 5): a row dragged in the saved order shows its chip at the pointer (" + std::to_string ((int) chip.getWidth())
                            + " x " + std::to_string ((int) chip.getHeight()) + " px, " + std::to_string (rows) + " rows); the preview moves nothing and leaves no chip");
+                    model->setView (viewBefore);
+                    browser.updateFromModel();
                 }
                 // Screen 05 with screen 03's popover (deviation 6): a smart folder created with a colour and an icon is one undo step.
                 {
