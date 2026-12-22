@@ -1,6 +1,7 @@
 // Staging folders with markers, start-up cleanup of leftovers, the manifest beside the pack, and the
 // replace path's safety when the commit fails (architecture §7.2, §7.3, §7.5).
 #include "ExportTestSupport.h"
+#include "SourceGuard.h"
 
 #include "sv/core/Json.h"
 
@@ -21,6 +22,7 @@ struct Fixture
     MockCatalogue cat;
     NodeId root;
     std::map<std::string, std::string> before;
+    std::optional<SourceGuard> sources;   // rule 1: hashed again when the fixture goes
     Fixture()
     {
         lib = tmp.path / "library";
@@ -29,7 +31,7 @@ struct Fixture
         root = tree.add ("Stage Pack", {}, NodeKind::packProject);
         tree.addItem (root, cat.add (makeOriginal (1, lib / "a.wav", svtest::sine (100, 0.5, 0.2, 44100), 44100, 1)));
         tree.addItem (root, cat.add (makeOriginal (2, lib / "b.wav", svtest::sine (200, 0.5, 0.2, 44100), 44100, 1)));
-        before = snapshot (lib);
+        before = snapshot (lib); sources.emplace (lib);
     }
     ExportPlan plan (ManifestPlacement m = ManifestPlacement::inside)
     {

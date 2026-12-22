@@ -10,6 +10,7 @@
 // staging folder), the final rename, fsync, stopped by the person, a name the destination refuses, a source or
 // render that fails (one item, every item), and the process ended in the middle of writing (a separate program).
 #include "FailureSafetyFixture.h"
+#include "SourceGuard.h"
 #include "RunProgram.h"
 
 #include "sv/core/Json.h"
@@ -28,7 +29,8 @@ struct Fixture
     svtest::TempDir tmp;
     SafetyPack pack;
     std::map<std::string, std::string> before;
-    explicit Fixture (const std::string& name = safetyPackName) : pack (tmp.path, name) { before = snapshot (pack.lib); }
+    std::optional<SourceGuard> sources;   // rule 1: hashed again when the fixture goes
+    explicit Fixture (const std::string& name = safetyPackName) : pack (tmp.path, name) { before = snapshot (pack.lib); sources.emplace (pack.lib); }
     void checkSourcesUnchanged() const { CHECK (snapshot (pack.lib) == before); }
 };
 

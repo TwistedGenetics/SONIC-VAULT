@@ -4040,6 +4040,7 @@ private:
                 check (model->playing(), "previews: the file as exported plays (B)");
                 sheet->playSide (false);                         // A/B: switch to the source while it plays
                 check (model->playing(), "previews: switching to the source (A) keeps playing");
+                check (hashLibraries() == before, "previews: every file of the library is unchanged after the preview and the A/B switch (rule 1)");
                 snap ("export-04-previews.png");
                 sheet->showPage (ExportSheet::Page::settings);   // stops the preview
                 sheet->setDestination (roots.front());   // inside the library: refused before anything is written
@@ -4126,6 +4127,7 @@ private:
                            "a file outside every library is refused, and the kit builder says so");
                     kit->removeLayer();   // the drop selected pad 10: the kit exported below stays as it was
                     check (kit->spec().pads[9].layers.empty(), "Remove layer takes the dropped sample off pad 10 again");
+                    check (hashLibraries() == before, "kit pads: every file of the library is unchanged after the drops (rule 1)");
                     kit->selectPad (0);   // back to pad 1 for the round robin below
                 }
                 kit->setFormat (ex::ProgramFormat::mpcXpm);
@@ -4248,6 +4250,7 @@ private:
                        + (o ? std::string (": ") + ex::jobStateName (o->report.state) + ", " + o->report.destinationError.code : std::string (": no outcome")));
                 check (sheet->reportHeadline().startsWith ("Export ended") && sheet->reportStateWord() == "Failed",
                        "the sheet says so: \"" + sheet->reportHeadline().toStdString() + "\", state \"" + sheet->reportStateWord().toStdString() + "\"");
+                check (hashLibraries() == before, "the failed export left every file of the library unchanged (rule 1)");
                 check (! fs::exists (goneDestination) && o.has_value() && (o->report.target.empty() || ! fs::exists (o->report.target)), "and no pack was written");
                 check (model->database().scalarText ("SELECT state FROM export_jobs ORDER BY id DESC LIMIT 1") == "failed", "the job is recorded as failed in the library");
                 snap ("export-09-failed-report.png");

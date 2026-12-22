@@ -3,6 +3,7 @@
 // conform. Every export here is checked by prototypes/export/validate_export.py (Python wave, zipfile,
 // its own RIFF reader, and ffprobe when installed), not only by sv_export's own code.
 #include "ExportTestSupport.h"
+#include "SourceGuard.h"
 #include "RenderKeyConformance.h"
 #include "sv/export/RenderCache.h"
 #include "sv/export/Rendering.h"
@@ -190,6 +191,7 @@ struct Fixture
     MockCatalogue cat;
     NodeId root;
     std::map<std::string, std::string> before;
+    std::optional<SourceGuard> sources;   // rule 1: hashed again when the fixture goes
     std::unique_ptr<RenderCache> cache;
     fs::path sourceMap;
     std::map<std::int64_t, sv::recipe::Recipe> recipes;   // virtual sample id -> recipe (test stand-in)
@@ -235,7 +237,7 @@ struct Fixture
         add (tones, 6, "sub 88k2 32 mono.wav", svtest::sine (40, 0.5, 0.2, 88200), 88200, 1, b32);
         tree.addItem (tones, cat.add (makeVirtual (10, "Kick variation", cat.at ({ ItemRef::Kind::sample, 1 }))));
         recipes[10] = { cat.at ({ ItemRef::Kind::virtualSample, 10 }).recipeHash, cat.at ({ ItemRef::Kind::virtualSample, 10 }).sourcePcmHash };
-        before = snapshot (lib);
+        before = snapshot (lib); sources.emplace (lib);
 
         sv::json::Value m = sv::json::Value::object();
         for (int id = 1; id <= 6; ++id) m.set (std::to_string (id), sv::pathToUtf8 (cat.at ({ ItemRef::Kind::sample, id }).sourcePath));

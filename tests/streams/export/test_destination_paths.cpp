@@ -6,6 +6,7 @@
 // every platform; at the limit the export is also written, which on Windows CI checks the limits
 // themselves.
 #include "ExportTestSupport.h"
+#include "SourceGuard.h"
 #include "sv/export/Programs.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -23,6 +24,7 @@ struct Fixture
     MockCatalogue cat;
     NodeId root;
     std::int64_t nextId = 1;
+    std::optional<SourceGuard> sources;   // rule 1: hashed again when the fixture goes; add() is the fixture writing its own sources
 
     Fixture()
     {
@@ -31,12 +33,15 @@ struct Fixture
         fs::create_directories (out);
         outUnits = pathUtf16Units (sv::pathToUtf8 (fs::absolute (out)));
         root = tree.add ("Long Pack", {}, NodeKind::packProject);
+        fs::create_directories (lib);
+        sources.emplace (lib);
     }
     /** A source with a short file name, under a catalogue name of `name`. */
     void add (NodeId node, const std::string& name)
     {
         const auto path = lib / ("src" + std::to_string (nextId) + ".wav");
         svtest::writeWav (path, svtest::sine (100.0 + (double) nextId, 0.5, 0.05, 44100), 44100, 1);
+        sources->accept();
         ItemInfo i;
         i.ref = { ItemRef::Kind::sample, nextId++ };
         i.name = name;

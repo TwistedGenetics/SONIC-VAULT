@@ -1,5 +1,6 @@
 // ZIP export (architecture §7.4): own STORE-only writer, read back by Python's zipfile and hashlib.
 #include "ExportTestSupport.h"
+#include "SourceGuard.h"
 #include "sv/export/ZipWriter.h"
 
 #include "sv/core/Json.h"
@@ -48,6 +49,7 @@ struct Fixture
     MockCatalogue cat;
     NodeId root, drums, bass;
     std::map<std::string, std::string> before;
+    std::optional<SourceGuard> sources;   // rule 1: hashed again when the fixture goes
     Fixture()
     {
         lib = tmp.path / "library";
@@ -59,7 +61,7 @@ struct Fixture
         tree.addItem (drums, cat.add (makeOriginal (1, lib / "kick.wav", svtest::sine (55, 0.8, 0.25, 44100), 44100, 1)));
         tree.addItem (drums, cat.add (makeOriginal (2, lib / "snare.wav", svtest::noise (0.5, 0.2, 44100, 3), 44100, 1, 24)));
         tree.addItem (bass, cat.add (makeOriginal (3, lib / sv::utf8ToPath ("R\xC3\xA9" "ese.wav"), svtest::saw (41.2, 0.5, 0.3, 44100), 44100, 1)));
-        before = snapshot (lib);
+        before = snapshot (lib); sources.emplace (lib);
     }
     ExportPlan plan()
     {

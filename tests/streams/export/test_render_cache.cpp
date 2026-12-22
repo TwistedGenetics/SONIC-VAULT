@@ -2,6 +2,7 @@
 // crash-safe index (restart, torn journal, orphans, staging leftovers), concurrency, and the guarantee
 // that sources and exports are never touched.
 #include "ExportTestSupport.h"
+#include "SourceGuard.h"
 #include "sv/export/RenderCache.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -58,6 +59,7 @@ struct Dirs
     svtest::TempDir tmp;
     fs::path cache, kept, index, sources, exports;
     std::map<std::string, std::string> sourcesBefore, exportsBefore;
+    std::optional<SourceGuard> guard;   // rule 1: hashed again when the fixture goes
     Dirs()
     {
         cache = tmp.path / "Caches";
@@ -68,6 +70,7 @@ struct Dirs
         svtest::writeWav (sources / "kick.wav", svtest::sine (55, 0.8, 0.1, 44100), 44100, 1);
         svtest::writeWav (exports / "Pack" / "kick.wav", svtest::sine (55, 0.8, 0.1, 44100), 44100, 1);
         sourcesBefore = snapshot (sources);
+        guard.emplace (sources);
         exportsBefore = snapshot (exports);
     }
     RenderCacheConfig config (std::uint64_t budget = 1 << 20) const

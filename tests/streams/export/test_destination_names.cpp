@@ -6,6 +6,7 @@
 // Checked through FaultFs's emulation of Windows names on every platform, and on the real file system.
 // Found by integration run 50951330923 on Windows: four profile read-back tests' exports failed part-way.
 #include "ExportTestSupport.h"
+#include "SourceGuard.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <set>
@@ -22,6 +23,7 @@ struct Fixture
     MockCatalogue cat;
     NodeId root;
     std::map<std::string, std::string> before;
+    std::optional<SourceGuard> sources;   // rule 1: hashed again when the fixture goes
 
     explicit Fixture (bool risky = true)
     {
@@ -34,7 +36,7 @@ struct Fixture
         add (drums, 2, "snare.wav", risky ? "Snare?" : "Snare");
         add (root, 3, "pad.wav", risky ? "Pad*" : "Pad");
         add (root, 4, "plain.wav", "Plain");
-        before = snapshot (lib);
+        before = snapshot (lib); sources.emplace (lib);
     }
     void add (NodeId node, std::int64_t id, const std::string& file, const std::string& name)
     {
