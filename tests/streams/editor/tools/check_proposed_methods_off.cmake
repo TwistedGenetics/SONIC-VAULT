@@ -1,0 +1,26 @@
+# Isolation audit (D-51 section 6, D-52, D-53): nothing in the product turns the renderer's proposed (unreviewed)
+# methods on. Fails if any source under app/, modules/ or tools/ assigns true to enableProposedMethods or
+# acceptVersionMismatch, builds RenderOptions with a "true", or defines channelsByDefault as true.
+# usage: cmake -DSOURCE_DIR=<repository root> -P check_proposed_methods_off.cmake
+file(GLOB_RECURSE files "${SOURCE_DIR}/app/*.cpp" "${SOURCE_DIR}/app/*.h" "${SOURCE_DIR}/app/*.mm" "${SOURCE_DIR}/modules/*.cpp" "${SOURCE_DIR}/modules/*.h" "${SOURCE_DIR}/tools/*.cpp" "${SOURCE_DIR}/tools/*.h")
+set(bad "")
+set(count 0)
+foreach(f IN LISTS files)
+  math(EXPR count "${count} + 1")
+  file(STRINGS "${f}" lines)
+  set(n 0)
+  foreach(line IN LISTS lines)
+    math(EXPR n "${n} + 1")
+    if(line MATCHES "enableProposedMethods *= *true" OR line MATCHES "acceptVersionMismatch *= *true" OR line MATCHES "RenderOptions *[({][^)}]*true"
+       OR line MATCHES "channelsByDefault *= *true")
+      string(APPEND bad "${f}:${n}: ${line}\n")
+    endif()
+  endforeach()
+endforeach()
+if(count LESS 50)
+  message(FATAL_ERROR "Only ${count} source files were read from ${SOURCE_DIR}: the check did not see the product")
+endif()
+if(bad)
+  message(FATAL_ERROR "Proposed (unreviewed) methods are turned on in the product:\n${bad}")
+endif()
+message(STATUS "${count} source files under app/, modules/ and tools/: none turns proposed methods on")
