@@ -1,6 +1,6 @@
 # Independent engineering review package 04 (for ChatGPT)
 
-Prepared by the lead under D-52 §5 and D-53 §7. Completed 22 December 2026, 12:23 UTC; cross-platform results are added when the
+Prepared by the lead under D-52 §5 and D-53 §7. Completed 22 December 2026 (cross-platform results added 13:50), first issued 12:23 UTC; cross-platform results are added when the
 checkpoint's CI run finishes. **Everything in this package is implementation-reported** (measured and
 written by the people who built it) **unless the "Independently accepted" column says otherwise.** As of this version
 the only independently confirmed facts are the reviewer's own check of GitHub Actions run 50972931882.
@@ -17,6 +17,19 @@ the only independently confirmed facts are the reviewer's own check of GitHub Ac
 | DMG of that run | `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-e392b525-macOS.dmg`, SHA-256 `5fdb51042ef1a3ba1a4ebaebf4b8d0ce2d299dc03d25010dea4908138ea81a43` (CI test build, ad-hoc signed) |
 | Full run history | `docs/parallel/INTEGRATION-TESTS.md` (runs 1 to 26, every failure list) |
 | Stream sections | `stream-1.md` (loader, migrations, SQLite, ADR-0031 to 0033): **complete**. `stream-2.md` (stretch measurement, mono, vintage, isolation audit, near duplicates, key; Q13, Q23, Q24, Q36, Q40, Q48, Q49, Q53, Q56): **complete**. `stream-3.md` (export integrity, export transactions, dither policy; Q2 part, Q25, Q61): **complete** |
+
+### Cross-platform results of this package's code (run 27, 51058822483, `36039673`)
+
+| Job | Tests | Failed | Notes |
+|---|---|---|---|
+| macOS arm64, app and tests | 759 | 4 intended | loader 5 of 5; migration safety 9 of 9, kill and folder-permission cases included; app self-tests pass |
+| macOS arm64, ThreadSanitizer | 756 | 4 intended | no ThreadSanitizer warning; loader 5 of 5 |
+| Windows x64 | 739 | 4 intended | loader 5 of 5; the kill, disk-too-full-for-backup and folder-permission migration cases do not exist there; three drive-removal tests skipped |
+| Linux x64, ASan and UBSan | 754 | 4 intended and 1 time limit | no sanitizer report. The fifth is the H1 proposal evaluation at 600 s; it passes on the other three jobs; divided in `69787c12`, which passes under ASan in the cloud workspace, not yet in CI |
+| Linux GUI and screenshots | | passed | |
+
+Statements in the stream files that a test "has not run on macOS or Windows" were true when written and are superseded by this table.
+KI-74: this is **one** clean macOS run of the new loader tests (two jobs). The abort itself was never reproduced on macOS.
 
 ## 2. The four failing gating tests (all intended, all visible, none to be weakened)
 

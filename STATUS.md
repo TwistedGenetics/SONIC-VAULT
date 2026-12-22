@@ -6,6 +6,7 @@
 
 ## Now (15 December, 02:38 UTC)
 - **Read [docs/parallel/CHECKPOINT.md](docs/parallel/CHECKPOINT.md) first (D-56): it is the one live recovery file** with the state word, active workers, commits, outstanding tasks and exact next actions. The proposed beta scope is [docs/beta/0.2.0-test-1/PROPOSED-SCOPE.md](docs/beta/0.2.0-test-1/PROPOSED-SCOPE.md).
+- **22 December 13:50 UTC.** Latest tested integration head `36039673` (run 27, 51058822483): only the four intended failures on macOS, macOS TSan and Windows; on Linux one further test hit its time limit under the sanitizers (`69787c12` divides it). Engineering test build DMG SHA-256 `a432095e75f142eba3618e68f757b5a28938ce6447018d6dfd303a5203842a77`. Review 04 is complete and with the owner for ChatGPT; eight owner decisions are open.
 - **22 December 09:01 UTC: adaptive model in force (D-53; D-52 recorded the same morning).** Three streams and a lead:
   [docs/parallel/ADAPTIVE-MODEL.md](docs/parallel/ADAPTIVE-MODEL.md) has the streams, the preserved checkpoints of all six former streams, the
   P0 to P3 classification and the cost rules. Active: Stream 1 (former A agent, `A-d52`), Stream 2 (former C agent first, `C-d52`), Stream 3
