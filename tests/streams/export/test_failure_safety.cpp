@@ -301,20 +301,11 @@ TEST_CASE ("failure safety: the process ended in the middle of an export leaves 
                     // What is there is the hidden staging folder.
                     REQUIRE (names == std::vector<std::string> { staging });
                     const auto cleaned = cleanUpStaging ({ out }, {}, { { tmp.path / "library" } }, later);
-                    if (at == 1)
-                    {
-                        // Ended while the marker itself was being written: the folder cannot be proved to be this
-                        // app's, so the clean-up leaves it and says why. It is hidden, and holds no pack.
-                        CHECK (cleaned.removed.empty());
-                        REQUIRE (cleaned.left.size() == 1);
-                        CHECK (listNames (out / sv::utf8ToPath (staging)).empty());
-                    }
-                    else
-                    {
-                        for (const auto& [path, why] : cleaned.left) UNSCOPED_INFO (sv::pathToUtf8 (path) << ": " << why);
-                        CHECK (cleaned.removed.size() == 1);
-                        CHECK (listNames (out).empty());
-                    }
+                    // Ended while the marker itself was being written (file 1), the folder is empty: the clean-up
+                    // removes it too. Later, it holds the marker and is removed as any interrupted export's.
+                    for (const auto& [path, why] : cleaned.left) UNSCOPED_INFO (sv::pathToUtf8 (path) << ": " << why);
+                    CHECK (cleaned.removed.size() == 1);
+                    CHECK (listNames (out).empty());
                 }
                 else
                 {

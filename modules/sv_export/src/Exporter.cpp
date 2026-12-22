@@ -278,8 +278,10 @@ Result<std::vector<UnacceptedName>> unacceptedNamesAt (const ExportPlan& plan, T
 {
     struct Seen { std::string path; std::size_t names = 0; };
     std::map<std::string, Seen> features;
+    Seen deviceNames;
     auto note = [&] (const std::string& component, const std::string& path)
     {
+        if (isWindowsDeviceName (component) && deviceNames.names++ == 0) deviceNames.path = path;
         for (const auto& f : riskyNameFeatures (component))
         {
             auto& s = features[f];
@@ -298,6 +300,11 @@ Result<std::vector<UnacceptedName>> unacceptedNamesAt (const ExportPlan& plan, T
         for (const auto& extra : extraFiles) noteParts (extra);
     }
     std::vector<UnacceptedName> out;
+    // Windows device names (CON, NUL, COM1 ...), by rule and never by probing: creating one opens the device.
+    if (fs.refusesDeviceNames() && deviceNames.names > 0)
+        out.push_back ({ deviceNames.path, "a Windows device name", deviceNames.names,
+                         "'" + deviceNames.path + "' is a Windows device name, which this system does not write as a file or folder"
+                         + (deviceNames.names > 1 ? " (" + std::to_string (deviceNames.names) + " names are)" : std::string()) });
     if (features.empty()) return out;
     {
         // A control first: when even a plain name cannot be made here (a read-only or missing folder), that is not
@@ -1036,6 +1043,30 @@ StagingCleanupReport cleanUpStaging (const std::vector<fs::path>& destinations, 
             if (fs::is_symlink (st)) { rep.left.push_back ({ child.path(), "a link, not a staging folder" }); continue; }
             if (! fs::is_directory (st) || ! isUuid (id)) { rep.left.push_back ({ child.path(), "not a staging folder of this app" }); continue; }
             const auto markerPath = child.path() / stagingMarkerName;
+            // An export that was ended while its marker was being written left the folder with nothing in it, or
+            // with only an empty marker (D-52). Such a folder holds nothing of anyone's: it is removed, unless the
+            // job is running. Anything else without a marker is left, as before.
+            {
+                std::size_t entries = 0;
+                bool onlyEmptyMarker = true;
+                for (auto& inside : fs::directory_iterator (child.path(), ec))
+                {
+                    ++entries;
+                    std::error_code sizeEc;
+                    if (inside.path().filename() != fs::path (stagingMarkerName) || ! fs::is_regular_file (inside.symlink_status (sizeEc))
+                        || fs::file_size (inside.path(), sizeEc) != 0 || sizeEc)
+                        onlyEmptyMarker = false;
+                }
+                if (! ec && (entries == 0 || (entries == 1 && onlyEmptyMarker)))
+                {
+                    if (running.count (id)) { rep.left.push_back ({ child.path(), "the job is running" }); continue; }
+                    if (auto s = efs.removeTree (child.path()); ! s.ok() || fs::exists (child.path()))
+                        rep.left.push_back ({ child.path(), "could not be removed: " + errorOf (s).message });
+                    else
+                        rep.removed.push_back (child.path());
+                    continue;
+                }
+            }
             if (! fs::is_regular_file (fs::symlink_status (markerPath, ec))) { rep.left.push_back ({ child.path(), "no marker file" }); continue; }
             const auto text = readMarker (efs, markerPath);
             auto marker = text ? json::parse (*text) : std::nullopt;

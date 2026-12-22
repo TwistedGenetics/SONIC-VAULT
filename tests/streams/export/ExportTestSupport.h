@@ -225,7 +225,8 @@ struct Faults
      *  an existing entry under another case, and only ASCII case (not Unicode case or normalisation). */
     bool caseInsensitive = false;
     /** Windows and FAT-family names, emulated: a name with " * < > ? | cannot be created; a trailing dot or
-     *  space is dropped; "a:b" is the entry "a" (an NTFS stream). Only the last component of a path is looked at. */
+     *  space is dropped; "a:b" is the entry "a" (an NTFS stream); device names (CON, NUL ...) are refused by rule. Only the last
+     *  component of a path is looked at. */
     bool windowsNames = false;
     /** The volume is removed (a card pulled out) once this many bytes have been written: from then on every
      *  operation through this file system fails, the clean-up included, so whatever was written stays. */
@@ -253,6 +254,7 @@ public:
     Faults& faults() { return f_; }
     std::uint64_t written() const { return written_; }
 
+    bool refusesDeviceNames() const override { return f_.windowsNames || real_->refusesDeviceNames(); }
     bool exists (const fs::path& q) override { bool bad = false; const auto p = win (q, bad); return ! bad && (real_->exists (p) || caseTwin (p).has_value()); }
     bool isDirectory (const fs::path& q) override
     {

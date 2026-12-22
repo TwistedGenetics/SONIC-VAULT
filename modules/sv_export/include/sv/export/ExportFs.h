@@ -42,6 +42,16 @@ class ExportFs
 {
 public:
     virtual ~ExportFs() = default;
+    /** Whether this system refuses Windows device names (CON, NUL, COM1 ...) as file and folder names: true on
+     *  Windows. A rule, never probed (creating such a name opens the device). */
+    virtual bool refusesDeviceNames() const
+    {
+#if defined(_WIN32)
+        return true;
+#else
+        return false;
+#endif
+    }
     virtual bool exists (const std::filesystem::path&) = 0;
     virtual bool isDirectory (const std::filesystem::path&) = 0;
     /** Creates one directory; fails if it exists. */

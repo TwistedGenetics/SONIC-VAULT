@@ -211,3 +211,56 @@ TEST_CASE ("destination names: nothing is probed for plain names, or where no fi
         CHECK (listNames (f.out).empty());
     }
 }
+
+TEST_CASE ("destination names: Windows device names are refused by rule, before anything is written, and never probed", "[export][names]")
+{
+    CHECK (isWindowsDeviceName ("CON"));
+    CHECK (isWindowsDeviceName ("con.wav"));
+    CHECK (isWindowsDeviceName ("NUL.tar.gz"));
+    CHECK (isWindowsDeviceName ("Aux "));
+    CHECK (isWindowsDeviceName ("COM1"));
+    CHECK (isWindowsDeviceName ("lpt9.sfz"));
+    CHECK_FALSE (isWindowsDeviceName ("CONSOLE.wav"));
+    CHECK_FALSE (isWindowsDeviceName ("COM0"));
+    CHECK_FALSE (isWindowsDeviceName ("COM10"));
+    CHECK_FALSE (isWindowsDeviceName ("my con.wav"));
+    CHECK_FALSE (isWindowsDeviceName ("Kick.con"));
+    CHECK_FALSE (isWindowsDeviceName (""));
+
+    Fixture f (false);
+    const auto aux = f.tree.add ("AUX", f.root);                    // a folder named after a device
+    f.add (aux, 5, "send.wav", "Send");
+    f.add (f.root, 6, "null.wav", "nul");                          // and a sample: written as "nul.wav"
+    f.before = snapshot (f.lib);                                    // the two sources just added are the fixture's own
+    f.sources->accept();
+    const auto plan = f.plan (TargetFs::apfs);                      // APFS rules keep both names
+    std::vector<fs::path> created;
+    Faults faults;
+    faults.windowsNames = true;
+    faults.onCreateFile = [&] (const fs::path& p) { created.push_back (p); };
+    FaultFs windows (faults);
+
+    const auto pf = preflight (plan, f.out, TargetKind::folder, f.guard(), windows);
+    REQUIRE (pf.status.code == errc::nameNotAccepted);
+    REQUIRE (pf.unacceptedNames.size() == 1);
+    CHECK (pf.unacceptedNames[0].feature == "a Windows device name");
+    CHECK (pf.unacceptedNames[0].names == 2);
+    CHECK (pf.status.message.find ("Windows device name") != std::string::npos);
+    CHECK (created.empty());                                        // a rule: nothing was created to find out
+    CHECK (listNames (f.out).empty());
+
+    CopyItemSource src (windows);
+    const auto rep = runExport (plan, f.request(), windows, src);
+    CHECK (rep.state == JobState::failed);
+    CHECK (rep.destinationError.code == errc::nameNotAccepted);
+    CHECK (listNames (f.out).empty());
+
+    // Planned with a Windows or FAT file system's rules, the names are changed and the pack is written.
+    const auto safe = f.plan (TargetFs::ntfs);
+    CHECK (isNone (preflight (safe, f.out, TargetKind::folder, f.guard(), windows).status));
+    // A system that takes such names (macOS, Linux) is not refused them.
+    FaultFs plain;
+    if (! plain.refusesDeviceNames())
+        CHECK (isNone (preflight (plan, f.out, TargetKind::folder, f.guard(), plain).status));
+    CHECK (snapshot (f.lib) == f.before);
+}

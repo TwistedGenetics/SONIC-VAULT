@@ -6,6 +6,7 @@
 #include "sv/core/Json.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <set>
 
 using namespace svtest::exp;
 
@@ -147,6 +148,46 @@ TEST_CASE ("staging: cleanup removes only folders it can prove are its own", "[e
     const auto inLib = cleanUpStaging ({ f.lib }, {}, { { f.lib } }, *fsys);
     REQUIRE (inLib.left.size() == 1);
     CHECK (inLib.left[0].second.find ("library") != std::string::npos);
+    CHECK (snapshot (f.lib) == f.before);
+}
+
+TEST_CASE ("staging: a folder left before its marker was written (empty, or holding only an empty marker) is removed; one that holds anything is left",
+           "[export][staging][safety]")
+{
+    Fixture f;
+    auto fsys = makeRealExportFs();
+    const std::string c1 = "0190c2a1-7e00-7000-8000-0000000000d1", c2 = "0190c2a1-7e00-7000-8000-0000000000d2",
+                      c3 = "0190c2a1-7e00-7000-8000-0000000000d3", c4 = "0190c2a1-7e00-7000-8000-0000000000d4",
+                      c5 = "0190c2a1-7e00-7000-8000-0000000000d5", c6 = "0190c2a1-7e00-7000-8000-0000000000d6";
+    auto dir = [&] (const std::string& id) { const auto p = f.out / (".sv-export-" + id); fs::create_directories (p); return p; };
+    const auto empty = dir (c1);                                   // ended before the marker existed
+    const auto emptyMarker = dir (c2);                             // ended after the marker was created, before it was written
+    { std::ofstream touch (emptyMarker / stagingMarkerName); }
+    const auto running = dir (c3);                                 // empty, but its job is running: left alone
+    const auto holdsFile = dir (c4);                               // no marker, and something inside: never removed
+    std::ofstream (holdsFile / "user.wav") << "keep";
+    const auto markerAndMore = dir (c5);                           // an empty marker and something else: never removed
+    { std::ofstream touch (markerAndMore / stagingMarkerName); }
+    std::ofstream (markerAndMore / "user.wav") << "keep";
+    const auto emptyFolderInside = dir (c6);                       // a folder inside is not "nothing": left
+    fs::create_directories (emptyFolderInside / "Pack");
+
+    const auto rep = cleanUpStaging ({ f.out }, { c3 }, { { f.lib } }, *fsys);
+    std::set<std::string> removed;
+    for (const auto& p : rep.removed) removed.insert (sv::pathToUtf8 (p.filename()));
+    CHECK (removed == std::set<std::string> { ".sv-export-" + c1, ".sv-export-" + c2 });
+    CHECK_FALSE (fs::exists (empty));
+    CHECK_FALSE (fs::exists (emptyMarker));
+    std::map<std::string, std::string> reasons;
+    for (const auto& [path, why] : rep.left) reasons[sv::pathToUtf8 (path.filename())] = why;
+    CHECK (reasons[".sv-export-" + c3] == "the job is running");
+    CHECK (reasons[".sv-export-" + c4] == "no marker file");
+    CHECK (reasons[".sv-export-" + c5] == "the marker does not name this job");
+    CHECK (reasons[".sv-export-" + c6] == "no marker file");
+    CHECK (fs::exists (running));
+    CHECK (readBytes (holdsFile / "user.wav") == "keep");
+    CHECK (readBytes (markerAndMore / "user.wav") == "keep");
+    CHECK (fs::is_directory (emptyFolderInside / "Pack"));
     CHECK (snapshot (f.lib) == f.before);
 }
 

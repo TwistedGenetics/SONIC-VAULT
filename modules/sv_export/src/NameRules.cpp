@@ -29,6 +29,13 @@ bool isWindowsReserved (std::string_view stem)
 }
 } // namespace
 
+bool isWindowsDeviceName (std::string_view component)
+{
+    auto stem = component.substr (0, component.find ('.'));
+    while (! stem.empty() && stem.back() == ' ') stem.remove_suffix (1);
+    return isWindowsReserved (stem);
+}
+
 const char* targetFsName (TargetFs fs)
 {
     switch (fs)

@@ -749,6 +749,7 @@ private:
         {
             case 0:
                 check (host->isVisible() && w.isShowing(), "the editor window opened from the app on the selected sample");
+                check (w.collectionTextFits(), "the \"Into collection\" field's text fits its box: \"" + c.collection + "\"");
                 check (! w.drawsTitleBar() && host->getName().startsWith ("Sample Editor"), "the system title bar carries the window title: " + host->getName().toStdString());
                 check (c.pcm != nullptr && c.pcm->frames() > 0 && c.history.size() == 1, "the source is decoded and the history starts with the opened state");
                 event ({ "stage", 1, 0, "4" });   // Reverse, as a click on its row does

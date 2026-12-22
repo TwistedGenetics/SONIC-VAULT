@@ -918,6 +918,21 @@ EditorWindowA::EditorWindowA()
     setHostConnected (false);
 }
 
+// The "Into collection" field's text size: 16 px, or the largest half-pixel step down to 14 px at which the text fits
+// `width` (Stream 3, 22 December 2026: "Not connected to collections yet" was cut at 16 px).
+float EditorWindowA::collectionTextPx (float width) const
+{
+    float px = 16.0f;
+    while (px > 14.0f && measureText (model.collection, px, Weight::semibold) > width) px -= 0.5f;
+    return px;
+}
+
+bool EditorWindowA::collectionTextFits() const
+{
+    const float width = geometry().left.getWidth() - 28 - 20;
+    return measureText (model.collection, collectionTextPx (width), Weight::semibold) <= width;
+}
+
 void EditorWindowA::setHostConnected (bool c)
 {
     hostConnected = c;
@@ -1696,7 +1711,7 @@ void EditorWindowA::paintLeft (juce::Graphics& g, const Geometry& geo)
     valueBox (g, { 14, nv.getY() + 63.3f, lw, 34 }, true, C.sel);
     label (nv.getY() + 104.3f, "Into collection");
     valueBox (g, { 14, nv.getY() + 125.5f, lw, 34 }, false, C.sel);
-    drawText (g, model.collection, { 24, nv.getY() + 125.5f, lw - 20, 34 }, 16, Weight::semibold, C.ink);
+    drawText (g, model.collection, { 24, nv.getY() + 125.5f, lw - 20, 34 }, collectionTextPx (lw - 20), Weight::semibold, C.ink);   // fitted (Stream 3, 22 Dec: it was cut)
     drawText (g, "Copy as", { 14, nv.getY() + 166.5f, 80, 34 }, 14, Weight::semibold, C.ink2);
     // .src: the read-only note
     juce::Rectangle<float> src (14, nv.getY() + 209.5f, lw, 7 + 18.85f + 7);
