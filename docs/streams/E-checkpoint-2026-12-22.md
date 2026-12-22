@@ -79,3 +79,17 @@ Helper scripts outside the repository (not needed to resume): `/home/claude/e-sc
 2. Write the taxonomy with its decision procedure and the validation specification there (datasets above; precision, recall and false positives per 1,000 sounds per class at 1k, 10k, 100k; budgets; proposed thresholds as proposals only).
 3. Memory bench (hidden `[.memory]` in `tests/streams/similarity/`): N unit vectors at 66 and 160 values; A the in-memory index; B the same float16 rows memory-mapped and scanned with `dotHalf` (answers must be bit-identical); C int8 rows with exact re-ranking of the best 200, 1,000 and 5,000 (count the queries whose top 20 are identical; never assume); D the build time of one index.
 4. The suggestions-only test of task 5.
+
+## Update, 22 December 2026, 10:00 UTC (resumed as Stream 2's worker; then stopped again)
+
+- `origin/integration-work/C-d52` merged; the reviewer file is `docs/parallel/review-04/stream-2.md`, section "Near
+  duplicates and similarity" (N.1 to N.7); `stream-E.md` removed.
+- Task 1 done on the development seed: the study ran once (results in `prototypes/similarity/results/d52_adjacent_notes_dev701.*`).
+  Cause 1 (the score ignores cells only one sound has) is established on seed 701; cause 2 (near-unison tonal sounds)
+  is still a hypothesis.
+- Tasks 2, 3 and 5 written and tested; the experimental switch is in the service and the tab, default on in one
+  constant (`service::experimentalNearDuplicatesDefault`).
+- Evaluation seeds 801, 811, 812, 813 are still untouched. No threshold or test criterion changed; 0.1 stays.
+- Task 4 (memory options) not started: P2. The bench design above stands.
+- Tests on this branch: gui build, `-R similarity` 86/86, the four app self-tests pass. The whole suite was not run here.
+
