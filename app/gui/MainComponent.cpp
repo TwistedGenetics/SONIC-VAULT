@@ -64,8 +64,8 @@ MainComponent::MainComponent (AppModel& m)
         addAndMakeVisible (*d);
     }
     // SV-R26: the panel updates are timed so a long interface interval can be tied to them.
-    model.onResults = [this] { StallScope s ("update browser"); syncChromeToSource(); browserPanel.updateFromModel(); top.updateFromModel(); };
-    model.onSelection = [this] { StallScope s ("update inspector (selection)"); inspectorPanel.updateFromModel(); rack.repaint(); audition.repaint(); browserPanel.repaint(); };
+    model.onResults = [this] { StallScope s ("update browser"); syncChromeToSource(); browserPanel.updateFromModel(); top.updateFromModel(); if (packBuilder) packBuilder->repaint(); };
+    model.onSelection = [this] { StallScope s ("update inspector (selection)"); if (packBuilder) packBuilder->repaint(); inspectorPanel.updateFromModel(); rack.repaint(); audition.repaint(); browserPanel.repaint(); };
     model.onData = [this] { StallScope s ("update inspector (data)"); sidebar.repaint(); inspectorPanel.updateFromModel(); browserPanel.repaint(); };
     model.onStatus = [this] { StallScope s ("update top bar"); top.updateFromModel(); };
     // Stream B, component 9: the inspector's Collection tab opens the sidebar's colour and icon popover (screen 03).
@@ -128,12 +128,21 @@ void MainComponent::refreshAll() { syncChromeToSource(); top.updateFromModel(); 
 void MainComponent::showTab (int tab)
 {
     phaseMessage.clear();
-    if (tab == 1) phaseMessage = "Collections, folders and projects are in the sidebar: make one with the + beside a group, and drag samples onto it.";
+    if (tab == 1) phaseMessage = "Collections, folders and projects are in the sidebar: make one with New at the end of your groups (or the + beside a group), and drag samples onto it.";
     // Shown only where no pack builder panel is connected (makePackBuilder; the app's window always connects one)
     if (tab == 2) phaseMessage = juce::String::fromUTF8 ("Pack builder: export a collection or pack project with File \xE2\x80\xBA Export, or build a kit with File \xE2\x80\xBA Kit Builder.");
-    Source s;
-    if (tab == 3) { s.kind = SourceKind::review; s.label = "Needs review (conflicting or weak evidence)"; }
-    model.setSource (s);
+    // SV-BETA-011 (D-57): the Collections and Pack builder tabs cover the browser; they do not change what it lists. Setting
+    // the source here ran the query again and put the selection on the first of All Samples, which the Pack builder then
+    // offered for export whatever had been selected. Going back to Browse from them shows what was there before.
+    const bool covers = tab == 1 || tab == 2, wasCovered = coveringTab;
+    coveringTab = covers;
+    if (tab == 3)
+    {
+        Source s;
+        s.kind = SourceKind::review; s.label = "Needs review (conflicting or weak evidence)";
+        model.setSource (s);
+    }
+    else if (! covers && (! wasCovered || model.source().kind == SourceKind::review)) model.setSource (Source());
     syncChromeToSource();
     browserPanel.setVisible (phaseMessage.isEmpty());
     inspectorPanel.setVisible (phaseMessage.isEmpty() && ! layout.inspectorHidden);
@@ -301,6 +310,10 @@ bool MainComponent::keyPressed (const juce::KeyPress& k)
             return true;
         }
     }
+    // SV-BETA-022: Command-A and Escape are the browser's while nothing else has the keyboard (the sidebar and the inspector
+    // take the focus when they are clicked; a text field uses both itself).
+    if ((k == juce::KeyPress::escapeKey || ((k.getKeyCode() == 'A' || k.getKeyCode() == 'a') && k.getModifiers().isCommandDown()))
+        && (sidebar.hasKeyboardFocus (true) || inspectorPanel.hasKeyboardFocus (true) || ! browserPanel.isVisible())) return false;
     return browserPanel.keyPressed (k);
 }
 

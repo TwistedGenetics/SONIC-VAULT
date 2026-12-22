@@ -467,6 +467,18 @@ private:
     OrgButton putAllBack { "Put All Back" }, done { "Done", {}, true };
 };
 
+/** SV-BETA-022, 001 (D-57): where these catalogue samples can go: every folder, collection and project that holds samples,
+    and "New Collection" (made at the top level with them in it). Each is one undo step. */
+juce::PopupMenu addToMenu (AppModel& model, std::vector<std::int64_t> sampleIds);
+/** Adds the samples to `node` (one undo step); those it already holds are left as they are. */
+bool addSamplesTo (AppModel& model, std::int64_t node, const std::vector<std::int64_t>& sampleIds);
+/** A new collection at the top level holding the samples, as one undo step; its id, or nothing (reason in the status line). */
+std::optional<std::int64_t> newCollectionWith (AppModel& model, const std::vector<std::int64_t>& sampleIds);
+/** The commands of a saved order for every chosen row: Move to, Copy to, Remove (one undo step each). */
+void addSelectionCommands (AppModel& model, juce::PopupMenu& menu);
+/** Removes every chosen row's reference from the saved order shown (one undo step); samples and files stay. */
+bool removeSelectedItems (AppModel& model);
+
 /** The sidebar row's id for Recently deleted (never a node id). */
 inline constexpr std::int64_t recentlyDeletedRowId = -2;
 /** The sidebar row that makes a group, or anything else the top level holds (SV-BETA-001, D-57): always there, so a

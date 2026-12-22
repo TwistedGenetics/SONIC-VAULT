@@ -653,6 +653,7 @@ void Sidebar::organisationClick (const juce::MouseEvent& e)
             repaint();
             return;
         }
+        if (it.id == newRootRowId) { showAddRootMenu(); return; }
         if (it.id == recentlyDeletedRowId)
         {
             // Stream B (D-51; doc 10 §2): the list of deleted virtual samples, with Put Back and Delete Now.
@@ -705,6 +706,43 @@ void Sidebar::showAddMenu (const TreeItem& heading)
         repaint();
     });
 }
+
+std::optional<std::int64_t> Sidebar::createAtRoot (virt::NodeKind kind)
+{
+    const auto created = model.createNode (std::nullopt, kind);
+    repaint();
+    if (! created) return created;
+    if (kind != virt::NodeKind::group)
+    {
+        Source s;
+        s.kind = SourceKind::collection;
+        s.nodeId = *created;
+        if (auto info = model.organisation().node (virt::NodeId { *created })) s.label = info->name;
+        model.setSource (s);
+    }
+    if (const auto r = rowBounds (*created); ! r.isEmpty())
+    {
+        if (r.getBottom() > getHeight()) scroll += (float) (r.getBottom() - getHeight() + 8);   // made from the File menu: brought into view
+        else if (r.getY() < 0) scroll = std::max (0.0f, scroll + (float) r.getY());
+    }
+    startRename (*created);          // "New group": its name is asked for where it is
+    return created;
+}
+
+juce::PopupMenu Sidebar::addRootMenu()
+{
+    juce::PopupMenu m;
+    m.addSectionHeader ("New at the top level");
+    m.addItem ("Group", [this] { createAtRoot (virt::NodeKind::group); });
+    m.addItem ("Collection", model.organisation().capabilities().collectionKind, false, [this] { createAtRoot (virt::NodeKind::collection); });
+    m.addItem ("Folder", [this] { createAtRoot (virt::NodeKind::folder); });
+    m.addItem ("Song project", [this] { createAtRoot (virt::NodeKind::songProject); });
+    m.addItem ("Sample pack project", [this] { createAtRoot (virt::NodeKind::packProject); });
+    m.addItem (juce::String::fromUTF8 ("Smart folder\xE2\x80\xA6"), [this] { openSmartFolderEditor (SmartFolderEditor::forNew (model, std::nullopt)); });
+    return m;
+}
+
+void Sidebar::showAddRootMenu() { addRootMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition()); }
 
 // ---- screen 02: the context menu of an organisation row ---------------------------------------------------
 juce::Component* Sidebar::overlayOwner()
@@ -1602,7 +1640,19 @@ void Browser::paint (juce::Graphics& g)
     count << (model.resultCount() == 1 ? " result" : " results");
     if (model.resultsPending()) count = juce::String::fromUTF8 ("Counting\xE2\x80\xA6");   // an Any smart folder on its worker (SV-R26)
     const auto bf = t.font (F::body, Weight::semibold);
-    const float viewsLeft = viewButton (0).getX() - 8;
+    float viewsLeft = viewButton (0).getX() - 8;
+    if (const auto chosenText = selectionText(); chosenText.isNotEmpty())
+    {
+        // SV-BETA-022: how many samples a command on the selection reaches, always in sight (also those a search hides).
+        const auto cf = t.fontPx (14, Weight::semibold);
+        const float cw = textWidth (cf, chosenText) + 20;
+        const juce::Rectangle<float> pill (viewsLeft - 12 - cw, th / 2 - 13, cw, 26);
+        g.setColour (t.colour (C::raised)); g.fillRoundedRectangle (pill, 7);
+        g.setColour (t.colour (C::sel)); g.drawRoundedRectangle (pill.reduced (0.5f), 7, 1);
+        g.setFont (cf);
+        g.drawText (chosenText, pill, juce::Justification::centred);
+        viewsLeft = pill.getX() + 4;
+    }
     orderBox = {};
     if (const auto& m = model.manualInfo(); m && model.organisationSidebar())
     {
@@ -1754,7 +1804,16 @@ void Browser::paint (juce::Graphics& g)
     const int firstRow = std::max (0, (int) ((scrollY - header) / (itemHeight() + gap)));
     const int lastRow = (int) ((scrollY + c.getHeight()) / (itemHeight() + gap)) + 1;
     for (int i = firstRow * cols; i < std::min (n, (lastRow + 1) * cols); ++i)
-        paintItem (g, i, itemBounds (i), i == model.selectedIndex());
+    {
+        const bool chosen = model.isSelected (i);
+        paintItem (g, i, itemBounds (i), chosen);
+        if (i == model.selectedIndex() && ! chosen)
+        {
+            // The row the inspector shows, when the person has not chosen it: an outline, so it never looks selected.
+            g.setColour (t.colour (C::line));
+            g.drawRoundedRectangle (itemBounds (i).reduced (tiles ? 0.5f : 1.0f), tiles ? t.size (S::tileRadius) : 6.0f, 1.0f);
+        }
+    }
     syncReorder();   // the dragged row and the line, found again in the list as it is now
     if (manualList())
     {
@@ -1841,6 +1900,8 @@ bool Browser::manualList() const { return model.manualOrder() && model.currentVi
 void Browser::mouseUp (const juce::MouseEvent&)
 {
     if (reorderFrom >= 0) dropReorder();
+    // A click (no drag) on one of several chosen rows chooses that row alone and plays it, as any click does.
+    if (const int i = std::exchange (pressedInSelection, -1); i >= 0 && ! dragStarted && model.isSelected (i)) { model.select (i, true); repaint(); }
 }
 
 void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r, bool selected)
@@ -2130,9 +2191,20 @@ juce::String Browser::getTooltip()
     return tip;
 }
 
+juce::String Browser::selectionText() const
+{
+    const auto n = (std::int64_t) model.selection().size();
+    const auto hidden = model.selectionNotShown();
+    if (n < 2 && hidden < 1) return {};
+    auto s = juce::String (n) + " selected";
+    if (hidden > 0) s << (hidden == n ? juce::String (", not in this list") : ", " + juce::String (hidden) + " not in this list");
+    return s;
+}
+
 void Browser::mouseDown (const juce::MouseEvent& e)
 {
     dragStarted = false;
+    pressedInSelection = -1;
     reorderFrom = reorderTo = -1; reorderRow.reset(); reorderBefore.reset(); reorderAtEnd = false;
     if (! playBox.isEmpty() && playBox.contains (e.position))
     {
@@ -2164,22 +2236,41 @@ void Browser::mouseDown (const juce::MouseEvent& e)
     for (int i = 0; i < 5; ++i)
         if (viewButton (i).contains (e.position)) { model.setView ((View) i); scrollY = 0; updateFromModel(); return; }
     const int i = indexAt (e.getPosition());
-    if (i >= 0 && e.mods.isPopupMenu()) { model.select (i, false); grabKeyboardFocus(); repaint(); showItemMenu (i); return; }
-    if (i >= 0) { model.select (i, true); grabKeyboardFocus(); repaint(); }
+    if (i >= 0 && e.mods.isPopupMenu())
+    {
+        // A right-click on one of the chosen rows is about all of them; on any other row, about that row.
+        if (! model.isSelected (i)) model.select (i, false);
+        grabKeyboardFocus(); repaint(); showItemMenu (i); return;
+    }
+    if (i < 0) return;
+    if (e.mods.isShiftDown()) model.selectRangeTo (i);
+    else if (e.mods.isCommandDown()) model.toggleSelected (i);
+    else if (model.selection().size() > 1 && model.isSelected (i)) pressedInSelection = i;
+    else model.select (i, true);
+    grabKeyboardFocus();
+    repaint();
 }
 
 void Browser::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    // doc 10 "Reopen in editor": a virtual sample of a saved order opens in the sample editor. A catalogue
-    // sample keeps Phase 1's behaviour (its first click auditioned it).
-    if (e.mods.isPopupMenu() || indexAt (e.getPosition()) != model.selectedIndex()) return;
-    if (model.selectedVirtualId() && onOpenVirtual) onOpenVirtual();
+    // SV-BETA-014 (D-57, owner): a double-click opens the sample editor on any sample, in every view: a catalogue sample,
+    // or a virtual sample at its current version (doc 10). The first click selected and played it, as a click does.
+    const int i = indexAt (e.getPosition());
+    if (i < 0 || e.mods.isPopupMenu() || e.mods.isShiftDown() || e.mods.isCommandDown() || (e.getNumberOfClicks() % 2) != 0) return;
+    if (pressedInSelection == i) { pressedInSelection = -1; model.select (i, false); }
+    if (i != model.selectedIndex()) return;
+    if ((model.selectedId() || model.selectedVirtualId()) && onOpenVirtual) onOpenVirtual();
 }
 
 void Browser::showItemMenu (int index)
 {
     const auto* r = model.row (index);
     if (! r) return;
+    if (model.selection().size() > 1 && model.isSelected (index))
+    {
+        selectionMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+        return;
+    }
     if (r->id <= 0)
     {
         // A virtual sample or a reference not found after restore (screen 07): no catalogue-sample menu, only
@@ -2200,6 +2291,7 @@ void Browser::showItemMenu (int index)
     m.addSectionHeader (juce::String::fromUTF8 (r->filename.c_str()));
     m.addItem (1, "Reveal in Finder");
     m.addSubMenu ("Content Type", type);
+    if (model.organisationSidebar()) m.addSubMenu ("Add to", addToMenu (model, { id }));   // SV-BETA-001, 022 (D-57)
     if (model.manualOrder()) { m.addSeparator(); addItemCommands (model, index, m, {}); }   // Stream B (D-51): Move to, Copy to, Remove
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [this, id] (int c)
     {
@@ -2215,6 +2307,104 @@ void Browser::showItemMenu (int index)
         else if (c > 100 && c <= 107) model.setUserContentType (id, std::string (types[c - 101]));
         repaint();
     });
+}
+
+juce::PopupMenu Browser::selectionMenu()
+{
+    // Every command below holds the samples it was offered for: what the menu says is what it does, whatever the list
+    // does while the menu is open.
+    const auto ids = model.selectedSampleIds();
+    const auto virtualCount = model.selectedVirtualIds().size();
+    const auto n = (int) model.selection().size();
+    const bool some = ! ids.empty();
+    AppModel* md = &model;
+    juce::PopupMenu m;
+    m.addSectionHeader (juce::String (n) + " selected");
+    if (some && ids.size() != model.selection().size())
+        m.addSectionHeader ("Rating, category and tags: the " + juce::String ((int) ids.size()) + (ids.size() == 1 ? " original sample" : " original samples"));
+    juce::PopupMenu rating;
+    for (int k = 5; k >= 1; --k) rating.addItem (juce::String::repeatedString (juce::String::fromUTF8 ("\xE2\x98\x85"), k), [md, ids, k] { md->setRatings (ids, k); });
+    rating.addItem ("No rating", [md, ids] { md->setRatings (ids, 0); });
+    m.addSubMenu ("Rating", rating, some);
+    juce::PopupMenu favourite;
+    favourite.addItem ("Favourite", [md, ids] { md->setFavourites (ids, true); });
+    favourite.addItem ("Not a favourite", [md, ids] { md->setFavourites (ids, false); });
+    m.addSubMenu ("Favourite", favourite, some);
+    // The taxonomy as it is: a category with subcategories is a submenu that starts with the category itself.
+    juce::PopupMenu category;
+    {
+        const auto terms = model.categoryChoices();
+        std::function<std::size_t (juce::PopupMenu&, std::size_t, int)> build = [&] (juce::PopupMenu& into, std::size_t at, int depth)
+        {
+            while (at < terms.size() && terms[at].depth >= depth)
+            {
+                const auto term = terms[at];
+                const auto label = juce::String::fromUTF8 (term.name.c_str());
+                const auto pick = [md, ids, taxon = term.taxonId] { md->setPrimaryCategories (ids, taxon); };
+                if (at + 1 < terms.size() && terms[at + 1].depth > term.depth)
+                {
+                    juce::PopupMenu sub;
+                    sub.addItem (label, pick);
+                    sub.addSeparator();
+                    at = build (sub, at + 1, term.depth + 1);
+                    into.addSubMenu (label, sub);
+                }
+                else { into.addItem (label, pick); ++at; }
+            }
+            return at;
+        };
+        build (category, 0, 0);
+    }
+    m.addSubMenu ("Category", category, some);
+    m.addItem (juce::String::fromUTF8 ("Add Tag\xE2\x80\xA6"), some, false, [this, ids] { askForTag (ids); });
+    juce::PopupMenu untag;
+    for (const auto& tag : model.tagsOf (ids)) untag.addItem (juce::String::fromUTF8 (tag.c_str()), [md, ids, tag] { md->removeTagFrom (ids, tag); });
+    m.addSubMenu ("Remove Tag", untag, untag.getNumItems() > 0);
+    if (model.organisationSidebar())
+    {
+        m.addSeparator();
+        m.addSubMenu ("Add to", addToMenu (model, ids), some);
+        if (model.manualOrder()) addSelectionCommands (model, m);     // Move to, Copy to, Remove
+    }
+    m.addSeparator();
+    const auto exported = (int) (ids.size() + virtualCount);
+    m.addItem ("Export " + juce::String (exported) + (exported == 1 ? " Sample" : " Samples") + juce::String::fromUTF8 ("\xE2\x80\xA6"), exported > 0 && onExportSelection != nullptr, false,
+               [this] { if (onExportSelection) onExportSelection(); });
+    m.addItem ("Clear Selection", [md] { md->clearSelection(); });
+    return m;
+}
+
+void Browser::askForTag (std::vector<std::int64_t> ids)
+{
+    auto* w = new juce::AlertWindow ("Add a tag", "The tag is added to " + juce::String ((int) ids.size()) + (ids.size() == 1 ? " sample" : " samples")
+                                                  + ". Their other tags stay as they are.", juce::MessageBoxIconType::NoIcon, this);
+    w->addTextEditor ("tag", {}, {});
+    w->addButton ("Add", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<Browser> safe (this);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, ids] (int r)
+    {
+        const auto tag = w->getTextEditorContents ("tag").trim().toStdString();
+        if (r == 1 && safe != nullptr && ! tag.empty()) safe->model.addTagTo (ids, tag);
+    }), true);
+}
+
+juce::StringArray Browser::filesToDrag (int index)
+{
+    std::vector<std::int64_t> ids;
+    if (model.isSelected (index) && model.selection().size() > 1) ids = model.selectedSampleIds();
+    else if (const auto* r = model.row (index); r && r->id > 0) ids = { r->id };
+    juce::StringArray files;
+    for (const auto id : ids)
+    {
+        // SV-R44: the file itself (a Finder alias's target, never a path through the alias); a file whose
+        // alias or link target is away is not offered (that drive is not asked).
+        const auto where = model.samplePath (id);
+        std::error_code ec;
+        if (where.access != library::FileAccess::targetUnavailable && where.access != library::FileAccess::targetBroken && std::filesystem::exists (where.path, ec))
+            files.add (juce::String::fromUTF8 (pathToUtf8 (where.path).c_str()));
+    }
+    return files;
 }
 
 void Browser::mouseDrag (const juce::MouseEvent& e)
@@ -2233,19 +2423,11 @@ void Browser::mouseDrag (const juce::MouseEvent& e)
     if (dragStarted || e.getDistanceFromDragStart() < 6) return;
     const int i = indexAt (e.getMouseDownPosition());
     if (i < 0) return;
-    if (auto* r = model.row (i); r && r->id > 0)
+    if (const auto files = filesToDrag (i); ! files.isEmpty())
     {
-        // SV-R44: the file itself (a Finder alias's target, never a path through the alias); a file whose
-        // alias or link target is away is not offered (that drive is not asked).
-        const auto where = model.samplePath (r->id);
-        const auto& path = where.path;
-        std::error_code ec;
-        if (where.access != library::FileAccess::targetUnavailable && where.access != library::FileAccess::targetBroken
-            && std::filesystem::exists (path, ec))
-        {
-            dragStarted = true;
-            juce::DragAndDropContainer::performExternalDragDropOfFiles ({ juce::String (pathToUtf8 (path)) }, false, this);
-        }
+        dragStarted = true;
+        pressedInSelection = -1;        // a drag of the chosen rows leaves them chosen
+        juce::DragAndDropContainer::performExternalDragDropOfFiles (files, false, this);
     }
 }
 
@@ -2260,6 +2442,29 @@ bool Browser::keyPressed (const juce::KeyPress& k)
 {
     const int cols = columns();
     const int i = model.selectedIndex();
+    // SV-BETA-022: Command-A chooses every result, Escape nothing, Shift with an arrow extends the range.
+    if ((k.getKeyCode() == 'A' || k.getKeyCode() == 'a') && k.getModifiers().isCommandDown() && ! k.getModifiers().isShiftDown() && ! k.getModifiers().isAltDown())
+    {
+        model.selectAll();
+        return true;
+    }
+    if (k == juce::KeyPress::escapeKey)
+    {
+        if (model.selection().empty()) return false;
+        model.clearSelection();
+        return true;
+    }
+    if (k.getModifiers().isShiftDown() && ! k.getModifiers().isCommandDown() && ! k.getModifiers().isAltDown())
+    {
+        const int code = k.getKeyCode();
+        const int step = code == juce::KeyPress::downKey ? cols : code == juce::KeyPress::upKey ? -cols
+                       : cols > 1 && code == juce::KeyPress::rightKey ? 1 : cols > 1 && code == juce::KeyPress::leftKey ? -1 : 0;
+        if (step != 0)
+        {
+            if (i + step >= 0 && i + step < model.resultCount()) { model.selectRangeTo (i + step); ensureSelectionVisible(); }
+            return true;
+        }
+    }
     int next = i;
     if (k == juce::KeyPress::downKey) next = i + cols;
     else if (k == juce::KeyPress::upKey) next = i - cols;
@@ -2268,14 +2473,14 @@ bool Browser::keyPressed (const juce::KeyPress& k)
     else if ((k.getKeyCode() == juce::KeyPress::upKey || k.getKeyCode() == juce::KeyPress::downKey) && k.getModifiers().isAltDown() && k.getModifiers().isCommandDown() && manualList())
     {
         // Screen 07: ⌥⌘↑ / ↓ moves the selected row in the saved order.
-        if (i >= 0) model.moveManualItem (i, k.getKeyCode() == juce::KeyPress::upKey ? i - 1 : i + 1);
+        if (model.isSelected (i)) model.moveManualItem (i, k.getKeyCode() == juce::KeyPress::upKey ? i - 1 : i + 1);
         return true;
     }
     else if ((k.getKeyCode() == juce::KeyPress::deleteKey || k.getKeyCode() == juce::KeyPress::backspaceKey) && ! k.getModifiers().isAnyModifierKeyDown()
              && model.manualOrder())
     {
         // Stream B (D-51): Delete removes the selected row's reference from the folder or collection (one undo step).
-        if (i >= 0) removeListedItem (model, i);
+        removeSelectedItems (model);       // every chosen row, and none the person has not chosen (SV-BETA-022)
         return true;
     }
     else if (k == juce::KeyPress::spaceKey) { model.togglePlay(); return true; }

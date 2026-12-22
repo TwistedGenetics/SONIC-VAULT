@@ -73,6 +73,7 @@ private:
     Rack rack;
     AuditionBar audition;
     juce::String phaseMessage;
+    bool coveringTab = false;                       // Collections or Pack builder covers the browser (showTab)
     juce::Rectangle<int> phaseArea;
     std::unique_ptr<juce::Component> packBuilder;   // Stream F hook (D-51)
     PanelLayout layout;

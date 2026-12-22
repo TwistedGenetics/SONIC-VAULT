@@ -1072,3 +1072,49 @@ TEST_CASE ("SV-R26: a smart folder matching Any over a large scope is evaluated 
     CHECK_FALSE (r2.problem.empty());
     CHECK (r2.rows.empty());
 }
+
+// SV-BETA-001 (D-57): the owner's library was made by the first builds and migrated; it has no group, and the only way to
+// make one was the "+" of a group. The model has always allowed the top level; this holds it to that on every released
+// library, migrated by the real runner: everything the sidebar's New row offers can be made there, samples go in, what was
+// there is unchanged, and opening the library again adds nothing.
+TEST_CASE ("SV-BETA-001: a migrated library of every released schema takes groups, collections, folders, projects and smart folders at the top level; reopening adds none", "[organisation][migration]")
+{
+    for (const char* fixture : { "library-85407a4.sqlite", "library-aa4cf52-schema4.sqlite", "library-c7b7b5f-schema5.sqlite", "library-8a1adc4-schema6.sqlite", "library-532f7f9-schema7.sqlite" })
+    {
+        INFO ("fixture " << fixture);
+        svtest::TempDir dir;
+        const auto file = dir.path / "library.sqlite";
+        std::filesystem::copy_file (svtest::sourceDir() / "tests" / "fixtures" / "legacy" / fixture, file);
+        std::size_t before = 0;
+        std::int64_t nodes = 0;
+        {
+            auto db = sv::db::openLibraryDatabase (file);
+            REQUIRE (sv::db::schemaVersion (*db) == sv::db::builtinMigrations().back().version);
+            const auto users = db->scalarText ("SELECT group_concat(sample_id || '|' || COALESCE(rating, '') || '|' || COALESCE(notes, '')) FROM (SELECT * FROM sample_user ORDER BY sample_id)");
+            const auto old = orgtest::dumpTree (*db);
+            Organiser o (*db);
+            before = o.children (std::nullopt)->size();
+            std::vector<ItemRef> refs;
+            { auto st = db->prepare ("SELECT id FROM sample_files ORDER BY id LIMIT 3"); while (st.step()) refs.push_back ({ ItemRef::Kind::sample, st.int64 (0) }); }
+            REQUIRE (refs.size() == 3);
+            for (auto k : { NodeKind::group, NodeKind::collection, NodeKind::folder, NodeKind::songProject, NodeKind::packProject })
+            {
+                NewNode n; n.kind = k; n.name = "Top " + std::string (toString (k));
+                auto made = o.create (n);
+                ORG_REQUIRE_OK (made);
+                if (holdsItems (k)) { auto added = o.addItems (*made, refs); ORG_REQUIRE_OK (added); CHECK (added->added.size() == 3); }
+            }
+            ORG_REQUIRE_OK (o.createSmartFolder ("Top smart", std::nullopt, orgtest::textQuery ("bass")));
+            CHECK (o.children (std::nullopt)->size() == before + 6);
+            CHECK (orgtest::dumpTree (*db).rfind (old.substr (0, old.find ("saved \"")), 0) == 0);       // what was there stands first, unchanged
+            CHECK (db->scalarText ("SELECT group_concat(sample_id || '|' || COALESCE(rating, '') || '|' || COALESCE(notes, '')) FROM (SELECT * FROM sample_user ORDER BY sample_id)") == users);
+            CHECK (db->checkIntegrity (false).ok);
+            nodes = db->scalarInt ("SELECT count(*) FROM collection_nodes");
+        }
+        for (int launch = 0; launch < 2; ++launch)
+        {
+            auto db = sv::db::openLibraryDatabase (file);
+            CHECK (db->scalarInt ("SELECT count(*) FROM collection_nodes") == nodes);
+        }
+    }
+}
