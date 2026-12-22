@@ -494,11 +494,12 @@ TEST_CASE ("similarity service: queries, decisions and pausing while the indexer
         std::this_thread::sleep_for (5ms);
     }
     pauser.join();
-    REQUIRE (service->waitIdle (300s));
+    const bool idle = service->waitIdle (300s);   // checked after the joins: a REQUIRE that fails with the readers still running would end the process
     done = true;
     r1.join();
     r2.join();
     r3.join();
+    REQUIRE (idle);
     CHECK (failures.load() == 0);
     CHECK (queries.load() > 0);
     const auto st = service->status();

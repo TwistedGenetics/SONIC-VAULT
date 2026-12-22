@@ -34,8 +34,8 @@ public:
     TopBar& topBar() { return top; }
     Rail& railBar() { return rail; }
     /** Organisation screens 01 (deviation 7) and 07 (deviation 4): the rail's highlight and the highlighted tab follow
-        what is browsed (the source), not the last icon or tab clicked. No database work (SV-R26): the node's kind is
-        read from the sidebar's rows. */
+        what is browsed (the source), not the last icon or tab clicked. No database work here (SV-R26): the node's kind is
+        the model's (AppModel::sourceIsCollection, asked once when the source is set). */
     void syncChromeToSource();
     Sidebar& sidebarView() { return sidebar; }
     void refreshAll();

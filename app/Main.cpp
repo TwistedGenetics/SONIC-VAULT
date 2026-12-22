@@ -2775,6 +2775,37 @@ private:
         const bool toAll = model->source().kind == SourceKind::all && top.shownTab() == 0 && rail.active == 0;
         check (stays && toAll, "a click on the highlighted Collections tab keeps the collection; a click on Browse goes to All Samples");
         model->setSource (coll);
+        // A rail icon that only scrolls the sidebar (Libraries, Collections, Smart folders) does not change what is browsed,
+        // so the highlight stays on the source's icon.
+        {
+            const auto click = [&rail] (int i) { const auto c = rail.buttonBounds (i).getCentre();
+                                                 return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), c, juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                                                          &rail, &rail, juce::Time::getCurrentTime(), c, juce::Time::getCurrentTime(), 1, false); };
+            rail.mouseUp (click (2));
+            const bool smartScroll = rail.active == 1 && model->source() == coll;
+            rail.mouseUp (click (0));
+            const bool librariesScroll = rail.active == 1 && model->source() == coll;
+            rail.mouseUp (click (3));
+            const bool favourites = rail.active == 3 && model->source().kind == SourceKind::favourites;
+            model->setSource (coll);
+            check (smartScroll && librariesScroll && favourites && rail.active == 1,
+                   "the rail's Smart folders and Libraries icons only scroll the sidebar: the highlight stays on Collections; Favourites changes what is browsed and takes it");
+        }
+        // The collection's row hidden in the sidebar (its group folded): the Collections tab is still the highlighted one.
+        {
+            auto& org = model->organisation();
+            const auto parent = org.node (collection);
+            const bool folded = parent && parent->parent && org.setCollapsed (*parent->parent, true).ok();
+            model->rebuildTree();
+            bool rowVisible = false;
+            for (const auto& it : model->tree()) if (it.kind == TreeItem::Kind::collection && it.id == collection.value) rowVisible = true;
+            model->setSource (Source());
+            model->setSource (coll);
+            const bool ok = top.shownTab() == 1 && rail.active == 1;
+            if (folded) (void) org.setCollapsed (*parent->parent, false);
+            model->rebuildTree();
+            check (folded && ! rowVisible && ok, "with the collection's group folded in the sidebar (its row not shown), browsing it still highlights the Collections tab");
+        }
         model->selectBySubstring ("Amen_Break");
         check (model->source() == coll && model->selectedId() == std::optional<std::int64_t> (amen) && rail.active == 1 && top.shownTab() == 1,
                "back on the collection with the Amen break selected, the chrome follows again");
@@ -3410,8 +3441,43 @@ private:
                 check (nameField != nullptr && nameOf (vSliced) == "Amen D-51" && rr != nullptr && rr->filename.rfind ("Amen D-51", 0) == 0
                            && model->undoLabel() == "Rename \xE2\x80\x9C" + oldName + "\xE2\x80\x9D",
                        "D-51 (AV-7): the name typed in the Info tab is saved (one undo step, \"" + model->undoLabel() + "\") and the row shows it");
+                check (model->selectedVirtualId() == std::optional<std::int64_t> (vSliced) && vi.hasVirtual(),
+                       "after the rename the renamed virtual sample is still the selected row (the list is made again; the selection does not jump to the first row)");
                 model->undo();
                 check (nameOf (vSliced) == oldName, "D-51 (AV-7): Edit > Undo gives the virtual sample its name back");
+                check (model->selectedVirtualId() == std::optional<std::int64_t> (vSliced), "after Edit > Undo it is still the selected row");
+                // In the sorted view (Order: Name) a rename moves the row: the selection moves with it, so a second edit in the
+                // Info tab changes the same virtual sample. A move is refused there (the saved order is not changed).
+                {
+                    model->setManualView (false);
+                    model->select (rowOf (vSliced), false);
+                    const int before = model->selectedIndex();
+                    const auto itemsBefore = snapshotState().collectionItems;
+                    auto rename = [&] (const std::string& to)
+                    {
+                        sv::virt::VirtualSampleEdit e; e.name = to;
+                        return model->organise ("Could not rename", [&] { return sv::virt::editVirtualSample (model->organisation(), [this] { return model->writesBlocked(); }, vSliced, e); });
+                    };
+                    const bool first = rename ("0000 first by name");
+                    const int atFirst = model->selectedIndex();
+                    const bool keptFirst = model->selectedVirtualId() == std::optional<std::int64_t> (vSliced) && atFirst == rowOf (vSliced);
+                    const bool last = rename ("zzzz last by name");
+                    const int atLast = model->selectedIndex();
+                    const bool keptLast = model->selectedVirtualId() == std::optional<std::int64_t> (vSliced) && atLast == rowOf (vSliced);
+                    sv::virt::VirtualSampleEdit rate; rate.rating = std::optional<int> (5);
+                    const bool rated = model->organise ("Could not rate", [&] { return sv::virt::editVirtualSample (model->organisation(), [this] { return model->writesBlocked(); }, vSliced, rate); });
+                    const bool ratedSame = db.scalarInt ("SELECT COALESCE(rating, 0) FROM virtual_samples WHERE id = " + std::to_string (vSliced)) == 5
+                                           && model->selectedVirtualId() == std::optional<std::int64_t> (vSliced);
+                    model->moveManualItem (atLast, 0);
+                    const bool moveRefused = snapshotState().collectionItems == itemsBefore && model->selectedIndex() == atLast;
+                    model->undo(); model->undo(); model->undo();
+                    const bool undone = nameOf (vSliced) == oldName && model->selectedVirtualId() == std::optional<std::int64_t> (vSliced);
+                    model->setManualView (true);
+                    model->select (rowOf (vSliced), false);
+                    check (first && last && rated && keptFirst && keptLast && atFirst != atLast && ratedSame && moveRefused && undone,
+                           "Order: Name: a renamed virtual sample moves in the list (row " + std::to_string (before) + " to " + std::to_string (atFirst) + ", then "
+                           + std::to_string (atLast) + ") and stays the selected row; the next edit changes it, not another row; a move is refused; three Undos restore it");
+                }
                 // The Delete key on the row removes the reference only; Edit > Undo puts it back.
                 model->select (rowOf (vSliced), false);
                 const bool handled = press (*window, main.browser(), juce::KeyPress (juce::KeyPress::deleteKey), "main window (browser)");
@@ -4153,6 +4219,10 @@ public:
         Theme::loadDefault();
         lookAndFeel = std::make_unique<ModularLookAndFeel>();
         juce::LookAndFeel::setDefaultLookAndFeel (lookAndFeel.get());
+        // The exit rule's guard stops the process in every self-test, measurement and screenshot mode (CI): a model
+        // destroyed while a background job still runs fails the run instead of passing by luck.
+        for (const auto& a : args)
+            if (a.endsWith ("-selftest") || a == "--screenshot" || a == "--measure-interface") AppModel::abortOnTeardownViolation = true;
         if (args.contains ("--evidence-selftest"))
         {
             selfTest = std::make_unique<EvidenceSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });

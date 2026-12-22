@@ -20,6 +20,8 @@
 #include "sv/core/Json.h"
 #include "sv/core/Log.h"
 #include "sv/core/Util.h"
+#include <cstdio>
+#include <cstdlib>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -221,7 +223,7 @@ AppModel::~AppModel()
     smartEvaluator.reset();   // stream B's Any evaluations: interrupted and waited for (its destructor)
     worker.reset();           // stream B's organisation worker (screen 08, large undo): asked to stop, waited for
     waitForBackgroundJobs();
-    jassert (backgroundJobsRunning() == 0);
+    if (const int n = backgroundJobsRunning(); n > 0) teardownViolation ("after the destructor's waits", n);
     similar.reset();     // Stream E: stops its indexing thread (after the jobs that query it)
     waveforms.reset();   // stops its workers before anything they could call back into goes
     if (scanner) { scanner->cancel(); scanner->wait(); }
@@ -276,7 +278,25 @@ void AppModel::noteRecentSearch (const juce::String& t)
 void AppModel::setSource (const Source& s)
 {
     src = s;
+    srcIsCollection = false;
+    if (src.kind == SourceKind::collection && organiser)
+        if (auto info = organiser->node (virt::NodeId { src.nodeId })) srcIsCollection = info->kind == virt::NodeKind::collection;
     runQuery();
+}
+
+std::optional<AppModel::ManualKey> AppModel::selectedManualKey() const
+{
+    if (! manual || selected < 0 || selected >= (int) manualRows.size() || selected >= (int) manual->rows.size()) return std::nullopt;
+    return ManualKey { manualRows[(std::size_t) selected].id, manual->rows[(std::size_t) selected].kind, selected };
+}
+
+void AppModel::reselectManual (const std::optional<ManualKey>& key)
+{
+    if (! key || ! manual) return;
+    for (std::size_t i = 0; i < manualRows.size() && i < manual->rows.size(); ++i)
+        if (manualRows[i].id == key->id && manual->rows[i].kind == key->kind) { selected = (int) i; return; }
+    // The row is gone (removed, or its step undone): the row now at its place, or the last one.
+    selected = manualRows.empty() ? -1 : std::min (key->index, (int) manualRows.size() - 1);
 }
 
 void AppModel::runQuery()
@@ -461,12 +481,11 @@ void AppModel::refresh (bool keepSelection)
     clearSmartCounts();
     if (manual)
     {
-        const auto id = selectedId();
+        const auto key = selectedManualKey();
         pages.clear();
-        buildManualOrder();
+        if (! buildManualOrder()) { runQuery(); return; }   // the node no longer lists its own items (gone, or it has sub-folders now)
         total = (std::int64_t) manualRows.size();
-        if (keepSelection && id)
-            for (std::size_t i = 0; i < manualRows.size(); ++i) if (manualRows[i].id == *id) { selected = (int) i; break; }
+        if (keepSelection) reselectManual (key);
         if (selected >= total) selected = (int) total - 1;
     }
     else if (smartAny)
@@ -592,11 +611,16 @@ int AppModel::backgroundJobsRunning() const
 AppModel::TeardownCheck::~TeardownCheck()
 {
     // The last member, so the first destroyed: no other member has gone yet.
-    if (const int n = model.backgroundJobsRunning(); n > 0)
-    {
-        log::warning ("exit: " + std::to_string (n) + " background job(s) still running while the interface model is destroyed");
-        jassertfalse;
-    }
+    if (const int n = model.backgroundJobsRunning(); n > 0) model.teardownViolation ("while the interface model's members are destroyed", n);
+}
+
+void AppModel::teardownViolation (const char* where, int jobs) const
+{
+    const std::string what = "exit: " + std::to_string (jobs) + " background job(s) still running " + where + " (AppModel's exit rule)";
+    log::error (what);
+    std::fprintf (stderr, "%s\n", what.c_str());
+    if (abortOnTeardownViolation.load()) { std::fflush (stderr); std::abort(); }
+    jassertfalse;
 }
 
 // SV-R26 (Stream A, 14 December 2026): a refresh's count of the browser's results, and the selected sample's
@@ -1259,7 +1283,7 @@ void AppModel::moveManualItem (int from, int to)
     const auto item = manual->itemIds[(std::size_t) from];
     if (item <= 0) return;                       // a pending reference keeps the place it had in the backup
     const auto node = virt::NodeId { manual->node };
-    const auto keep = manualRows[(std::size_t) from].id;
+    const ManualKey keep { manualRows[(std::size_t) from].id, manual->rows[(std::size_t) from].kind, from };
     // Position: the index among the other items (the moved one and pending references left out), as the
     // Organiser counts; `to` is the row's index in the list without it.
     std::size_t position = 0;
@@ -1270,7 +1294,7 @@ void AppModel::moveManualItem (int from, int to)
         if (manual->itemIds[(std::size_t) i] > 0) ++position;
     }
     organise ("Could not change the order", [&] { return organiser->moveItems ({ item }, node, position); });
-    for (std::size_t i = 0; i < manualRows.size(); ++i) if (manualRows[i].id == keep) { selected = (int) i; break; }
+    reselectManual (keep);
     notify (onSelection);
 }
 
@@ -1885,7 +1909,14 @@ void AppModel::afterEdit (std::int64_t, bool labelsChanged)
     clearSmartCounts();
     treeDirty = true;
     if (smartAny) evaluateSmartAny (selectedId(), false);
-    if (manual) { buildManualOrder(); total = (std::int64_t) manualRows.size(); if (selected >= total) selected = (int) total - 1; }
+    if (manual)
+    {
+        const auto key = selectedManualKey();
+        if (! buildManualOrder()) { runQuery(); return; }
+        total = (std::int64_t) manualRows.size();
+        reselectManual (key);
+        if (selected >= total) selected = (int) total - 1;
+    }
     if (labelsChanged) updateReviewCount();
     notify (onResults);
     notify (onSelection);
@@ -2146,8 +2177,15 @@ void AppModel::afterOrganisationChange()
     clearSmartCounts();
     pages.clear();
     notify (onData);
-    // A collection's items or a smart folder's rules may have changed: list the source again.
-    if (src.kind == SourceKind::collection || src.kind == SourceKind::smart) runQuery();
+    // A collection's items or a smart folder's rules may have changed: list the source again. In a saved order or its
+    // sorted view the selection stays on the row it was on (runQuery alone selects the first row: after a rename or a
+    // rating in a virtual sample's Info tab the inspector then showed another row's sample).
+    const auto key = selectedManualKey();
+    if (src.kind == SourceKind::collection || src.kind == SourceKind::smart)
+    {
+        runQuery();
+        if (key && manual && manual->node == src.nodeId) { reselectManual (key); notify (onSelection); }
+    }
     else notify (onResults);
 }
 

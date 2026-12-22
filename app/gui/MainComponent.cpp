@@ -111,8 +111,7 @@ void MainComponent::syncChromeToSource()
     {
         case SourceKind::collection:
             railIndex = 1;
-            for (const auto& it : model.tree())
-                if (it.kind == TreeItem::Kind::collection && it.id == src.nodeId) { if (it.nodeKind == "collection") tab = 1; break; }
+            if (model.sourceIsCollection()) tab = 1;   // the model's answer (asked when the source was set), not the sidebar's visible rows
             break;
         case SourceKind::smart:      railIndex = 2; break;
         case SourceKind::favourites: railIndex = 3; break;
