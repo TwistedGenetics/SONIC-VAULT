@@ -224,6 +224,9 @@ struct Faults
      *  names is emulated (exists, isDirectory, createDirectory, createFile, renameNoReplace), not opening
      *  an existing entry under another case, and only ASCII case (not Unicode case or normalisation). */
     bool caseInsensitive = false;
+    /** Windows and FAT-family names, emulated: a name with " * < > ? | cannot be created; a trailing dot or
+     *  space is dropped; "a:b" is the entry "a" (an NTFS stream). Only the last component of a path is looked at. */
+    bool windowsNames = false;
 };
 
 /** Whether `dir`'s file system tells names apart by case: a probe file is created and looked up under
@@ -247,21 +250,30 @@ public:
     Faults& faults() { return f_; }
     std::uint64_t written() const { return written_; }
 
-    bool exists (const fs::path& p) override { return real_->exists (p) || caseTwin (p).has_value(); }
-    bool isDirectory (const fs::path& p) override
+    bool exists (const fs::path& q) override { bool bad = false; const auto p = win (q, bad); return ! bad && (real_->exists (p) || caseTwin (p).has_value()); }
+    bool isDirectory (const fs::path& q) override
     {
+        bool bad = false;
+        const auto p = win (q, bad);
+        if (bad) return false;
         if (real_->isDirectory (p)) return true;
         auto twin = caseTwin (p);
         return twin && real_->isDirectory (*twin);
     }
-    Result<void> createDirectory (const fs::path& p) override
+    Result<void> createDirectory (const fs::path& q) override
     {
+        bool bad = false;
+        const auto p = win (q, bad);
+        if (bad) return fail (errc::ioError, "emulated Windows: the name is not allowed: " + sv::pathToUtf8 (q));
         if (denied (p)) return fail (errc::permissionDenied, "injected: permission denied creating " + sv::pathToUtf8 (p));
         if (caseTwin (p)) return fail (errc::destinationExists, "exists: " + sv::pathToUtf8 (p));   // as the real one reports it
         return real_->createDirectory (p);
     }
-    Result<std::unique_ptr<OutputFile>> createFile (const fs::path& p) override
+    Result<std::unique_ptr<OutputFile>> createFile (const fs::path& q) override
     {
+        bool bad = false;
+        const auto p = win (q, bad);
+        if (bad) return Error { errc::ioError, "emulated Windows: the name is not allowed: " + sv::pathToUtf8 (q) };
         if (f_.onCreateFile) f_.onCreateFile (p);
         if (denied (p)) return Error { errc::permissionDenied, "injected: permission denied creating " + sv::pathToUtf8 (p) };
         if (caseTwin (p)) return Error { errc::destinationExists, "exists: " + sv::pathToUtf8 (p) };
@@ -281,8 +293,10 @@ public:
         if (caseTwin (b)) return fail (errc::destinationExists, "exists: " + sv::pathToUtf8 (b));
         return real_->renameNoReplace (a, b);
     }
-    Result<void> removeFile (const fs::path& p) override
+    Result<void> removeFile (const fs::path& q) override
     {
+        bool bad = false;
+        const auto p = win (q, bad);
         if (f_.failRemove) return fail (errc::ioError, "injected: remove failed");
         if (auto s = sharingCheck (p, "remove"); ! s.ok()) return s;
         return real_->removeFile (p);
@@ -307,6 +321,18 @@ private:
                 return fail (errc::ioError, std::string ("emulated Windows sharing violation: ") + what + " " + sv::pathToUtf8 (p)
                                             + " while " + sv::pathToUtf8 (*open) + " is open");
         return {};
+    }
+
+    /** With windowsNames: the path as Windows would take it (`bad`: it would refuse the name). */
+    fs::path win (const fs::path& p, bool& bad) const
+    {
+        if (! f_.windowsNames) return p;
+        auto name = sv::pathToUtf8 (p.filename());
+        if (name.find_first_of ("\"*<>?|") != std::string::npos) { bad = true; return p; }
+        if (const auto colon = name.find (':'); colon != std::string::npos) name.erase (colon);
+        while (! name.empty() && (name.back() == '.' || name.back() == ' ')) name.pop_back();
+        if (name.empty()) { bad = true; return p; }
+        return p.parent_path() / sv::utf8ToPath (name);
     }
 
     /** With caseInsensitive: another entry of p's folder whose name differs from p's only in ASCII case. */

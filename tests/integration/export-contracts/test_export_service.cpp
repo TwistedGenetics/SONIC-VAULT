@@ -583,6 +583,23 @@ ProfileRun exportAndReadBack (App& app, const std::string& profileId, std::vecto
     for (auto f : extraPrograms) { o.programs.push_back (f); programNames += std::string (programNames.empty() ? "" : ",") + ex::programFormatName (f); }
     auto prepared = app.service->prepare (scope, o);
     REQUIRE (prepared.ok());
+    if (! prepared->canExport() && prepared->preflight.status.code == ex::errc::nameNotAccepted)
+    {
+        // This machine's file system does not take the names the profile's rules allow (Windows: the pack's '?',
+        // the folders' '*' and trailing dot). The export says so before writing anything, and the person plans with
+        // the destination's rules instead. The read-back then checks the same profile rules on the stricter names.
+        WARN ("the destination refused the profile's names; planned again with NTFS rules: " << prepared->preflight.status.message);
+        CHECK_FALSE (prepared->preflight.unacceptedNames.empty());
+        const auto charset = o.settings.rules.charset;
+        const auto maxChars = o.settings.rules.maxNameChars;
+        const auto countsExtension = o.settings.rules.charLimitIncludesExtension;
+        o.settings.rules = ex::NameRules::forFs (ex::TargetFs::ntfs);
+        o.settings.rules.charset = charset;
+        o.settings.rules.maxNameChars = maxChars;
+        o.settings.rules.charLimitIncludesExtension = countsExtension;
+        prepared = app.service->prepare (scope, o);
+        REQUIRE (prepared.ok());
+    }
     INFO (blockers (*prepared));
     REQUIRE (prepared->canExport());
     run.qa = prepared->qa;
@@ -594,6 +611,9 @@ ProfileRun exportAndReadBack (App& app, const std::string& profileId, std::vecto
     c::CancelToken cancel;
     const auto outcome = app.exportOnWorker (*prepared, cancel);
     INFO (verifyText (outcome.verify));
+    INFO ("job " << ex::jobStateName (outcome.report.state) << "; " << outcome.report.destinationError.code << ": " << outcome.report.destinationError.message);
+    for (const auto& item : outcome.report.items)
+        if (! item.code.empty()) UNSCOPED_INFO ("item " << item.index << ": " << item.code << ": " << item.detail);
     REQUIRE (outcome.report.state == ex::JobState::completed);
     CHECK (outcome.verify.passed());
     run.pack = outcome.report.target;

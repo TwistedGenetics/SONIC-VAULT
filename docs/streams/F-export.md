@@ -671,3 +671,42 @@ marked "hardware compatibility unverified".
 
 - The profile read-back tests ran with the configured Python; none was skipped.
 - F's local gui build was deleted for the TSan run and not rebuilt.
+
+### Session of 22 December 2026, later (F-gui4): names the destination does not take
+
+Branch `integration-work/F-gui4`, from `origin/integration/2026-12-14` at `b04b31bd`. Integration run 50951330923
+failed four profile read-back tests on Windows (generic-folder, sfz, decent-sampler, ableton-push-3) at
+`REQUIRE (outcome.report.state == completed)`, with the job `failed` and no error printed.
+
+**Cause (inferred; the log did not hold the job's error, and no Windows machine was available).**
+- The four failing profiles are exactly the four whose export block uses APFS name rules; the five that passed
+  use exFAT or FAT32 rules.
+- The tests' pack is named with `?`, its folders with `*` and a trailing dot. APFS rules keep those; Windows
+  refuses or changes them.
+- So the export was planned with names the destination's file system does not take, started, and failed when it
+  created them.
+
+**This is a defect in the export, not only in the test.** Since the first folder exporter (`0548a374`, 1
+December), a plan made with rules more permissive than the destination's own file system was started and then
+failed part-way. It affects any Unicode-rules export (generic folder, SFZ, Decent Sampler, Push) whose pack,
+folder, virtual sample or collection name holds `" * : < > ? \ |` or ends in a dot or space, written on Windows
+or onto an exFAT or FAT32 card. Source file names cannot hold those characters there, but names typed in the app
+can.
+
+**Fix (`8d8ce959`).** The pre-flight now asks the destination: for each such feature the plan's names have, a probe
+file `.sv-name-probe-<uuid>...` is created in the destination folder (never inside a library), checked and
+removed. A destination that refuses or changes one refuses the export before anything is written, with error
+`name_not_accepted`, the names, and what to do (plan with the destination's file system, or rename). Plain
+names are not probed. Windows device names (CON, NUL ...) are not probed.
+
+**Tests**
+- `tests/streams/export/test_destination_names.cpp` (4 tests): through an emulation of Windows names
+  (`Faults::windowsNames`) on every platform, and on the real file system whichever kind it is.
+- The profile read-back tests now print the job's state and error, and, when the destination refuses the
+  profile's names, plan again with NTFS rules and read that export back. No test is skipped or weakened.
+- At `8d8ce959` (Linux): the whole gui suite, 700 tests: 693 passed, 4 failed, 3 skipped. The failures are the 3
+  intended ones and Stream C's `editor: S-5 harness FINDING (H1)`, which also failed in run 50951330923 and is
+  not F's. F's tests: `export:` 125, 123 passed, 2 skipped; `integration:` 27 of 27. App self-tests: export
+  40/40, editor 60/60, integration 95/95.
+- **Not verified:** anything on Windows or on a real exFAT or FAT32 volume. The cause is inferred as above; the
+  next Windows run prints the job's error if the export still fails.

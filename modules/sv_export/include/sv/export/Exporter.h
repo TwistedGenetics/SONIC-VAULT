@@ -63,6 +63,17 @@ inline constexpr const char* stagingMarkerFormat = "sv-export-staging/1";
 /** Name of the manifest written beside a pack (ManifestPlacement::beside). */
 std::string besideManifestName (const std::string& rootName);
 
+/** A name of the plan that the destination's own file system does not write as it is: it refuses a character
+ *  of the name, or silently changes it (Windows and the FAT family drop a trailing dot or space; NTFS reads
+ *  "a:b" as a stream of "a"). Found by probing the destination before anything is written. */
+struct UnacceptedName
+{
+    std::string path;                      // "<root>/<relative path>", the first one with this feature
+    std::string feature;                   // the character ("?"), "a trailing dot" or "a trailing space"
+    std::size_t names = 1;                 // how many names of the plan have it
+    std::string reason;
+};
+
 /** Two plan paths that are one name on the destination's file system (E-114). */
 struct NameClash
 {
@@ -118,6 +129,11 @@ struct Preflight
     // file system, so neither is probed.
     std::optional<bool> destinationCaseInsensitive;   // set when probed
     std::vector<NameClash> clashes;
+    // Names the destination does not take (name_not_accepted). A plan made with rules more permissive than
+    // the destination's file system (APFS rules on an exFAT card, or any Unicode-rules plan on Windows) can hold
+    // names with " * : < > ? \ | or a trailing dot or space. Each such feature the plan uses is probed in the
+    // destination folder with a file `.sv-name-probe-<uuid>...`, removed again; never inside a library.
+    std::vector<UnacceptedName> unacceptedNames;
     // Absolute path lengths (lead decision E-114, item 3). Every path the export writes, renames or removes
     // is counted as given, in its longest form: inside the staging folder `.sv-export-<uuid>/`, and for a
     // replace also under its `replaced/` folder (the existing target's own files, as listed), and the extra

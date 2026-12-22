@@ -231,6 +231,98 @@ Result<bool> probeCaseInsensitive (ExportFs& fs, const fs::path& dir)
     return foundUnderOtherCase;
 }
 
+/** The features of `name` that some file systems refuse or change: each of " * : < > ? \ |, "a trailing dot",
+ *  "a trailing space". Windows device names (CON, NUL, ...) are not probed: creating one opens the device. */
+std::vector<std::string> riskyNameFeatures (const std::string& name)
+{
+    std::vector<std::string> out;
+    for (char c : std::string ("\"*:<>?\\|"))
+        if (name.find (c) != std::string::npos) out.push_back (std::string (1, c));
+    if (! name.empty() && name.back() == '.') out.push_back ("a trailing dot");
+    if (! name.empty() && name.back() == ' ') out.push_back ("a trailing space");
+    return out;
+}
+
+/** Whether `dir`'s file system writes a name with `feature` as it is: a probe file with the feature is created,
+ *  looked for under its own name and under the name the feature would be changed to, and removed. */
+Result<bool> probeNameFeature (ExportFs& fs, const fs::path& dir, const std::string& feature)
+{
+    const std::string base = ".sv-name-probe-" + newUuid() + "-a";
+    const bool trailing = feature.size() > 1;
+    const std::string name = trailing ? base + (feature == "a trailing dot" ? "." : " ") : base + feature + "b";
+    const auto probe = dir / utf8ToPath (name);
+    const auto changed = dir / utf8ToPath (base);    // what a stripped trailing character, or an NTFS stream "a:b", leaves
+    bool accepted = false;
+    {
+        auto f = fs.createFile (probe);
+        if (f)
+        {
+            (void) (*f)->close();
+            accepted = fs.exists (probe) && ! fs.exists (changed);
+        }
+    }
+    // Remove whatever was made, under either name.
+    Result<void> removed {};
+    if (fs.exists (changed)) removed = fs.removeFile (changed);
+    if (fs.exists (probe)) removed = fs.removeFile (probe);
+    if (fs.exists (probe) || fs.exists (changed))
+        return fail (errc::caseProbeFailed, "the probe file " + pathToUtf8 (probe) + " could not be removed"
+                                            + (removed.ok() ? std::string() : " (" + removed.error().message + ")") + "; remove it by hand");
+    return accepted;
+}
+
+/** The plan's names with a feature the destination does not take, one entry per feature (the first name that
+ *  has it, and how many do). A ZIP export writes only the archive (and a manifest beside it) at the destination. */
+Result<std::vector<UnacceptedName>> unacceptedNamesAt (const ExportPlan& plan, TargetKind kind, ExportFs& fs, const fs::path& dir,
+                                                       const std::vector<std::string>& extraFiles)
+{
+    struct Seen { std::string path; std::size_t names = 0; };
+    std::map<std::string, Seen> features;
+    auto note = [&] (const std::string& component, const std::string& path)
+    {
+        for (const auto& f : riskyNameFeatures (component))
+        {
+            auto& s = features[f];
+            if (s.names++ == 0) s.path = path;
+        }
+    };
+    auto noteParts = [&] (const std::string& relative)
+    {
+        for (const auto& part : sv::split (relative, '/')) if (! part.empty()) note (part, plan.rootName + "/" + relative);
+    };
+    note (plan.rootName, plan.rootName);
+    if (kind == TargetKind::folder)
+    {
+        for (const auto& folder : plan.folders) noteParts (folder);
+        for (const auto& item : plan.items) if (! item.skipped) note (item.fileName, plan.rootName + "/" + item.relativePath);
+        for (const auto& extra : extraFiles) noteParts (extra);
+    }
+    std::vector<UnacceptedName> out;
+    if (features.empty()) return out;
+    {
+        // A control first: when even a plain name cannot be made here (a read-only or missing folder), that is not
+        // a matter of names, and the export's own checks report it.
+        const auto control = dir / utf8ToPath (".sv-name-probe-" + newUuid());
+        auto f = fs.createFile (control);
+        if (! f) return out;
+        (void) (*f)->close();
+        const auto removed = fs.removeFile (control);
+        if (! removed.ok() || fs.exists (control))
+            return fail (errc::caseProbeFailed, "the probe file " + pathToUtf8 (control) + " could not be removed; remove it by hand");
+    }
+    for (const auto& [feature, seen] : features)
+    {
+        auto ok = probeNameFeature (fs, dir, feature);
+        if (! ok) return ok.error();
+        if (*ok) continue;
+        const std::string what = feature.size() > 1 ? feature : "the character " + feature;
+        out.push_back ({ seen.path, feature, seen.names,
+                         "'" + seen.path + "' has " + what + ", which this destination's file system does not write as it is"
+                         + (seen.names > 1 ? " (" + std::to_string (seen.names) + " names have it)" : std::string()) });
+    }
+    return out;
+}
+
 /** The plan's paths that are one name on a case-insensitive file system: the later path of each pair, in
  *  plan order (folders first, as they are created), and every item inside a clashing folder. */
 std::vector<NameClash> caseClashes (const ExportPlan& plan)
@@ -422,6 +514,33 @@ Preflight preflight (const ExportPlan& plan, const fs::path& destinationParent, 
             const auto& first = pf.longPaths.front();
             const std::string summary = std::to_string (pf.longPaths.size()) + (pf.longPaths.size() == 1 ? " path is" : " paths are") + " too long: " + first.reason;
             setFirst (errc::pathTooLong, summary);
+        }
+    }
+
+    // Names the destination takes (name_not_accepted): probed only for the features the plan's names have, and
+    // only when nothing else blocks the export, so a refused export writes no probe.
+    if (isNone (pf.status))
+    {
+        bool probeInLibrary = false;
+        for (const auto& lib : guard.libraryRoots)
+        {
+            auto root = fs.resolve (lib);
+            if (pathWithin (*parent, root ? *root : lib, guardRules)) probeInLibrary = true;
+        }
+        if (! probeInLibrary)
+        {
+            if (auto names = unacceptedNamesAt (plan, kind, fs, pf.target.parent_path(), plannedExtraFiles); ! names)
+                setFirst (names.error().code, names.error().message);
+            else if (! names->empty())
+            {
+                pf.unacceptedNames = std::move (*names);
+                std::size_t total = 0;
+                for (const auto& n : pf.unacceptedNames) total += n.names;
+                setFirst (errc::nameNotAccepted, "the destination does not take " + std::to_string (total) + (total == 1 ? " name" : " names")
+                                                 + " of this export: " + pf.unacceptedNames.front().reason
+                                                 + ". Plan with the destination's file system (for example exFAT or FAT32), or rename them."
+                                                   " Nothing was written.");
+            }
         }
     }
 
