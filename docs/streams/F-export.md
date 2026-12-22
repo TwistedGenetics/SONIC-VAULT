@@ -586,6 +586,7 @@ unchanged.
 | `e0d8a506` | `svtest.sh <F> gui -R "^export: \|^integration: "` | 130 tests: 128 passed, 0 failed, 2 skipped (the read-only case as root; no small volume); the 15 integration tests include the 3 preview tests |
 | `e0d8a506` | `--export-selftest` again (level-match line, the kit-drop preview) | 40 of 40 checks, exit 0; 11 previews |
 | `e0d8a506`, `tsan` build (libraries) | `svtest.sh <F> tsan -R "export in the app\|^export: export validation\|^export: rendering\|^export: render cache\|^export: previews\|export end to end"` | 28 tests: 28 passed, **0 ThreadSanitizer warnings**; started with 14 GB free, deleted afterwards (lead's disk rule). The app itself was not run under TSan |
+| `3c576048` (`origin/integration/2026-12-14` at `0d4aeed0` merged, 21 December; no conflicts) | `svtest.sh <F> gui` (the whole suite); `F-scripts/selftests.sh` | 655 tests: 649 passed, 3 failed (the 3 intended), 3 skipped; `export:` 113 passed, 2 skipped; `integration:` 15 of 15. `--export-selftest` 40/40, `--editor-selftest` 60/60, `--integration-selftest` 88/88 (it includes A's check that every menu item has its own ID) |
 
 New checks of `--export-selftest`:
 - **Previews.**

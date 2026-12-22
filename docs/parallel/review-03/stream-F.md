@@ -596,5 +596,12 @@ Branch `integration-work/F-gui2`, made by the lead at `0f3a3656` (the integratio
   - F's tests: 130, 128 passed, 2 skipped (the read-only case as root; no small volume);
   - the export self-test: 40/40, 11 previews;
   - TSan (libraries): 28 targeted tests passed, 0 ThreadSanitizer warnings; the build was deleted afterwards.
+- At `3c576048` (the integration head `0d4aeed0` merged on 21 December, after a pause of six days; no conflicts):
+  - the whole gui suite: 655 tests, 649 passed, 3 failed (the 3 intended), 3 skipped;
+  - the app self-tests: export 40/40, editor 60/60, integration 88/88.
+
+**Screenshot baselines:** none changed or promoted. The 11 `export-*.png` files in
+`docs/parallel/owner-questions/F/` are previews for the owner package; three are new (`export-03-kit-drop`,
+`export-04-previews`, `export-08-sidebar-export`).
 
 **Open:** owner question F-13 (the pack builder's design), beside F-1 to F-12.
