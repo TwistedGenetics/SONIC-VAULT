@@ -24,8 +24,8 @@ written by B, analyse-selected by C. A also uses the worktree `sv-wt/int-A-edit`
 (loop points lost in rendered WAVs; `sv-wt/int-F`, `integration-work/fix-F`). All first-wave
 corrections are written and pushed; the work now is building and testing, one build at a time.
 
-**State:** E and D merged into the local integration branch (`5127f052`, then CI steps for the
-selection and MIDI self-tests; not pushed). A and C pass their tests and wait for one last run each; B has one
+**State:** E, D and C merged into the integration worktree
+(`6f937cde`; copy without CI on `integration-work/lead-d57-merge`). A passes its tests and waits for one last run; B has one
 small build left; F (SV-ENG-001) waits for its first build. Scores: DEFECT-REGISTER.md, progress table.
 
 ## Commits
