@@ -130,3 +130,7 @@ items 3, 42, 45, 46, 37 and 43.
 |---|---|---|---|
 | 21 Dec 23:37 to 22 Dec 05:19 | 5, then tapering | 4 (runs 23 to 26) | Runs 24 and 25 each exposed a platform failure that needed another run |
 | from 22 Dec 08:57 | 3 | 0 so far | Next run planned only when P0 and P1 items are merged |
+
+**22 December 2026, 19:11 and 19:46 UTC.** Above the normal three streams, with reasons: E restarted for SV-BETA-010 because it wrote that code and works while
+others build; the export worker restarted for SV-ENG-001, a defect in its own module, so that D, who found it, can verify it independently.
+The build slot stays single; neither adds CI jobs.

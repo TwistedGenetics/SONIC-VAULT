@@ -38,6 +38,12 @@ with a regression test on a branch) · VERIFIED (passes in CI on macOS) · OWNER
 | 021 | Loop works only after off and on | B | CAUSE FOUND | The Loop button starts as "on" while the player's loop starts "off" |
 | 022 | No multiple selection | A | FIXED | Never built: the browser holds one selected row |
 
+### Found by our own testing in this round
+
+| ID | What | Work | State | Cause |
+|---|---|---|---|---|
+| SV-ENG-001 | Every rendered WAV (editor Export Audio, edited sounds in pack export) loses its loop points and root note, with no message | Export worker (`ac3b4d4e73e99aa48`), `integration-work/fix-F`; verified by D | CAUSE FOUND | `Encode.cpp` writes only the audio chunks; the recipe's `metadata_out` flags are read by nobody. Found 22 December 19:41 by D's DSP-Lab fixtures; confirmed in the code by the lead |
+
 Also from D-57 §5: analyse selected samples, progress and cancel (after 022); legible inspector; visible measured BPM, pitch and key with
 accept and reject (C); clear unavailable / experimental / validated marks.
 
@@ -85,7 +91,8 @@ exists. Work not committed scores nothing. FIXED is not VERIFIED: that needs the
 | A | 4 | 4 | 2 (011, 022; Linux). 014 reported passing, its saved output is awaited; 001 waits for its corrected migration test | 75 % |
 | B | 10 (with the badge) | 10 | 2 (019, 021) | 60 % |
 | C | 5 | 5 | 4 (008, 013, 017, 018; Linux). 009: rule corrected again (a voice word inside a longer phrase), not built | 90 % |
-| D | 4 (005, 007, 015, DSP-Lab) | 4 | 2 (005 with simulated MIDI ports; 015 investigated). 007 waits for the reviewer; the DSP-Lab run has 7 failed rows and 1 error to explain | 75 % |
+| D | 4 (005, 007, 015, DSP-Lab) | 4 | 2 (005 with simulated MIDI ports; 015 investigated). 007 waits for the reviewer; the DSP-Lab run's failed rows are explained: 4 a fixture with no single fundamental, 2 a documented refusal, 1 SV-ENG-001; the report is not written | 75 % |
+| F | 1 (SV-ENG-001, added 19:46) | 0 | 0 | 0 % |
 | Second wave | 4 (010 with item 3; analyse selected; 43; 32) | 4 | 1 (analyse selected; Linux) | 63 % |
 
 ## 3. Rules specific to this round
