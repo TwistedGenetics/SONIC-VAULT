@@ -2393,7 +2393,7 @@ void AppModel::rescanLibrary (std::int64_t id, bool full)
     if (scanner && scanner->running()) return;
     rescan (full, id, full ? "Re-analyse Every File (library menu)" : "Rescan New and Changed Files (library menu)");
 }
-void AppModel::cancelScan() { if (scanner) scanner->cancel(); notify (onStatus); }
+void AppModel::cancelScan() { if (scanner) scanner->cancel(); measureCancelled = scanRunning(); notify (onStatus); }
 std::optional<library::LibraryRow> AppModel::libraryInfo (std::int64_t id)
 {
     for (auto& l : libraries()) if (l.id == id) return l;
@@ -2509,6 +2509,68 @@ void AppModel::measureSuggestions()
 {
     if (scanRunning()) return;
     rescanWithScope (false, 0, "Measure Suggestions (Library menu)", true);   // the pass counts its files itself (no count here: SV-R26)
+    scanMeasures = true;
+    ++measureSerial;
+}
+
+void AppModel::measureSamples (const std::vector<std::int64_t>& ids)
+{
+    std::vector<std::int64_t> wanted;
+    for (auto id : ids) if (id > 0 && std::find (wanted.begin(), wanted.end(), id) == wanted.end()) wanted.push_back (id);
+    if (wanted.empty()) return;
+    if (scanRunning())
+    {
+        editError = "The samples can be analysed when the scan that is running has ended";
+        notify (onStatus);
+        return;
+    }
+    editError.clear();
+    library::ScanOptions o;
+    o.measureOnly = std::move (wanted);
+    o.reason = "Analyse Selected Samples";
+    scanAllSuggestions = false;
+    scanner = std::make_unique<library::Scanner> (opts.database, o);
+    scanLibraryId = 0;
+    scanStartCpu = processCpuSeconds();
+    scanFull = false;
+    scanReason = o.reason;
+    scanRecorded = false;
+    measureCancelled = false;
+    scanMeasures = true;
+    ++measureSerial;
+    log::info ("analysing " + std::to_string (o.measureOnly.size()) + " selected samples");
+    if (! scanActivityHeld) { beginUserInitiatedActivity ("Analysing samples"); scanActivityHeld = true; }
+    scanner->start (0);
+    if (paused) scanner->pause();
+    lastAnalysedSeen = 0;
+    notify (onStatus);
+}
+
+AppModel::Measuring AppModel::measuring() const
+{
+    Measuring v;
+    if (! scanner || ! scanMeasures) return lastMeasured;
+    const auto& p = scanner->progress();
+    v.serial = measureSerial;
+    v.done = p.suggestionDone.load();
+    v.total = p.suggestionTotal.load();
+    v.running = scanner->running();
+    v.cancelling = v.running && measureCancelled;
+    v.waiting = v.running && ! p.suggesting.load();
+    if (v.running) return v;
+    auto files = [] (std::int64_t n) { return std::to_string (n) + (n == 1 ? " sample" : " samples"); };
+    if (! scanner->options().measureOnly.empty())
+    {
+        const auto r = scanner->measureReport();
+        v.summary = files (r.measured) + " measured";
+        if (r.alreadyMeasured > 0) v.summary += ", " + files (r.alreadyMeasured) + " already up to date";
+        if (! r.skipped.empty()) v.summary += ", " + files ((std::int64_t) r.skipped.size()) + " left out";
+        if (r.cancelled) v.summary = "Cancelled: " + v.summary + ". What was measured is kept";
+        for (auto& s : r.skipped) v.skipped.push_back (s.name + ": " + s.reason);
+    }
+    else v.summary = std::string (p.state.load() == 5 ? "Cancelled: " : "") + std::to_string (v.done) + " of " + files (v.total) + " measured" + (p.state.load() == 5 ? ". What was measured is kept" : "");
+    if (! scanner->lastError().empty()) v.skipped.push_back (scanner->lastError());
+    return v;
 }
 
 std::int64_t AppModel::unmeasuredSuggestionCount() { return library::outdatedSuggestionCount (*db); }
@@ -2541,6 +2603,7 @@ void AppModel::rescanWithScope (bool full, std::int64_t libraryId, const std::st
     scanLibraryId = libraryId;
     scanStartCpu = processCpuSeconds();
     scanFull = full;
+    scanMeasures = measureCancelled = false;
     scanReason = reason;
     scanRecorded = false;
     log::info ("scan started (" + std::string (full ? "full" : "incremental") + "): " + reason);
@@ -2657,7 +2720,8 @@ void AppModel::poll()
             StallScope scope ("scan finished");
             scanRecorded = true;
             if (scanActivityHeld) { endUserInitiatedActivity(); scanActivityHeld = false; }
-            recordFinishedScan();
+            if (scanMeasures) lastMeasured = measuring();                      // kept when a scan follows at once
+            if (scanner->options().measureOnly.empty()) recordFinishedScan();  // a measurement of chosen samples is not a scan
             if (similar && opts.autoUpdate) similar->requestUpdate (true);   // Stream E: index what the scan added or changed
             waveformPaths.clear();    // SV-R44: the scan may have recorded aliases and links (paths change)
             refresh (true);

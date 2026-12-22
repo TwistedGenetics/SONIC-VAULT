@@ -10,6 +10,7 @@
 #include "sv/library/Library.h"
 #include "sv/library/NameParser.h"
 #include "sv/library/Stages.h"
+#include "sv/library/ml_Suggestions.h"
 #include <algorithm>
 #include <fstream>
 #include <map>
@@ -335,4 +336,58 @@ TEST_CASE ("SV-BETA-009: measured, 10,000 names updated while ratings are being 
     CHECK (n == outdated);
     std::printf ("[measure] %lld of %lld names updated in %.2f s; %zu ratings set meanwhile, median wait %.1f ms, longest %.1f ms\n", (long long) n, (long long) outdated, seconds,
                  waits.size(), waits.empty() ? 0.0 : waits[waits.size() / 2], waits.empty() ? 0.0 : waits.back());
+}
+
+TEST_CASE ("D-57: Analyse Selected Samples measures the chosen files only, names what it leaves out, keeps your values and reads files only", "[library][owner][measureselected]")
+{
+    TempDir t;
+    const auto on = t.path / "On", away = t.path / "Away";
+    for (int i = 0; i < 6; ++i) writeWav (on / ("Bass_" + std::to_string (i) + ".wav"), saw (55.0 + i, 0.5, 1.0, 44100), 44100, 1);
+    writeWav (away / "Offline.wav", saw (70.0, 0.5, 1.0, 44100), 44100, 1);
+    const auto file = t.path / "lib.sqlite";
+    { auto db = sv::db::openLibraryDatabase (file); lib::registerLibrary (*db, on); lib::registerLibrary (*db, away); }
+    scan (file);
+    std::vector<std::int64_t> id;
+    std::int64_t offline = 0, assertions = 0;
+    {
+        auto db = sv::db::openLibraryDatabase (file);
+        for (int i = 0; i < 6; ++i) id.push_back (db->scalarInt ("SELECT id FROM sample_files WHERE filename = 'Bass_" + std::to_string (i) + ".wav'"));
+        offline = db->scalarInt ("SELECT id FROM sample_files WHERE filename = 'Offline.wav'");
+        lib::setUserAttribute (*db, id[0], "root_note", 31.0, std::nullopt, false);
+        lib::clearUserAttribute (*db, id[1], "root_note");
+        assertions = db->scalarInt ("SELECT count(*) FROM assertions");
+        CHECK (lib::outdatedSuggestionSamples (*db, id).size() == 6);
+    }
+    fs::rename (away, t.path / "Gone");
+    fs::remove (on / "Bass_3.wav");
+    auto values = [&] (sv::db::Database& db) { std::string v; auto st = db.prepare ("SELECT sample_id || attr_key || COALESCE(value_num, '') || COALESCE(value_text, '') || source || updated_at FROM sample_attributes ORDER BY sample_id, attr_key"); while (st.step()) v += st.text (0) + "\n"; return v; };
+    std::string before;
+    std::map<std::string, std::pair<std::string, fs::file_time_type>> audio;
+    { auto db = sv::db::openLibraryDatabase (file); before = values (*db); }
+    for (auto& e : fs::directory_iterator (on)) audio[e.path().filename().string()] = { bytes (e.path()), e.last_write_time() };
+    lib::ScanOptions o;
+    o.measureOnly = { id[0], id[1], id[2], id[3], offline, 999999 };
+    {
+        lib::Scanner s (file, o); s.start(); s.wait();
+        CHECK (s.progress().state.load() == 4);
+        const auto r = s.measureReport();
+        CHECK (r.requested == 6); CHECK (r.measured == 3); CHECK_FALSE (r.cancelled);
+        auto why = [&] (const std::string& name) { for (auto& k : r.skipped) if (k.name == name) return k.reason; return std::string(); };
+        CHECK (why ("Offline.wav").find ("offline") != std::string::npos);
+        CHECK (why ("Bass_3.wav").find ("missing") != std::string::npos);
+        CHECK (s.progress().discovered.load() == 0);                              // no folder was walked
+    }
+    auto db = sv::db::openLibraryDatabase (file);
+    CHECK (lib::outdatedSuggestionSamples (*db, { id[0], id[1], id[2] }).empty());
+    CHECK (lib::outdatedSuggestionSamples (*db, { id[4], id[5] }).size() == 2);     // not chosen: not measured
+    CHECK (values (*db) == before);
+    CHECK (db->scalarInt ("SELECT count(*) FROM assertions") > assertions);
+    CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'missing'") == 0);   // it is not a scan: no status changes
+    for (auto& [name, was] : audio) { CHECK (bytes (on / name) == was.first); CHECK (fs::last_write_time (on / name) == was.second); }
+    // The same again: nothing left to do.
+    o.measureOnly = { id[0], id[2] };
+    { lib::Scanner s (file, o); s.start(); s.wait(); CHECK (s.measureReport().alreadyMeasured == 2); CHECK (s.measureReport().measured == 0); CHECK (s.measureReport().skipped.empty()); }
+    // Cancelled before it starts work: nothing measured, nothing blamed on the files.
+    o.measureOnly = { id[4], id[5] };
+    { lib::Scanner s (file, o); s.pause(); s.start(); s.cancel(); s.wait(); const auto r = s.measureReport(); CHECK (r.measured + r.skipped.size() == 0); }
 }

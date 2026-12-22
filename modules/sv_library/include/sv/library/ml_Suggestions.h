@@ -51,6 +51,9 @@ std::string currentSuggestionVersion (std::string_view stage);
 /** Files (analysed, in enabled libraries; 0 = every library) whose suggestions are missing or outdated. */
 std::int64_t outdatedSuggestionCount (db::Database& db, std::int64_t libraryId = 0);
 
+/** Those of `ids` whose suggestions are missing or outdated, whatever the state of their files. */
+std::vector<std::int64_t> outdatedSuggestionSamples (db::Database& db, const std::vector<std::int64_t>& ids);
+
 struct SuggestionControl
 {
     std::int64_t libraryId = 0;                       // 0 = every enabled, online library

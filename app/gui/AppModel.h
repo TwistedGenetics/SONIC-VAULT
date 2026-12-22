@@ -487,6 +487,19 @@ public:
     /** D-11 (Library > Measure Suggestions): a scan of every library whose suggestion pass measures every file whose
         suggestions are missing or outdated. Nothing when a scan runs (the menu item is then unavailable). */
     void measureSuggestions();
+    /** Analyse Selected Samples (D-57 section 5): the same measurement for these samples only, on the scanner's workers.
+        Suggestions are stored as evidence; no value changes. Refused, with the reason, while a scan runs. */
+    void measureSamples (const std::vector<std::int64_t>& ids);
+    /** The measurement running now or just ended, of either command (MeasurePanel shows it). */
+    struct Measuring
+    {
+        bool running = false, cancelling = false, waiting = false;       // waiting: the scan before it (new files) still runs
+        std::int64_t done = 0, total = 0;
+        std::uint64_t serial = 0;                                        // another run, another number; 0 = none yet
+        std::string summary;                                             // when it has ended
+        std::vector<std::string> skipped;                                // "name: reason"
+    };
+    Measuring measuring() const;
     /** Whether suggestions wait for Measure Suggestions (Options::suggestionsOnRequest). */
     bool suggestionsOnRequest() const { return opts.suggestionsOnRequest; }
     /** Files whose suggestions are missing or outdated, in enabled libraries (for the menu and the self-test). */
@@ -724,6 +737,10 @@ private:
     juce::String text;
     std::vector<juce::String> recent;
     search::ParsedQuery parsed;
+    bool measureCancelled = false;
+    Measuring lastMeasured;
+    bool scanMeasures = false;                 // the scan was started by Measure Suggestions or Analyse Selected
+    std::uint64_t measureSerial = 0;
     search::ParsedQuery typed;                 // SV-BETA-013: the search field alone
     search::TypedOptions typedOptions;
     bool hideOffline = false;

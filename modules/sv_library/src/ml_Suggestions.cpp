@@ -83,6 +83,14 @@ std::int64_t outdatedSuggestionCount (db::Database& db, std::int64_t libraryId)
     return st.step() ? st.int64 (0) : 0;
 }
 
+std::vector<std::int64_t> outdatedSuggestionSamples (db::Database& db, const std::vector<std::int64_t>& ids)
+{
+    std::vector<std::int64_t> out;
+    auto st = db.prepare ("SELECT 1 FROM sample_files s WHERE s.id = ?1 AND " + outdatedClause());
+    for (auto id : ids) { st.reset(); st.bind (1, id); if (st.step()) out.push_back (id); }
+    return out;
+}
+
 void recordSuggestions (db::Database& db, std::int64_t sampleId, const ml::SuggestionResults& r, const std::string& pcmHash,
                         const std::string& decoder, std::int64_t framesAnalysed, double sampleRate, const std::string& measuredPitchProducer)
 {

@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "MeasurePanel.h"
 #include "StallMonitor.h"
 #include "MacSystem.h"
 #include "Widgets.h"
@@ -46,6 +47,8 @@ MainComponent::MainComponent (AppModel& m)
     : model (m), top (m), sidebar (m), browserPanel (m), inspectorPanel (m), rack (m), audition (m)
 {
     juce::Desktop::getInstance().addGlobalMouseListener (&inputNoter);
+    measure = std::make_unique<MeasurePanel> (model);
+    addChildComponent (*measure);
     installSystemEventObservers();
     for (auto* c : std::initializer_list<juce::Component*> { &top, &rail, &sidebar, &browserPanel, &inspectorPanel, &rack, &audition })
         addAndMakeVisible (c);
@@ -252,6 +255,7 @@ void MainComponent::resized()
     browserPanel.setBounds (r);
     phaseArea = browserPanel.getBounds().getUnion (inspectorPanel.getBounds());
     if (packBuilder) packBuilder->setBounds (phaseArea);   // Stream F hook (D-51)
+    if (measure) measure->place (browserPanel.getBounds());
     for (auto* d : { sidebarDivider.get(), inspectorDivider.get(), rackDivider.get() }) d->toFront (false);
 }
 
