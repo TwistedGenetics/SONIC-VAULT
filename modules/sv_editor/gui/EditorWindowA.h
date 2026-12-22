@@ -414,7 +414,7 @@ private:
     int pitchDrag = -1, effectDrag = -1;
     double pitchDragStart = 0;
     float zoomTextX = 0, zoomInfoX = 0, rackScroll = 0;
-    bool showLengthsNote = true, showKeysLabel = true;
+    bool showLengthsNote = true, showCustomLabel = true, showKeysLabel = true;
     // clipping containers (they take no clicks themselves): the History card's lists, the rack's components
     juce::Component leftClip, rackClip;
     juce::Viewport historyView;

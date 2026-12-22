@@ -1538,7 +1538,9 @@ void EditorWindowA::layoutSlicer (float sx, float sy, float sw)
     const float x = (float) sliceMethod.getRight() + 10;
     place (equalCount, x, sy, (float) equalCount.preferredWidth(), 34);
     equalLabelX = (float) equalCount.getRight() + 10;
-    const float fieldX = equalLabelX + measureText ("Custom", 15, Weight::regular) + 8;
+    float fieldX = equalLabelX + measureText ("Custom", 15, Weight::regular) + 8;
+    showCustomLabel = fieldX + 56 <= sx + sw;   // the word goes, not the field, when the slicer is narrow (the field's tooltip says it)
+    if (! showCustomLabel) fieldX = equalLabelX;
     place (equalCustom, fieldX, sy + 3, 56, 28);
     showLengthsNote = sx + sw - measureText ("lengths in ms", 14, Weight::regular) - 10 >= (method == 2 ? fieldX + 56 : x + 220);
 }
@@ -1921,7 +1923,7 @@ void EditorWindowA::paintCentre (juce::Graphics& g, const Geometry& geo)
             baseText (g, std::to_string (model.sensitivity), (float) sensitivity.getRight() - 12 + 10, baselineIn (sy, 34, 15), 15, Weight::bold, C.ink);
         }
         else if (method == 1) baseText (g, model.sourceBpm > 0 ? "Eighth notes at " + fixed (model.sourceBpm, 1) + " BPM" : std::string ("Needs the sample's tempo"), x, baselineIn (sy, 34, 15), 15, Weight::regular, C.ink2);
-        else baseText (g, "Custom", equalLabelX, baselineIn (sy, 34, 15), 15, Weight::regular, C.ink2);
+        else if (showCustomLabel) baseText (g, "Custom", equalLabelX, baselineIn (sy, 34, 15), 15, Weight::regular, C.ink2);
         const std::string l = "lengths in ms";
         if (showLengthsNote) baseText (g, l, sx + sw - measureText (l, 14, Weight::regular), baselineIn (sy, 34, 15), 14, Weight::regular, C.ink2);
     }

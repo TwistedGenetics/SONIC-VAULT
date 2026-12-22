@@ -110,6 +110,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
     {
         transport();
         honest();
+        wideSample();
         live();
         slicing();
         markers();
@@ -250,9 +251,46 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         now ([this] { check (! win().standingNotice().empty(), "honest: an edit that becomes unplayable while it plays stops, and is named; it does not turn into the original"); });
     }
 
+    /** A stereo sample of the test's own (the showcase library is mono): 16 hits from 0 to -45 dB, 125 ms apart, a tone in the
+        middle and another in the side. Its library is a folder of the test's output. */
+    void wideSample()
+    {
+        now ([this]
+        {
+            const int rate = 44100, n = 2 * rate;
+            std::vector<std::int16_t> s ((std::size_t) n * 2);
+            for (int i = 0; i < n; ++i)
+            {
+                const int hit = i / (rate / 8);
+                const double t = (i % (rate / 8)) / (double) rate, a = 0.45 * std::pow (10.0, -3.0 * hit / 20.0) * std::exp (-t / 0.03) * std::min (1.0, t * 2000);
+                const double mid = a * std::sin (2 * 3.141592653589793 * 220 * t), side = 0.6 * a * std::sin (2 * 3.141592653589793 * 1500 * t);
+                s[(std::size_t) i * 2] = (std::int16_t) std::lround (32767 * (mid + side));
+                s[(std::size_t) i * 2 + 1] = (std::int16_t) std::lround (32767 * (mid - side));
+            }
+            const auto lib = fs::absolute (out / "wide-library");
+            fs::remove_all (lib);
+            fs::create_directories (lib);
+            juce::File file (juce::String::fromUTF8 (pathToUtf8 (lib / "Wide Hits.wav").c_str()));
+            {
+                juce::FileOutputStream f (file);
+                const int bytes = n * 4;
+                f.write ("RIFF", 4); f.writeInt (36 + bytes); f.write ("WAVEfmt ", 8); f.writeInt (16); f.writeShort (1); f.writeShort (2);
+                f.writeInt (rate); f.writeInt (rate * 4); f.writeShort (4); f.writeShort (16); f.write ("data", 4); f.writeInt (bytes);
+                for (auto v : s) f.writeShort (v);
+            }
+            (void) model->addLibrary (lib);
+        });
+        until ("the stereo sample to be scanned", [this]
+        {
+            wideId = model->database().scalarInt ("SELECT COALESCE(min(id), 0) FROM sample_files WHERE filename = 'Wide Hits.wav' AND channels = 2 AND frames > 0");
+            return wideId != 0 && ! model->scanRunning();
+        });
+        now ([this] { check (wideId != 0, "the test's stereo sample is in the library"); if (wideId != 0) remember (wideId); });
+    }
+
     void live()
     {
-        now ([this] { model->setLoop (true); open (stereoId, host); });
+        now ([this] { model->setLoop (true); open (wideId, host); });
         until ("the stereo sample's editor", [this] { return host != nullptr; });
         now ([this]
         {
@@ -278,7 +316,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
     // ---- SV-BETA-006 ----------------------------------------------------------------------------------------------
     void slicing()
     {
-        now ([this] { model->setLoop (false); open (stereoId, host); });
+        now ([this] { model->setLoop (false); open (wideId, host); });
         until ("the editor for slicing", [this] { return host != nullptr; });
         now ([this]
         {
@@ -313,8 +351,9 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             std::string t;
             for (auto n : counts) t += std::to_string (n) + " ";
             check (std::is_sorted (counts.begin(), counts.end()) && counts.back() > counts.front() && at50 >= 1, "006: more sensitivity never gives fewer slices; at 5, 30, 60 and 95: " + t);
+            snapshot ("fix-transients.png");
             method.setSelected (2, true);
-            check (win().content().slices.size() == 64, "006: back to Equal, its own count (64) is used, not the number of transients");
+            check (win().equalSliceCount() == 12 && win().content().slices.size() == 12, "006: back to Equal, the count last chosen (12) is used, not the number of transients");
         });
     }
     template <class T> static T* find (juce::Component& root)
@@ -583,7 +622,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
     fs::path out;
     std::unique_ptr<AppModel> model;
     std::unique_ptr<EditorHost> host, second;
-    std::int64_t stereoId = 0, monoId = 0;
+    std::int64_t wideId = 0, stereoId = 0, monoId = 0;
     std::vector<std::pair<juce::File, juce::MemoryBlock>> sources;
     std::deque<Step> steps;
     int ticks = 0, failures = 0;

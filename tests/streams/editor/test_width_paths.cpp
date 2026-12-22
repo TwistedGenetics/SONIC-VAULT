@@ -166,6 +166,9 @@ TEST_CASE ("SV-BETA-002: stereo width by known mid and side, through the command
     {
         const auto pcm = sourceOf (sig);
         const Energy in = energy (of (*pcm));
+        const auto neutral48 = EditorDocument::processedClip (pcm, neutralFor (*pcm), 48000, 1);
+        REQUIRE (neutral48.ok());
+        const Energy in48 = energy (of (*neutral48));
         EditorController c (neutralFor (*pcm), pcm);
         REQUIRE (c.apply (cmd ("effect-add", 0, 0, "Stereo width")).kind == Applied::Kind::recipe);
         REQUIRE (c.view().refusals.empty());
@@ -189,12 +192,14 @@ TEST_CASE ("SV-BETA-002: stereo width by known mid and side, through the command
             CHECK (std::abs (out.side - w * w * in.side) <= 1e-6 * std::max (1.0, w * w) * in.side + floor);
             std::printf ("width paths: %-26s %3.0f %%: mid %+8.4f dB, side %+9.4f dB re the input's (expected %+9.4f); preview and file differ by %g\n", sig.name, w * 100,
                          in.mid > floor ? db (out.mid / in.mid) : 0.0, in.side > floor ? db (out.side / in.side) : 0.0, in.side > floor ? db (w * w) : 0.0, worstDifference (preview, file));
-            // the preview at another device rate (resampled for the device) keeps the same energies per second
+            // the preview at another device rate: resampled, which takes the same share from mid and side (the noise goes up to
+            // the band's edge), so against the bypassed preview at that rate the side has w squared, the mid is unchanged
             auto at48 = EditorDocument::processedClip (pcm, c.recipe(), 48000, 1);
             REQUIRE (at48.ok());
             const Energy dev = energy (of (*at48));
-            const double k = 44100.0 / 48000.0;
-            CHECK (std::abs (dev.side * k - out.side) <= 0.01 * out.side + 1e-6 * (in.mid + in.side));
+            const double floor48 = 1e-6 * (in48.mid + in48.side);
+            CHECK (std::abs (dev.mid - in48.mid) <= 1e-6 * in48.mid + floor48);
+            CHECK (std::abs (dev.side - w * w * in48.side) <= 1e-6 * std::max (1.0, w * w) * in48.side + floor48);
         }
         // bypassed: the input comes back, in both paths
         REQUIRE (c.apply (cmd ("effect", 0, 0, "Stereo width")).kind == Applied::Kind::recipe);
