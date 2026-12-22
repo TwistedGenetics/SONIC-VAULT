@@ -14,6 +14,7 @@
 #include "sv/editor/RecipeStore.h"
 #include "sv/export/ExportService.h"
 #include "sv/recipe/Recipe.h"
+#include "sv/recipe/RecipeIO.h"
 #include "sv/virtual/Organiser.h"
 
 #include <catch2/catch_test_macros.hpp>
