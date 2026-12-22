@@ -193,7 +193,8 @@ TEST_CASE ("SV-BETA-017: typing in a long menu finds the entry, shows it with it
     sv::db::seedTaxonomy (*db);
     std::vector<Entry> all { { 1000, "Automatic: none", 0, {}, false }, { 1001, "No category", 0, {}, false } };
     int id = 1;
-    for (auto& t : lib::Vocabulary::load (*db).all()) if (t.kind == "category") all.push_back ({ id++, t.name, t.depth, { t.slug.substr (t.slug.rfind ('.') + 1) }, false });
+    const auto vocabulary = lib::Vocabulary::load (*db);
+    for (auto& t : vocabulary.all()) if (t.kind == "category") all.push_back ({ id++, t.name, t.depth, { t.slug.substr (t.slug.rfind ('.') + 1) }, false });
     auto texts = [&] (const Result& r) { std::vector<std::string> v; for (auto& s : r.rows) v.push_back (all[s.index].text); return v; };
     auto lit = [&] (const Result& r) { return r.highlighted < 0 ? std::string() : all[r.rows[(std::size_t) r.highlighted].index].text; };
     for (auto* typed : { "sound", "SOUND", "  Sound eff" })
