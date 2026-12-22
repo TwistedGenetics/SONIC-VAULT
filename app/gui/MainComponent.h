@@ -76,6 +76,11 @@ private:
     Rack rack;
     AuditionBar audition;
     juce::String phaseMessage;
+    // The tabs (showTab): which one is shown, whether the browser lists Browse's (0) or Review's (3) samples, and what the
+    // other of the two had, to go back to.
+    struct Listed { Source source; SelectionSet selection; double scroll = 0; };
+    int shownTab = 0, listing = 0;
+    std::optional<Listed> browseList, reviewList;
     juce::Rectangle<int> phaseArea;
     std::unique_ptr<juce::Component> packBuilder;   // Stream F hook (D-51)
     std::unique_ptr<MeasurePanel> measure;          // workstream C hook (D-57 section 5): progress of a measurement
