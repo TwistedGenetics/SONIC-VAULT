@@ -25,7 +25,7 @@ with a regression test on a branch) · VERIFIED (passes in CI on macOS) · OWNER
 | 008 | Conflicting root notes, embedded C3 shown | C | OPEN | Embedded WAV root outranks other evidence; no review or accept control |
 | 009 | Generic FX filed as Vocal effect | C | CAUSE FOUND | The taxonomy node `vocals.fx` lets the bare word "fx" mean "Vocal effect" |
 | 010 | Duplicates hard to find; odd high similarity | E, second wave | OPEN | |
-| 011 | Pack builder shows the wrong sample | A | CAUSE FOUND | Opening the Pack builder tab went back to All Samples and re-ran the list, which selected its first row (`MainComponent::showTab`). The same first sample therefore always appeared |
+| 011 | Pack builder shows the wrong sample | A | FIXED | Opening the Pack builder tab went back to All Samples and re-ran the list, which selected its first row (`MainComponent::showTab`). The same first sample therefore always appeared |
 | 012 | Save As and Export Audio in the editor | B | OPEN | Not built |
 | 013 | Search turns names into filters | C | CAUSE FOUND | Names are split into tokens first: "Test123" becomes 123 → Tempo 118–128; "808_Bass_01_F" gives F → Note F |
 | 014 | Double-click does not open the editor | A | CAUSE FOUND | Double-click opens only edited samples and slices |
@@ -36,7 +36,7 @@ with a regression test on a branch) · VERIFIED (passes in CI on macOS) · OWNER
 | 019 | Play shown active before playing | B | CAUSE FOUND | The Play button's state starts as "on" |
 | 020 | Fit does not show the End marker | B | OPEN | |
 | 021 | Loop works only after off and on | B | CAUSE FOUND | The Loop button starts as "on" while the player's loop starts "off" |
-| 022 | No multiple selection | A | CAUSE FOUND | Never built: the browser holds one selected row |
+| 022 | No multiple selection | A | FIXED | Never built: the browser holds one selected row |
 
 Also from D-57 §5: analyse selected samples, progress and cancel (after 022); legible inspector; visible measured BPM, pitch and key with
 accept and reject (C); clear unavailable / experimental / validated marks.
@@ -80,9 +80,9 @@ every branch and runs one CI matrix for the consolidated build.
 How it is counted: an entry scores **half** when its correction is committed and **full** when its regression tests pass and its `fixes/<ID>.md`
 exists. Work not committed scores nothing. FIXED is not VERIFIED: that needs the consolidated CI run on macOS.
 
-| Stream | Entries | Corrections committed | Tests passed | Score at 19:11 |
+| Stream | Entries | Corrections committed | Tests passed | Score at 19:36 |
 |---|---|---|---|---|
-| A | 4 | 4 | 0 | 50 % |
+| A | 4 | 4 | 2 (011, 022; Linux). 014 reported passing, its saved output is awaited; 001 waits for its corrected migration test | 75 % |
 | B | 10 (with the badge) | 10 | 2 (019, 021) | 60 % |
 | C | 5 | 5 | 0 | 50 % |
 | D | 4 (with DSP-Lab) | 4 | 1 (015: investigated, no defect shown, nothing changed) | 63 % |
