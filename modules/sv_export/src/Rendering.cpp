@@ -16,6 +16,32 @@ contracts::RenderSettings renderSettingsFor (const OutputFormat& f)
     return s;
 }
 
+contracts::SampleMetadata convertedMetadata (const contracts::PcmSource& source, std::vector<std::string>* notes)
+{
+    contracts::SampleMetadata m;
+    const auto chunk = source.sampleChunk();
+    if (! chunk) return m;
+    m.rootMidi = chunk->note;
+    m.pitchFraction = chunk->pitchFraction;
+    if (chunk->loops.empty()) return m;
+    const auto& first = chunk->loops.front();
+    const bool inside = first.first <= first.last && (std::int64_t) first.last < source.info().frames;
+    if (inside)
+    {
+        m.loop = std::make_pair ((std::int64_t) first.first, (std::int64_t) first.last + 1);
+        m.loopType = first.type;
+        m.playCount = first.playCount;
+    }
+    if (notes)
+    {
+        const auto n = chunk->loops.size();
+        if (n > 1) notes->push_back ("The original has " + std::to_string (n) + " loops; "
+                                     + (inside ? "only the first was written." : "none was written: the first lies outside its audio."));
+        else if (! inside) notes->push_back ("The original's loop lies outside its audio, so it was not written.");
+    }
+    return m;
+}
+
 RenderingItemSource::RenderingItemSource (ExportFs& fs, contracts::RenderCache& cache, contracts::Renderer& r,
                                           PcmOpener openPcm, RecipeLookup recipes, AudioTarget target, std::string jobId,
                                           const contracts::CancelToken* cancel)
@@ -28,7 +54,8 @@ void RenderingItemSource::releasePins() { (void) cache_.releaseOwner (owner_); }
 
 Result<contracts::CacheEntry> renderToCache (const PlannedItem& p, const AudioTarget& target, contracts::RenderCache& cache,
                                              contracts::Renderer& renderer, const PcmOpener& openPcm, const RecipeLookup& recipes,
-                                             const contracts::PinOwner& owner, const contracts::CancelToken& cancel, std::atomic<int>* renders)
+                                             const contracts::PinOwner& owner, const contracts::CancelToken& cancel, std::atomic<int>* renders,
+                                             std::vector<std::string>* notes)
 {
     if (! p.info.online) return fail (errc::sourceMissing, "source is offline");
     if (! contracts::isHashText (p.info.sourcePcmHash))
@@ -72,6 +99,9 @@ Result<contracts::CacheEntry> renderToCache (const PlannedItem& p, const AudioTa
     // for `owner`, each under its own key. Everything else is one render() or convert() call, as before.
     const bool twoStep = isVirtual && settings.sampleRate > 0 && settings.sampleRate != (double) pcm.sampleRate;
     contracts::RenderSettings first = settings;
+    // SV-ENG-002: an original that is only converted keeps what its own smpl chunk states (an edited sound states
+    // what its recipe holds). Read before the lookup, so the notes are the same when the conversion is a cached one.
+    if (! isVirtual) first.metadata = convertedMetadata (*source, notes);
     if (twoStep)
     {
         first.sampleRate = 0;          // as rendered: the source's rate (C4)
@@ -124,12 +154,20 @@ Result<contracts::CacheEntry> renderToCache (const PlannedItem& p, const AudioTa
     return converted;
 }
 
+std::vector<std::string> RenderingItemSource::notesFor (const PlannedItem& p) const
+{
+    const auto it = notes_.find (p.index);
+    return it == notes_.end() ? std::vector<std::string>() : it->second;
+}
+
 Result<std::unique_ptr<InputFile>> RenderingItemSource::open (const PlannedItem& p)
 {
     if (! p.info.online) return fail (errc::sourceMissing, "source is offline");
     if (p.method == PlannedItem::Method::copy) return fs_.openRead (p.info.sourcePath);
     const contracts::CancelToken& cancel = cancel_ ? *cancel_ : never_;
-    auto entry = renderToCache (p, target_, cache_, renderer_, openPcm_, recipes_, owner_, cancel, &renders_);
+    auto& notes = notes_[p.index];
+    notes.clear();
+    auto entry = renderToCache (p, target_, cache_, renderer_, openPcm_, recipes_, owner_, cancel, &renders_, &notes);
     if (! entry) return entry.error();
     return fs_.openRead (entry->file);   // pinned for this job, so it cannot be evicted while it is copied
 }

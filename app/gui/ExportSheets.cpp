@@ -1779,6 +1779,13 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
         text (g, u8 (f.path), { list.getX() + 46, ly, pw, 26 }, 15.5f, Weight::regular, col (C::ink));
         text (g, note, { list.getX() + 56 + pw, ly, list.getWidth() - pw - 72, 26 }, 15, Weight::regular, pass ? col (C::ink3) : col (C::coral));
         ly += 28;
+        if (f.item && *f.item < rep.items.size())   // SV-ENG-002: what was left out of this file, under it
+            for (const auto& n : rep.items[*f.item].notes)
+            {
+                if (ly + 28 > list.getBottom() - 6) break;
+                text (g, u8 (n), { list.getX() + 46, ly - 4, list.getWidth() - 62, 26 }, 15, Weight::regular, col (C::ink));
+                ly += 28;
+            }
     }
     for (const auto& o : rep.items)
     {

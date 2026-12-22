@@ -8,9 +8,9 @@ candidate (owner package Q5). Every figure here was run. "Not run" means it was 
 | Item | Value |
 |---|---|
 | Branch | `integration/2026-12-14` (PR #15, draft, CI only, not merged) |
-| Latest fully tested head | `e392b525`: integration run 26 (50972931882), all six streams' D-51 work to 22 December 05:00, only the **four** intended gating failures on every job (key/0.3.0, S-5 harness, S-5 harness finding H1, ai_dsp_port_validation_report) |
-| DMG (CI test build) | `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-e392b525-macOS.dmg`, artifact `SONIC-VAULT-macOS-test-build` of run 50972931882 |
-| SHA-256 | `5fdb51042ef1a3ba1a4ebaebf4b8d0ce2d299dc03d25010dea4908138ea81a43` (printed by CI, beside the DMG as `.dmg.sha256`) |
+| Latest tested head | `36039673`: integration run 27 (51058822483), all work to 22 December 12:35. Only the four intended failures on macOS, macOS TSan and Windows; Linux sanitizers one more, a test time limit (fixed in `69787c12`, tests only, not yet run in CI). An engineering test build, not an approved beta |
+| DMG (CI test build) | `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-36039673-macOS.dmg`, artifact `SONIC-VAULT-macOS-test-build` of run 51058822483 |
+| SHA-256 | `a432095e75f142eba3618e68f757b5a28938ce6447018d6dfd303a5203842a77` (printed by CI, beside the DMG as `.dmg.sha256`) |
 | Requirements | macOS 13 Ventura or later, Apple Silicon (as Phase 1) |
 | Database | migrates schema 7 → 14 on first start, after a backup (`backups/library-v7-<UTC time>.sqlite`); the Phase 1 build then refuses the library and changes nothing |
 | Protected | `beta/0.1.0-phase1` and the Phase 1 build are unchanged; source audio is read-only (rule 1) |

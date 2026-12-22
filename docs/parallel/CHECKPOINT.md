@@ -3,69 +3,56 @@
 Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any interruption, read this first, then act on
 "Exact next actions". History is in `SESSION-2026-12-14.md`; the model is in `ADAPTIVE-MODEL.md`.
 
-**Updated:** 22 December 2026, 12:04 UTC. **State: RUNNING** (one worker; the lead holds two merged branches locally).
+**Updated:** 22 December 2026, 22:26 UTC. **State: RUNNING.**
 
-## Objective
+## Objective (D-57)
 
-SONIC-VAULT 0.2.0 Integrated Beta Test 1: one integration checkpoint with the essential corrections, one full CI matrix,
-a macOS Apple Silicon DMG (an engineering test build until the owner approves a beta).
+Correct the owner's 22 acceptance-test defects and deliver **one** consolidated macOS corrective build of 0.2.0 Integrated Beta Test 1. Register,
+causes, ownership and rules: `docs/beta/0.2.0-test-1/DEFECT-REGISTER.md`. The owner tested `36039673` (run 27) on a real library.
 
-## Active workers (1)
+## Active workers (4; justified by D-57 §8: separate files, 22 entries; falls as each finishes)
 
-| Worker | Agent id | Branch and worktree | Doing now | Stops when |
+| Work | Agent id | Branch (base `69787c12`) | Worktree | Order |
 |---|---|---|---|---|
-| Export worker (former F, temporary) | `ac3b4d4e73e99aa48` | `integration-work/F-d52`, `sv-wt/int-F` | Export transaction and recovery (finding 1), then dither (finding 2), then the item 43 text-size comparison | It reports; then suspended |
+| A selection, collections, pack builder | `a032969479c99a351` | `integration-work/fix-A` | `sv-wt/int-A` | 022, 014, 001, 011 |
+| B sample editor | `a4fe2ea96f8cbeb6b` | `integration-work/fix-B` | `sv-wt/int-C` | 019/021, 006, 020/003, 004, 002, 012, 016 |
+| C search, taxonomy, metadata | `ad80b60a42e472843` | `integration-work/fix-C` | `sv-wt/int-B` | 013, 009, 018, 017, 008 |
+| D MIDI, tempo, DSP-Lab evidence | `a823e6527c0ebd85f` | `integration-work/fix-D` | `sv-wt/int-D` | 005, 007, DSP-Lab, 015 |
 
-Suspended: **Stream 1, complete for this checkpoint** (`a032969479c99a351`, `integration-work/A-d52` `457bc3a0`; full local suite 719 of 727 passed with the four intended failures and four skips; loader tests 1,000/1,000 and 600/600 under ThreadSanitizer with no reports; Linux only, KI-74 open). **Stream 2, complete for this checkpoint** (`integration-work/S2-review04` `3234080e` carries the former C, D and E work and all of `review-04/stream-2.md`; merged into the lead's local integration tree, not pushed). Suspended with checkpoints: former D (`a823e6527c0ebd85f`), former B (`ad80b60a42e472843`, `B-d52` `318527b1`), former C (`a4fe2ea96f8cbeb6b`, `C-d52`
-`43e789ee`), former E (`afd7632dc62239add`, `E-d52` `9f444e98`). Resume any agent with a message to its id; never re-create.
+Second wave: `afd7632dc62239add` (`sv-wt/int-E`, `integration-work/fix-E`) has item 3 and 010, writing while the others build; items 43 and 32 are
+written by B, analyse-selected by C. A also uses the worktree `sv-wt/int-A-edit`. The export worker `ac3b4d4e73e99aa48` is active since 19:46 for SV-ENG-001
+(loop points lost in rendered WAVs; `sv-wt/int-F`, `integration-work/fix-F`). All first-wave
+corrections are written and pushed; the work now is building and testing, one build at a time.
 
-## Latest commits
+**State:** E, D and C merged into the integration worktree
+(`93724747`, builds on Linux; copy without CI on `integration-work/lead-d57-merge`). A is merged too and now works on batch edit time (`fix-A2`); B has one
+small build left; F (SV-ENG-001) waits for its first build. Scores: DEFECT-REGISTER.md, progress table.
 
-| Ref | Commit | What |
-|---|---|---|
-| `integration/2026-12-14` | `e392b525` | Last fully tested head: run 26 (50972931882), four intended failures on every job |
-| `develop` | this commit | Records |
-| `integration-work/A-d52` | `43138370` or later | Loader tests, migration safety, sv_db changes (ADR-0034), parked P1 items |
-| `integration-work/E-d52` | `9f444e98` | Contains `C-d52`: reviewer evidence, isolation audit, near-duplicate switch |
-| `integration-work/D-d52` | `53868953` | Contains `E-d52` and `C-d52`; key section K.1 to K.7 written (the former D worker has finished and is suspended) |
-| `integration-work/F-d52` | `59ece0e3` or later | Export safety, labels, beta documents, transaction work |
+**All of A, B, C, D, E and SV-ENG-001 are merged** on `integration-work/lead-d57-merge` (made in `sv-wt/m`, to be fast-forwarded into `sv-wt/int3` when its
+build ends). SV-ENG-002 and 003 are merged too (`fb57b911`). Still open: A's batch edit time
+(`fix-A2`: one Undo check on real files), B's repeat ThreadSanitizer run and ASan/UBSan, then the final build, apps, full suite and one CI run.
 
-## Completed since run 26 (on branches, not yet integrated or run on macOS/Windows)
+**Combined app checks** at `93724747` (Linux, 20:48 UTC, `/home/claude/int3-run1`): editor 61, integration 121, selection 50, MIDI 7, similarity 48,
+export 47 checks, 0 failed; evidence exit 0. Screenshots: 5 of 7 within the limit; `main-grid-search` and `main-grid-analysis` differ (search mode
+control, removable filters, selection rule, root note evidence, wrapped text). Before and after sent to the owner; baselines NOT re-captured, so the
+comparison step fails in CI on these two until the owner approves.
 
-Loader deterministic tests (1,000/1,000; TSan 500/500 before one later change); migration failure tests (59/59, one skipped
-as root); verified pre-migration backup; row drag by identity; undo/redo property test; drive-removal tests; H1, mono and
-vintage reviewer submissions; isolation audit (22/22 refused); near-duplicate switch, root cause and validation
-specification; export failure safety (44 cases), three export defects fixed, labels, beta documents, GUI consistency pass.
+## Commits
 
-## Outstanding before the integration checkpoint
+`integration/2026-12-14` remote `36039673`; local `sv-wt/int3` `69787c12` (test-only, also on `integration-work/lead-run27-fix`). `main` and
+`beta/0.1.0-phase1` untouched.
 
-1. Done: Stream 1 reported. The lead's local integration tree (`sv-wt/int3`, not pushed) holds `e392b525` + `S2-review04` + `A-d52`; each diff was read for removed assertions (the loader tests were rewritten without sleeps and assert more, not less).
-2. Export worker: transactions (`b9c31ae4`), dither (`fe0a6738`) and the text-size preview (`f6a89909`) are pushed and reviewed by the lead. Being corrected before its final suite: directory syncs between the commit steps (storage pulled mid-commit). Then its `stream-3.md` sections, the whole suite, its report.
-3. Review 04, Stream 2's part: complete (`S2-review04` `3234080e`).
-4. Lead: merge `A-d52`, `D-d52` (which carries C and E), `F-d52` into the integration branch; the Linux dependency
-   cache is already committed locally (`88ed5b8c`); one local gui suite and the app self-tests on the merged tree; push; **one** CI run.
-5. Lead: assemble Review 04 on `develop` from the three stream files and notify the owner that it is ready.
-6. Done: `owner-package-2026-12-22/ESSENTIAL-8.md`, sent to the owner with the comparison; awaiting answers (blocks nothing above).
+## Waiting on others (stops nothing above)
 
-## Pending builds and tests
-
-Stream 1's gui suite and TSan build (queue); the key matrix script; the export worker's builds. No CI run is in progress.
-
-## Approval dependencies (none stops the work above)
-
-- Owner: the eight essential decisions (items 3, 42, 43, 45, 46, 32, 1, 2); release approval at the gate.
-- Reviewer: Review 04 (SQLite 3.55.0, loader, migrations, mono, H1, vintage, key, near duplicates, export, dither).
-- Until answered: defaults stay as built (near duplicates on, vintage tooltip, mono off, stretch off).
+Owner: nothing (the eight decisions are answered, D-58). Reviewer: Review 04.
 
 ## Exact next actions
 
-1. If a worker has reported: review its branch diff for weakened checks, record it, assign nothing new unless its report
-   shows a defect. If a worker stopped without reporting (restart or limit): message its id with "resume from your
-   checkpoint; check git status and the queue".
-2. When all three have reported: do items 4 to 6 above, then report the CI results in full and deliver the DMG with commit
-   and SHA-256, marked as an engineering test build.
-3. If CI shows a failure beyond the four intended: fetch only the failing part of the log, send it to the owning worker,
-   batch the fix, one more run.
+1. As each worker reports: read its diff for weakened checks and for the owner-confirmed behaviours, update the register, merge into `int3`.
+2. When 022 is pushed, start the second wave. A schema request comes to the lead: the next migration is 15 and must start from a populated schema 14.
+3. When all entries are FIXED, BLOCKED or explained: full local suite and self-tests, one CI run, then the D-57 §10 delivery: register, root causes,
+   commits, results, DSP-Lab report, migration evidence, DMG with SHA-256, focused retest checklist, unresolved list.
+4. If a worker stopped without reporting, message its id: "resume from your checkpoint; check git status and the queue".
 
 ## One instruction to resume after any stop
 

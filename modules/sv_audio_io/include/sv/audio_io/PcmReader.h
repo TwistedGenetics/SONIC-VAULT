@@ -58,6 +58,7 @@ public:
     const contracts::PcmInfo& info() const override;
     Result<std::int64_t> read (std::int64_t start, std::int64_t count, float* const* channels) const override;
     std::string sourceFileUtf8() const override;
+    std::optional<contracts::SourceSampleChunk> sampleChunk() const override { return decoderInfo().sampleChunk; }
 
     PcmAccessMode accessMode() const;
     /** What the decoder reported at open (container, codec, decoder name and version). */

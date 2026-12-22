@@ -87,11 +87,11 @@ contracts::SampleMetadata recipeMetadata (const Recipe& r)
         if (a && b)
         {
             m.loop = std::make_pair (std::min (*a, *b), std::max (*a, *b));
-            m.pingPong = r.loop.mode.value_or (LoopMode::forward) == LoopMode::pingPong;
+            m.loopType = r.loop.mode.value_or (LoopMode::forward) == LoopMode::pingPong ? 1 : 0;
         }
     }
     if (wanted.writeRootNote.value_or (true) && r.pitch.rootNote.hasValue())
-        if (const auto note = r.pitch.rootNote.value->midi + r.pitch.transposeSemitones; note >= 0 && note <= 127) m.rootMidi = (int) note;
+        if (const auto note = r.pitch.rootNote.value->midi + r.pitch.transposeSemitones; note >= 0 && note <= 127) m.rootMidi = (std::uint32_t) note;
     return m;
 }
 

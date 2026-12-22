@@ -50,3 +50,9 @@ Two new findings (export transaction integrity; dither behaviour); eight essenti
 Continuous development and beta delivery, recorded verbatim in
 [docs/parallel/owner-instructions/2026-12-22-continuous-development-and-beta-delivery.md](docs/parallel/owner-instructions/2026-12-22-continuous-development-and-beta-delivery.md).
 The live recovery file is [docs/parallel/CHECKPOINT.md](docs/parallel/CHECKPOINT.md).
+
+## Update, 22 December 2026, 18:25 (owner direction D-57)
+
+Owner acceptance testing and corrective directive, recorded verbatim in
+[docs/parallel/owner-instructions/2026-12-22-owner-acceptance-testing-and-corrective-directive.md](docs/parallel/owner-instructions/2026-12-22-owner-acceptance-testing-and-corrective-directive.md).
+Work is tracked in [docs/beta/0.2.0-test-1/DEFECT-REGISTER.md](docs/beta/0.2.0-test-1/DEFECT-REGISTER.md).

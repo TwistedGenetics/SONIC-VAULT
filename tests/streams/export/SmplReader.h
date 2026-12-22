@@ -63,8 +63,8 @@ else:
     words = [str(f[3]), struct.pack('<I', f[1]).decode() if f[1] else '0', str(f[4]), str(f[7])]
     for i in range(f[7]):
         l = struct.unpack('<6I', c[36+24*i:60+24*i])
-        assert l[2] <= l[3] < frames and l[4] == 0 and l[5] == 0
-        words += [str(l[1]), str(l[2]), str(l[3])]
+        assert l[2] <= l[3] < frames and l[4] == 0
+        words += [str(l[1]), str(l[2]), str(l[3])] + (['times', str(l[5])] if l[5] else [])
     text = ' '.join(words + ['frames', str(frames), 'after', chunks[smpl[0]-1][0].decode()])
 open(sys.argv[2], 'w').write(text)
 )PY";

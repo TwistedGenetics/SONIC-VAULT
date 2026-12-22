@@ -32,6 +32,9 @@ const char* itemStateName (ItemState);  // export_items.state values
 /** Cooperative cancellation: C4's token, so one token cancels the export and the renders it starts. */
 using CancelToken = contracts::CancelToken;
 
+/** Manifest issue code of an ItemSource note: a loop of the original that the converted file does not have. */
+inline constexpr const char* loopLeftOutIssueCode = "loop-left-out";
+
 /** Where the bytes of a planned item come from. Copies: the source file, opened read-only. Renders: the
  *  rendered file (C6 lookup, else C4 render), at integration. */
 class ItemSource
@@ -39,6 +42,9 @@ class ItemSource
 public:
     virtual ~ItemSource() = default;
     virtual Result<std::unique_ptr<InputFile>> open (const PlannedItem&) = 0;
+    /** What a person should know about the file open() gave for this item, in plain words (SV-ENG-002). A source that
+     *  wraps another passes them on. */
+    virtual std::vector<std::string> notesFor (const PlannedItem&) const { return {}; }
 };
 
 /** Copies only; render items fail with errc::renderUnavailable until C4 is integrated. */
@@ -201,6 +207,7 @@ struct ItemOutcome
     std::string detail;
     std::string outputSha256;               // hex
     std::uint64_t outputBytes = 0;
+    std::vector<std::string> notes;         // about the written file, in plain words (e.g. a loop left out)
 };
 
 struct ExtraFileOutcome

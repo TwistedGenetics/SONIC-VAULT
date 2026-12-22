@@ -1,0 +1,143 @@
+[svrun] 21:51:40 waiting for slot (intA-run5)
+[svrun] 22:04:21 running (intA-run5)
+ok    at the first launch nothing is selected, the inspector shows the first sample, and there is no selection to export
+ok    at the first launch, with nothing selected, Command-E opens the sample shown (Amen_Break_Chopped_170.wav)
+ok    SV-BETA-011: with "Think_Break_Dusty_136.wav" selected, the Pack builder would export "Think_Break_Dusty_136.wav" (the first sample of All Samples is "Amen_Break_Chopped_170.wav")
+ok    SV-BETA-011: back in Browse, the same sample is still selected
+rendered selection-list.png
+rendered selection-grid.png
+ok    SV-BETA-022: click selects one, Command-click toggles, Shift-click selects a range, in all five views
+ok    SV-BETA-022: Command-A selects all 12 results, Escape clears (nothing is left to export), Shift-arrow extends
+ok    SV-BETA-022: with the keyboard in the sidebar, Command-A and Escape leave the browser's selection alone
+ok    SV-BETA-022: a drag from a selected row offers the 3 selected files, from any other row that row's file; a click without a drag selects that row alone
+rendered selection-search.png
+ok    SV-BETA-022: a search that lists 1 of the 3 selected samples keeps all 3 selected and says so: "3 selected, 2 not in this list"
+ok    SV-BETA-022: an export during that search is still of the 3 selected samples
+ok    SV-BETA-022: a rating that also reaches samples the search hides asks first: "This changes 3 samples. 2 selected samples are not in the list you see now."; nothing is changed yet
+ok    SV-BETA-022: agreed to, it changes exactly those 3
+ok    SV-BETA-022: Undo takes it back; the 3 are still selected
+ok    a search that hides all 3 selected samples shows its first result (Sub_Bass_808_Long_A1.wav), outlined and not selected
+ok    in that state Space and Return play the sample shown, not a hidden selected one
+ok    in that state the Pack builder lists the 3 selected samples by name, not the one shown; Delete changes nothing
+ok    in that state Command-E opens the sample shown
+ok    SV-BETA-022: the search cleared, the same 3 are selected and the inspector shows the one clicked last
+ok    SV-BETA-022: the list re-sorted, the selection is the same samples on other rows
+ok    SV-BETA-022: select, re-sort, rate: exactly the 3 selected samples got the rating (wDread_Bass_Donk_G1_172.wav, {Neuro_Growl_E1_174.wav, zSnare_Rimshot_Tight_03.wav), no other sample changed
+ok    SV-BETA-022: one Undo takes the rating back from all 3 ("Undo Rating of 3 Samples"), Redo gives it again
+ok    SV-BETA-022: a tag, a category and Favourite reach only the 3 selected samples, each one Undo step
+ok    SV-BETA-022: a right-click on the selection offers: 3 selected; Rating; Favourite; Category; Add Tag…; Remove Tag; Add to; Analyse 3 Selected Samples (tempo, key, root note); Export 3 Samples…; Clear Selection
+ok    SV-BETA-011, 022: Collections, Pack builder or Review opened and left again: Browse has the same source, the same 2 selected samples and the same scroll position (40 px)
+rendered groups-none.png
+ok    SV-BETA-001: the sidebar of a library with no groups has a control that makes one: New at the top level; Group; Collection; Folder; Song project; Sample pack project; Smart folder…
+ok    SV-BETA-001: a group, a collection, a folder, a song project, a sample pack project and a smart folder made at the top level, and a collection inside the group; the control stays
+ok    SV-BETA-001: 3 samples dropped on the new collection and a slice added to it are in it, in order
+ok    SV-BETA-001: collections, folders and projects made at the top level stand before the groups, not under one
+rendered groups-made.png
+ok    SV-BETA-022: browsing something else clears the selection; the first row is shown but not selected, and Export Selection has nothing
+ok    SV-BETA-022: in a collection, Order: Name and back keep the same two rows selected (a sample and a slice), and an export is of those two
+ok    SV-BETA-022: Delete removes the two selected rows (a second Delete, with nothing selected, removes nothing); one Undo brings both back
+ok    SV-BETA-022: the selection added to a new collection and to a pack project (twice: no second copies); it stays selected
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click in view 1 of 5 opens the sample editor on that sample
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click in view 2 of 5 opens the sample editor on that sample
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click in view 3 of 5 opens the sample editor on that sample
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click in view 4 of 5 opens the sample editor on that sample
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click in view 5 of 5 opens the sample editor on that sample
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click on a slice in a collection opens the editor on the slice
+rendered pack-builder-two.png
+rendered pack-builder-three.png
+rendered pack-builder-scrolled.png
+ok    SV-BETA-011: the Pack builder lists the 2 selected samples by their file names; one added in Browse makes 3; one taken out leaves 2 (Reese_Hollow_Rolling_F#1.wav, Snare_Rimshot_Tight_03.wav)
+ok    SV-BETA-011: the export of the two samples can start
+ok    SV-BETA-011: the pack holds exactly the two selected samples, byte for byte (2 audio files written)
+ok    SV-BETA-011: with the selection cleared the open Pack builder has nothing to export and says so
+rendered pack-builder-none.png
+ok    SV-BETA-001: opening the library twice more adds, removes and renames no group (8 organisation rows)
+ok    every file of the library is unchanged (12 files)
+0 of 50 check(s) failed
+exit 0
+==== BIG
+commit aec845c3 Selection self-test times Undo and Redo of large edits too, and checks they leave; Tue Dec 22 22:04:26 UTC 2026
+3012 real files
+library ready in 28 s; 710M
+library, state, status, files: [('Samples SSD', 'online', 'analysed', 3012), ('Synthetic', 'offline', 'analysed', 10000)]
+the first rows, which the test clicks: [('0001_Think_Break_Dusty_136.wav', 'online'), ('0002_Amen_Break_Chopped_170.wav', 'online'), ('0003_Hat_Closed_Dusty_02.wav', 'online'), ('0004_Kick_Jungle_Punchy_01.wav', 'online'), ('0005_Snare_Rimshot_Tight_03.wav', 'online'), ('0006_Dread_Bass_Donk_G1_172.wav', 'online'), ('0007_Dark_Jungle_Reese_Bass_F#1_174.wav', 'online'), ('0008_Reese_Hollow_Rolling_F#1.wav', 'online'), ('0009_Reese_Wide_Detuned_G1_172.wav', 'online'), ('0010_Sub_Bass_808_Long_A1.wav', 'online'), ('0011_Neuro_Growl_E1_174.wav', 'online')]
+ok    at the first launch nothing is selected, the inspector shows the first sample, and there is no selection to export
+ok    at the first launch, with nothing selected, Command-E opens the sample shown (0001_Think_Break_Dusty_136.wav)
+2026-12-22T22:04:58.949Z [warning] audition: cannot load /synthetic/bench/UK Garage Pack 10/Vocals/Wide_Vocal_Chop_G2_9029.wav: read_error: cannot open the file for reading: No such file or directory
+2026-12-22T22:04:58.949Z [warning] audition: cannot load /synthetic/bench/Speed Garage Pack 4/Vocals/Wide_Vocal_Chop_G2_3602.wav: read_error: cannot open the file for reading: No such file or directory
+ok    SV-BETA-011: with "Wide_Vocal_Chop_G2_9029.wav" selected, the Pack builder would export "Wide_Vocal_Chop_G2_9029.wav" (the first sample of All Samples is "0001_Think_Break_Dusty_136.wav")
+ok    SV-BETA-011: back in Browse, the same sample is still selected
+rendered selection-list.png
+rendered selection-grid.png
+ok    SV-BETA-022: click selects one, Command-click toggles, Shift-click selects a range, in all five views
+ok    SV-BETA-022: Command-A selects all 13012 results, Escape clears (nothing is left to export), Shift-arrow extends
+ok    SV-BETA-022: with the keyboard in the sidebar, Command-A and Escape leave the browser's selection alone
+ok    SV-BETA-022: a drag from a selected row offers the 3 selected files, from any other row that row's file; a click without a drag selects that row alone
+rendered selection-search.png
+ok    SV-BETA-022: a search that lists 1 of the 3 selected samples keeps all 3 selected and says so: "3 selected, 2 not in this list"
+ok    SV-BETA-022: an export during that search is still of the 3 selected samples
+ok    SV-BETA-022: a rating that also reaches samples the search hides asks first: "This changes 3 samples. 2 selected samples are not in the list you see now."; nothing is changed yet
+ok    SV-BETA-022: agreed to, it changes exactly those 3
+ok    SV-BETA-022: Undo takes it back; the 3 are still selected
+ok    a search that hides all 3 selected samples shows its first result (0011_Neuro_Growl_E1_174.wav), outlined and not selected
+ok    in that state Space and Return play the sample shown, not a hidden selected one
+ok    in that state the Pack builder lists the 3 selected samples by name, not the one shown; Delete changes nothing
+ok    in that state Command-E opens the sample shown
+ok    SV-BETA-022: the search cleared, the same 3 are selected and the inspector shows the one clicked last
+ok    SV-BETA-022: the list re-sorted, the selection is the same samples on other rows
+ok    SV-BETA-022: select, re-sort, rate: exactly the 3 selected samples got the rating (G0003_Hat_Closed_Dusty_02.wav, 40006_Dread_Bass_Donk_G1_172.wav, 60009_Reese_Wide_Detuned_G1_172.wav), no other sample changed
+ok    SV-BETA-022: one Undo takes the rating back from all 3 ("Undo Rating of 3 Samples"), Redo gives it again
+ok    SV-BETA-022: a tag, a category and Favourite reach only the 3 selected samples, each one Undo step
+ok    SV-BETA-022: a right-click on the selection offers: 3 selected; Rating; Favourite; Category; Add Tag…; Remove Tag; Add to; Analyse 3 Selected Samples (tempo, key, root note); Export 3 Samples…; Clear Selection
+2026-12-22T22:05:03.008Z [warning] audition: cannot load /synthetic/bench/Speed Garage Pack 4/Bass/808/Analogue_808_Bass_A#0_3737.wav: read_error: cannot open the file for reading: No such file or directory
+2026-12-22T22:05:03.008Z [warning] audition: cannot load /synthetic/bench/UK Garage Pack 10/Bass/808/Analogue_808_Bass_A#1_9144.wav: read_error: cannot open the file for reading: No such file or directory
+2026-12-22T22:05:03.008Z [warning] audition: cannot load /synthetic/bench/UK Garage Pack 3/Bass/808/Analogue_808_Bass_A#0_2769.wav: read_error: cannot open the file for reading: No such file or directory
+ok    SV-BETA-011, 022: Collections, Pack builder or Review opened and left again: Browse has the same source, the same 2 selected samples and the same scroll position (40 px)
+rendered groups-none.png
+ok    SV-BETA-001: the sidebar of a library with no groups has a control that makes one: New at the top level; Group; Collection; Folder; Song project; Sample pack project; Smart folder…
+ok    SV-BETA-001: a group, a collection, a folder, a song project, a sample pack project and a smart folder made at the top level, and a collection inside the group; the control stays
+ok    SV-BETA-001: 3 samples dropped on the new collection and a slice added to it are in it, in order
+ok    SV-BETA-001: collections, folders and projects made at the top level stand before the groups, not under one
+rendered groups-made.png
+ok    SV-BETA-022: browsing something else clears the selection; the first row is shown but not selected, and Export Selection has nothing
+ok    SV-BETA-022: in a collection, Order: Name and back keep the same two rows selected (a sample and a slice), and an export is of those two
+ok    SV-BETA-022: Delete removes the two selected rows (a second Delete, with nothing selected, removes nothing); one Undo brings both back
+ok    SV-BETA-022: the selection added to a new collection and to a pack project (twice: no second copies); it stays selected
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click in view 1 of 5 opens the sample editor on that sample
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click in view 2 of 5 opens the sample editor on that sample
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click in view 3 of 5 opens the sample editor on that sample
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click in view 4 of 5 opens the sample editor on that sample
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click in view 5 of 5 opens the sample editor on that sample
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click on a slice in a collection opens the editor on the slice
+rendered pack-builder-two.png
+rendered pack-builder-three.png
+rendered pack-builder-scrolled.png
+ok    SV-BETA-011: the Pack builder lists the 2 selected samples by their file names; one added in Browse makes 3; one taken out leaves 2 (0007_Dark_Jungle_Reese_Bass_F#1_174.wav, 0009_Reese_Wide_Detuned_G1_172.wav)
+ok    SV-BETA-011: the export of the two samples can start
+ok    SV-BETA-011: the pack holds exactly the two selected samples, byte for byte (2 audio files written)
+ok    SV-BETA-011: with the selection cleared the open Pack builder has nothing to export and says so
+rendered pack-builder-none.png
+measured on 13012 samples (ms, message thread, with the window's refresh): select all 76
+measured: rating: edit 49, undo 28, redo 28
+measured: tag: edit 688, undo 576, redo 622
+measured: category: edit 821, undo 3630, redo 883
+FAIL  after each edit of all 13012 samples, its Undo, Redo and Undo: every rating, favourite, category and tag is as it was
+ok    SV-BETA-001: opening the library twice more adds, removes and renames no group (8 organisation rows)
+ok    every file of the library is unchanged (3012 files)
+1 of 51 check(s) failed
+exit 1
+integration-selftest: exit 0 in 8 s
+== integration-selftest: 0 report(s) with our frames, 0 third-party only
+[svrun] rc=0 in 70s (intA-run5)

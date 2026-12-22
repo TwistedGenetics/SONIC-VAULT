@@ -12,6 +12,8 @@ Reply by number, for example "1 yes, 3 b, 42 b". Nothing is treated as approved 
 
 ## Part 1. Needed before Beta Test 1
 
+**ANSWERED by the owner, 22 December 2026, 18:37 (D-58): 3 b, 42 b, 43 b, 45 yes, 46 yes, 32 yes, 1 yes, 2 b. Not to be asked again.**
+
 **The current version of these eight is [ESSENTIAL-8.md](ESSENTIAL-8.md)** (D-55, D-56). It differs from the table below in two recommendations:
 item 43 is now (b), a 115 % interface setting before the beta, because the rendered comparison showed it needs little layout work;
 item 2 is now to keep the repository public until the beta is out, then make it private.

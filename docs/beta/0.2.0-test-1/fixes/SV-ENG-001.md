@@ -89,7 +89,7 @@ were worked out by hand.
 
 | Commit | Run | Result |
 |---|---|---|
-| `102838ed` | export, integration, contract and renderer tests | 211 of 211 passed |
+| `102838ed` | export, integration, contract and renderer tests | 211: 209 passed, 2 skipped (they need a real read-only folder and a small real volume) |
 | `102838ed` | whole gui suite, 367 s | 765 tests: 757 passed, 4 failed, 4 skipped. The 4 failures are the intended ones (key/0.3.0, S-5 harness, S-5 finding H1, ai_dsp_port_validation_report) |
 
 Every golden render test passed with no recorded value changed.

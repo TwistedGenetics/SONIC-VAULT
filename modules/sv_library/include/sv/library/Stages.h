@@ -54,6 +54,7 @@ struct MetadataFilter
 {
     std::int64_t libraryId = 0;   // 0 = all libraries
     std::int64_t sampleId = 0;    // 0 = all files
+    std::vector<std::int64_t> sampleIds;   // when not empty: these files, in this order (sampleId is not used)
     bool force = false;           // redo even files that are current
     bool skipDisabled = true;     // disabled libraries are not processed
 };

@@ -1,5 +1,7 @@
 # Eight decisions for Beta Test 1
 
+**ANSWERED by the owner, 22 December 2026, 18:37 (D-58): 3 b, 42 b, 43 b, 45 yes, 46 yes, 32 yes, 1 yes, 2 b. Not to be asked again.**
+
 22 December 2026, for Jamie. These are the only decisions needed before the beta. Everything else is being built, tested
 or reviewed without you. Nothing here is approved until you answer.
 

@@ -258,6 +258,18 @@ is possible from the code); the test no longer sleeps and counts callbacks per r
 passed in runs 23 and 24. Locally at `79a28d41` (same code): gui suite 705/709, only the four intended; editor, evidence and integration
 self-tests exit 0, 0 sanitizer reports.
 
+**Run 27 (`36039673`, run 51058822483, 22 Dec 12:35 to about 13:40; read 13:50): macOS, macOS ThreadSanitizer, Windows and Linux GUI have only the
+four intended failures; the Linux sanitizer job has one more, a time limit.** Every stream's D-52 to D-55 work: `S2-review04` `3234080e`, `A-d52`
+`457bc3a0`, `F-d52` `4633eb37`, and the Linux dependency cache. macOS 759 tests, 4 failed; macOS TSan 756, 4 failed, no warning; Windows 739, 4
+failed; Linux ASan/UBSan 754, 5 failed, no sanitizer report; no abort anywhere; export self-test 47/47. The fifth on Linux is test 378, "H1
+proposal evaluation ... on the H1, L1 and L2 fixtures": **timed out at 600 s** under the sanitizers. It passed on macOS (114 s), macOS TSan
+(241 s) and Windows (247 s). It is evidence for the reviewer in the test tree, not app code. Fixed in `69787c12` by dividing it, and its 454 s
+neighbour, into smaller cases with the same fixtures and checks; the limit is unchanged. All nine cases pass under ASan in the cloud workspace; not yet run in CI.
+**First macOS and Windows evidence:** the five loader lifetime cases pass on macOS, macOS TSan and Windows. All nine migration-safety cases pass on
+macOS, including the kill inside each migration and the folder-permission case that is skipped here; the ones that can run on Windows pass there. The
+17 tests whose names mention the export transaction or dither pass on macOS, Windows and Linux. The three drive-removal tests are skipped on Windows. DMG `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-36039673-macOS.dmg`, SHA-256
+`a432095e75f142eba3618e68f757b5a28938ce6447018d6dfd303a5203842a77`.
+
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks
 (rows "Rendering" and "Organisation and editor GUI" above), and the migration register updated.
