@@ -1,6 +1,6 @@
 # B. Owner approval package
 
-22 December 2026. 42 items (41 covering 52 of the 76 questions, and one new on 22 December), grouped so most can be answered in one line each. Reply with the item numbers, for example
+22 December 2026. 44 items (41 covering 52 of the 76 questions, and three new on 22 December), grouped so most can be answered in one line each. Reply with the item numbers, for example
 "1 yes, 2 yes, 3 b, 7 all as built except Q33". Recommended answers are in **bold**. "Q" numbers are the 15 December package's.
 Previews named below are PNG files on the integration branch under `docs/parallel/owner-questions/<stream>/` unless a path is given.
 
@@ -72,8 +72,10 @@ Answer "all as built" or name exceptions.
 | 40 | **Q64 and Q65.** Kit builder as a sheet (not a tab); a 16-pad grid with each device's limits shown "to verify". | **Yes to both.** |
 | 41 | **Q66.** Preview A/B level-matched by default. | **Yes.** |
 
-## 6. New since the 76 (1)
+## 6. New since the 76 (3)
 
 | # | Question | Recommended |
 |---|---|---|
 | 42 | **C-18 (new, 22 December).** The vintage sampler styles (SP-1200, MPC60, S1000 style) work in the beta but have not been independently reviewed, and two of their targets were changed after measurement. How should the beta show them? (a) on, with a tooltip and a known-limitations line saying they are not independently reviewed (built now); (b) on, with a visible "not reviewed" badge beside the style control; (c) off until reviewed. | **(b).** A tooltip is easy to miss; a badge keeps the feature testable and honest. |
+| 43 | **S3-1 (new).** Text size. The approved Modular Dark design uses 15, 14 and 13.5 px text, and the app follows it; you have said small on-screen text is hard to read. (a) keep the approved sizes for Beta Test 1 and add a "Larger text" setting afterwards; (b) add the "Larger text" setting before Beta Test 1 (it re-lays-out every screen and delays the beta); (c) raise the design's sizes everywhere (changes every approved screenshot). | **(a)**, unless the current sizes would stop you testing; say so and it becomes (b). |
+| 44 | **S3-2 (new).** SFZ and Decent Sampler packs had no "unverified" label; they now say "Untested in a player" (built provisionally). Keep that wording? | **Yes.** |

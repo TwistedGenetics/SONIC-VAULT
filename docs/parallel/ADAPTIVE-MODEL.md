@@ -28,6 +28,7 @@ evidence (former C), then near duplicates (former E), then key and analysis (for
 | 22 Dec 08:57 | 3 | D-53: Streams 1, 2 (one worker), 3. Former B, D and E agents told to checkpoint and stop |
 | 22 Dec 09:01 | 3 | Former B, D and E agents have stopped with pushed checkpoints, clean worktrees and no queued jobs |
 | 22 Dec 09:27 | 3 | Stream 2's first worker (former C) finished and stopped (`C-d52` `43e789ee`); its second (former E) started on near duplicates |
+| 22 Dec 09:57 | 3 | Stream 3 finished its P1 list (`F-d52` `5c4ba886`) and has one short follow-up; it stops after it until the checkpoint |
 
 ## 3. Preserved checkpoints (nothing is deleted, reset or restarted; rule 11)
 
@@ -71,9 +72,9 @@ Classification is the lead's proposal. **Deferring any approved functionality fr
 | P1-4 | Reviewer evidence: H1 (S-5 fit), tg.channels/1 target (Ca), vintage targets changed after measurement | 2 | Written (`C-d52` `43e789ee`, `review-04/stream-2.md`); awaiting the reviewer |
 | P1-5 | Isolation audit: every unvalidated editor/DSP function refused or labelled by default, proven by test | 2 | Done for the editor: 22 of 22 unvalidated functions refused by default; one gap, the vintage styles (tooltip added; owner item 42) |
 | P1-6 | Near duplicates: off by default behind an experimental switch (owner item 3), or the owner's other choice | 2 | Awaiting the owner; root cause and validation specification for the reviewer follow |
-| P1-7 | Export failure never leaves a pack that looks complete; sources unchanged; "unverified" labels and no mono claim enforced by test | 3 | Open |
-| P1-8 | Owner testing checklist, migration and recovery instructions, known limitations | 3 | Open |
-| P1-9 | GUI and workflow consistency pass across streams' screens | 3 | Open |
+| P1-7 | Export failure never leaves a pack that looks complete; sources unchanged; "unverified" labels and no mono claim enforced by test | 3 | Done on `F-d52` `5c4ba886` (44 failure cases; three defects fixed: an all-failed export wrote a manifest-only pack and reported completed with errors; a failed export's report said "0 problems"; the service accepted a mono request). Two small gaps being closed |
+| P1-8 | Owner testing checklist, migration and recovery instructions, known limitations | 3 | Written (`docs/beta/0.2.0-test-1/` on `F-d52`); the lead checks them against Stream 1's migration evidence before the gate |
+| P1-9 | GUI and workflow consistency pass across streams' screens | 3 | Done: four fixed in the export sheets, nine listed by owner (plain defects being fixed; two wait on owner item 32) |
 | P1-10 | Beta gate package (D-52 §8) and the candidate DMG from one full CI run | Lead | After P0 and P1 |
 
 ### P2: desirable, recommended to follow the beta
@@ -106,6 +107,10 @@ hardware acceptance on MPC Live 3, Polyend Tracker, Push 3 and M8 (deferred by D
   no CI; records pushes carry `[skip ci]`). Corrections are batched before a run.
 - No agent reviews unchanged code. An approach that fails twice is escalated to the lead, not tried a third way.
 - Coverage, criteria and visibility of failures are never reduced to save cost.
+- CI (Stream 3's review, 22 December): the two Linux jobs and the stream-checks Linux job download dependencies on every run
+  (no `actions/cache`, unlike macOS, TSan and Windows): the lead adds the cache at the next checkpoint. The integration pull
+  request already runs once per push (its branch is not in the push list). A concurrency key that would cancel a duplicate
+  push/pull-request pair on `develop`, `main` or `beta/**` is proposed and waits for a check of run history.
 
 ## 7. Usage so far (for comparison after the change)
 
