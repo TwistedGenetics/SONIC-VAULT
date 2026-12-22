@@ -2,7 +2,7 @@
 // float WAV) and the PREVIEW path (EditorDocument::processedClip, the clip the audio engine plays, at the device rate).
 // It measures nothing: tests/dsp/dsplab/verify.py measures the files, with DSP-Lab or with its own references.
 //   sv_reference_render IN.wav OUTDIR NAME DEVICE_RATE [--width W] [--bypass] [--gain DB] [--reverse]
-//                       [--region START END] [--loop START END] [--semitones N]
+//                       [--region START END] [--loop START END] [--semitones N] [--root MIDI]
 // Writes NAME.export.wav and NAME.preview.f32 (interleaved float32) and prints one line of JSON. A stage the renderer refuses is
 // reported with its code and NO file is written: the tool never falls back to the original.
 #include "sv/audio_io/PcmReader.h"
@@ -51,6 +51,7 @@ int main (int argc, char** argv)
         else if (a == "--region") { r.region.startFrame = (std::int64_t) num(); r.region.endFrame = (std::int64_t) num(); }
         else if (a == "--loop") { r.loop.enabled = true; r.loop.startFrame = (std::int64_t) num(); r.loop.endFrame = (std::int64_t) num(); r.loop.mode = recipe::LoopMode::forward; }
         else if (a == "--semitones") r.pitch.transposeSemitones = (std::int64_t) num();
+        else if (a == "--root") r.pitch.rootNote = recipe::Nullable<recipe::RootNote>::of ({ (std::int64_t) num(), recipe::RootSource::user });
         else { std::fprintf (stderr, "unknown option %s\n", a.c_str()); return 2; }
     }
     if (width)

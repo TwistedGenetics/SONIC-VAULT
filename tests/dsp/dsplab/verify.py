@@ -78,7 +78,10 @@ def lab(a, path, area, what, *, hz=None, rms=None, thdn=False, hint=None, channe
             continue
         m = {x["metric"]: x["value"] for x in r["metrics"]}
         v = r["verdict"]
-        row(area, f"{what}, {r['title']}", "DSP-Lab", text, m.get(name, m if r["area"] == "THD" else None),
+        got = m.get(name, m if r["area"] == "THD" else None)
+        if r["area"] == "FRQ":        # DSP-Lab judges the fundamental it infers, which need not be the strongest tone
+            got = f"fundamental {m.get('fundamental_hz')} Hz ({m.get('fundamental_status')}), strongest tone {m.get('dominant_frequency_hz')} Hz"
+        row(area, f"{what}, {r['title']}", "DSP-Lab", text, got,
             True if v == "PASS" else False if v == "FAIL" else None, {"FRQ": f"{CENTS} cent", "LVL": f"{DB} dB"}.get(r["area"], ""))
 
 
@@ -196,6 +199,11 @@ def tones(a, f, meta):
         smpl = read_wav(ef)[2].get(b"smpl")
         at = None if smpl is None else tuple(int.from_bytes(smpl[k:k + 4], "little") for k in (44, 48))
         row("boundaries", "loop points in the file (smpl, last frame included)", "reference", (12000, 35999), at, at == (12000, 35999), "0 frames")
+    # SV-ENG-001: the root note assigned in the editor (69), without a transposition, belongs in the same chunk
+    j, e, p, ef, _ = render(a, s4, "root", "--root", 69)
+    smpl = None if e is None else read_wav(ef)[2].get(b"smpl")
+    root = None if smpl is None else int.from_bytes(smpl[12:16], "little")
+    row("boundaries", "root note in the file (smpl, MIDI unity note)", "reference", 69, root, root == 69)
 
 
 def library(a, f, meta):
@@ -221,6 +229,9 @@ def library(a, f, meta):
             row("analysis", k, "reference", "in the library", "not found", None)
             continue
         sid = files[k][0]
+        # The two triads: key/0.3.0 refuses one held chord on purpose (docs/research/ai-dsp/SURVEY.md line 139: a single chord does
+        # not establish a key). The expectation, the chord's own name, was written before the run and is kept: the rows read
+        # FAIL, a refusal against our expectation, not a fault of the method.
         for field, sub, st in (("root", "root_note", "root_note"), ("key", "key", "key"), ("bpm", "bpm", "tempo")):
             if field not in x:
                 continue
