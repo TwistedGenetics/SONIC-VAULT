@@ -179,6 +179,9 @@ Version **`organisation-backup/1.0`** (unchanged). Provider: Stream B. Consumers
   - `integrity`: the SHA-256 of the rest of the document as canonical JSON.
 - **Header.** `OrganisationBackup.h` holds the constants (format, version, integrity member and algorithm, size limit) and `canReadBackupVersion`. The functions stay in `sv_virtual`.
 - **Restore** checks JSON, format, version, integrity and structure, in that order. It never writes audio, and it reports or keeps the items it cannot resolve instead of dropping them.
+- **Not carried (1.0).** A backup names each virtual sample a folder uses (UUID, name, source file); it does not carry the virtual samples themselves, their recipes and saved versions, slice markers, Recently deleted state, or the undo history. Restored into another library database, references to virtual samples are kept as "not found". The backup dialogue says so (owner question Q74 asks whether a later version should carry them).
+- **Virtual samples in Recently deleted (0.2.0, Stream B, 22 December 2026).** A reference to a virtual sample that exists matches whether or not the sample is in Recently deleted. If it was moved there after the backup was made, the restore puts it back in its one undo step; if it was already there, it stays there and its reference stays hidden. "After" compares `virtual_samples.trashed_at` with the backup's `createdAt`, both to the millisecond; equal times count as already there. **Limitation:** exact within one library database; across machines it relies on their clocks.
+- **Replace.** Replacing the organisation removes the current folders without moving the virtual samples only they used to Recently deleted: they stay in the database, used by nothing (pinned by `test_backup_acceptance.cpp`; paused under Q6). The restore dialogue states it when Replace is chosen; the safety backup and Undo keep the folders.
 
 ## Fixtures shared between streams
 
