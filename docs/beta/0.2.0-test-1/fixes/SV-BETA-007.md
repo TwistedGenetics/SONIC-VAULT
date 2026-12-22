@@ -27,7 +27,8 @@ wrong tempo. Files of 2 s or more: 0 results changed.
 - `tests/streams/ai-dsp/test_ml_dsp.cpp`, "tempo/0.8.0", passes: one-bar loops at 125, 140 and 174 BPM get their tempo; noise, silence and
   random hits of the same length get none; 16 longer loops are field for field as `tempo/0.4.0`. The older tempo tests also pass.
 - `prototypes/ai-dsp/short_parity.py`: C++ against the Python reference on 254 development files, 0 differ (90 of 2 s or more).
-- Full gui suite: @SUITE@
+- Full gui suite: 766 tests at `5426d494`: 762 pass. The 4 failures are the known gating ones, with the same failing values as in earlier
+  suites: key/0.3.0 on one detuned note, the S-5 harness, its finding H1, and the AI/DSP port report.
 
 ## Not verified
 Recorded breaks. Loosely played or badly trimmed loops do worse; section L gives the numbers.

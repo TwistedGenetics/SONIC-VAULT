@@ -27,7 +27,7 @@ No failing test of the old code: it opened devices directly, with nowhere to put
 Threads: the MIDI threads write atomics only. Opening, closing and naming happen on the message thread. JUCE delivers and removes
 callbacks under one lock, so after closing no message arrives. The audio thread is not involved.
 
-Commits: `468cbf84`, `1b4ebb5c`.
+Commits: `468cbf84`, `1b4ebb5c`, `c2814175` (threaded test).
 
 ## Tests
 - `tests/unit/test_midi_inputs.cpp`, 5 of 5 pass: switching on and off, a port that will not open, unplugging and reconnecting, the
@@ -36,8 +36,9 @@ Commits: `468cbf84`, `1b4ebb5c`.
   without a restart, the notes keep velocities 100 and 40, and held notes are let go on unplugging.
 - The app's `--editor-selftest`, 0 failures, with the behaviour the owner confirmed: a two-note chord sounds as two voices, each at its
   own velocity.
-- The five unit tests under ThreadSanitizer: @TSAN@
-- Full gui suite: @SUITE@
+- The five unit tests under ThreadSanitizer: 5 of 5 pass (154 assertions), no report. This covers the rules and the threads, not JUCE's own MIDI code.
+- Full gui suite: 766 tests at `5426d494`: 762 pass. The 4 failures are the known gating ones, with the same failing values as in earlier
+  suites: key/0.3.0 on one detuned note, the S-5 harness, its finding H1, and the AI/DSP port report.
 
 ## Not verified
 - A real MIDI device, real unplugging and CoreMIDI. Ports here are simulated behind a seam. On a Mac,

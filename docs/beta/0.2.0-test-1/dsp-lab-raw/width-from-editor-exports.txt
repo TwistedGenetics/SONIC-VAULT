@@ -4,42 +4,42 @@ PASS  reference width dump: pure_mid__440_Hz_, 0 %, mid: expected the formula, g
 PASS  reference width dump: pure_mid__440_Hz_, 0 %, side: expected the formula, got largest difference 0
 PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 0 %, Sample integrity, channel 0: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 0 %, Levels, channel 0: expected -13.4679 dBFS, got -13.467874861945436
-PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 0 %, Frequency and pitch, channel 0: expected 440.000000 Hz, got 439.99999999999966
+PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 0 %, Frequency and pitch, channel 0: expected 440.000000 Hz, got fundamental 439.99999999998875 Hz (resolved), strongest tone 439.99999999999966 Hz
 PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 0 %, Sample integrity, channel 1: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 0 %, Levels, channel 1: expected -13.4679 dBFS, got -13.467874861945436
-PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 0 %, Frequency and pitch, channel 1: expected 440.000000 Hz, got 439.99999999999966
+PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 0 %, Frequency and pitch, channel 1: expected 440.000000 Hz, got fundamental 439.99999999998875 Hz (resolved), strongest tone 439.99999999999966 Hz
 PASS  reference width dump: pure_mid__440_Hz_, 50 %, mid: expected the formula, got largest difference 1.48e-08
 PASS  reference width dump: pure_mid__440_Hz_, 50 %, side: expected the formula, got largest difference 0
 PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 50 %, Sample integrity, channel 0: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 50 %, Levels, channel 0: expected -13.4679 dBFS, got -13.467874861945436
-PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 50 %, Frequency and pitch, channel 0: expected 440.000000 Hz, got 439.99999999999966
+PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 50 %, Frequency and pitch, channel 0: expected 440.000000 Hz, got fundamental 439.99999999998875 Hz (resolved), strongest tone 439.99999999999966 Hz
 PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 50 %, Sample integrity, channel 1: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 50 %, Levels, channel 1: expected -13.4679 dBFS, got -13.467874861945436
-PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 50 %, Frequency and pitch, channel 1: expected 440.000000 Hz, got 439.99999999999966
+PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 50 %, Frequency and pitch, channel 1: expected 440.000000 Hz, got fundamental 439.99999999998875 Hz (resolved), strongest tone 439.99999999999966 Hz
 PASS  reference width dump: pure_mid__440_Hz_, 100 %, mid: expected the formula, got largest difference 1.48e-08
 PASS  reference width dump: pure_mid__440_Hz_, 100 %, side: expected the formula, got largest difference 0
 PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 100 %, Sample integrity, channel 0: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 100 %, Levels, channel 0: expected -13.4679 dBFS, got -13.467874861945436
-PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 100 %, Frequency and pitch, channel 0: expected 440.000000 Hz, got 439.99999999999966
+PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 100 %, Frequency and pitch, channel 0: expected 440.000000 Hz, got fundamental 439.99999999998875 Hz (resolved), strongest tone 439.99999999999966 Hz
 PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 100 %, Sample integrity, channel 1: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 100 %, Levels, channel 1: expected -13.4679 dBFS, got -13.467874861945436
-PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 100 %, Frequency and pitch, channel 1: expected 440.000000 Hz, got 439.99999999999966
+PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 100 %, Frequency and pitch, channel 1: expected 440.000000 Hz, got fundamental 439.99999999998875 Hz (resolved), strongest tone 439.99999999999966 Hz
 PASS  reference width dump: pure_mid__440_Hz_, 150 %, mid: expected the formula, got largest difference 1.48e-08
 PASS  reference width dump: pure_mid__440_Hz_, 150 %, side: expected the formula, got largest difference 0
 PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 150 %, Sample integrity, channel 0: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 150 %, Levels, channel 0: expected -13.4679 dBFS, got -13.467874861945436
-PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 150 %, Frequency and pitch, channel 0: expected 440.000000 Hz, got 439.99999999999966
+PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 150 %, Frequency and pitch, channel 0: expected 440.000000 Hz, got fundamental 439.99999999998875 Hz (resolved), strongest tone 439.99999999999966 Hz
 PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 150 %, Sample integrity, channel 1: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 150 %, Levels, channel 1: expected -13.4679 dBFS, got -13.467874861945436
-PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 150 %, Frequency and pitch, channel 1: expected 440.000000 Hz, got 439.99999999999966
+PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 150 %, Frequency and pitch, channel 1: expected 440.000000 Hz, got fundamental 439.99999999998875 Hz (resolved), strongest tone 439.99999999999966 Hz
 PASS  reference width dump: pure_mid__440_Hz_, 200 %, mid: expected the formula, got largest difference 1.48e-08
 PASS  reference width dump: pure_mid__440_Hz_, 200 %, side: expected the formula, got largest difference 0
 PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 200 %, Sample integrity, channel 0: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 200 %, Levels, channel 0: expected -13.4679 dBFS, got -13.467874861945436
-PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 200 %, Frequency and pitch, channel 0: expected 440.000000 Hz, got 439.99999999999966
+PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 200 %, Frequency and pitch, channel 0: expected 440.000000 Hz, got fundamental 439.99999999998875 Hz (resolved), strongest tone 439.99999999999966 Hz
 PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 200 %, Sample integrity, channel 1: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 200 %, Levels, channel 1: expected -13.4679 dBFS, got -13.467874861945436
-PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 200 %, Frequency and pitch, channel 1: expected 440.000000 Hz, got 439.99999999999966
+PASS  DSP-Lab   width dump: pure_mid__440_Hz_, 200 %, Frequency and pitch, channel 1: expected 440.000000 Hz, got fundamental 439.99999999998875 Hz (resolved), strongest tone 439.99999999999966 Hz
 PASS  reference width dump: pure_side__1_kHz_, input, mid: expected the formula, got largest difference 0
 PASS  reference width dump: pure_side__1_kHz_, input, side: expected the formula, got largest difference 7.25e-09
 PASS  reference width dump: pure_side__1_kHz_, 0 %, mid: expected the formula, got largest difference 0
@@ -49,68 +49,68 @@ PASS  reference width dump: pure_side__1_kHz_, 50 %, mid: expected the formula, 
 PASS  reference width dump: pure_side__1_kHz_, 50 %, side: expected the formula, got largest difference 3.63e-09
 PASS  DSP-Lab   width dump: pure_side__1_kHz_, 50 %, Sample integrity, channel 0: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: pure_side__1_kHz_, 50 %, Levels, channel 0: expected -23.0103 dBFS, got -23.01029997233733
-PASS  DSP-Lab   width dump: pure_side__1_kHz_, 50 %, Frequency and pitch, channel 0: expected 1000.000000 Hz, got 1000.0000000000075
+PASS  DSP-Lab   width dump: pure_side__1_kHz_, 50 %, Frequency and pitch, channel 0: expected 1000.000000 Hz, got fundamental 1000.0000000000019 Hz (resolved), strongest tone 1000.0000000000075 Hz
 PASS  DSP-Lab   width dump: pure_side__1_kHz_, 50 %, Sample integrity, channel 1: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: pure_side__1_kHz_, 50 %, Levels, channel 1: expected -23.0103 dBFS, got -23.01029997233733
-PASS  DSP-Lab   width dump: pure_side__1_kHz_, 50 %, Frequency and pitch, channel 1: expected 1000.000000 Hz, got 1000.0000000000075
+PASS  DSP-Lab   width dump: pure_side__1_kHz_, 50 %, Frequency and pitch, channel 1: expected 1000.000000 Hz, got fundamental 1000.0000000000019 Hz (resolved), strongest tone 1000.0000000000075 Hz
 PASS  reference width dump: pure_side__1_kHz_, 100 %, mid: expected the formula, got largest difference 0
 PASS  reference width dump: pure_side__1_kHz_, 100 %, side: expected the formula, got largest difference 7.25e-09
 PASS  DSP-Lab   width dump: pure_side__1_kHz_, 100 %, Sample integrity, channel 0: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: pure_side__1_kHz_, 100 %, Levels, channel 0: expected -16.9897 dBFS, got -16.989700059057704
-PASS  DSP-Lab   width dump: pure_side__1_kHz_, 100 %, Frequency and pitch, channel 0: expected 1000.000000 Hz, got 1000.0000000000075
+PASS  DSP-Lab   width dump: pure_side__1_kHz_, 100 %, Frequency and pitch, channel 0: expected 1000.000000 Hz, got fundamental 1000.0000000000019 Hz (resolved), strongest tone 1000.0000000000075 Hz
 PASS  DSP-Lab   width dump: pure_side__1_kHz_, 100 %, Sample integrity, channel 1: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: pure_side__1_kHz_, 100 %, Levels, channel 1: expected -16.9897 dBFS, got -16.989700059057704
-PASS  DSP-Lab   width dump: pure_side__1_kHz_, 100 %, Frequency and pitch, channel 1: expected 1000.000000 Hz, got 1000.0000000000075
+PASS  DSP-Lab   width dump: pure_side__1_kHz_, 100 %, Frequency and pitch, channel 1: expected 1000.000000 Hz, got fundamental 1000.0000000000019 Hz (resolved), strongest tone 1000.0000000000075 Hz
 PASS  reference width dump: pure_side__1_kHz_, 150 %, mid: expected the formula, got largest difference 0
 PASS  reference width dump: pure_side__1_kHz_, 150 %, side: expected the formula, got largest difference 2.54e-08
 PASS  DSP-Lab   width dump: pure_side__1_kHz_, 150 %, Sample integrity, channel 0: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: pure_side__1_kHz_, 150 %, Levels, channel 0: expected -13.4679 dBFS, got -13.467874891879681
-PASS  DSP-Lab   width dump: pure_side__1_kHz_, 150 %, Frequency and pitch, channel 0: expected 1000.000000 Hz, got 1000.0000000000075
+PASS  DSP-Lab   width dump: pure_side__1_kHz_, 150 %, Frequency and pitch, channel 0: expected 1000.000000 Hz, got fundamental 1000.0000000000019 Hz (resolved), strongest tone 1000.0000000000075 Hz
 PASS  DSP-Lab   width dump: pure_side__1_kHz_, 150 %, Sample integrity, channel 1: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: pure_side__1_kHz_, 150 %, Levels, channel 1: expected -13.4679 dBFS, got -13.467874891879681
-PASS  DSP-Lab   width dump: pure_side__1_kHz_, 150 %, Frequency and pitch, channel 1: expected 1000.000000 Hz, got 1000.0000000000075
+PASS  DSP-Lab   width dump: pure_side__1_kHz_, 150 %, Frequency and pitch, channel 1: expected 1000.000000 Hz, got fundamental 1000.0000000000019 Hz (resolved), strongest tone 1000.0000000000075 Hz
 PASS  reference width dump: pure_side__1_kHz_, 200 %, mid: expected the formula, got largest difference 0
 PASS  reference width dump: pure_side__1_kHz_, 200 %, side: expected the formula, got largest difference 1.45e-08
 PASS  DSP-Lab   width dump: pure_side__1_kHz_, 200 %, Sample integrity, channel 0: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: pure_side__1_kHz_, 200 %, Levels, channel 0: expected -10.9691 dBFS, got -10.969100145778079
-PASS  DSP-Lab   width dump: pure_side__1_kHz_, 200 %, Frequency and pitch, channel 0: expected 1000.000000 Hz, got 1000.0000000000075
+PASS  DSP-Lab   width dump: pure_side__1_kHz_, 200 %, Frequency and pitch, channel 0: expected 1000.000000 Hz, got fundamental 1000.0000000000019 Hz (resolved), strongest tone 1000.0000000000075 Hz
 PASS  DSP-Lab   width dump: pure_side__1_kHz_, 200 %, Sample integrity, channel 1: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: pure_side__1_kHz_, 200 %, Levels, channel 1: expected -10.9691 dBFS, got -10.969100145778079
-PASS  DSP-Lab   width dump: pure_side__1_kHz_, 200 %, Frequency and pitch, channel 1: expected 1000.000000 Hz, got 1000.0000000000075
+PASS  DSP-Lab   width dump: pure_side__1_kHz_, 200 %, Frequency and pitch, channel 1: expected 1000.000000 Hz, got fundamental 1000.0000000000019 Hz (resolved), strongest tone 1000.0000000000075 Hz
 PASS  reference width dump: mid_440_Hz_and_side_1_kHz, input, mid: expected the formula, got largest difference 1.23e-08
 PASS  reference width dump: mid_440_Hz_and_side_1_kHz, input, side: expected the formula, got largest difference 1.33e-08
 PASS  reference width dump: mid_440_Hz_and_side_1_kHz, 0 %, mid: expected the formula, got largest difference 2.73e-08
 PASS  reference width dump: mid_440_Hz_and_side_1_kHz, 0 %, side: expected the formula, got largest difference 0
 PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 0 %, Sample integrity, channel 0: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 0 %, Levels, channel 0: expected -13.4679 dBFS, got -13.467874861258283
-PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 0 %, Frequency and pitch, channel 0: expected 440.000000 Hz, got 439.99999999999943
+PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 0 %, Frequency and pitch, channel 0: expected 440.000000 Hz, got fundamental 439.9999999999888 Hz (resolved), strongest tone 439.99999999999943 Hz
 PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 0 %, Sample integrity, channel 1: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 0 %, Levels, channel 1: expected -13.4679 dBFS, got -13.467874861258283
-PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 0 %, Frequency and pitch, channel 1: expected 440.000000 Hz, got 439.99999999999943
+PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 0 %, Frequency and pitch, channel 1: expected 440.000000 Hz, got fundamental 439.9999999999888 Hz (resolved), strongest tone 439.99999999999943 Hz
 PASS  reference width dump: mid_440_Hz_and_side_1_kHz, 50 %, mid: expected the formula, got largest difference 1.81e-08
 PASS  reference width dump: mid_440_Hz_and_side_1_kHz, 50 %, side: expected the formula, got largest difference 2.04e-08
 PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 50 %, Sample integrity, channel 0: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 50 %, Levels, channel 0: expected -13.2046 dBFS, got -13.204585473646018
-PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 50 %, Frequency and pitch, channel 0: expected 440.000000 Hz, got 439.9999999993904
+PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 50 %, Frequency and pitch, channel 0: expected 440.000000 Hz, got fundamental 440.0000000029226 Hz (resolved), strongest tone 439.9999999993904 Hz
 PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 50 %, Sample integrity, channel 1: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 50 %, Levels, channel 1: expected -13.2046 dBFS, got -13.20458548366583
-PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 50 %, Frequency and pitch, channel 1: expected 440.000000 Hz, got 439.9999999987027
+PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 50 %, Frequency and pitch, channel 1: expected 440.000000 Hz, got fundamental 439.99999999888195 Hz (resolved), strongest tone 439.9999999987027 Hz
 PASS  reference width dump: mid_440_Hz_and_side_1_kHz, 100 %, mid: expected the formula, got largest difference 1.23e-08
 PASS  reference width dump: mid_440_Hz_and_side_1_kHz, 100 %, side: expected the formula, got largest difference 1.33e-08
 PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 100 %, Sample integrity, channel 0: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 100 %, Levels, channel 0: expected -12.4988 dBFS, got -12.498774734294965
-PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 100 %, Frequency and pitch, channel 0: expected 440.000000 Hz, got 440.00000000550335
+PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 100 %, Frequency and pitch, channel 0: expected 440.000000 Hz, got fundamental 440.00000000198656 Hz (resolved), strongest tone 440.00000000550335 Hz
 PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 100 %, Sample integrity, channel 1: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 100 %, Levels, channel 1: expected -12.4988 dBFS, got -12.498774750465104
-PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 100 %, Frequency and pitch, channel 1: expected 440.000000 Hz, got 439.9999999978029
+PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 100 %, Frequency and pitch, channel 1: expected 440.000000 Hz, got fundamental 440.00000000103284 Hz (resolved), strongest tone 439.9999999978029 Hz
 PASS  reference width dump: mid_440_Hz_and_side_1_kHz, 150 %, mid: expected the formula, got largest difference 2.17e-08
 PASS  reference width dump: mid_440_Hz_and_side_1_kHz, 150 %, side: expected the formula, got largest difference 3.34e-08
 PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 150 %, Sample integrity, channel 0: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 150 %, Levels, channel 0: expected -11.5297 dBFS, got -11.529674612102596
-PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 150 %, Frequency and pitch, channel 0: expected 440.000000 Hz, got 439.99999999237974
+PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 150 %, Frequency and pitch, channel 0: expected 440.000000 Hz, got fundamental 439.9999999988941 Hz (resolved), strongest tone 439.99999999237974 Hz
 PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 150 %, Sample integrity, channel 1: expected 0 invalid samples, got 0
 PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 150 %, Levels, channel 1: expected -11.5297 dBFS, got -11.529674634869274
-PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 150 %, Frequency and pitch, channel 1: expected 440.000000 Hz, got 439.9999999980456
+PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 150 %, Frequency and pitch, channel 1: expected 440.000000 Hz, got fundamental 439.999999989439 Hz (resolved), strongest tone 439.9999999980456 Hz
 PASS  reference width dump: mid_440_Hz_and_side_1_kHz, 200 %, mid: expected the formula, got largest difference 2.36e-08
 PASS  reference width dump: mid_440_Hz_and_side_1_kHz, 200 %, side: expected the formula, got largest difference 3.24e-08
 PASS  DSP-Lab   width dump: mid_440_Hz_and_side_1_kHz, 200 %, Sample integrity, channel 0: expected 0 invalid samples, got 0

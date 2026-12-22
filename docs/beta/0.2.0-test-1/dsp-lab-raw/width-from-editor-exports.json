@@ -103,7 +103,7 @@
    "what": "pure_mid__440_Hz_, 0 %, Frequency and pitch, channel 0",
    "by": "DSP-Lab",
    "expected": "440.000000 Hz",
-   "got": 439.99999999999966,
+   "got": "fundamental 439.99999999998875 Hz (resolved), strongest tone 439.99999999999966 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -130,7 +130,7 @@
    "what": "pure_mid__440_Hz_, 0 %, Frequency and pitch, channel 1",
    "by": "DSP-Lab",
    "expected": "440.000000 Hz",
-   "got": 439.99999999999966,
+   "got": "fundamental 439.99999999998875 Hz (resolved), strongest tone 439.99999999999966 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -175,7 +175,7 @@
    "what": "pure_mid__440_Hz_, 50 %, Frequency and pitch, channel 0",
    "by": "DSP-Lab",
    "expected": "440.000000 Hz",
-   "got": 439.99999999999966,
+   "got": "fundamental 439.99999999998875 Hz (resolved), strongest tone 439.99999999999966 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -202,7 +202,7 @@
    "what": "pure_mid__440_Hz_, 50 %, Frequency and pitch, channel 1",
    "by": "DSP-Lab",
    "expected": "440.000000 Hz",
-   "got": 439.99999999999966,
+   "got": "fundamental 439.99999999998875 Hz (resolved), strongest tone 439.99999999999966 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -247,7 +247,7 @@
    "what": "pure_mid__440_Hz_, 100 %, Frequency and pitch, channel 0",
    "by": "DSP-Lab",
    "expected": "440.000000 Hz",
-   "got": 439.99999999999966,
+   "got": "fundamental 439.99999999998875 Hz (resolved), strongest tone 439.99999999999966 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -274,7 +274,7 @@
    "what": "pure_mid__440_Hz_, 100 %, Frequency and pitch, channel 1",
    "by": "DSP-Lab",
    "expected": "440.000000 Hz",
-   "got": 439.99999999999966,
+   "got": "fundamental 439.99999999998875 Hz (resolved), strongest tone 439.99999999999966 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -319,7 +319,7 @@
    "what": "pure_mid__440_Hz_, 150 %, Frequency and pitch, channel 0",
    "by": "DSP-Lab",
    "expected": "440.000000 Hz",
-   "got": 439.99999999999966,
+   "got": "fundamental 439.99999999998875 Hz (resolved), strongest tone 439.99999999999966 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -346,7 +346,7 @@
    "what": "pure_mid__440_Hz_, 150 %, Frequency and pitch, channel 1",
    "by": "DSP-Lab",
    "expected": "440.000000 Hz",
-   "got": 439.99999999999966,
+   "got": "fundamental 439.99999999998875 Hz (resolved), strongest tone 439.99999999999966 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -391,7 +391,7 @@
    "what": "pure_mid__440_Hz_, 200 %, Frequency and pitch, channel 0",
    "by": "DSP-Lab",
    "expected": "440.000000 Hz",
-   "got": 439.99999999999966,
+   "got": "fundamental 439.99999999998875 Hz (resolved), strongest tone 439.99999999999966 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -418,7 +418,7 @@
    "what": "pure_mid__440_Hz_, 200 %, Frequency and pitch, channel 1",
    "by": "DSP-Lab",
    "expected": "440.000000 Hz",
-   "got": 439.99999999999966,
+   "got": "fundamental 439.99999999998875 Hz (resolved), strongest tone 439.99999999999966 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -508,7 +508,7 @@
    "what": "pure_side__1_kHz_, 50 %, Frequency and pitch, channel 0",
    "by": "DSP-Lab",
    "expected": "1000.000000 Hz",
-   "got": 1000.0000000000075,
+   "got": "fundamental 1000.0000000000019 Hz (resolved), strongest tone 1000.0000000000075 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -535,7 +535,7 @@
    "what": "pure_side__1_kHz_, 50 %, Frequency and pitch, channel 1",
    "by": "DSP-Lab",
    "expected": "1000.000000 Hz",
-   "got": 1000.0000000000075,
+   "got": "fundamental 1000.0000000000019 Hz (resolved), strongest tone 1000.0000000000075 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -580,7 +580,7 @@
    "what": "pure_side__1_kHz_, 100 %, Frequency and pitch, channel 0",
    "by": "DSP-Lab",
    "expected": "1000.000000 Hz",
-   "got": 1000.0000000000075,
+   "got": "fundamental 1000.0000000000019 Hz (resolved), strongest tone 1000.0000000000075 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -607,7 +607,7 @@
    "what": "pure_side__1_kHz_, 100 %, Frequency and pitch, channel 1",
    "by": "DSP-Lab",
    "expected": "1000.000000 Hz",
-   "got": 1000.0000000000075,
+   "got": "fundamental 1000.0000000000019 Hz (resolved), strongest tone 1000.0000000000075 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -652,7 +652,7 @@
    "what": "pure_side__1_kHz_, 150 %, Frequency and pitch, channel 0",
    "by": "DSP-Lab",
    "expected": "1000.000000 Hz",
-   "got": 1000.0000000000075,
+   "got": "fundamental 1000.0000000000019 Hz (resolved), strongest tone 1000.0000000000075 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -679,7 +679,7 @@
    "what": "pure_side__1_kHz_, 150 %, Frequency and pitch, channel 1",
    "by": "DSP-Lab",
    "expected": "1000.000000 Hz",
-   "got": 1000.0000000000075,
+   "got": "fundamental 1000.0000000000019 Hz (resolved), strongest tone 1000.0000000000075 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -724,7 +724,7 @@
    "what": "pure_side__1_kHz_, 200 %, Frequency and pitch, channel 0",
    "by": "DSP-Lab",
    "expected": "1000.000000 Hz",
-   "got": 1000.0000000000075,
+   "got": "fundamental 1000.0000000000019 Hz (resolved), strongest tone 1000.0000000000075 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -751,7 +751,7 @@
    "what": "pure_side__1_kHz_, 200 %, Frequency and pitch, channel 1",
    "by": "DSP-Lab",
    "expected": "1000.000000 Hz",
-   "got": 1000.0000000000075,
+   "got": "fundamental 1000.0000000000019 Hz (resolved), strongest tone 1000.0000000000075 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -814,7 +814,7 @@
    "what": "mid_440_Hz_and_side_1_kHz, 0 %, Frequency and pitch, channel 0",
    "by": "DSP-Lab",
    "expected": "440.000000 Hz",
-   "got": 439.99999999999943,
+   "got": "fundamental 439.9999999999888 Hz (resolved), strongest tone 439.99999999999943 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -841,7 +841,7 @@
    "what": "mid_440_Hz_and_side_1_kHz, 0 %, Frequency and pitch, channel 1",
    "by": "DSP-Lab",
    "expected": "440.000000 Hz",
-   "got": 439.99999999999943,
+   "got": "fundamental 439.9999999999888 Hz (resolved), strongest tone 439.99999999999943 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -886,7 +886,7 @@
    "what": "mid_440_Hz_and_side_1_kHz, 50 %, Frequency and pitch, channel 0",
    "by": "DSP-Lab",
    "expected": "440.000000 Hz",
-   "got": 439.9999999993904,
+   "got": "fundamental 440.0000000029226 Hz (resolved), strongest tone 439.9999999993904 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -913,7 +913,7 @@
    "what": "mid_440_Hz_and_side_1_kHz, 50 %, Frequency and pitch, channel 1",
    "by": "DSP-Lab",
    "expected": "440.000000 Hz",
-   "got": 439.9999999987027,
+   "got": "fundamental 439.99999999888195 Hz (resolved), strongest tone 439.9999999987027 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -958,7 +958,7 @@
    "what": "mid_440_Hz_and_side_1_kHz, 100 %, Frequency and pitch, channel 0",
    "by": "DSP-Lab",
    "expected": "440.000000 Hz",
-   "got": 440.00000000550335,
+   "got": "fundamental 440.00000000198656 Hz (resolved), strongest tone 440.00000000550335 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -985,7 +985,7 @@
    "what": "mid_440_Hz_and_side_1_kHz, 100 %, Frequency and pitch, channel 1",
    "by": "DSP-Lab",
    "expected": "440.000000 Hz",
-   "got": 439.9999999978029,
+   "got": "fundamental 440.00000000103284 Hz (resolved), strongest tone 439.9999999978029 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -1030,7 +1030,7 @@
    "what": "mid_440_Hz_and_side_1_kHz, 150 %, Frequency and pitch, channel 0",
    "by": "DSP-Lab",
    "expected": "440.000000 Hz",
-   "got": 439.99999999237974,
+   "got": "fundamental 439.9999999988941 Hz (resolved), strongest tone 439.99999999237974 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },
@@ -1057,7 +1057,7 @@
    "what": "mid_440_Hz_and_side_1_kHz, 150 %, Frequency and pitch, channel 1",
    "by": "DSP-Lab",
    "expected": "440.000000 Hz",
-   "got": 439.9999999980456,
+   "got": "fundamental 439.999999989439 Hz (resolved), strongest tone 439.9999999980456 Hz",
    "limit": "0.1 cent",
    "verdict": "PASS"
   },

@@ -204,6 +204,20 @@ Production Mode, D-47). New files cost little extra, because they are being scan
 
 ---
 
+## D-12. Should a MIDI input you switch off stay off after a restart?
+
+With SV-BETA-005, unticking a MIDI input in Preferences works at once and lasts until you quit. At the next start every connected
+input is on again, as before.
+
+- **a.** As now: every input is on at each start.
+- **b.** The app remembers the inputs you switched off, and turns on any keyboard it has not seen before.
+
+**Recommended: b.** A choice made in Preferences is expected to last, and a new keyboard still works by itself.
+
+**Paused until answered:** nothing; the app does a.
+
+---
+
 ### Not owner questions (for the lead or the independent reviewer)
 - **key/0.6.0's coverage cost** is also the reviewer's question (D-1 above gives the product side).
 - **Four or five equal hits get a tempo** under tempo/0.4.1 (E-116): for the reviewer.
