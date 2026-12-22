@@ -25,7 +25,7 @@ written by B, analyse-selected by C. A also uses the worktree `sv-wt/int-A-edit`
 corrections are written and pushed; the work now is building and testing, one build at a time.
 
 **State:** E, D and C merged into the integration worktree
-(`6f937cde`; copy without CI on `integration-work/lead-d57-merge`). A passes its tests and waits for one last run; B has one
+(`93724747`, builds on Linux; copy without CI on `integration-work/lead-d57-merge`). A is merged too and now works on batch edit time (`fix-A2`); B has one
 small build left; F (SV-ENG-001) waits for its first build. Scores: DEFECT-REGISTER.md, progress table.
 
 ## Commits
