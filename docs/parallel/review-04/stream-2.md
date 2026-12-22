@@ -1,8 +1,8 @@
 # Review 04, Stream 2 (DSP, sample editor and intelligence): the sample editor's submission for the independent reviewer
 
 **Which of the 13 engineering decisions this file covers (D-54, D-55):** Q23, Q24, Q36 and the limit part of
-Q13 in "Editor engineering decisions" below; Q40, Q48 and Q49 in section K; Q53 and Q56 are to come from the
-similarity worker. Q25's DSP policy is in `stream-3.md` with the export worker's measurements.
+Q13 in "Editor engineering decisions" below; Q40, Q48 and Q49 in section K; Q53 (which budget set applies to similarity search) in N.8 and
+Q56 (the fingerprint cache) in N.9 of "Near duplicates and similarity". Q25's DSP policy is in `stream-3.md` with the export worker's measurements.
 
 D-52 and D-53 (owner directions of 22 December 2026). This file was started as `stream-C.md`; D-53 merged the
 former Stream C into Stream 2. The former Streams D and E add their own sections after this one.
@@ -712,6 +712,193 @@ near-duplicate result is labelled generated-data, and the suggestions are labell
   scans (`test_kinds.cpp`, `test_service_invariants.cpp`).
 - Open for a later round (P2, not started): memory at one million sounds; the bench design is in
   `docs/streams/E-checkpoint-2026-12-22.md`.
+
+## N.8 Engineering decision Q53: which budget set applies to similarity search (D-47, provisional)
+
+**Decision asked.** D-47 (`docs/registers/decision-register.md:170`) keeps two budget sets side by side until the
+owner chooses; neither replaces or relaxes the other. Owner question E-Q4 (`docs/parallel/owner-questions/E.md`). Stream
+E changed neither set. Everything below is implementation-reported; cloud workspace (2 shared vCPU, Linux x86-64),
+generated or seeded data: not the reference Mac, not real-world.
+
+**The two sets as first written.**
+
+| Axis | Draft budgets (`docs/research/similarity/ARCHITECTURE.md:337`, §6.1; written 1 December for 512-value embeddings through an approximate index, on the reference Mac) | Reviewer's proposed targets (D-47, 2 December) |
+|---|---|---|
+| Query latency | ANN plus exact re-rank, one query at 1M: p95 ≤ 50 ms; end to end with SQL filters and rows: p95 ≤ 150 ms | warm search p95 < 100 ms; cold search p95 < 500 ms |
+| Recall | recall@10 of the ANN against exact ≥ 0.95, on real embeddings | recall@10 ≥ 0.95 |
+| Memory | ≤ 256 MiB resident of similarity structures per model at 1M (mapped vector files may add reclaimable page cache) | < 1 GB of additional similarity-engine memory at 1M |
+| Sizes | 1M | 10k, 100k, 1M and 5M |
+| Build | full build at 1M ≤ 15 min, background | indexing throughput measured |
+| Incremental | ≤ 1 ms amortised per insert (into the index) | incremental update cost measured |
+| Other | off the interface thread | never on the GUI or audio threads; indexes persist across restarts; configurable background-indexing limits; peak memory and storage measured |
+
+Earlier side-by-side record for the December index study: `docs/research/similarity/BUDGETS-SIDE-BY-SIDE.md`.
+
+**What the app does, so which rows apply.** Exact search only (no approximate index, D-47), over two DSP vectors of 66
+and 160 values in `feature_vectors`; no embedding model (D-13). Recall against exact is therefore 1 by construction, not
+a measurement of an ANN: the recall rows are **not applicable today and not evidence for either set**.
+
+**Criteria fixed before the runs.** `docs/research/similarity/SCALE-VALIDATION-PROTOCOL.md:35-42` (C1 to C8), commit
+`d66f4d47`, pushed before the bench existed: C1 takes the draft's 50 ms for warm `findSimilar`, C2 and C3 the
+reviewer's 100 ms and 500 ms, C5 both memory figures; C4, C6, C7 and C8 are Stream E's own engineering criteria.
+
+**Procedure** (hidden benches, not run by ctest; each through the shared slot; raw output in
+`prototypes/similarity/results/scale-2026-12-22/`):
+- seeded libraries: `tests/streams/similarity_service/bench_scale.cpp:119`;
+  `SV_SCALE_N=10000 build/local-gui/tests/sv_tests_similarity_service "[.scale]"`, likewise `100000`, and
+  `SV_SCALE_DIR=<dir with 6 GB free> SV_SCALE_N=1000000 …`;
+- from audio, 10,000 generated files: `tests/streams/similarity_service/bench_service.cpp:91`;
+  `SV_BENCH_FILES=10000 build/local-gui/tests/sv_tests_similarity_service "bench: the similarity service on a generated library"`;
+- before: commit `ee954537`; after: code of `8e1fac7f` (threaded exact search for interface queries,
+  `modules/sv_similarity/src/VectorIndex.cpp:282`; regrouping reads only named sounds; two bytes of cache state per item).
+  One run each; the after run is the one complete run of 22 December 02:22 to 02:28 UTC (interrupted runs discarded).
+  Records: `docs/research/similarity/RESULTS.md:965` (§8.1) and `:1010` (§8.2).
+
+**Raw measurements** (p95 in ms unless said; each cell "before → after"; a second figure in brackets is another run before):
+
+| Measure | 10k | 100k | 1M |
+|---|---|---|---|
+| warm `findSimilar`, Spectral (66 values) | 1.01 → 1.26 | 4.85 (3.31 in a first run) → 4.40 | 43.2 → 20.8 |
+| warm `findSimilar`, Pitch-independent (160 values) | 1.08 → 1.28 | 7.02 (4.26) → 5.63 | 54.9 → 31.3 |
+| warm Similar-tab query (`findSimilar` + `duplicatesOf`, with rows) | 1.16 → 1.40 | 4.98 (3.49) → 4.64 | 43.5 → 21.0 |
+| cold first query (guest page cache dropped; not a reboot) | 2.2 → 2.2 | 6.3 (4.8) → 4.8 | 47.3 → 28.0 |
+| start-up until searchable | 55 → 64 | 606 (657) → 581 | 7,244 → 7,001 |
+| a new sound indexed at N, per sound (decode, methods, writes, 20 candidates verified) | 19.2 → 21.9 | 25.4 → 25.0 | 82.8 → 72.6 |
+| a pass with nothing new | 27 → 23 | 394 → 308 | 8,440 → 7,739 |
+| added resident memory after start-up, MiB | 49 → 49 | 442 → 438 | 1,273 → 1,120 |
+| added resident memory after a pass, MiB | n/a → 60 | 576 → 549 | 1,763 → 1,453 |
+| first pass from audio, per decoded sound | 29.3 ms (10,000 generated files; scan 162.6 s on one thread) | not measured | not measured |
+
+**Against each set.**
+
+| Budget | Result |
+|---|---|
+| Draft: query p95 ≤ 50 ms at 1M (written for ANN plus re-rank; applied here to the exact search) | **before: missed** for Pitch-independent (54.9), met for Spectral (43.2); **after: met** (20.8 and 31.3), with 2 threads per query |
+| Draft: end to end ≤ 150 ms | met at every size (≤ 43.5 before, ≤ 21.0 after); no SQL filters exist in the tab, so the filtered case is **ERROR** (not measured) |
+| Reviewer: warm p95 < 100 ms | met at every size, before and after |
+| Reviewer: cold p95 < 500 ms | met at every size (≤ 47.3) for a dropped guest page cache; after a real reboot **ERROR** (not measured) |
+| Draft: ≤ 256 MiB of similarity structures at 1M | **missed**, before and after (heap 1,016 → 864 MiB after start-up) |
+| Reviewer: < 1 GB additional engine memory at 1M | **missed** on added resident memory (1,273 → 1,120 MiB after start-up; 1,763 → 1,453 after a pass) |
+| Draft: full build at 1M ≤ 15 min | start-up from stored vectors 7.0 s: met for that; the first pass from audio at 1M is **ERROR** (extrapolated only: 16 to 23 hours of background work here) |
+| Draft: ≤ 1 ms per insert | not comparable: the measured 22 to 83 ms per new sound includes decoding and fingerprint verification; the index insert alone **ERROR** (not measured in the service) |
+| Reviewer: 5M | **ERROR** (not measured; not feasible in this workspace) |
+| Reviewer: configurable background-indexing limits | not built (the indexer pauses during scans and "Pause analysis"; no setting) |
+| Reviewer: indexes persist across restarts | vectors persist in the database; the in-memory indexes are rebuilt at start-up (7.0 s at 1M) |
+| Either set on the reference Mac | **ERROR**: nothing has run on a Mac (owner question E-Q9) |
+
+**The memory miss broken down (1M, after the fixes).**
+
+| Part | After start-up | After a pass |
+|---|---|---|
+| Added resident memory | 1,120 MiB | 1,453 MiB |
+| of which anonymous (the service's own heap) | 864 MiB | 952 MiB |
+| of which file-backed (SQLite's memory-mapped database pages; reclaimable; `mmap_size` 256 MiB per connection) | 256 MiB | 501 MiB |
+| The two exact float16 indexes, computed from 22.0 and 45.5 MiB at 100k (`RESULTS.md:870`, §6.2) | about 675 MiB of the heap | the same |
+| The rest of the heap: per-sound hash maps (audio to item, both ways, per mode), the checked set, the row index | about 190 MiB (by subtraction, not instrumented) | about 280 MiB |
+
+So the draft's 256 MiB cannot be met by exact in-memory search of both vectors at 1M (the indexes alone are 2.6 times
+it), and the reviewer's 1 GB is missed by the whole added resident set but not by the heap alone. Which of the two is
+"the engine's memory" is part of the decision.
+
+**Options not yet measured: all ERROR.** (a) the float16 rows searched from a memory-mapped file (answers would be
+bit-identical: the same kernel on the same rows; heap near zero, page cache instead); (b) one mode's index loaded on
+demand (saves about 220 or 455 MiB until first use; first-use cost not measured); (c) an int8 first scan with exact
+float16 re-ranking (identical only when the true results are among the re-ranked candidates: to be counted, never
+assumed). A bench design for all three is in `docs/streams/E-checkpoint-2026-12-22.md`; the lead set this aside as P2.
+
+**Cross-platform.** The benches are hidden and ran in the Linux cloud workspace only: **not run on macOS or Windows**,
+not in CI. The service's tests (not the benches) are part of the suite of CI run 50972931882 at `e392b525` (jobs
+157362472728 macOS arm64, 157362473000 Windows x64, 157362472782 Linux sanitizers, 157362472824 macOS ThreadSanitizer;
+those jobs conclude "failure" on the four intended gating failures the lead records). I did not read that run's
+per-test logs for the similarity tests.
+
+**Proposed answer (a recommendation; no criterion is changed by it).** Take the reviewer's targets as the acceptance
+set, because they are end to end and cover cold search, 5M and resource limits, and state the memory target as a
+measure that can be checked: "added anonymous memory of the similarity service at 1M < 1 GiB, mapped database pages
+reported beside it". Keep the draft's 50 ms and 256 MiB as engineering goals for an approximate index over real
+embeddings, which is what they were written for. Under that reading today's result at 1M is: latency met; memory met
+after start-up (864 MiB) and after a pass (952 MiB) with little margin. Under either set as first written, memory is
+a miss and stays recorded as one.
+
+**Known limitations.** One run per figure on a shared machine (two 100k runs differed by up to 60 %); seeded libraries
+above 10k (the vectors are perturbed copies of 64 generated sounds; cost figures, not accuracy); generated audio only;
+2 vCPU, so the threaded search uses the whole machine for the length of a query; no Mac, no 5M, no reboot-cold figure;
+the pitch-relationship query (it decodes files) is not measured at scale.
+
+## N.9 Engineering decision Q56: may the similarity cache keep a fingerprint of every sound?
+
+**Decision asked.** Owner question E-Q7. The app keeps, for every distinct decoded sound, its near-duplicate
+fingerprint in a cache file, without limit. Approve, or set a limit. Implementation-reported; generated or seeded data.
+
+**What is stored, and where.**
+- File: `similarity-cache.sqlite` beside the peaks cache, in the app's cache folder (`app/gui/AppModel.cpp:153`); a
+  separate SQLite file, not the library database. Opened and, if its format differs, emptied and rebuilt:
+  `modules/sv_similarity_service/src/LibrarySimilarity.cpp:336` (`openCache`).
+- Layout `similarity-cache/1` (`LibrarySimilarity.cpp:245-252`): table `items` (decoded-audio hash, the methods'
+  version, outcome `ok` / `silent` / `too_long` with its reason, the fingerprint, whether its candidates were verified,
+  the decoder, a time) and table `pairs` (two audio hashes, the method, the verified score at or above the threshold,
+  the time offset). Written at `LibrarySimilarity.cpp:609` and `:721`; read at `:468` (`cachedFingerprint`).
+- The fingerprint: `fingerprint/0.1-proto` of the first 10 s of the mono mix (`modules/sv_similarity/include/sv/similarity/Fingerprint.h`),
+  in format SVFP 1 (`modules/sv_similarity/src/SimilarityFeatures.cpp:71` encode, `:117` decode): the parameters, the
+  mask bit of every time-frequency cell, the sign bit of the cells inside the mask only, and an xxh3-128 checksum; a
+  damaged entry is refused. It is not audio and audio cannot be played back from it; it does encode where the
+  sound's spectral peaks lie over time.
+- Not in the cache: the two similarity vectors (in the library database, `feature_vectors`, 837 bytes per sound for
+  both), your pair decisions (`near_duplicate_decisions`, user data, never derived) and the near groups.
+- Introduced in commits `6d96c03b` (SVFP 1) and `ea4aaa5a` (the service and its cache).
+
+**Sizes measured** (the main file after closing; `RESULTS.md:883` §6.3, `:965` §8.1; raw files as in N.8):
+
+| Library | Sounds | Cache | Per sound |
+|---|---|---|---|
+| 1,000 generated files of 0.3 to 2 s, from audio | 1,000 | 8.2 MiB | 8.4 KiB |
+| 10,000 generated files of 0.3 to 2 s, from audio | 10,000 | about 90 MiB | 9.2 KiB (67,356 stored pairs included) |
+| seeded, fingerprints of sounds of 0.15 to 0.4 s | 10,000 | 29.1 MiB | 3,046 bytes |
+| seeded, the same | 100,000 | 290.4 MiB | 3,046 bytes |
+| seeded, the same | 1,000,000 | 2,904.7 MiB | 3,046 bytes |
+
+The size grows with a sound's length up to 10 s and then stops. Not measured: **ERROR** for sounds of 10 s or more
+(the largest entry), for real libraries, and for a million sounds of realistic lengths; from the two generated rows
+above, a million one-shots of 0.3 to 2 s would be about 8 to 9 GiB (extrapolated, labelled so).
+Reproduce: the two benches of N.8 print the cache size.
+
+**Derived data: deleted and rebuilt.** Test `similarity service: duplicates and Find Similar Sounds end to end on the
+real schema` (`tests/streams/similarity_service/test_library_similarity.cpp:199`; the cache part at `:380-390`)
+deletes the cache files, restarts the service and checks that every sound is computed again, that the stored vectors
+are kept as they were (the same row count) and that a known near-duplicate pair is grouped again. That proves the
+rebuild works; it does **not** compare every pair and score before and after. **A test that a rebuilt cache gives
+identical results in full: none exists (ERROR).** The methods are deterministic (the fingerprint is bit-exact against
+its Python reference, `tests/streams/similarity/test_fingerprint.cpp`; a decoded SVFP 1 entry compares exactly like the
+original, `tests/streams/similarity/test_spectral_summary.cpp:174`), so identity is expected, not shown. Your decisions
+are not in the cache: they are rows of the library database, which deleting the cache file does not touch.
+
+**Privacy.** Nothing leaves the machine: `sv_similarity` and `sv_similarity_service` contain no network code (they link
+`sv_core`, `sv_contracts`, `sv_db`, `sv_audio_io`, `sv_library` and the r8brain resampler only), and the cache holds no file name or path, only audio hashes.
+The source scans (`tests/streams/similarity/test_kinds.cpp`, `tests/streams/similarity_service/test_service_invariants.cpp`)
+check for deletions, moves and database writes; **they do not check for network use: no test asserts it (ERROR)**; it
+rests on the modules' link dependencies.
+
+**The cost of not keeping them.** A near-duplicate check needs both sounds' fingerprints. Without the cache each
+verification would decode the other file again: every new sound is verified against 20 candidates
+(`LibrarySimilarity.h`, `Options::candidates`), so about 20 extra decodes per new sound instead of 20 reads of about
+3 to 9 KB. The cost of one decode-and-compute here is the 29.3 ms per sound of §8.1 (generated 0.3 to 2 s files); the
+resulting pass time without a cache is **not measured (ERROR)**; by arithmetic it is on the order of twenty times
+today's. Offline drives would also make those sounds unverifiable until reconnected.
+
+**Options.** (1) Keep as built, no limit, and show the cache's size in Library Health later. (2) A size limit, above
+which the oldest fingerprints are dropped and those sounds are verified by decoding again. (3) Keep fingerprints only
+while the experimental near-duplicate suggestions are switched on (N.7); with the switch off today the indexer still
+writes them. **Recommended: (1) for the beta**, with (3) worth considering if the owner turns the suggestions off by
+default: then a library that never uses them would not pay 3 to 9 KB per sound.
+
+**Cross-platform.** The end-to-end test (with the cache deletion) is in the suite of CI run 50972931882 at `e392b525`
+on macOS arm64, Windows x64 and Linux (job numbers in N.8); I did not read its per-test result in that run's logs.
+Cache sizes were measured in the Linux cloud workspace only: **not run on macOS or Windows**.
+
+**Known limitations.** Sizes are from generated sounds and seeded libraries; no size limit, no eviction and no display
+of the cache's size exist; the cache is one file per library database location and is not cleaned of sounds that no
+longer exist (it is small per entry, and deleting the file rebuilds it).
+
 
 ---
 
