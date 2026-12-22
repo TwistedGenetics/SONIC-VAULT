@@ -5,6 +5,10 @@ Updated by the lead. Figures are what was actually run; "not run" means not run.
 **Last update:** 15 December 2026, 00:46 UTC. Owner direction **D-51** (00:39): complete Stage 1 and Stage 2 together; all six streams active;
 next milestone **SONIC-VAULT 0.2.0 Integrated Beta Test 1**; hardware testing and commercial release deferred (kept in the roadmap).
 
+**21 December 23:40 UTC:** A, B, C, E, F resumed after the spend-limit stop of 15 December 06:45 (six days idle; work preserved). In flight: A the INV-01
+abort then `A-beta4`; B `B-d51b`; C `C-d51b` (channels validation, vintage golden, PGHI research); E `E-app2`; F `F-gui2`. D complete. Integration run 22
+(`0d4aeed0`) clean apart from the 3 intended failures.
+
 ### Agent status, 15 December 00:46
 
 | Stream | Agent | Branch (from the integration head) | Working on | Owner questions |
