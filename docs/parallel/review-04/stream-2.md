@@ -358,3 +358,188 @@ Not audited here: the former Streams D and E (analysis, similarity), which are s
 
 Reproduce: `$B "[isolation]"` and
 `cmake -DSOURCE_DIR=<worktree> -P tests/streams/editor/tools/check_proposed_methods_off.cmake`.
+
+---
+
+# Near duplicates and similarity (former Stream E): submission for the independent reviewer (D-52)
+
+Written 22 December 2026 on `integration-work/E-d52`. **Everything here is implementation-reported.** All audio is
+generated: **no figure is real-world accuracy**; what real-world evaluation needs is in N.6. Nothing in this submission
+changes a threshold, a test or the method in the app: `near-duplicate/0.1-proto` stays until the reviewer answers.
+The owner's concern (D-52): near-duplicate precision 0.071 on 10,000 generated tonal one-shots (RESULTS.md §8.1).
+
+## N.1 Root cause: why different notes of one timbre score as near duplicates
+
+**Method.** `prototypes/similarity/study_adjacent_notes.py`, development class set, seed 701 (96 originals of 12
+generated families; 6,576 pairs), run once on 22 December at commit `435d0290`+ (script unchanged since `3115038c`),
+cloud workspace. Raw output: `prototypes/similarity/results/d52_adjacent_notes_dev701.{json,txt}`. Reproduce:
+`cd /tmp && OPENBLAS_NUM_THREADS=1 python3 -I <repo>/prototypes/similarity/study_adjacent_notes.py --out out.json` (needs FFmpeg; about 1 minute).
+
+**How the 0.1 score is made.** `fingerprint/0.1-proto` keeps, per time-frequency cell, the sign of the spectral fine
+structure (level minus its ±3-bin average; bins of 21.5 Hz) and a mask bit for cells within 35 dB of the sound's loudest
+cell. The score of a pair is the share of agreeing signs **over the cells masked in both sounds only**, at the best
+time offset, provided those shared cells are at least half of the smaller mask and a quarter of the larger.
+
+**Score distributions (development seed 701):**
+
+| Class | Pairs | 0.1 score p05 / p50 / p95 | At or above medium (0.8748) | At or above high (0.9726) | Cells in both ÷ cells in either (median) |
+|---|---|---|---|---|---|
+| near duplicate (true variants, 8 relations) | 768 | 0.897 / 0.997 / 1.000 | 96.2 % | 81.5 % | 0.958 |
+| same sound, other note: 1 semitone | 112 | 0.000 / 0.546 / 0.887 | 7.1 % | 3.6 % | 0.347 |
+| 2 semitones | 112 | 0.000 / 0.601 / 0.845 | 4.5 % | 2.7 % | 0.353 |
+| 3 semitones | 112 | 0.000 / 0.582 / 0.869 | 4.5 % | 2.7 % | 0.364 |
+| 5 semitones | 112 | 0.000 / 0.559 / 0.867 | 3.6 % | 0.9 % | 0.347 |
+| 7 semitones (a fifth) | 112 | 0.000 / 0.648 / 0.939 | 17.9 % | 0.9 % | 0.391 |
+| 12 semitones (an octave) | 112 | 0.000 / 0.696 / 0.977 | 33.9 % | 7.1 % | 0.398 |
+| other note, all distances | 672 | 0.000 / 0.606 / 0.947 | 11.9 % | 3.0 % | 0.369 |
+| repitched copy (varispeed ±1, ±2, ±12) | 576 | 0.000 / 0.564 / 0.975 | 14.8 % | 5.2 % | 0.385 |
+| similar, same family, different sounds | 336 | 0.000 / 0.550 / 0.942 | 10.4 % | 1.8 % | 0.337 |
+| unrelated, other family | 4,224 | 0.000 / 0.000 / 0.583 | 0.1 % | 0.0 % | 0.000 |
+
+By family, other notes reach the medium threshold for 20.8 % of plucks and stabs, 18.8 % of pads, 17.7 % of plain
+tones, 3.1 % of basses, 1.0 % of Reese and FM sounds. In a tonal sound 76 to 88 % of the masked cells carry a positive
+sign (they are spectral peaks); in a clap 65 %.
+
+**Cause 1: established on this development set.** The score ignores every cell that only one of the two sounds has.
+For two notes of one patch only about 37 % of the masked cells are shared (0.958 for true variants), but those shared
+cells are where harmonics of both fall, and at a harmonic the sign is positive in both, so they agree. The coverage
+rule (half of the smaller mask) lets such pairs through. It is strongest where harmonics coincide: an octave (33.9 %)
+and a fifth (17.9 %), then a semitone (7.1 %, the main lobes of low harmonics overlap). The same mechanism makes a
+repitched copy pass (14.8 %); the app already classifies those first as pitch relationships (D-44), which the
+fingerprint alone does not.
+
+**Cause 2: still a hypothesis, not measured here.** The 10,000-sound set is denser than a semitone grid: random
+fundamentals, many within a fraction of a 21.5 Hz bin of each other. There the fine structure itself is nearly equal
+(limitation L1 since December: two low sine tones at 73 and 82 Hz scored 0.99). The class set has no pairs closer than
+a semitone, so this run cannot separate cause 2 from cause 1; the validation below adds such pairs.
+
+**Why precision falls with library size.** Each sound's 20 nearest spectral neighbours are verified. True variants per
+sound stay constant; same-timbre neighbours grow with the library, so false pairs grow about linearly in N while true
+pairs do not (0.238 at 1,000, 0.071 at 10,000). Any fix has to lower the false-positive rate per comparison of
+same-timbre sounds, not the candidate count.
+
+## N.2 Taxonomy and decision procedure (what the code does today)
+
+Two separate functions with separate outputs. **Duplicate detection** answers "is this the same recording?"
+(`duplicatesOf`, `pitchRelationsOf`; classes 1, 2, 3, 5, 6). **Sound discovery** answers "what sounds like this?"
+(`findSimilar`; class 4), is never stored as a duplicate (`duplicate_groups.kind` rejects it) and never offers a
+decision. A match in the discovery list may carry a duplicate label, taken from the duplicate functions.
+
+| # | Class (approved wording, D-43) | Definition | Evidence | Must never be confused with |
+|---|---|---|---|---|
+| 1 | Identical file | the same bytes | equal content hash (xxh3-128 of the file) | 2: different bytes |
+| 2 | Same audio | other bytes, the same decoded audio | equal PCM hash (rate and channels included) | 3: any changed sample, another sample rate |
+| 5 | Repitched copy | one recording at another speed: pitch and length change together | pitch-variant check passes at a shift of 0.5 semitone or more that beats no shift; durations scale with the shift | 3 (D-44: never a near duplicate); 6 |
+| 6 | Same sound, other note | the shift check passes and the durations do not scale: a length-kept shift, or another note of one instrument | as 5, durations not scaling | 3; 5; and it is not evidence of one recording (L6) |
+| 3 | Near duplicate | the same recording after gain, trim, rate conversion, re-encoding, moderate noise or mild EQ | verified fingerprint score at or above the threshold (medium 0.8748, high 0.9726) | 5, 6 (decided first); 4: an embedding or vector never makes a near duplicate |
+| 4 | Similar sound | not a duplicate: sounds alike | cosine of comparable vectors (today two DSP vectors; no model, D-13) | every duplicate class |
+
+**Decision order for a pair** (`classify()`, `Classification.cpp`), first match wins: 1 equal content hash; 2 equal PCM
+hash; 5 or 6 if a pitch shift explains the pair better than no shift (if it does but scores below its own threshold:
+nothing, and not a near duplicate either); 3 fingerprint score at or above medium; 4 otherwise, by vector similarity.
+In the app a pair's pitch check runs only for the selected sample's 10 nearest pitch-independent neighbours, so the
+stored near groups are built **without** the pitch check: there the order 5/6 before 3 is not enforced (a gap; N.4).
+
+**Deterministic tests per class today:** `test_classification.cpp` (every class and the order, hand-built evidence);
+`test_kinds.cpp` (one kind per pair; no group holds two sounds with the same audio); `test_library_similarity.cpp`
+(generated WAV files through the real scanner and schema: a byte copy = 1; the same PCM with another chunk = 2; −6 dB
+and 48 kHz copies = 3; a +2 semitone varispeed copy = 5; the same patch 3 semitones up at the same length = 6; a gain
+copy never 5 or 6); `test_near_duplicates.cpp` (your decisions win; star groups); the app self-test (the same through the tab).
+**Proposed per-class set for validation:** N.5.
+
+## N.3 What was prototyped (development seed only; nothing adopted)
+
+At the best offset of the 0.1 score, `union` = agreeing cells ÷ cells masked in **either** sound inside the overlap.
+
+| Development seed 701, 768 positives, 5,808 negatives | Threshold | Recall | False positives | Precision in this set |
+|---|---|---|---|---|
+| 0.1 score at its medium threshold | 0.8748 | 0.962 | 206 (other note 80, repitched 85, same family 35, other family 6) | 0.782 |
+| 0.1 + the 0.2 duration gate, medium | 0.8748 | 0.958 | 147 (other note 80, repitched 47, same family 18, other family 2) | 0.834 |
+| 0.1 score at 1 % of negatives | 0.9698 | 0.831 | 58 | 0.917 |
+| `union` at 1 % of negatives | 0.7438 | 0.854 | 58 | 0.919 |
+| 0.1 score at 0.1 % of negatives | 1.0000 | 0.001 | 0 | n/a |
+| `union` at 0.1 % of negatives | 0.9218 | 0.566 | 5 | 0.989 |
+
+Reading: other notes never exceed `union` 0.65 (p95 0.45) while true variants have a median of 0.94, so `union`
+separates the class that causes the problem, and gives an operating point at 0.1 % that the 0.1 score does not have.
+It costs recall on trims, AAC and the combination (their `union` p05 is 0.56 to 0.60), and the duration gate does nothing
+for other notes (same length). Neither is sufficient alone. These thresholds were read off the development set and are
+not proposed as they stand.
+
+## N.4 Proposed improvement (for the reviewer's answer before anything is built into the app)
+
+`near-duplicate/0.3` (name reserved, not implemented), each part to be developed on development seeds only:
+1. **Union-normalised agreement** as the score, with the best offset chosen for it (not for the 0.1 score), and a
+   tolerance band for trims: cells outside the overlap in time are not counted against the pair.
+2. **Pitch relationships decided first for stored groups too:** a candidate pair is checked for a shift before it can
+   be a near duplicate (D-44 in the grouping, closing the gap of N.2). Cost: one pitch check per candidate pair that
+   passes the fingerprint (2.3 ms in C++, RESULTS §4.3).
+3. **The duration gate of 0.2** kept as a cheap pre-filter (fresh-set result: RESULTS §7).
+4. **Near-unison tonal sounds (cause 2):** a finer-resolution check for pairs that pass 1 to 3 (for example the phase
+   or exact-frequency agreement of the strongest partials over time). To be researched; no claim yet.
+Alternatives considered and not proposed: lowering the candidate count (hides recall, not the rate); raising the 0.1
+threshold (no operating point at 0.1 %: the table above); embeddings (blocked on D-13, and never a duplicate test).
+
+## N.5 Validation specification (proposed; the reviewer's to change)
+
+**Datasets** (`prototypes/similarity/fresh_sets.json`, key `d52_near_duplicate_validation`; committed at `563c6958`,
+before any candidate code): generated, deterministic, seeded.
+- **Class set** (`audio_gen.py`): per original, a byte copy (1), the same PCM in another container chunk (2), the 8
+  near-duplicate relations (3), varispeed at ±1, ±2, ±12 (5), the same patch at ±1, ±2, ±3, ±5, ±7, ±12 semitones (6),
+  same-family and other-family pairs and noise twins (4 or nothing). To add before the evaluation seed is touched, on
+  the reviewer's agreement: near-unison pairs at ±5, ±10, ±25, ±50 cents (cause 2), and velocity layers of one note.
+  Development seed **701**; evaluation seed **801**, untouched.
+- **Tonal library set** (the app's own service, real scanner): random detuned-saw one-shots with gain and 48 kHz
+  variants. Development seed **20261215** (1k, 10k); evaluation seeds **811** (1k), **812** (10k), **813** (100k), untouched.
+- Spent and never reused as fresh: 202, 302, 501, 502, 601, 602.
+- The evaluation sets are generated and scored **once**, after the reviewer has answered this specification and the
+  candidate is frozen in a commit; the 0.1 method is scored on the same sets in the same run.
+
+**Metrics**, per class and overall, for 0.1 and the candidate: precision, recall, false positives per 1,000 sounds in
+the library, and for the class set the confusion matrix over the six classes plus "nothing"; on the tonal library set
+at 1k, 10k and 100k. Counts always given beside rates. Confidence bands (medium, high) separately.
+
+**Proposed acceptance thresholds (proposals only; nothing is changed by this document):**
+
+| Measure | Proposed | 0.1 today (generated data) |
+|---|---|---|
+| Class set, evaluation seed: recall of near duplicates at medium | ≥ 0.93 | 0.963 (seed 601) |
+| Class set: other-note pairs called near duplicate, at medium | ≤ 1 % | 11.9 % (dev 701) |
+| Class set: repitched copies called near duplicate after the class order | ≤ 1 % | 14.8 % by the fingerprint alone (dev 701) |
+| Class set: classes 1 and 2 | exact (100 %, by hash) | exact |
+| Tonal library, 10k: precision at high confidence | ≥ 0.90 | 0.092 |
+| Tonal library, 10k: precision at medium | ≥ 0.70 | 0.071 |
+| Tonal library: recall of the generated variants | ≥ 0.95 | 1.000 |
+| Tonal library: false near-duplicate pairs per 1,000 sounds, at 1k, 10k, 100k | ≤ 20 at high confidence, and not growing faster than linearly | about 1,000 at 1k; about 4,700 at 10k (high: 51,527 pairs, 4,766 true) |
+
+If the candidate misses any of these on the evaluation seeds, that is the result: it is recorded, 0.1 stays, and the
+suggestions stay behind the experimental switch.
+
+**Performance and memory budgets for the candidate** (cloud workspace figures, labelled; the Mac is not measured):
+first pass from audio ≤ 60 ms per decoded sound at 10k (0.1: 29.3 ms); a new sound indexed at 100k ≤ 100 ms (25 ms);
+Similar-tab query p95 < 100 ms at 1M (21 ms); added memory no higher than today's (1,120 MiB at 1M, itself above the
+owner's pending budget, E-Q4); cache no more than 1.5 times today's bytes per sound.
+
+## N.6 What generated data cannot show, and what real-world evaluation needs
+
+Generated sounds have ideal harmonics, no room, no layered processing, and variants made by known operations. Real
+libraries contain multisampled instruments, velocity layers, round-robin takes, re-sold and re-normalised packs. A
+real-world figure needs pairs from a real library judged by a person: owner question E-Q5 (about 200 proposed pairs
+marked same / not the same, frozen before any method revision, nothing leaving the owner's Mac). Until then every
+near-duplicate result is labelled generated-data, and the suggestions are labelled experimental in the app.
+
+## N.7 In the app now (this branch)
+
+- **The experimental near-duplicate suggestions switch.** One constant, `service::experimentalNearDuplicatesDefault`
+  (`LibrarySimilarity.h`), currently `true` (today's behaviour; the owner has not answered item 3). Off: no "Near
+  duplicate" is listed, labelled or offered for a decision; "Identical file", "Same audio", Find Similar Sounds and the
+  pitch-relationship section are unchanged (tested: the same matches, the same scores); decisions already recorded are
+  kept. The Similar tab shows the switch and says what experimental means. A choice made by the user is saved and
+  wins over the default.
+- **Suggestions only, by test:** `similarity service: the experimental near-duplicate suggestions switch, both states;
+  and nothing in the library or the catalogue changes`: after indexing, both switch states, every query, a decision,
+  its withdrawal and two regroupings, every library file is byte-identical with the same size, time and name, no file
+  or folder was added or removed, and the sample, attribute and catalogue rows are unchanged. With the two source
+  scans (`test_kinds.cpp`, `test_service_invariants.cpp`).
+- Open for a later round (P2, not started): memory at one million sounds; the bench design is in
+  `docs/streams/E-checkpoint-2026-12-22.md`.
