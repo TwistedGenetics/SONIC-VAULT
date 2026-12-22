@@ -253,6 +253,35 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         now ([this] { check (! win().standingNotice().empty(), "honest: an edit that becomes unplayable while it plays stops, and is named; it does not turn into the original"); });
     }
 
+    /** 48 kick-like hits, 176 ms apart, at 0, -6, -12, -18, -24 and -30 dB in turn, over noise at -60 dBFS: a signal on which
+        the detector's own range of sensitivity finds more hits at the top than at the bottom. */
+    static std::vector<double> gradedHits (int rate)
+    {
+        const int hits = 48, step = (int) (0.1764 * rate);
+        std::vector<double> x ((std::size_t) (hits * step + rate / 2));
+        std::uint32_t z = 12345;
+        for (auto& v : x) { z = z * 1664525u + 1013904223u; v = 0.001 * ((double) z / 2147483648.0 - 1.0); }
+        for (int h = 0; h < hits; ++h)
+        {
+            const double a = 0.5 * std::pow (10.0, -6.0 * ((h * 5 + h / 6) % 6) / 20.0);
+            double phase = 0;
+            for (int i = 0; i < step * 5 / 2 && rate / 20 + h * step + i < (int) x.size(); ++i)
+            {
+                const double t = (double) i / rate;
+                phase += 2 * 3.141592653589793 * (45.0 + 80.0 * std::exp (-t / 0.03)) / rate;
+                x[(std::size_t) (rate / 20 + h * step + i)] += a * std::sin (phase) * std::exp (-t / 0.12) * std::min (1.0, (i + 1) / (0.0008 * rate));
+            }
+        }
+        return x;
+    }
+    static void writeWav (const juce::File& file, int rate, int channels, const std::vector<std::int16_t>& s)
+    {
+        juce::FileOutputStream f (file);
+        const int bytes = (int) s.size() * 2;
+        f.write ("RIFF", 4); f.writeInt (36 + bytes); f.write ("WAVEfmt ", 8); f.writeInt (16); f.writeShort (1); f.writeShort ((short) channels);
+        f.writeInt (rate); f.writeInt (rate * 2 * channels); f.writeShort ((short) (2 * channels)); f.writeShort (16); f.write ("data", 4); f.writeInt (bytes);
+        for (auto v : s) f.writeShort (v);
+    }
     /** A stereo sample of the test's own (the showcase library is mono): 16 hits from 0 to -45 dB, 125 ms apart, a tone in the
         middle and another in the side. Its library is a folder of the test's output. */
     void wideSample()
@@ -272,20 +301,18 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             const auto lib = fs::absolute (out / "wide-library");
             fs::remove_all (lib);
             fs::create_directories (lib);
-            juce::File file (juce::String::fromUTF8 (pathToUtf8 (lib / "Wide Hits.wav").c_str()));
-            {
-                juce::FileOutputStream f (file);
-                const int bytes = n * 4;
-                f.write ("RIFF", 4); f.writeInt (36 + bytes); f.write ("WAVEfmt ", 8); f.writeInt (16); f.writeShort (1); f.writeShort (2);
-                f.writeInt (rate); f.writeInt (rate * 4); f.writeShort (4); f.writeShort (16); f.write ("data", 4); f.writeInt (bytes);
-                for (auto v : s) f.writeShort (v);
-            }
+            const auto file = [&] (const char* name) { return juce::File (juce::String::fromUTF8 (pathToUtf8 (lib / name).c_str())); };
+            writeWav (file ("Wide Hits.wav"), rate, 2, s);
+            std::vector<std::int16_t> graded;
+            for (auto v : gradedHits (rate)) graded.push_back ((std::int16_t) std::lround (32767 * v));
+            writeWav (file ("Graded Hits.wav"), rate, 1, graded);
             (void) model->addLibrary (lib);
         });
         until ("the stereo sample to be scanned", [this]
         {
             wideId = model->database().scalarInt ("SELECT COALESCE(min(id), 0) FROM sample_files WHERE filename = 'Wide Hits.wav' AND channels = 2 AND frames > 0");
-            return wideId != 0 && ! model->scanRunning();
+            gradedId = model->database().scalarInt ("SELECT COALESCE(min(id), 0) FROM sample_files WHERE filename = 'Graded Hits.wav' AND frames > 0");
+            return wideId != 0 && gradedId != 0 && ! model->scanRunning();
         });
         now ([this] { check (wideId != 0, "the test's stereo sample is in the library"); if (wideId != 0) remember (wideId); });
     }
@@ -347,17 +374,26 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             check (win().content().slices.size() == 64, "006: each count is one undo step");
             method.setSelected (0, true);
             check (win().content().slices.size() < 2 || win().content().slices[1] - win().content().slices[0] >= 1323, "006: a hit on the region start gives no first slice of a frame or two (30 ms at least)");
+            snapshot ("fix-transients.png");
+            method.setSelected (2, true);
+            check (win().equalSliceCount() == 12 && win().content().slices.size() == 12, "006: back to Equal, the count last chosen (12) is used, not the number of transients");
+        });
+        now ([this] { open (gradedId, host); });
+        until ("the editor for the graded hits", [this] { return host != nullptr; });
+        now ([this]
+        {
+            win().segmented ("Transients")->setSelected (0, true);
             const auto at50 = win().content().slices.size();
             std::vector<std::size_t> counts;
             const auto at = [&] (double v) { find<editor::gui::SliderBar> (win())->setValue (v, true); return win().content().slices.size(); };
             for (double v : { 0.05, 0.3, 0.6, 0.95 }) counts.push_back (at (v));
             std::string t;
             for (auto n : counts) t += std::to_string (n) + " ";
-            check (std::is_sorted (counts.begin(), counts.end()) && counts.back() > counts.front() && at50 >= 1, "006: more sensitivity never gives fewer slices; at 5, 30, 60 and 95: " + t);
-            snapshot ("fix-transients.png");
-            method.setSelected (2, true);
-            check (win().equalSliceCount() == 12 && win().content().slices.size() == 12, "006: back to Equal, the count last chosen (12) is used, not the number of transients");
+            check (std::is_sorted (counts.begin(), counts.end()) && counts.back() > counts.front() && at50 >= counts.front(), "006: on hits from 0 to -30 dB, more sensitivity finds more; slices at 5, 30, 60 and 95: " + t);
         });
+        // the range is measured on a worker: by the time of this check it has answered, or the wait below fails
+        until ("the graded hits' range to be measured", [this] { return win().sensitivityRangeMeasured(); });
+        now ([this] { check (! win().sensitivityChangesNothing(), "006: and there the slicer does not say that every setting is the same"); });
     }
     template <class T> static T* find (juce::Component& root)
     {
@@ -667,7 +703,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
     fs::path out;
     std::unique_ptr<AppModel> model;
     std::unique_ptr<EditorHost> host, second;
-    std::int64_t wideId = 0, stereoId = 0, monoId = 0;
+    std::int64_t wideId = 0, gradedId = 0, stereoId = 0, monoId = 0;
     std::vector<std::pair<juce::File, juce::MemoryBlock>> sources;
     std::deque<Step> steps;
     int ticks = 0, failures = 0;

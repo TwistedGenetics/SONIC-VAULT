@@ -292,6 +292,7 @@ public:
     SegmentedControl& equalPresets() { return equalCount; }
     /** The transients are the same at every sensitivity for this audio and region, and the slicer says so. */
     bool sensitivityChangesNothing() const;
+    bool sensitivityRangeMeasured() const { return rangeAsked > 0 && rangeAnswered == rangeAsked; }
     /** As typing a number into Custom and pressing Enter. */
     void typeEqualCount (const std::string& text);
     /** SV-BETA-004: removes slice i's marker, as the right-click menu's Remove does. */
@@ -419,7 +420,7 @@ private:
     float zoomTextX = 0, zoomInfoX = 0, rackScroll = 0;
     std::shared_ptr<const render::SourcePcm> rangePcm;   // what the sensitivity's range was measured on (checkSensitivityRange)
     std::int64_t rangeStart = -1, rangeEnd = -1;
-    int rangeAsked = 0;
+    int rangeAsked = 0, rangeAnswered = 0;
     bool sameAtAnySetting = false;
     bool showLengthsNote = true, showCustomLabel = true, showKeysLabel = true;
     // clipping containers (they take no clicks themselves): the History card's lists, the rack's components

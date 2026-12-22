@@ -1286,6 +1286,7 @@ void EditorWindowA::checkSensitivityRange()
     auto deliver = [safe, asked] (bool same)
     {
         if (safe == nullptr || safe->rangeAsked != asked) return;
+        safe->rangeAnswered = asked;
         safe->sameAtAnySetting = same;
         safe->resized();
         safe->repaint();
