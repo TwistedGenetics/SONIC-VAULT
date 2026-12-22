@@ -1,0 +1,69 @@
+# SONIC-VAULT 0.2.0: defect register and corrective plan (D-57)
+
+Source: the owner's acceptance test of build `36039673`, 22 December 2026
+([verbatim](../../parallel/owner-instructions/2026-12-22-owner-acceptance-testing-and-corrective-directive.md)). The lead updates this
+file as evidence arrives.
+
+**States:** OPEN (not started) · CAUSE FOUND (read in the code, not yet reproduced by a test) · INVESTIGATE (cause not known) · FIXED (corrected
+with a regression test on a branch) · VERIFIED (passes in CI on macOS) · OWNER CONFIRMED · BLOCKED. Only the owner sets OWNER CONFIRMED.
+
+## 1. The 22 entries
+
+"Cause" was read by the lead at `36039673`. Each worker reproduces the defect with a failing test before changing anything.
+
+| ID | Defect | Work | State | Cause as far as known |
+|---|---|---|---|---|
+| 001 | No collection groups or way to make one | A | CAUSE FOUND | New items are added only with the "+" on an existing group's heading. Only the demonstration data creates groups, so a real library has none and no "+" |
+| 002 | Stereo width makes no audible difference | B | INVESTIGATE | The formula is a correct mid/side one. Two suspects: the stage starts at 100 % (no change), and Play falls back to the **original** without saying so when a stage is refused, as width is on a mono file |
+| 003 | Region Start/End tabs hard to drag | B | OPEN | |
+| 004 | Slice markers cannot be moved | B | OPEN | |
+| 005 | MIDI device change needs a restart | D | CAUSE FOUND | MIDI inputs are opened once, at launch; the editor shows the first one opened |
+| 006 | Equal slicing does nothing at first | B | CAUSE FOUND | "Equal" makes as many slices as there already are; with none there is nothing to divide, and there is no count control |
+| 007 | One-bar breaks refused for tempo | D | CAUSE FOUND | The tempo method refuses anything under 2.0 seconds. A bar at 172 BPM is about 1.4 s |
+| 008 | Conflicting root notes, embedded C3 shown | C | OPEN | Embedded WAV root outranks other evidence; no review or accept control |
+| 009 | Generic FX filed as Vocal effect | C | CAUSE FOUND | The taxonomy node `vocals.fx` lets the bare word "fx" mean "Vocal effect" |
+| 010 | Duplicates hard to find; odd high similarity | E, second wave | OPEN | |
+| 011 | Pack builder shows the wrong sample | A | INVESTIGATE | It asks for the browser's selected **row number**, not a sample identity |
+| 012 | Save As and Export Audio in the editor | B | OPEN | Not built |
+| 013 | Search turns names into filters | C | CAUSE FOUND | Names are split into tokens first: "Test123" becomes 123 → Tempo 118–128; "808_Bass_01_F" gives F → Note F |
+| 014 | Double-click does not open the editor | A | CAUSE FOUND | Double-click opens only edited samples and slices |
+| 015 | Ableton and Sonic Vault audio together | D | INVESTIGATE | Not established as a defect |
+| 016 | Drag processed audio out of the editor | B | OPEN | The drag tile is not connected to a renderer |
+| 017 | Type-to-search in long menus | C | OPEN | Not built |
+| 018 | Root note cannot be set when empty | C | INVESTIGATE | The commit code accepts an empty starting value, so the cause is elsewhere |
+| 019 | Play shown active before playing | B | CAUSE FOUND | The Play button's state starts as "on" |
+| 020 | Fit does not show the End marker | B | OPEN | |
+| 021 | Loop works only after off and on | B | CAUSE FOUND | The Loop button starts as "on" while the player's loop starts "off" |
+| 022 | No multiple selection | A | CAUSE FOUND | Never built: the browser holds one selected row |
+
+Also from D-57 §5: analyse selected samples, progress and cancel (after 022); legible inspector; visible measured BPM, pitch and key with
+accept and reject (C); clear unavailable / experimental / validated marks.
+
+## 2. Workstreams
+
+| Work | Owns | Entries |
+|---|---|---|
+| A. Library, collections, selection, pack builder | `Panels`, `MainComponent`, `Organisation`, the pack builder panel, selection in `AppModel` | 022 first (others depend on it), 014, 001, 011 |
+| B. Sample editor | `sv_editor`, `EditorHost` | 019, 021, 006, 020, 003, 004, 002, 012, 016 |
+| C. Search, taxonomy, metadata | `sv_search`, `NameParser`, taxonomy, `Inspector`, category menus | 013, 009, 018, 017, 008 |
+| D. MIDI, tempo, audio device, DSP-Lab evidence | MIDI and audio device code, `ml_Tempo`, reference fixtures | 005, 007, 015, D-57 §6 |
+| E, second wave | similarity | 010, then analyse selected |
+
+Four workers run at first because the entries are independent by file; the count falls as each finishes. The lead owns schema changes, merges
+every branch and runs one CI matrix for the consolidated build.
+
+## 3. Rules specific to this round
+
+1. **Protect what passed.** Before changing an area, the behaviour the owner confirmed there (D-57 §3) has a regression test.
+2. **The owner's library is now at schema 14.** Any new migration starts from 14, is the lead's, and is tested on a populated library.
+3. Automatic reclassification (009) and new analysis never touch a value the owner set.
+4. A new tempo method (007) is a new version beside the frozen ones. A new untouched test set is committed first (rule 13) and the reviewer judges
+   it. Until then it is a suggestion, labelled as such, and says "undetermined" when the evidence is thin.
+5. New controls follow the approved Modular Dark design. Screenshot baselines are not re-captured without the owner's eye: each one that would
+   change is listed.
+6. Nothing is reported as tested on the strength of a different test (D-57 §7).
+
+## 4. Not yet tested by the owner
+
+Backup and restore; collections; kit builder; multi-sample packs; ZIP; rate and bit-depth conversion of a selection; processed drag into a DAW;
+near-duplicate accuracy; any hardware; complete source-file integrity; seamless loop boundaries; manual values surviving re-analysis.

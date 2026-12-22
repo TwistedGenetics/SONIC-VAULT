@@ -156,8 +156,9 @@ for bit; SciPy within 3.4e-06 dB); (Ca) fails as written (see §7). Held off. La
 
 ## 11. Remaining DSP-Lab validation
 
-DSP-Lab is not modified from this project and has no code yet, so **no stage has been validated through DSP-Lab**; every
-reference so far is this repository's own independent one. The status of each stage is in `stream-2.md` Q23 and item 4
+DSP-Lab is not modified from this project. **Correction (22 December, 18:28):** this page said DSP-Lab has no code yet; that is
+out of date, its M1 core (v0.2.0) is on its `main`. No Sonic Vault stage has been run through it so far, so **no stage has been
+validated through DSP-Lab**; every reference is this repository's own independent one. D-57 §6 asks for that work. The status of each stage is in `stream-2.md` Q23 and item 4
 (isolation audit: 22 of 22 unvalidated functions refused by default). Analytic port rows for key/0.5.0 and 0.6.0, tempo/0.4.2
 to 0.7.0 and root-note/0.5.0 and 0.6.0 do not exist: ERROR.
 
