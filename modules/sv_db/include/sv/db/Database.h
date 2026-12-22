@@ -146,7 +146,9 @@ private:
        again;
      - a Transaction inside it is part of it and makes no savepoint (each savepoint made the full-text index write out
        what it held, for every sample). So a part cannot be rolled back alone: if one is not committed, commit() of the
-       batch throws and everything is rolled back. Do not use it round code that catches such a failure and goes on.
+       batch throws and everything is rolled back. Do not use it round code that catches such a failure and goes on, or
+       that leaves a Transaction uncommitted on purpose;
+     - a statement still held when the batch ends is stopped: read its rows before.
     The SQL that runs, and what it stores, is the same. Must be the outermost transaction (throws otherwise). */
 class Batch
 {

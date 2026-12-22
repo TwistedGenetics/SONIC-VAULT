@@ -7,6 +7,7 @@
 #include "sv/core/Util.h"
 #include <sqlite3.h>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace sv::db {
@@ -17,15 +18,20 @@ static void check (sqlite3* db, int rc, std::string_view what)
         throw Error (std::string (what) + ": " + (db ? sqlite3_errmsg (db) : sqlite3_errstr (rc)));
 }
 
-/** Free compiled statements by their text. A statement in use is not here, so two uses of one text at a time get two. */
+/** Free compiled statements by their text, and the ones in use. Two uses of one text at a time get two statements. */
 struct StatementStore
 {
     std::unordered_map<std::string, std::vector<sqlite3_stmt*>> free;
+    std::unordered_set<sqlite3_stmt*> used;
     bool open = true;
     ~StatementStore() { close(); }
     void close() noexcept
     {
         open = false;
+        // A statement someone still holds is stopped where it is, so it keeps no snapshot over the commit (left open, the
+        // next write here fails as soon as another connection has written). Its holder finalises it.
+        for (auto* s : used) sqlite3_reset (s);
+        used.clear();
         for (auto& [sql, all] : free) for (auto* s : all) sqlite3_finalize (s);
         free.clear();
     }
@@ -40,11 +46,13 @@ Statement::Statement (sqlite3* d, std::string_view sql, std::shared_ptr<Statemen
         {
             stmt = it->second.back();
             it->second.pop_back();
+            home->used.insert (stmt);
             return;
         }
     }
     check (db, sqlite3_prepare_v3 (db, sql.data(), (int) sql.size(), SQLITE_PREPARE_PERSISTENT, &stmt, nullptr),
            "prepare: " + std::string (sql.substr (0, 120)));
+    if (home && stmt) home->used.insert (stmt);
 }
 void Statement::release() noexcept
 {
@@ -52,6 +60,7 @@ void Statement::release() noexcept
     if (! s) return;
     if (home && home->open)
     {
+        home->used.erase (s);
         sqlite3_reset (s);                  // as finalising does: it no longer holds a snapshot or a lock
         sqlite3_clear_bindings (s);
         try { home->free[key].push_back (s); return; } catch (...) {}
