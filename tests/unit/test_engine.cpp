@@ -8,6 +8,8 @@
 #include "sv/engine/Audition.h"
 #include "sv/audio_io/AudioReader.h"
 #include "sv/core/Realtime.h"
+#include "sv/core/Hash.h"
+#include <sstream>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -1192,12 +1194,14 @@ struct LoaderWorld
     std::mutex m; std::condition_variable cv;
     std::vector<Called> calls;
     std::vector<std::int64_t> begun;        // sample ids whose load began, in order
+    std::vector<std::int64_t> ended;        // sample ids whose request was finished with, in order
     std::atomic<bool> destroying { false };
     std::shared_ptr<ClipLoader::TestSeams> seams = std::make_shared<ClipLoader::TestSeams>();
     LoaderWorld()
     {
         seams->loadBegun = [this] (std::int64_t id) { { std::lock_guard<std::mutex> l (m); begun.push_back (id); } cv.notify_all(); if (onBegun) onBegun (id); };
         seams->blockRead = [this] (std::int64_t id, int n) { if (onBlock) onBlock (id, n); };
+        seams->loadEnded = [this] (std::int64_t id) { { std::lock_guard<std::mutex> l (m); ended.push_back (id); } cv.notify_all(); };
         seams->destructionBegun = [this] { destroying = true; if (onDestruction) onDestruction(); };
         ClipLoader::seamsForTests = seams;
     }
@@ -1218,6 +1222,11 @@ struct LoaderWorld
     {
         std::unique_lock<std::mutex> l (m);
         return cv.wait_for (l, std::chrono::seconds (60), [&] { return calls.size() >= n; });
+    }
+    bool waitForEnded (std::size_t n)
+    {
+        std::unique_lock<std::mutex> l (m);
+        return cv.wait_for (l, std::chrono::seconds (60), [&] { return ended.size() >= n; });
     }
     std::vector<Called> called() { std::lock_guard<std::mutex> l (m); return calls; }
     std::vector<std::int64_t> loadsBegun() { std::lock_guard<std::mutex> l (m); return begun; }
@@ -1502,4 +1511,69 @@ TEST_CASE ("AuditionEngine: a start frame is clamped to the clip, and playback s
     e.stop();
     for (int i = 0; i < 20; ++i) e.process (ch, 2, 128);
     e.collectGarbage();
+}
+
+// Stream 1, D-53 (P1-5): the drive holding a file goes away while the file is auditioned. Simulated as far as a test
+// can without a drive: the file is cut short while the loader holds one block of it (a read from a drive that went
+// away returns less than the header promised in the same way; the reader does not tell an error from the end), and its
+// folder is moved away. What was read plays; the short clip is not kept as the file's audio; a request while the
+// folder is away is answered once, with an error; when the folder and the file are back the whole file loads.
+// Not simulated: a read that blocks or fails with a device error inside the decoder (that needs a real drive).
+TEST_CASE ("A drive that goes away during an audition: what was read plays, a request meanwhile fails once with a reason, and the whole file loads when it is back (D-53)", "[engine][lifetime][volume]")
+{
+#if defined(_WIN32)
+    SKIP ("Windows does not let a file that is open be cut short or its folder moved; this simulation needs both");
+#endif
+    TempDir t;
+    const auto volume = t.path / "Volume", away = t.path / "Unplugged", file = volume / "Breaks" / "half_second.wav";
+    writeWav (file, sine (220, 0.5, 0.5, 44100), 44100, 1);                // 22,050 frames: two blocks
+    std::string whole;
+    { std::ifstream in (file, std::ios::binary); std::ostringstream o; o << in.rdbuf(); whole = o.str(); }
+    const auto wholeHash = sv::sha256Hex (whole);
+
+    LoaderWorld w;
+    Gate firstBlock;
+    w.onBlock = [&] (std::int64_t id, int n) { if (id == 1 && n == 1 && w.loadsBegun().size() == 1) firstBlock.arrive(); };
+    ClipLoader loader;
+    loader.request (1, file, 44100, w.callback (1));
+    REQUIRE (firstBlock.waitForArrival());                                 // block 1 read, not fed yet
+    fs::resize_file (file, 1024);                                          // nothing more can be read
+    fs::rename (volume, away);
+    firstBlock.open();
+    REQUIRE (w.waitForEnded (1));
+    {
+        const auto calls = w.called();
+        REQUIRE (calls.size() == 1);                                       // once: the hand-over, with what was read
+        REQUIRE (calls[0].clip != nullptr);
+        CHECK (calls[0].clip->frames() >= 16384);
+        CHECK (calls[0].clip->frames() < 22050);
+        CHECK (calls[0].clip->shorterThanHeader);
+        CHECK (loader.cached (1, 44100) == nullptr);                       // not kept as the file's audio
+    }
+    loader.request (1, file, 44100, w.callback (2));                       // asked for again while the drive is away
+    REQUIRE (w.waitForEnded (2));
+    {
+        const auto calls = w.called();
+        REQUIRE (calls.size() == 2);
+        CHECK (calls[1].request == 2);
+        CHECK (calls[1].clip == nullptr);
+        CHECK_FALSE (calls[1].error.empty());
+    }
+    fs::rename (away, volume);                                             // the drive is back, the file whole again
+    { std::ofstream out (file, std::ios::binary | std::ios::trunc); out << whole; }
+    loader.request (1, file, 44100, w.callback (3));
+    REQUIRE (w.waitForEnded (3));
+    {
+        const auto calls = w.called();
+        REQUIRE (calls.size() == 3);
+        REQUIRE (calls[2].clip != nullptr);
+        CHECK (calls[2].clip->frames() == 22050);
+        CHECK (calls[2].clip->fullyLoaded);
+        CHECK_FALSE (calls[2].clip->shorterThanHeader);
+        CHECK (loader.cached (1, 44100) == calls[2].clip);
+    }
+    CHECK (w.loadsBegun() == std::vector<std::int64_t> { 1, 1, 1 });       // three reads of the file: nothing came from a cache
+    std::string now;
+    { std::ifstream in (file, std::ios::binary); std::ostringstream o; o << in.rdbuf(); now = o.str(); }
+    CHECK (sv::sha256Hex (now) == wholeHash);
 }
