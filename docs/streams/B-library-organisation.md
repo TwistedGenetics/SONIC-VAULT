@@ -382,6 +382,8 @@ Branch `integration-work/B-d51` (worktree `int-B`), from the lead's `04dfa964`, 
 | 14 | Screen 07 deviation 5: a row dragged in the saved order showed the insert line only | The row's chip follows the pointer (`drawDragChip`, the same drawing as screen 04's, moved into one function); hook in Stream A's `Panels.{h,cpp}`: `Browser::previewReorder`, `endReorderPreview`, `reorderChipBounds` and the chip in `Browser::paint` |
 | 15 | Screen 09 deviation 2: the size and damage refusals gave the checker's sentence after the file name | `virt::png::refusal` and `refusalForFileSize` (`Png.h`) write all six cards as drawn; tested in `test_png.cpp` |
 
+Rows 12 to 15 as tested on 22 December 2026 (`integration-work/B-d51b` with `integration/2026-12-14` at `0d4aeed0` merged in; cloud workspace, `gui` build through `svbuild.sh`, tests through `svrun.sh`): `ctest -R "organisation|gui_theme"` 94 of 94 passed; the app's integration self-test exit 0, 90 checks, 0 failed (it includes the menu-ID check, 50 items in 5 menus). No sanitizer build was made for these rows (no threading or ownership change).
+
 **Not done (recorded):**
 - Dragging rows from the list onto a sidebar folder to move them (doc 10 §2): the Phase 1 drag offers the original files to DAWs; owner question B-3 (c).
 - Remembering recent searches between sessions: owner question B-11.
