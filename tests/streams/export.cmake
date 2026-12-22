@@ -22,7 +22,8 @@ add_executable(sv_tests_export ${PROJECT_SOURCE_DIR}/tests/unit/test_main.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_verify.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_pack_builder.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_destination_names.cpp
-  ${CMAKE_CURRENT_LIST_DIR}/export/test_failure_safety.cpp)
+  ${CMAKE_CURRENT_LIST_DIR}/export/test_failure_safety.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/export/test_export_transaction.cpp)
 # Linked by the tests only; sv_export uses none of them: sv_db (persistence rows are checked against the real schema),
 # sv_audio_io (the real C1 provider, PcmReader, gives the fixtures' PCM hashes and the C4 mock's sources) and
 # sv_platform (the shared tests/unit/TestSupport.h includes its header since develop f1a4571).

@@ -7,6 +7,7 @@
 // nothing may be written inside it (rule 1, INV-01). The export runs on a worker thread while this thread
 // reads its progress, as the app does (TSan runs this test).
 #include "IntegrationLibrary.h"
+#include "ExportTestSupport.h"
 #include "RunProgram.h"
 #include "sv/audio_io/PcmReader.h"
 #include "sv/core/Json.h"
@@ -55,6 +56,9 @@ struct App
 {
     IntegrationLibrary lib { LibraryOrigin::fresh, serviceSources() };
     std::unique_ptr<ex::ExportService> service;
+    /** Faults injected into every file system the service makes from now on (none by default: FaultFs then only
+        refuses, as Windows does, to remove a folder that holds an open file). */
+    std::shared_ptr<svtest::exp::Faults> faults = std::make_shared<svtest::exp::Faults>();
     fs::path out;
 
     App()
@@ -73,6 +77,12 @@ struct App
         cfg.keptRoot = lib.tmp.path / "Rendered";
         cfg.indexDir = lib.tmp.path / "AppData";
         cfg.appVersion = "integration-test";
+        cfg.makeFs = [faults = faults]
+        {
+            auto f = *faults;
+            f.refuseWhileOpen = false;   // only the faults a test asks for: otherwise exactly the real file system
+            return std::unique_ptr<ex::ExportFs> (new svtest::exp::FaultFs (f));
+        };
         auto s = ex::ExportService::open (cfg);
         INFO ((s.ok() ? std::string ("ok") : s.error().code + ": " + s.error().message));
         REQUIRE (s.ok());
@@ -1266,5 +1276,129 @@ TEST_CASE ("failure safety in the app: an export that fails is recorded as faile
         CHECK (app.lib.db->scalarText ("SELECT state FROM export_jobs ORDER BY id DESC LIMIT 1") == "cancelled");
         CHECK (app.lib.db->scalarInt ("SELECT count(*) FROM export_items WHERE state = 'done'") == 0);
     }
+    CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+}
+
+// ---- the export transaction in the app (export-transaction/1; D-55): what the library database says ---------------
+
+TEST_CASE ("export transaction in the app: an export interrupted at any stage of its commit is recorded as failed; at the next start the "
+           "destination is put right and the job is never recorded as completed", "[integration][export][app][transaction]")
+{
+    struct Stage { const char* name; int rename; bool after; bool pastCommit; };
+    // Manifest beside the pack: rename 1 puts the manifest beside, rename 2 puts the pack in place (the commit point).
+    const Stage stages[] = {
+        { "the volume removed as the manifest is put beside", 1, false, false },
+        { "the volume removed after the manifest is beside, before the pack", 1, true, false },
+        { "the volume removed as the pack is put in place", 2, false, false },
+        { "the volume removed just after the pack is in place", 2, true, true },
+    };
+    for (const auto& stage : stages)
+    {
+        DYNAMIC_SECTION (stage.name)
+        {
+            App app;
+            const fs::path card = app.out / "card";
+            fs::create_directories (card);
+            ex::ExportScope scope;
+            scope.items = { app.sample ("Drums/Kick 44k1 16 mono.wav"), app.sample ("Drums/Snare 48k 24 mono.wav") };
+            scope.label = "Card Pack";
+            ex::ExportOptions o;
+            o.destination = card;
+            o.settings.manifest = ex::ManifestPlacement::beside;
+            auto prepared = app.service->prepare (scope, o);
+            REQUIRE (prepared.ok());
+            INFO (blockers (*prepared));
+            REQUIRE (prepared->canExport());
+
+            if (stage.after) app.faults->volumeGoneAfterRename = stage.rename; else app.faults->volumeGoneAtRename = stage.rename;
+            c::CancelToken cancel;
+            const auto outcome = app.exportOnWorker (*prepared, cancel);
+            *app.faults = {};
+            const fs::path pack = card / "Card Pack", manifest = card / "Card Pack.sonic-vault-manifest.json";
+            auto state = [&] { return app.lib.db->scalarText ("SELECT state FROM export_jobs ORDER BY id DESC LIMIT 1"); };
+            if (stage.pastCommit)
+            {
+                // Every required file was committed before the volume went: the export is complete, and says so.
+                CHECK (outcome.report.state == ex::JobState::completed);
+                CHECK (fs::is_directory (pack));
+                CHECK (fs::is_regular_file (manifest));
+            }
+            else
+            {
+                CHECK (outcome.report.state == ex::JobState::failed);
+                CHECK (state() == "failed");
+                CHECK_FALSE (fs::exists (pack));                   // no pack is in place at any stage before the commit point
+                CHECK_FALSE (outcome.verify.passed());
+            }
+            REQUIRE_FALSE (outcome.report.leftover.empty());        // the staging folder could not be removed: the volume was gone
+
+            // As if the app had stopped at that moment instead: the job is still "running" in the library database.
+            app.lib.db->exec ("UPDATE export_jobs SET state = 'running', finished_at = NULL, report_json = NULL WHERE id = (SELECT max(id) FROM export_jobs)");
+            app.lib.db->exec ("UPDATE export_items SET state = 'pending' WHERE job_id = (SELECT max(id) FROM export_jobs)");
+            app.reopen();                                           // the next start
+            REQUIRE (app.service->recoveredAtOpen().size() == 1);
+            const auto& rec = app.service->recoveredAtOpen().front();
+            INFO (rec.outcome << ": " << rec.detail);
+            CHECK (rec.outcome == (stage.pastCommit ? "committed" : "rolled_back"));
+            CHECK (state() == "failed");                            // never "completed": nothing read it back
+            const auto report = sv::json::parse (app.lib.db->scalarText ("SELECT report_json FROM export_jobs ORDER BY id DESC LIMIT 1"));
+            REQUIRE (report.has_value());
+            CHECK ((*report)["state"].asString() == "failed");
+            CHECK ((*report)["destination_error"]["code"].asString() == "interrupted");
+            CHECK ((*report)["recovery"].asString() == rec.outcome);
+            CHECK (app.lib.db->scalarInt ("SELECT count(*) FROM export_items WHERE state IN ('pending', 'done')") == 0);
+            CHECK (app.lib.db->scalarInt ("SELECT count(*) FROM export_jobs WHERE state = 'running'") == 0);
+            std::vector<std::string> left;
+            for (const auto& e : fs::directory_iterator (card)) left.push_back (sv::pathToUtf8 (e.path().filename()));
+            std::sort (left.begin(), left.end());
+            if (stage.pastCommit) CHECK (left == std::vector<std::string> { "Card Pack", "Card Pack.sonic-vault-manifest.json" });
+            else CHECK (left.empty());                              // the destination is as it was before the export
+
+            // A second start finds nothing more to do.
+            app.reopen();
+            CHECK (app.service->recoveredAtOpen().empty());
+            CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+        }
+    }
+}
+
+TEST_CASE ("export transaction in the app: an interrupted export whose destination is not there at the next start stays pending, and is put "
+           "right when the destination is seen again", "[integration][export][app][transaction]")
+{
+    App app;
+    const fs::path card = app.out / "card", away = app.out / "card (unplugged)";
+    fs::create_directories (card);
+    ex::ExportScope scope;
+    scope.items = { app.sample ("Drums/Kick 44k1 16 mono.wav") };
+    scope.label = "Card Pack";
+    ex::ExportOptions o;
+    o.destination = card;
+    o.settings.manifest = ex::ManifestPlacement::beside;
+    auto prepared = app.service->prepare (scope, o);
+    REQUIRE (prepared.ok());
+    REQUIRE (prepared->canExport());
+    app.faults->volumeGoneAtRename = 2;                             // the manifest is beside; the pack is not in place
+    c::CancelToken cancel;
+    REQUIRE (app.exportOnWorker (*prepared, cancel).report.state == ex::JobState::failed);
+    *app.faults = {};
+    REQUIRE (fs::exists (card / "Card Pack.sonic-vault-manifest.json"));   // the state the reviewer asked about, mirrored: a manifest, no pack
+    REQUIRE_FALSE (fs::exists (card / "Card Pack"));
+    app.lib.db->exec ("UPDATE export_jobs SET state = 'running', finished_at = NULL, report_json = NULL");
+
+    fs::rename (card, away);                                        // the card is not plugged in at the next start
+    app.reopen();
+    REQUIRE (app.service->recoveredAtOpen().size() == 1);
+    CHECK (app.service->recoveredAtOpen().front().outcome == "pending");
+    CHECK (app.lib.db->scalarText ("SELECT state FROM export_jobs") == "failed");
+    CHECK (fs::exists (away / "Card Pack.sonic-vault-manifest.json"));   // untouched while away
+
+    fs::rename (away, card);                                        // plugged in again
+    app.reopen();
+    REQUIRE (app.service->recoveredAtOpen().size() == 1);
+    CHECK (app.service->recoveredAtOpen().front().outcome == "rolled_back");
+    CHECK (fs::is_empty (card));
+    CHECK (app.lib.db->scalarText ("SELECT state FROM export_jobs") == "failed");
+    app.reopen();
+    CHECK (app.service->recoveredAtOpen().empty());
     CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
 }

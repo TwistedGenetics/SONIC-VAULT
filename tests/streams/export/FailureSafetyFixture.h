@@ -3,6 +3,8 @@
 // stopped in the middle of an export). No test macros here: the helper has none.
 #include "ExportTestSupport.h"
 
+#include <fstream>
+
 namespace svtest::exp {
 
 inline constexpr const char* safetyJobId = "0190c2a1-7e00-7000-8000-0000000000f5";
@@ -47,5 +49,22 @@ struct SafetyPack
         return r;
     }
 };
+
+/** A previous export at the destination, which the person confirms for replacing: for a folder pack a folder with
+ *  two files, for an archive a file, and (manifest beside) an older manifest beside it. Its bytes are fixed, so a
+ *  test can tell it from the new export and check it byte for byte. */
+inline void writePreviousExport (const fs::path& out, TargetKind kind, ManifestPlacement manifest)
+{
+    const fs::path target = out / (kind == TargetKind::zip ? std::string (safetyPackName) + ".zip" : std::string (safetyPackName));
+    if (kind == TargetKind::zip) std::ofstream (target, std::ios::binary) << "the previous archive";
+    else
+    {
+        fs::create_directories (target / "Old");
+        std::ofstream (target / "Old" / "previous.wav", std::ios::binary) << "the previous export's sample";
+        std::ofstream (target / manifestFileName, std::ios::binary) << "{\"previous\":true}";
+    }
+    if (manifest == ManifestPlacement::beside)
+        std::ofstream (out / sv::utf8ToPath (besideManifestName (safetyPackName)), std::ios::binary) << "{\"previous\":\"beside\"}";
+}
 
 } // namespace svtest::exp

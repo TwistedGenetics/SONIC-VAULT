@@ -231,6 +231,13 @@ struct Faults
     /** The volume is removed (a card pulled out) once this many bytes have been written: from then on every
      *  operation through this file system fails, the clean-up included, so whatever was written stays. */
     std::optional<std::uint64_t> volumeGoneAfterBytes;   // counted as diskFullAfterBytes is: bytes written through output files
+    /** The export transaction's renames, counted from 1 as they are asked for (D-55). `onRename` is called
+     *  before (after = false) and after (after = true) each; the others fail the N-th rename, or remove the
+     *  volume just before or just after it. */
+    std::function<void (int number, const fs::path& from, const fs::path& to, bool after)> onRename;
+    std::optional<int> failRenameNumber;
+    std::optional<int> volumeGoneAtRename;
+    std::optional<int> volumeGoneAfterRename;
 };
 
 /** Whether `dir`'s file system tells names apart by case: a probe file is created and looked up under
@@ -291,7 +298,24 @@ public:
     Result<std::unique_ptr<InputFile>> openRead (const fs::path& p) override { return real_->openRead (p); }
     Result<void> renameNoReplace (const fs::path& a, const fs::path& b) override
     {
+        const int number = ++renames_;
+        if (f_.onRename) f_.onRename (number, a, b, false);
+        if (f_.volumeGoneAtRename && number == *f_.volumeGoneAtRename) gone_ = true;
         if (gone_) return fail (errc::ioError, "injected: the volume is gone");
+        if (f_.failRenameNumber && number == *f_.failRenameNumber) return fail (errc::ioError, "injected: rename " + std::to_string (number) + " failed");
+        auto done = renameChecked (a, b);
+        if (done.ok())
+        {
+            if (f_.volumeGoneAfterRename && number == *f_.volumeGoneAfterRename) gone_ = true;
+            if (f_.onRename) f_.onRename (number, a, b, true);
+        }
+        return done;
+    }
+    int renames() const { return renames_; }
+
+private:
+    Result<void> renameChecked (const fs::path& a, const fs::path& b)
+    {
         if (auto s = sharingCheck (a, "rename"); ! s.ok()) return s;
         const auto parentName = sv::pathToUtf8 (a.parent_path().filename());
         if (f_.failFinalRename && parentName.rfind (stagingPrefix, 0) == 0)
@@ -301,6 +325,8 @@ public:
         if (caseTwin (b)) return fail (errc::destinationExists, "exists: " + sv::pathToUtf8 (b));
         return real_->renameNoReplace (a, b);
     }
+
+public:
     Result<void> removeFile (const fs::path& q) override
     {
         if (gone_) return fail (errc::ioError, "injected: the volume is gone");
@@ -399,6 +425,7 @@ private:
     std::unique_ptr<ExportFs> real_;
     Faults f_;
     std::uint64_t written_ = 0;
+    int renames_ = 0;
     bool gone_ = false;
 };
 

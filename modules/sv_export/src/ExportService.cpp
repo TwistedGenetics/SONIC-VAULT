@@ -351,7 +351,95 @@ Result<std::unique_ptr<ExportService>> ExportService::open (ExportServiceConfig 
         for (const auto& pin : e.entry.pins)
             if (pin.kind == contracts::PinOwner::Kind::packProject && pin.ref.rfind ("session-", 0) == 0) stale.insert (pin.ref);
     for (const auto& ref : stale) s->cache_->releaseOwner ({ contracts::PinOwner::Kind::packProject, ref });
+    s->recoverInterruptedExports();
     return s;
+}
+
+std::unique_ptr<ExportFs> ExportService::newFs() const { return config_.makeFs ? config_.makeFs() : makeRealExportFs(); }
+
+// Start-up recovery (export-transaction/1; D-55). An export job still "running" in the library database was being
+// written when the app stopped. Its staging folder at its destination is put right (rolled back before the commit
+// point, tidied after it: cleanUpStaging), and the job is recorded as failed with what was found. Never completed:
+// nothing read it back. A destination that is not there now (a card not plugged in) is tried again at the next
+// start: such a job is recorded as failed with "recovery": "pending".
+void ExportService::recoverInterruptedExports()
+{
+    try
+    {
+        auto db = db::Database::open (config_.database);
+        struct Job { std::int64_t id; std::string uuid; fs::path destination; };
+        std::vector<Job> jobs;
+        {
+            auto st = db->prepare ("SELECT id, uuid, destination_path FROM export_jobs WHERE state = 'running'"
+                                   " OR (state = 'failed' AND report_json LIKE '%\"recovery\":\"pending\"%') ORDER BY id");
+            while (st.step()) jobs.push_back ({ st.int64 (0), st.text (1), utf8ToPath (st.text (2)) });
+        }
+        if (jobs.empty()) return;
+        std::vector<fs::path> destinations;
+        for (const auto& j : jobs) destinations.push_back (j.destination);
+        auto fsys = newFs();
+        LibraryGuard guard;
+        guard.libraryRoots = libraryRootsOf (*db);
+        const auto cleaned = cleanUpStaging (destinations, {}, guard, *fsys);
+        for (const auto& j : jobs)
+        {
+            RecoveredJob r;
+            r.jobUuid = j.uuid;
+            r.destination = j.destination;
+            std::error_code ec;
+            const auto found = std::find_if (cleaned.recovered.begin(), cleaned.recovered.end(), [&] (const StagingRecovery& x) { return x.jobId == j.uuid; });
+            if (! fs::is_directory (j.destination, ec))
+            {
+                r.outcome = "pending";
+                r.detail = "the app stopped while this export was being written, and its destination is not available now; "
+                           "what was half-written there is put right when the destination is seen again";
+            }
+            else if (found == cleaned.recovered.end())
+            {
+                r.outcome = "none_found";
+                r.detail = "the app stopped while this export was being written; nothing unfinished was found at its destination. "
+                           "If a pack is there, it was not read back: export again to have it checked";
+            }
+            else
+            {
+                r.outcome = stagingOutcomeName (found->outcome);
+                switch (found->outcome)
+                {
+                    case StagingRecovery::Outcome::removedIncomplete:
+                        r.detail = "the app stopped while this export was being written; nothing had been put at the destination, and what was half-written was removed";
+                        break;
+                    case StagingRecovery::Outcome::rolledBack:
+                        r.detail = "the app stopped while this export was being put in place; the destination was put back as it was"
+                                   + (found->restored ? " (the previous export was restored)" : std::string());
+                        break;
+                    case StagingRecovery::Outcome::committed:
+                        r.detail = "the app stopped just after the pack was put in place; the pack is complete at the destination, but it was not read back "
+                                   "or recorded: export again to have it checked";
+                        break;
+                    case StagingRecovery::Outcome::left:
+                        r.outcome = "pending";
+                        r.detail = "the app stopped while this export was being put in place, and it could not be put right: " + found->detail
+                                   + " (" + pathToUtf8 (found->staging) + ")";
+                        break;
+                }
+            }
+            json::Value report = json::Value::object();
+            report.set ("format", "export-report/1");
+            report.set ("state", "failed");
+            json::Value e = json::Value::object();
+            e.set ("code", "interrupted");
+            e.set ("detail", r.detail);
+            report.set ("destination_error", std::move (e));
+            report.set ("recovery", r.outcome);
+            db::Transaction t (*db);
+            db->prepare ("UPDATE export_jobs SET state = 'failed', finished_at = ?2, report_json = ?3 WHERE id = ?1")
+                .bind (1, j.id).bind (2, nowIso()).bind (3, json::write (report)).exec();
+            db->prepare ("UPDATE export_items SET state = 'cancelled' WHERE job_id = ?1 AND state = 'pending'").bind (1, j.id).exec();
+            t.commit();
+            recovered_.push_back (std::move (r));
+        }
+    }
+    catch (const std::exception&) {}   // recovery is tried again at the next start; opening the service never fails for it
 }
 
 Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const ExportOptions& options) const
@@ -469,7 +557,7 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
             for (const auto& o : programOptions (options.programs))
                 for (auto& path : programPaths (p.plan, o)) p.programPaths.push_back (std::move (path));
 
-        auto fsys = makeRealExportFs();
+        auto fsys = newFs();
         LibraryGuard guard { p.libraryRoots };
         // An export goes only where the person chose (rule 1): no destination, or a relative one (which would
         // resolve against the process's current folder), is refused here, before the pre-flight looks at it.
@@ -544,7 +632,7 @@ Result<ExportOutcome> ExportService::run (const PreparedExport& p, const contrac
     try { insertJobRows (*db, jobRowAtStart (p.plan, req, p.sourceNodeId, req.createdAt), itemRowsAtStart (p.plan)); }
     catch (const std::exception& e) { out.recordError = std::string ("the job could not be recorded: ") + e.what(); }
 
-    auto fsys = makeRealExportFs();
+    auto fsys = newFs();
     render::FileRenderer renderer (p.libraryRoots);
     PcmOpener opener = [] (const ItemInfo& i) -> Result<std::unique_ptr<contracts::PcmSource>>
     {
@@ -722,7 +810,7 @@ PreviewStats ExportService::previewStats (const std::string& owner) const
 
 QaReport ExportService::checkWritten (const PreparedExport& p, const ExportOutcome& o)
 {
-    auto fsys = makeRealExportFs();
+    auto fsys = newFs();
     if (p.options.kind != TargetKind::folder || o.report.target.empty())
     {
         QaReport r;

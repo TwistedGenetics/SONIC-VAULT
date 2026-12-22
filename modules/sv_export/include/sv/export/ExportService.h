@@ -32,6 +32,7 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -182,6 +183,19 @@ struct ExportServiceConfig
     std::filesystem::path indexDir;           // C6 index (app data)
     std::string appVersion;
     std::uint64_t cacheBudgetBytes = 2ull << 30;
+    /** The file system exports are written through. Unset: the real one. Tests set it to inject faults at a
+     *  chosen stage of the export transaction. */
+    std::function<std::unique_ptr<ExportFs>()> makeFs;
+};
+
+/** An export the app was writing when it stopped, as start-up recovery left it (export-transaction/1). The job is
+ *  recorded as failed, never as completed: nothing had read it back. */
+struct RecoveredJob
+{
+    std::string jobUuid;
+    std::filesystem::path destination;
+    std::string outcome;             // removed_incomplete, rolled_back, committed, left, none_found, pending
+    std::string detail;              // for people
 };
 
 class ExportService
@@ -219,6 +233,9 @@ public:
     /** A preview owner for previews that belong to no pack project (a selection, a folder): its pins are
      *  released when the sheet closes, and by open() at the next start if the app stopped first. */
     static std::string sessionPreviewOwner();
+    /** The exports that were still "running" in the library database when this service opened, and what
+        recovery did for each. Empty when none was. */
+    const std::vector<RecoveredJob>& recoveredAtOpen() const { return recovered_; }
     PreviewStats previewStats (const std::string& owner) const;
 
     /** The pack folder of a finished export, for pack QA after writing (checkPack). */
@@ -228,6 +245,9 @@ private:
     explicit ExportService (ExportServiceConfig);
     ExportServiceConfig config_;
     std::unique_ptr<RenderCache> cache_;
+    std::vector<RecoveredJob> recovered_;
+    std::unique_ptr<ExportFs> newFs() const;
+    void recoverInterruptedExports();
     mutable std::mutex sessionsMutex_;
     std::set<std::string> endedSessions_;      // session owners whose sheet closed
 };

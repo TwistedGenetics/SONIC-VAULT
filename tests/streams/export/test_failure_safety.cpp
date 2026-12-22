@@ -272,8 +272,8 @@ TEST_CASE ("failure safety: the process ended in the middle of an export leaves 
         std::map<std::string, std::string> completePack;             // and the pack folder's files, hashed
         {
             svtest::TempDir tmp;
-            REQUIRE (runProgram ({ sv::pathToUtf8 (helper), sv::pathToUtf8 (tmp.path), kind, where, "0" }) == 0);
-            const auto text = readBytes (tmp.path / "creates.txt");
+            REQUIRE (runProgram ({ sv::pathToUtf8 (helper), sv::pathToUtf8 (tmp.path), kind, where, "fresh", "none", "0" }) == 0);
+            const auto text = readBytes (tmp.path / "counts.txt");
             REQUIRE (text.rfind ("creates ", 0) == 0);
             creates = std::atoi (text.c_str() + 8);
             libraryAsGenerated = snapshot (tmp.path / "library");
@@ -289,7 +289,7 @@ TEST_CASE ("failure safety: the process ended in the middle of an export leaves 
             DYNAMIC_SECTION (v.name << ": ended at file " << at << " of " << creates)
             {
                 svtest::TempDir tmp;
-                REQUIRE (runProgram ({ sv::pathToUtf8 (helper), sv::pathToUtf8 (tmp.path), kind, where, std::to_string (at) }) == 42);
+                REQUIRE (runProgram ({ sv::pathToUtf8 (helper), sv::pathToUtf8 (tmp.path), kind, where, "fresh", "create", std::to_string (at) }) == 42);
                 const auto out = tmp.path / "out";
                 const std::string staging = std::string (stagingPrefix) + safetyJobId;
                 const auto names = listNames (out);
