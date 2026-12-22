@@ -634,6 +634,15 @@ Result<PreviewResult> ExportService::preview (const PreparedExport& p, std::size
         auto entry = renderToCache (item, p.plan.settings.audio, *cache_, renderer, opener, lookup,
                                     contracts::PinOwner { contracts::PinOwner::Kind::packProject, owner }, cancel, &renders);
         if (! entry) return entry.error();
+        {
+            // The sheet closed while this was rendering: its pins were released then, so this one goes too.
+            std::lock_guard lk (sessionsMutex_);
+            if (endedSessions_.count (owner))
+            {
+                cache_->releaseOwner ({ contracts::PinOwner::Kind::packProject, owner });
+                return fail (errc::cancelled, "the previews' sheet was closed");
+            }
+        }
         out.preview.file = entry->file;
         out.preview.cacheEntry = *entry;
         out.madeNow = renders.load() > 0;
@@ -657,6 +666,25 @@ Result<PreviewResult> ExportService::preview (const PreparedExport& p, std::size
 std::size_t ExportService::releasePreviews (const std::string& owner)
 {
     return owner.empty() ? 0 : cache_->releaseOwner ({ contracts::PinOwner::Kind::packProject, owner });
+}
+
+std::size_t ExportService::endPreviewSession (const std::string& owner)
+{
+    if (owner.empty()) return 0;
+    std::lock_guard lk (sessionsMutex_);
+    if (owner.rfind ("session-", 0) == 0) endedSessions_.insert (owner);
+    return cache_->releaseOwner ({ contracts::PinOwner::Kind::packProject, owner });
+}
+
+Result<recipe::Recipe> variationRecipe (const recipe::Recipe& base, const Variation& v, bool keepLength)
+{
+    recipe::Recipe r = base;
+    r.pitch.transposeSemitones += v.semitones;
+    if (r.pitch.targetNote.hasValue()) r.pitch.targetNote = recipe::Nullable<std::int64_t>::of (*r.pitch.targetNote.value + v.semitones);
+    r.pitch.mode = keepLength ? recipe::PitchMode::shift : recipe::PitchMode::repitch;
+    if (const auto problems = recipe::validate (r); ! problems.empty())
+        return fail (errc::invalidArgument, "the variation '" + v.name + "' is not a valid recipe: " + problems.front().path + " " + problems.front().message);
+    return r;
 }
 
 PreviewStats ExportService::previewStats (const std::string& owner) const

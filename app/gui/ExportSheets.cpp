@@ -393,7 +393,7 @@ void ExportSheet::close()
     previewCancel->cancel();
     if (playingSide && host.appModel().playing()) host.appModel().stop();
     if (ownOwner)   // this sheet's own previews (a selection or folder): released; a pack project's stay for the project
-        if (auto svc = host.service()) svc->releasePreviews (pinOwner);
+        if (auto svc = host.service()) svc->endPreviewSession (pinOwner);   // a render still running for it leaves no pin
     setVisible (false);
     juce::Component::SafePointer<ExportSheet> self (this);
     juce::MessageManager::callAsync ([self] { if (self != nullptr) delete self.getComponent(); });
