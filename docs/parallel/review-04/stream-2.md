@@ -598,7 +598,7 @@ from a later version?
 **Procedure.** Stored results first: `key-accuracy-coverage/tabulate_stored.py` classifies every committed key record (21 stored
 runs) without running a method. The stored runs cover only some version and dataset pairs, and carry no raw margin, so each frozen
 version was also run on all nine used key datasets (3,070 records each; `run_key_matrix.py`, `run_all.sh`; `svrun` jobs
-"intD-keymatrix-*", 22 December 2026, 10:22 to 11:35 UTC, about 10.5 minutes per version on both cores). **Every re-run cell that has
+"intD-keymatrix-*", 22 December 2026, 10:22 to 11:38 UTC, about 10.5 minutes per version on both cores). **Every re-run cell that has
 a stored counterpart reproduces it exactly** (fresh3 0.2.0 and 0.3.0, fresh7 0.3.0 and 0.4.0, fresh8 and fresh9 0.4.0, fresh9 and
 fresh10 0.5.0, fresh11 0.3.0 and 0.6.0). Raw records, one line each with gate, answer, raw score, raw margin and class:
 `docs/research/ai-dsp/key-accuracy-coverage/results/`; all tables: [`results.md`](../../research/ai-dsp/key-accuracy-coverage/results.md).
@@ -628,7 +628,8 @@ single run except fresh10 for key/0.5.0's set and fresh11 for key/0.6.0** (K.3).
 | All nine (3,070), a count, not an accuracy | 1,469 / 1,192 / 348 | 1,512 / 1,116 / 381 | 1,233 / 927 / 885 | 1,921 / 360 / 764 | 1,587 / 0 / 1,458 |
 
 (The 61 remaining records of the nine sets are tuning and either-key characterisation records, listed apart in `results.md`.
-key/0.1.0: see `results.md`; its row is ERROR there if its run had not finished when this was written.)
+key/0.1.0, run with its harness setting (Temperley profile where the harness asks for it): all nine sets 1,491 right / 1,197 wrong /
+324 undetermined; fresh11 247 / 229 / 56. Per set in `results.md`.)
 
 **Undetermined, split** (all nine sets): key/0.3.0: 240 refused where a key existed, 141 refused correctly, no pairs. key/0.6.0:
 840 refused where a key existed, 456 pairs holding the right key, 162 refused correctly.
