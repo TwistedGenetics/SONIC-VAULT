@@ -358,3 +358,37 @@ required after them. The other 26 join before any `REQUIRE`.
 **Checks** (gui build at `43581aea`, Linux, system SQLite 3.45.1): integration self-test 100 ok, 0 failed (6 new checks);
 editor 60, 0; evidence exit 0; 39 of 39 touched ctest cases (engine, audition, layout, similarity service, the exit rule).
 The whole suite was not rerun locally.
+
+## KI-74: the ClipLoader lifetime test failed once on macOS (run 50962910116); cause and fix (22 December 2026)
+
+**What happened.** Integration run 50962910116 (head `9b458182`), macOS app job 157329454161: test 78, "ClipLoader: a request
+still loading when the loader is destroyed calls back inside the destructor, never after it", failed at
+`tests/unit/test_engine.cpp:1173`: `REQUIRE( calls == 1 )`, "2 == 1". It passed on macOS in runs 23 and 24 and on Windows
+and Linux in that run.
+
+**Cause: the test's assumption, not the loader.** The test started a long file's load with 0.1 s added to each block
+read, slept 60 ms and required that this request had not called back. A request calls back when enough is loaded to start
+playing (the early hand-over, `ClipLoader.cpp` `publish`): here after the first block, about 0.1 s after the load begins.
+On a loaded runner the 60 ms sleep took longer than that. The second callback was that request's one legitimate callback,
+not a duplicate. From the code a request calls back at most once: `publish` sets `handedOver`, and `run()` calls back at
+the end only when `handedOver` is false; a cached hit calls back once and loads nothing.
+- **AppModel is not affected.** It gets no duplicate callback and none after its loader is destroyed. (Its callbacks hold
+  only the shared `alive` flag and post to the message thread; see the table above.)
+- This also sharpens the INV-01 record: the callback that reached the destroyed mutex there was this early hand-over (the
+  TSan trace shows `ClipLoader.cpp:165`), from a request still loading when the test's block ended.
+
+**Reproduced.** Not by load alone on Linux: 150 of 150 passed beside 12 busy-loop processes (gui build, 2 cores). With the
+test's sleep lengthened from 60 to 150 ms (an experiment, not committed) it failed 1 of 1 with the same message,
+`REQUIRE( calls == 1 )` … `2 == 1`. So the failure is what a sleep longer than about 0.1 s gives; that the macOS runner's
+sleep was that long is inferred, not measured.
+
+**Fix** (`2e024686`, `integration-work/A-beta7`). Nothing depends on a sleep now. The test waits until the load has begun
+(a new test-only counter, `ClipLoader::loadsBegunForTests`), and each block takes 1.5 s, so the destructor arrives during
+the first block. It is stricter: callbacks are counted for each request (exactly one each), the second must come inside the
+destructor, none after it. A second test: a request handed over early is not called again when its load is stopped.
+Not covered by a deterministic test: a request the loader had not begun at destruction (dropped without a callback).
+
+**Verified locally** (Linux, cloud VM, 2 cores, GCC 13.3): both tests 60 times each beside 8 busy loops, gui build: 120 of
+120; under ThreadSanitizer (`tsan` kind, 40 times each beside 4 busy loops): 80 of 80, no report; the 21 engine, audition
+and INV-01 tests: 21 of 21. The tsan build is deleted. **Not verified on macOS:** anything; the next integration run's
+macOS jobs are the check, and one pass will not be proof (the old test passed there in runs 23 and 24).
