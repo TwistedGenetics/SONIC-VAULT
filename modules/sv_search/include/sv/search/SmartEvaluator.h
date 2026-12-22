@@ -52,7 +52,9 @@ public:
 
     /** Starts evaluating q and returns its generation without waiting. done runs on the worker thread,
         only if no newer start() or cancel() came first. */
-    std::uint64_t start (const SmartQuery& q, std::function<void (Result)> done);
+    std::uint64_t start (const SmartQuery& q, std::function<void (Result)> done) { return start (q, {}, false, std::move (done)); }
+    /** The same, narrowed by what is typed in the search field (Query::also) and without offline files. */
+    std::uint64_t start (const SmartQuery& q, std::vector<Query> narrowedBy, bool hideOffline, std::function<void (Result)> done);
     /** Drops the result of whatever is running. */
     void cancel();
     /** The generation of the latest start() (0 before any). */

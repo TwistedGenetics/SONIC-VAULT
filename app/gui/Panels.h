@@ -35,13 +35,20 @@ public:
     juce::TextEditor& searchField() { return search; }
     void showScopeMenu();
     juce::Rectangle<int> scopeArea() const { return scopeBox; }
+    // SV-BETA-013 (workstream C): the reading of the field ("Smart" or "Text"), and each filter's own remove mark.
+    void showModeMenu();
+    juce::Rectangle<int> modeArea() const { return modeBox; }
+    const std::vector<std::pair<std::string, juce::Rectangle<float>>>& chipAreas() const { return chipBoxes; }
+    int chipsBehindMore() const { return (int) hiddenChips.size(); }
 private:
     void textEditorTextChanged (juce::TextEditor&) override;
     void textEditorReturnKeyPressed (juce::TextEditor&) override;
     juce::Rectangle<float> tabArea (int i) const;
     AppModel& model;
     juce::TextEditor search;
-    juce::Rectangle<int> searchBox, scopeBox;
+    juce::Rectangle<int> searchBox, scopeBox, modeBox;
+    std::vector<std::pair<std::string, juce::Rectangle<float>>> chipBoxes;   // as painted; "more": the ones below
+    std::vector<search::Chip> hiddenChips;                                   // filters with no room of their own
 public:
     juce::Rectangle<int> searchArea() const { return searchBox; }
 private:
@@ -117,12 +124,17 @@ public:
     /** The row of an organisation node in this component's coordinates (empty when not shown). */
     juce::Rectangle<int> rowBounds (std::int64_t node) const;
     std::int64_t contextNode = 0;      // the right-clicked row: drawn with a focus ring
+    /** SV-BETA-001 (D-57): what the "New..." row (and File > New) offers: everything the top level holds. */
+    juce::PopupMenu addRootMenu();
+    /** Makes one at the top level (one undo step), shows it and asks for its name in place. */
+    std::optional<std::int64_t> createAtRoot (virt::NodeKind kind);
 private:
     int rowHeight (const TreeItem& t) const;
     void paintOrganisation (juce::Graphics&);
     float organisationTop() const;
     void organisationClick (const juce::MouseEvent&);
     void showAddMenu (const TreeItem& heading);
+    void showAddRootMenu();
     void openSmartFolderEditor (SmartFolderEditor::Setup setup);
     juce::Component* overlayOwner();
     struct DropPlan
@@ -178,9 +190,26 @@ public:
     void dropReorder();
     juce::Rectangle<float> reorderChipBounds() const { return reorderChip; }
     void ensureSelectionVisible();
+    double scrollPosition() const { return scrollY; }
+    /** Back to a position noted earlier, once the results it belongs to are listed. */
+    void setScrollPosition (double y) { wantedScroll = y; updateFromModel(); }
+    /** Tests: where row `index` is drawn, in this component's coordinates (scrolled). */
+    juce::Rectangle<float> boundsOfRow (int index) const { return itemBounds (index); }
     /** Double-click on a virtual sample's row (doc 10): open it in the sample editor. */
     void mouseDoubleClick (const juce::MouseEvent&) override;
     std::function<void()> onOpenVirtual;
+    /** SV-BETA-022: "Export..." in the menu of the selection. */
+    std::function<void()> onExportSelection;
+    /** The original files a drag of row `index` offers: every chosen sample when the row is one of several chosen, else the
+        row's own. A file that is not there now is left out. Read-only: files are offered, never moved. */
+    juce::StringArray filesToDrag (int index);
+    /** "3 selected", with how many a search hides; empty when one listed row (or none) is chosen, as in Phase 1. */
+    juce::String selectionText() const;
+    /** Tests: the menu a right-click on row `index` shows for a selection of several (its text and what it does). */
+    juce::PopupMenu selectionMenu();
+    /** What is said before `n` samples are edited together when a search hides some of the selected ones; empty when all
+        of them are listed (then the edit is made at once). */
+    juce::String hiddenEditWarning (std::size_t n) const;
 private:
     void scrollBarMoved (juce::ScrollBar*, double) override;
     juce::Rectangle<int> content() const;
@@ -193,7 +222,14 @@ private:
     AppModel& model;
     juce::ScrollBar scrollBar { true };
     double scrollY = 0;
+    std::optional<double> wantedScroll;
+    /** Makes the edit; when some of the samples are not in the list, only after the person has been told how many samples
+        it changes and has agreed. */
+    void editSelected (std::size_t n, const juce::String& what, std::function<void()> edit);
     bool dragStarted = false;
+    int pressedInSelection = -1;       // a press on one of several chosen rows: it may start a drag of them all, so the click's
+                                       // own selection waits for the release
+    void askForTag (std::vector<std::int64_t> ids);
     // Screen 07: the saved order of a collection or folder (drag by the handle, ⌥⌘↑/↓).
     bool manualList() const;
     void mouseUp (const juce::MouseEvent&) override;

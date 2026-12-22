@@ -1,4 +1,5 @@
 #include "sv/search/SmartQuery.h"
+#include "sv/search/TypedQuery.h"
 #include "sv/library/NameParser.h"
 #include "sv/db/Database.h"
 #include <functional>
@@ -33,7 +34,7 @@ json::Value strings (const std::vector<std::string>& v)
 json::Value toJson (const SmartQuery& q)
 {
     auto o = json::Value::object();
-    o.set ("version", q.match == SmartQuery::Match::any ? 2 : 1);   // all: unchanged version 1 output
+    o.set ("version", q.textExact ? 3 : q.match == SmartQuery::Match::any ? 2 : 1);   // all: unchanged version 1 output
     if (! q.text.empty()) o.set ("text", q.text);
     if (! q.categories.empty()) o.set ("categories", strings (q.categories));
     if (! q.genres.empty()) o.set ("genres", strings (q.genres));
@@ -53,6 +54,7 @@ json::Value toJson (const SmartQuery& q)
     if (q.sort != Query::Sort::name) o.set ("sort", sortName (q.sort));
     if (q.descending) o.set ("descending", true);
     if (q.match == SmartQuery::Match::any) o.set ("match", "any");
+    if (q.textExact) o.set ("textMode", "exact");
     return o;
 }
 
@@ -165,6 +167,12 @@ SmartParse smartQueryFromJson (const json::Value& v)
             for (auto& [n, so] : sorts) if (ok && s == n) { q.sort = so; found = true; }
             if (ok && ! found) { r.error = "\"sort\" must be name, duration, bpm, recent or rating"; ok = false; }
         }
+        else if (k == "textMode" && ver.isNumber() && ver.asNumber() >= 3)
+        {
+            std::string s; ok = text (x, k, s);
+            if (ok && s != "exact") { r.error = "\"textMode\" must be exact"; ok = false; }
+            q.textExact = ok;
+        }
         else return bad ("the stored query has a rule this version does not know: \"" + k + "\"");
         if (! ok) { r.query.reset(); return r; }
     }
@@ -196,7 +204,14 @@ CompiledSmartQuery compile (const SmartQuery& sq, db::Database& db, const librar
 {
     if (sq.match == SmartQuery::Match::any) return compileAny (sq, db, vocab);
     CompiledSmartQuery c;
-    c.query = parseQueryText (vocab, sq.text).query;
+    if (sq.textExact)
+    {
+        TypedOptions plain;
+        plain.mode = TypedMode::text;
+        c.query = parseTyped (vocab, sq.text, plain).query;
+        c.query.exactText.clear();          // rules, not a search for one file
+    }
+    else c.query = parseQueryText (vocab, sq.text).query;
     Query& q = c.query;
     for (auto& slug : sq.categories)
     {
@@ -258,7 +273,7 @@ CompiledSmartQuery compileAny (const SmartQuery& sq, db::Database& db, const lib
             if (std::find (c.problems.begin(), c.problems.end(), p) == c.problems.end()) c.problems.push_back (p);
         c.anyOf.push_back (compiled.query);
     };
-    if (! sq.text.empty()) alternative ([&] (SmartQuery& o) { o.text = sq.text; });
+    if (! sq.text.empty()) alternative ([&] (SmartQuery& o) { o.text = sq.text; o.textExact = sq.textExact; });
     if (! sq.categories.empty()) alternative ([&] (SmartQuery& o) { o.categories = sq.categories; });
     if (! sq.genres.empty()) alternative ([&] (SmartQuery& o) { o.genres = sq.genres; });
     if (sq.bpmMin || sq.bpmMax) alternative ([&] (SmartQuery& o) { o.bpmMin = sq.bpmMin; o.bpmMax = sq.bpmMax; });

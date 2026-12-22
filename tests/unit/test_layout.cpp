@@ -1,6 +1,7 @@
 // SV-R17: the inspector's result row with long category names never overlaps the figure on the right.
 #include <catch2/catch_test_macros.hpp>
 #include "LayoutMath.h"
+#include "Selection.h"
 
 TEST_CASE ("Evidence result text never runs under the confidence figure (SV-R17)", "[gui][layout]")
 {
@@ -121,4 +122,62 @@ TEST_CASE ("AppModel's exit rule: the destructor waits for every background job 
     const auto tail = rest.substr (0, closing);
     INFO ("after teardownCheck and before the class ends: \"" << tail << "\"");
     CHECK (tail.find (';') == std::string::npos);   // no declaration follows it
+}
+
+// SV-BETA-022 (D-57): the rules of the browser's selection, alone (the app's selection self-test drives them with clicks).
+TEST_CASE ("Selection: click, Command-click and Shift-click choose rows by identity, and the anchor and the shown row follow (SV-BETA-022)", "[gui][selection]")
+{
+    using sv::gui::RowIdentity;
+    using sv::gui::RowKind;
+    using Rows = std::vector<RowIdentity>;
+    auto r = [] (std::int64_t id) { return RowIdentity { id, RowKind::original }; };
+    sv::gui::SelectionSet s;
+    CHECK (s.empty());
+    CHECK_FALSE (s.primary().has_value());
+    s.setOnly (r (5));
+    CHECK (s.items() == Rows { r (5) });
+    CHECK (s.toggle (r (9)));
+    CHECK (s.toggle (r (2)));
+    CHECK (s.items() == Rows { r (5), r (9), r (2) });       // the order chosen, not the ids'
+    CHECK (s.primary() == r (2));
+    CHECK (s.anchor() == r (2));
+    CHECK_FALSE (s.toggle (r (2)));                          // out again: the last one still chosen is shown
+    CHECK (s.primary() == r (9));
+    CHECK (s.anchor() == r (2));                             // a range starts from the row clicked last, chosen or not
+    s.setOnly (r (4));
+    s.setRange ({ r (4), r (7), r (1) }, r (1));
+    CHECK (s.items() == Rows { r (4), r (7), r (1) });
+    CHECK (s.anchor() == r (4));
+    CHECK (s.primary() == r (1));
+    s.setRange ({ r (3), r (4) }, r (3));                    // Shift-click the other way, from the same anchor
+    CHECK (s.items() == Rows { r (3), r (4) });
+    CHECK (s.anchor() == r (4));
+    s.setAll ({ r (1), r (2), r (3), r (4) });
+    CHECK (s.size() == 4);
+    CHECK (s.primary() == r (3));                            // the shown row stays when it is among them
+    s.setAll ({ r (8), r (8), r (9) });
+    CHECK (s.items() == Rows { r (8), r (9) });              // a row is chosen once
+    CHECK (s.primary() == r (8));
+    s.clear();
+    CHECK (s.empty());
+    CHECK_FALSE (s.anchor().has_value());
+}
+
+TEST_CASE ("Selection: a virtual sample and a reference not found with the same row id are two rows; rows that are gone leave the selection (SV-BETA-022)", "[gui][selection]")
+{
+    using sv::gui::RowIdentity;
+    using sv::gui::RowKind;
+    const RowIdentity made { -3, RowKind::virtualSample }, waiting { -3, RowKind::pending }, file { 3, RowKind::original };
+    sv::gui::SelectionSet s;
+    s.setOnly (made);
+    CHECK (s.contains (made));
+    CHECK_FALSE (s.contains (waiting));
+    s.toggle (waiting);
+    s.toggle (file);
+    CHECK (s.size() == 3);
+    CHECK (s.keepOnly ([&] (const RowIdentity& x) { return ! (x == file); }) == 1);
+    CHECK (s.primary() == waiting);
+    s.remove ({ made, waiting });
+    CHECK (s.empty());
+    CHECK_FALSE (s.primary().has_value());
 }

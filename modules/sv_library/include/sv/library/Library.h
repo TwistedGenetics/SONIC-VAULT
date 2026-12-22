@@ -169,6 +169,10 @@ struct ScanOptions
           provisional default; AppModel::Options::suggestionsOnRequest). */
     enum class SuggestionScope { all, newOrChanged };
     SuggestionScope suggestionScope = SuggestionScope::all;
+    /** Analyse Selected Samples (D-57 section 5): when not empty, this is not a scan. No folder is walked, no name is
+        classified and nothing is decoded for Phase 1's measurements: the suggestion pass alone runs, for these files.
+        Scanner::measureReport says what was measured and what was left out, and why. */
+    std::vector<std::int64_t> measureOnly;
     /** Tests only (D-46): the PCM-hash method this scan uses instead of sv-pcm-f32le/1, a stand-in for a future
         method (same layout, its own name in the header); the stored method stays computable, as every shipped one
         must. Empty in the app. */
@@ -210,6 +214,15 @@ struct ScanProgress
     double etaSeconds() const;
 };
 
+/** What ScanOptions::measureOnly did. */
+struct MeasureReport
+{
+    struct Skipped { std::string name, reason; };
+    std::int64_t requested = 0, measured = 0, alreadyMeasured = 0;
+    std::vector<Skipped> skipped;              // offline, missing, unreadable, changed since the last scan
+    bool cancelled = false;
+};
+
 class Scanner
 {
 public:
@@ -228,6 +241,8 @@ public:
     /** SV-R42: problems that did not stop the scan (folders that could not be read), one line each. */
     std::vector<std::string> warnings() const;
     std::int64_t lastJobId() const { return jobId; }
+    /** The result of a run with ScanOptions::measureOnly, once it has ended. */
+    MeasureReport measureReport() const { std::lock_guard<std::mutex> l (m); return measured; }
     const ScanOptions& options() const { return opts; }
     /** Adaptive concurrency (SV-R26): how many files may be decoded at once, 1 to workerCount(). The
         app lowers it while the interface is missing frames and restores it afterwards. Safe to call
@@ -237,6 +252,7 @@ public:
     int workerCount() const { return workerMax.load(); }
 private:
     void run (std::int64_t libraryId);
+    void measureSelected (db::Database& db);
     std::atomic<int> workerLimit { 0 }, workerMax { 0 }, activeWorkers { 0 };
     std::filesystem::path dbFile;
     ScanOptions opts;
@@ -246,6 +262,7 @@ private:
     mutable std::mutex m;
     std::string error;
     std::vector<std::string> warningList;
+    MeasureReport measured;
     std::atomic<std::int64_t> jobId { 0 };
 };
 

@@ -254,6 +254,10 @@ std::int64_t updateMetadata (db::Database& db, const MetadataFilter& filter, boo
             recordStage (db, id, "content_type", ct.type == "unknown" ? "unavailable" : "complete", ct.reason);
             ++updated;
         }
+        // Found while measuring SV-BETA-009: this statement, left open over the commit, kept the connection on its old
+        // snapshot. When anything else had written in between (a rating set while names are updated), SQLite then refuses
+        // the next BEGIN IMMEDIATE at once, whatever the busy timeout, and the whole update failed.
+        row.reset();
         t.commit();
         if (done) *done = (std::int64_t) std::min (ids.size(), from + 16);
     }

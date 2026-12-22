@@ -6,7 +6,10 @@
 #include "sv/virtual/RecipeStoreAdapters.h"
 #include "sv/virtual/Slices.h"
 #include "sv/virtual/VirtualSamples.h"
+#include "sv/library/Edits.h"
 #include "sv/library/Library.h"
+#include "sv/library/Stages.h"
+#include "sv/search/SmartQuery.h"
 #include "sv/core/Json.h"
 #include <chrono>
 #include <cstdio>
@@ -792,4 +795,71 @@ TEST_CASE ("Backup acceptance: a backup that is saved can always be read back; a
     CHECK (leftovers == 0);
     CHECK (orgtest::readText (s.backupFile) == text);
     CHECK (*s.audioBefore == LibraryFiles (s.root));
+}
+
+TEST_CASE ("SV-BETA-009: the update of names on a populated library changes no value you set, cleared, rejected or locked, and nothing else of yours", "[organisation][acceptance][owner]")
+{
+    Source s;
+    auto& db = *s.db;
+    auto sample = [&] (const char* name) { return db.scalarInt (std::string ("SELECT id FROM sample_files WHERE filename = '") + name + "'"); };
+    const auto set = sample ("Reese_Bass_F#_174.wav"), cleared = sample ("Amen_170.wav"), rejected = sample ("Hoover_G_172.wav"), locked = sample ("Think_168.wav");
+    sv::library::setUserAttribute (db, set, "root_note", 31.0, std::nullopt, false);
+    sv::library::setUserAttribute (db, set, "bpm", 151.0, std::nullopt, false);
+    sv::library::setUserAttribute (db, set, "key", std::nullopt, std::string ("D# major"), false);
+    sv::library::setUserPrimaryCategory (db, set, db.scalarInt ("SELECT id FROM taxonomy WHERE slug = 'vocals.fx'"));
+    sv::library::setUserContentType (db, set, std::string ("loop"), false);
+    for (const char* f : { "root_note", "bpm", "key" }) sv::library::clearUserAttribute (db, cleared, f);
+    sv::library::clearUserCategory (db, cleared);
+    sv::library::rejectLabel (db, rejected, db.scalarInt ("SELECT taxon_id FROM sample_labels WHERE is_primary = 1 AND sample_id = " + std::to_string (rejected)));
+    db.exec ("UPDATE sample_attributes SET locked = 1 WHERE sample_id = " + std::to_string (locked));
+    db.exec ("UPDATE sample_labels SET locked = 1 WHERE sample_id = " + std::to_string (locked));
+    for (auto id : { set, cleared, locked }) { sv::library::setRating (db, id, 4); sv::library::setFavourite (db, id, true); sv::library::setNotes (db, id, "mine, FX"); sv::library::addTag (db, id, "fx"); }
+    auto yours = [&]
+    {
+        std::vector<std::string> v;
+        auto add = [&] (const std::string& sql) { auto st = db.prepare (sql); while (st.step()) v.push_back (st.text (0)); };
+        add ("SELECT 'attribute ' || sample_id || attr_key || quote(value_num) || quote(value_text) || value_state || source || locked || updated_at FROM sample_attributes WHERE source LIKE 'user_%' OR locked = 1");
+        add ("SELECT 'label ' || sample_id || '|' || taxon_id || state || source || confidence || is_primary || locked || updated_at FROM sample_labels WHERE source LIKE 'user_%' OR locked = 1 OR state = 'rejected'");
+        add ("SELECT 'type ' || id || quote(content_type_user) || status || filename || rel_path || size_bytes || '|' || mtime_ns FROM sample_files");
+        add ("SELECT 'user ' || sample_id || rating || favourite || quote(notes) || updated_at FROM sample_user");
+        add ("SELECT 'tag ' || sample_id || '|' || tag_id || source FROM sample_tags");
+        return v;
+    };
+    const auto mine = yours(), organisation = allAsStored (db);
+    REQUIRE (mine.size() >= 25);
+    db.exec ("UPDATE analysis_stages SET version = 'filename/1.4' WHERE stage = 'filename'");
+    const auto decoded = db.scalarText ("SELECT group_concat(sample_id || version || state, ',') FROM (SELECT * FROM analysis_stages WHERE stage = 'decode' ORDER BY sample_id)");
+    CHECK (sv::library::updateMetadata (db, {}, false) == 8);
+    CHECK (difference (mine, yours()) == "");
+    CHECK (difference (organisation, allAsStored (db)) == "");
+    CHECK (db.scalarText ("SELECT group_concat(sample_id || version || state, ',') FROM (SELECT * FROM analysis_stages WHERE stage = 'decode' ORDER BY sample_id)") == decoded);   // nothing decoded
+    CHECK (*s.audioBefore == LibraryFiles (s.root));
+}
+
+TEST_CASE ("SV-BETA-013: stored rules of every version are written back byte for byte, and a backup restores a plain-words rule", "[organisation][backup][acceptance][owner]")
+{
+    using namespace sv::search;
+    // Versions 1 and 2 with every member, and the forms Phase 1 to 0.2.0 wrote.
+    for (const char* json : { "{\"version\":1}", "{\"version\":1,\"text\":\"Test123\"}", "{\"version\":1,\"text\":\"808_Bass_01_F\"}", "{\"version\":2,\"text\":\"amen 170\",\"match\":\"any\"}",
+                              "{\"version\":1,\"text\":\"breaks 165-180\",\"categories\":[\"bass.reese\"],\"genres\":[\"jungle\"],\"bpmMin\":170,\"bpmMax\":176,\"pitchClass\":6,\"durationMinMs\":0,\"durationMaxMs\":300,"
+                              "\"minRating\":3,\"favouritesOnly\":true,\"duplicatesOnly\":true,\"needsReview\":true,\"music\":\"only\",\"contentTypes\":[\"loop\"],\"sort\":\"bpm\",\"descending\":true}" })
+    {
+        CAPTURE (json);
+        const auto q = parseSmartQuery (json);
+        REQUIRE (q.query);
+        CHECK (sv::json::write (toJson (*q.query)) == json);
+    }
+    Source s;
+    Organiser o (*s.db);
+    SmartQuery exact; exact.text = "Test123"; exact.textExact = true;
+    ORG_REQUIRE_OK (o.createSmartFolder ("Plain words", std::nullopt, exact));
+    ORG_REQUIRE_OK (writeBackupFile (o, s.backupFile, s.options()));
+    auto backup = readBackupFile (s.backupFile);
+    ORG_REQUIRE_OK (backup);
+    CHECK (orgtest::readText (s.backupFile).find ("\"textMode\"") != std::string::npos);
+    auto plan = planRestore (o, *backup);
+    ORG_REQUIRE_OK (plan);
+    RestoreOptions add; add.iconFolder = s.icons;
+    ORG_REQUIRE_OK (restore (o, *plan, add));
+    CHECK (s.db->scalarInt ("SELECT count(*) FROM saved_queries WHERE query_json = '{\"version\":3,\"text\":\"Test123\",\"textMode\":\"exact\"}'") == 2);
 }

@@ -29,6 +29,7 @@
 #include <cmath>
 #include <set>
 #include <sstream>
+#include <unordered_set>
 
 namespace sv::gui {
 namespace fs = std::filesystem;
@@ -261,6 +262,7 @@ void AppModel::startWatching()
 void AppModel::setQueryText (const juce::String& t)
 {
     text = t;
+    if (text.trim().isEmpty()) typedOptions.removed.clear();      // SV-BETA-013: a new search starts with every filter
     runQuery();
 }
 
@@ -275,6 +277,7 @@ void AppModel::noteRecentSearch (const juce::String& t)
 
 void AppModel::setSource (const Source& s)
 {
+    if (! (src == s)) { chosen.clear(); ++selectionSerial; }   // something else is browsed: the selection was of what was there
     src = s;
     srcIsCollection = false;
     if (src.kind == SourceKind::collection && organiser)
@@ -308,7 +311,10 @@ void AppModel::runQuery()
     manual.reset();
     manualRows.clear();
     if (smartEvaluator) smartEvaluator->cancel();
-    parsed = search::parseQueryText (*vocab, text.toStdString());
+    // SV-BETA-013: names typed in full are never hidden by the filters the text makes.
+    typed = search::parseTyped (*vocab, text.toStdString(), typedOptions);
+    typed.query = engineSearch->withExactNames (std::move (typed.query));
+    parsed = typed;
     auto& q = parsed.query;
     switch (src.kind)
     {
@@ -319,7 +325,7 @@ void AppModel::runQuery()
             {
                 pages.clear();
                 total = (std::int64_t) manualRows.size();
-                selected = total > 0 ? 0 : -1;
+                placeCurrentRow();
                 notify (onResults);
                 notify (onSelection);
                 return;
@@ -338,12 +344,11 @@ void AppModel::runQuery()
             else stored = transientSmart;
             if (! stored)
             {
-                auto extra = search::parseQueryText (*vocab, src.smartText + " " + text.toStdString());
-                q = extra.query;
+                q = search::parseQueryText (*vocab, src.smartText).query;
+                if (! text.trim().isEmpty()) q.also = { typed.query };
                 break;
             }
             auto sq = *stored;
-            if (const auto typed = trim (text.toStdString()); ! typed.empty()) sq.text = trim (sq.text + " " + typed);
             auto compiled = search::compile (sq, *db, *vocab);
             if (! compiled.ok())
             {
@@ -358,6 +363,9 @@ void AppModel::runQuery()
                 notify (onSelection);
                 return;
             }
+            // What is typed narrows the folder's results; it is not added to the folder's rules.
+            if (! text.trim().isEmpty()) compiled.query.also = { typed.query };
+            compiled.query.hideOffline = hideOffline;
             q = compiled.query;
             if (compiled.match == search::SmartQuery::Match::any && ! compiled.anyOf.empty())
             {
@@ -382,6 +390,7 @@ void AppModel::runQuery()
         case SourceKind::review:     q.needsReview = true; break;
         case SourceKind::all: break;
     }
+    q.hideOffline = hideOffline;
     q.limit = pageSize;
     pages.clear();
     // Timed as in the benchmark: count, then the first page (which the browser would load next anyway).
@@ -392,7 +401,7 @@ void AppModel::runQuery()
     const double ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
     auto& sink = scanner && scanner->running() ? queryMsDuringScan : queryMsIdle;
     if (sink.size() < 100000) sink.push_back (ms);
-    selected = total > 0 ? 0 : -1;
+    placeCurrentRow();
     notify (onResults);
     notify (onSelection);
 }
@@ -446,6 +455,7 @@ void AppModel::select (int index, bool audition)
     if (audition) selectionStartNs = steadyNs();
     if (total == 0) return;
     selected = juce::jlimit (0, (int) total - 1, index);
+    if (const auto r = identityAt (selected)) { chosen.setOnly (*r); notShown = 0; }
     ++selectionSerial;              // SV-R26: a result count started before this does not move the selection
     if (! playProblem.empty() || ! playPending.empty())
     {
@@ -462,6 +472,184 @@ void AppModel::select (int index, bool audition)
             if (auto* r = row (n))
                 if (r->id > 0 && r->linkAvailable && ! loader.cached (r->id, engine.deviceRate()))
                     loader.prefetch (r->id, absolutePath (r->id), engine.deviceRate());
+}
+
+std::optional<AppModel::RowIdentity> AppModel::identityAt (int index)
+{
+    if (manual) return manualIdentity (index);
+    if (const auto* r = row (index)) return RowIdentity { r->id, RowKind::original };
+    return std::nullopt;
+}
+
+int AppModel::indexOfRow (const RowIdentity& r)
+{
+    if (manual) return manualIndexOf (r);
+    if (r.kind != RowKind::original) return -1;
+    if (smartAny)
+    {
+        for (std::size_t i = 0; i < smartRows.size(); ++i) if (smartRows[i].id == r.id) return (int) i;
+        return -1;
+    }
+    for (const auto& [page, rows] : pages)                       // the rows on screen, without a query
+        for (std::size_t i = 0; i < rows.size(); ++i) if (rows[i].id == r.id) return page * pageSize + (int) i;
+    const auto at = engineSearch->indexOf (parsed.query, r.id);
+    return at ? (int) *at : -1;
+}
+
+void AppModel::returnTo (const Source& s, SelectionSet kept)
+{
+    setSource (Source (s));
+    chosen = std::move (kept);
+    ++selectionSerial;
+    placeCurrentRow();
+    notify (onResults);
+    notify (onSelection);
+}
+
+void AppModel::toggleSelected (int index)
+{
+    StallScope stallScope ("select sample");
+    const auto r = identityAt (index);
+    if (! r) return;
+    ++selectionSerial;
+    if (chosen.toggle (*r)) selected = index;
+    else
+    {
+        // The inspector shows a row that is still chosen, when one is listed.
+        selected = index;
+        if (const auto& p = chosen.primary()) if (const int at = indexOfRow (*p); at >= 0) selected = at;
+        if (chosen.empty()) notShown = 0;
+    }
+    notify (onSelection);
+}
+
+void AppModel::selectRangeTo (int index)
+{
+    StallScope stallScope ("select range");
+    const auto r = identityAt (index);
+    if (! r) return;
+    const int from = chosen.anchor() ? indexOfRow (*chosen.anchor()) : -1;
+    if (from < 0) { select (index, false); return; }             // nothing to start from, or the search hides it
+    const int lo = std::min (from, index), hi = std::max (from, index);
+    std::vector<RowIdentity> rows;
+    rows.reserve ((std::size_t) (hi - lo + 1));
+    if (manual || smartAny || hi - lo < 2000)
+        for (int i = lo; i <= hi; ++i) { if (const auto x = identityAt (i)) rows.push_back (*x); }   // the rows as listed
+    else
+    {
+        const auto ids = search::allResultIds (*engineSearch, parsed.query);
+        for (int i = lo; i <= hi && i < (int) ids.size(); ++i) rows.push_back ({ ids[(std::size_t) i], RowKind::original });
+    }
+    ++selectionSerial;
+    chosen.setRange (std::move (rows), *r);
+    selected = index;
+    notShown = 0;
+    notify (onSelection);
+}
+
+void AppModel::selectAll()
+{
+    StallScope stallScope ("select all");
+    std::vector<RowIdentity> rows;
+    if (manual) for (int i = 0; i < (int) manualRows.size(); ++i) { if (const auto x = manualIdentity (i)) rows.push_back (*x); }
+    else if (smartAny) for (const auto& x : smartRows) rows.push_back ({ x.id, RowKind::original });
+    else for (const auto id : search::allResultIds (*engineSearch, parsed.query)) rows.push_back ({ id, RowKind::original });
+    if (rows.empty()) return;
+    ++selectionSerial;
+    const auto shown = identityAt (selected);
+    chosen.setAll (std::move (rows));
+    notShown = 0;
+    if (! shown) selected = 0;                                   // the inspector stays on the row it showed
+    notify (onSelection);
+}
+
+void AppModel::clearSelection()
+{
+    ++selectionSerial;
+    chosen.clear();
+    notShown = 0;
+    selected = -1;
+    notify (onSelection);
+}
+
+void AppModel::deselect (const std::vector<RowIdentity>& rows)
+{
+    ++selectionSerial;
+    chosen.remove (rows);
+    notShown = chosen.empty() ? 0 : -1;
+    if (const auto& p = chosen.primary()) if (const int at = indexOfRow (*p); at >= 0) selected = at;
+    if (! chosen.empty() && ! manual && ! smartAny) { resultCountWanted = true; startResultCount(); }   // counts the hidden ones again
+    else if (! chosen.empty()) placeCurrentRow();
+    notify (onSelection);
+}
+
+std::vector<std::int64_t> AppModel::selectedSampleIds()
+{
+    std::vector<std::int64_t> out;
+    auto st = db->prepare ("SELECT 1 FROM sample_files WHERE id = ?1 AND status <> 'trashed'");
+    for (const auto& r : chosen.items())
+    {
+        if (r.kind != RowKind::original) continue;
+        st.reset();
+        st.bind (1, r.id);
+        if (st.step()) out.push_back (r.id);
+    }
+    return out;
+}
+
+std::vector<std::int64_t> AppModel::selectedVirtualIds() const
+{
+    std::vector<std::int64_t> out;
+    for (const auto& r : chosen.items()) if (r.kind == RowKind::virtualSample) out.push_back (-r.id);
+    return out;
+}
+
+void AppModel::placeCurrentRow()
+{
+    selected = total > 0 ? 0 : -1;
+    notShown = 0;
+    if (chosen.empty()) return;
+    if (manual || smartAny)
+    {
+        if (const int at = indexOfRow (*chosen.primary()); at >= 0) selected = at;
+        std::unordered_set<std::int64_t> ids;
+        if (smartAny) for (const auto& r : smartRows) ids.insert (r.id);
+        for (const auto& r : chosen.items())
+            if (manual ? manualIndexOf (r) < 0 : r.kind != RowKind::original || ids.count (r.id) == 0) ++notShown;
+        return;
+    }
+    // A catalogue search: at once when the row is on the first page; otherwise where it is, and how many chosen rows the
+    // results do not list, are found on the worker (SV-R26).
+    if (chosen.primary()->kind == RowKind::original)
+        if (const auto first = pages.find (0); first != pages.end())
+            for (std::size_t i = 0; i < first->second.size(); ++i) if (first->second[i].id == chosen.primary()->id) selected = (int) i;
+    notShown = -1;
+    resultCountWanted = resultKeepSelection = true;
+    startResultCount();
+}
+
+AppModel::Wanted AppModel::wantedRows (bool keepCurrent)
+{
+    Wanted w;
+    if (keepCurrent) w.current = selectedId();
+    if (chosen.empty()) return w;
+    if (keepCurrent && chosen.primary()->kind == RowKind::original) w.primary = chosen.primary()->id;
+    for (const auto& r : chosen.items()) if (r.kind == RowKind::original) w.chosenIds.push_back (r.id); else ++w.others;
+    return w;
+}
+
+AppModel::Found AppModel::findRows (search::Engine& engine, const search::Query& q, const Wanted& w, const std::function<bool()>& stop)
+{
+    Found f;
+    if (w.primary) f.at = engine.indexOf (q, *w.primary);
+    const bool primaryListed = f.at.has_value();
+    if (! f.at && w.current && w.current != w.primary && ! stop()) f.at = engine.indexOf (q, *w.current);
+    if (w.chosenIds.empty() || stop()) { f.hidden = w.others; return f; }
+    if (w.chosenIds.size() == 1 && w.primary == w.chosenIds.front()) { f.hidden = w.others + (primaryListed ? 0 : 1); return f; }
+    std::unordered_set<std::int64_t> missing (w.chosenIds.begin(), w.chosenIds.end());
+    for (const auto id : search::allResultIds (engine, q)) missing.erase (id);
+    f.hidden = w.others + (std::int64_t) missing.size();
+    return f;
 }
 
 bool AppModel::selectBySubstring (const std::string& fragment)
@@ -635,29 +823,25 @@ void AppModel::startResultCount()
         StallScope scope ("count results");
         resultCountWanted = false;
         ++inlineCountRuns;
-        const auto keep = resultKeepSelection ? selectedId() : std::nullopt;
+        const auto wanted = wantedRows (resultKeepSelection);
         resultKeepSelection = false;
         const auto n = engineSearch->count (parsed.query);
-        std::optional<std::int64_t> at;
-        if (keep)
-        {
-            auto q = parsed.query;
-            q.expectedMatches = n;
-            at = engineSearch->indexOf (q, *keep);
-        }
-        applyResultCount (n, at, true);
+        auto q = parsed.query;
+        q.expectedMatches = n;
+        const auto found = findRows (*engineSearch, q, wanted, [] { return false; });
+        applyResultCount (n, found.at, true, found.hidden);
         return;
     }
     if (resultCountRunning) return;            // counted again when the running count ends
-    const auto keep = resultKeepSelection ? selectedId() : std::nullopt;
+    auto wanted = wantedRows (resultKeepSelection);
     resultCountWanted = resultKeepSelection = false;
     resultCountRunning = true;
     const auto flag = alive;
-    background.push_back (std::async (std::launch::async, [this, flag, keep, query = parsed.query, generation = queryGeneration,
+    background.push_back (std::async (std::launch::async, [this, flag, wanted = std::move (wanted), query = parsed.query, generation = queryGeneration,
                                                            serial = selectionSerial, file = opts.database]() mutable
     {
         std::int64_t n = -1;
-        std::optional<std::int64_t> at;
+        Found found;
         bool ok = true;
         try
         {
@@ -666,14 +850,14 @@ void AppModel::startResultCount()
             search::Engine engine (*conn, vocabulary);
             n = engine.count (query);
             query.expectedMatches = n;
-            if (keep && flag->load()) at = engine.indexOf (query, *keep);
+            if (flag->load()) found = findRows (engine, query, wanted, [flag] { return ! flag->load(); });
         }
         catch (const std::exception& e)
         {
             ok = false;
             if (flag->load()) log::warning (std::string ("result count failed: ") + e.what());
         }
-        juce::MessageManager::callAsync ([this, flag, ok, n, at, generation, serial]
+        juce::MessageManager::callAsync ([this, flag, ok, n, found, generation, serial]
         {
             if (! flag->load()) return;
             StallScope scope ("result count arrived");
@@ -681,24 +865,28 @@ void AppModel::startResultCount()
             if (ok && generation == queryGeneration)
             {
                 ++resultCountRuns;
-                applyResultCount (n, at, serial == selectionSerial);
+                applyResultCount (n, found.at, serial == selectionSerial, found.hidden);
             }
             startResultCount();                // a refresh came meanwhile: count once more
         });
     }));
 }
 
-void AppModel::applyResultCount (std::int64_t count, std::optional<std::int64_t> selectedAt, bool selectionUnchanged)
+void AppModel::applyResultCount (std::int64_t count, std::optional<std::int64_t> selectedAt, bool selectionUnchanged, std::int64_t hidden)
 {
+    const auto shownBefore = chosen.empty() ? std::optional<RowIdentity>() : identityAt (selected);
     total = count;
     parsed.query.expectedMatches = count;
     if (selectionUnchanged)
     {
         pages.clear();                         // the rows as they are now
         if (selectedAt) selected = (int) *selectedAt;
+        notShown = chosen.empty() ? 0 : hidden;
     }
+    else if (! chosen.empty() && notShown < 0) resultCountWanted = resultKeepSelection = true;   // the selection changed meanwhile: count again
     if (selected >= total) selected = (int) total - 1;
     notify (onResults);
+    if (! chosen.empty() && identityAt (selected) != shownBefore) notify (onSelection);   // a search listed the chosen row further down
 }
 
 void AppModel::applyCounts (search::InterfaceCounts c)
@@ -996,6 +1184,18 @@ void AppModel::buildOrganisationTree()
         treeItems.push_back (rd);
     }
 
+    // SV-BETA-001 (D-57): a library that has never had a group had nowhere to make one (the "+" is on a group's heading).
+    // This row is always there, after whatever the organisation holds. It makes nothing by itself: nothing is added to
+    // the library, at any launch, until the person chooses it.
+    {
+        TreeItem add;
+        add.kind = TreeItem::Kind::collection;
+        add.id = newRootRowId;
+        add.label = "New group or collection\xE2\x80\xA6";
+        add.iconKey = "ui.plus";
+        add.count = -1;
+        treeItems.push_back (add);
+    }
     TreeItem heading; heading.kind = TreeItem::Kind::heading; heading.label = "Libraries"; heading.id = -1;
     heading.collapsed = librariesHeadingCollapsed;
     treeItems.push_back (heading);
@@ -1038,12 +1238,22 @@ void AppModel::buildOrganisationTree()
     }
 }
 
-std::optional<std::int64_t> AppModel::createNode (std::int64_t parentGroup, virt::NodeKind kind)
+std::optional<std::size_t> AppModel::topLevelPosition()
+{
+    const auto top = organiser->children (std::nullopt);
+    if (! top) return std::nullopt;
+    for (std::size_t i = 0; i < top->size(); ++i)
+        if (const auto info = organiser->node ((*top)[i]); info && info->kind == virt::NodeKind::group) return i;
+    return std::nullopt;
+}
+
+std::optional<std::int64_t> AppModel::createNode (std::optional<std::int64_t> parentGroup, virt::NodeKind kind)
 {
     if (refuseWhileOrganisationJob ("Could not create it")) return std::nullopt;   // SV-R26 (writesBlocked)
     virt::NewNode n;
     n.kind = kind;
-    n.parent = virt::NodeId { parentGroup };
+    if (parentGroup) n.parent = virt::NodeId { *parentGroup };
+    else if (kind != virt::NodeKind::group) n.position = topLevelPosition();
     n.name = kind == virt::NodeKind::collection ? "New collection" : kind == virt::NodeKind::songProject ? "New song project"
            : kind == virt::NodeKind::packProject ? "New sample pack project" : kind == virt::NodeKind::group ? "New group" : "New folder";
     auto r = undoSession->organisation ([&]
@@ -1071,7 +1281,7 @@ std::optional<std::int64_t> AppModel::createSmartFolder (const std::string& name
     {
         return organiser->batch ("New smart folder \xE2\x80\x9C" + name + "\xE2\x80\x9D", [&]() -> sv::Result<void>
         {
-            auto c = organiser->createSmartFolder (name, parentId, q);
+            auto c = organiser->createSmartFolder (name, parentId, q, parentId ? std::nullopt : topLevelPosition());
             if (! c) return c.error();
             created = c->value;
             if (colour)
@@ -1272,6 +1482,17 @@ bool AppModel::buildManualOrder()
         manualRows = std::move (rows); m.itemIds = std::move (ids); m.rows = std::move (extras);
     }
     manual = std::move (m);
+    // A row this list held and no longer holds was taken out of it, deleted or matched: it leaves the selection too, so
+    // no later command reaches it. Rows chosen before this node was browsed cannot be here (setSource clears them).
+    std::vector<RowIdentity> now;
+    for (int i = 0; i < (int) manualRows.size(); ++i) if (const auto r = manualIdentity (i)) now.push_back (*r);
+    if (lastManualNode == src.nodeId && ! chosen.empty())
+    {
+        const std::unordered_set<RowIdentity, SelectionSet::Hash> here (now.begin(), now.end()), was (lastManualRows.begin(), lastManualRows.end());
+        chosen.keepOnly ([&] (const RowIdentity& r) { return here.count (r) > 0 || was.count (r) == 0; });
+    }
+    lastManualRows = std::move (now);
+    lastManualNode = src.nodeId;
     return true;
 }
 
@@ -1341,7 +1562,7 @@ void AppModel::evaluateSmartAny (std::optional<std::int64_t> keepSelected, bool 
         smartRows = search::resultRows (*engineSearch, *smartAny);
         smartPending = false;
         total = (std::int64_t) smartRows.size();
-        selected = total > 0 ? 0 : -1;
+        placeCurrentRow();
         return;
     }
     if (! smartEvaluator) smartEvaluator = std::make_unique<search::SmartEvaluator> (opts.database);
@@ -1352,7 +1573,7 @@ void AppModel::evaluateSmartAny (std::optional<std::int64_t> keepSelected, bool 
     smartAnyDirty = false;
     smartPending = true;
     const auto flag = alive;
-    smartEvaluator->start (smartAnyQuery, [this, flag, keepSelected] (search::SmartEvaluator::Result r)
+    smartEvaluator->start (smartAnyQuery, smartAny->query.also, hideOffline, [this, flag, keepSelected] (search::SmartEvaluator::Result r)
     {
         // On the worker: hand the rows to the message thread; a newer evaluation or a closed model drops them.
         juce::MessageManager::callAsync ([this, flag, keepSelected, r = std::move (r)]() mutable
@@ -1369,8 +1590,8 @@ void AppModel::evaluateSmartAny (std::optional<std::int64_t> keepSelected, bool 
             smartRows = std::move (r.rows);
             pages.clear();
             total = (std::int64_t) smartRows.size();
-            selected = total > 0 ? 0 : -1;
-            if (keepSelected)
+            placeCurrentRow();
+            if (keepSelected && (chosen.empty() || indexOfRow (*chosen.primary()) < 0))
                 for (std::size_t i = 0; i < smartRows.size(); ++i) if (smartRows[i].id == *keepSelected) { selected = (int) i; break; }
             notify (onResults);
             notify (onSelection);
@@ -1749,6 +1970,70 @@ Detail AppModel::detail (std::int64_t id)
             d.suggestions.push_back (std::move (row));
         }
     }
+    // SV-BETA-008: the evidence for the root note, each source on its own row, and the tempo and key suggestions.
+    {
+        static const char* const pcNames[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+        const auto naming = middleC4 ? NoteNaming::c4IsMiddleC : NoteNaming::c3IsMiddleC;
+        const bool mine = d.attributeSource.count ("root_note") && d.attributeSource.at ("root_note").rfind ("user_", 0) == 0;
+        auto note = [&] (int midi) { return midiNoteName (midi, naming) + "  (MIDI " + std::to_string (midi) + ")"; };
+        auto offer = [&] (int midi) { return ! (mine && d.row.rootMidi == midi); };
+        for (const auto& e : library::rootNoteEvidence (*db, id))
+        {
+            Detail::ReviewRow r;
+            r.field = "root_note"; r.number = e.midi; r.canAccept = offer (e.midi);
+            if (e.source == "embedded") { r.label = "In the file"; r.value = note (e.midi); r.meta = "the key a sampler maps it to; not a measured pitch"; }
+            else if (e.source == "dsp")
+            {
+                r.label = "Measured";
+                const double exact = e.detectedMidi.value_or (e.midi);
+                const int nearest = (int) std::lround (exact);
+                r.number = nearest; r.canAccept = offer (nearest);
+                r.value = note (nearest);
+                r.meta = (e.hz ? fmt1 (*e.hz, 1) + " Hz, " : std::string()) + "MIDI " + fmt1 (exact, 2);
+            }
+            else if (! e.explicitOctave) continue;       // the measured pitch under the name's letter: listed as both
+            else { r.label = e.source == "folder" ? "Folder" : "File name"; r.value = note (e.midi); 
+                // A name written in the other octave convention (C4 = middle C against C3) says so, or "E1" shown as E0 looks like a mistake.
+                auto w = db->prepare ("SELECT COALESCE(json_extract(evidence_json, '$.matched'), ''), json_extract(evidence_json, '$.convention_note') IS NOT NULL FROM assertions"
+                                      " WHERE sample_id = ?1 AND subject = 'root_note' AND source = ?2 AND superseded_at IS NULL AND value_num = ?3");
+                w.bind (1, id).bind (2, e.source).bind (3, (double) e.midi);
+                const bool found = w.step();
+                r.meta = found && w.int32 (1) != 0 ? "written \"" + w.text (0) + "\" in the other octave convention; the measured pitch agrees" : std::string ("octave written in the name");
+            }
+            d.rootReview.push_back (std::move (r));
+        }
+        for (const char* source : { "filename", "folder" })
+            if (auto pc = library::nameNoteWithoutOctave (*db, id, source))
+                d.rootReview.push_back ({ "root_note", std::string (source) == "folder" ? "Folder" : "File name", pcNames[*pc], "no octave written, so no root note on its own", {}, {}, {}, false, false, false });
+        for (const auto& g : library::suggestionsFor (*db, id))
+        {
+            if (! g.hasValue || ! g.applies || (g.stage != "root_note" && g.stage != "tempo" && g.stage != "key")) continue;
+            Detail::ReviewRow r;
+            r.field = g.stage == "tempo" ? "bpm" : g.stage;
+            r.method = g.method;
+            r.suggestion = true;
+            r.meta = g.method + (g.current ? "" : ", older");
+            if (g.stage == "root_note")
+            {
+                r.label = "Suggested";
+                if (g.number) { r.number = std::round (*g.number); r.value = note ((int) *r.number); r.canAccept = offer ((int) *r.number); }
+                else { r.value = pcNames[((g.pitchClass.value_or (0) % 12) + 12) % 12]; r.meta += ", octave undetermined"; }
+            }
+            else if (g.stage == "tempo" && g.number)
+            {
+                r.label = "Tempo"; r.number = std::round (*g.number * 10) / 10; r.value = fmt1 (*g.number, 1) + " BPM";
+                r.canAccept = ! (g.fieldSource.rfind ("user_", 0) == 0 && d.row.bpm == r.number);
+            }
+            else if (g.stage == "key" && g.text)
+            {
+                r.label = "Key"; r.text = *g.text; r.value = *g.text;
+                r.canAccept = ! (g.fieldSource.rfind ("user_", 0) == 0 && d.row.key == g.text);
+            }
+            else continue;
+            r.rejected = library::suggestionRejected (*db, id, r.field, r.method, r.value);
+            (g.stage == "root_note" ? d.rootReview : d.suggestionReview).push_back (std::move (r));
+        }
+    }
     // SV-R24: each editable field's provenance, and what automation would give without your value.
     {
         StallScope scope ("load field provenance");
@@ -1874,15 +2159,16 @@ void AppModel::recordEdit (std::int64_t id, const std::string& field, const std:
     StallScope scope ("edit metadata");
     if (refuseWhileOrganisationJob ("Could not save \u201c" + label + "\u201d")) return;   // SV-R26 (writesBlocked): nothing changed or recorded
     UndoEntry e;
-    e.sampleId = id;
     e.label = label;
     // A database error (for example the lock not obtained within 5 s) must not end the app: the
     // change is not made, nothing is recorded for undo, and the status line says so.
+    UndoEntry::Part p;
+    p.sampleId = id;
     try
     {
-        e.before = library::captureUserField (*db, id, field);
+        p.before = library::captureUserField (*db, id, field);
         change();
-        e.after = library::captureUserField (*db, id, field);
+        p.after = library::captureUserField (*db, id, field);
     }
     catch (const std::exception& ex)
     {
@@ -1892,11 +2178,86 @@ void AppModel::recordEdit (std::int64_t id, const std::string& field, const std:
         return;
     }
     editError.clear();
-    if (e.before == e.after) return;
+    if (p.before == p.after) return;
+    e.parts.push_back (std::move (p));
     undoStack.push_back (std::move (e));
     if (undoStack.size() > 200) undoStack.erase (undoStack.begin());
     redoStack.clear();
     undoSession->otherStepRecorded();
+}
+
+// ---- one edit of several samples (SV-BETA-022, D-57) ----------------------------------------------------
+bool AppModel::recordBatch (const std::vector<std::int64_t>& ids, const std::string& field, const std::string& label, const std::function<void (std::int64_t)>& change)
+{
+    StallScope scope ("edit metadata (several samples)");
+    if (refuseWhileOrganisationJob ("Could not save \u201c" + label + "\u201d")) return false;
+    UndoEntry e;
+    e.label = label;
+    try
+    {
+        // All or nothing: the edits' own transactions are savepoints inside this one.
+        db::Transaction t (*db);
+        auto there = db->prepare ("SELECT 1 FROM sample_files WHERE id = ?1");
+        for (const auto id : ids)
+        {
+            there.reset();
+            there.bind (1, id);
+            if (! there.step()) continue;
+            UndoEntry::Part p;
+            p.sampleId = id;
+            p.before = library::captureUserField (*db, id, field);
+            change (id);
+            p.after = library::captureUserField (*db, id, field);
+            if (! (p.before == p.after)) e.parts.push_back (std::move (p));
+        }
+        there.reset();
+        t.commit();
+    }
+    catch (const std::exception& ex)
+    {
+        log::error ("could not save a change to " + label + " of " + std::to_string (ids.size()) + " samples: " + ex.what());
+        editError = "Could not save the change to " + label + "; no sample was changed: " + ex.what();
+        notify (onStatus);
+        return false;
+    }
+    editError.clear();
+    if (! e.parts.empty())
+    {
+        if (e.parts.size() > 1) e.label += " of " + std::to_string (e.parts.size()) + " Samples";
+        undoStack.push_back (std::move (e));
+        if (undoStack.size() > 200) undoStack.erase (undoStack.begin());
+        redoStack.clear();
+        undoSession->otherStepRecorded();
+    }
+    afterEdit (0, field == "category");
+    return true;
+}
+
+bool AppModel::setRatings (const std::vector<std::int64_t>& ids, int stars)
+{
+    return recordBatch (ids, "rating", "Rating", [&] (std::int64_t id) { library::setRating (*db, id, stars); });
+}
+bool AppModel::setFavourites (const std::vector<std::int64_t>& ids, bool favourite)
+{
+    return recordBatch (ids, "favourite", "Favourite", [&] (std::int64_t id) { library::setFavourite (*db, id, favourite); });
+}
+bool AppModel::setPrimaryCategories (const std::vector<std::int64_t>& ids, std::int64_t taxonId)
+{
+    return recordBatch (ids, "category", "Category", [&] (std::int64_t id) { library::setUserPrimaryCategory (*db, id, taxonId); });
+}
+bool AppModel::addTagTo (const std::vector<std::int64_t>& ids, const std::string& tag)
+{
+    return recordBatch (ids, "tags", "Tags", [&] (std::int64_t id) { library::addTag (*db, id, tag); });
+}
+bool AppModel::removeTagFrom (const std::vector<std::int64_t>& ids, const std::string& tag)
+{
+    return recordBatch (ids, "tags", "Tags", [&] (std::int64_t id) { library::removeTag (*db, id, tag); });
+}
+std::vector<std::string> AppModel::tagsOf (const std::vector<std::int64_t>& ids)
+{
+    std::set<std::string> all;
+    for (const auto id : ids) for (auto& t : library::captureUserField (*db, id, "tags").tags) all.insert (t);
+    return { all.begin(), all.end() };
 }
 
 void AppModel::afterEdit (std::int64_t, bool labelsChanged)
@@ -1965,6 +2326,24 @@ void AppModel::resetField (std::int64_t id, const std::string& field)
     afterEdit (id, true);
 }
 
+void AppModel::acceptReview (std::int64_t id, const Detail::ReviewRow& r)
+{
+    if (! r.canAccept || (! r.number && ! r.text)) return;
+    recordEdit (id, r.field, "Accept " + fieldLabel (r.field), [&]
+    {
+        library::setUserAttribute (*db, id, r.field, r.number, r.text, false);
+        if (r.suggestion) library::answerSuggestion (*db, id, r.field, r.method, r.value, true);
+    });
+    afterEdit (id, false);
+}
+void AppModel::rejectReview (std::int64_t id, const Detail::ReviewRow& r)
+{
+    if (! r.suggestion || refuseWhileOrganisationJob ("Could not record the decision")) return;   // SV-R26 (writesBlocked)
+    try { library::answerSuggestion (*db, id, r.field, r.method, r.value, false); editError.clear(); }
+    catch (const std::exception& ex) { editError = std::string ("Could not record the decision: ") + ex.what(); log::error (editError); notify (onStatus); return; }
+    notify (onSelection);
+}
+
 void AppModel::clearField (std::int64_t id, const std::string& field)
 {
     recordEdit (id, field, "Clear " + fieldLabel (field), [&]
@@ -1981,12 +2360,17 @@ bool AppModel::metadataUndo()
     if (undoStack.empty()) return false;
     auto e = undoStack.back();
     StallScope scope ("undo");
-    try { library::restoreUserField (*db, e.sampleId, e.before, middleC4); }
+    try
+    {
+        db::Transaction t (*db);           // a batch goes back whole, or not at all
+        for (const auto& p : e.parts) library::restoreUserField (*db, p.sampleId, p.before, middleC4);
+        t.commit();
+    }
     catch (const std::exception& ex) { editError = std::string ("Could not undo: ") + ex.what(); log::error (editError); notify (onStatus); return false; }
     editError.clear();
     undoStack.pop_back();
     redoStack.push_back (e);
-    afterEdit (e.sampleId, true);
+    afterEdit (0, true);
     return true;
 }
 
@@ -1995,12 +2379,17 @@ bool AppModel::metadataRedo()
     if (redoStack.empty()) return false;
     auto e = redoStack.back();
     StallScope scope ("redo");
-    try { library::restoreUserField (*db, e.sampleId, e.after, middleC4); }
+    try
+    {
+        db::Transaction t (*db);
+        for (const auto& p : e.parts) library::restoreUserField (*db, p.sampleId, p.after, middleC4);
+        t.commit();
+    }
     catch (const std::exception& ex) { editError = std::string ("Could not redo: ") + ex.what(); log::error (editError); notify (onStatus); return false; }
     editError.clear();
     redoStack.pop_back();
     undoStack.push_back (e);
-    afterEdit (e.sampleId, true);
+    afterEdit (0, true);
     return true;
 }
 
@@ -2309,7 +2698,7 @@ void AppModel::rescanLibrary (std::int64_t id, bool full)
     if (scanner && scanner->running()) return;
     rescan (full, id, full ? "Re-analyse Every File (library menu)" : "Rescan New and Changed Files (library menu)");
 }
-void AppModel::cancelScan() { if (scanner) scanner->cancel(); notify (onStatus); }
+void AppModel::cancelScan() { if (scanner) scanner->cancel(); measureCancelled = scanRunning(); notify (onStatus); }
 std::optional<library::LibraryRow> AppModel::libraryInfo (std::int64_t id)
 {
     for (auto& l : libraries()) if (l.id == id) return l;
@@ -2425,6 +2814,68 @@ void AppModel::measureSuggestions()
 {
     if (scanRunning()) return;
     rescanWithScope (false, 0, "Measure Suggestions (Library menu)", true);   // the pass counts its files itself (no count here: SV-R26)
+    scanMeasures = true;
+    ++measureSerial;
+}
+
+void AppModel::measureSamples (const std::vector<std::int64_t>& ids)
+{
+    std::vector<std::int64_t> wanted;
+    for (auto id : ids) if (id > 0 && std::find (wanted.begin(), wanted.end(), id) == wanted.end()) wanted.push_back (id);
+    if (wanted.empty()) return;
+    if (scanRunning())
+    {
+        editError = "The samples can be analysed when the scan that is running has ended";
+        notify (onStatus);
+        return;
+    }
+    editError.clear();
+    library::ScanOptions o;
+    o.measureOnly = std::move (wanted);
+    o.reason = "Analyse Selected Samples";
+    scanAllSuggestions = false;
+    scanner = std::make_unique<library::Scanner> (opts.database, o);
+    scanLibraryId = 0;
+    scanStartCpu = processCpuSeconds();
+    scanFull = false;
+    scanReason = o.reason;
+    scanRecorded = false;
+    measureCancelled = false;
+    scanMeasures = true;
+    ++measureSerial;
+    log::info ("analysing " + std::to_string (o.measureOnly.size()) + " selected samples");
+    if (! scanActivityHeld) { beginUserInitiatedActivity ("Analysing samples"); scanActivityHeld = true; }
+    scanner->start (0);
+    if (paused) scanner->pause();
+    lastAnalysedSeen = 0;
+    notify (onStatus);
+}
+
+AppModel::Measuring AppModel::measuring() const
+{
+    Measuring v;
+    if (! scanner || ! scanMeasures) return lastMeasured;
+    const auto& p = scanner->progress();
+    v.serial = measureSerial;
+    v.done = p.suggestionDone.load();
+    v.total = p.suggestionTotal.load();
+    v.running = scanner->running();
+    v.cancelling = v.running && measureCancelled;
+    v.waiting = v.running && ! p.suggesting.load();
+    if (v.running) return v;
+    auto files = [] (std::int64_t n) { return std::to_string (n) + (n == 1 ? " sample" : " samples"); };
+    if (! scanner->options().measureOnly.empty())
+    {
+        const auto r = scanner->measureReport();
+        v.summary = files (r.measured) + " measured";
+        if (r.alreadyMeasured > 0) v.summary += ", " + files (r.alreadyMeasured) + " already up to date";
+        if (! r.skipped.empty()) v.summary += ", " + files ((std::int64_t) r.skipped.size()) + " left out";
+        if (r.cancelled) v.summary = "Cancelled: " + v.summary + ". What was measured is kept";
+        for (auto& s : r.skipped) v.skipped.push_back (s.name + ": " + s.reason);
+    }
+    else v.summary = std::string (p.state.load() == 5 ? "Cancelled: " : "") + std::to_string (v.done) + " of " + files (v.total) + " measured" + (p.state.load() == 5 ? ". What was measured is kept" : "");
+    if (! scanner->lastError().empty()) v.skipped.push_back (scanner->lastError());
+    return v;
 }
 
 std::int64_t AppModel::unmeasuredSuggestionCount() { return library::outdatedSuggestionCount (*db); }
@@ -2457,6 +2908,7 @@ void AppModel::rescanWithScope (bool full, std::int64_t libraryId, const std::st
     scanLibraryId = libraryId;
     scanStartCpu = processCpuSeconds();
     scanFull = full;
+    scanMeasures = measureCancelled = false;
     scanReason = reason;
     scanRecorded = false;
     log::info ("scan started (" + std::string (full ? "full" : "incremental") + "): " + reason);
@@ -2574,7 +3026,8 @@ void AppModel::poll()
             StallScope scope ("scan finished");
             scanRecorded = true;
             if (scanActivityHeld) { endUserInitiatedActivity(); scanActivityHeld = false; }
-            recordFinishedScan();
+            if (scanMeasures) lastMeasured = measuring();                      // kept when a scan follows at once
+            if (scanner->options().measureOnly.empty()) recordFinishedScan();  // a measurement of chosen samples is not a scan
             if (similar && opts.autoUpdate) similar->requestUpdate (true);   // Stream E: index what the scan added or changed
             waveformPaths.clear();    // SV-R44: the scan may have recorded aliases and links (paths change)
             refresh (true);

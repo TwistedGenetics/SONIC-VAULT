@@ -29,14 +29,14 @@ SmartEvaluator::~SmartEvaluator()
     for (auto& j : jobs) if (j.valid()) j.wait();
 }
 
-std::uint64_t SmartEvaluator::start (const SmartQuery& q, std::function<void (Result)> done)
+std::uint64_t SmartEvaluator::start (const SmartQuery& q, std::vector<Query> narrowedBy, bool hideOffline, std::function<void (Result)> done)
 {
     const auto mine = ++generation;
     std::lock_guard<std::mutex> lock (jobsMutex);
     // Finished jobs are forgotten here, so the list stays short.
     jobs.erase (std::remove_if (jobs.begin(), jobs.end(), [] (std::future<void>& f) { return f.wait_for (std::chrono::seconds (0)) == std::future_status::ready; }),
                 jobs.end());
-    jobs.push_back (std::async (std::launch::async, [this, q, mine, done = std::move (done)]
+    jobs.push_back (std::async (std::launch::async, [this, q, narrowedBy = std::move (narrowedBy), hideOffline, mine, done = std::move (done)]
     {
         Result r;
         r.generation = mine;
@@ -47,7 +47,9 @@ std::uint64_t SmartEvaluator::start (const SmartQuery& q, std::function<void (Re
             QueryInterrupt interrupt (*db, [this, mine] { return generation.load() != mine; });   // superseded: stop at once
             const auto vocab = library::Vocabulary::load (*db);
             Engine engine (*db, vocab);
-            const auto compiled = compile (q, *db, vocab);
+            auto compiled = compile (q, *db, vocab);
+            compiled.query.also = narrowedBy;
+            compiled.query.hideOffline = hideOffline;
             if (! compiled.ok()) r.problem = compiled.problems.front();
             else if (generation.load() == mine) r.rows = resultRows (engine, compiled);
         }

@@ -734,16 +734,8 @@ SmartFolderEditor::Setup SmartFolderEditor::forNew (AppModel& model, std::option
     const auto text = model.queryText().trim().toStdString();
     if (! text.empty())
     {
-        const auto& vocab = model.vocabulary();
-        const auto parsed = search::parseQueryText (vocab, text);
-        auto slugOf = [&] (std::int64_t id) { for (auto& term : vocab.all()) if (term.taxonId == id) return term.slug; return std::string(); };
-        s.query.text = parsed.query.text;
-        for (auto id : parsed.query.categories) if (auto slug = slugOf (id); ! slug.empty()) s.query.categories.push_back (slug);
-        for (auto id : parsed.query.genres) if (auto slug = slugOf (id); ! slug.empty()) s.query.genres.push_back (slug);
-        s.query.bpmMin = parsed.query.bpmMin;
-        s.query.bpmMax = parsed.query.bpmMax;
-        s.query.pitchClass = parsed.query.pitchClass;
-        s.query.minRating = parsed.query.minRating;
+        // SV-BETA-013: as the search field reads it now (its mode, and without the filters removed there).
+        s.query = search::storedForm (model.vocabulary(), s.query, model.typedQuery());
     }
     return s;
 }
@@ -925,6 +917,12 @@ search::SmartQuery SmartFolderEditor::query() const
                 else if (! key.empty()) q.libraryUuid = key;
                 break;
         }
+    }
+    // SV-BETA-013: new words are read as the search field reads them; the words the rules came with keep their meaning.
+    if (q.text != base.text)
+    {
+        q.textExact = false;
+        if (! search::readsTheSame (model.vocabulary(), q.text)) q = search::storedForm (model.vocabulary(), q, search::parseTyped (model.vocabulary(), q.text));
     }
     q.match = match.getSelectedId() == 2 ? search::SmartQuery::Match::any : search::SmartQuery::Match::all;
     return q;
@@ -2477,7 +2475,7 @@ void SavedSearchPanel::mouseUp (const juce::MouseEvent& e)
         const bool wordsOnly = ss.query.categories.empty() && ss.query.genres.empty() && ! ss.query.bpmMin && ! ss.query.bpmMax && ! ss.query.pitchClass && ! ss.query.minRating
                             && ! ss.query.favouritesOnly && ss.query.match == search::SmartQuery::Match::all;
         close();
-        if (wordsOnly) model.setQueryText (utf8 (ss.query.text));
+        if (wordsOnly && ! ss.query.textExact && search::readsTheSame (model.vocabulary(), ss.query.text)) model.setQueryText (utf8 (ss.query.text));
         else model.showSmartQuery (ss.query, ss.name);
         return;
     }
@@ -3639,6 +3637,106 @@ bool removeListedItem (AppModel& model, int index)
     if (! it) return false;
     removeItem (model, *it);
     return true;
+}
+
+bool addSamplesTo (AppModel& model, std::int64_t node, const std::vector<std::int64_t>& sampleIds)
+{
+    std::vector<virt::ItemRef> refs;
+    for (auto id : sampleIds) refs.push_back ({ virt::ItemRef::Kind::sample, id });
+    return model.organise ("Could not add the samples", [&]() -> sv::Result<void>
+    {
+        auto r = model.organisation().addItems (virt::NodeId { node }, refs);
+        if (! r) return r.error();
+        return {};
+    });
+}
+
+std::optional<std::int64_t> newCollectionWith (AppModel& model, const std::vector<std::int64_t>& sampleIds)
+{
+    auto& o = model.organisation();
+    std::vector<virt::ItemRef> refs;
+    for (auto id : sampleIds) refs.push_back ({ virt::ItemRef::Kind::sample, id });
+    std::optional<std::int64_t> made;
+    const bool ok = model.organise ("Could not make the collection", [&]
+    {
+        return o.batch ("New collection with " + std::to_string (refs.size()) + (refs.size() == 1 ? " sample" : " samples"), [&]() -> sv::Result<void>
+        {
+            virt::NewNode n;
+            n.kind = o.capabilities().collectionKind ? virt::NodeKind::collection : virt::NodeKind::folder;
+            n.name = "New collection";
+            n.position = model.topLevelPosition();
+            auto id = o.create (n);
+            if (! id) return id.error();
+            auto added = o.addItems (*id, refs);
+            if (! added) return added.error();
+            made = id->value;
+            return {};
+        });
+    });
+    return ok ? made : std::nullopt;
+}
+
+juce::PopupMenu addToMenu (AppModel& model, std::vector<std::int64_t> sampleIds)
+{
+    AppModel* m = &model;
+    juce::PopupMenu menu;
+    menu.addItem ("New Collection", [m, sampleIds] { newCollectionWith (*m, sampleIds); });
+    const auto targets = itemTargets (model.organisation(), 0);
+    if (! targets.empty()) menu.addSeparator();
+    for (const auto& [target, label] : targets)
+        menu.addItem (utf8 (label), [m, sampleIds, target = target] { addSamplesTo (*m, target, sampleIds); });
+    return menu;
+}
+
+namespace {
+/** The chosen rows of the saved order shown, found by what they are. */
+std::vector<ListedItem> chosenItems (AppModel& model)
+{
+    std::vector<ListedItem> out;
+    for (const auto& r : model.selection().items())
+        if (const int at = model.manualIndexOf (r); at >= 0)
+            if (auto it = listedItem (model, at)) out.push_back (*it);
+    return out;
+}
+} // namespace
+
+bool removeSelectedItems (AppModel& model)
+{
+    const auto items = chosenItems (model);
+    if (items.empty()) return false;
+    if (items.size() == 1) return removeItem (model, items.front());
+    std::vector<std::int64_t> ids, pending;
+    for (const auto& it : items) if (it.pendingId > 0) pending.push_back (it.pendingId); else ids.push_back (it.itemId);
+    auto& o = model.organisation();
+    return model.organise ("Could not remove them", [&]
+    {
+        return o.batch ("Remove " + std::to_string (items.size()) + " items from " + quoted (items.front().nodeName), [&]() -> sv::Result<void>
+        {
+            if (! ids.empty()) if (auto r = o.removeItems (ids); ! r) return r.error();
+            if (! pending.empty()) if (auto r = o.removePendingItems (pending); ! r) return r.error();
+            return {};
+        });
+    });
+}
+
+void addSelectionCommands (AppModel& model, juce::PopupMenu& menu)
+{
+    const auto items = chosenItems (model);
+    if (items.empty()) return;
+    std::vector<std::int64_t> ids;
+    for (const auto& it : items) if (it.itemId > 0) ids.push_back (it.itemId);      // a reference not found keeps its place
+    AppModel* m = &model;
+    juce::PopupMenu moveTo, copyTo;
+    const auto targets = itemTargets (model.organisation(), items.front().node);
+    for (const auto& [target, label] : targets)
+        for (const bool copy : { false, true })
+            (copy ? copyTo : moveTo).addItem (utf8 (label), [m, ids, copy, target = target]
+            {
+                m->organise (copy ? "Could not copy them" : "Could not move them", [&] { return m->organisation().moveItems (ids, virt::NodeId { target }, std::nullopt, copy); });
+            });
+    menu.addSubMenu ("Move to", moveTo, ! ids.empty() && ! targets.empty());
+    menu.addSubMenu ("Copy to", copyTo, ! ids.empty() && ! targets.empty());
+    menu.addItem ("Remove " + juce::String ((int) items.size()) + " from " + utf8 (quoted (items.front().nodeName)), [m] { removeSelectedItems (*m); });
 }
 
 void addItemCommands (AppModel& model, int index, juce::PopupMenu& menu, std::function<void()> openVirtual)

@@ -19,6 +19,7 @@
 #include <condition_variable>
 #include <deque>
 #include <fstream>
+#include <set>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -419,6 +420,58 @@ bool Scanner::running() const { const int s = prog.state; return (s >= 1 && s <=
 std::string Scanner::lastError() const { std::lock_guard<std::mutex> l (m); return error; }
 std::vector<std::string> Scanner::warnings() const { std::lock_guard<std::mutex> l (m); return warningList; }
 
+/** Analyse Selected Samples (D-57 section 5): the suggestion pass, with its frozen methods, for the chosen files. */
+void Scanner::measureSelected (db::Database& db)
+{
+    MeasureReport r;
+    r.requested = (std::int64_t) opts.measureOnly.size();
+    const auto due = outdatedSuggestionSamples (db, opts.measureOnly);
+    r.alreadyMeasured = r.requested - (std::int64_t) due.size();
+    prog.state = pauseFlag ? 3 : 2;
+    prog.suggesting = true;
+    workerMax = (int) (opts.threads ? opts.threads : ThreadPool::defaultThreadCount());
+    if (workerLimit.load() <= 0 || workerLimit.load() > workerMax.load()) workerLimit = workerMax.load();
+    const double t0 = monotonicSeconds();
+    const std::unordered_set<std::int64_t> only (due.begin(), due.end());
+    if (! only.empty() && ! cancelFlag)
+    {
+        SuggestionControl c;
+        c.threads = opts.threads;
+        c.cancel = &cancelFlag; c.pause = &pauseFlag;
+        c.workerLimit = &workerLimit; c.activeWorkers = &activeWorkers;
+        c.total = &prog.suggestionTotal; c.done = &prog.suggestionDone;
+        c.onlySamples = &only;
+        runSuggestionPass (db, c);
+    }
+    const auto left = outdatedSuggestionSamples (db, due);
+    r.measured = (std::int64_t) (due.size() - left.size());
+    r.cancelled = cancelFlag;
+    // Every file that was asked for and not measured is named, with the reason.
+    std::set<std::int64_t> online;
+    for (const auto& l : listLibraries (db)) if (l.online) online.insert (l.id);
+    SamplePaths paths (db);
+    auto st = db.prepare ("SELECT s.filename, s.status, s.library_id, l.name, l.enabled, s.audio_hash IS NULL FROM sample_files s JOIN libraries l ON l.id = s.library_id WHERE s.id = ?1");
+    std::error_code ec;
+    for (auto id : left)
+    {
+        st.reset(); st.bind (1, id);
+        if (! st.step()) { r.skipped.push_back ({ "A sample", "it is no longer in the library" }); continue; }
+        std::string why;
+        if (! online.count (st.int64 (2))) why = "its library \"" + st.text (3) + "\" is offline";
+        else if (st.int32 (4) == 0) why = "its library \"" + st.text (3) + "\" is turned off";
+        else if (st.text (1) == "missing" || ! paths.sample (id).available() || ! std::filesystem::exists (paths.sample (id).path, ec)) why = "the file is missing";
+        else if (st.text (1) == "corrupt" || st.text (1) == "unsupported") why = "the file could not be read";
+        else if (st.text (1) != "analysed" || st.int32 (5) != 0) why = "it has not been scanned yet";
+        else if (r.cancelled) continue;                                     // not reached: counted, not a fault of the file
+        else why = "the file changed since the last scan, or could not be read; scan its library first";
+        r.skipped.push_back ({ st.text (0), why });
+    }
+    prog.suggestionSeconds = monotonicSeconds() - t0;
+    prog.suggesting = false;
+    std::lock_guard<std::mutex> l (m);
+    measured = std::move (r);
+}
+
 void Scanner::run (std::int64_t onlyLibrary)
 {
     std::unique_ptr<db::Database> db;
@@ -428,6 +481,13 @@ void Scanner::run (std::int64_t onlyLibrary)
         std::unique_ptr<db::Database> peaksDb;
         if (! opts.peaksDatabase.empty()) peaksDb = openPeaksDatabase (opts.peaksDatabase);
         refreshVolumeStates (*db);
+        if (! opts.measureOnly.empty())
+        {
+            measureSelected (*db);
+            prog.finishedAt = monotonicSeconds();
+            prog.state = cancelFlag ? 5 : 4;
+            return;
+        }
 
         // ---- metadata pass (SV-R13, SV-R22): names, folders, content types and labels for every
         // file whose classification is older than this build's, without decoding. Interrupted

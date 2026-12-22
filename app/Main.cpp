@@ -1,5 +1,7 @@
 // SONIC-VAULT application shell (JUCE 8). Also provides a headless screenshot mode used for the
 // GUI baselines (ADR-0008): SonicVault --screenshot OUTDIR --db FILE --peaks FILE [--select NAME].
+#include "gui/MeasurePanel.h"
+#include "gui/SearchCombo.h"
 #include "gui/AppModel.h"
 #include "gui/LookAndFeel.h"
 #include "gui/MainComponent.h"
@@ -2142,10 +2144,13 @@ public:
         content = std::make_unique<MainComponent> (model);
         content->makePackBuilder = [this] () -> std::unique_ptr<juce::Component>   // Stream F hook (D-51)
         {
-            return std::make_unique<PackBuilderPanel> (*exports, [this] (sv::exp::ExportScope s) { showExport (std::move (s)); },
-                                                       [this] (std::vector<sv::exp::ItemRef> items, std::string name) { showKitBuilder (std::move (items), std::move (name)); },
-                                                       [this] { return exportScope (true); });
+            auto panel = std::make_unique<PackBuilderPanel> (*exports, [this] (sv::exp::ExportScope s) { showExport (std::move (s)); },
+                                                             [this] (std::vector<sv::exp::ItemRef> items, std::string name) { showKitBuilder (std::move (items), std::move (name)); },
+                                                             [this] { return exportScope (true); });
+            panel->onChooseInBrowse = [this] { content->topBar().activeTab = 0; content->selectTab (0); content->topBar().repaint(); content->browser().grabKeyboardFocus(); };
+            return panel;
         };
+        content->browser().onExportSelection = [this] { if (auto scope = exportScope (true)) showExport (std::move (*scope)); };   // SV-BETA-022
         content->sidebarView().onExportNode = [this] (std::int64_t node, std::string name)   // Stream F (D-51): right-click > Export
         {
             sv::exp::ExportScope scope;
@@ -2224,8 +2229,9 @@ public:
     }
     ExportHost& exportHost() { return *exports; }
     /** What File > Export exports: the sidebar's collection, pack project, smart folder or folder node, or the
-        library folder the browser shows; with selectionOnly (or when the browser shows neither) the selected
-        sample or virtual sample. Nothing when there is none. */
+        library folder the browser shows; with selectionOnly (or when the browser shows neither) the samples and
+        virtual samples the person selected (AppModel::selection: by identity, never by row; SV-BETA-011, 022).
+        Nothing when there is none: a row that is only shown, not selected, is never exported. */
     std::optional<sv::exp::ExportScope> exportScope (bool selectionOnly)
     {
         sv::exp::ExportScope scope;
@@ -2245,14 +2251,20 @@ public:
             scope.label = src.label;
             return scope;
         }
-        const int index = model.selectedIndex();
-        const auto* row = model.row (index);
-        if (row == nullptr) return std::nullopt;
-        if (row->id > 0) scope.items.push_back ({ sv::exp::ItemRef::Kind::sample, row->id });
-        else if (const auto* m = model.manualRow (index); m && m->kind == AppModel::ManualRow::Kind::virtualSample)
-            scope.items.push_back ({ sv::exp::ItemRef::Kind::virtualSample, -row->id });
-        else return std::nullopt;
-        scope.label = sv::pathToUtf8 (sv::utf8ToPath (row->filename).stem());
+        const auto samples = model.selectedSampleIds();
+        const std::set<std::int64_t> there (samples.begin(), samples.end());
+        for (const auto& r : model.selection().items())
+        {
+            if (r.kind == RowKind::original && there.count (r.id)) scope.items.push_back ({ sv::exp::ItemRef::Kind::sample, r.id });
+            else if (r.kind == RowKind::virtualSample) scope.items.push_back ({ sv::exp::ItemRef::Kind::virtualSample, -r.id });
+        }
+        if (scope.items.empty()) return std::nullopt;
+        if (scope.items.size() == 1)
+        {
+            const auto names = itemNames (model, scope.items);
+            scope.label = names.empty() ? std::string ("Sample") : names.begin()->second;
+        }
+        else scope.label = std::to_string (scope.items.size()) + " samples";
         return scope;
     }
     /** The items of a scope, for the kit builder (a library folder's samples, at most 64). */
@@ -2296,6 +2308,15 @@ public:
         juce::PopupMenu m;
         if (index == 0)
         {
+            // SV-BETA-001 (D-57): the same choices as the sidebar's New row, always available.
+            juce::PopupMenu fresh;
+            fresh.addItem (110, "Group");
+            fresh.addItem (111, "Collection", model.organisation().capabilities().collectionKind);
+            fresh.addItem (112, "Folder");
+            fresh.addItem (113, "Song Project");
+            fresh.addItem (114, "Sample Pack Project");
+            m.addSubMenu ("New", fresh);
+            m.addSeparator();
             m.addItem (1, juce::String::fromUTF8 ("Add Library Folder\xE2\x80\xA6"));
             m.addItem (6, juce::String::fromUTF8 ("Back Up Database\xE2\x80\xA6"));
             m.addItem (12, juce::String::fromUTF8 ("Back Up Organisation\xE2\x80\xA6"));
@@ -2307,7 +2328,8 @@ public:
             m.addSeparator();
             // Stream F (D-51): export of the sidebar's collection or project, the browser's folder or the selection
             m.addItem (14, juce::String::fromUTF8 ("Export\xE2\x80\xA6"));
-            m.addItem (16, juce::String::fromUTF8 ("Export Selection\xE2\x80\xA6"), model.selectedIndex() >= 0);
+            const auto chosen = (int) model.selection().size();
+            m.addItem (16, (chosen > 1 ? "Export Selection (" + juce::String (chosen) + ")" : juce::String ("Export Selection")) + juce::String::fromUTF8 ("\xE2\x80\xA6"), chosen > 0);
             m.addItem (15, juce::String::fromUTF8 ("Kit Builder\xE2\x80\xA6"));
             m.addSeparator();
             m.addItem (7, juce::String::fromUTF8 ("Audio, MIDI and Preferences\xE2\x80\xA6"));
@@ -2321,6 +2343,12 @@ public:
             juce::PopupMenu::Item redoItem (model.canRedo() ? "Redo " + juce::String (model.redoLabel()) : juce::String ("Redo"));
             redoItem.itemID = 91; redoItem.isEnabled = model.canRedo(); redoItem.shortcutKeyDescription = juce::String::fromUTF8 ("\xE2\x87\xA7\xE2\x8C\x98Z");
             m.addItem (redoItem);
+            m.addSeparator();
+            // SV-BETA-022 (D-57): in the browser; a text field keeps its own Command-A
+            juce::PopupMenu::Item allItem ("Select All Results");
+            allItem.itemID = 96; allItem.isEnabled = model.resultCount() > 0; allItem.shortcutKeyDescription = juce::String::fromUTF8 ("\xE2\x8C\x98" "A");
+            m.addItem (allItem);
+            m.addItem (97, "Clear Selection", ! model.selection().empty());
             m.addSeparator();
             // E-6: the sample editor (variant A, D-36) on the selected sample
             juce::PopupMenu::Item editItem (juce::String::fromUTF8 ("Open in Sample Editor"));
@@ -2396,6 +2424,15 @@ public:
         if (id == 90) { model.undo(); return; }
         if (id == 95) { openEditor(); return; }
         if (id == 120) { reviewDuplicates ({}); return; }   // SV-BETA-010
+        if (id == 96) { model.selectAll(); return; }
+        if (id == 97) { model.clearSelection(); return; }
+        if (id >= 110 && id <= 114 && content)
+        {
+            const sv::virt::NodeKind kinds[] = { sv::virt::NodeKind::group, sv::virt::NodeKind::collection, sv::virt::NodeKind::folder, sv::virt::NodeKind::songProject, sv::virt::NodeKind::packProject };
+            if (content->panelHidden (MainComponent::Panel::sidebar)) content->setPanelHidden (MainComponent::Panel::sidebar, false);
+            content->sidebarView().createAtRoot (kinds[id - 110]);
+            return;
+        }
         if (id == 11) { model.setSource (Source()); content->refreshAll(); return; }   // SV-R43
         if (id == 91) { model.redo(); return; }
         if (id == 12 && content) { OrganisationBackupDialog::showBackup (*content, model); return; }   // screen 08
@@ -2403,7 +2440,7 @@ public:
         {
             if (auto scope = exportScope (id == 16)) showExport (std::move (*scope));
             else juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Nothing to export",
-                     "Select a sample, or choose a collection, pack project or folder in the sidebar, then choose Export again.");
+                     "Select one or more samples in the browser, or choose a collection, pack project or folder in the sidebar, then choose Export again.");
             return;
         }
         if (id == 15 && content)   // Stream F (D-51)
@@ -2712,10 +2749,14 @@ private:
             for (auto& e : editors)
                 if (e->sampleId() == *id && ! e->openedVirtualId()) { e->toFront (true); return; }
         }
+        // A second request while the first is still decoding (two quick double-clicks) opens one editor, not two.
+        const auto key = std::make_pair (*id, virtualId.value_or (0));
+        if (! opening.insert (key).second) return;
         juce::Component::SafePointer<MainWindow> safe (this);
-        EditorHost::openAsync (model, *id, [safe] (std::unique_ptr<EditorHost> host, std::string error)
+        EditorHost::openAsync (model, *id, [safe, key] (std::unique_ptr<EditorHost> host, std::string error)
         {
             if (safe == nullptr) return;
+            safe->opening.erase (key);
             if (! host)
             {
                 juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Could not open the sample editor",
@@ -2765,6 +2806,7 @@ private:
     std::unique_ptr<HealthWindow> health;
     std::unique_ptr<DuplicateReviewWindow> duplicateReview;   // SV-BETA-010
     std::vector<std::unique_ptr<EditorHost>> editors;   // E-6: open sample editors
+    std::set<std::pair<std::int64_t, std::int64_t>> opening;   // sample and virtual sample of the editors being made
     bool quitRequested = false;
 };
 
@@ -2834,6 +2876,7 @@ public:
         checkMenuIds();
         checkChromeFollowsSource();
         checkSuggestionsOnRequest();
+        checkOwnerFindings();
         startTimer (100);
     }
     ~IntegrationSelfTest() override { stopTimer(); window.reset(); settings.reset(); model.reset(); }
@@ -2872,6 +2915,149 @@ private:
     {
         std::fprintf (stdout, "%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
         if (! ok) ++failures;
+    }
+    /** The owner's acceptance test (D-57), through the real window: SV-BETA-013 search, 018 root note, 017 category
+        menu, 008 evidence. Every edit is undone; the source, the search and the selection are put back. */
+    void checkOwnerFindings()
+    {
+        auto& main = window->mainContent();
+        auto& top = main.topBar();
+        auto& inspector = main.inspector();
+        auto& db = model->database();
+        const Source was = model->source();
+        Source all;
+        all.kind = SourceKind::all;
+        model->setSource (all);
+        auto typeSearch = [&] (const juce::String& t) { top.searchField().setText (t, false); model->setQueryText (t); top.resized(); main.refreshAll(); };
+        // 013: every file of the library is the first result for its own name.
+        std::vector<std::pair<std::int64_t, std::string>> files;
+        { auto st = db.prepare ("SELECT id, filename FROM sample_files WHERE status <> 'trashed'"); while (st.step()) files.push_back ({ st.int64 (0), st.text (1) }); }
+        int first = 0;
+        std::string missed;
+        for (auto& [id, name] : files)
+        {
+            typeSearch (juce::String::fromUTF8 (name.substr (0, name.rfind ('.')).c_str()));
+            const auto* r = model->row (0);
+            if (r != nullptr && r->filename == name) ++first; else missed += " " + name;
+        }
+        check (! files.empty() && first == (int) files.size(), "SV-BETA-013: typing a file's name lists that file first, for " + std::to_string (first) + " of " + std::to_string (files.size()) + " files" + missed);
+        typeSearch ("Test123");
+        check (model->chips().empty(), "SV-BETA-013: \"Test123\" makes no filter");
+        typeSearch ("breaks 165-180 F#");
+        const auto chips = model->chips();
+        main.createComponentSnapshot (main.getLocalBounds(), true, 1.0f);
+        const auto areas = top.chipAreas();
+        const int behind = top.chipsBehindMore();
+        snap (main, "d57-search-chips.png");
+        bool removedOne = false;
+        for (auto& [id, area] : areas)
+            if (id.rfind ("tempo:", 0) == 0) { model->removeChip (id); removedOne = true; break; }
+        bool tempoLeft = false;
+        for (auto& c : model->chips()) tempoLeft = tempoLeft || c.kind == "tempo";
+        check (chips.size() == 3 && (int) areas.size() - (behind > 0 ? 1 : 0) + behind == 3 && removedOne && ! tempoLeft && model->chips().size() == 2,
+               "SV-BETA-013: every filter can be removed (" + std::to_string (behind) + " of 3 behind the \"+N\" mark); removing the tempo leaves the other two");
+        typeSearch ({});
+        typeSearch ("breaks 165-180 F#");
+        model->setSearchMode (sv::search::TypedMode::text);
+        const bool textOk = model->chips().empty();
+        model->setSearchMode (sv::search::TypedMode::smart);
+        check (textOk && model->chips().size() == 3 && ! top.modeArea().isEmpty(), "SV-BETA-013: Text makes no filter; Smart makes them again");
+        typeSearch ({});
+
+        // 018: a sample whose root note is empty.
+        auto stored = [&] (std::int64_t id) { return db.scalarText ("SELECT COALESCE((SELECT source || ' ' || COALESCE(CAST(value_num AS INTEGER), 'none') FROM sample_attributes WHERE attr_key = 'root_note' AND sample_id = " + std::to_string (id) + "), 'empty')"); };
+        const auto emptyId = db.scalarInt ("SELECT COALESCE((SELECT s.id FROM sample_files s WHERE s.status = 'analysed' AND NOT EXISTS (SELECT 1 FROM sample_attributes a WHERE a.sample_id = s.id AND a.attr_key = 'root_note') LIMIT 1), 0)");
+        auto show = [&] (std::int64_t id) { for (int i = 0; i < (int) model->resultCount(); ++i) if (const auto* r = model->row (i); r && r->id == id) { model->select (i, false); main.refreshAll(); return i; } return -1; };
+        const int emptyRow = show (emptyId);
+        inspector.setTab (0);
+        check (emptyId > 0 && emptyRow >= 0 && inspector.rootField().getText().isEmpty(), "SV-BETA-018: a sample with no root note shows an empty field");
+        if (emptyId > 0 && emptyRow >= 0)
+        {
+            auto typeRoot = [&] (const char* t) { inspector.rootField().setText (t, false); if (inspector.rootField().onTextChange) inspector.rootField().onTextChange(); };
+            const auto labelBefore = model->undoLabel();
+            typeRoot ("F");
+            inspector.rootField().onReturnKey();
+            const bool explained = inspector.rootMessage().find ("octave") != std::string::npos && inspector.rootField().getText() == "F" && stored (emptyId) == "empty" && model->undoLabel() == labelBefore;
+            snap (inspector, "d57-root-note-refused.png");
+            check (explained, "SV-BETA-018: \"F\" alone is not saved, stays in the field, and the reason is shown (\"" + inspector.rootMessage() + "\")");
+            const int f1 = model->c4IsMiddleC() ? 29 : 41;
+            typeRoot ("F1");
+            inspector.rootField().onReturnKey();
+            check (stored (emptyId) == "user_override " + std::to_string (f1) && inspector.rootMessage().empty(), "SV-BETA-018: F1 typed in an empty field is saved as yours (" + stored (emptyId) + ")");
+            model->clearField (emptyId, "root_note");
+            const auto cleared = stored (emptyId);
+            model->resetField (emptyId, "root_note");
+            check (cleared == "user_override none" && stored (emptyId) == "empty", "SV-BETA-018: Clear sets none, by you; Reset returns to the automatic value (none here)");
+            // Typed, then another sample chosen: saved for the first one, never for the second.
+            typeRoot ("G2");
+            const int other = emptyRow == 0 ? 1 : 0;
+            const auto otherId = model->row (other) != nullptr ? model->row (other)->id : 0;
+            const auto otherBefore = stored (otherId);
+            model->select (other, false);
+            const bool saved = stored (emptyId) == "user_override " + std::to_string (f1 + 14) && stored (otherId) == otherBefore;
+            check (saved, "SV-BETA-018: a note typed before choosing another sample is saved for the sample it was typed for (" + stored (emptyId) + "), not the other");
+            for (int i = 0; i < 8 && model->undoLabel() != labelBefore && model->canUndo(); ++i) model->undo();
+            check (stored (emptyId) == "empty" && model->undoLabel() == labelBefore, "SV-BETA-018: Undo takes the root note edits back");
+        }
+
+        // 017: the category menu.
+        {
+            auto& box = inspector.categoryBox();
+            const int chosen = box.getSelectedId();
+            box.showPopup();
+            auto* panel = box.openPanel();
+            bool finds = false, moves = false;
+            if (panel != nullptr)
+            {
+                panel->type ("sound");
+                const auto texts = panel->shownTexts();
+                finds = panel->highlightedText() == "Sound effects" && texts.contains ("Riser") && texts.contains ("Foley") && ! texts.contains ("Kick");
+                snap (main, "d57-category-menu.png");
+                panel->keyPressed (juce::KeyPress (juce::KeyPress::downKey));
+                moves = panel->highlightedText() == "Impact";
+                panel->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+            }
+            check (panel != nullptr && finds && moves, "SV-BETA-017: typing \"sound\" highlights Sound effects and lists what is under it; the down arrow moves to the next entry");
+            check (box.openPanel() == nullptr && box.getSelectedId() == chosen, "SV-BETA-017: Escape closes the menu without a change");
+            const auto labelBefore = model->undoLabel();
+            const auto id = model->selectedId().value_or (0);
+            box.showPopup();
+            if (auto* p = box.openPanel()) { p->type ("sound"); if (p->field().onReturnKey) p->field().onReturnKey(); }
+            const auto slug = db.scalarText ("SELECT COALESCE((SELECT t.slug || ' ' || l.source FROM sample_labels l JOIN taxonomy t ON t.id = l.taxon_id WHERE l.is_primary = 1 AND l.sample_id = " + std::to_string (id) + "), '')");
+            check (slug == "fx user_override", "SV-BETA-017: Return chooses the highlighted entry (" + slug + ")");
+            if (model->undoLabel() != labelBefore) model->undo();
+        }
+
+        // 008: the evidence rows; Accept on the measured pitch.
+        {
+            const auto id = db.scalarInt ("SELECT COALESCE((SELECT sample_id FROM assertions WHERE subject = 'root_note' AND source = 'dsp' AND superseded_at IS NULL LIMIT 1), 0)");
+            const bool shown = id > 0 && show (id) >= 0;
+            const auto beforeAccept = stored (id);
+            const auto labelBefore = model->undoLabel();
+            const auto d = model->detail (id);
+            bool hz = false;
+            for (auto& r : d.rootReview) hz = hz || (r.label == "Measured" && r.meta.find ("Hz") != std::string::npos && r.value.find ("MIDI") != std::string::npos);
+            snap (inspector, "d57-root-evidence.png");
+            const bool pressed = shown && inspector.pressReview ("Measured", true);
+            const auto accepted = stored (id);
+            if (model->undoLabel() != labelBefore) model->undo();
+            check (shown && hz && pressed && accepted.rfind ("user_override ", 0) == 0 && stored (id) == beforeAccept,
+                   "SV-BETA-008: the measured pitch has its own row (Hz and MIDI number); Accept makes it yours (" + beforeAccept + " to " + accepted + "); Undo takes it back");
+        }
+        // D-57 section 5: the browser's menu offers to analyse exactly the selected samples.
+        {
+            model->selectAll();
+            const auto n = (int) model->selectedSampleIds().size();
+            bool offered = false;
+            auto menu = main.browser().selectionMenu();
+            for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+                offered = offered || (it.getItem().text.startsWith ("Analyse " + juce::String (n) + " Selected Samples") && it.getItem().isEnabled);
+            check (n == (int) files.size() && offered, "D-57: with every sample selected, the menu offers \"Analyse " + std::to_string (n) + " Selected Samples\"");
+            model->clearSelection();
+        }
+        model->setSource (was);
+        model->selectBySubstring ("Amen_Break");
+        main.refreshAll();
     }
     /** Organisation screen 01 deviation 7 and screen 07 deviation 4: the rail's highlight and the highlighted tab follow
         what is browsed. The window opens on the collection "Integration set". */
@@ -3000,6 +3186,23 @@ private:
         check (scanned && stagesUnder (m->database(), "New/") == 4 && m->unmeasuredSuggestionCount() == 4,
                "D-11 option b: Rescan New and Changed Files measures the new file's suggestions (" + std::to_string (stagesUnder (m->database(), "New/"))
                    + " of 4 stages) and none of the 4 existing files' (" + std::to_string (m->unmeasuredSuggestionCount()) + " still without)");
+        // D-57 section 5: Analyse Selected Samples measures one chosen file of the four, with its progress panel.
+        {
+            const auto chosen = m->database().scalarInt ("SELECT id FROM sample_files WHERE rel_path LIKE 'Pack 1/%' ORDER BY id LIMIT 1");
+            MeasurePanel panel (*m);
+            panel.place ({ 0, 0, 900, 700 });
+            m->measureSamples ({ chosen, chosen });
+            panel.update();
+            const bool shown = panel.isVisible() && panel.button().getButtonText() == "Cancel";
+            const bool one = finished();
+            panel.update();
+            const auto result = m->measuring();
+            snap (panel, "d57-measure-selected.png");
+            check (shown && one && m->unmeasuredSuggestionCount() == 3 && panel.text() == "1 sample measured" && result.skipped.empty() && panel.button().getButtonText() == "Close",
+                   "D-57: Analyse Selected Samples measures the chosen sample only (" + std::to_string (m->unmeasuredSuggestionCount()) + " of 4 still without; \"" + panel.text().toStdString() + "\")");
+            panel.button().onClick();
+            check (! panel.isVisible(), "D-57: Close puts the progress panel away");
+        }
         m->measureSuggestions();
         const bool measured = finished();
         check (measured && m->unmeasuredSuggestionCount() == 0 && stagesUnder (m->database(), "Pack 1/") == 16,
@@ -4490,6 +4693,664 @@ private:
     int step = 0, waits = 0, checks = 0, failures = 0;
 };
 
+// ---- D-57: selection, opening the editor, making groups, the pack builder ---------------------------------------
+/** The owner's reports SV-BETA-022, 014, 001 and 011 on the real main window, driven with the mouse and key events a person
+    makes. The library is the one given (a showcase copy); its organisation is emptied first, as a library that has never
+    had a group (the owner's) is.
+    SonicVault --selection-selftest OUTDIR --db FILE --peaks FILE */
+class SelectionSelfTest final : private juce::Timer
+{
+public:
+    SelectionSelfTest (const juce::StringArray& args, std::function<void (int)> finishWith) : done (std::move (finishWith))
+    {
+        out = fs::absolute (sv::utf8ToPath (argValue (args, "--selection-selftest").toStdString()));
+        fs::create_directories (out);
+        AppModel::Options o;
+        o.database = argValue (args, "--db").toStdString();
+        o.peaks = argValue (args, "--peaks").toStdString();
+        o.audio = false;
+        o.simulatedAudio = true;
+        o.watchFolders = false;
+        o.autoUpdate = false;
+        model = std::make_unique<AppModel> (o);
+        model->setOrganisationSidebar (true);
+        settings = std::make_unique<Settings> (out / "settings.xml");
+        for (const auto& l : model->libraries()) roots.push_back (l.root);
+        before = hashLibraries();
+        auto& org = model->organisation();
+        if (auto top = org.children (std::nullopt)) for (auto n : *top) (void) org.remove (n);
+        model->rebuildTree();
+        measureBatch = args.contains ("--measure-batch");
+        window = std::make_unique<MainWindow> ("SONIC-VAULT", *model, *settings);
+        startTimer (100);
+    }
+    ~SelectionSelfTest() override { stopTimer(); window.reset(); settings.reset(); model.reset(); }
+
+private:
+    std::map<std::string, std::string> hashLibraries()
+    {
+        std::map<std::string, std::string> h;
+        for (const auto& root : roots)
+        {
+            std::error_code ec;
+            for (auto it = fs::recursive_directory_iterator (root, ec); ! ec && it != fs::recursive_directory_iterator(); it.increment (ec))
+            {
+                if (! it->is_regular_file()) continue;
+                std::ifstream f (it->path(), std::ios::binary);
+                h[sv::pathToUtf8 (it->path())] = sv::sha256Hex (std::string ((std::istreambuf_iterator<char> (f)), std::istreambuf_iterator<char>()));
+            }
+        }
+        return h;
+    }
+    void check (bool ok, const std::string& what)
+    {
+        std::fprintf (stdout, "%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
+        std::fflush (stdout);
+        ++checks;
+        if (! ok) ++failures;
+    }
+    void snap (const std::string& name)
+    {
+        auto& c = window->mainContent();
+        const auto img = c.createComponentSnapshot (c.getLocalBounds(), true, 1.0f);
+        juce::File file (juce::String ((out / name).string()));
+        file.deleteFile();
+        juce::FileOutputStream f (file);
+        std::fprintf (stdout, "%s %s\n", f.openedOk() && juce::PNGImageFormat().writeImageToStream (img, f) ? "rendered" : "COULD NOT RENDER", name.c_str());
+    }
+    /** A mouse event at the middle of row `i` of the browser (or at `at`). */
+    juce::MouseEvent mouse (juce::Component& c, juce::Point<float> at, juce::ModifierKeys mods, int clicks = 1, std::optional<juce::Point<float>> down = {})
+    {
+        const auto now = juce::Time::getCurrentTime();
+        return { juce::Desktop::getInstance().getMainMouseSource(), at, mods, juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation,
+                 juce::MouseInputSource::defaultRotation, juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY, &c, &c, now, down.value_or (at), now, clicks, down.has_value() };
+    }
+    static juce::ModifierKeys left (int extra = 0) { return { juce::ModifierKeys::leftButtonModifier | extra }; }
+    Browser& browser() { return window->mainContent().browser(); }
+    juce::Point<float> rowPoint (int i) { return browser().boundsOfRow (i).getCentre(); }
+    /** A click as the window delivers it: press, release and, for the second of a double-click, the double-click. */
+    void click (int row, int extra = 0, int clicks = 1)
+    {
+        juce::Component& b = browser();
+        const auto at = rowPoint (row);
+        for (int n = 1; n <= clicks; ++n)
+        {
+            b.mouseDown (mouse (b, at, left (extra), n));
+            if (n == 2) b.mouseDoubleClick (mouse (b, at, left (extra), n));
+            b.mouseUp (mouse (b, at, left (extra), n));
+        }
+    }
+    int rowOf (std::int64_t id)
+    {
+        for (int i = 0; i < (int) model->resultCount(); ++i) if (const auto* r = model->row (i); r && r->id == id) return i;
+        return -1;
+    }
+    std::string nameOf (std::int64_t id) { return model->database().scalarText ("SELECT filename FROM sample_files WHERE id = " + std::to_string (id)); }
+
+    static constexpr int cmd = juce::ModifierKeys::commandModifier, shift = juce::ModifierKeys::shiftModifier;
+    std::set<std::int64_t> chosenIds() { const auto v = model->selectedSampleIds(); return { v.begin(), v.end() }; }
+    std::string names (const std::vector<std::int64_t>& ids) { std::string t; for (auto id : ids) t += (t.empty() ? "" : ", ") + nameOf (id); return t; }
+    /** Every sample's rating, category and tags as stored: what an edit changed, and what it did not. */
+    std::map<std::int64_t, std::string> metadata()
+    {
+        std::map<std::int64_t, std::string> m;
+        auto st = model->database().prepare ("SELECT s.id, COALESCE(u.rating, 0) || '|' || COALESCE(u.favourite, 0) || '|' || COALESCE((SELECT t.slug FROM sample_labels l JOIN taxonomy t ON t.id = l.taxon_id"
+                                             " WHERE l.sample_id = s.id AND l.is_primary = 1 AND l.state = 'active'), '') FROM sample_files s LEFT JOIN sample_user u ON u.sample_id = s.id");
+        while (st.step())
+        {
+            const auto id = st.int64 (0);
+            m[id] = st.text (1);
+            for (const auto& t : model->tagsOf ({ id })) m[id] += "|" + t;
+        }
+        return m;
+    }
+    std::set<std::int64_t> changedSince (const std::map<std::int64_t, std::string>& was)
+    {
+        std::set<std::int64_t> out;
+        for (const auto& [id, text] : metadata()) if (was.at (id) != text) out.insert (id);
+        return out;
+    }
+    /** Chooses `item` (or, when that text is not there, `other`) in the submenu `sub` of a menu, as a click on it does. */
+    void chooseInMenu (const juce::PopupMenu& menu, const juce::String& item, const juce::String& sub, const juce::String& other)
+    {
+        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+            if (it.getItem().text == sub && it.getItem().subMenu != nullptr)
+            {
+                std::function<void()> last;
+                for (juce::PopupMenu::MenuItemIterator k (*it.getItem().subMenu); k.next();)
+                    if (k.getItem().text == other || (! last && k.getItem().text == item)) last = k.getItem().action;
+                if (last) last();
+                return;
+            }
+    }
+    /** A rating none of the picked samples has, so an edit to it changes each of them. */
+    int unusedRating()
+    {
+        std::set<std::int64_t> used;
+        for (auto id : picked) used.insert (model->database().scalarInt ("SELECT COALESCE((SELECT rating FROM sample_user WHERE sample_id = " + std::to_string (id) + "), 0)"));
+        for (int k = 5; k >= 1; --k) if (used.count (k) == 0) return k;
+        return 0;
+    }
+    PackBuilderPanel* packPanel()
+    {
+        for (auto* c : window->mainContent().getChildren()) if (auto* p = dynamic_cast<PackBuilderPanel*> (c)) return p;
+        return nullptr;
+    }
+    void showAll() { model->setSource (Source()); model->setQueryText ({}); browser().updateFromModel(); }
+
+    void timerCallback() override
+    {
+        auto& main = window->mainContent();
+        auto& org = model->organisation();
+        switch (step)
+        {
+            case 0:
+            {
+                // SV-BETA-011, the owner's case: a sample that is not the first of All Samples is selected, then the Pack
+                // builder tab is opened. What it would export is that sample.
+                showAll();
+                const int last = (int) model->resultCount() - 1;
+                if (last < 8) { check (false, "the library has at least 9 samples"); finish(); return; }
+                const auto first = model->row (0)->id;
+                click (last);
+                const auto chosen = model->row (last)->id;
+                main.selectTab (2);
+                const auto scope = window->exportScope (true);
+                const auto shown = scope && scope->items.size() == 1 ? scope->items[0].id : 0;
+                check (last > 0 && chosen != first && shown == chosen,
+                       "SV-BETA-011: with \"" + nameOf (chosen) + "\" selected, the Pack builder would export \"" + (shown ? nameOf (shown) : std::string ("nothing"))
+                       + "\" (the first sample of All Samples is \"" + nameOf (first) + "\")");
+                main.selectTab (0);
+                check (model->selectedId() == chosen && model->isSelected (model->selectedIndex()), "SV-BETA-011: back in Browse, the same sample is still selected");
+                ++step;
+                return;
+            }
+            case 1:
+            {
+                // SV-BETA-022: the same clicks in every view.
+                bool every = true;
+                std::string where;
+                const auto viewBefore = model->currentView();
+                for (int v = 0; v < 5; ++v)
+                {
+                    model->setView ((View) v);
+                    browser().updateFromModel();
+                    auto idAt = [&] (int i) { return model->row (i)->id; };
+                    using Ids = std::set<std::int64_t>;
+                    click (1);
+                    bool ok = chosenIds() == Ids { idAt (1) } && model->selectedIndex() == 1;
+                    click (3, cmd);
+                    ok = ok && chosenIds() == Ids { idAt (1), idAt (3) } && model->selectedIndex() == 3;
+                    click (6, shift);                                                        // from the last row clicked without Shift
+                    ok = ok && chosenIds() == Ids { idAt (3), idAt (4), idAt (5), idAt (6) };
+                    click (2, shift);                                                        // the range again, from the same row
+                    ok = ok && chosenIds() == Ids { idAt (2), idAt (3) };
+                    click (3, cmd);
+                    ok = ok && chosenIds() == Ids { idAt (2) } && model->selectedIndex() == 2;   // the inspector shows a row still chosen
+                    click (5, cmd);
+                    ok = ok && browser().selectionText() == "2 selected";
+                    if (v == 0) snap ("selection-list.png");
+                    if (v == 3) snap ("selection-grid.png");
+                    click (4);
+                    ok = ok && chosenIds() == Ids { idAt (4) } && browser().selectionText().isEmpty();
+                    if (! ok) where += " " + std::to_string (v);
+                    every = every && ok;
+                }
+                model->setView (viewBefore);
+                browser().updateFromModel();
+                check (every, "SV-BETA-022: click selects one, Command-click toggles, Shift-click selects a range, in all five views" + (where.empty() ? std::string() : " [FAILED in view" + where + "]"));
+                // Command-A, Escape, Shift-arrow
+                const bool all = browser().keyPressed (juce::KeyPress ('a', juce::ModifierKeys::commandModifier, 0))
+                                 && (std::int64_t) model->selection().size() == model->resultCount() && browser().selectionText() == juce::String (model->resultCount()) + " selected";
+                const bool none = browser().keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)) && model->selection().empty() && model->selectedIndex() == -1 && ! window->exportScope (true);
+                click (2);
+                browser().keyPressed (juce::KeyPress (juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier, 0));
+                const bool arrows = model->selectedIndex() > 2 && chosenIds().count (model->row (2)->id) == 1 && (int) model->selection().size() == model->selectedIndex() - 1;
+                check (all && none && arrows, "SV-BETA-022: Command-A selects all " + std::to_string (model->resultCount()) + " results, Escape clears (nothing is left to export), Shift-arrow extends");
+                main.sidebarView().grabKeyboardFocus();
+                if (main.sidebarView().hasKeyboardFocus (true))
+                {
+                    const auto was = chosenIds();
+                    const bool ignored = ! main.keyPressed (juce::KeyPress ('a', juce::ModifierKeys::commandModifier, 0)) && ! main.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+                    check (ignored && chosenIds() == was, "SV-BETA-022: with the keyboard in the sidebar, Command-A and Escape leave the browser's selection alone");
+                }
+                // A press on one of several chosen rows: a drag offers them all; a plain click chooses that row alone.
+                click (1); click (4, cmd); click (7, cmd);
+                const std::vector<std::int64_t> three { model->row (1)->id, model->row (4)->id, model->row (7)->id };
+                juce::StringArray expected;
+                for (auto id : three) expected.add (juce::String::fromUTF8 (sv::pathToUtf8 (model->samplePath (id).path).c_str()));
+                juce::Component& b = browser();
+                b.mouseDown (mouse (b, rowPoint (4), left()));
+                const bool kept = model->selection().size() == 3 && browser().filesToDrag (4) == expected && browser().filesToDrag (2).size() == 1;
+                b.mouseUp (mouse (b, rowPoint (4), left()));
+                const bool single = chosenIds() == std::set<std::int64_t> { three[1] };
+                check (kept && single, "SV-BETA-022: a drag from a selected row offers the 3 selected files, from any other row that row's file; a click without a drag selects that row alone");
+                ++step;
+                return;
+            }
+            case 2:
+            {
+                // Selection by identity: three samples, then the list changes under them.
+                click (2); click (5, cmd); click (8, cmd);
+                picked = { model->row (2)->id, model->row (5)->id, model->row (8)->id };
+                const auto stem = nameOf (picked[1]).substr (0, nameOf (picked[1]).find ('.'));
+                model->setQueryText (juce::String::fromUTF8 (stem.c_str()));         // a search that lists few of them
+                ++step;
+                return;
+            }
+            case 3:
+            {
+                if (model->countsBusy() && ++waits < 100) return;
+                waits = 0;
+                std::int64_t listed = 0;
+                for (int i = 0; i < (int) model->resultCount(); ++i) if (std::find (picked.begin(), picked.end(), model->row (i)->id) != picked.end()) ++listed;
+                const bool same = model->selectedSampleIds() == picked;
+                const bool told = model->selectionNotShown() == 3 - listed && listed < 3
+                                  && browser().selectionText() == (listed == 0 ? juce::String ("3 selected, not in this list") : "3 selected, " + juce::String (3 - listed) + " not in this list");
+                snap ("selection-search.png");
+                check (same && told, "SV-BETA-022: a search that lists " + std::to_string (listed) + " of the 3 selected samples keeps all 3 selected and says so: \"" + browser().selectionText().toStdString() + "\"");
+                const auto scope = window->exportScope (true);
+                check (scope && scope->items.size() == 3, "SV-BETA-022: an export during that search is still of the 3 selected samples");
+                // An edit that reaches samples the list hides says how many it changes, and waits for the answer.
+                sortedBefore = metadata();
+                chooseInMenu (browser().selectionMenu(), "No rating", "Rating", juce::String::repeatedString (juce::String::fromUTF8 ("\xE2\x98\x85"), unusedRating()));
+                hiddenListed = listed;
+                step = 30;
+                return;
+            }
+            case 30:
+            {
+                auto* modal = juce::ModalComponentManager::getInstance()->getModalComponent (0);
+                if (modal == nullptr && ++waits < 50) return;
+                waits = 0;
+                const auto warning = browser().hiddenEditWarning (3);
+                check (modal != nullptr && changedSince (sortedBefore).empty() && warning.contains ("changes 3 samples") && warning.contains (juce::String (3 - hiddenListed)),
+                       "SV-BETA-022: a rating that also reaches samples the search hides asks first: \"" + warning.toStdString() + "\"; nothing is changed yet");
+                if (modal != nullptr) modal->exitModalState (1);
+                step = 31;
+                return;
+            }
+            case 31:
+            {
+                if (changedSince (sortedBefore).size() != 3 && ++waits < 50) return;
+                waits = 0;
+                const auto changed = changedSince (sortedBefore);
+                check (changed == std::set<std::int64_t> (picked.begin(), picked.end()), "SV-BETA-022: agreed to, it changes exactly those 3");
+                model->undo();
+                check (changedSince (sortedBefore).empty() && model->selectedSampleIds() == picked, "SV-BETA-022: Undo takes it back; the 3 are still selected");
+                model->setQueryText ({});
+                step = 4;
+                return;
+            }
+            case 32:
+            {
+                // The tabs: whatever is opened and left again, Browse is as it was: the same source, selection and place.
+                if (model->countsBusy() && ++waits < 100) return;
+                waits = 0;
+                Source s;                                                            // a folder of the library, not All Samples
+                for (auto& t : model->tree()) if (t.kind == TreeItem::Kind::library) { s.kind = SourceKind::folder; s.libraryId = t.libraryId; s.label = t.label; }
+                model->setSource (s);
+                model->setView (View::cards);
+                browser().updateFromModel();
+                click (1); click (3, cmd);
+                browser().setScrollPosition (40.0);
+                const auto where = browser().scrollPosition();
+                const auto items = model->selection().items();
+                std::string wrong;
+                for (int tab : { 1, 2, 3 })
+                {
+                    main.selectTab (tab);
+                    if (tab == 3) { click (0); click (1, cmd); }                     // Review has a selection of its own
+                    main.selectTab (0);
+                    if (! (model->source() == s) || ! (model->selection().items() == items) || std::abs (browser().scrollPosition() - where) > 0.5) wrong += " " + std::to_string (tab);
+                }
+                main.selectTab (3);
+                const bool review = model->source().kind == SourceKind::review;
+                main.selectTab (2); main.selectTab (0);                              // out of Review through another tab
+                if (! review || ! (model->source() == s) || ! (model->selection().items() == items)) wrong += " 3-2-0";
+                check (where > 0 && wrong.empty(), "SV-BETA-011, 022: Collections, Pack builder or Review opened and left again: Browse has the same source, the same 2 selected samples and the same scroll position ("
+                       + std::to_string ((int) where) + " px)" + (wrong.empty() ? std::string() : " [FAILED for tab" + wrong + "]"));
+                showAll();
+                model->setView (View::list);
+                browser().updateFromModel();
+                step = 7;
+                return;
+            }
+            case 4:
+            {
+                if (model->countsBusy() && ++waits < 100) return;
+                waits = 0;
+                check (model->selectedSampleIds() == picked && model->selectedId() == picked.back() && model->selectionNotShown() == 0,
+                       "SV-BETA-022: the search cleared, the same 3 are selected and the inspector shows the one clicked last");
+                // The list in another order, as after a rename or a scan: every row number now names another sample.
+                auto& db = model->database();
+                const auto original = metadata();
+                const auto rowsBefore = std::vector<int> { rowOf (picked[0]), rowOf (picked[1]), rowOf (picked[2]) };
+                db.exec ("UPDATE sample_files SET filename = char(126 - (id % 90)) || filename");
+                model->refresh (true);
+                juce::ignoreUnused (rowsBefore);
+                sortedBefore = original;
+                rowsWere = rowsBefore;
+                ++step;
+                return;
+            }
+            case 5:
+            {
+                if (model->countsBusy() && ++waits < 100) return;
+                waits = 0;
+                const std::vector<int> rowsNow { rowOf (picked[0]), rowOf (picked[1]), rowOf (picked[2]) };
+                const bool moved = rowsNow != rowsWere;
+                check (moved && model->selectedSampleIds() == picked && model->selectedId() == picked.back(), "SV-BETA-022: the list re-sorted, the selection is the same samples on other rows");
+                const bool done1 = model->setRatings (model->selectedSampleIds(), unusedRating());
+                const std::set<std::int64_t> want (picked.begin(), picked.end());
+                check (done1 && changedSince (sortedBefore) == want, "SV-BETA-022: select, re-sort, rate: exactly the 3 selected samples got the rating (" + names (picked) + "), no other sample changed");
+                const auto label = model->undoLabel();
+                model->undo();
+                const bool back = changedSince (sortedBefore).empty();
+                model->redo();
+                const bool again = changedSince (sortedBefore) == want;
+                model->undo();
+                check (back && again && label == "Rating of 3 Samples", "SV-BETA-022: one Undo takes the rating back from all 3 (\"Undo " + label + "\"), Redo gives it again");
+                model->database().exec ("UPDATE sample_files SET filename = substr(filename, 2)");
+                model->refresh (true);
+                ++step;
+                return;
+            }
+            case 6:
+            {
+                if (model->countsBusy() && ++waits < 100) return;
+                waits = 0;
+                const std::set<std::int64_t> want (picked.begin(), picked.end());
+                std::int64_t taxon = 0;
+                for (const auto& t : model->categoryChoices()) if (t.slug.find ("fx") != std::string::npos || taxon == 0) taxon = t.taxonId;
+                bool ok = model->addTagTo (model->selectedSampleIds(), "d57 batch") && changedSince (sortedBefore) == want;
+                ok = ok && model->tagsOf (picked) == model->tagsOf (picked) && ! model->tagsOf (picked).empty();
+                model->undo();
+                ok = ok && changedSince (sortedBefore).empty();
+                bool cat = model->setPrimaryCategories (model->selectedSampleIds(), taxon);
+                for (const auto id : changedSince (sortedBefore)) cat = cat && want.count (id) > 0;
+                cat = cat && ! changedSince (sortedBefore).empty();
+                model->undo();
+                cat = cat && changedSince (sortedBefore).empty();
+                bool fav = model->setFavourites (model->selectedSampleIds(), true);
+                for (const auto id : changedSince (sortedBefore)) fav = fav && want.count (id) > 0;
+                model->undo();
+                check (ok && cat && fav && changedSince (sortedBefore).empty(), "SV-BETA-022: a tag, a category and Favourite reach only the 3 selected samples, each one Undo step");
+                // the menu of the selection
+                std::string items;
+                const auto offered = browser().selectionMenu();         // the iterator refers to it
+                for (juce::PopupMenu::MenuItemIterator it (offered); it.next();) if (it.getItem().text.isNotEmpty()) items += (items.empty() ? "" : "; ") + it.getItem().text.toStdString();
+                check (items.find ("3 selected") != std::string::npos && items.find ("Rating") != std::string::npos && items.find ("Category") != std::string::npos
+                           && items.find ("Add to") != std::string::npos && items.find ("Export 3 Samples") != std::string::npos,
+                       "SV-BETA-022: a right-click on the selection offers: " + items);
+                step = 32;
+                return;
+            }
+            case 7:
+            {
+                // SV-BETA-001: a library with no groups. The emptied organisation is the owner's state.
+                auto control = [&] { for (auto& t : model->tree()) if (t.id == newRootRowId) return true; return false; };
+                const bool there = control() && org.children (std::nullopt)->empty();
+                snap ("groups-none.png");
+                auto& side = main.sidebarView();
+                std::string menu;
+                const auto offered = side.addRootMenu();
+                for (juce::PopupMenu::MenuItemIterator it (offered); it.next();) if (it.getItem().text.isNotEmpty()) menu += (menu.empty() ? "" : "; ") + it.getItem().text.toStdString();
+                check (there, "SV-BETA-001: the sidebar of a library with no groups has a control that makes one: " + menu);
+                using K = sv::virt::NodeKind;
+                std::map<K, std::int64_t> made;
+                for (auto k : { K::group, K::collection, K::folder, K::songProject, K::packProject }) if (auto id = side.createAtRoot (k)) made[k] = *id;
+                std::string error;
+                sv::search::SmartQuery q; q.text = "amen";
+                main.browser().grabKeyboardFocus();                                  // ends the name being typed, as a click elsewhere does
+                const auto smart = model->createSmartFolder ("Amen", std::nullopt, q, std::nullopt, error);
+                const auto inGroup = made.count (K::group) ? model->createNode (made[K::group], K::collection) : std::nullopt;
+                check (made.size() == 5 && smart && inGroup && org.children (std::nullopt)->size() == 6 && control(),
+                       "SV-BETA-001: a group, a collection, a folder, a song project, a sample pack project and a smart folder made at the top level, and a collection inside the group; the control stays");
+                rootCollection = made[K::collection];
+                pack = made[K::packProject];
+                // Samples dropped from the browser on it, and a slice (a virtual sample) added to it.
+                juce::StringArray files;
+                for (auto id : picked) files.add (juce::String::fromUTF8 (sv::pathToUtf8 (model->samplePath (id).path).c_str()));
+                model->rebuildTree();
+                const auto at = side.rowBounds (rootCollection).getCentre();
+                side.filesDropped (files, at.x, at.y);
+                const auto held = org.items ({ rootCollection });
+                bool dropped = held && held->size() == 3;
+                if (dropped) for (std::size_t k = 0; k < 3; ++k) dropped = dropped && (*held)[k].ref.id == picked[k];
+                auto st = model->database().prepare ("SELECT uuid, lower(hex(audio_hash)), sample_rate, channels, frames FROM sample_files WHERE id = ?1");
+                st.bind (1, picked[2]);
+                st.step();
+                auto recipe = sv::recipe::makeNeutral ({ st.text (0), sv::contracts::hashText (st.text (1)), st.int64 (2), st.int64 (3), st.int64 (4) });
+                recipe.region.endFrame = st.int64 (4) / 2;
+                st.reset();
+                const auto slice = sv::editor::RecipeStore (model->database()).create (picked[2], "Slice 01", recipe);
+                const bool sliced = slice && model->organise ("Could not add the slice", [&]() -> sv::Result<void>
+                { auto r = org.addItems ({ rootCollection }, { sv::virt::ItemRef { sv::virt::ItemRef::Kind::virtualSample, slice->id } }); if (! r) return r.error(); return {}; });
+                check (dropped && sliced && org.items ({ rootCollection })->size() == 4, "SV-BETA-001: 3 samples dropped on the new collection and a slice added to it are in it, in order");
+                // Nothing made at the top level stands after a group, where it would look like one of the group's own.
+                bool afterGroup = false, clear = true;
+                for (const auto id : *org.children (std::nullopt))
+                    if (const auto info = org.node (id))
+                    {
+                        if (info->kind == K::group) afterGroup = true;
+                        else if (afterGroup) clear = false;
+                    }
+                check (clear, "SV-BETA-001: collections, folders and projects made at the top level stand before the groups, not under one");
+                snap ("groups-made.png");
+                ++step;
+                return;
+            }
+            case 8:
+            {
+                // In the collection: both orders, removal of the chosen rows only, undo.
+                Source s; s.kind = SourceKind::collection; s.nodeId = rootCollection; s.label = "New collection";
+                model->setSource (s);
+                model->setView (View::list);
+                browser().updateFromModel();
+                const bool cleared = model->selection().empty() && ! window->exportScope (true);
+                check (cleared, "SV-BETA-022: browsing something else clears the selection; the first row is shown but not selected, and Export Selection has nothing");
+                click (1); click (3, cmd);                                           // a sample and the slice
+                const auto items = model->selection().items();
+                model->setManualView (false);
+                const bool sorted = model->selection().items() == items;
+                const auto scope = window->exportScope (true);
+                const bool both = scope && scope->items.size() == 2 && scope->items[0].id == picked[1] && scope->items[1].kind == sv::exp::ItemRef::Kind::virtualSample;
+                model->setManualView (true);
+                check (sorted && both, "SV-BETA-022: in a collection, Order: Name and back keep the same two rows selected (a sample and a slice), and an export is of those two");
+                browser().keyPressed (juce::KeyPress (juce::KeyPress::deleteKey));
+                const auto left1 = org.items ({ rootCollection });
+                const bool removed = left1 && left1->size() == 2 && (*left1)[0].ref.id == picked[0] && (*left1)[1].ref.id == picked[2] && model->selection().empty();
+                browser().keyPressed (juce::KeyPress (juce::KeyPress::deleteKey));   // nothing is chosen now: nothing goes
+                const bool safe = org.items ({ rootCollection })->size() == 2;
+                model->undo();
+                check (removed && safe && org.items ({ rootCollection })->size() == 4, "SV-BETA-022: Delete removes the two selected rows (a second Delete, with nothing selected, removes nothing); one Undo brings both back");
+                showAll();
+                ++step;
+                return;
+            }
+            case 9:
+            {
+                if (model->countsBusy() && ++waits < 100) return;
+                waits = 0;
+                // Add to a collection from the menu's commands; New Collection.
+                click (2); click (5, cmd);
+                const auto two = model->selectedSampleIds();
+                const auto fresh = newCollectionWith (*model, two);
+                const bool holds = fresh && org.items ({ *fresh })->size() == 2;
+                const bool added = addSamplesTo (*model, pack, two) && org.items ({ pack })->size() == 2 && addSamplesTo (*model, pack, two) && org.items ({ pack })->size() == 2;
+                check (holds && added && model->selectedSampleIds() == two, "SV-BETA-022: the selection added to a new collection and to a pack project (twice: no second copies); it stays selected");
+                nodesMade = model->database().scalarInt ("SELECT count(*) FROM collection_nodes");
+                // SV-BETA-014: a click selects; it opens nothing.
+                click (0);
+                viewTried = 0;
+                ++step;
+                return;
+            }
+            case 10:
+            {
+                // A double-click in each of the five views, each time on another sample, then on a slice in a collection.
+                if (waits == 0)
+                {
+                    check (viewTried > 0 || window->openEditors().empty(), "SV-BETA-014: single clicks opened no editor");
+                    if (viewTried < 5) { model->setView ((View) viewTried); browser().updateFromModel(); click (viewTried + 1, 0, 2); }
+                    else
+                    {
+                        Source s; s.kind = SourceKind::collection; s.nodeId = rootCollection; s.label = "New collection";
+                        model->setSource (s); model->setView (View::list); browser().updateFromModel();
+                        click (3, 0, 2);
+                    }
+                    click (viewTried < 5 ? viewTried + 1 : 3, 0, 2);          // again at once: still one editor for it
+                }
+                if ((int) window->openEditors().size() < viewTried + 1 && ++waits < 100) return;
+                {
+                    const auto editors = window->openEditors();
+                    const bool one = (int) editors.size() == viewTried + 1;
+                    const bool right = one && (viewTried < 5 ? editors.back()->sampleId() == model->selectedId() : editors.back()->openedVirtualId() == model->selectedVirtualId());
+                    check (right, viewTried < 5 ? "SV-BETA-014: a double-click in view " + std::to_string (viewTried + 1) + " of 5 opens the sample editor on that sample"
+                                                : std::string ("SV-BETA-014: a double-click on a slice in a collection opens the editor on the slice"));
+                }
+                waits = 0;
+                if (++viewTried == 6) { showAll(); model->setView (View::list); browser().updateFromModel(); ++step; }
+                return;
+            }
+            case 11:
+            {
+                if (model->countsBusy() && ++waits < 100) return;
+                waits = 0;
+                // SV-BETA-011 with several samples: what the panel lists, add, take out, export.
+                click (3); click (6, cmd);
+                main.selectTab (2);
+                auto* panel = packPanel();
+                if (panel == nullptr) { check (false, "the Pack builder tab shows its panel"); finish(); return; }
+                auto listed = [&] { std::vector<std::int64_t> v; for (auto& c : panel->chosen()) v.push_back (c.ref.id); return v; };
+                bool realNames = panel->chosen().size() == 2;
+                for (auto& c : panel->chosen()) realNames = realNames && c.name == nameOf (c.ref.id);
+                snap ("pack-builder-two.png");
+                panel->onChooseInBrowse();
+                click (8, cmd);                                                     // one more, from Browse
+                const auto chosen = model->selectedSampleIds();
+                main.selectTab (2);
+                panel = packPanel();
+                const bool three = listed() == chosen && chosen.size() == 3 && panel->statement (chosen.size(), {}).startsWith ("3 samples will be exported");
+                snap ("pack-builder-three.png");
+                {
+                    // Taller than its place: the wheel reaches the pack projects below (they were cut off).
+                    juce::Component& c = *panel;
+                    juce::MouseWheelDetails wheel; wheel.deltaX = 0; wheel.deltaY = -10.0f; wheel.isReversed = wheel.isSmooth = wheel.isInertial = false;
+                    c.mouseWheelMove (mouse (c, { 60.0f, 20.0f }, {}), wheel);
+                    snap ("pack-builder-scrolled.png");
+                }
+                panel->leaveOut ({ sv::exp::ItemRef::Kind::sample, chosen[0] });
+                const bool out1 = listed() == std::vector<std::int64_t> { chosen[1], chosen[2] };
+                check (realNames && three && out1, "SV-BETA-011: the Pack builder lists the 2 selected samples by their file names; one added in Browse makes 3; one taken out leaves 2 ("
+                       + names (model->selectedSampleIds()) + ")");
+                const auto scope = window->exportScope (true);
+                exported = model->selectedSampleIds();
+                destination = out / "exports";
+                fs::remove_all (destination);
+                fs::create_directories (destination);
+                sheet = window->showExport (*scope);
+                sheet->setDestination (destination);
+                ++step;
+                return;
+            }
+            case 12:
+                if ((sheet->planning() || sheet->prepared() == nullptr) && ++waits < 300) return;
+                waits = 0;
+                check (sheet->prepared() != nullptr && sheet->prepared()->canExport(), "SV-BETA-011: the export of the two samples can start");
+                sheet->pressExport();
+                ++step;
+                return;
+            case 13:
+            {
+                if (sheet->page() != ExportSheet::Page::report && ++waits < 300) return;
+                waits = 0;
+                std::multiset<std::string> wrote, wanted;
+                std::error_code ec;
+                for (auto it = fs::recursive_directory_iterator (destination, ec); ! ec && it != fs::recursive_directory_iterator(); it.increment (ec))
+                    if (it->is_regular_file() && it->path().extension() == ".wav") wrote.insert (hashOf (it->path()));
+                for (auto id : exported) wanted.insert (hashOf (model->absolutePath (id)));
+                check (wrote == wanted && wrote.size() == 2, "SV-BETA-011: the pack holds exactly the two selected samples, byte for byte (" + std::to_string (wrote.size()) + " audio files written)");
+                sheet->close();
+                panelCleared();
+                finish();
+                return;
+            }
+            default: return;
+        }
+    }
+    static std::string hashOf (const fs::path& p)
+    {
+        std::ifstream f (p, std::ios::binary);
+        return sv::sha256Hex (std::string ((std::istreambuf_iterator<char> (f)), std::istreambuf_iterator<char>()));
+    }
+    /** --measure-batch: how long the message thread takes to select everything and to edit it (figures for the record;
+        no pass mark). */
+    void measure()
+    {
+        showAll();
+        auto timed = [] (const std::function<void()>& f) { const auto t = juce::Time::getMillisecondCounterHiRes(); f(); return juce::Time::getMillisecondCounterHiRes() - t; };
+        std::int64_t taxon = 0;
+        for (const auto& t : model->categoryChoices()) if (t.slug == "bass") taxon = t.taxonId;
+        const auto select = timed ([&] { model->selectAll(); });
+        const auto ids = model->selectedSampleIds();
+        const auto rate = timed ([&] { model->setRatings (ids, 3); });
+        const auto undo = timed ([&] { model->undo(); });
+        const auto tag = timed ([&] { model->addTagTo (ids, "measured"); });
+        const auto category = timed ([&] { model->setPrimaryCategories (ids, taxon); });
+        std::fprintf (stdout, "measured on %d samples (ms, message thread): select all %.0f, rating %.0f, undo of it %.0f, tag %.0f, category %.0f\n",
+                      (int) ids.size(), select, rate, undo, tag, category);
+        model->undo(); model->undo();
+    }
+    void panelCleared()
+    {
+        model->clearSelection();
+        auto* panel = packPanel();
+        check (panel != nullptr && panel->chosen().empty() && ! window->exportScope (true) && panel->statement (0, {}).startsWith ("Nothing is selected"),
+               "SV-BETA-011: with the selection cleared the open Pack builder has nothing to export and says so");
+        snap ("pack-builder-none.png");
+    }
+    void finish()
+    {
+        stopTimer();
+        if (measureBatch) measure();
+        // The next launch: the same database opened again makes nothing of its own.
+        if (nodesMade > 0)
+        {
+            const auto was = model->database().scalarText ("SELECT group_concat(uuid || name) FROM (SELECT uuid, name FROM collection_nodes ORDER BY id)");
+            AppModel::Options o;
+            o.database = model->databaseFile();
+            o.peaks = out / "relaunch-peaks.sqlite";
+            o.audio = false; o.watchFolders = false; o.autoUpdate = false;
+            for (int launch = 0; launch < 2; ++launch) { AppModel again (o); again.setOrganisationSidebar (true); (void) again.tree(); }
+            check (model->database().scalarText ("SELECT group_concat(uuid || name) FROM (SELECT uuid, name FROM collection_nodes ORDER BY id)") == was,
+                   "SV-BETA-001: opening the library twice more adds, removes and renames no group (" + std::to_string (nodesMade) + " organisation rows)");
+        }
+        check (hashLibraries() == before && ! before.empty(), "every file of the library is unchanged (" + std::to_string (before.size()) + " files)");
+        std::fprintf (stdout, "%d of %d check(s) failed\n", failures, checks);
+        const int rc = failures == 0 ? 0 : 1;
+        juce::MessageManager::callAsync ([this, rc] { done (rc); });
+    }
+
+    std::vector<std::int64_t> picked, exported;
+    std::map<std::int64_t, std::string> sortedBefore;
+    std::vector<int> rowsWere;
+    std::int64_t rootCollection = 0, pack = 0, nodesMade = 0, hiddenListed = 0;
+    bool measureBatch = false;
+    int viewTried = 0;
+    ExportSheet* sheet = nullptr;
+    fs::path destination;
+    std::function<void (int)> done;
+    fs::path out;
+    std::unique_ptr<AppModel> model;
+    std::unique_ptr<Settings> settings;
+    std::unique_ptr<MainWindow> window;
+    std::vector<fs::path> roots;
+    std::map<std::string, std::string> before;
+    int step = 0, waits = 0, checks = 0, failures = 0;
+};
+
 } // namespace
 
 /** Exit order (macOS CI run 49264623351: "mutex lock failed: Invalid argument" after --editor-selftest): every
@@ -4567,6 +5428,11 @@ public:
             exportTest = std::make_unique<ExportSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
             return;
         }
+        if (args.contains ("--selection-selftest"))   // D-57 (SV-BETA-022, 014, 001, 011)
+        {
+            selectionTest = std::make_unique<SelectionSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
         if (args.contains ("--editor-selftest"))   // E-6
         {
             editorTest = std::make_unique<EditorSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
@@ -4634,6 +5500,7 @@ public:
         integrationTest.reset();
         similarityTest.reset();
         exportTest.reset();
+        selectionTest.reset();
         measurement.reset();
         window.reset();          // saves the window state and preferences into settings
         settings.reset();
@@ -4661,6 +5528,7 @@ private:
     std::unique_ptr<IntegrationSelfTest> integrationTest;
     std::unique_ptr<SimilaritySelfTest> similarityTest;
     std::unique_ptr<ExportSelfTest> exportTest;   // D-51, Stream F
+    std::unique_ptr<SelectionSelfTest> selectionTest;   // D-57
     std::unique_ptr<InterfaceMeasurement> measurement;
 };
 

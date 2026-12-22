@@ -2,6 +2,7 @@
 // The interface's view of the library: queries, selection, sidebar tree, details, edits, scanning and
 // audition. Runs on the message thread; background work happens in sv_library / sv_engine threads.
 #include "MidiInputs.h"
+#include "Selection.h"
 #include "sv/analysis/Features.h"
 #include "sv/core/Json.h"
 #include "sv/audio_io/Peaks.h"
@@ -17,6 +18,7 @@
 #include "sv/search/SmartQuery.h"
 #include "sv/search/SmartEvaluator.h"
 #include "sv/similarity_service/LibrarySimilarity.h"
+#include "sv/search/TypedQuery.h"
 #include "sv/virtual/Organiser.h"
 #include "sv/virtual/OrganisationWorker.h"
 #include "sv/virtual/UndoSession.h"
@@ -196,6 +198,16 @@ struct Detail
     /** Stream D (D-51): the suggestions of the Analysis tab (tempo, key, root note, octave check): never applied. */
     struct SuggestionRow { std::string label, value, meta; bool stale = false; };
     std::vector<SuggestionRow> suggestions;
+    /** SV-BETA-008: every piece of evidence for a field, each on its own row, with what you can do about it. Nothing
+        here is applied until you accept it; a value you set is never replaced. */
+    struct ReviewRow
+    {
+        std::string field, label, value, meta, method;
+        std::optional<double> number;            // root_note: MIDI note number; bpm: BPM
+        std::optional<std::string> text;         // key
+        bool suggestion = false, canAccept = false, rejected = false;
+    };
+    std::vector<ReviewRow> rootReview, suggestionReview;             // root note; tempo and key
     /** SV-R24: for category, content_type, root_note, bpm and key: whether the value is automatic,
         yours ("manual") or "none" set by you ("cleared"), and what automation would give. */
     std::map<std::string, library::UserFieldState::Mode> fieldMode;
@@ -242,7 +254,16 @@ public:
     const std::vector<juce::String>& recentSearches() const { return recent; }
     void noteRecentSearch (const juce::String& text);
     juce::String queryText() const { return text; }
-    const std::vector<search::Chip>& chips() const { return parsed.chips; }
+    const std::vector<search::Chip>& chips() const { return typed.chips; }
+    // SV-BETA-013 (workstream C): how the search field is read (search::parseTyped), and offline files.
+    search::TypedMode searchMode() const { return typedOptions.mode; }
+    void setSearchMode (search::TypedMode m) { typedOptions.mode = m; typedOptions.removed.clear(); runQuery(); }
+    /** Removes one automatic filter: its words are searched as plain text until the field is emptied. */
+    void removeChip (const std::string& id) { typedOptions.removed.insert (id); runQuery(); }
+    bool offlineHidden() const { return hideOffline; }
+    void setOfflineHidden (bool on) { hideOffline = on; runQuery(); }
+    /** What is typed, as it was read (a smart folder's own rules are not in it). */
+    const search::ParsedQuery& typedQuery() const { return typed; }
     void setSource (const Source& s);
     const Source& source() const { return src; }
     /** SV-R43: the search scope, as the scope selector and the browser show it. */
@@ -263,7 +284,7 @@ public:
         last two are not catalogue samples: their row id is negative, and selecting one auditions nothing. */
     struct ManualRow
     {
-        enum class Kind { original, virtualSample, pending };
+        using Kind = RowKind;                       // Selection.h
         Kind kind = Kind::original;
         int links = 1;
         std::string where;
@@ -299,7 +320,7 @@ public:
     /** What a listed row of a saved order (or its sorted view) is, however the list is made again meanwhile: its row id
         and its kind together (a virtual sample and a reference not found can have the same negative row id). A row
         drag holds these, not row indices (Stream 1, D-53). */
-    struct RowIdentity { std::int64_t id = 0; ManualRow::Kind kind = ManualRow::Kind::original; bool operator== (const RowIdentity&) const = default; };
+    using RowIdentity = gui::RowIdentity;           // Selection.h
     std::optional<RowIdentity> manualIdentity (int index) const
     {
         if (! manual || index < 0 || index >= (int) manualRows.size() || index >= (int) manual->rows.size()) return std::nullopt;
@@ -321,9 +342,52 @@ public:
         worker (SV-R26): the last count until a new one arrives; -1 before the first. */
     std::int64_t reviewCount() const { return reviewTotal; }
     const search::Row* row (int index);
+    // ---- selection (SV-BETA-022, D-57; Selection.h) --------------------------------------------------------
+    // Two things, kept apart. The SELECTION is what the person chose: identities, never row numbers, so it stays the same
+    // samples when the list is searched, sorted, shown in another view, or made again by a scan or an edit. Every command
+    // on "the selection" (batch edits, adding to a collection, export, drag, the pack builder) asks selection(),
+    // selectedSampleIds() or selectedVirtualIds(), never a row number. The CURRENT ROW (selectedIndex, selectedId,
+    // selectedVirtualId) is the one row the inspector, the module rack and the audition bar show. It is the row chosen
+    // last while that is listed; when nothing chosen is listed it is the first result, as in Phase 1, which the person
+    // has not chosen: it is drawn with an outline only and no command on the selection touches it.
+    // Browsing something else (setSource) clears the selection; a search, a sort, a view or a refresh does not.
     int selectedIndex() const { return selected; }
     std::optional<std::int64_t> selectedId();
+    /** A click or an arrow key: this row alone, current and chosen. */
     void select (int index, bool audition);
+    /** Command-click: adds the row to the selection or takes it out. Never plays. */
+    void toggleSelected (int index);
+    /** Shift-click: from the last row clicked without Shift to this one, both included, as they are listed. Never plays. */
+    void selectRangeTo (int index);
+    /** Command-A: every row of the results, listed on screen or not. */
+    void selectAll();
+    /** Escape: nothing chosen and no current row. */
+    void clearSelection();
+    /** Takes rows out of the selection (the pack builder's list). */
+    void deselect (const std::vector<RowIdentity>& rows);
+    const SelectionSet& selection() const { return chosen; }
+    /** Goes back to something browsed earlier with what was selected there (the tabs): as setSource, and the selection is
+        `kept` instead of nothing. */
+    void returnTo (const Source& s, SelectionSet kept);
+    /** The identity of a listed row, or nothing outside the results. */
+    std::optional<RowIdentity> identityAt (int index);
+    bool isSelected (int index) { const auto r = identityAt (index); return r && chosen.contains (*r); }
+    /** The chosen catalogue samples that are still in the library, in the order they were chosen (a range in list order). */
+    std::vector<std::int64_t> selectedSampleIds();
+    /** The chosen virtual samples (virtual_samples.id), in the same order. */
+    std::vector<std::int64_t> selectedVirtualIds() const;
+    /** How many chosen rows the results do not list (a search hides them): counted with the results, -1 while not known. */
+    std::int64_t selectionNotShown() const { return chosen.empty() ? 0 : notShown; }
+    // ---- one edit of several samples: one transaction, one Edit > Undo step. False (with the reason in the status line)
+    // when it could not be saved; then no sample was changed. Samples of the ids that no longer exist are left out.
+    bool setRatings (const std::vector<std::int64_t>& ids, int stars);
+    bool setFavourites (const std::vector<std::int64_t>& ids, bool favourite);
+    bool setPrimaryCategories (const std::vector<std::int64_t>& ids, std::int64_t taxonId);
+    /** Adds the tag to each, or removes it; each sample's other tags stay. */
+    bool addTagTo (const std::vector<std::int64_t>& ids, const std::string& tag);
+    bool removeTagFrom (const std::vector<std::int64_t>& ids, const std::string& tag);
+    /** Every tag at least one of the samples has, by name. */
+    std::vector<std::string> tagsOf (const std::vector<std::int64_t>& ids);
     bool selectBySubstring (const std::string& nameFragment);
     void refresh (bool keepSelection = true);
     std::string resultSummary() const;
@@ -339,7 +403,10 @@ public:
     void setIconFolder (std::filesystem::path folder) { icons = std::move (folder); treeDirty = true; }
     const std::filesystem::path& iconFolder() const { return icons; }
     /** The "+" of a group heading: a new node of this kind inside the group, named "New <kind>"; one undo step. */
-    std::optional<std::int64_t> createNode (std::int64_t parentGroup, virt::NodeKind kind);
+    std::optional<std::int64_t> createNode (std::optional<std::int64_t> parentGroup, virt::NodeKind kind);   // nothing: the top level (SV-BETA-001)
+    /** Where something that is not a group goes when it is made at the top level: before the first group. The rows of a
+        top-level group start at the left like the top level's own, so a collection after a group looks as if it were in it. */
+    std::optional<std::size_t> topLevelPosition();
     /** Screen 05 (D-38): a new smart folder with these rules, colour and icon (icons row id), one undo step (D-51).
         Returns its id, or nothing with the Organiser's reason in `error`. */
     std::optional<std::int64_t> createSmartFolder (const std::string& name, std::optional<std::int64_t> parent, const search::SmartQuery& q,
@@ -438,6 +505,9 @@ public:
     /** SV-R24: the automatic value again (category, content_type, root_note, bpm, key). */
     void resetField (std::int64_t id, const std::string& field);
     /** SV-R24: "none, set by you" (category, root_note, bpm, key). */
+    /** SV-BETA-008: accept makes the row's value yours (one undo step); reject records the answer, changing no value. */
+    void acceptReview (std::int64_t id, const Detail::ReviewRow& row);
+    void rejectReview (std::int64_t id, const Detail::ReviewRow& row);
     void clearField (std::int64_t id, const std::string& field);
     /** One Edit > Undo for metadata edits (SV-R24, kept for the session) and organisation steps (F-06
         journal), newest first. Only this session's steps: `while (canUndo()) undo();` never reaches
@@ -467,6 +537,19 @@ public:
     /** D-11 (Library > Measure Suggestions): a scan of every library whose suggestion pass measures every file whose
         suggestions are missing or outdated. Nothing when a scan runs (the menu item is then unavailable). */
     void measureSuggestions();
+    /** Analyse Selected Samples (D-57 section 5): the same measurement for these samples only, on the scanner's workers.
+        Suggestions are stored as evidence; no value changes. Refused, with the reason, while a scan runs. */
+    void measureSamples (const std::vector<std::int64_t>& ids);
+    /** The measurement running now or just ended, of either command (MeasurePanel shows it). */
+    struct Measuring
+    {
+        bool running = false, cancelling = false, waiting = false;       // waiting: the scan before it (new files) still runs
+        std::int64_t done = 0, total = 0;
+        std::uint64_t serial = 0;                                        // another run, another number; 0 = none yet
+        std::string summary;                                             // when it has ended
+        std::vector<std::string> skipped;                                // "name: reason"
+    };
+    Measuring measuring() const;
     /** Whether suggestions wait for Measure Suggestions (Options::suggestionsOnRequest). */
     bool suggestionsOnRequest() const { return opts.suggestionsOnRequest; }
     /** Files whose suggestions are missing or outdated, in enabled libraries (for the menu and the self-test). */
@@ -704,7 +787,8 @@ private:
     std::uint64_t queryGeneration = 0, selectionSerial = 0;
     int resultCountRuns = 0;
     void startResultCount();
-    void applyResultCount (std::int64_t count, std::optional<std::int64_t> selectedAt, bool selectionUnchanged);
+    /** `hidden`: how many chosen rows these results do not list, or -1 when not counted. */
+    void applyResultCount (std::int64_t count, std::optional<std::int64_t> selectedAt, bool selectionUnchanged, std::int64_t hidden);
     void startCounts (bool inSidebarRebuild = false);
     void applyCounts (search::InterfaceCounts c);
     std::unique_ptr<db::Database> db, peaksDb;
@@ -713,11 +797,31 @@ private:
     juce::String text;
     std::vector<juce::String> recent;
     search::ParsedQuery parsed;
+    bool measureCancelled = false;
+    Measuring lastMeasured;
+    bool scanMeasures = false;                 // the scan was started by Measure Suggestions or Analyse Selected
+    std::uint64_t measureSerial = 0;
+    search::ParsedQuery typed;                 // SV-BETA-013: the search field alone
+    search::TypedOptions typedOptions;
+    bool hideOffline = false;
     Source src;
     View view = View::grid;
     std::int64_t total = 0;
     std::map<int, std::vector<search::Row>> pages;
-    int selected = -1;
+    int selected = -1;                         // the current row (see "selection" above)
+    SelectionSet chosen;
+    std::int64_t notShown = 0;                 // selectionNotShown
+    /** After a new search, sort or source: the current row is the one chosen last when the new results list it, else the
+        first. In memory where the rows are; on the worker (startResultCount) for a catalogue search (SV-R26). */
+    void placeCurrentRow();
+    int indexOfRow (const RowIdentity& r);     // -1 when the results do not list it
+    /** What startResultCount needs of the selection, copied for the worker. */
+    struct Wanted { std::optional<std::int64_t> primary, current; std::vector<std::int64_t> chosenIds; std::int64_t others = 0; };
+    Wanted wantedRows (bool keepCurrent);
+    struct Found { std::optional<std::int64_t> at; std::int64_t hidden = -1; };
+    static Found findRows (search::Engine& engine, const search::Query& q, const Wanted& w, const std::function<bool()>& stop);
+    std::vector<RowIdentity> lastManualRows;   // the saved order as last listed, and its node: what is gone from it since
+    std::int64_t lastManualNode = 0;
     std::vector<TreeItem> treeItems;
     bool treeDirty = true;
     bool organisationUi = true;
@@ -852,7 +956,14 @@ private:
     std::thread perfThread;
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
     std::vector<std::future<void>> background;      // worker jobs (Library Health, report); waited for on exit
-    struct UndoEntry { std::int64_t sampleId = 0; library::UserFieldState before, after; std::string label; };
+    /** One step: one sample, or every sample of a batch edit (D-57). */
+    struct UndoEntry
+    {
+        struct Part { std::int64_t sampleId = 0; library::UserFieldState before, after; };
+        std::vector<Part> parts;
+        std::string label;
+    };
+    bool recordBatch (const std::vector<std::int64_t>& ids, const std::string& field, const std::string& label, const std::function<void (std::int64_t)>& change);
     std::vector<UndoEntry> undoStack, redoStack;
     /** Phase 1's metadata undo and redo, now called through undoSession; false when nothing was applied. */
     bool metadataUndo();

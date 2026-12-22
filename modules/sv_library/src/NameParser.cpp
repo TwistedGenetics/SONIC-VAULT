@@ -47,7 +47,10 @@ Vocabulary Vocabulary::load (db::Database& db)
         // "percussion", "melodic"), not a loop. "Bass" alone is a bass, never a "Bass loop"; these
         // nodes match only by their name ("bass loop") or a listed synonym.
         const bool loopChild = t.depth == 1 && startsWith (t.slug, "loop.");
-        if (t.kind == "category" && t.depth <= 1 && ! loopChild && last.find ('_') == std::string::npos && ! std::isdigit ((unsigned char) last[0])) v.add (last, t);
+        // SV-BETA-009: "fx" alone is a sound effect, not a "Vocal effect" (parseName adds that when the name
+        // or folder also speaks of a voice).
+        const bool vocalEffect = t.slug == "vocals.fx";
+        if (t.kind == "category" && t.depth <= 1 && ! loopChild && ! vocalEffect && last.find ('_') == std::string::npos && ! std::isdigit ((unsigned char) last[0])) v.add (last, t);
         if (! st.isNull (4))
             if (auto syn = json::parse (st.text (4)))
                 for (auto& s : syn->items()) v.add (s.asString(), t);
@@ -239,6 +242,7 @@ ParsedName parseName (const Vocabulary& vocab, std::string_view stem, const std:
         list.push_back ({ t, conf, src, m });
     };
 
+    double effectWeight = 0;      // of the strongest bare "FX" (SV-BETA-009, below)
     // Longest phrase first, within one group (filename or a single folder name).
     for (std::size_t i = 0; i < tokens.size(); ++i)
     {
@@ -271,10 +275,32 @@ ParsedName parseName (const Vocabulary& vocab, std::string_view stem, const std:
                 if (t.kind == "category") addLabel (out.categories, t, base * w, src, phrase);
                 else if (t.kind == "genre") addLabel (out.genres, t, 0.7 * w, src, phrase);
                 else addLabel (out.characteristics, t, 0.6 * w, src, phrase);
+                if (t.slug == "fx" && phrase == "fx") effectWeight = std::max (effectWeight, w);
             }
             for (int k = 0; k < len; ++k) used[i + (std::size_t) k] = true;
             break;
         }
+    }
+
+    // SV-BETA-009: an "FX" is a Vocal effect only with vocal evidence: a word for a voice in the file name or a folder
+    // ("Vocal FX", "Vocals/FX", "Vox chop FX"), read from the words themselves because it can be inside a longer phrase.
+    // "mc", "ragga", "hype", "chop" and "phrase" name artists, styles and edits too, so they are not that evidence
+    // (fixes/SV-BETA-009.md). The effect keeps the strength of the FX word, one level more specific.
+    {
+        static const char* voices[] = { "vocal", "voc", "vox", "voxes", "voice", "choir", "acapella", "acappella", "accapella", "capella", "cappella",
+                                        "shout", "chant", "spoken", "speech", "dialogue", "singer", "singing", "sung", "whisper" };
+        const bool voice = std::any_of (tokens.begin(), tokens.end(), [] (const Token& t)
+        { return std::any_of (std::begin (voices), std::end (voices), [&] (const char* w) { return t.lower == w || singular (t.lower) == w; }); });
+        const auto fx = std::find_if (out.categories.begin(), out.categories.end(), [] (const LabelHit& h) { return h.term.slug == "fx" && h.matched == "fx"; });
+        if (fx != out.categories.end() && voice)
+            if (auto effect = vocab.bySlug ("category", "vocals.fx"))
+            {
+                // Beside the FX it came from: of labels equally strong, the first is the primary one.
+                const LabelHit base = *fx;
+                if (std::none_of (out.categories.begin(), out.categories.end(), [&] (const LabelHit& h) { return h.term.taxonId == effect->taxonId; }))
+                    out.categories.insert (fx, { *effect, 0, base.source, base.matched });
+                addLabel (out.categories, *effect, (0.6 + 0.05 * std::min (2, effect->depth)) * effectWeight, base.source, base.matched);
+            }
     }
 
     // Tempo, notes, loop/one-shot, variation (filename first, then nearest folders).

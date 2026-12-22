@@ -23,6 +23,9 @@
 // the genres (any of them), the tempo range, the note, the length range, the minimum rating, favourites,
 // content types, duplicates, needs review. A sample matches when it matches any alternative. With no
 // alternative the result is the whole scope, as with all.
+//
+// Version 3 adds "textMode":"exact" (SV-BETA-013): the text is plain words. Written only when the text would
+// otherwise be read differently ("Test123" as a tempo); every other definition is written as before.
 #include "sv/search/Search.h"
 #include "sv/core/Json.h"
 #include <optional>
@@ -35,7 +38,7 @@ namespace sv::library { class Vocabulary; }
 
 namespace sv::search {
 
-inline constexpr int smartQueryVersion = 2;
+inline constexpr int smartQueryVersion = 3;
 
 struct SmartQuery
 {
@@ -56,6 +59,7 @@ struct SmartQuery
     Query::Sort sort = Query::Sort::name;
     bool descending = false;
     enum class Match { all, any } match = Match::all;   // D-38
+    bool textExact = false;                 // the text is plain words: none of it becomes a filter (SV-BETA-013)
     bool operator== (const SmartQuery&) const = default;
 };
 

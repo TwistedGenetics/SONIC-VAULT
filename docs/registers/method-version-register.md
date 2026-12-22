@@ -13,8 +13,8 @@ re-derived or flagged, never silently mixed. Streams add rows here through the l
 | Pitch | `pitch/1.0` | `sv_analysis` (YIN from Paula's Revenge) | f0, confidence, stability |
 | Clipping | `clipping/2.0` | `sv_analysis` | clip runs and status (SV-R16) |
 | Content type | `content-type/2.2` | `sv_library` | one-shot, loop, music, ... (SV-R13, SV-R33) |
-| Name parser | `name-parser/1.4` | `sv_library` | evidence from names and folders (SV-R34, SV-R41) |
-| Filename stage | `filename/1.4` | `sv_library` | the classification pass's stage version |
+| Name parser | `name-parser/1.5` | `sv_library` | evidence from names and folders (SV-R34, SV-R41; 1.5: SV-BETA-009, "FX" alone is a sound effect) |
+| Filename stage | `filename/1.5` | `sv_library` | the classification pass's stage version |
 | Open and decode | `decode/1.2` | `sv_audio_io` (`decodeStageVersion`) | decoder choice, failure diagnosis (SV-R14, SV-R22) |
 | Waveform levels | `waveform/2` | `sv_waveform` | overview levels for drawing only (SV-R32, SV-R39) |
 | Discovery | `discovery/3` | `sv_library` (`discoveryVersion`) | the folder-walk record (`scan_jobs.discovery_json`) and `library_links`; Finder aliases to files are taken only after every folder is read and only when outside the library and not already reached (SV-R42, SV-R44). `discovery/2` was never listed here |
