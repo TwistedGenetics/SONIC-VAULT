@@ -9,6 +9,7 @@
 #include "sv/library/Library.h"
 #include "sv/core/Json.h"
 #include <chrono>
+#include <cstdio>
 #include <set>
 #include <thread>
 
@@ -652,5 +653,143 @@ TEST_CASE ("Backup acceptance: a reference to a virtual sample in Recently delet
     CHECK (*matched == 0);
     CHECK (db.scalarInt ("SELECT count(*) FROM collection_pending_items") == 1);
     CHECK (deletedAt ("Sub_E") != "");
+    CHECK (*s.audioBefore == LibraryFiles (s.root));
+}
+
+TEST_CASE ("Backup acceptance: a virtual sample deleted in the same millisecond as the backup was made counts as deleted before it", "[organisation][backup][acceptance][trash]")
+{
+    // The rule compares virtual_samples.trashed_at with the backup's createdAt, both to the millisecond (lead's
+    // decision of 22 December 2026 for 0.2.0: exact within one library database; across machines it relies on
+    // their clocks). Equal times: the sample stays in Recently deleted. One millisecond later: it is put back.
+    Source s;
+    auto& db = *s.db;
+    Organiser o (db);
+    ORG_REQUIRE_OK (writeBackupFile (o, s.backupFile, s.options()));
+    auto backup = readBackupFile (s.backupFile);
+    ORG_REQUIRE_OK (backup);
+    const std::string made = backup->summary.createdAt;
+    REQUIRE (made.size() == 24);                               // 2026-12-22T01:17:47.196Z
+    REQUIRE (made.substr (19, 1) == ".");
+    const int ms = std::stoi (made.substr (20, 3));
+    char next[8]; std::snprintf (next, sizeof next, "%03d", ms + 1);
+    later();
+    // One millisecond later; for a backup made at .999, the clock's own later time instead.
+    const std::string oneLater = ms < 999 ? made.substr (0, 20) + next + "Z" : sv::nowIso();
+    REQUIRE (oneLater > made);
+    const auto reese = db.scalarInt ("SELECT id FROM virtual_samples WHERE name = 'Reese F'");
+    const auto amen = db.scalarInt ("SELECT id FROM virtual_samples WHERE name = 'Amen chopped'");
+    // Set directly: the two times a clock can give that the rule must tell apart.
+    db.prepare ("UPDATE virtual_samples SET trashed_at = ?1 WHERE id = ?2").bind (1, made).bind (2, reese).exec();
+    db.prepare ("UPDATE virtual_samples SET trashed_at = ?1 WHERE id = ?2").bind (1, oneLater).bind (2, amen).exec();
+
+    auto plan = planRestore (o, *backup);
+    ORG_REQUIRE_OK (plan);
+    CHECK (plan->unresolved == 0);
+    CHECK (plan->virtualInRecentlyDeleted == 3);               // Sub_E (before the backup), Reese F (the same millisecond), Amen chopped (one later)
+    CHECK (plan->virtualPutBack == 1);
+    RestoreOptions add; add.iconFolder = s.icons;
+    auto report = restore (o, *plan, add);
+    ORG_REQUIRE_OK (report);
+    CHECK (report->virtualPutBack == 1);
+    CHECK (report->pending == 0);
+    CHECK (db.scalarText ("SELECT COALESCE(trashed_at, '') FROM virtual_samples WHERE id = " + std::to_string (reese)) == made);
+    CHECK (db.scalarText ("SELECT COALESCE(trashed_at, '') FROM virtual_samples WHERE id = " + std::to_string (amen)) == "");
+    ORG_REQUIRE_OK (o.undo());
+    CHECK (db.scalarText ("SELECT COALESCE(trashed_at, '') FROM virtual_samples WHERE id = " + std::to_string (amen)) == oneLater);
+    CHECK (*s.audioBefore == LibraryFiles (s.root));
+}
+
+TEST_CASE ("Backup acceptance (today's behaviour, pinned; owner question Q6 open): replacing leaves the replaced folders' own virtual samples in the database, in no folder, not in Recently deleted", "[organisation][backup][acceptance][pinned]")
+{
+    // Deleting a folder by hand moves the virtual samples only it used to Recently deleted (test_virtual_edits.cpp).
+    // "Replace my organisation" does not: it removes the folders and leaves those samples where they are, used by
+    // nothing. Not changed here (virtual samples outside folders are paused under Q6); the restore dialogue says so
+    // (OrganisationBackupDialog::replaceConsequenceText). This test fails when the behaviour changes, on purpose:
+    // change the dialogue's text with it.
+    Source s;
+    auto& db = *s.db;
+    Organiser o (db);
+    ORG_REQUIRE_OK (writeBackupFile (o, s.backupFile, s.options()));
+    auto backup = readBackupFile (s.backupFile);
+    ORG_REQUIRE_OK (backup);
+    later();
+    // Made after the backup: a folder with a virtual sample only it uses.
+    const auto after = make (o, NodeKind::folder, "Made after the backup");
+    const auto source = db.scalarInt ("SELECT id FROM sample_files WHERE filename = 'Apache_172.wav'");
+    auto recipe = sv::recipe::makeNeutral ({ db.scalarText ("SELECT uuid FROM sample_files WHERE id = " + std::to_string (source)), "xxh3-128:0123456789abcdef0123456789abcdef", 44100, 1, 44100 });
+    recipe.region.endFrame = 30000;
+    auto made = sv::editor::RecipeStore (db).create (source, "Apache idea", recipe);
+    REQUIRE (made.ok());
+    const auto v = made->id;
+    ORG_REQUIRE_OK (o.addItems (after, { { ItemRef::Kind::virtualSample, v } }));
+    const auto row = [&] { return rowsAsStored (db, "virtual_samples"); };
+    const auto samplesBefore = row();
+    const auto deletedBefore = recentlyDeletedVirtualSamples (db)->size();
+    const auto stateBefore = allAsStored (db);
+
+    auto plan = planRestore (o, *backup);
+    ORG_REQUIRE_OK (plan);
+    RestoreOptions replace; replace.iconFolder = s.icons; replace.mode = RestoreMode::replace; replace.confirmReplace = true;
+    replace.safetyBackup = s.dir.path / "backups" / "before-restore.json";
+    ORG_REQUIRE_OK (restore (o, *plan, replace));
+
+    // Pinned: the sample is still there, exactly as it was, used by nothing, and not in Recently deleted.
+    CHECK (db.scalarInt ("SELECT count(*) FROM collection_nodes WHERE name = 'Made after the backup'") == 0);
+    CHECK (difference (samplesBefore, row()) == "");
+    CHECK (db.scalarInt ("SELECT count(*) FROM virtual_samples WHERE id = " + std::to_string (v) + " AND trashed_at IS NULL") == 1);
+    CHECK (db.scalarInt ("SELECT count(*) FROM collection_items WHERE virtual_id = " + std::to_string (v)) == 0);
+    CHECK (*o.virtualReferences (v) == 0);
+    CHECK (recentlyDeletedVirtualSamples (db)->size() == deletedBefore);
+    CHECK (db.scalarInt ("SELECT count(*) FROM virtual_recipe_history WHERE virtual_id = " + std::to_string (v)) == 1);
+    // Nothing is lost: the safety backup names it in its folder, and one undo step brings the folder back with it.
+    auto safety = readBackupFile (*replace.safetyBackup);
+    ORG_REQUIRE_OK (safety);
+    CHECK (sv::json::write (safety->document).find ("Apache idea") != std::string::npos);
+    ORG_REQUIRE_OK (o.undo());
+    CHECK (difference (stateBefore, allAsStored (db)) == "");
+    CHECK (*o.virtualReferences (v) == 1);
+    CHECK (*s.audioBefore == LibraryFiles (s.root));
+}
+
+TEST_CASE ("Backup acceptance: a backup that is saved can always be read back; a stored reference with members missing is written whole", "[organisation][backup][acceptance]")
+{
+    // Found by the organisation screenshot mode (22 December 2026): a reference kept as not found whose stored
+    // JSON had no contentHash and no sizeBytes was copied into the backup as it was, and the restore check then
+    // refused the backup the same build had just written ("item 20 is missing contentHash").
+    Source s;
+    auto& db = *s.db;
+    Organiser o (db);
+    const auto folder = db.scalarInt ("SELECT id FROM collection_nodes WHERE name = 'Atmospheres'");
+    auto keep = [&] (const std::string& key, const std::string& json)
+    {
+        db.prepare ("INSERT INTO collection_pending_items (node_id, sort_key, reference_json, reason, created_at, last_checked_at) VALUES (?1, ?2, ?3, 'no sample with this content or path', ?4, ?4)")
+            .bind (1, folder).bind (2, key).bind (3, json).bind (4, sv::nowIso()).exec();
+    };
+    keep ("x1", "{\"kind\":\"original\",\"library\":\"Samples SSD\",\"relPath\":\"Stabs/Hoover_Stab_Rave_F_172.wav\",\"filename\":\"Hoover_Stab_Rave_F_172.wav\"}");
+    keep ("x2", "{\"kind\":\"virtual\",\"virtualUuid\":\"01a29b53-7334-7370-b1f7-000000000001\",\"extra\":1}");
+    const auto before = allAsStored (db);
+    ORG_REQUIRE_OK (writeBackupFile (o, s.backupFile, s.options()));
+    auto backup = readBackupFile (s.backupFile);
+    ORG_REQUIRE_OK (backup);
+    CHECK (backup->summary.pendingItems == 2);
+    const auto text = orgtest::readText (s.backupFile);
+    CHECK (text.find ("Hoover_Stab_Rave_F_172.wav") != std::string::npos);
+    CHECK (text.find ("\"extra\"") == std::string::npos);
+    auto plan = planRestore (o, *backup);
+    ORG_REQUIRE_OK (plan);
+    CHECK (plan->unresolved == 2);
+    CHECK (difference (before, allAsStored (db)) == "");       // the stored references themselves are not rewritten
+
+    // One that names no file cannot be written whole: no file is saved, and the reason says which reference.
+    keep ("x3", "{\"kind\":\"original\",\"library\":\"Samples SSD\"}");
+    const auto other = s.dir.path / "backups" / "second.svorg.json";
+    auto refused = writeBackupFile (o, other, s.options());
+    REQUIRE_FALSE (refused.ok());
+    CHECK (refused.error().message.find ("names no file") != std::string::npos);
+    CHECK_FALSE (fs::exists (other));
+    int leftovers = 0;
+    for (auto& e : fs::directory_iterator (other.parent_path())) if (e.path().filename().string().find (".tmp-") != std::string::npos) ++leftovers;
+    CHECK (leftovers == 0);
+    CHECK (orgtest::readText (s.backupFile) == text);
     CHECK (*s.audioBefore == LibraryFiles (s.root));
 }
