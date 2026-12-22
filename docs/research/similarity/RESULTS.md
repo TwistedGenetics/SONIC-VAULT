@@ -1007,3 +1007,31 @@ this machine, after the scan itself (16 ms per file here). Not measured: anythin
 after a reboot (only the guest page cache was dropped); `pitchRelationsOf` at scale (it decodes; seeded sounds have no
 files); 5M; any Mac.
 
+### 8.2 After the changes (code of `8e1fac7f`; one complete run on 22 December, 02:22 to 02:28 UTC, after the workspace restart; interrupted runs were discarded)
+
+Changes, exact results unchanged: interface queries search exact indexes of 131,072 rows or more with up to 4 threads
+(here 2; the order of results is total, so the lists are the single-threaded ones: tested with ties); a regrouping
+reads only the sounds a pair or a decision names; the cache state is two bytes per item. **The answers digest of the 200
+queries (ids, float score bits, copies, duplicates) is identical before and after at every size**: `9fd1635cc61580c6`
+(10k), `4ebec6fc53a92a83` (100k), `0d5bb32916822be9` (1M); the near pairs and groups are the same counts.
+
+| Measure | 10k | 100k | 1M before | 1M after |
+|---|---|---|---|---|
+| start-up until searchable (cold) | 64 ms | 581 ms | 7,244 ms | 7,001 ms |
+| cold first query | 2.2 ms | 4.8 ms | 47.3 ms | 28.0 ms |
+| warm `findSimilar`, spectral, p95 | 1.26 ms | 4.40 ms | 43.2 ms | **20.8 ms** |
+| warm `findSimilar`, pitch-independent, p95 | 1.28 ms | 5.63 ms | 54.9 ms | **31.3 ms** |
+| warm Similar-tab query, p95 | 1.40 ms | 4.64 ms | 43.5 ms | 21.0 ms |
+| a pass with nothing new | 23 ms | 308 ms | 8,440 ms | 7,739 ms |
+| a new sound indexed at N | 21.9 ms | 25.0 ms | 82.8 ms | 72.6 ms |
+| added resident memory after start-up | 49 MiB | 438 MiB (101 anonymous) | 1,273 MiB (1,016 anonymous) | 1,120 MiB (**864 anonymous**, 256 file-backed) |
+| added resident memory after a pass | 60 MiB | 549 MiB (104 anonymous) | 1,763 MiB (1,262 anonymous) | 1,453 MiB (**952 anonymous**, 501 file-backed) |
+
+**Criteria after the changes.** C1 is now met at 1M (20.8 and 31.3 ms against 50). C2, C3, C4, C6, C7 stay met. **C5
+is still MISSED** on the measure stated beforehand (added resident memory at 1M: 1,120 MiB after start-up, 1,453 after a
+pass, against < 1 GB and ≤ 256 MiB). Of that, the service's own heap is 864 to 952 MiB (under 1 GiB); the rest is
+SQLite's memory-mapped database pages, which the system reclaims under pressure. The two exact indexes alone are
+about 675 MiB (computed from §6.2), so the draft's 256 MiB cannot be met by exact in-memory search of both vectors at
+1M: that needs the vectors searched from a memory-mapped file, or one mode loaded on demand, or the owner's choice of
+budget (E-Q4). Not done here. On a 2-vCPU machine the threaded search uses both cores for the length of a query.
+
