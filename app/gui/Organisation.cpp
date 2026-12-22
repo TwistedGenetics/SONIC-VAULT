@@ -19,6 +19,7 @@
 #include <cmath>
 #include <map>
 #include <set>
+#include <unordered_set>
 
 namespace sv::gui {
 
@@ -3639,10 +3640,26 @@ bool removeListedItem (AppModel& model, int index)
     return true;
 }
 
-bool addSamplesTo (AppModel& model, std::int64_t node, const std::vector<std::int64_t>& sampleIds)
+std::vector<virt::ItemRef> sampleRefs (const std::vector<std::int64_t>& sampleIds)
 {
     std::vector<virt::ItemRef> refs;
     for (auto id : sampleIds) refs.push_back ({ virt::ItemRef::Kind::sample, id });
+    return refs;
+}
+
+std::vector<virt::ItemRef> selectedRefs (AppModel& model)
+{
+    const auto originals = model.selectedSampleIds();                  // without those in Recently deleted
+    const std::unordered_set<std::int64_t> there (originals.begin(), originals.end());
+    std::vector<virt::ItemRef> refs;
+    for (const auto& r : model.selection().items())
+        if (r.kind == RowKind::virtualSample) refs.push_back ({ virt::ItemRef::Kind::virtualSample, -r.id });
+        else if (r.kind == RowKind::original && there.count (r.id) > 0) refs.push_back ({ virt::ItemRef::Kind::sample, r.id });
+    return refs;
+}
+
+bool addSamplesTo (AppModel& model, std::int64_t node, const std::vector<virt::ItemRef>& refs)
+{
     return model.organise ("Could not add the samples", [&]() -> sv::Result<void>
     {
         auto r = model.organisation().addItems (virt::NodeId { node }, refs);
@@ -3651,11 +3668,9 @@ bool addSamplesTo (AppModel& model, std::int64_t node, const std::vector<std::in
     });
 }
 
-std::optional<std::int64_t> newCollectionWith (AppModel& model, const std::vector<std::int64_t>& sampleIds)
+std::optional<std::int64_t> newCollectionWith (AppModel& model, const std::vector<virt::ItemRef>& refs)
 {
     auto& o = model.organisation();
-    std::vector<virt::ItemRef> refs;
-    for (auto id : sampleIds) refs.push_back ({ virt::ItemRef::Kind::sample, id });
     std::optional<std::int64_t> made;
     const bool ok = model.organise ("Could not make the collection", [&]
     {
@@ -3676,15 +3691,15 @@ std::optional<std::int64_t> newCollectionWith (AppModel& model, const std::vecto
     return ok ? made : std::nullopt;
 }
 
-juce::PopupMenu addToMenu (AppModel& model, std::vector<std::int64_t> sampleIds)
+juce::PopupMenu addToMenu (AppModel& model, std::vector<virt::ItemRef> refs)
 {
     AppModel* m = &model;
     juce::PopupMenu menu;
-    menu.addItem ("New Collection", [m, sampleIds] { newCollectionWith (*m, sampleIds); });
+    menu.addItem ("New Collection", [m, refs] { newCollectionWith (*m, refs); });
     const auto targets = itemTargets (model.organisation(), 0);
     if (! targets.empty()) menu.addSeparator();
     for (const auto& [target, label] : targets)
-        menu.addItem (utf8 (label), [m, sampleIds, target = target] { addSamplesTo (*m, target, sampleIds); });
+        menu.addItem (utf8 (label), [m, refs, target = target] { addSamplesTo (*m, target, refs); });
     return menu;
 }
 

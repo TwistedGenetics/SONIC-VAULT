@@ -506,6 +506,8 @@ public:
     void resetField (std::int64_t id, const std::string& field);
     /** SV-R24: "none, set by you" (category, root_note, bpm, key). */
     /** SV-BETA-008: accept makes the row's value yours (one undo step); reject records the answer, changing no value. */
+    /** Shown in the status line until the next edit. */
+    void sayInStatusLine (std::string text) { editError = std::move (text); notify (onStatus); }
     void acceptReview (std::int64_t id, const Detail::ReviewRow& row);
     void rejectReview (std::int64_t id, const Detail::ReviewRow& row);
     void clearField (std::int64_t id, const std::string& field);

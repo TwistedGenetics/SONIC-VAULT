@@ -5471,6 +5471,19 @@ private:
         check (queries == 1, "D-57 review 3: one query for the tags of the whole selection (" + std::to_string (queries) + ")");
         model->undo(); model->undo();
 
+        // 4. A drag leaves out what the library knows to be missing, and virtual samples, and says so.
+        const auto status = db.scalarText ("SELECT status FROM sample_files WHERE id = " + std::to_string (picked[1]));
+        juce::String none, some;
+        db.exec ("UPDATE sample_files SET status = 'missing' WHERE id = " + std::to_string (picked[1]));
+        const auto two = browser().filesToDrag (0, &some);
+        db.exec ("UPDATE sample_files SET status = '" + status + "' WHERE id = " + std::to_string (picked[1]));
+        check (two.size() == 2 && some == "Dragging 2 of 5: 1 is offline or missing; 2 are virtual samples with no file yet (export makes one)",
+               "D-57 review 4: a drag of 3 files (one missing) and 2 slices offers 2 files and says why: \"" + some.toStdString() + "\"");
+        model->sayInStatusLine (some.toStdString());
+        check (model->statusText() == some.toStdString(), "D-57 review 4: the status line shows it");
+        click (0);
+        check (browser().filesToDrag (0, &none).size() == 1 && none.isEmpty(), "D-57 review 4: when nothing is left out, nothing is said");
+
         // 5. Accept: the value and the recorded answer are saved together, or neither is.
         Detail::ReviewRow row;
         row.field = "bpm"; row.label = "Suggested"; row.value = "123"; row.method = "review-test/1"; row.number = 123.0; row.suggestion = row.canAccept = true;
