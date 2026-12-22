@@ -577,8 +577,7 @@ is 0.551033 at 44.1 kHz and 0.550646 at 48 kHz. A silent channel gives no value.
 - T9 is no longer ERROR for these two. It stays ERROR for Signalsmith Stretch and Bungee.
 
 **T11 stays ERROR (not measured).** It is the owner's blind listening test on owner-chosen material and
-the owner's system; Stream C cannot run it (CLAUDE.md rule 12). It waits for owner question C-4 (Q26 in the
-owner package, by the package's numbering of C-1 as Q23).
+the owner's system; Stream C cannot run it (CLAUDE.md rule 12). It waits for owner question C-4 (Q26).
 
 **Consequence.** Nothing changes for S-5: stage 5b and 5a's keep-length modes stay refused, and the S-5
 test keeps failing and gating. No candidate passes.
