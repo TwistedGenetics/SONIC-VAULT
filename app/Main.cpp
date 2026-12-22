@@ -2866,13 +2866,15 @@ private:
         const auto chips = model->chips();
         main.createComponentSnapshot (main.getLocalBounds(), true, 1.0f);
         const auto areas = top.chipAreas();
+        const int behind = top.chipsBehindMore();
         snap (main, "d57-search-chips.png");
         bool removedOne = false;
         for (auto& [id, area] : areas)
             if (id.rfind ("tempo:", 0) == 0) { model->removeChip (id); removedOne = true; break; }
         bool tempoLeft = false;
         for (auto& c : model->chips()) tempoLeft = tempoLeft || c.kind == "tempo";
-        check (chips.size() == 3 && areas.size() == 3 && removedOne && ! tempoLeft && model->chips().size() == 2, "SV-BETA-013: each filter has its own remove mark; removing the tempo leaves the other two");
+        check (chips.size() == 3 && (int) areas.size() - (behind > 0 ? 1 : 0) + behind == 3 && removedOne && ! tempoLeft && model->chips().size() == 2,
+               "SV-BETA-013: every filter can be removed (" + std::to_string (behind) + " of 3 behind the \"+N\" mark); removing the tempo leaves the other two");
         typeSearch ({});
         typeSearch ("breaks 165-180 F#");
         model->setSearchMode (sv::search::TypedMode::text);

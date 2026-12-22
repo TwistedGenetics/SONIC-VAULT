@@ -39,6 +39,7 @@ public:
     void showModeMenu();
     juce::Rectangle<int> modeArea() const { return modeBox; }
     const std::vector<std::pair<std::string, juce::Rectangle<float>>>& chipAreas() const { return chipBoxes; }
+    int chipsBehindMore() const { return (int) hiddenChips.size(); }
 private:
     void textEditorTextChanged (juce::TextEditor&) override;
     void textEditorReturnKeyPressed (juce::TextEditor&) override;
@@ -46,7 +47,8 @@ private:
     AppModel& model;
     juce::TextEditor search;
     juce::Rectangle<int> searchBox, scopeBox, modeBox;
-    std::vector<std::pair<std::string, juce::Rectangle<float>>> chipBoxes;   // as painted
+    std::vector<std::pair<std::string, juce::Rectangle<float>>> chipBoxes;   // as painted; "more": the ones below
+    std::vector<search::Chip> hiddenChips;                                   // filters with no room of their own
 public:
     juce::Rectangle<int> searchArea() const { return searchBox; }
 private:

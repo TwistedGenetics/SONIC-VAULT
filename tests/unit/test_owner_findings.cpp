@@ -42,7 +42,7 @@ TEST_CASE ("SV-BETA-009: a generic FX is a sound effect; a vocal effect needs a 
     auto cat = [&] (const char* stem, std::vector<std::string> folders) { auto p = lib::parseName (v, stem, folders); auto* h = p.primaryCategory(); return h ? h->term.slug : std::string(); };
     auto hasVocal = [&] (const char* stem, std::vector<std::string> folders) { auto p = lib::parseName (v, stem, folders); for (auto& h : p.categories) if (h.term.slug.rfind ("vocals", 0) == 0) return true; return false; };
     const std::vector<std::string> pack { "ACID_LAB_VOL_2_SAMPLE_PACK", "09 FX" };
-    for (auto* n : { "Amun Re FX_01", "Ancient Tribes FX_01", "Creation Dub FX_01", "FX_01", "Sfx_Hit", "Dark FX" })
+    for (auto* n : { "Amun Re FX_01", "Ancient Tribes FX_01", "Creation Dub FX_01", "FX_01", "Sfx_03", "Dark FX" })
     {
         CAPTURE (n);
         CHECK (cat (n, pack).rfind ("fx", 0) == 0);

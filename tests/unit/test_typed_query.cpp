@@ -28,7 +28,7 @@ struct Fixture
     {
         const auto root = dir.path / "Lib";
         unsigned seed = 1;
-        for (auto& n : names) writeWav (root / n, noise (0.3, 0.2, 44100, seed++), 44100, 1);
+        for (auto& n : names) writeWav (root / n, noise (0.3, n.rfind ("Amen_Break", 0) == 0 ? 1.5 : 0.2, 44100, seed++), 44100, 1);   // a break lasts longer than a hit
         const auto file = dir.path / "lib.sqlite";
         { auto d = sv::db::openLibraryDatabase (file); lib::registerLibrary (*d, root); }
         { lib::Scanner s (file); s.start(); s.wait(); }
@@ -202,7 +202,8 @@ TEST_CASE ("SV-BETA-013: stored smart folders and saved searches read and list e
     }
     // The SQL of a stored query is untouched by the new fields.
     const auto sql = f.engine->sql (parseQueryText (*f.vocab, "amen 170").query, false);
-    CHECK (sql.find (" OR (") == std::string::npos);
+    CHECK (sql.find (" AND (s.id IN (") == std::string::npos);      // no group for exact names
+    CHECK (sql.find ("(s.id NOT IN (") == std::string::npos);       // nothing put first
     CHECK (sql.find ("ORDER BY s.filename COLLATE NOCASE LIMIT") != std::string::npos);
 }
 

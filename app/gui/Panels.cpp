@@ -192,11 +192,17 @@ void TopBar::paint (juce::Graphics& g)
     // SV-BETA-013: every filter has its own remove mark; "Offline hidden" is one of them.
     auto chips = model.chips();
     if (model.offlineHidden()) chips.push_back ({ "offline", "Offline hidden", "offline" });
+    // Every filter in force can be seen and removed: those that do not fit are behind a "+N" at the end.
+    const float chipsEnd = (float) modeBox.getX() - 6;
+    float needed = 0;
+    for (auto& chip : chips) needed += pillWidth (juce::String::fromUTF8 (chip.label.c_str()), cf, 9) + 14 + 8;
+    const float moreW = x + needed - 8 > chipsEnd ? 44.0f : 0.0f;
+    hiddenChips.clear();
     for (auto& chip : chips)
     {
         const auto label = juce::String::fromUTF8 (chip.label.c_str());
         const float w = pillWidth (label, cf, 9) + 14;
-        if (x + w > (float) modeBox.getX() - 6) break;
+        if (! hiddenChips.empty() || x + w > chipsEnd - moreW) { hiddenChips.push_back (chip); continue; }
         const bool tempo = chip.kind != "category";
         const auto ink = tempo ? t.colour (C::chipTempoInk) : t.colour (C::chipCategoryInk);
         const auto box = juce::Rectangle<float> (x, cy - t.size (S::chipHeight) / 2, w, t.size (S::chipHeight));
@@ -209,6 +215,12 @@ void TopBar::paint (juce::Graphics& g)
         g.drawLine ({ cross.getTopRight(), cross.getBottomLeft() }, 1.6f);
         chipBoxes.push_back ({ chip.id, box });
         x += w + 8;
+    }
+    if (! hiddenChips.empty())
+    {
+        const auto box = juce::Rectangle<float> (chipsEnd - 38, cy - t.size (S::chipHeight) / 2, 38, t.size (S::chipHeight));
+        drawPill (g, box, "+" + juce::String ((int) hiddenChips.size()), t.colour (C::chipTempoBg), t.colour (C::chipTempoInk), cf);
+        chipBoxes.push_back ({ "more", box });
     }
     {
         const auto r = modeBox.toFloat();
@@ -308,6 +320,21 @@ void TopBar::mouseUp (const juce::MouseEvent& e)
     for (const auto& [id, area] : chipBoxes)
         if (area.contains (e.position))
         {
+            if (id == "more")
+            {
+                juce::PopupMenu m;
+                m.addSectionHeader ("Remove a filter");
+                for (int k = 0; k < (int) hiddenChips.size(); ++k) m.addItem (k + 1, juce::String::fromUTF8 (hiddenChips[(size_t) k].label.c_str()));
+                juce::Component::SafePointer<TopBar> safe (this);
+                m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (area.toNearestInt())), [safe, list = hiddenChips] (int r)
+                {
+                    if (! safe || r <= 0) return;
+                    const auto& chosen = list[(size_t) (r - 1)].id;
+                    if (chosen == "offline") safe->model.setOfflineHidden (false); else safe->model.removeChip (chosen);
+                    safe->resized(); safe->repaint();
+                });
+                return;
+            }
             if (id == "offline") model.setOfflineHidden (false); else model.removeChip (std::string (id));
             resized(); repaint(); return;
         }

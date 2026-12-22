@@ -438,7 +438,7 @@ TEST_CASE ("Organiser: smart folders and saved searches store versioned rules; s
     CHECK (o.smartQuery (*smart)->bpmMax == 180);
 
     // A stored definition from a newer version, or one with an unknown rule, is refused with a reason.
-    t.db->exec ("UPDATE saved_queries SET query_json = '{\"version\":3,\"text\":\"x\"}' WHERE node_id = " + std::to_string (smart->value));
+    t.db->exec ("UPDATE saved_queries SET query_json = '{\"version\":" + std::to_string (sv::search::smartQueryVersion + 1) + ",\"text\":\"x\"}' WHERE node_id = " + std::to_string (smart->value));
     CHECK (o.smartQuery (*smart).error().code == errc::newerVersion);
     t.db->exec ("UPDATE saved_queries SET query_json = '{\"text\":\"x\",\"mood\":\"dark\"}' WHERE node_id = " + std::to_string (smart->value));
     CHECK (o.smartQuery (*smart).error().code == errc::damaged);

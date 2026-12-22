@@ -451,6 +451,7 @@ void Scanner::measureSelected (db::Database& db)
     for (const auto& l : listLibraries (db)) if (l.online) online.insert (l.id);
     SamplePaths paths (db);
     auto st = db.prepare ("SELECT s.filename, s.status, s.library_id, l.name, l.enabled, s.audio_hash IS NULL FROM sample_files s JOIN libraries l ON l.id = s.library_id WHERE s.id = ?1");
+    std::error_code ec;
     for (auto id : left)
     {
         st.reset(); st.bind (1, id);
@@ -458,7 +459,7 @@ void Scanner::measureSelected (db::Database& db)
         std::string why;
         if (! online.count (st.int64 (2))) why = "its library \"" + st.text (3) + "\" is offline";
         else if (st.int32 (4) == 0) why = "its library \"" + st.text (3) + "\" is turned off";
-        else if (st.text (1) == "missing" || ! paths.sample (id).available()) why = "the file is missing";
+        else if (st.text (1) == "missing" || ! paths.sample (id).available() || ! std::filesystem::exists (paths.sample (id).path, ec)) why = "the file is missing";
         else if (st.text (1) == "corrupt" || st.text (1) == "unsupported") why = "the file could not be read";
         else if (st.text (1) != "analysed" || st.int32 (5) != 0) why = "it has not been scanned yet";
         else if (r.cancelled) continue;                                     // not reached: counted, not a fault of the file

@@ -242,6 +242,7 @@ ParsedName parseName (const Vocabulary& vocab, std::string_view stem, const std:
         list.push_back ({ t, conf, src, m });
     };
 
+    double effectWeight = 0;      // of the strongest bare "FX" (SV-BETA-009, below)
     // Longest phrase first, within one group (filename or a single folder name).
     for (std::size_t i = 0; i < tokens.size(); ++i)
     {
@@ -274,6 +275,7 @@ ParsedName parseName (const Vocabulary& vocab, std::string_view stem, const std:
                 if (t.kind == "category") addLabel (out.categories, t, base * w, src, phrase);
                 else if (t.kind == "genre") addLabel (out.genres, t, 0.7 * w, src, phrase);
                 else addLabel (out.characteristics, t, 0.6 * w, src, phrase);
+                if (t.slug == "fx" && phrase == "fx") effectWeight = std::max (effectWeight, w);
             }
             for (int k = 0; k < len; ++k) used[i + (std::size_t) k] = true;
             break;
@@ -295,7 +297,7 @@ ParsedName parseName (const Vocabulary& vocab, std::string_view stem, const std:
             if (auto effect = vocab.bySlug ("category", "vocals.fx"))
             {
                 const LabelHit base = *fx;
-                addLabel (out.categories, *effect, base.confidence * 0.65 / 0.6, base.source, base.matched);
+                addLabel (out.categories, *effect, (0.6 + 0.05 * std::min (2, effect->depth)) * effectWeight, base.source, base.matched);
             }
     }
 
