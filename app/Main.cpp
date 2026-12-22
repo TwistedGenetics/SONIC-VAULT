@@ -5403,17 +5403,25 @@ private:
         const auto select = timed ([&] { model->selectAll(); });
         const auto ids = model->selectedSampleIds();
         std::fprintf (stdout, "measured on %d samples (ms, message thread, with the window's refresh): select all %.0f\n", (int) ids.size(), select);
+        const auto was = metadata();
         auto edit = [&] (const char* what, const std::function<void()>& change)
         {
             const auto done1 = timed (change), undo = timed ([&] { model->undo(); }), redo = timed ([&] { model->redo(); });
             model->undo();
             std::fprintf (stdout, "measured: %s: edit %.0f, undo %.0f, redo %.0f\n", what, done1, undo, redo);
+            // A real file's automatic category came from its name, and Undo reads that name again. A synthetic row (svault
+            // gen-rows) was given a category without its name being read, so Undo to "automatic" may give it another one.
+            std::set<std::int64_t> real, made;
+            for (const auto id : changedSince (was)) (model->database().scalarInt ("SELECT l.state = 'online' FROM sample_files s JOIN libraries l ON l.id = s.library_id WHERE s.id = " + std::to_string (id)) != 0 ? real : made).insert (id);
+            std::string first;
+            const auto now = metadata();
+            for (const auto* set : { &real, &made }) if (! set->empty()) first += "; e.g. " + nameOf (*set->begin()) + ": was \"" + was.at (*set->begin()) + "\", is \"" + now.at (*set->begin()) + "\"";
+            check (real.empty(), "after " + std::string (what) + " of all " + std::to_string (ids.size()) + " samples, its Undo, Redo and Undo, every real file's rating, favourite, category and tags are as they were ("
+                   + std::to_string (real.size()) + " real files differ; " + std::to_string (made.size()) + " synthetic rows differ" + first + ")");
         };
-        const auto was = metadata();
         edit ("rating", [&] { model->setRatings (ids, 3); });
         edit ("tag", [&] { model->addTagTo (ids, "measured"); });
         edit ("category", [&] { model->setPrimaryCategories (ids, taxon); });
-        check (changedSince (was).empty(), "after each edit of all " + std::to_string (ids.size()) + " samples, its Undo, Redo and Undo: every rating, favourite, category and tag is as it was");
     }
     void panelCleared()
     {

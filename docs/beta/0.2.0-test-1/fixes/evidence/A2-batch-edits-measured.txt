@@ -1,0 +1,164 @@
+[svrun] 21:09:49 waiting for slot (intA-m)
+[svrun] 21:25:02 running (intA-m)
+Filters: "Batch edit measurement*"
+Randomness seeded to: 1518858236
+batch: rating: 41 ms wall for 13012 samples; executing SQL 28 ms in 39038 statements; the rest (compiling, C++) 13 ms
+        22 ms    13012 x  INSERT INTO sample_user (sample_id, rating, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT (sample_id) DO UPDATE 
+         5 ms    26024 x  SELECT rating, favourite, notes FROM sample_user WHERE sample_id = ?1
+         1 ms        1 x  COMMIT
+         0 ms        1 x  BEGIN IMMEDIATE
+  its undo: 20 ms wall for 13012 samples; executing SQL 15 ms in 13014 statements; the rest (compiling, C++) 5 ms
+        14 ms    13012 x  INSERT INTO sample_user (sample_id, rating, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT (sample_id) DO UPDATE 
+         1 ms        1 x  COMMIT
+         0 ms        1 x  BEGIN IMMEDIATE
+  its redo: 21 ms wall for 13012 samples; executing SQL 11 ms in 13014 statements; the rest (compiling, C++) 10 ms
+        11 ms    13012 x  INSERT INTO sample_user (sample_id, rating, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT (sample_id) DO UPDATE 
+         0 ms        1 x  BEGIN IMMEDIATE
+         0 ms        1 x  COMMIT
+batch: tag: 300 ms wall for 13012 samples; executing SQL 453 ms in 172430 statements; the rest (compiling, C++) -153 ms
+       198 ms    13012 x  SELECT s.filename, fo.rel_path, COALESCE(u.notes, ''), COALESCE(p.name, ''), (SELECT group_concat(t.name, ' ')
+        90 ms    13012 x  DELETE FROM sample_fts WHERE rowid = ?1
+        47 ms    13012 x  INSERT OR IGNORE INTO sample_tags (sample_id, tag_id, source) SELECT ?1, id, 'user' FROM tags WHERE name = ?2
+        43 ms    13012 x  INSERT INTO sample_fts (rowid, name, folders, pack, labels, tags, notes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+        19 ms    26024 x  SELECT g.name FROM sample_tags x JOIN tags g ON g.id = x.tag_id WHERE x.sample_id = ?1 ORDER BY g.name
+        18 ms    15214 x  REPLACE INTO 'main'.'sample_fts_data'(id, block) VALUES(?,?)
+        13 ms        1 x  COMMIT
+         8 ms       13 x  DELETE FROM 'main'.'sample_fts_data' WHERE id>=? AND id<=?
+  its undo: 232 ms wall for 13012 samples; executing SQL 377 ms in 150673 statements; the rest (compiling, C++) -145 ms
+       172 ms    13012 x  SELECT s.filename, fo.rel_path, COALESCE(u.notes, ''), COALESCE(p.name, ''), (SELECT group_concat(t.name, ' ')
+        86 ms    13012 x  DELETE FROM sample_fts WHERE rowid = ?1
+        36 ms    13012 x  INSERT INTO sample_fts (rowid, name, folders, pack, labels, tags, notes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+        26 ms        1 x  COMMIT
+        13 ms    19550 x  REPLACE INTO 'main'.'sample_fts_data'(id, block) VALUES(?,?)
+        10 ms       15 x  DELETE FROM 'main'.'sample_fts_data' WHERE id>=? AND id<=?
+        10 ms    13012 x  SELECT g.name FROM sample_tags x JOIN tags g ON g.id = x.tag_id WHERE x.sample_id = ?1 ORDER BY g.name
+         9 ms    13012 x  DELETE FROM sample_tags WHERE sample_id = ?1 AND tag_id = (SELECT id FROM tags WHERE name = ?2)
+  its redo: 275 ms wall for 13012 samples; executing SQL 422 ms in 158988 statements; the rest (compiling, C++) -147 ms
+       192 ms    13012 x  SELECT s.filename, fo.rel_path, COALESCE(u.notes, ''), COALESCE(p.name, ''), (SELECT group_concat(t.name, ' ')
+        96 ms    13012 x  DELETE FROM sample_fts WHERE rowid = ?1
+        44 ms    13012 x  INSERT OR IGNORE INTO sample_tags (sample_id, tag_id, source) SELECT ?1, id, 'user' FROM tags WHERE name = ?2
+        34 ms    13012 x  INSERT INTO sample_fts (rowid, name, folders, pack, labels, tags, notes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+        15 ms    14921 x  REPLACE INTO 'main'.'sample_fts_data'(id, block) VALUES(?,?)
+        10 ms    13012 x  SELECT T.'rowid' FROM 'main'.'sample_fts_docsize' T WHERE T.'rowid'=?
+         8 ms        9 x  DELETE FROM 'main'.'sample_fts_data' WHERE id>=? AND id<=?
+         7 ms    13012 x  SELECT g.name FROM sample_tags x JOIN tags g ON g.id = x.tag_id WHERE x.sample_id = ?1 ORDER BY g.name
+batch: category: 465 ms wall for 13012 samples; executing SQL 611 ms in 212080 statements; the rest (compiling, C++) -146 ms
+       218 ms    13012 x  SELECT s.filename, fo.rel_path, COALESCE(u.notes, ''), COALESCE(p.name, ''), (SELECT group_concat(t.name, ' ')
+       114 ms    13012 x  DELETE FROM sample_fts WHERE rowid = ?1
+        73 ms    13012 x  INSERT INTO sample_labels (sample_id, taxon_id, state, source, confidence, is_primary, locked, updated_at) VAL
+        59 ms    13012 x  UPDATE sample_labels SET is_primary = 0, updated_at = ?2 WHERE sample_id = ?1 AND is_primary = 1 AND EXISTS (S
+        40 ms    13012 x  INSERT INTO sample_fts (rowid, name, folders, pack, labels, tags, notes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+        35 ms    13012 x  INSERT INTO label_feedback (sample_id, subject, taxon_id, new_value, action, created_at) VALUES (?1, ?2, ?3, ?
+        16 ms    15705 x  REPLACE INTO 'main'.'sample_fts_data'(id, block) VALUES(?,?)
+        13 ms    26024 x  SELECT taxon_id, locked FROM sample_labels WHERE sample_id = ?1 AND is_primary = 1 AND state = 'active' AND (s
+  its undo: 3046 ms wall for 13012 samples; executing SQL 5227 ms in 640981 statements; the rest (compiling, C++) -2181 ms
+      2479 ms    13012 x  SELECT s.filename, s.rel_path, s.duration_ms, l.purpose, (s.embedded_root_midi IS NOT NULL OR s.embedded_bpm I
+       581 ms    53244 x  INSERT INTO sample_labels (sample_id, taxon_id, state, source, confidence, is_primary, locked, updated_at) VAL
+       277 ms    70877 x  INSERT INTO assertions (sample_id, subject, taxon_id, value_text, value_num, source, confidence, producer, evi
+       276 ms    39036 x  INSERT INTO analysis_stages (sample_id, stage, version, state, detail, updated_at) VALUES (?1, ?2, ?3, ?4, ?5,
+       229 ms    13012 x  SELECT s.filename, fo.rel_path, COALESCE(u.notes, ''), COALESCE(p.name, ''), (SELECT group_concat(t.name, ' ')
+       203 ms    78072 x  SELECT source, locked FROM sample_attributes WHERE sample_id = ?1 AND attr_key = ?2
+       193 ms        1 x  COMMIT
+       188 ms    16896 x  INSERT INTO sample_attributes (sample_id, attr_key, value_num, value_text, value_state, source, confidence, lo
+  its redo: 523 ms wall for 13012 samples; executing SQL 695 ms in 174258 statements; the rest (compiling, C++) -172 ms
+       237 ms    13012 x  SELECT s.filename, fo.rel_path, COALESCE(u.notes, ''), COALESCE(p.name, ''), (SELECT group_concat(t.name, ' ')
+       119 ms    13012 x  DELETE FROM sample_fts WHERE rowid = ?1
+       101 ms    13012 x  INSERT INTO sample_labels (sample_id, taxon_id, state, source, confidence, is_primary, locked, updated_at) VAL
+        57 ms        1 x  COMMIT
+        53 ms    13012 x  UPDATE sample_labels SET is_primary = 0, updated_at = ?2 WHERE sample_id = ?1 AND is_primary = 1 AND EXISTS (S
+        44 ms    13012 x  INSERT INTO sample_fts (rowid, name, folders, pack, labels, tags, notes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+        29 ms    13012 x  INSERT INTO label_feedback (sample_id, subject, taxon_id, new_value, action, created_at) VALUES (?1, ?2, ?3, ?
+        19 ms    16622 x  REPLACE INTO 'main'.'sample_fts_data'(id, block) VALUES(?,?)
+===============================================================================
+test cases: 1 | 1 passed
+assertions: - none -
+
+rating: 286 ms wall for 13012 samples; executing SQL 45 ms in 65062 statements; the rest (compiling, C++) 241 ms
+  its undo: 163 ms wall for 13012 samples; executing SQL 32 ms in 39038 statements; the rest (compiling, C++) 131 ms
+  its redo: 164 ms wall for 13012 samples; executing SQL 29 ms in 39038 statements; the rest (compiling, C++) 135 ms
+tag: 2831 ms wall for 13012 samples; executing SQL 2339 ms in 305388 statements; the rest (compiling, C++) 492 ms
+  its undo: 2253 ms wall for 13012 samples; executing SQL 2011 ms in 277125 statements; the rest (compiling, C++) 242 ms
+  its redo: 2465 ms wall for 13012 samples; executing SQL 2017 ms in 290572 statements; the rest (compiling, C++) 448 ms
+category: 4248 ms wall for 13012 samples; executing SQL 2618 ms in 343949 statements; the rest (compiling, C++) 1630 ms
+  its undo: 31690 ms wall for 13012 samples; executing SQL 34818 ms in 811879 statements; the rest (compiling, C++) -3128 ms
+  its redo: 3653 ms wall for 13012 samples; executing SQL 2485 ms in 305829 statements; the rest (compiling, C++) 1168 ms
+batch: rating: 38 ms wall for 13012 samples; executing SQL 17 ms in 39038 statements; the rest (compiling, C++) 21 ms
+  its undo: 22 ms wall for 13012 samples; executing SQL 14 ms in 13014 statements; the rest (compiling, C++) 8 ms
+  its redo: 22 ms wall for 13012 samples; executing SQL 17 ms in 13014 statements; the rest (compiling, C++) 5 ms
+batch: tag: 367 ms wall for 13012 samples; executing SQL 592 ms in 174430 statements; the rest (compiling, C++) -225 ms
+  its undo: 12 ms wall for 13012 samples; executing SQL 8 ms in 13014 statements; the rest (compiling, C++) 4 ms
+  its redo: 12 ms wall for 13012 samples; executing SQL 9 ms in 13014 statements; the rest (compiling, C++) 3 ms
+batch: category: 565 ms wall for 13012 samples; executing SQL 692 ms in 199707 statements; the rest (compiling, C++) -127 ms
+  its undo: 530 ms wall for 13012 samples; executing SQL 678 ms in 173272 statements; the rest (compiling, C++) -148 ms
+  its redo: 531 ms wall for 13012 samples; executing SQL 678 ms in 173272 statements; the rest (compiling, C++) -147 ms
+batch: rating: 42 ms wall for 13012 samples; executing SQL 23 ms in 39038 statements; the rest (compiling, C++) 19 ms
+        16 ms    13012 x  INSERT INTO sample_user (sample_id, rating, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT (sample_id) DO UPDATE 
+         6 ms    26024 x  SELECT rating, favourite, notes FROM sample_user WHERE sample_id = ?1
+         1 ms        1 x  COMMIT
+         0 ms        1 x  BEGIN IMMEDIATE
+  its undo: 21 ms wall for 13012 samples; executing SQL 13 ms in 13014 statements; the rest (compiling, C++) 8 ms
+        13 ms    13012 x  INSERT INTO sample_user (sample_id, rating, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT (sample_id) DO UPDATE 
+         0 ms        1 x  BEGIN IMMEDIATE
+         0 ms        1 x  COMMIT
+  its redo: 22 ms wall for 13012 samples; executing SQL 10 ms in 13014 statements; the rest (compiling, C++) 12 ms
+        10 ms    13012 x  INSERT INTO sample_user (sample_id, rating, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT (sample_id) DO UPDATE 
+         0 ms        1 x  BEGIN IMMEDIATE
+         0 ms        1 x  COMMIT
+batch: tag: 312 ms wall for 13012 samples; executing SQL 476 ms in 172430 statements; the rest (compiling, C++) -164 ms
+       202 ms    13012 x  SELECT s.filename, fo.rel_path, COALESCE(u.notes, ''), COALESCE(p.name, ''), (SELECT group_concat(t.name, ' ')
+       109 ms    13012 x  DELETE FROM sample_fts WHERE rowid = ?1
+        54 ms    13012 x  INSERT OR IGNORE INTO sample_tags (sample_id, tag_id, source) SELECT ?1, id, 'user' FROM tags WHERE name = ?2
+        35 ms    13012 x  INSERT INTO sample_fts (rowid, name, folders, pack, labels, tags, notes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+        18 ms    15214 x  REPLACE INTO 'main'.'sample_fts_data'(id, block) VALUES(?,?)
+        15 ms    26024 x  SELECT g.name FROM sample_tags x JOIN tags g ON g.id = x.tag_id WHERE x.sample_id = ?1 ORDER BY g.name
+        12 ms        1 x  COMMIT
+         8 ms       13 x  DELETE FROM 'main'.'sample_fts_data' WHERE id>=? AND id<=?
+  its undo: 231 ms wall for 13012 samples; executing SQL 376 ms in 150673 statements; the rest (compiling, C++) -145 ms
+       178 ms    13012 x  SELECT s.filename, fo.rel_path, COALESCE(u.notes, ''), COALESCE(p.name, ''), (SELECT group_concat(t.name, ' ')
+        80 ms    13012 x  DELETE FROM sample_fts WHERE rowid = ?1
+        40 ms    13012 x  INSERT INTO sample_fts (rowid, name, folders, pack, labels, tags, notes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+        24 ms        1 x  COMMIT
+        15 ms    19550 x  REPLACE INTO 'main'.'sample_fts_data'(id, block) VALUES(?,?)
+         9 ms    13012 x  DELETE FROM sample_tags WHERE sample_id = ?1 AND tag_id = (SELECT id FROM tags WHERE name = ?2)
+         7 ms       15 x  DELETE FROM 'main'.'sample_fts_data' WHERE id>=? AND id<=?
+         7 ms    13012 x  SELECT g.name FROM sample_tags x JOIN tags g ON g.id = x.tag_id WHERE x.sample_id = ?1 ORDER BY g.name
+  its redo: 275 ms wall for 13012 samples; executing SQL 420 ms in 158988 statements; the rest (compiling, C++) -145 ms
+       193 ms    13012 x  SELECT s.filename, fo.rel_path, COALESCE(u.notes, ''), COALESCE(p.name, ''), (SELECT group_concat(t.name, ' ')
+        87 ms    13012 x  DELETE FROM sample_fts WHERE rowid = ?1
+        55 ms    13012 x  INSERT OR IGNORE INTO sample_tags (sample_id, tag_id, source) SELECT ?1, id, 'user' FROM tags WHERE name = ?2
+        38 ms    13012 x  INSERT INTO sample_fts (rowid, name, folders, pack, labels, tags, notes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+        18 ms    14921 x  REPLACE INTO 'main'.'sample_fts_data'(id, block) VALUES(?,?)
+         7 ms        9 x  DELETE FROM 'main'.'sample_fts_data' WHERE id>=? AND id<=?
+         6 ms    13012 x  INSERT OR IGNORE INTO tags (name) VALUES (?1)
+         3 ms    13012 x  SELECT sz,origin FROM 'main'.'sample_fts_docsize' WHERE id=?
+batch: category: 473 ms wall for 13012 samples; executing SQL 609 ms in 212080 statements; the rest (compiling, C++) -136 ms
+       215 ms    13012 x  SELECT s.filename, fo.rel_path, COALESCE(u.notes, ''), COALESCE(p.name, ''), (SELECT group_concat(t.name, ' ')
+       112 ms    13012 x  DELETE FROM sample_fts WHERE rowid = ?1
+        86 ms    13012 x  INSERT INTO sample_labels (sample_id, taxon_id, state, source, confidence, is_primary, locked, updated_at) VAL
+        44 ms    13012 x  UPDATE sample_labels SET is_primary = 0, updated_at = ?2 WHERE sample_id = ?1 AND is_primary = 1 AND EXISTS (S
+        42 ms    13012 x  INSERT INTO sample_fts (rowid, name, folders, pack, labels, tags, notes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+        36 ms    13012 x  INSERT INTO label_feedback (sample_id, subject, taxon_id, new_value, action, created_at) VALUES (?1, ?2, ?3, ?
+        19 ms    26024 x  SELECT taxon_id, locked FROM sample_labels WHERE sample_id = ?1 AND is_primary = 1 AND state = 'active' AND (s
+        17 ms    15705 x  REPLACE INTO 'main'.'sample_fts_data'(id, block) VALUES(?,?)
+  its undo: 2936 ms wall for 13012 samples; executing SQL 5020 ms in 640981 statements; the rest (compiling, C++) -2084 ms
+      2381 ms    13012 x  SELECT s.filename, s.rel_path, s.duration_ms, l.purpose, (s.embedded_root_midi IS NOT NULL OR s.embedded_bpm I
+       559 ms    53244 x  INSERT INTO sample_labels (sample_id, taxon_id, state, source, confidence, is_primary, locked, updated_at) VAL
+       260 ms    70877 x  INSERT INTO assertions (sample_id, subject, taxon_id, value_text, value_num, source, confidence, producer, evi
+       249 ms    39036 x  INSERT INTO analysis_stages (sample_id, stage, version, state, detail, updated_at) VALUES (?1, ?2, ?3, ?4, ?5,
+       222 ms    13012 x  SELECT s.filename, fo.rel_path, COALESCE(u.notes, ''), COALESCE(p.name, ''), (SELECT group_concat(t.name, ' ')
+       210 ms    16896 x  INSERT INTO sample_attributes (sample_id, attr_key, value_num, value_text, value_state, source, confidence, lo
+       198 ms    78072 x  SELECT source, locked FROM sample_attributes WHERE sample_id = ?1 AND attr_key = ?2
+       192 ms        1 x  COMMIT
+  its redo: 523 ms wall for 13012 samples; executing SQL 688 ms in 174258 statements; the rest (compiling, C++) -165 ms
+       229 ms    13012 x  SELECT s.filename, fo.rel_path, COALESCE(u.notes, ''), COALESCE(p.name, ''), (SELECT group_concat(t.name, ' ')
+       118 ms    13012 x  DELETE FROM sample_fts WHERE rowid = ?1
+       105 ms    13012 x  INSERT INTO sample_labels (sample_id, taxon_id, state, source, confidence, is_primary, locked, updated_at) VAL
+        56 ms        1 x  COMMIT
+        45 ms    13012 x  UPDATE sample_labels SET is_primary = 0, updated_at = ?2 WHERE sample_id = ?1 AND is_primary = 1 AND EXISTS (S
+        42 ms    13012 x  INSERT INTO sample_fts (rowid, name, folders, pack, labels, tags, notes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+        31 ms    13012 x  INSERT INTO label_feedback (sample_id, subject, taxon_id, new_value, action, created_at) VALUES (?1, ?2, ?3, ?
+        25 ms    16622 x  REPLACE INTO 'main'.'sample_fts_data'(id, block) VALUES(?,?)
+===============================================================================
+All tests passed (5872 assertions in 11 test cases)
+
+[svrun] rc=0 in 83s (intA-m)
