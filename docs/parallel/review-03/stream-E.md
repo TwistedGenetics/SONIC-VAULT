@@ -329,3 +329,28 @@ Stream A's successions; F's export fix). Head: see the last commit carrying this
 - **ThreadSanitizer** (libs-only `tsan` build, once, at `59586130`'s code, 15 December 06:33 to 06:47 UTC; `TSAN_OPTIONS=halt_on_error=1`; `svtest.sh int-E tsan -R similarity`): **83/83 passed, 0 ThreadSanitizer reports**, including the threading test with the pitch-relations query and its shared cache of prepared items. The build directory was deleted afterwards.
 - **Resumed 21 December 2026** (after the pause of 15 December): nothing was unpushed or uncommitted; no stale queue entry. `origin/integration/2026-12-14` (`0d4aeed0`, schema 14) merged at `aa691555`. **Whole gui suite at `aa691555`: 656 tests, 653 passed; the only failures are the three intended ones** (key/0.3.0, the editor S-5 harness, `ai_dsp_port_validation_report`).
 
+## 17. Session of 22 December 2026 (branch `integration-work/E-app3`, from E-app2 `2c885e5b`)
+
+The lead's item: performance validation at 10k, 100k and 1M in the cloud workspace, fixes with exact results unchanged,
+the embeddings refusal test. Records: [SCALE-VALIDATION-PROTOCOL.md](../../research/similarity/SCALE-VALIDATION-PROTOCOL.md)
+(criteria committed first, `d66f4d47`), RESULTS.md §8, raw output in `prototypes/similarity/results/scale-2026-12-22/`.
+**Every figure: cloud workspace, generated data: not the reference Mac, not real-world.**
+
+- **Before** (`ee954537`): every criterion met at 10k and 100k; at 1M two misses: pitch-independent `findSimilar` p95
+  54.9 ms (criterion 50) and added resident memory 1,273 MiB after start-up, 1,763 after a pass (criteria < 1 GB and ≤ 256 MiB).
+- **Changes** (code at `8e1fac7f`): threaded exact search for interface queries (bit-identical, tested
+  with ties, removals and an excluded id at 2, 3, 4 and 7 threads); regrouping reads only the sounds named by pairs
+  or decisions; two bytes of cache state per item.
+- **After**: identical answers digests at 10k, 100k and 1M; 1M `findSimilar` p95 20.8 ms (spectral) and 31.3 ms
+  (pitch-independent): met; memory 1,120 MiB after start-up and 1,453 after a pass (864 and 952 MiB of it the
+  service's own heap): **still missed**; what would meet it is in RESULTS.md §8.2 and depends on E-Q4.
+- **Embeddings contract**: `integration similarity: D's C2 1.2 embeddings…` now also proves that a model with no
+  registry row, and a registered model in each state other than `verified`, is refused on insert and on update, and
+  that nothing was stored. Embedding integration itself stays blocked on D-13 and was not started.
+- **Tests**: whole gui suite at `5ff7a1b3`: **657 tests, 654 passed; only the three intended failures**. App self-tests:
+  similarity 0 checks failed; integration, editor and evidence exit 0. ThreadSanitizer was not run locally for the
+  threaded search (one build per item, queue under load after the restarts); the new test runs under integration CI's TSan job.
+- **Interruptions**: the workspace restarted three times during the after-change runs; only the one complete run is recorded.
+- **Finding for the owner package (E-Q1)**: on 10,000 generated tonal one-shots near-duplicate precision is 0.071
+  (0.238 at 1,000): L1 grows with the density of same-timbre sounds. Generated material only.
+
