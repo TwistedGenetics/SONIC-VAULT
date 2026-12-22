@@ -1,6 +1,6 @@
 # SV-BETA-011: the pack builder showed the wrong sample
 
-State: RESULT-011. Branch `integration-work/fix-A`. Implementation-reported.
+State: FIXED on the branch, tests pass on Linux (22 December 2026); not yet run on macOS. Branch `integration-work/fix-A`. Implementation-reported.
 
 **Symptom (owner).** The Pack builder kept offering 002_FOUND_SOUND_CRACKLE when another sample (26.E.wav) was selected.
 
@@ -19,11 +19,14 @@ the same sample.
 
 **Commits.** `18a431bd` (failing test), `8e32fa32`, `977c4fde`, `276bc20b`, `3fd0e4fe`, `1ecd0478`.
 
-**Tests.** The owner's case reproduced on the old code: at `18a431bd` (Linux, 22 December 18:59 UTC) the self-test selects the last sample, opens the tab, and the export is of the first
+**Tests.** The owner's case reproduced on the old code: at `18a431bd` (Linux, 22 December 18:59 UTC, `evidence/A-reproduction-18a431bd.txt`) the self-test selects the last sample, opens the tab, and the export is of the first
 sample of All Samples: FAIL. On the new code, `--selection-selftest`: the same case; two selected, one added,
-one taken out; a real export of two whose files are compared byte for byte with the originals; a cleared selection. COUNTS-011
+one taken out; a real export of two whose files are compared byte for byte with the originals; a cleared selection. All passed at
+`8d27fb33` (`evidence/A-selftests-8d27fb33.txt`).
 
 **Not verified.** macOS. ZIP and rate conversion of several samples were not run here.
+
+**Full suite** at `8d27fb33` (Linux gui build): the only failures are the four intended gating ones. `evidence/A-full-suite-8d27fb33.txt`.
 
 **Owner retest.**
 1. Select 26.E.wav, open Pack builder: it names 26.E.wav and says 1 sample.

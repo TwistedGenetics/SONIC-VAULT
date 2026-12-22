@@ -1,6 +1,6 @@
 # SV-BETA-022: selecting several samples
 
-State: RESULT-022. Branch `integration-work/fix-A`. Everything here is implementation-reported.
+State: FIXED on the branch, tests pass on Linux (22 December 2026); not yet run on macOS. Branch `integration-work/fix-A`. Everything here is implementation-reported.
 
 **Symptom (owner).** Shift-click and Command-click did not select. No count, no command on several samples.
 
@@ -24,16 +24,30 @@ names another sample as soon as the list is searched, sorted, rescanned or edite
 one file. Command-click and Shift-click do not play.
 
 **Commits.** `b45439a1` (model), `8e32fa32` (browser, menu), `977c4fde` (menus, self-test), `276bc20b` (tabs, question before a
-hidden edit).
+hidden edit), `3fd0e4fe`.
 
 **Tests.** The app's `--selection-selftest` (real main window, mouse and key events) and two unit tests, "Selection: ..." in
-`tests/unit/test_layout.cpp`. Counts: COUNTS-022
+`tests/unit/test_layout.cpp`. At `8d27fb33` (Linux gui build, 19:42 UTC): the self-test
+44 of 44 checks, both unit tests passed, the integration self-test 0 failed. Output: `evidence/A-selftests-8d27fb33.txt`,
+`evidence/A-integration-selftest-8d27fb33.txt`.
 
 **Not verified.** Anything on macOS. A drag of several files into Ableton or the Finder (the test checks which files are
-offered, not the system's drag). The time a batch edit takes on thousands of samples: TIME-022. The inspector still
-edits only the one sample it shows.
+offered, not the system's drag). The inspector still edits only the one sample it shows.
 
-**Screens.** No Phase 1 baseline should change (they show one selected sample): BASELINES-022.
+**Known limitation: very large edits stop the window for seconds.** Measured on 10,012 rows (10,000 of them synthetic; one run, the cloud
+machine's two shared cores, `8d27fb33`), all on the interface thread: select all 70 ms, rating 312 ms, its Undo 183 ms, a tag 1.8 s,
+a category 3.4 s. That is about 0.3 ms a sample for a category, so a few hundred samples are not felt. It is against the aim of
+SV-R26 (the window never waits) for thousands. Proposal, not built: edits of more than about 300 samples on a worker with
+progress. In that measuring run 9 of the 44 checks failed, because they open, drag or export files and the synthetic
+rows have none; it was run for the times only.
+
+**Screens, for the owner to see.** Seven Phase 1 baselines compared: six identical, all seven within the comparison's limit. One does look
+different, `main-grid-search`: a search that hides the sample you selected. Before, the first result took over the selected
+look. Now it has only an outline, and "1 selected, not in this list" stands above the list. That is the rule of this correction
+(what looks selected is what a command acts on). Before and after: `images/SV-BETA-022-search-baseline-before-after.png`. The
+baseline was not re-captured. A selection with its count: `images/SV-BETA-022-two-selected.png`.
+
+**Full suite** at `8d27fb33` (Linux gui build): the only failures are the four intended gating ones. `evidence/A-full-suite-8d27fb33.txt`.
 
 **Owner retest.**
 1. In All Samples click one sample, Command-click two others: "3 selected" appears. Type a search that hides them, then clear it: the
