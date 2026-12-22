@@ -234,9 +234,11 @@ struct PairInfo
     int offset = 0;
 };
 
+/** One decoded audio's cache entry at this build's features version (entries of other versions are not kept in
+    memory: they count as absent and are computed again). Two bytes per item at a million items. */
 struct CacheItem
 {
-    std::string version, outcome;
+    bool ok = false;                   // outcome 'ok' (else silent or too long: not indexable)
     bool candidatesChecked = false;
 };
 
@@ -249,6 +251,11 @@ const char* const cacheSchema =
     " score REAL NOT NULL, offset_frames INTEGER NOT NULL, PRIMARY KEY (audio_lo, audio_hi, method));";
 constexpr const char* cacheFormat = "similarity-cache/1";
 
+} // namespace
+
+namespace {
+/** Threads an interface query's exact search may use on large libraries (the same answers with any number). */
+int queryThreads() { return (int) std::clamp<unsigned> (std::thread::hardware_concurrency(), 1u, 4u); }
 } // namespace
 
 const ModeInfo& modeInfo (CompareBy m) { return modes[m == CompareBy::spectral ? 0 : 1]; }
@@ -376,15 +383,14 @@ struct LibrarySimilarity::Impl
             while (q.step())
             {
                 const auto h = hashOf (q.blob (0));
-                CacheItem c { q.text (1), q.text (2), q.int64 (4) != 0 };
-                if (c.version == version)
-                {
-                    if (c.outcome != "ok")
-                        notIndexable[h] = q.text (3);
-                    else if (c.candidatesChecked)
-                        checked.insert (h);
-                }
-                cacheItems[h] = std::move (c);
+                if (q.text (1) != version)
+                    continue;
+                const CacheItem c { q.text (2) == "ok", q.int64 (4) != 0 };
+                if (! c.ok)
+                    notIndexable[h] = q.text (3);
+                else if (c.candidatesChecked)
+                    checked.insert (h);
+                cacheItems[h] = c;
             }
         }
         {
@@ -531,8 +537,8 @@ struct LibrarySimilarity::Impl
             if (unreadable.count (h))
                 continue;
             const auto ci = cacheItems.find (h);
-            const bool cachedNow = ci != cacheItems.end() && ci->second.version == version;
-            if (cachedNow && ci->second.outcome != "ok")
+            const bool cachedNow = ci != cacheItems.end();
+            if (cachedNow && ! ci->second.ok)
             {
                 ++terminal;
                 continue;
@@ -601,7 +607,7 @@ struct LibrarySimilarity::Impl
         cache->prepare ("INSERT OR REPLACE INTO items (audio_hash, features_version, outcome, reason, fingerprint, candidates_checked, decoder, computed_at)"
                         " VALUES (?, ?, ?, ?, NULL, 0, NULL, ?)")
             .bindBlob (1, h.bytes.data(), 16).bind (2, version).bind (3, outcome).bind (4, reason).bind (5, nowIso()).exec();
-        cacheItems[h] = CacheItem { version, outcome, false };
+        cacheItems[h] = CacheItem { false, false };
         std::unique_lock<std::shared_mutex> g (lock);
         notIndexable[h] = reason;
     }
@@ -733,7 +739,7 @@ struct LibrarySimilarity::Impl
             {
                 checked.insert (c.audio);
                 notIndexable.erase (c.audio);
-                cacheItems[c.audio] = CacheItem { version, "ok", true };
+                cacheItems[c.audio] = CacheItem { true, true };
             }
             for (const auto& p : found)
             {
@@ -756,32 +762,6 @@ struct LibrarySimilarity::Impl
     void regroup()
     {
         setState (Status::State::grouping);
-        std::unordered_map<Hash128, Representative, HashKey> reps;
-        {
-            auto q = lib->prepare ("SELECT s.audio_hash, s.id, s.filename, COALESCE(s.duration_ms, -1), COALESCE(s.sample_rate, 0), s.bit_depth,"
-                                   " sf.loudness_lufs, sf.rms_dbfs FROM sample_files s JOIN libraries l ON l.id = s.library_id"
-                                   " LEFT JOIN sample_features sf ON sf.sample_id = s.id"
-                                   " WHERE s.audio_hash IS NOT NULL AND s.status = 'analysed' AND l.enabled = 1 ORDER BY s.id");
-            while (q.step())
-            {
-                const auto h = hashOf (q.blob (0));
-                auto [it, fresh] = reps.try_emplace (h);
-                if (! fresh)
-                {
-                    ++it->second.copies;
-                    continue;
-                }
-                auto& r = it->second;
-                r.id = q.int64 (1);
-                r.filename = q.text (2);
-                r.durationMs = q.int64 (3);
-                r.sampleRate = (int) q.int64 (4);
-                r.lossless = ! q.isNull (5);
-                r.bitDepth = q.isNull (5) ? 0 : (int) q.int64 (5);
-                r.lufs = q.optReal (6);
-                r.rms = q.optReal (7);
-            }
-        }
         std::vector<DecisionRecord> decisions;
         std::unordered_set<Hash128, HashKey> involved;
         {
@@ -793,6 +773,27 @@ struct LibrarySimilarity::Impl
                 d.audioB = hashOf (q.blob (1));
                 d.decision = q.text (2) == "confirmed_duplicate" ? PairDecision::confirmedDuplicate : PairDecision::notDuplicate;
                 decisions.push_back (d);
+                involved.insert (d.audioA);
+                involved.insert (d.audioB);
+            }
+        }
+        // The first sample of each decoded audio that a pair or a decision names, and only of those (at a million
+        // sounds the whole catalogue is not read for a regrouping; the rows are the same ones, in the same order).
+        std::unordered_map<Hash128, Representative, HashKey> reps;
+        {
+            std::vector<Hash128> wanted (involved.begin(), involved.end());
+            {
+                std::shared_lock<std::shared_mutex> g (lock);
+                for (const auto& [h, list] : pairs)
+                    if (! list.empty() && ! involved.count (h))
+                        wanted.push_back (h);
+            }
+            involved.clear();
+            for (const auto& h : wanted)
+                if (auto r = representative (*lib, h))
+                    reps.emplace (h, std::move (*r));
+            for (const auto& d : decisions)
+            {
                 involved.insert (d.audioA);
                 involved.insert (d.audioB);
             }
@@ -1044,6 +1045,7 @@ SimilarResult LibrarySimilarity::findSimilar (db::Database& conn, std::int64_t s
         SearchParams sp;
         sp.k = std::max (1, k) * 2 + 8;   // room for audio no sample has any more
         sp.exclude = self;
+        sp.threads = queryThreads();
         out.searched = (std::int64_t) m.index->size();
         for (const auto& n : m.index->search (query.data(), sp))
             if (auto h = m.audioOf.find (n.id); h != m.audioOf.end() && ! (h->second == audio))
@@ -1271,6 +1273,7 @@ PitchResult LibrarySimilarity::pitchRelationsOf (db::Database& conn, std::int64_
         SearchParams sp;
         sp.k = std::max (1, candidates);
         sp.exclude = self;
+        sp.threads = queryThreads();
         for (const auto& n : mi.index->search (query.data(), sp))
             if (auto h = mi.audioOf.find (n.id); h != mi.audioOf.end() && ! (h->second == audio))
                 others.push_back (h->second);

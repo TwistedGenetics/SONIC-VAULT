@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -591,4 +592,47 @@ TEST_CASE ("DeltaList: exact search, removal, clear", "[similarity][index][rowid
     d.clear();
     CHECK (d.rows() == 0);
     CHECK (d.live() == 0);
+}
+
+TEST_CASE ("exact search with several threads gives the single-threaded result exactly, ties included", "[similarity][index][threads]")
+{
+    // Independent reference: the single-threaded scan. 140,000 rows (above BruteForceIndex::parallelRows) of 8 values,
+    // with many exact ties (every vector appears about 20 times, under different ids), removals and an excluded id.
+    const int dim = 8;
+    BruteForceIndex index (dim);
+    SplitMix64 g (20261222);
+    std::vector<std::vector<float>> distinct (7000, std::vector<float> ((std::size_t) dim));
+    for (auto& v : distinct)
+    {
+        double n = 0;
+        for (auto& x : v) { x = (float) ((double) (g.next() >> 11) * (1.0 / 9007199254740992.0) - 0.5); n += (double) x * x; }
+        for (auto& x : v) x = (float) (x / std::sqrt (n));
+    }
+    const int rows = 140000;
+    REQUIRE ((std::size_t) rows >= BruteForceIndex::parallelRows);
+    for (int i = 0; i < rows; ++i)
+        index.add (1000000 - i, distinct[(std::size_t) (g.next() % distinct.size())].data());   // ids descending: ties are not in row order
+    for (int i = 0; i < 500; ++i)
+        index.remove (1000000 - (int) (g.next() % (std::uint64_t) rows));
+    for (int q = 0; q < 12; ++q)
+    {
+        SearchParams one;
+        one.k = q % 2 ? 48 : 10;
+        one.exclude = 1000000 - q * 1000;
+        const auto& query = distinct[(std::size_t) (q * 97) % distinct.size()];
+        const auto expected = index.search (query.data(), one);
+        REQUIRE ((int) expected.size() == one.k);
+        for (const int threads : { 2, 3, 4, 7 })
+        {
+            auto many = one;
+            many.threads = threads;
+            const auto got = index.search (query.data(), many);
+            REQUIRE (got.size() == expected.size());
+            for (std::size_t i = 0; i < got.size(); ++i)
+            {
+                CHECK (got[i].id == expected[i].id);
+                CHECK (std::memcmp (&got[i].score, &expected[i].score, sizeof (float)) == 0);
+            }
+        }
+    }
 }

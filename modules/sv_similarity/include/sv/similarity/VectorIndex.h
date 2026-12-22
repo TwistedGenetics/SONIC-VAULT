@@ -44,6 +44,8 @@ struct SearchParams
     int nprobe = 16;          // IVF lists searched
     int rerank = 500;         // IVF-PQ candidates re-ranked exactly (at least k are)
     int ef = 64;              // HNSW candidates searched at level 0 (at least k + 1 are)
+    int threads = 1;          // exact search only: threads used on stores of 131,072 rows or more; the same
+                              // results with any number (the order of results is a total order: score, then id)
 };
 
 class VectorIndex
@@ -91,6 +93,8 @@ public:
     std::size_t memoryBytes() const override;
     std::string method() const override { return "ann-index/bruteforce-f16-0.1-proto"; }
     void reserve (std::size_t n) { store.reserve (n); }
+    /** Stores of at least this many rows are searched with SearchParams::threads threads. */
+    static constexpr std::size_t parallelRows = 131072;
 
 private:
     VectorStore store;
