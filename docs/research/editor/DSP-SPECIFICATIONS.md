@@ -198,6 +198,11 @@ Run 1 showed one because Python prints a repeated warning from the same line onc
 - The three fits' residual is 4.99e-09 RMS on a signal of peak 0.433, and their levels are −1.249387 dB
   against the analytic −1.249387 dB. The largest level difference over all fits stays 3.4e-06 dB.
 - Why SciPy could not estimate the covariance for these three and not the others was **not determined**.
+  - **Determined later the same day** (S5-EVALUATION-PLAN §11.1 (K), `tools/diag_curve_fit_cov.py`, job
+    `c-batch5` at d4b29b0a). The fitted DC term is about 1e-16, so MINPACK's forward-difference step for it
+    (about 1e-24) changes no model value at these two phases at 44.1 kHz. That Jacobian column is exactly
+    zero, so `leastsq` returns no covariance. All three warning fits show this and none of the 35 quiet
+    fits does; with the analytic Jacobian none warns. The amplitudes are unaffected.
 - The C++ projection in `test_channels.cpp` measures the same levels without SciPy (within 1.6e-08 dB).
 
 **CI at 3726b34a** (PR run 49480464423 and stream checks 49480459192, 15 December):
