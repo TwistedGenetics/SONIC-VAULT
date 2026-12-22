@@ -354,7 +354,7 @@ Result<RestorePlan> planRestore (Organiser& o, const VerifiedBackup& backup, con
             std::map<std::pair<int, std::int64_t>, std::size_t> used;    // a sample matched twice in one node stays pending the second time
             for (auto& item : n["items"].items())
             {
-                ItemMatch m = matchReference (db, item["reference"]);
+                ItemMatch m = matchReference (db, item["reference"], true);
                 m.nodeUuid = n["uuid"].asString();
                 m.index = index++;
                 m.sortKey = item["sortKey"].asString();
@@ -382,9 +382,20 @@ Result<RestorePlan> planRestore (Organiser& o, const VerifiedBackup& backup, con
                 for (auto& p : compiled.problems) plan.warnings.push_back ("Smart folder “" + n["name"].asString() + "”: " + p + ".");
             }
         }
-        std::set<std::int64_t> linked;
+        std::set<std::int64_t> linked, deleted, putBack;
         for (auto& m : plan.items)
             if (m.ref && m.ref->kind == ItemRef::Kind::virtualSample && *o.virtualReferences (m.ref->id) > 0) linked.insert (m.ref->id);
+        for (auto& m : plan.items)
+            if (m.ref && m.recentlyDeletedAt)
+            {
+                deleted.insert (m.ref->id);
+                if (*m.recentlyDeletedAt > backup.summary.createdAt) putBack.insert (m.ref->id);
+            }
+        plan.virtualInRecentlyDeleted = (int) deleted.size();
+        plan.virtualPutBack = (int) putBack.size();
+        if (plan.virtualPutBack > 0)
+            plan.warnings.push_back (std::to_string (plan.virtualPutBack) + (plan.virtualPutBack == 1 ? " virtual sample was" : " virtual samples were")
+                                     + " moved to Recently Deleted after this backup was made; restoring puts " + (plan.virtualPutBack == 1 ? "it" : "them") + " back.");
         plan.linkedVirtual = (int) linked.size();
         if (plan.linkedVirtual > 0)
             plan.warnings.push_back (std::to_string (plan.linkedVirtual) + " virtual samples in the backup are already used by folders here; adding the backup as a new group"
@@ -587,6 +598,20 @@ Result<RestoreReport> restore (Organiser& o, const RestorePlan& plan, const Rest
                     rec.inserted ("collection_pending_items", pid);
                     ++report.pending;
                 }
+            }
+        }
+        // Virtual samples moved to Recently deleted after the backup was made come back with their references
+        // (RestorePlan::virtualPutBack); undoing the restore moves them there again.
+        {
+            std::set<std::int64_t> back;
+            for (auto& m : plan.items)
+                if (m.ref && m.ref->kind == ItemRef::Kind::virtualSample && m.recentlyDeletedAt && *m.recentlyDeletedAt > plan.backup.summary.createdAt) back.insert (m.ref->id);
+            for (auto v : back)
+            {
+                if (! db.prepare ("SELECT 1 FROM virtual_samples WHERE id = ?1 AND trashed_at IS NOT NULL").bind (1, v).step()) continue;
+                rec.touch ("virtual_samples", v);
+                db.prepare ("UPDATE virtual_samples SET trashed_at = NULL WHERE id = ?1").bind (1, v).exec();
+                ++report.virtualPutBack;
             }
         }
         // Saved searches, in the backup's order, after any the database keeps.

@@ -48,7 +48,9 @@ std::optional<std::int64_t> exactInteger (const json::Value& v);
 json::Value originalRef (db::Statement& st, int c);
 
 /** Matches a C7 reference (original or virtual) against the catalogue. */
-ItemMatch matchReference (db::Database& db, const json::Value& reference);
+/** `recentlyDeleted`: a virtual sample in Recently deleted matches too, and ItemMatch::recentlyDeletedAt says since
+    when (a restore decides whether to put it back). Without it such a sample does not match. */
+ItemMatch matchReference (db::Database& db, const json::Value& reference, bool recentlyDeleted = false);
 
 /** Checks a list of nodes in document order (parents first), with their items; counts go into s.
     checkItemReference validates each item's "reference". extraDepth is added to every node's depth
