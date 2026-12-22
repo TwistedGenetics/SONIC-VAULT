@@ -20,7 +20,10 @@
 #include <fstream>
 #include <iterator>
 #include <atomic>
+#include <cctype>
 #include <cmath>
+#include <cstdlib>
+#include <set>
 #include <chrono>
 #include <functional>
 #include <optional>
@@ -507,5 +510,474 @@ TEST_CASE ("integration, export in the app: previews asked for on several worker
     CHECK (made == 1);                                              // concurrent requests for one key render once (C6)
     CHECK (app.service->previewStats (owner).entries == 1);
     CHECK (app.service->releasePreviews (owner) == 1);
+    CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+}
+
+// ---- every shipped profile: the written export read back against its documented rules ---------------------------
+// The reader is tests/streams/export/profile_readback.py (Python; no code shared with sv_export). Its rules, the
+// source of each and the status of that knowledge are in docs/research/export/FORMAT-RULES.md. Every shipped
+// profile is a draft whose facts are still to verify and whose compatibility is untested, so every test name
+// says so, and nothing here is a device verification.
+
+namespace {
+
+struct ProfileRun
+{
+    std::string id;
+    sv::json::Value result;          // the reader's RESULT.json
+    int exitCode = -1;
+    std::string output;
+    ex::QaReport qa;                 // pack QA of the plan (what the person sees before exporting)
+    fs::path pack;
+};
+
+/** Exports one pack project with `profileId` (its own program formats, plus `extraPrograms`) and reads it back. */
+ProfileRun exportAndReadBack (App& app, const std::string& profileId, std::vector<ex::ProgramFormat> extraPrograms = {})
+{
+    ProfileRun run;
+    run.id = profileId;
+    const auto* profile = ex::findProfile (profileId);
+    REQUIRE (profile != nullptr);
+    // The profile says what it is: a draft, untested, with facts still to verify. Nothing is called compatible.
+    CHECK (profile->status == "draft");
+    CHECK (profile->compatibility == "untested");
+    CHECK_FALSE (profile->verified());
+    CHECK (profile->factsToVerify == profile->facts);
+
+    sv::virt::Organiser organiser (*app.lib.db);
+    sv::virt::NewNode pack;
+    pack.kind = ex::NodeKind::packProject;
+    pack.name = "N\xC3\xA4" "chte: Breaks?";                        // "Nächte: Breaks?": non-ASCII, ':' and '?'
+    auto root = organiser.create (pack);
+    REQUIRE (root.ok());
+    sv::virt::NewNode drums;
+    drums.kind = ex::NodeKind::folder;
+    drums.name = "Drums & Perc.";                                   // a trailing dot (FAT strips it)
+    drums.parent = *root;
+    auto drumsNode = organiser.create (drums);
+    REQUIRE (drumsNode.ok());
+    sv::virt::NewNode deep;
+    deep.kind = ex::NodeKind::folder;
+    deep.name = "Deep*One";
+    deep.parent = *drumsNode;
+    auto deepNode = organiser.create (deep);
+    REQUIRE (deepNode.ok());
+    const auto up = app.addVirtual ("Breaks/Amen 32k 16 mono.wav", "R\xC3\xA9" "ese: Dark F#1 (a long descriptive name)",
+                                    [] (rc::Recipe& r) { r.pitch.transposeSemitones = 3; });
+    REQUIRE (organiser.addItems (*drumsNode, { app.sample ("Drums/Kick 44k1 16 mono.wav"), app.sample ("Drums/Snare 48k 24 mono.wav"), up }).ok());
+    REQUIRE (organiser.addItems (*deepNode, { app.sample ("Breaks/Amen 32k 16 mono.wav"), app.sample ("Tones/Pad 96k 24 stereo.wav") }).ok());
+
+    ex::ExportScope scope;
+    scope.kind = ex::ExportScope::Kind::node;
+    scope.node = *root;
+    ex::ExportOptions o;
+    o.profileId = profileId;
+    auto s = ex::settingsForProfile (profileId, {});
+    REQUIRE (s.ok());
+    o.settings = *s;
+    o.destination = app.out;
+    std::string programNames;
+    for (const auto& name : s->programFormats)
+        if (auto f = ex::programFormatFromName (name)) { o.programs.push_back (*f); programNames += (programNames.empty() ? "" : ",") + name; }
+    for (auto f : extraPrograms) { o.programs.push_back (f); programNames += std::string (programNames.empty() ? "" : ",") + ex::programFormatName (f); }
+    auto prepared = app.service->prepare (scope, o);
+    REQUIRE (prepared.ok());
+    INFO (blockers (*prepared));
+    REQUIRE (prepared->canExport());
+    run.qa = prepared->qa;
+    // A device profile's export is marked unverified in the plan, before anything is written.
+    std::size_t unverified = 0;
+    for (const auto& i : prepared->plan.issues) if (i.code == ex::unverifiedIssueCode) ++unverified;
+    if (profile->device()) CHECK (unverified >= 1);
+
+    c::CancelToken cancel;
+    const auto outcome = app.exportOnWorker (*prepared, cancel);
+    INFO (verifyText (outcome.verify));
+    REQUIRE (outcome.report.state == ex::JobState::completed);
+    CHECK (outcome.verify.passed());
+    run.pack = outcome.report.target;
+
+    const std::string python = svtest::exp::configuredPython();
+    if (python.empty()) SKIP ("no Python interpreter was configured: the read-back did not run (never a pass)");
+    const auto resultFile = app.out / (profileId + ".readback.json");
+    std::vector<std::string> argv { python, "-I", sv::pathToUtf8 (sourceDir() / "tests" / "streams" / "export" / "profile_readback.py"),
+                                    sv::pathToUtf8 (sourceDir() / "schema" / "export-profiles" / (profileId + ".json")),
+                                    sv::pathToUtf8 (run.pack), sv::pathToUtf8 (resultFile) };
+    if (! programNames.empty()) { argv.push_back ("--programs"); argv.push_back (programNames); }
+    run.exitCode = svtest::exp::runProgram (argv);                 // its table goes to the test's output
+    REQUIRE (fs::exists (resultFile));
+    auto parsed = sv::json::parse (fileBytes (resultFile));
+    REQUIRE (parsed.has_value());
+    run.result = *parsed;
+    for (const auto& r : run.result["rules"].items())
+        if (r["outcome"].asString() == "fail") run.output += r["id"].asString() + " (" + r["source"].asString() + "): " + r["detail"].asString() + "\n";
+    INFO ("failed rules:\n" << run.output);
+    CHECK (run.result["profile"].asString() == profileId);
+    CHECK (run.result["device_verified"].isBool());
+    CHECK_FALSE (run.result["device_verified"].asBool (true));     // the reader never claims a device was tested
+    CHECK (run.result["compatibility"].asString() == "untested");
+    CHECK (run.result["facts_verified"].items().empty());
+    CHECK (run.exitCode == 0);
+    CHECK (run.result["failed"].items().empty());
+    CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+    return run;
+}
+
+std::string outcomeOf (const ProfileRun& run, const std::string& rule)
+{
+    for (const auto& r : run.result["rules"].items()) if (r["id"].asString() == rule) return r["outcome"].asString();
+    return "missing";
+}
+
+/** The fact mismatches as "RULE fact file" lines, sorted. */
+std::vector<std::string> mismatches (const ProfileRun& run)
+{
+    std::vector<std::string> out;
+    for (const auto& m : run.result["mismatches"].items())
+        out.push_back (m["id"].asString() + " " + m["fact"].asString() + " " + m["file"].asString());
+    std::sort (out.begin(), out.end());
+    return out;
+}
+
+/** Every fact mismatch the reader found was told to the person by pack QA, as a warning (the fact is unverified). */
+void checkMismatchesWereReported (const ProfileRun& run)
+{
+    const std::string rootName = sv::pathToUtf8 (run.pack.filename());
+    for (const auto& m : run.result["mismatches"].items())
+    {
+        const std::string path = rootName + "/" + m["file"].asString();
+        bool told = false;
+        for (const auto& f : run.qa.findings)
+            if (f.check == ex::QaCheck::formatNotAccepted && f.path == path) { told = true; CHECK (f.severity == ex::QaFinding::Severity::warning); }
+        INFO (m["id"].asString() << " " << path);
+        CHECK (told);
+    }
+}
+
+void checkEveryRuleIsDocumented (const ProfileRun& run)
+{
+    const auto doc = fileBytes (sourceDir() / "docs" / "research" / "export" / "FORMAT-RULES.md");
+    REQUIRE_FALSE (doc.empty());
+    REQUIRE (run.result["rules"].items().size() >= 30);
+    for (const auto& r : run.result["rules"].items())
+    {
+        INFO (r["id"].asString());
+        CHECK (doc.find ("| `" + r["id"].asString() + "` | " + r["status"].asString() + " |") != std::string::npos);
+        CHECK_FALSE (r["source"].asString().empty());
+    }
+}
+
+} // namespace
+
+TEST_CASE ("profile read-back, generic-folder (draft profile; no device involved): manifest, names, layout and kept audio follow the "
+           "documented rules", "[integration][export][app][readback]")
+{
+    App app;
+    const auto run = exportAndReadBack (app, "generic-folder");
+    CHECK (outcomeOf (run, "MAN-PLACE") == "pass");
+    CHECK (outcomeOf (run, "MAN-FILES") == "pass");
+    CHECK (outcomeOf (run, "AUDIO-KEEP") == "pass");
+    CHECK (outcomeOf (run, "LAYOUT") == "pass");
+    CHECK (outcomeOf (run, "MAN-UNVERIFIED") == "not-applicable");
+    CHECK (mismatches (run).empty());
+    checkEveryRuleIsDocumented (run);
+}
+
+TEST_CASE ("profile read-back, sfz (FORMAT KNOWLEDGE UNVERIFIED: written from the author's knowledge of the SFZ documentation, not loaded "
+           "in a player): the programs parse and follow the profile's headers, opcodes, ranges and sample paths",
+           "[integration][export][app][readback][unverified]")
+{
+    App app;
+    const auto run = exportAndReadBack (app, "sfz");
+    for (const char* rule : { "SFZ-TEXT", "SFZ-HEADERS", "SFZ-OPCODES", "SFZ-RANGES", "SFZ-SAMPLES", "AUDIO-KEEP" })
+    {
+        INFO (rule);
+        CHECK (outcomeOf (run, rule) == "pass");
+    }
+    CHECK (mismatches (run).empty());
+}
+
+TEST_CASE ("profile read-back, decent-sampler (FORMAT KNOWLEDGE UNVERIFIED: written from the author's knowledge of the Decent Sampler "
+           "documentation, not loaded in the player): the presets are well-formed and follow the profile's structure",
+           "[integration][export][app][readback][unverified]")
+{
+    App app;
+    const auto run = exportAndReadBack (app, "decent-sampler");
+    for (const char* rule : { "DS-STRUCTURE", "DS-ATTRIBUTES", "DS-SAMPLES", "AUDIO-KEEP" })
+    {
+        INFO (rule);
+        CHECK (outcomeOf (run, rule) == "pass");
+    }
+    CHECK (mismatches (run).empty());
+}
+
+TEST_CASE ("profile read-back, akai-mpc-standalone with MPC programs (HARDWARE COMPATIBILITY UNVERIFIED; .xpm FORMAT KNOWLEDGE UNVERIFIED: "
+           "public sources only, no reference file, not loaded on an MPC): 44.1 kHz 24-bit WAV, exFAT ASCII names, sections, .xpm structure",
+           "[integration][export][app][readback][unverified][xpm]")
+{
+    App app;
+    const auto run = exportAndReadBack (app, "akai-mpc-standalone", { ex::ProgramFormat::mpcXpm });
+    for (const char* rule : { "MAN-UNVERIFIED", "NAME-CHARSET", "NAME-FORBIDDEN", "NAME-CASE", "LAYOUT", "AUDIO-RIFF", "AUDIO-CONVERT",
+                              "XPM-NOTICE", "XPM-ROOT", "XPM-PROGRAM", "XPM-INSTRUMENTS", "XPM-LAYERS", "XPM-SAMPLES",
+                              "FACT-CONTAINERS", "FACT-RATES", "FACT-DEPTHS", "FACT-CHANNELS" })
+    {
+        INFO (rule);
+        CHECK (outcomeOf (run, rule) == "pass");
+    }
+    CHECK (mismatches (run).empty());
+}
+
+TEST_CASE ("profile read-back, polyend-tracker (HARDWARE COMPATIBILITY UNVERIFIED; device facts to verify): 44.1 kHz 16-bit WAV, FAT32 "
+           "ASCII names, sections; the stereo file differs from the profile's mono fact and pack QA says so",
+           "[integration][export][app][readback][unverified]")
+{
+    App app;
+    const auto run = exportAndReadBack (app, "polyend-tracker");
+    for (const char* rule : { "MAN-UNVERIFIED", "NAME-CHARSET", "NAME-FORBIDDEN", "LAYOUT", "AUDIO-RIFF", "AUDIO-CONVERT", "FACT-RATES", "FACT-DEPTHS" })
+    {
+        INFO (rule);
+        CHECK (outcomeOf (run, rule) == "pass");
+    }
+    // The profile keeps channels (mono conversion waits for tg.channels/1), and its fact, still to verify, lists mono
+    // only: the stereo pad is written in stereo. That is a difference from the fact, reported, not hidden.
+    const auto m = mismatches (run);
+    REQUIRE (m.size() == 1);
+    CHECK (m[0].rfind ("FACT-CHANNELS audio.channels ", 0) == 0);
+    CHECK (m[0].find ("Pad 96k 24 stereo.wav") != std::string::npos);
+    checkMismatchesWereReported (run);
+}
+
+TEST_CASE ("profile read-back, dirtywave-m8 (HARDWARE COMPATIBILITY UNVERIFIED; device facts to verify): 44.1 kHz WAV with the word "
+           "length kept, FAT32 ASCII names, sections", "[integration][export][app][readback][unverified]")
+{
+    App app;
+    const auto run = exportAndReadBack (app, "dirtywave-m8");
+    for (const char* rule : { "MAN-UNVERIFIED", "NAME-CHARSET", "NAME-FORBIDDEN", "LAYOUT", "AUDIO-RIFF", "AUDIO-CONVERT", "FACT-CONTAINERS",
+                              "FACT-DEPTHS", "FACT-CHANNELS", "FACT-NAME-CHARSET" })
+    {
+        INFO (rule);
+        CHECK (outcomeOf (run, rule) == "pass");
+    }
+    CHECK (mismatches (run).empty());
+}
+
+TEST_CASE ("profile read-back, roland-mc-707-mc-101 (HARDWARE COMPATIBILITY UNVERIFIED; device facts to verify): 44.1 kHz 16-bit WAV, "
+           "flat, names of at most 16 characters", "[integration][export][app][readback][unverified]")
+{
+    App app;
+    const auto run = exportAndReadBack (app, "roland-mc-707-mc-101");
+    for (const char* rule : { "MAN-UNVERIFIED", "NAME-CHARSET", "NAME-LENGTH-DEVICE", "NAME-FORBIDDEN", "LAYOUT", "AUDIO-RIFF", "AUDIO-CONVERT",
+                              "FACT-RATES", "FACT-DEPTHS", "FACT-CHANNELS", "FACT-NAME-LENGTH", "FACT-NAME-CHARSET" })
+    {
+        INFO (rule);
+        CHECK (outcomeOf (run, rule) == "pass");
+    }
+    CHECK (mismatches (run).empty());
+}
+
+TEST_CASE ("profile read-back, roland-p-6 (HARDWARE COMPATIBILITY UNVERIFIED; device facts to verify): 44.1 kHz 16-bit WAV, flat, "
+           "numbered names", "[integration][export][app][readback][unverified]")
+{
+    App app;
+    const auto run = exportAndReadBack (app, "roland-p-6");
+    for (const char* rule : { "MAN-UNVERIFIED", "NAME-CHARSET", "NAME-FORBIDDEN", "LAYOUT", "AUDIO-RIFF", "AUDIO-CONVERT", "FACT-RATES", "FACT-DEPTHS" })
+    {
+        INFO (rule);
+        CHECK (outcomeOf (run, rule) == "pass");
+    }
+    CHECK (mismatches (run).empty());
+    // The profile's template numbers the files across the pack: "01_", "02_", ...
+    std::size_t numbered = 0;
+    for (const auto& e : fs::directory_iterator (run.pack))
+    {
+        const auto name = sv::pathToUtf8 (e.path().filename());
+        if (e.path().extension() == ".wav") { ++numbered; CHECK ((name.size() > 3 && std::isdigit ((unsigned char) name[0]) && std::isdigit ((unsigned char) name[1]) && name[2] == '_')); }
+    }
+    CHECK (numbered == 5);
+}
+
+TEST_CASE ("profile read-back, ableton-push-3 (HARDWARE COMPATIBILITY UNVERIFIED; device facts to verify): files kept as they are, "
+           "the manifest beside the pack", "[integration][export][app][readback][unverified]")
+{
+    App app;
+    const auto run = exportAndReadBack (app, "ableton-push-3");
+    for (const char* rule : { "MAN-PLACE", "MAN-UNVERIFIED", "AUDIO-RIFF", "AUDIO-KEEP", "FACT-CONTAINERS", "FACT-DEPTHS", "FACT-CHANNELS" })
+    {
+        INFO (rule);
+        CHECK (outcomeOf (run, rule) == "pass");
+    }
+    CHECK (fs::exists (app.out / (sv::pathToUtf8 (run.pack.filename()) + ".sonic-vault-manifest.json")));
+    CHECK (mismatches (run).empty());
+}
+
+TEST_CASE ("profile read-back: every shipped profile has its read-back test, and each is a draft with untested compatibility",
+           "[integration][export][app][readback]")
+{
+    // The tests above, by profile id. A profile added to schema/export-profiles without a read-back test fails here.
+    const std::set<std::string> tested { "generic-folder", "sfz", "decent-sampler", "akai-mpc-standalone", "polyend-tracker", "dirtywave-m8",
+                                         "roland-mc-707-mc-101", "roland-p-6", "ableton-push-3" };
+    std::set<std::string> shipped, onDisk;
+    for (const auto& p : ex::builtInProfiles())
+    {
+        shipped.insert (p.id);
+        INFO (p.id);
+        CHECK (p.status == "draft");
+        CHECK (p.compatibility == "untested");
+        CHECK_FALSE (p.verified());
+    }
+    for (const auto& e : fs::directory_iterator (sourceDir() / "schema" / "export-profiles"))
+        if (e.path().extension() == ".json" && e.path().filename() != "export-profile.schema.json") onDisk.insert (sv::pathToUtf8 (e.path().stem()));
+    CHECK (shipped == tested);
+    CHECK (onDisk == tested);
+}
+
+// ---- the pack builder's model with the real recipe model and renderer (D-51 §2; no screen) ------------------------
+
+TEST_CASE ("integration, pack builder: pitched variations of one sound are valid recipes, each its own, and render at their pitch",
+           "[integration][export][app][packbuilder]")
+{
+    App app;
+    const auto id = app.lib.sampleId ("Drums/Kick 44k1 16 mono.wav");     // 0.3 s at 44.1 kHz: 13230 frames; root 36
+    auto st = app.lib.db->prepare ("SELECT uuid, lower(hex(audio_hash)), sample_rate, channels, frames FROM sample_files WHERE id = ?1");
+    st.bind (1, id);
+    REQUIRE (st.step());
+    const std::int64_t sourceFrames = st.int64 (4);
+    const auto base = rc::makeNeutral ({ st.text (0), c::hashText (st.text (1)), st.int64 (2), st.int64 (3), sourceFrames });
+
+    ex::VariationSpec spec;
+    spec.sourceRootMidi = 36;
+    spec.steps = ex::VariationSpec::Steps::pick;
+    spec.notes = { 24, 36, 48 };
+    spec.nameTemplate = "{name} {root}";
+    const auto plan = ex::planVariations ("Kick", spec);
+    REQUIRE (plan.ok());
+    REQUIRE (plan->size() == 3);
+
+    std::set<std::string> hashes;
+    std::vector<ex::ItemRef> made;
+    for (const auto& v : *plan)
+    {
+        INFO (v.name);
+        auto recipe = ex::variationRecipe (base, v, false);
+        REQUIRE (recipe.ok());
+        CHECK (rc::validate (*recipe).empty());
+        CHECK (recipe->pitch.transposeSemitones == v.semitones);
+        CHECK (recipe->pitch.mode == rc::PitchMode::repitch);
+        CHECK (hashes.insert (rc::recipeHash (*recipe)).second);           // each variation is its own recipe
+        auto saved = sv::editor::RecipeStore (*app.lib.db).create (id, v.name, *recipe);
+        REQUIRE (saved.ok());
+        made.push_back ({ ex::ItemRef::Kind::virtualSample, saved->id });
+    }
+    CHECK ((*plan)[1].semitones == 0);
+    CHECK (rc::recipeHash (*ex::variationRecipe (base, (*plan)[1], false)) == rc::recipeHash (base));   // the source's note: the recipe itself
+
+    // Keeping the length is the recipe's pitch-shift mode; a transposition beyond the recipe's limit is refused.
+    auto kept = ex::variationRecipe (base, (*plan)[2], true);
+    REQUIRE (kept.ok());
+    CHECK (kept->pitch.mode == rc::PitchMode::shift);
+    auto far = base;
+    far.pitch.transposeSemitones = 40;
+    auto refused = ex::variationRecipe (far, (*plan)[2], false);
+    REQUIRE_FALSE (refused.ok());
+    CHECK (refused.error().code == ex::errc::invalidArgument);
+
+    // Rendered by Stream C's renderer through the export: an octave down is twice as long, an octave up half.
+    ex::ExportScope scope;
+    scope.items = made;
+    scope.label = "Variations";
+    ex::ExportOptions o;
+    o.destination = app.out;
+    auto prepared = app.service->prepare (scope, o);
+    REQUIRE (prepared.ok());
+    INFO (blockers (*prepared));
+    REQUIRE (prepared->canExport());
+    c::CancelToken cancel;
+    const auto outcome = app.exportOnWorker (*prepared, cancel);
+    INFO (verifyText (outcome.verify));
+    REQUIRE (outcome.report.state == ex::JobState::completed);
+    CHECK (outcome.verify.passed());
+    std::map<std::string, std::int64_t> frames;
+    for (const auto& f : outcome.verify.files)
+        for (const auto& ck : f.checks) if (ck.check == "frames") frames[f.path] = std::stoll (ck.found);
+    REQUIRE (frames.count ("Variations/Kick C0.wav") == 1);
+    REQUIRE (frames.count ("Variations/Kick C1.wav") == 1);
+    REQUIRE (frames.count ("Variations/Kick C2.wav") == 1);
+    CHECK (frames["Variations/Kick C1.wav"] == sourceFrames);
+    CHECK (std::llabs (frames["Variations/Kick C0.wav"] - 2 * sourceFrames) <= 2);
+    CHECK (std::llabs (frames["Variations/Kick C2.wav"] - sourceFrames / 2) <= 2);
+    CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+}
+
+// ---- the previews page's service calls, as the sheet makes them, on several threads (for ThreadSanitizer) ---------
+
+TEST_CASE ("integration, export in the app: the previews sheet's calls on its workers and its message thread (play buttons, the level-match "
+           "switch asking again, Make all previews, the counts, Release, and closing while a render runs) leave no pin behind",
+           "[integration][export][app][preview][threads]")
+{
+    App app;
+    std::vector<ex::ItemRef> items { app.sample ("Drums/Kick 44k1 16 mono.wav") };
+    for (int i = 0; i < 6; ++i)
+        items.push_back (app.addVirtual (i % 2 ? "Tones/Pad 96k 24 stereo.wav" : "Breaks/Amen 32k 16 mono.wav", "Preview " + std::to_string (i),
+                                         [i] (rc::Recipe& r) { r.level.gainDb = -1.0 - i; r.region.reverse = i % 3 == 0; }));
+    ex::ExportScope scope;
+    scope.items = items;
+    scope.label = "Sheet";
+    ex::ExportOptions o;
+    o.destination = app.out;
+    auto prepared = app.service->prepare (scope, o);
+    REQUIRE (prepared.ok());
+    const auto plan = std::make_shared<const ex::PreparedExport> (std::move (*prepared));
+    const std::size_t count = plan->plan.items.size();
+    REQUIRE (count == 7);
+
+    for (int round = 0; round < 3; ++round)
+    {
+        // One sheet: its own owner and cancel token, as ExportSheet has them.
+        const std::string owner = ex::ExportService::sessionPreviewOwner();
+        auto cancel = std::make_shared<c::CancelToken>();
+        std::atomic<bool> go { false };
+        std::atomic<int> unexpected { 0 }, served { 0 };
+        auto note = [&] (const sv::Result<ex::PreviewResult>& r)
+        {
+            if (r.ok()) ++served;
+            else if (r.error().code != ex::errc::cancelled) ++unexpected;   // after closing, only "cancelled" is right
+        };
+        std::vector<std::thread> workers;
+        // The play buttons: each press is one worker job that renders and decodes one file.
+        for (std::size_t i = 1; i <= 3; ++i)
+            workers.emplace_back ([&, i] { while (! go.load()) std::this_thread::yield(); note (app.service->preview (*plan, i, owner, *cancel)); });
+        // The level-match switch asks for the shown file again (the render is in the store by then, or still running).
+        workers.emplace_back ([&] { while (! go.load()) std::this_thread::yield(); note (app.service->preview (*plan, 1, owner, *cancel)); });
+        // Make all previews: one job, every file, renders only, stopping when the sheet cancels.
+        workers.emplace_back ([&]
+        {
+            while (! go.load()) std::this_thread::yield();
+            for (std::size_t i = 0; i < count; ++i) { if (cancel->cancelled()) break; note (app.service->preview (*plan, i, owner, *cancel, false)); }
+        });
+        go = true;
+        // The message thread: the counts on every repaint, Release previews, then the sheet closes.
+        std::size_t most = 0;
+        for (int i = 0; i < 20; ++i) { most = std::max (most, app.service->previewStats (owner).entries); std::this_thread::yield(); }
+        (void) app.service->releasePreviews (owner);                       // the Release previews button, while jobs run
+        if (round == 0) for (auto& w : workers) w.join();                  // round 0: the sheet stays open until its jobs end
+        cancel->cancel();                                                  // ExportSheet::close()
+        (void) app.service->endPreviewSession (owner);
+        for (auto& w : workers) if (w.joinable()) w.join();
+        INFO ("round " << round << ": " << served.load() << " previews served, at most " << most << " entries seen");
+        CHECK (unexpected.load() == 0);
+        if (round == 0) CHECK (served.load() == 4 + (int) count);          // nothing was cancelled: every call was served
+        // Closed: nothing stays pinned for the sheet, whatever was still rendering, and a late call is refused.
+        CHECK (app.service->previewStats (owner).entries == 0);
+        auto late = app.service->preview (*plan, 2, owner, c::CancelToken {}, false);
+        REQUIRE_FALSE (late.ok());
+        CHECK (late.error().code == ex::errc::cancelled);
+        CHECK (app.service->previewStats (owner).entries == 0);
+    }
+    // The renders themselves are still in the store (released, not deleted), and an export still works and reuses them.
+    c::CancelToken cancel;
+    const auto outcome = app.exportOnWorker (*plan, cancel);
+    REQUIRE (outcome.report.state == ex::JobState::completed);
+    CHECK (outcome.verify.passed());
+    CHECK (outcome.renders == 0);
     CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
 }
