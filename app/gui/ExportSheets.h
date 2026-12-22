@@ -240,6 +240,17 @@ public:
     void refresh();
     void paint (juce::Graphics&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    /** Goes back to the browser with the selection as it is, to add samples to it or take some out (SV-BETA-011). */
+    std::function<void()> onChooseInBrowse;
+    /** The samples an export of the selection would write, as the panel names them: the real file name (a virtual
+        sample's own name), and where the file is. In the order selected. */
+    struct Chosen { exp::ItemRef ref; std::string name, where; };
+    std::vector<Chosen> chosen() const;
+    /** What the panel says will be exported: "3 samples will be exported: ...". */
+    juce::String statement (const std::vector<Chosen>& items) const;
+    /** Takes one sample out of the selection (its x). */
+    void leaveOut (const exp::ItemRef& ref);
     struct Entry { exp::NodeId node; std::string name, kind; std::int64_t items = 0; int depth = 0; };
     const std::vector<Entry>& entries() const { return rows; }
 private:
@@ -250,6 +261,8 @@ private:
     std::vector<Entry> rows;
     std::vector<Hotspot> hot;
     juce::String problem;
+    int firstChosen = 0;                       // the list of selected samples, scrolled
+    juce::Rectangle<float> chosenArea;
 };
 
 /** The names the app shows for the catalogue's items (original file names without extension, virtual

@@ -2331,6 +2331,50 @@ void PackBuilderPanel::refresh()
     repaint();
 }
 
+std::vector<PackBuilderPanel::Chosen> PackBuilderPanel::chosen() const
+{
+    std::vector<Chosen> out;
+    const auto scope = selection ? selection() : std::nullopt;
+    if (! scope) return out;
+    auto& db = host.appModel().database();
+    auto sample = db.prepare ("SELECT s.filename, l.name, fo.rel_path, s.status, l.state FROM sample_files s JOIN libraries l ON l.id = s.library_id JOIN folders fo ON fo.id = s.folder_id WHERE s.id = ?1");
+    auto made = db.prepare ("SELECT v.name, s.filename FROM virtual_samples v JOIN sample_files s ON s.id = v.source_sample_id WHERE v.id = ?1");
+    for (const auto& ref : scope->items)
+    {
+        const bool original = ref.kind == exp::ItemRef::Kind::sample;
+        auto& st = original ? sample : made;
+        st.reset();
+        st.bind (1, ref.id);
+        if (! st.step()) continue;
+        if (original)
+            out.push_back ({ ref, st.text (0), st.text (1) + (st.text (2).empty() ? std::string() : " \xE2\x80\xBA " + st.text (2))
+                                               + (st.text (4) == "offline" ? " (offline)" : st.text (3) == "missing" ? " (file missing)" : "") });
+        else out.push_back ({ ref, st.text (0), "virtual sample made from " + st.text (1) });
+    }
+    return out;
+}
+
+juce::String PackBuilderPanel::statement (const std::vector<Chosen>& items) const
+{
+    if (items.empty()) return "Nothing is selected. Select samples in Browse (Command-click adds one, Shift-click a range), or export a collection or pack project below.";
+    if (items.size() == 1) return "1 sample will be exported: " + u8 (items.front().name);
+    return juce::String ((int) items.size()) + " samples will be exported: exactly the ones listed here.";
+}
+
+void PackBuilderPanel::leaveOut (const exp::ItemRef& ref)
+{
+    const bool original = ref.kind == exp::ItemRef::Kind::sample;
+    host.appModel().deselect ({ { original ? ref.id : -ref.id, original ? RowKind::original : RowKind::virtualSample } });
+    repaint();
+}
+
+void PackBuilderPanel::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
+{
+    if (! chosenArea.contains (e.position)) return;
+    firstChosen = std::max (0, firstChosen + (w.deltaY < 0 ? 1 : w.deltaY > 0 ? -1 : 0));   // paint keeps it inside the list
+    repaint();
+}
+
 void PackBuilderPanel::paint (juce::Graphics& g)
 {
     hot.clear();
@@ -2353,17 +2397,62 @@ void PackBuilderPanel::paint (juce::Graphics& g)
         hot.push_back ({ r, std::move (f), true, {} });
         return bw;
     };
-    std::optional<exp::ExportScope> sel;
-    if (selection) sel = selection();
-    boxFill (g, { x, y, w, 60 }, col (C::well), col (C::line));
-    text (g, "The selection", { x + 18, y, 260, 60 }, 17, Weight::bold, col (C::ink));
-    text (g, sel ? u8 (sel->label) : juce::String ("nothing selected in the browser"), { x + 200, y, w - 520, 60 }, 15.5f, Weight::regular, col (C::ink2));
-    if (sel) action (x + w - 150, y + 12, juce::String::fromUTF8 ("Export\xE2\x80\xA6"), [this, s = *sel] { exportScope (s); });
-    y += 84;
+    // SV-BETA-011 (D-57): the samples selected in Browse, by their real file names: what is listed is what is exported.
+    {
+        constexpr float rowH = 30;
+        constexpr int most = 7;
+        const auto items = chosen();
+        const int n = (int) items.size(), shown = std::min (n, most);
+        firstChosen = juce::jlimit (0, std::max (0, n - most), firstChosen);
+        const float h = 64 + (n > 0 ? (float) shown * rowH + 12 : 0) + (n > most ? 26.0f : 0.0f);
+        boxFill (g, { x, y, w, h }, col (C::well), col (C::line));
+        text (g, "The selection", { x + 18, y, 140, 60 }, 17, Weight::bold, col (C::ink));
+        const juce::String exportLabel = n > 1 ? "Export " + juce::String (n) + juce::String::fromUTF8 (" samples\xE2\x80\xA6") : juce::String::fromUTF8 ("Export\xE2\x80\xA6");
+        float ax = x + w - 18;
+        auto place = [&] (const juce::String& label, std::function<void()> f)
+        {
+            ax -= textWidth (fnt (15.5f, Weight::semibold), label) + 32;
+            action (ax, y + 12, label, std::move (f));
+            ax -= 10;
+        };
+        if (n > 0)
+        {
+            exp::ExportScope scope;
+            for (const auto& c : items) scope.items.push_back (c.ref);
+            scope.label = n == 1 ? selection()->label : std::to_string (n) + " samples";
+            place (exportLabel, [this, scope] { exportScope (scope); });
+            place ("Clear", [this] { host.appModel().clearSelection(); repaint(); });
+        }
+        if (onChooseInBrowse) place (n > 0 ? "Add or change in Browse" : "Choose in Browse", [this] { onChooseInBrowse(); });
+        text (g, statement (items), { x + 160, y, ax - x - 170, 60 }, 15.5f, Weight::regular, col (n > 0 ? C::ink : C::ink2));
+        float ry = y + 62;
+        chosenArea = { x, ry, w, (float) shown * rowH };
+        for (int i = firstChosen; i < firstChosen + shown; ++i)
+        {
+            const auto& c = items[(std::size_t) i];
+            text (g, u8 (c.name), { x + 18, ry, w * 0.45f, rowH }, 15.5f, Weight::semibold, col (C::ink));
+            text (g, u8 (c.where), { x + 28 + w * 0.45f, ry, w * 0.55f - 80, rowH }, 14.5f, Weight::regular, col (C::ink2));
+            const juce::Rectangle<float> cross (x + w - 44, ry + 3, 24, 24);
+            {
+                const auto m = cross.getCentre();
+                juce::Path p;
+                p.startNewSubPath (m.x - 5, m.y - 5); p.lineTo (m.x + 5, m.y + 5);
+                p.startNewSubPath (m.x + 5, m.y - 5); p.lineTo (m.x - 5, m.y + 5);
+                g.setColour (col (C::ink2));
+                g.strokePath (p, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            }
+            hot.push_back ({ cross, [this, ref = c.ref] { leaveOut (ref); }, true, "Take " + u8 (c.name) + " out of the selection" });
+            ry += rowH;
+        }
+        if (n > most)
+            text (g, "Showing " + juce::String (firstChosen + 1) + " to " + juce::String (firstChosen + shown) + " of " + juce::String (n) + ". Scroll here for the rest; all of them are exported.",
+                  { x + 18, ry + 2, w - 40, 24 }, 14.5f, Weight::regular, col (C::ink2));
+        y += h + 24;
+    }
     text (g, "Pack projects and collections", { x, y, w, 26 }, 17, Weight::bold, col (C::ink));
     y += 36;
     if (problem.isNotEmpty()) { text (g, problem, { x, y, w, 26 }, 15.5f, Weight::regular, col (C::coral)); return; }
-    if (rows.empty()) { text (g, "There are none yet: make a pack project or a collection with the + of a group in the sidebar.", { x, y, w, 26 }, 15.5f, Weight::regular, col (C::ink3)); return; }
+    if (rows.empty()) { text (g, "There are none yet: make a pack project or a collection with New in the sidebar.", { x, y, w, 26 }, 15.5f, Weight::regular, col (C::ink3)); return; }
     for (const auto& r : rows)
     {
         if (y + 52 > getHeight() - 10) break;
