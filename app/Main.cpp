@@ -1,5 +1,6 @@
 // SONIC-VAULT application shell (JUCE 8). Also provides a headless screenshot mode used for the
 // GUI baselines (ADR-0008): SonicVault --screenshot OUTDIR --db FILE --peaks FILE [--select NAME].
+#include "gui/SearchCombo.h"
 #include "gui/AppModel.h"
 #include "gui/LookAndFeel.h"
 #include "gui/MainComponent.h"
@@ -2793,6 +2794,7 @@ public:
         checkMenuIds();
         checkChromeFollowsSource();
         checkSuggestionsOnRequest();
+        checkOwnerFindings();
         startTimer (100);
     }
     ~IntegrationSelfTest() override { stopTimer(); window.reset(); settings.reset(); model.reset(); }
@@ -2831,6 +2833,136 @@ private:
     {
         std::fprintf (stdout, "%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
         if (! ok) ++failures;
+    }
+    /** The owner's acceptance test (D-57), through the real window: SV-BETA-013 search, 018 root note, 017 category
+        menu, 008 evidence. Every edit is undone; the source, the search and the selection are put back. */
+    void checkOwnerFindings()
+    {
+        auto& main = window->mainContent();
+        auto& top = main.topBar();
+        auto& inspector = main.inspector();
+        auto& db = model->database();
+        const Source was = model->source();
+        Source all;
+        all.kind = SourceKind::all;
+        model->setSource (all);
+        auto typeSearch = [&] (const juce::String& t) { top.searchField().setText (t, false); model->setQueryText (t); top.resized(); main.refreshAll(); };
+        // 013: every file of the library is the first result for its own name.
+        std::vector<std::pair<std::int64_t, std::string>> files;
+        { auto st = db.prepare ("SELECT id, filename FROM sample_files WHERE status <> 'trashed'"); while (st.step()) files.push_back ({ st.int64 (0), st.text (1) }); }
+        int first = 0;
+        std::string missed;
+        for (auto& [id, name] : files)
+        {
+            typeSearch (juce::String::fromUTF8 (name.substr (0, name.rfind ('.')).c_str()));
+            const auto* r = model->row (0);
+            if (r != nullptr && r->filename == name) ++first; else missed += " " + name;
+        }
+        check (! files.empty() && first == (int) files.size(), "SV-BETA-013: typing a file's name lists that file first, for " + std::to_string (first) + " of " + std::to_string (files.size()) + " files" + missed);
+        typeSearch ("Test123");
+        check (model->chips().empty(), "SV-BETA-013: \"Test123\" makes no filter");
+        typeSearch ("breaks 165-180 F#");
+        const auto chips = model->chips();
+        main.createComponentSnapshot (main.getLocalBounds(), true, 1.0f);
+        const auto areas = top.chipAreas();
+        snap (main, "d57-search-chips.png");
+        bool removedOne = false;
+        for (auto& [id, area] : areas)
+            if (id.rfind ("tempo:", 0) == 0) { model->removeChip (id); removedOne = true; break; }
+        bool tempoLeft = false;
+        for (auto& c : model->chips()) tempoLeft = tempoLeft || c.kind == "tempo";
+        check (chips.size() == 3 && areas.size() == 3 && removedOne && ! tempoLeft && model->chips().size() == 2, "SV-BETA-013: each filter has its own remove mark; removing the tempo leaves the other two");
+        typeSearch ({});
+        typeSearch ("breaks 165-180 F#");
+        model->setSearchMode (sv::search::TypedMode::text);
+        const bool textOk = model->chips().empty();
+        model->setSearchMode (sv::search::TypedMode::smart);
+        check (textOk && model->chips().size() == 3 && ! top.modeArea().isEmpty(), "SV-BETA-013: Text makes no filter; Smart makes them again");
+        typeSearch ({});
+
+        // 018: a sample whose root note is empty.
+        auto stored = [&] (std::int64_t id) { return db.scalarText ("SELECT COALESCE((SELECT source || ' ' || COALESCE(CAST(value_num AS INTEGER), 'none') FROM sample_attributes WHERE attr_key = 'root_note' AND sample_id = " + std::to_string (id) + "), 'empty')"); };
+        const auto emptyId = db.scalarInt ("SELECT COALESCE((SELECT s.id FROM sample_files s WHERE s.status = 'analysed' AND NOT EXISTS (SELECT 1 FROM sample_attributes a WHERE a.sample_id = s.id AND a.attr_key = 'root_note') LIMIT 1), 0)");
+        auto show = [&] (std::int64_t id) { for (int i = 0; i < (int) model->resultCount(); ++i) if (const auto* r = model->row (i); r && r->id == id) { model->select (i, false); main.refreshAll(); return i; } return -1; };
+        const int emptyRow = show (emptyId);
+        inspector.setTab (0);
+        check (emptyId > 0 && emptyRow >= 0 && inspector.rootField().getText().isEmpty(), "SV-BETA-018: a sample with no root note shows an empty field");
+        if (emptyId > 0 && emptyRow >= 0)
+        {
+            auto typeRoot = [&] (const char* t) { inspector.rootField().setText (t, false); if (inspector.rootField().onTextChange) inspector.rootField().onTextChange(); };
+            const auto labelBefore = model->undoLabel();
+            typeRoot ("F");
+            inspector.rootField().onReturnKey();
+            const bool explained = inspector.rootMessage().find ("octave") != std::string::npos && inspector.rootField().getText() == "F" && stored (emptyId) == "empty" && model->undoLabel() == labelBefore;
+            snap (inspector, "d57-root-note-refused.png");
+            check (explained, "SV-BETA-018: \"F\" alone is not saved, stays in the field, and the reason is shown (\"" + inspector.rootMessage() + "\")");
+            const int f1 = model->c4IsMiddleC() ? 29 : 41;
+            typeRoot ("F1");
+            inspector.rootField().onReturnKey();
+            check (stored (emptyId) == "user_override " + std::to_string (f1) && inspector.rootMessage().empty(), "SV-BETA-018: F1 typed in an empty field is saved as yours (" + stored (emptyId) + ")");
+            model->clearField (emptyId, "root_note");
+            const auto cleared = stored (emptyId);
+            model->resetField (emptyId, "root_note");
+            check (cleared == "user_override none" && stored (emptyId) == "empty", "SV-BETA-018: Clear sets none, by you; Reset returns to the automatic value (none here)");
+            // Typed, then another sample chosen: saved for the first one, never for the second.
+            typeRoot ("G2");
+            const int other = emptyRow == 0 ? 1 : 0;
+            const auto otherId = model->row (other) != nullptr ? model->row (other)->id : 0;
+            const auto otherBefore = stored (otherId);
+            model->select (other, false);
+            const bool saved = stored (emptyId) == "user_override " + std::to_string (f1 + 14) && stored (otherId) == otherBefore;
+            check (saved, "SV-BETA-018: a note typed before choosing another sample is saved for the sample it was typed for (" + stored (emptyId) + "), not the other");
+            for (int i = 0; i < 8 && model->undoLabel() != labelBefore && model->canUndo(); ++i) model->undo();
+            check (stored (emptyId) == "empty" && model->undoLabel() == labelBefore, "SV-BETA-018: Undo takes the root note edits back");
+        }
+
+        // 017: the category menu.
+        {
+            auto& box = inspector.categoryBox();
+            const int chosen = box.getSelectedId();
+            box.showPopup();
+            auto* panel = box.openPanel();
+            bool finds = false, moves = false;
+            if (panel != nullptr)
+            {
+                panel->type ("sound");
+                const auto texts = panel->shownTexts();
+                finds = panel->highlightedText() == "Sound effects" && texts.contains ("Riser") && texts.contains ("Foley") && ! texts.contains ("Kick");
+                snap (main, "d57-category-menu.png");
+                panel->keyPressed (juce::KeyPress (juce::KeyPress::downKey));
+                moves = panel->highlightedText() == "Impact";
+                panel->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+            }
+            check (panel != nullptr && finds && moves, "SV-BETA-017: typing \"sound\" highlights Sound effects and lists what is under it; the down arrow moves to the next entry");
+            check (box.openPanel() == nullptr && box.getSelectedId() == chosen, "SV-BETA-017: Escape closes the menu without a change");
+            const auto labelBefore = model->undoLabel();
+            const auto id = model->selectedId().value_or (0);
+            box.showPopup();
+            if (auto* p = box.openPanel()) { p->type ("sound"); if (p->field().onReturnKey) p->field().onReturnKey(); }
+            const auto slug = db.scalarText ("SELECT COALESCE((SELECT t.slug || ' ' || l.source FROM sample_labels l JOIN taxonomy t ON t.id = l.taxon_id WHERE l.is_primary = 1 AND l.sample_id = " + std::to_string (id) + "), '')");
+            check (slug == "fx user_override", "SV-BETA-017: Return chooses the highlighted entry (" + slug + ")");
+            if (model->undoLabel() != labelBefore) model->undo();
+        }
+
+        // 008: the evidence rows; Accept on the measured pitch.
+        {
+            const auto id = db.scalarInt ("SELECT COALESCE((SELECT sample_id FROM assertions WHERE subject = 'root_note' AND source = 'dsp' AND superseded_at IS NULL LIMIT 1), 0)");
+            const bool shown = id > 0 && show (id) >= 0;
+            const auto beforeAccept = stored (id);
+            const auto labelBefore = model->undoLabel();
+            const auto d = model->detail (id);
+            bool hz = false;
+            for (auto& r : d.rootReview) hz = hz || (r.label == "Measured" && r.meta.find ("Hz") != std::string::npos && r.value.find ("MIDI") != std::string::npos);
+            snap (inspector, "d57-root-evidence.png");
+            const bool pressed = shown && inspector.pressReview ("Measured", true);
+            const auto accepted = stored (id);
+            if (model->undoLabel() != labelBefore) model->undo();
+            check (shown && hz && pressed && accepted.rfind ("user_override ", 0) == 0 && stored (id) == beforeAccept,
+                   "SV-BETA-008: the measured pitch has its own row (Hz and MIDI number); Accept makes it yours (" + beforeAccept + " to " + accepted + "); Undo takes it back");
+        }
+        model->setSource (was);
+        model->selectBySubstring ("Amen_Break");
+        main.refreshAll();
     }
     /** Organisation screen 01 deviation 7 and screen 07 deviation 4: the rail's highlight and the highlighted tab follow
         what is browsed. The window opens on the collection "Integration set". */

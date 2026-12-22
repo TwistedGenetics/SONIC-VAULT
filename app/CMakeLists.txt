@@ -10,7 +10,7 @@ juce_add_gui_app(SonicVaultApp
 
 target_sources(SonicVaultApp PRIVATE
   Main.cpp gui/Theme.cpp gui/LookAndFeel.cpp gui/Widgets.cpp gui/AppModel.cpp gui/Panels.cpp gui/Inspector.cpp gui/MainComponent.cpp gui/Evidence.cpp gui/Settings.cpp gui/LibraryHealth.cpp gui/HealthWindow.cpp gui/StallMonitor.cpp gui/Organisation.cpp
-  gui/EditorHost.cpp gui/ExportSheets.cpp
+  gui/EditorHost.cpp gui/ExportSheets.cpp gui/SearchCombo.cpp
   gui/SimilarPanel.cpp gui/SimilaritySelfTest.cpp)   # Stream E (D-51): the Similar tab and its self-test; Stream F: export sheets
 if(APPLE)
   target_sources(SonicVaultApp PRIVATE gui/MacSystem.mm)
@@ -72,7 +72,7 @@ target_link_libraries(SonicVaultApp PRIVATE
 if(APPLE)
   set_source_files_properties(Main.cpp gui/Theme.cpp gui/LookAndFeel.cpp gui/Widgets.cpp gui/AppModel.cpp gui/Panels.cpp
     gui/Inspector.cpp gui/MainComponent.cpp gui/Evidence.cpp gui/Settings.cpp gui/LibraryHealth.cpp gui/HealthWindow.cpp gui/StallMonitor.cpp
-    gui/EditorHost.cpp
+    gui/EditorHost.cpp gui/SearchCombo.cpp
     gui/Organisation.cpp gui/ExportSheets.cpp
     gui/SimilarPanel.cpp gui/SimilaritySelfTest.cpp
     PROPERTIES COMPILE_OPTIONS "-Werror=unguarded-availability-new")

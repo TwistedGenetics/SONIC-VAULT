@@ -11,6 +11,7 @@ class InfoContent;
 class NodeInspector;
 class VirtualInspector;
 class SimilarPanel;
+class SearchCombo;
 
 class Inspector final : public juce::Component
 {
@@ -32,6 +33,12 @@ public:
     void scrollToEnd();
     /** Stream E: the Similar tab's panel (duplicates and Find Similar Sounds). */
     SimilarPanel& similarPanel() { return *similarView; }
+    // Self-tests (SV-BETA-008, 017, 018): the root note field and its message, the category menu, and the buttons of
+    // the evidence rows, pressed by the row's label.
+    juce::TextEditor& rootField();
+    std::string rootMessage() const;
+    SearchCombo& categoryBox();
+    bool pressReview (const std::string& label, bool accept);
 private:
     juce::Rectangle<float> tabArea (int i) const;
     int tabCount() const;
