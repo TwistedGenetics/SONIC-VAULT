@@ -1,0 +1,161 @@
+[svrun] 22:53:05 waiting for slot (intA-r1b)
+[svrun] 23:08:22 running (intA-r1b)
+Filters: [removed]
+Randomness seeded to: 3215940280
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+sv_tests_organisation is a Catch2 v3.8.1 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+SV-ENG-005: Undo never puts another library's file into a collection after a
+            library was removed
+-------------------------------------------------------------------------------
+../../tests/streams/organisation/test_removed_samples.cpp:58
+...............................................................................
+
+../../tests/streams/organisation/test_removed_samples.cpp:79: FAILED:
+  CHECK( apart (old, samplesOf (*db, third)) )
+with expansion:
+  false
+with message:
+  in the same session
+
+../../tests/streams/organisation/test_removed_samples.cpp:81: FAILED:
+  CHECK_FALSE( undone.ok() )
+with expansion:
+  !true
+with message:
+  in the same session
+
+../../tests/streams/organisation/test_removed_samples.cpp:82: FAILED:
+  CHECK( db->scalarInt ("SELECT count(*) FROM collection_items") == 0 )
+with expansion:
+  1 == 0
+with message:
+  in the same session
+
+../../tests/streams/organisation/test_removed_samples.cpp:79: FAILED:
+  CHECK( apart (old, samplesOf (*db, third)) )
+with expansion:
+  false
+with message:
+  after a restart
+
+../../tests/streams/organisation/test_removed_samples.cpp:81: FAILED:
+  CHECK_FALSE( undone.ok() )
+with expansion:
+  !true
+with message:
+  after a restart
+
+../../tests/streams/organisation/test_removed_samples.cpp:82: FAILED:
+  CHECK( db->scalarInt ("SELECT count(*) FROM collection_items") == 0 )
+with expansion:
+  1 == 0
+with message:
+  after a restart
+
+-------------------------------------------------------------------------------
+SV-ENG-005: the ids of removed samples are not given out again, over several
+            removals
+-------------------------------------------------------------------------------
+../../tests/streams/organisation/test_removed_samples.cpp:87
+...............................................................................
+
+../../tests/streams/organisation/test_removed_samples.cpp:106: FAILED:
+  CHECK( floorOf (*db) == highest )
+with expansion:
+  -1 == 6
+
+../../tests/streams/organisation/test_removed_samples.cpp:99: FAILED:
+  CHECK( apart (used, now) )
+with expansion:
+  false
+
+../../tests/streams/organisation/test_removed_samples.cpp:100: FAILED:
+  CHECK( *now.begin() > highest )
+with expansion:
+  4 > 6
+
+../../tests/streams/organisation/test_removed_samples.cpp:106: FAILED:
+  CHECK( floorOf (*db) == highest )
+with expansion:
+  -1 == 6
+
+../../tests/streams/organisation/test_removed_samples.cpp:99: FAILED:
+  CHECK( apart (used, now) )
+with expansion:
+  false
+
+../../tests/streams/organisation/test_removed_samples.cpp:100: FAILED:
+  CHECK( *now.begin() > highest )
+with expansion:
+  4 > 6
+
+../../tests/streams/organisation/test_removed_samples.cpp:106: FAILED:
+  CHECK( floorOf (*db) == highest )
+with expansion:
+  -1 == 6
+
+-------------------------------------------------------------------------------
+SV-ENG-005: a removal that fails part-way changes neither the samples nor the
+            ids kept back
+-------------------------------------------------------------------------------
+../../tests/streams/organisation/test_removed_samples.cpp:114
+...............................................................................
+
+../../tests/streams/organisation/test_removed_samples.cpp:127: FAILED:
+  CHECK( floorOf (*db) > before )
+with expansion:
+  -1 > -1
+
+-------------------------------------------------------------------------------
+SV-ENG-005: a library from an earlier build keeps back the ids its undo history
+            names
+-------------------------------------------------------------------------------
+../../tests/streams/organisation/test_removed_samples.cpp:130
+...............................................................................
+
+../../tests/streams/organisation/test_removed_samples.cpp:148: FAILED:
+  CHECK( apart (old, samplesOf (*db, third)) )
+with expansion:
+  false
+
+../../tests/streams/organisation/test_removed_samples.cpp:149: FAILED:
+  CHECK( floorOf (*db) >= *old.rbegin() )
+with expansion:
+  -1 >= 6
+
+-------------------------------------------------------------------------------
+SV-ENG-005: a scan of 1,000 files after a removal numbers them above the ids
+            kept back
+-------------------------------------------------------------------------------
+../../tests/streams/organisation/test_removed_samples.cpp:156
+...............................................................................
+
+../../tests/streams/organisation/test_removed_samples.cpp:175: FAILED:
+  CHECK( *ids.begin() > highest )
+with expansion:
+  4 > 6
+
+../../tests/streams/organisation/test_removed_samples.cpp:176: warning:
+  scan of 1,000 files: 16474.1 ms
+
+-------------------------------------------------------------------------------
+SV-ENG-005: a deleted virtual sample's id is not given out again
+-------------------------------------------------------------------------------
+../../tests/streams/organisation/test_removed_samples.cpp:179
+...............................................................................
+
+../../tests/streams/organisation/test_removed_samples.cpp:191: FAILED:
+  CHECK( db.scalarInt ("SELECT CAST(value AS INTEGER) FROM app_meta WHERE key = 'virtual_sample_id_floor'", -1) >= id )
+with expansion:
+  -1 >= 1
+
+===============================================================================
+test cases:  6 |  0 passed |  6 failed
+assertions: 71 | 53 passed | 18 failed
+
+[svrun] rc=42 in 18s (intA-r1b)
+exit 42
