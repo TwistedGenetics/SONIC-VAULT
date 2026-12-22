@@ -1,0 +1,50 @@
+# Known limitations of 0.2.0 Integrated Beta Test 1
+
+Taken from the lead's delivery record, `docs/parallel/BETA-0.2.0-TEST-1.md` on `develop` (sections 2 and 3), as
+it stood on 22 December 2026. Only the wording is shortened; nothing is added except the two export items marked
+"Stream 3". The list in the app, **Help › What Works in This Build**, is the authority for the build you have.
+
+## Not in this build
+
+- **Collections tab:** shows only a message. Folders, collections and projects are made in the sidebar.
+- **Edited samples and slices outside a collection:** they appear only in the folders and collections you put
+  them in.
+- **Time stretch, and pitch shift that keeps the length:** not available. No stretcher has passed its tests.
+- **Compressor, DC removal, filter and character effects:** not available.
+- **Mono export:** not available. Its channel processing is held for the independent review. So the Polyend
+  Tracker profile writes a stereo sample in stereo, although its untested device notes list mono only. Pack QA
+  warns about it.
+- **Pack details, file-name and variations screens:** not built. They wait for your decision on the designs.
+- **Genre from audio, personal learning, model evaluation:** not available.
+- **Dragging out to a DAW:** the editor's tile drags into the sidebar only.
+- **Saved layouts, density settings, column reordering:** not available.
+
+## Works, with a limit you should know
+
+- **Hardware:** no export has been loaded on any device. Every device profile is marked "Untested on the
+  device". MPC programs are marked "hardware compatibility unverified". Do not copy an export onto a device for
+  this test.
+- **SFZ and Decent Sampler programs (Stream 3):** written from the formats' documentation and marked "Untested in
+  a player". You may load one in software you use and tell us what happens.
+- **Suggestions (tempo, key, root note):** shown as evidence only and never applied. Every accuracy figure so far
+  is from generated sounds, not real libraries.
+- **Near duplicates:** experimental. On generated tonal one-shots, only about 7 in 100 suggested pairs were real
+  variants at 10,000 sounds (about 24 in 100 at 1,000). Neighbouring notes of one sound are the cause.
+- **Similar sounds at very large libraries:** at one million sounds the searches are fast enough, but memory use
+  is above the 1 GB limit. Measured in the cloud workspace only, not on a Mac.
+- **Organisation backup:** does not carry virtual samples, their recipes, versions and slice markers, Recently
+  Deleted, or the undo history. The backup dialogue says so.
+- **Vintage sampler effect:** two of its measurement targets were changed after measuring. Both results are
+  recorded for the independent reviewer; the effect is not accepted yet.
+- **Main window keyboard and module rack:** play the original only. The keyboard's root comes from the sample
+  (or C3), and its range is one octave each way.
+- **Export onto a card or a Windows disk (Stream 3):** if a pack, folder or sample name has a character the
+  destination does not allow, the export is refused before anything is written, and says which names. Tested with
+  an emulation only, not on a real card.
+- **Unsigned build:** macOS asks for confirmation the first time it opens.
+
+## Tests that fail on purpose
+
+Four tests fail in every run and are left failing, because the work they check is not done or not accepted:
+key detection on one case (key/0.3.0), the time-stretch harness (S-5), a finding about that harness's pitch
+measurement (H1), and the AI/DSP port validation report. None is hidden or reclassified.
