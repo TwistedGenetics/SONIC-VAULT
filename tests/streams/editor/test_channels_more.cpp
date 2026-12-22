@@ -186,7 +186,7 @@ TEST_CASE ("channels tg.channels/1, recorded only (Cm): NaN and infinity in the 
         p.channels = { { 0.1f, c.l, 0.1f, 0.1f }, { 0.2f, c.r, 0.2f, 0.2f } };
         for (auto mode : { rc::ChannelMode::mid, rc::ChannelMode::side, rc::ChannelMode::monoSum })
         {
-            const auto out = render (p, mode);
+            const auto out = renderMode (p, mode);
             if (! out.ok())
                 std::printf ("channels (Cm): %s, %s: refused, %s: %s\n", c.name, std::string (rc::toString (mode)).c_str(), out.error().code.c_str(), out.error().message.c_str());
             else
