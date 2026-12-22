@@ -34,6 +34,9 @@ using CancelToken = contracts::CancelToken;
 
 /** Where the bytes of a planned item come from. Copies: the source file, opened read-only. Renders: the
  *  rendered file (C6 lookup, else C4 render), at integration. */
+/** Manifest issue code of an ItemSource note: a loop of the original that the converted file does not have. */
+inline constexpr const char* loopLeftOutIssueCode = "loop-left-out";
+
 class ItemSource
 {
 public:

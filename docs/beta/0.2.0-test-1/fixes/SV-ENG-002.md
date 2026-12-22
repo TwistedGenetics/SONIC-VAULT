@@ -15,7 +15,8 @@ source's `smpl` chunk was read by the scanner and used nowhere in an export.
   backward) and play count, and the note with its pitch fraction, as the file states them, note 0 included. The loop is
   mapped to the output's rate, first and last frame included. Never a value from the library, the file's name or analysis.
 - **"Root not stated"** (the `SVNR` mark of SV-ENG-001) stays marked.
-- **Left out, and said** in the report for that file, the manifest (`items[].notes`), the job's record (`file_notes`) and
+- **Left out, and said** in the report for that file, the manifest (an issue `loop-left-out` of that item; the manifest's
+  schema is unchanged), the job's record (`file_notes`) and
   under the file on the report sheet: "The original has 2 loops; only the first was written."; "The original's loop lies
   outside its audio, so it was not written."; "The original has 2 loops; none was written: the first lies outside its
   audio." If the first loop is bad, the second is not put in its place.

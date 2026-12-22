@@ -1835,8 +1835,9 @@ TEST_CASE ("integration, SV-ENG-002: a sample that is only converted keeps the l
         const auto manifest = sv::json::parse (outcome.report.manifestJson);
         REQUIRE (manifest.has_value());
         std::map<std::string, std::string> inManifest, inReport;
-        for (const auto& it : (*manifest)["items"].items())
-            for (const auto& n : it["notes"].items()) inManifest[it["path"].asString()] += n.asString();
+        for (const auto& i : (*manifest)["issues"].items())
+            if (i["code"].asString() == ex::loopLeftOutIssueCode)
+                inManifest[(*manifest)["items"].items()[(std::size_t) i["item"].asNumber()]["path"].asString()] += i["detail"].asString();
         const auto report = sv::json::parse (app.lib.db->scalarText ("SELECT report_json FROM export_jobs ORDER BY id DESC LIMIT 1"));
         REQUIRE (report.has_value());
         for (const auto& n : (*report)["file_notes"].items()) inReport[n["path"].asString()] += n["note"].asString();

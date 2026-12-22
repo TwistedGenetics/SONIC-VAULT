@@ -680,12 +680,6 @@ std::string buildManifest (const ExportPlan& plan, const std::vector<ItemOutcome
         {
             it.set ("output_bytes", (std::int64_t) o->outputBytes);
             it.set ("output_sha256", o->outputSha256);
-            if (! o->notes.empty())
-            {
-                Value notes = Value::array();
-                for (const auto& n : o->notes) notes.push (n);
-                it.set ("notes", std::move (notes));
-            }
         }
         items.push (std::move (it));
     }
@@ -717,6 +711,18 @@ std::string buildManifest (const ExportPlan& plan, const std::vector<ItemOutcome
         if (i.item) v.set ("item", (std::int64_t) *i.item);
         issues.push (std::move (v));
     }
+    // What was left out of a written file (SV-ENG-002), as an issue of that item: the manifest's schema is unchanged.
+    for (const auto& p : plan.items)
+        if (p.index < outcomes.size())
+            for (const auto& n : outcomes[p.index].notes)
+            {
+                Value v = Value::object();
+                v.set ("severity", "warning");
+                v.set ("code", loopLeftOutIssueCode);
+                v.set ("detail", n);
+                v.set ("item", (std::int64_t) p.index);
+                issues.push (std::move (v));
+            }
     m.set ("issues", std::move (issues));
 
     Value summary = Value::object();
