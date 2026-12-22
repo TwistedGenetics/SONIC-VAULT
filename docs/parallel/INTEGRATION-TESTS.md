@@ -235,6 +235,19 @@ refuses with `name_not_accepted` before anything is written. macOS DMG of this r
 **Locally at `f4b48ef9`** (run 24's tree plus B-d51d, E-app3, A-beta6, F-gui4; 03:24): gui suite 702/706, only the four intended; editor,
 evidence and integration self-tests exit 0, 0 sanitizer reports.
 
+**Run 25 (`9b458182`, run 50962910116, 22 Dec 03:25 to about 04:10; read 04:10): two failures beyond the four intended.** Run 24 plus
+B-d51d, E-app3 `93b90e39`, A-beta6, F-gui4 and C-d51d. Linux ASan/UBSan 703/707 with no sanitizer report, macOS TSan 705/709 with no
+warning, Linux GUI passed: only the four intended. **Windows 690/695:** F's cause is confirmed by the log (the probe refused the names with
+`*`; the tests planned again with NTFS rules) and generic-folder, sfz and decent-sampler pass; ableton-push-3 still failed at
+`test_export_service.cpp(830)`, a test defect (a narrow string joined to a path is read in the ANSI code page on Windows; the pack name has
+an "ä"; every read-back rule passed), fixed in F-gui5 `6329a85a`; F found no such join in the export product code (the rest of `app/` not
+searched). **macOS 707/712: test 78, A's new regression test "ClipLoader: a request still loading when the loader is destroyed calls back
+inside the destructor, never after it", failed** (`test_engine.cpp:1173`, `REQUIRE( calls == 1 )`, 2 == 1); it passed on macOS in runs 23
+and 24 and elsewhere in this run, so it is intermittent; whether the loader or the test is wrong is not yet known (Stream A; KI-74 stays
+open). Every other macOS app step passed (export self-test 40/40). DMG SHA-256 of this run
+`897c7f79bb157ce9b680ab7ac4d67d7866d6f4483bd4de82fb2d0734bd3204b4`. **No head after run 23 is fully tested; run 23's `1a58ba3b` remains the
+latest clean one** (and it ran before H1 was gating and without the later fixes).
+
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks
 (rows "Rendering" and "Organisation and editor GUI" above), and the migration register updated.
