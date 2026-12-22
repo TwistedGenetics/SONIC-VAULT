@@ -182,6 +182,28 @@ std::optional<std::string> rootNoteConflictText (db::Database& db, std::int64_t 
     return s;
 }
 
+void answerSuggestion (db::Database& db, std::int64_t id, const std::string& field, const std::string& method, const std::string& value, bool accepted)
+{
+    db.prepare ("INSERT INTO label_feedback (sample_id, subject, old_value, new_value, action, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
+        .bind (1, id).bind (2, field + "_suggestion").bind (3, method).bind (4, value).bind (5, accepted ? "confirm" : "reject").bind (6, nowIso()).exec();
+}
+
+bool suggestionRejected (db::Database& db, std::int64_t id, const std::string& field, const std::string& method, const std::string& value)
+{
+    auto st = db.prepare ("SELECT action FROM label_feedback WHERE sample_id = ?1 AND subject = ?2 AND old_value = ?3 AND new_value = ?4 ORDER BY id DESC LIMIT 1");
+    st.bind (1, id).bind (2, field + "_suggestion").bind (3, method).bind (4, value);
+    return st.step() && st.text (0) == "reject";
+}
+
+std::optional<int> nameNoteWithoutOctave (db::Database& db, std::int64_t id, const std::string& source)
+{
+    auto st = db.prepare ("SELECT CAST(round(value_num) AS INTEGER) FROM assertions WHERE sample_id = ?1 AND subject = 'pitch_class' AND source = ?2"
+                          " AND superseded_at IS NULL AND json_extract(evidence_json, '$.octave_written') IS NULL ORDER BY confidence DESC LIMIT 1");
+    st.bind (1, id).bind (2, source);
+    if (! st.step()) return std::nullopt;
+    return ((st.int32 (0) % 12) + 12) % 12;
+}
+
 std::optional<AutomaticValue> automaticCategory (db::Database& db, std::int64_t id)
 {
     auto st = db.prepare ("SELECT a.taxon_id, a.source FROM assertions a JOIN taxonomy t ON t.id = a.taxon_id"

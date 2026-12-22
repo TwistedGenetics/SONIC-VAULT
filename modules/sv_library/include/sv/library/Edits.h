@@ -74,6 +74,15 @@ bool rootNoteConflicts (db::Database& db, std::int64_t sampleId, int chosenMidi)
 std::optional<std::string> rootNoteConflictText (db::Database& db, std::int64_t sampleId, bool c4IsMiddleC);
 std::optional<AutomaticValue> automaticCategory (db::Database& db, std::int64_t sampleId);
 
+// ---- SV-BETA-008: your answer to a suggestion ----------------------------------------------------
+/** Rejecting records your answer (label_feedback) and changes no value. It is about this value of this method: a
+    later method that measures something else is a new suggestion. `field` is root_note, bpm or key. Accepting is
+    an ordinary edit (setUserAttribute) and ends the rejection. */
+void answerSuggestion (db::Database& db, std::int64_t sampleId, const std::string& field, const std::string& method, const std::string& value, bool accepted);
+bool suggestionRejected (db::Database& db, std::int64_t sampleId, const std::string& field, const std::string& method, const std::string& value);
+/** A note in the file or folder name with no octave written: its pitch class (0 = C), or nothing. */
+std::optional<int> nameNoteWithoutOctave (db::Database& db, std::int64_t sampleId, const std::string& source);
+
 // ---- SV-R29: audio-quality warning acknowledgements --------------------------------------------
 /** warning: clipping | float_over | dc_offset | truncated; verdict: acceptable | intentional.
     The measurements are not changed. Records the method version (measuredWith), the current finding
