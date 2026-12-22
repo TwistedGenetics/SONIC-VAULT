@@ -81,7 +81,7 @@ exists. Work not committed scores nothing. FIXED is not VERIFIED: that needs the
 | Stream | Entries | Corrections committed | Tests passed | Score at 18:39 |
 |---|---|---|---|---|
 | A | 4 | 0 | 0 | 0 % |
-| B | 10 (with the badge) | 0 | 0 | 0 % |
+| B | 10 (with the badge) | 2 | 0 | 10 % |
 | C | 5 | 0 | 0 | 0 % |
 | D | 4 (with DSP-Lab) | 1 | 0 | 13 % |
 | Second wave | 4 (010 with item 3; analyse selected; 43; 32) | 0 | 0 | 0 % |
