@@ -78,10 +78,13 @@ MigrationReport migrate (Database& db, const std::filesystem::path& backupFolder
         db.backupTo (*r.backup);
         // Stream 1, D-53 (for the lead's review): nothing is migrated until the backup has been read back: it opens, it
         // passes SQLite's integrity check and it is at the version being left. Otherwise it is removed and the upgrade stops.
+        // Opened for reading and writing, and nothing is written: the copy is in WAL mode as the library is, and only a
+        // connection that may write removes the -wal and -shm files it makes when it closes (a read-only one left them
+        // beside the backup).
         std::string problem;
         try
         {
-            auto copy = Database::open (*r.backup, Database::Mode::readOnly);
+            auto copy = Database::open (*r.backup, Database::Mode::readWrite);
             if (schemaVersion (*copy) != r.fromVersion) problem = "it is not at schema " + std::to_string (r.fromVersion);
             else if (const auto integrity = copy->checkIntegrity (false); ! integrity.ok) problem = integrity.problems.empty() ? std::string ("integrity check failed") : integrity.problems.front();
         }
