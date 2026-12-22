@@ -155,6 +155,7 @@ TEST_CASE ("SV-BETA-005: notes arriving on two MIDI threads while inputs are swi
         r.midi.devicesChanged();
         for (int n = 0; n < 128; ++n) { const int v = r.notes.velocity (n); if (v < 0 || v > 127) FAIL ("velocity " << v); }
         (void) r.notes.activity();
+        r.notes.fade (0.85f);
         shown += r.midi.display().size();
         std::this_thread::yield();
     }

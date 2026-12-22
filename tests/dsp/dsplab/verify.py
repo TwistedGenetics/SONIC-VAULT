@@ -96,6 +96,10 @@ def render(a, src, name, *opts, rate=fx.RATE):
     return j, exp, pre, e, a.work / "out" / f"{name}.preview.wav"
 
 
+def refused(j):
+    return "; ".join(f"{k}: {v}" for k, v in j.items() if k.endswith(("_error", "_message"))) or None
+
+
 def same(area, what, x, y, limit=0.0):
     """Sample by sample; limit 0 is bit for bit."""
     if x is None or y is None:
@@ -131,6 +135,13 @@ def width(a, f):
     j, e, p, *_ = render(a, ms, "width_bypassed", "--width", 0.5, "--bypass")
     same("width", "bypassed width 0.5, export against the source", e, src)
     same("width", "bypassed width 0.5, preview against the source", p, src)
+    # width 2 with a quieter side: in the file above mid and side are then equally loud, so no tone is dominant
+    lo = a.work / "extra" / "ms_low_side.wav"      # its own folder: the renderer refuses to write next to a source
+    fx.write_wav(lo, np.stack([m + s / 3, m - s / 3], 1))
+    j, e, p, ef, pf = render(a, lo, "width_2.0_low_side", "--width", 2)
+    row("width", "width 2.0, side 0.05: both renders made", "reference", "made", refused(j) or "made", True if not refused(j) else None)
+    for path, kind in ((ef, "export"), (pf, "preview")):
+        lab(a, path, "width", f"width 2.0, side 0.05, {kind}", hz=fx.MID_HZ, rms=db(math.sqrt((fx.MID_AMP ** 2 + (fx.SIDE_AMP * 2 / 3) ** 2) / 2)))
     j, e, p, ef, pf = render(a, ms, "width_0.5_44100", "--width", 0.5, rate=44100)
     lab(a, pf, "width", "width 0.5, preview on a 44.1 kHz device", hz=fx.MID_HZ)
     j, e, p, *_ = render(a, f / "stereo/mid_only.wav", "width_mid_only", "--width", 2)
