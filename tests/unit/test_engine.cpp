@@ -213,6 +213,7 @@ TEST_CASE ("Device restart, stop-then-play in one block, and loading during play
     writeWav (t.path / "a.wav", sine (220, 0.5, 0.3, 44100), 44100, 1);
     sv::engine::AuditionEngine e;
     e.prepare (48000, 128);
+    std::atomic<bool> loaded { false };   // before the loader: it outlives the loader's callback
     sv::engine::ClipLoader loader;
     std::vector<float> l (128), r (128);
     float* ch[2] = { l.data(), r.data() };
@@ -226,7 +227,6 @@ TEST_CASE ("Device restart, stop-then-play in one block, and loading during play
     e.stop();
     e.play (clip, false);
     sv::rt::resetViolations();
-    std::atomic<bool> loaded { false };
     loader.request (2, t.path / "a.wav", 96000, [&] (ClipPtr c, std::string) { loaded = c != nullptr; });
     for (int i = 0; i < 400 && ! loaded; ++i) { e.process (ch, 2, 128); std::this_thread::sleep_for (std::chrono::milliseconds (1)); }
     CHECK (loaded);

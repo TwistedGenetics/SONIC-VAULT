@@ -644,9 +644,9 @@ TEST_CASE ("SV-R26: slice writes are refused while an organisation job runs on t
     OrganisationWorker worker (file);
     const WriteGuard guard = refuseWhileRunning (worker);
     {
-        std::promise<Result<void>> written;
-        auto w = written.get_future();
-        worker.backup (dir.path / "org.svorg.json", BackupOptions {}, [&] (Result<void> r) { written.set_value (std::move (r)); });
+        auto written = std::make_shared<std::promise<Result<void>>>();   // shared: the worker's callback may outlive this scope
+        auto w = written->get_future();
+        worker.backup (dir.path / "org.svorg.json", BackupOptions {}, [written] (Result<void> r) { written->set_value (std::move (r)); });
         REQUIRE (w.wait_for (std::chrono::minutes (2)) == std::future_status::ready);
         ORG_REQUIRE_OK (w.get());
     }

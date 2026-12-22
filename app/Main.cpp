@@ -62,6 +62,7 @@ int runOrganisationScreenshots (const juce::StringArray& args)
     fs::create_directories (out);
     Theme::setProposedRefinements (true);
     Theme::setScrollBars (Theme::ScrollBars::onHover);
+    setCandidateScopeHiding (args.contains ("--candidate-no-scope"));   // owner question A-Q9: for review only
     const fs::path dbFile = argValue (args, "--db").toStdString();
     const fs::path icons = argValue (args, "--icons").toStdString();
     if (args.contains ("--seed-organisation"))
@@ -2699,6 +2700,7 @@ public:
                "the sample sits in the collection \"Integration set\" and in the results of the smart folder \"Amen breaks\"");
         window = std::make_unique<MainWindow> ("SONIC-VAULT", *model, *settings);
         checkMenuIds();
+        checkChromeFollowsSource();
         checkSuggestionsOnRequest();
         startTimer (100);
     }
@@ -2738,6 +2740,44 @@ private:
     {
         std::fprintf (stdout, "%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
         if (! ok) ++failures;
+    }
+    /** Organisation screen 01 deviation 7 and screen 07 deviation 4: the rail's highlight and the highlighted tab follow
+        what is browsed. The window opens on the collection "Integration set". */
+    void checkChromeFollowsSource()
+    {
+        auto& main = window->mainContent();
+        auto& rail = main.railBar();
+        auto& top = main.topBar();
+        const Source coll = model->source();
+        main.syncChromeToSource();   // the window was made after the source was set
+        check (rail.active == 1 && top.activeTab == 0 && top.shownTab() == 1,
+               "browsing a collection: the rail highlights Collections and the Collections tab is the highlighted one, with Browse's content shown");
+        Source smart;
+        smart.kind = SourceKind::smart; smart.nodeId = smartFolder.value; smart.label = "Amen breaks";
+        model->setSource (smart);
+        const bool smartOk = rail.active == 2 && top.shownTab() == 0;
+        Source fav;
+        fav.kind = SourceKind::favourites; fav.label = "Favourites";
+        model->setSource (fav);
+        const bool favOk = rail.active == 3 && top.shownTab() == 0;
+        model->setSource (Source());
+        const bool allOk = rail.active == 0 && top.shownTab() == 0;
+        check (smartOk && favOk && allOk, "a smart folder highlights the rail's Smart folders, Favourites its own icon, All Samples the Libraries icon; the Browse tab is highlighted for each");
+        model->setSource (coll);
+        model->selectBySubstring ("Amen_Break");
+        // a click on the highlighted Collections tab changes nothing (it already shows this collection); Browse goes to All Samples
+        const auto at = [&top] (int tab) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), top.tabBounds (tab).getCentre(), juce::ModifierKeys(),
+                                                                    0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &top, &top, juce::Time::getCurrentTime(),
+                                                                    top.tabBounds (tab).getCentre(), juce::Time::getCurrentTime(), 1, false); };
+        top.mouseUp (at (1));
+        const bool stays = model->source() == coll && top.activeTab == 0 && top.shownTab() == 1 && rail.active == 1;
+        top.mouseUp (at (0));
+        const bool toAll = model->source().kind == SourceKind::all && top.shownTab() == 0 && rail.active == 0;
+        check (stays && toAll, "a click on the highlighted Collections tab keeps the collection; a click on Browse goes to All Samples");
+        model->setSource (coll);
+        model->selectBySubstring ("Amen_Break");
+        check (model->source() == coll && model->selectedId() == std::optional<std::int64_t> (amen) && rail.active == 1 && top.shownTab() == 1,
+               "back on the collection with the Amen break selected, the chrome follows again");
     }
     /** menuItemSelected is given an item's ID alone, so two items with one ID run one command. The D-51 merge gave
         Stream B's Export Collection and Import Collection the IDs of Stream F's Export and Kit Builder (14 and 15). */

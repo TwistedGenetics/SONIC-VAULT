@@ -227,7 +227,7 @@ reported after `test_library.cpp:190` with 32 assertions passed. It passed in ru
   that (`EINVAL`, then the abort); Linux's and Windows's do not, so they passed silently.
 - The app is not affected: its loader callbacks capture only the model's shared `alive` flag and post to the message thread.
 
-**Fix** (`7a837899`, in the integration branch since run 21). The callback state is declared before the loader in INV-01
+**Fix** (`7a837899`; in the integration branch from `1a58ba3b`, 22 December, not before). The callback state is declared before the loader in INV-01
 and in every other loader test with that order (`test_discovery.cpp`, `test_engine.cpp`). No check changed. Regression
 test: "ClipLoader: a request still loading when the loader is destroyed calls back inside the destructor, never after it"
 (`test_engine.cpp`; deterministic, slow reads).
@@ -241,10 +241,77 @@ test: "ClipLoader: a request still loading when the loader is destroyed calls ba
 - **With the fix** (`7a837899`): 100 of 100 passed, 0 ThreadSanitizer reports.
 - gui build (no sanitizer), 15 December: the regression test 20 of 20, INV-01 20 of 20, the 33 engine, audition, alias and
   INV-01 tests all passed.
-- The macOS abort itself was not reproduced here (it needs macOS's mutex check). On macOS, INV-01 has passed in integration
-  runs 21 and 22 since the fix (the lead's reading). Two clean runs of a 1-in-170 fault are not proof by themselves; the
-  proof is the TSan report above on the old code and its absence on the new.
+- The macOS abort itself was not reproduced here (it needs macOS's mutex check).
+- **Correction (22 December).** An earlier version of this record said the fix was in integration runs 21 and 22. It was
+  not: `git merge-base --is-ancestor 7a837899 0d4aeed0` fails. Those runs ran the old test and passed by chance (about 1 in
+  170 here). They say nothing about the fix. The evidence is the TSan report on the old test and its absence on the new.
+- **State: fixed in the tests; the macOS abort itself not reproduced.** Not closed until macOS CI has run the fixed test
+  repeatedly.
 
 **Proposed known-issue entry (for the lead to number):** "INV-01 (`test_library.cpp`) aborted once on macOS (run 20, job
 152278893955, `mutex lock failed: Invalid argument`). Test defect: loader callback state declared after the `ClipLoader`.
-Reproduced under TSan on the old test (1 in 168); fixed in `7a837899` with a regression test; app unaffected. Closed."
+Reproduced under TSan on the old test (1 in 168); fixed in the tests in `7a837899` with a regression test; app unaffected; the macOS abort itself not reproduced. Open
+until macOS CI has run the fixed test repeatedly."
+
+## Worker callbacks and what they outlive: search after the INV-01 abort (22 December 2026)
+
+**Tests** (whole tree searched: every `ClipLoader::request`, `OrganisationWorker` call, `SmartEvaluator::start`,
+`ThreadPool::submit`, raw `std::thread` and `std::async`, and the global test hooks). Fixed, with no check changed:
+- `tests/unit/test_engine.cpp`, "Unwritten frames never reach the output": the flag its loader callback sets was declared
+  after the loader.
+- Stream B's `tests/streams/organisation/test_worker.cpp` (7 places) and `test_slices.cpp` (1): the promise a worker's
+  done callback fulfils was a local captured by reference; the scope could end (a wait that timed out, or straight after
+  `set_value`) while the worker thread was still in the callback. It is now shared and captured by value, as
+  `test_slices.cpp` already did for its check.
+- Already fixed in `7a837899`: INV-01, `test_discovery.cpp` (2), `test_engine.cpp` (6).
+
+**Found correct:** `test_organiser.cpp`'s two `SmartEvaluator` uses (state declared outside the evaluator's block); the
+scanner's test hooks (set in `ScanOptions` before the scanner exists, so what they capture is older than the scanner); the
+volume, link and migration hooks (called on the calling thread and cleared in the same test).
+
+**Left, recorded:** in `test_worker.cpp` the progress callbacks of one check and two restores still capture locals by
+reference. They are called only before the done callback, which the test waits for, so they are safe unless that
+five-minute wait times out (the test has then failed anyway). Raw `std::thread`s in tests are joined at the end of their
+test; a `REQUIRE` that throws before the join ends the process (a failing test becomes an abort), in 17 places.
+
+**The app: every callback run on a worker thread that captures `this` or a reference** (all judged safe; the rule that
+makes them safe is `AppModel::~AppModel`'s: every job is waited for before any member is destroyed, checked by
+`TeardownCheck`):
+
+| Where | Captures | On the worker thread it touches | Why safe |
+|---|---|---|---|
+| `AppModel.cpp:134` waveform service's ready callback | `this`, `pending`, `flag` | only `pending` (shared) | `this` is used only on the message thread after `flag` is checked |
+| `AppModel.cpp:177` simulated audio output thread | `this` | `engine`, `simulatedRunning` | joined in the destructor (`:232`) before members go |
+| `AppModel.cpp:543` interface counts | `this`, `flag` | its own connection, `flag` | `this` only on the message thread after `flag` |
+| `AppModel.cpp:633` result count | `this`, `flag` | its own connection and search engine | as above |
+| `AppModel.cpp:1315` smart folder evaluation | `this`, `flag` | nothing of the model | as above; the evaluator is reset first in the destructor |
+| `AppModel.cpp:2073`, `:2102` organisation backup and undo | `this`, `flag` | nothing of the model | as above |
+| `AppModel.cpp:2292` library check | `this`, `flag` | its own connection | as above |
+| `AppModel.cpp:2665` revalidate a path | `this`, `flag` | its own connection | as above |
+| `AppModel.cpp:2820`, `:2881` audition loader callbacks | `this`, `flag` | nothing of the model | `this` only on the message thread after `flag`; the loader is a member, destroyed (and its thread joined) with the model |
+| `AppModel.cpp:3026` virtual sample render | `this`, `flag` | copies only | as above |
+| `Evidence.cpp:85`, `:141` performance checks | `this`, `flag` | a local result, its own connection | `perfThread` is joined in the destructor; `this` only after `flag` |
+| `Evidence.cpp:978` report | `this`, `flag` | its own connection | waited for with `background` |
+| `LibraryHealth.cpp:676`, `:701` | `[=]` (copies, and `this`) | its own connection, copies | waited for with `background` |
+| `EditorHost.cpp:91` decode for the editor | `&model`, `alive` | `EditorDocument::decode` only | `model` is used only on the message thread after `alive`; a model job, waited for |
+| `EditorHost.cpp:153` spectrogram jobs | `this` | (called on the message thread) starts a model job | the window is a member of the host |
+
+Callbacks that capture no `this` on the worker (safe pointers or copies): `EditorHost.cpp:288, 327, 469, 486`,
+`ExportSheets.cpp:442, 492, 584, 652, 1942`, `SimilarPanel.cpp:455`, `AppModel.cpp:1285, 2543, 2598, 2640`.
+One fragile point, not a defect today: these all depend on the destructor's waits staying first; a new member with its own
+thread must be added to them.
+
+## Organisation screens 01 (deviations 7 to 9) and 07 (deviation 4) in Stream A's components (22 December 2026)
+
+Branch `integration-work/A-beta5`. Record: `design/organisation/compare/README.md` (rows updated).
+- **01/7 rail and 07/4 tab: built.** The rail's highlight and the highlighted tab follow what is browsed
+  (`MainComponent::syncChromeToSource`; no database work). Integration self-test: 4 new checks (94 ok, 0 failed).
+- **01/8 scope control: not changed.** It is SV-R43's; the organisation mockups omit it. Candidate render behind
+  `--candidate-no-scope` (off by default); owner question A-Q9.
+- **01/9 audition bar: nothing to build.** The key labels differ only by the note-naming setting; the text is A-Q3; the
+  volume and tempo button are the approved Phase 1 bar's. Owner question A-Q10.
+- **Screenshot baselines** (Linux, this branch, CI's command): all 7 Phase 1 baselines are pixel for pixel unchanged, so
+  none needs re-capturing for what was built. Under A-Q9 a or b: none. Under A-Q3: all 7 (6 for the keyboard text). Under
+  A-Q10's alternative: all 7. The organisation comparison images (`design/organisation/compare/*`, not baselines) would
+  change for screens 01 and 07 when Stream B next regenerates them; they were not regenerated here.
+- Renders for the owner: `docs/parallel/owner-questions/A/aq9-screen01-rail-and-scope.png`, `screen07-tab-highlight-now.png`.
