@@ -86,7 +86,7 @@ every branch and runs one CI matrix for the consolidated build.
 How it is counted: an entry scores **half** when its correction is committed and **full** when its regression tests pass and its `fixes/<ID>.md`
 exists. Work not committed scores nothing. FIXED is not VERIFIED: that needs the consolidated CI run on macOS.
 
-| Stream | Entries | Corrections committed | Tests passed | Score at 20:28 |
+| Stream | Entries | Corrections committed | Tests passed | Score at 20:26 |
 |---|---|---|---|---|
 | A | 4 | 4 | 4 (Linux; 50 of 50 checks also on 3,012 real files plus 10,000 rows without files). Next: large batch edits hold the window (4.1 s for a category on 13,012) | 100 % |
 | B | 10 (with the badge) | 10 | 9 (all but 006; Linux). 006: Equal passes; Sensitivity reaches the detector but hardly changes the result, a proposal follows | 95 % |
