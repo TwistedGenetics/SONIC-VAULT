@@ -46,6 +46,7 @@ struct SourceSpec
     std::vector<float> interleaved;
     int rate, channels;
     WavOptions wav;
+    std::string chunk = {};   // a whole RIFF chunk (even length) put after the audio
 };
 
 struct IntegrationLibrary
@@ -69,7 +70,18 @@ struct IntegrationLibrary
     IntegrationLibrary (LibraryOrigin origin, const std::vector<SourceSpec>& sources)
     {
         root = tmp.path / "Library";
-        for (const auto& s : sources) writeWav (root / sv::utf8ToPath (s.rel), s.interleaved, s.rate, s.channels, s.wav);
+        for (const auto& s : sources) 
+        {
+            const auto file = root / sv::utf8ToPath (s.rel);
+            writeWav (file, s.interleaved, s.rate, s.channels, s.wav);
+            if (s.chunk.empty()) continue;
+            std::ofstream (file, std::ios::binary | std::ios::app).write (s.chunk.data(), (std::streamsize) s.chunk.size());
+            std::string size;
+            put32 (size, (std::uint32_t) (fs::file_size (file) - 8));
+            std::fstream f (file, std::ios::binary | std::ios::in | std::ios::out);
+            f.seekp (4);
+            f.write (size.data(), 4);
+        }
         sourcesBefore = hashTree (root);
         dbFile = tmp.path / "library.sqlite";
         if (origin == LibraryOrigin::migratedSchema7)

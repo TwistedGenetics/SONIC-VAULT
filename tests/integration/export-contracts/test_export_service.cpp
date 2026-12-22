@@ -1739,3 +1739,200 @@ TEST_CASE ("integration, SV-ENG-001: every way the app writes a rendered file as
     CHECK_FALSE (made->metadataNotWritten);
     CHECK (svtest::exp::readSmplFully (made->file, app.lib.tmp.path / "editor.txt") == "60 SVNR 0 1 0 3000 8999 frames 20000 after data");
 }
+
+
+// ---- SV-ENG-002: an unedited sample that is only converted keeps what its own file states ----------------------
+namespace {
+
+struct RawLoop { std::uint32_t type, first, last, times = 0; };
+
+/** A smpl chunk written out here, number by number, as another program would have left it in a sample. */
+std::string rawSmpl (std::uint32_t note, const std::vector<RawLoop>& loops, std::uint32_t product = 0, std::uint32_t fraction = 0)
+{
+    std::string b = "smpl";
+    put32 (b, (std::uint32_t) (36 + 24 * loops.size()));
+    for (const std::uint32_t v : { 0u, product, 22676u, note, fraction, 0u, 0u, (std::uint32_t) loops.size(), 0u }) put32 (b, v);
+    std::uint32_t id = 0;
+    for (const auto& l : loops) for (const std::uint32_t v : { id++, l.type, l.first, l.last, 0u, l.times }) put32 (b, v);
+    return b;
+}
+constexpr std::uint32_t svnr = 'S' | 'V' << 8 | 'N' << 16 | (std::uint32_t) 'R' << 24;
+
+std::vector<float> clickAudio()
+{
+    std::vector<float> x ((std::size_t) clickFrames, 0.0f);
+    for (int i = 0; i < clickFrames; ++i) x[(std::size_t) i] = 0.01f * std::sin (0.02f * (float) i);
+    x[loopFirst] = 0.5f;
+    x[loopLast] = 0.25f;
+    return x;
+}
+
+SourceSpec clickFile (const char* rel, int rate, int bits, std::string chunk)
+{
+    WavOptions o;
+    o.bits = bits;
+    return { rel, clickAudio(), rate, 1, o, std::move (chunk) };
+}
+
+ex::ExportOutcome exportTo (App& app, const std::vector<ex::ItemRef>& items, double rate, int bits, const std::string& label)
+{
+    ex::ExportScope scope;
+    scope.items = items;
+    scope.label = label;
+    ex::ExportOptions o;
+    o.destination = app.out;
+    o.settings.audio.mode = ex::AudioTarget::Mode::convert;
+    o.settings.audio.sampleRate = rate;
+    o.settings.audio.bitDepth = bits;
+    auto prepared = app.service->prepare (scope, o);
+    REQUIRE (prepared.ok());
+    INFO (blockers (*prepared));
+    REQUIRE (prepared->canExport());
+    c::CancelToken cancel;
+    return app.exportOnWorker (*prepared, cancel);
+}
+
+} // namespace
+
+TEST_CASE ("integration, SV-ENG-002: a sample that is only converted keeps the loop and note its own file states, mapped to the new rate; "
+           "what is left out is said in the report", "[integration][export][app][smpl][source]")
+{
+    if (svtest::exp::configuredPython().empty()) SKIP ("python3 was not found when configuring; the independent reader did not run");
+    const std::string two = "The original has 2 loops; only the first was written.";
+    const std::string twoBad = "The original has 2 loops; none was written: the first lies outside its audio.";
+    const std::string outside = "The original's loop lies outside its audio, so it was not written.";
+    struct Row { const char* file; std::string chunk, at48, at16; std::string note; };
+    // By hand: 160/147 gives 3000 -> 3265.31, 9000 -> 9795.92, 20000 -> 21768.71 (last frame included: 9795).
+    const std::string f48 = " frames 21769 after data", f16 = " frames 20000 after data";
+    const std::vector<Row> rows = {
+        { "Forward.wav", rawSmpl (48, { { 0, 3000, 8999 } }), "48 0 0 1 0 3265 9795" + f48, "48 0 0 1 0 3000 8999" + f16, "" },
+        { "Alternating.wav", rawSmpl (60, { { 1, 3000, 8999 } }), "60 0 0 1 1 3265 9795" + f48, "60 0 0 1 1 3000 8999" + f16, "" },
+        { "Backward.wav", rawSmpl (48, { { 2, 3000, 8999 } }), "48 0 0 1 2 3265 9795" + f48, "48 0 0 1 2 3000 8999" + f16, "" },
+        { "Whole.wav", rawSmpl (48, { { 0, 0, 19999 } }), "48 0 0 1 0 0 21768" + f48, "48 0 0 1 0 0 19999" + f16, "" },
+        { "Three times.wav", rawSmpl (48, { { 0, 3000, 8999, 3 } }), "48 0 0 1 0 3265 9795 times 3" + f48, "48 0 0 1 0 3000 8999 times 3" + f16, "" },
+        { "Two loops.wav", rawSmpl (48, { { 0, 3000, 8999 }, { 1, 10, 20 } }), "48 0 0 1 0 3265 9795" + f48, "48 0 0 1 0 3000 8999" + f16, two },
+        { "Loop past the end.wav", rawSmpl (48, { { 0, 3000, 20000 } }), "48 0 0 0" + f48, "48 0 0 0" + f16, outside },
+        { "Loop backwards in time.wav", rawSmpl (48, { { 0, 8999, 3000 } }), "48 0 0 0" + f48, "48 0 0 0" + f16, outside },
+        { "Two, first bad.wav", rawSmpl (48, { { 0, 3000, 90000 }, { 0, 10, 20 } }), "48 0 0 0" + f48, "48 0 0 0" + f16, twoBad },
+        { "Root only.wav", rawSmpl (52, {}, 0, 0x80000000u), "52 0 2147483648 0" + f48, "52 0 2147483648 0" + f16, "" },
+        { "Note zero.wav", rawSmpl (0, { { 0, 3000, 8999 } }), "0 0 0 1 0 3265 9795" + f48, "0 0 0 1 0 3000 8999" + f16, "" },
+        { "Marked.wav", rawSmpl (60, { { 0, 3000, 8999 } }, svnr), "60 SVNR 0 1 0 3265 9795" + f48, "60 SVNR 0 1 0 3000 8999" + f16, "" },   // loop only
+        { "Marked, bad loop.wav", rawSmpl (60, { { 0, 3000, 20000 } }, svnr), "none", "none", outside },
+        { "Plain C3.wav", "", "none", "none", "" },                                    // a note in the name is not in the file: nothing is written
+    };
+    std::vector<SourceSpec> sources;
+    for (const auto& r : rows) sources.push_back (clickFile (r.file, 44100, 24, r.chunk));
+    App app (sources);
+    std::vector<ex::ItemRef> items;
+    for (const auto& r : rows) items.push_back (app.sample (r.file));
+    for (const bool to48 : { true, false })
+    {
+        INFO ((to48 ? "44.1 to 48 kHz, 24 to 16 bit" : "24 to 16 bit"));
+        const auto outcome = exportTo (app, items, to48 ? 48000 : 44100, 16, to48 ? "At 48" : "At 16 bit");
+        INFO (verifyText (outcome.verify));
+        REQUIRE (outcome.report.state == ex::JobState::completed);
+        CHECK (outcome.verify.passed());
+        const auto manifest = sv::json::parse (outcome.report.manifestJson);
+        REQUIRE (manifest.has_value());
+        std::map<std::string, std::string> inManifest, inReport;
+        for (const auto& i : (*manifest)["issues"].items())
+            if (i["code"].asString() == ex::loopLeftOutIssueCode)
+                inManifest[(*manifest)["items"].items()[(std::size_t) i["item"].asNumber()]["path"].asString()] += i["detail"].asString();
+        const auto report = sv::json::parse (app.lib.db->scalarText ("SELECT report_json FROM export_jobs ORDER BY id DESC LIMIT 1"));
+        REQUIRE (report.has_value());
+        for (const auto& n : (*report)["file_notes"].items()) inReport[n["path"].asString()] += n["note"].asString();
+        std::size_t noted = 0;
+        for (std::size_t i = 0; i < rows.size(); ++i)
+        {
+            const auto& r = rows[i];
+            INFO (r.file);
+            const auto file = outcome.report.target / sv::utf8ToPath (r.file);
+            REQUIRE (fs::exists (file));
+            CHECK (svtest::exp::readSmplFully (file, app.lib.tmp.path / "smpl.txt") == (to48 ? r.at48 : r.at16));
+            CHECK (inManifest[r.file] == r.note);
+            CHECK (inReport[r.file] == r.note);
+            CHECK (outcome.report.items[i].notes == (r.note.empty() ? std::vector<std::string>() : std::vector<std::string> { r.note }));
+            noted += r.note.empty() ? 0 : 1;
+            const auto x = samplesOf (file);                                          // the clicks: where the numbers say
+            const std::size_t first = to48 ? 3265 : 3000, last = to48 ? 9795 : 8999;
+            std::size_t a = 0, b = 5000;
+            for (std::size_t k = 0; k < 5000; ++k) if (std::fabs (x[k]) > std::fabs (x[a])) a = k;
+            for (std::size_t k = 5000; k < x.size(); ++k) if (std::fabs (x[k]) > std::fabs (x[b])) b = k;
+            CHECK (std::max (a, first) - std::min (a, first) <= 1);
+            CHECK (std::max (b, last) - std::min (b, last) <= 1);
+        }
+        CHECK (noted == 5);
+        const int rc = validate (outcome.report.target);
+        CHECK (rc == 0);
+    }
+    // An edited sound still states its recipe, not its source's chunk (SV-ENG-001).
+    const auto edited = app.addVirtual ("Forward.wav", "Edited", [] (rc::Recipe& r) { r.level.gainDb = -6; });
+    const auto o = exportTo (app, { edited }, 48000, 16, "Edited");
+    CHECK (svtest::exp::readSmplFully (o.report.target / "Edited.wav", app.lib.tmp.path / "smpl.txt") == "none");
+    CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+}
+
+TEST_CASE ("integration, SV-ENG-002: other rates; a copied file is untouched; the audio is the same with and without the chunk; an old cached "
+           "conversion is not served", "[integration][export][app][smpl][source][cache]")
+{
+    if (svtest::exp::configuredPython().empty()) SKIP ("python3 was not found when configuring; the independent reader did not run");
+    const auto loop = rawSmpl (48, { { 0, 3000, 8999 }, { 0, 1, 2 } });
+    App app ({ clickFile ("Low 22k05.wav", 22050, 16, loop), clickFile ("High 96k.wav", 96000, 24, loop), clickFile ("CD.wav", 44100, 16, loop),
+               clickFile ("With.wav", 44100, 24, loop), clickFile ("Without.wav", 44100, 24, "") });
+    const auto smplOf = [&] (const fs::path& f) { return svtest::exp::readSmplFully (f, app.lib.tmp.path / "smpl.txt"); };
+
+    SECTION ("22.05 to 44.1 kHz doubles the frames, 96 to 48 kHz halves them")
+    {
+        const auto up = exportTo (app, { app.sample ("Low 22k05.wav") }, 44100, 16, "Up");
+        CHECK (smplOf (up.report.target / "Low 22k05.wav") == "48 0 0 1 0 6000 17999 frames 40000 after data");
+        const auto down = exportTo (app, { app.sample ("High 96k.wav") }, 48000, 16, "Down");
+        CHECK (smplOf (down.report.target / "High 96k.wav") == "48 0 0 1 0 1500 4499 frames 10000 after data");
+    }
+    SECTION ("to 22.05 kHz: the converter does not offer it, so the file is refused with the reason, as before")
+    {
+        const auto o = exportTo (app, { app.sample ("With.wav") }, 22050, 16, "Low");
+        CHECK (o.report.state == ex::JobState::failed);
+        REQUIRE (o.report.items.size() == 1);
+        CHECK (o.report.items[0].code == "unsupported_settings");
+        CHECK (o.report.items[0].notes.empty());
+    }
+    SECTION ("a file that already fits is copied byte for byte, both loops with it, and there is nothing to say")
+    {
+        const auto o = exportTo (app, { app.sample ("CD.wav") }, 44100, 16, "Copy");
+        REQUIRE (o.report.state == ex::JobState::completed);
+        CHECK (o.renders == 0);
+        CHECK (fileBytes (o.report.target / "CD.wav") == fileBytes (app.lib.root / "CD.wav"));
+        CHECK (o.report.items[0].notes.empty());
+    }
+    SECTION ("24 to 16 bit with dither: the same audio, sample for sample; the earlier build's conversion serves only the file without a chunk")
+    {
+        // The store as the earlier build left it: this audio converted with settings that carry no metadata.
+        auto source = sv::audio::PcmReader::open (app.lib.root / "With.wav");
+        REQUIRE (source.ok());
+        sv::render::FileRenderer renderer ({ app.lib.root });
+        c::RenderSettings s;
+        s.sampleRate = 44100; s.bitDepth = 16; s.channels = 1; s.ditherMode = "tpdf";
+        const auto key = renderer.conversionKeyFor ((*source)->info(), s);
+        REQUIRE (key.ok());
+        c::CancelToken go;
+        const c::PinOwner owner { c::PinOwner::Kind::exportJob, "an earlier build" };
+        auto old = app.service->renderStore().acquire (*key, c::CacheArea::cache, owner, [&] (const fs::path& dir) { return renderer.convert (**source, s, dir, go); });
+        REQUIRE (old.ok());
+        CHECK (smplOf (old->file) == "none");                                         // the defect
+        app.service->renderStore().releaseOwner (owner);
+
+        const auto o = exportTo (app, { app.sample ("With.wav"), app.sample ("Without.wav") }, 44100, 16, "Dithered");
+        REQUIRE (o.report.state == ex::JobState::completed);
+        CHECK (o.renders == 1);                                                       // With.wav; Without.wav has the earlier key
+        const auto with = fileBytes (o.report.target / "With.wav"), without = fileBytes (o.report.target / "Without.wav");
+        CHECK (smplOf (o.report.target / "With.wav") == "48 0 0 1 0 3000 8999 frames 20000 after data");
+        CHECK (smplOf (o.report.target / "Without.wav") == "none");
+        REQUIRE (with.size() == without.size() + 8 + 36 + 24);
+        CHECK (with.substr (8, without.size() - 8) == without.substr (8));
+        CHECK (o.report.items[0].notes.size() == 1);
+        const auto again = exportTo (app, { app.sample ("With.wav") }, 44100, 16, "Again");
+        CHECK (again.renders == 0);                                                   // cached now ...
+        CHECK (again.report.items[0].notes.size() == 1);                              // ... and still said
+    }
+    CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+}

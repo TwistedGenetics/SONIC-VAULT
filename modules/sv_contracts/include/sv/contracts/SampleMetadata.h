@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <utility>
+#include <vector>
 
 namespace sv::contracts {
 
@@ -13,10 +14,22 @@ namespace sv::contracts {
 struct SampleMetadata
 {
     std::optional<std::pair<std::int64_t, std::int64_t>> loop;
-    bool pingPong = false;
-    std::optional<int> rootMidi;
+    std::uint32_t loopType = 0;                 // the chunk's own numbers: 0 forward, 1 alternating (ping-pong), 2 backward
+    std::uint32_t playCount = 0;                // 0: for ever
+    std::optional<std::uint32_t> rootMidi;
+    std::uint32_t pitchFraction = 0;            // above rootMidi, in 1/2^32 semitone
     bool empty() const { return ! loop && ! rootMidi; }
     bool operator== (const SampleMetadata&) const = default;
+};
+
+/** The `smpl` chunk a source file holds, as it states it and unchecked (SV-ENG-002): a loop may lie outside the
+    audio. Frames, first and last included. `note` is absent when the file carries Sonic Vault's "root not stated". */
+struct SourceSampleChunk
+{
+    struct Loop { std::uint32_t type = 0, first = 0, last = 0, playCount = 0; };
+    std::vector<Loop> loops;
+    std::optional<std::uint32_t> note;
+    std::uint32_t pitchFraction = 0;
 };
 
 } // namespace sv::contracts

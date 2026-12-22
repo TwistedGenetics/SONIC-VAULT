@@ -1,6 +1,7 @@
 #pragma once
 // Decoder registry (§4: WAV, AIFF, FLAC, MP3, AAC, M4A, OGG, CAF; extensible). Readers never write:
 // files are opened read-only, or read once into memory so the bytes can be hashed (I-1).
+#include "sv/contracts/SampleMetadata.h"
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -24,6 +25,7 @@ struct AudioInfo
     std::optional<double> embeddedBpm;        // acid chunk
     std::optional<bool> embeddedOneShot;      // acid chunk flag
     std::optional<std::string> embeddedLoopJson;   // [{"start":..,"end":..}] from smpl
+    std::optional<contracts::SourceSampleChunk> sampleChunk;   // the first smpl chunk, whole and as stated (SV-ENG-002)
     std::string decoder;            // 'dr_wav/0.14.7', ... (recorded with analysis results)
 };
 

@@ -180,6 +180,13 @@ public:
                 // SV-ENG-001 (hook by Stream 3): Sonic Vault marks a loop written without a known root (the note field
                 // cannot be left out); equal to sv/render/Encode.h smplUnknownRootProduct and smplUnknownRootNote.
                 const bool rootNotStated = s.manufacturerId == 0 && s.productId == 0x524E5653 && s.midiUnityNote == 60;
+                if (! i.sampleChunk)   // SV-ENG-002 (hook by Stream 3): as the file states it, for a conversion to carry
+                {
+                    auto& own = i.sampleChunk.emplace();
+                    if (! rootNotStated) { own.note = s.midiUnityNote; own.pitchFraction = s.midiPitchFraction; }
+                    for (drwav_uint32 l = 0; l < s.sampleLoopCount; ++l)
+                        own.loops.push_back ({ s.pLoops[l].type, s.pLoops[l].firstSampleOffset, s.pLoops[l].lastSampleOffset, s.pLoops[l].playCount });
+                }
                 if (! rootNotStated && s.midiUnityNote > 0 && s.midiUnityNote <= 127 && ! i.embeddedRootMidi) i.embeddedRootMidi = (int) s.midiUnityNote;
                 for (drwav_uint32 l = 0; l < s.sampleLoopCount; ++l)
                     loops += (loops.empty() ? "" : ",") + std::string ("{\"start\":") + std::to_string (s.pLoops[l].firstSampleOffset)

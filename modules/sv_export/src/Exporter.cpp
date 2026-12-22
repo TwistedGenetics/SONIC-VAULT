@@ -711,6 +711,18 @@ std::string buildManifest (const ExportPlan& plan, const std::vector<ItemOutcome
         if (i.item) v.set ("item", (std::int64_t) *i.item);
         issues.push (std::move (v));
     }
+    // What was left out of a written file (SV-ENG-002), as an issue of that item: the manifest's schema is unchanged.
+    for (const auto& p : plan.items)
+        if (p.index < outcomes.size())
+            for (const auto& n : outcomes[p.index].notes)
+            {
+                Value v = Value::object();
+                v.set ("severity", "warning");
+                v.set ("code", loopLeftOutIssueCode);
+                v.set ("detail", n);
+                v.set ("item", (std::int64_t) p.index);
+                issues.push (std::move (v));
+            }
     m.set ("issues", std::move (issues));
 
     Value summary = Value::object();
@@ -898,6 +910,7 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
         o.state = ItemState::done;
         o.outputSha256 = toHex (digest.data(), digest.size());
         o.outputBytes = bytes;
+        o.notes = source.notesFor (p);
     }
 
     // Programs (SFZ, Decent Sampler) from the items actually written.

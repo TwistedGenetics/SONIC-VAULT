@@ -95,6 +95,17 @@ std::string exportReportJson (const ExportPlan& plan, const ExportReport& r)
     for (auto s : { ItemState::done, ItemState::skipped, ItemState::failed, ItemState::cancelled, ItemState::pending })
         summary.set (itemStateName (s), (std::int64_t) r.count (s));
     v.set ("items", std::move (summary));
+    Value fileNotes = Value::array();
+    for (const auto& p : plan.items)
+        if (p.index < r.items.size())
+            for (const auto& n : r.items[p.index].notes)
+            {
+                Value x = Value::object();
+                x.set ("path", p.relativePath);
+                x.set ("note", n);
+                fileNotes.push (std::move (x));
+            }
+    if (! fileNotes.items().empty()) v.set ("file_notes", std::move (fileNotes));
     Value programs = Value::array();
     for (const auto& x : r.extraFiles)
     {

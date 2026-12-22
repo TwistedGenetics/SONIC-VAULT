@@ -28,9 +28,11 @@
 //
 // This header includes no file-system header, so the pure render core (sv_render, SHARED-ARCHITECTURE
 // §3 rule 1) may depend on it. Header-only; depends only on sv_core's Result.
+#include "sv/contracts/SampleMetadata.h"
 #include "sv/core/Result.h"
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -110,6 +112,8 @@ public:
     /** UTF-8 path of the file this source reads, or empty for a source with no file. For write guards
         only (a renderer refuses to write next to its source); never used to open the file again. */
     virtual std::string sourceFileUtf8() const { return {}; }
+    /** The file's own `smpl` chunk, for a conversion that must carry it (SV-ENG-002; additive). None by default. */
+    virtual std::optional<SourceSampleChunk> sampleChunk() const { return std::nullopt; }
 };
 
 } // namespace sv::contracts

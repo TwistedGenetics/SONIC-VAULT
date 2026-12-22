@@ -36,6 +36,7 @@ A metadata-only change to a file changes `contentHash` but not `pcmHash`. A diff
 Version **`pcm-access/1.2`**. Provider: the lead (`sv_audio_io`). Consumers: C, D, E, F.
 
 - **Interface.** `PcmSource` has `info()`, returning `PcmInfo { channels, sampleRate, frames, contentHash, pcmHash }`, and `read (start, count, float* const* channels) const`. `read` returns exact frames as float32 per channel, bit for bit as a sequential decode produces them. It returns `min(count, frames - start)` frames.
+- **Addition of 22 December 2026 (SV-ENG-002; the version string is the lead's to change):** `sampleChunk()` returns the source file's own `smpl` chunk as stated and unchecked (`SourceSampleChunk`), none by default.
 - **Errors.** `read_range`, `read_error`, `source_changed`.
   - On macOS and Linux another program can change a file while a reader holds it. The next read notices the changed size or modification time and returns `source_changed`.
   - On Windows the decoders open files with `_wfopen_s`, which shares no access. While a reader holds a file, other programs cannot write to it, so `source_changed` does not occur. This was found by the first Windows CI run of PR #3; the test pins both behaviours.
@@ -121,7 +122,7 @@ Version **`render/1.3`**. Provider: Stream C. Consumers: Stream F, audition of p
 
 - **Addition of 22 December 2026 (SV-ENG-001; `render/1.3`, accepted by the lead):** loop points and root note in the file.
   - `RenderSettings.writeRecipeMetadata` (default off): `render()` writes the loop and root the recipe holds and its `metadata_out` asks for, as a `smpl` chunk after `data`.
-  - `RenderSettings.metadata` (`SampleMetadata { loop, pingPong, rootMidi }`, default empty; loop in source frames): `convert()` writes it, mapped to the output's rate.
+  - `RenderSettings.metadata` (`SampleMetadata { loop, loopType, playCount, rootMidi, pitchFraction }`, default empty; loop in source frames): `convert()` writes it, mapped to the output's rate.
   - `Renderer::recipeMetadata (Recipe)`: what `render()` would write, for a caller that renders in two steps (ADR-0030). The default returns nothing, so a 1.2 provider still compiles.
   - When there is something to write it is part of the settings hash (`sv-render-settings/2`), so the key differs. When there is nothing, the settings text, key and bytes are those of 1.2. The dither seed never depends on it.
 

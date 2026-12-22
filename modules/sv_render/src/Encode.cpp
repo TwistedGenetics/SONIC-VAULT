@@ -12,7 +12,8 @@ std::string settingsHash (const ResolvedSettings& s)
     std::string smpl;
     if (! plain)
         smpl = ",\"smpl\":{\"loop\":" + (s.metadata.loop ? "[" + std::to_string (s.metadata.loop->first) + "," + std::to_string (s.metadata.loop->second) + "]" : std::string ("null"))
-             + ",\"ping_pong\":" + (s.metadata.pingPong ? "true" : "false") + ",\"root\":" + (s.metadata.rootMidi ? std::to_string (*s.metadata.rootMidi) : std::string ("null")) + "}";
+             + ",\"loop_type\":" + std::to_string (s.metadata.loopType) + ",\"pitch_fraction\":" + std::to_string (s.metadata.pitchFraction)
+             + ",\"play_count\":" + std::to_string (s.metadata.playCount) + ",\"root\":" + (s.metadata.rootMidi ? std::to_string (*s.metadata.rootMidi) : std::string ("null")) + "}";
     const std::string text = std::string ("sv-render-settings/") + (plain ? "1" : "2") + ":{\"bit_depth\":" + std::to_string (s.bitDepth) + ",\"channels\":" + std::to_string (s.channels)
                              + ",\"dither\":\"" + s.ditherMode + "\",\"float\":" + (s.floatOutput ? "true" : "false")
                              + ",\"format\":\"" + s.format + "\",\"sample_rate\":" + std::to_string (s.sampleRate) + smpl + "}";
@@ -101,16 +102,16 @@ std::vector<std::uint8_t> encodeWav (const RenderedAudio& a, const ResolvedSetti
         put32 (o, meta.rootMidi ? 0 : smplUnknownRootProduct);
         put32 (o, (std::uint32_t) ((1000000000ll + s.sampleRate / 2) / s.sampleRate));   // sample period, ns
         put32 (o, (std::uint32_t) meta.rootMidi.value_or (smplUnknownRootNote));
-        put32 (o, 0); put32 (o, 0); put32 (o, 0);                            // pitch fraction, SMPTE format and offset
+        put32 (o, meta.rootMidi ? meta.pitchFraction : 0); put32 (o, 0); put32 (o, 0);   // pitch fraction, SMPTE format and offset
         put32 (o, meta.loop ? 1 : 0); put32 (o, 0);                          // loops, sampler data size
         if (meta.loop)
         {
             // End exclusive here, inclusive in the chunk. A loop that a shorter output rounds to nothing keeps one frame.
             const std::int64_t last = std::clamp<std::int64_t> (meta.loop->second - 1, 0, std::max<std::int64_t> (frames - 1, 0));
             const std::int64_t first = std::clamp<std::int64_t> (meta.loop->first, 0, last);
-            put32 (o, 0); put32 (o, meta.pingPong ? 1 : 0);                  // cue point id, type
+            put32 (o, 0); put32 (o, meta.loopType);                          // cue point id, type
             put32 (o, (std::uint32_t) first); put32 (o, (std::uint32_t) last);
-            put32 (o, 0); put32 (o, 0);                                      // fraction, play count (0: for ever)
+            put32 (o, 0); put32 (o, meta.playCount);                         // fraction, play count (0: for ever)
         }
     }
     if (stats) *stats = st;
