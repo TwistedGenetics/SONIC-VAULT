@@ -56,6 +56,11 @@ TEST_CASE ("SV-BETA-009: a generic FX is a sound effect; a vocal effect needs a 
     CHECK (cat ("Vox_FX_03", { "Pack" }) == "vocals.fx");
     CHECK (cat ("Weird_FX_01", { "Vocals" }) == "vocals.fx");
     CHECK (cat ("Vocal Effect 2", {}) == "vocals.fx");
+    auto hasEffect = [&] (const char* stem, std::vector<std::string> folders) { auto p = lib::parseName (v, stem, folders); for (auto& h : p.categories) if (h.term.slug == "vocals.fx") return true; return false; };
+    CHECK (hasEffect ("Vocal chop FX_01", {}));                 // the voice is inside a longer phrase
+    CHECK (hasEffect ("Vocal Loop 02", { "FX" }));
+    CHECK (cat ("FX_01", { "Vocal loop" }) == "vocals.fx");
+    CHECK_FALSE (hasEffect ("FX chop", {}));
     CHECK (cat ("Whisper_FX", {}).rfind ("vocals", 0) == 0);
     // The word alone, in the vocabulary, is sound effects only.
     const auto* fx = v.lookup ("fx");
@@ -238,6 +243,11 @@ TEST_CASE ("SV-BETA-009: against the rules before, only an FX that was a Vocal e
         ++compared;
         if (old[key] == now) continue;
         ++changed;
+        // Read here from the name itself, not from the rules: with a word for a voice nothing may change.
+        std::string plain;
+        for (char c : key) plain += std::isalpha ((unsigned char) c) ? (char) std::tolower ((unsigned char) c) : ' ';
+        std::istringstream each (plain);
+        for (std::string word; each >> word;) CHECK_FALSE ((word == "vocal" || word == "vocals" || word == "vox" || word == "voice"));
         INFO ("before: " << old[key]); INFO ("now:    " << now);
         // The only change allowed: the label vocals.fx, made from the word "fx", is gone; everything else is the same.
         std::string without = old[key];

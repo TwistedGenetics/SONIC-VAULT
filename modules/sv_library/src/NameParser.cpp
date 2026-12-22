@@ -289,6 +289,14 @@ ParsedName parseName (const Vocabulary& vocab, std::string_view stem, const std:
         auto voice = [] (const LabelHit& h)
         {
             if (h.term.slug == "vocals") return true;
+            // "vocal loop", "vox chop": the word for a voice is inside the longer phrase that was matched.
+            for (std::size_t at = 0; at < h.matched.size();)
+            {
+                const auto end = std::min (h.matched.find (' ', at), h.matched.size());
+                const auto word = std::string_view (h.matched).substr (at, end - at);
+                if (word == "vocal" || word == "vocals" || word == "vox" || word == "voice") return true;
+                at = end + 1;
+            }
             if (! startsWith (h.term.slug, "vocals.") || h.term.slug == "vocals.chop" || h.term.slug == "vocals.phrase") return false;
             return h.matched != "ragga" && h.matched != "mc" && h.matched != "hype";
         };
