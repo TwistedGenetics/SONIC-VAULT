@@ -104,6 +104,12 @@ jobs:
           APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
           cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/integration-data"
           "$APP" --integration-selftest build/macos-arm64/integration-selftest --db "$RUNNER_TEMP/integration-data/library.sqlite" --peaks "$RUNNER_TEMP/integration-data/peaks.sqlite"
+      - name: Selection self-test in the app (D-57; SV-BETA-001, 011, 014, 022; the library's audio is hashed before and after)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('app/gui/Selection.h') != '') }}
+        run: |
+          APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
+          cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/selection-data"
+          "$APP" --selection-selftest build/macos-arm64/selection-selftest --db "$RUNNER_TEMP/selection-data/library.sqlite" --peaks "$RUNNER_TEMP/selection-data/peaks.sqlite"
       - name: Similarity self-test in the app (Stream E, D-51; experimental DSP methods)
         if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('app/gui/SimilaritySelfTest.cpp') != '') }}
         run: |
@@ -367,6 +373,12 @@ jobs:
           cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/integration-data"
           xvfb-run -a build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault --integration-selftest build/linux-gui/integration-selftest \
             --db "$RUNNER_TEMP/integration-data/library.sqlite" --peaks "$RUNNER_TEMP/integration-data/peaks.sqlite"
+      - name: Selection self-test in the app (D-57)
+        if: ${{ !cancelled() && hashFiles('app/gui/Selection.h') != '' }}
+        run: |
+          cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/selection-data"
+          xvfb-run -a build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault --selection-selftest build/linux-gui/selection-selftest \
+            --db "$RUNNER_TEMP/selection-data/library.sqlite" --peaks "$RUNNER_TEMP/selection-data/peaks.sqlite"
       - name: Similarity self-test in the app (Stream E, D-51)
         if: ${{ !cancelled() && hashFiles('app/gui/SimilaritySelfTest.cpp') != '' }}
         run: |
