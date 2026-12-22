@@ -8,8 +8,13 @@ Windows by this stream; nothing was run on the owner's computers.
 
 ## 1. The intermittent macOS ClipLoader failures (KI-74): application or test harness?
 
-**Status: not resolved.** The cause found is in the tests, in both occurrences. The evidence is below for checking. It has
-not been confirmed on macOS: the new tests have not run there yet, and the earlier tests passed there in most runs.
+**Status: not resolved. Nothing in this section has run on macOS. KI-74 is open. The next CI run is the first macOS
+evidence for these tests.** The cause found is in the tests, in both occurrences; the evidence is below for checking. An
+intermittent failure that has not occurred again is not thereby resolved, and the earlier tests also passed on macOS in
+most runs.
+
+Where to find what D-55 names: **ClipLoader deterministic lifetime tests**, section 1.5; **ThreadSanitizer results**,
+section 1.6; **Database migration failure and recovery tests**, section 2.2.
 
 ### 1.1 The two occurrences
 
@@ -63,7 +68,7 @@ newer request comes after the feed). `AppModel` expects it: it compares the clip
   message, not measured.
 - No request called back twice. Section 1.5's tests now pin that count without any timing.
 
-### 1.5 Deterministic tests of every lifetime and cancellation path (this branch)
+### 1.5 ClipLoader deterministic lifetime tests (every lifetime and cancellation path; this branch)
 
 **Seams** (test-only, null in the app; `Audition.h` `ClipLoader::TestSeams`): `loadBegun` (loader thread, a request
 taken), `blockRead` (loader thread, block n read and not yet fed), `destructionBegun` (destroying thread, after the stop
@@ -104,10 +109,7 @@ need it); and how many clean macOS runs of the new tests are wanted before KI-74
 **Reproduce:** `svbuild.sh <worktree> gui`, then `ctest --test-dir build/local-gui -R "ClipLoader: " --repeat
 until-fail:200`; for TSan `svbuild.sh <worktree> tsan` and the same in `build/local-tsan`.
 
-**After these runs the loader changed once more** (`fc2e5a6e`, section 5.3: a test-only seam `loadEnded`, and a clip that
-read short of its header is no longer cached). The five tests above passed again on that code in the gui build (section
-6); ThreadSanitizer has **not** been run on it. KI-74 stays open: nothing here was run on macOS, and an intermittent failure
-that has not recurred is not thereby resolved.
+SECTION-1-6
 
 ## 2. Migration safety and database protection (P0-2)
 
@@ -128,10 +130,11 @@ All results implementation-reported. Code at `6e19d737`; tests run in the gui bu
 The application opens a library only through this (`openLibraryDatabase`, `Migrations.cpp:191`).
 
 **Changed on this branch, in the lead's module, for the lead's review:** `51e8cd76` and `6e19d737` (the partial backup
-removed; the read-back). Found by the new tests: before, a backup that failed on its first write left a 0-byte file with a
+removed; the read-back). The lead accepted both on 22 December about 11:00 UTC and records the read-back as ADR-0034
+(Proposed). Found by the new tests: before, a backup that failed on its first write left a 0-byte file with a
 backup's name in `backups/` (tests 142 and 143 failed at `d63be8c6`).
 
-### 2.2 Tests (`tests/unit/test_upgrade.cpp`; fault injection in `tests/unit/FaultVfs.h`)
+### 2.2 Database migration failure and recovery tests (`tests/unit/test_upgrade.cpp`; fault injection in `tests/unit/FaultVfs.h`)
 
 Every test starts from the schema-7 fixture `tests/fixtures/legacy/library-532f7f9-schema7.sqlite` (written by build
 `532f7f9`), copied; "as it was" means the library file's SHA-256 or every row of every table, as each test says.
@@ -145,10 +148,19 @@ Every test starts from the schema-7 fixture `tests/fixtures/legacy/library-532f7
 | Read-only volume | "…every write refused at SQLite's file layer" (1161) | every write returns `SQLITE_READONLY` | Passed |
 | Read-only folder, the system's refusal | "…a folder this user may not write to…" (1176) | `chmod` | **Skipped here** (the workspace runs as root, which ignores permissions); it runs where tests are not root |
 | Recorded migrations altered | "…recorded migrations are not this build's…" (1196) | a checksum changed | Passed |
+| Reading the backup back writes nothing (ADR-0034) | "…reading the backup back before migrating writes nothing to it…" | the backup is compared, by SHA-256, with a copy the test makes through the same backup interface and never reads back; the folder is listed | RESULT-0034A |
+| A backup that fails its check (ADR-0034) | "…a backup that does not pass its check stops the upgrade…" | an index page of the library is overwritten in the file; the backup copies it; the read-back's integrity check finds it | RESULT-0034B |
 | Earlier tests, unchanged | lines 437, 508, 687, 868: every released schema (2 to 7) to the newest with backup, integrity and foreign keys checked; a failed upgrade rolled back; the backup restores; a newer library refused | | Passed |
 
 `ctest -R "Migration safety|upgrade|Upgrade|migration|Migration|backup|Backup|schema"`: **59 of 59, 1 of them the skip
 above**, 78 s.
+
+**Which of these run on Windows.** Written to run there (not yet run there): the backup that cannot be made (three
+sections), the sweep over every write, the read-only volume at SQLite's file layer, the altered record, the two ADR-0034
+tests, and the earlier tests. **Not on Windows** (compiled out, `#if ! defined(_WIN32)`, lines 986 and 1175): the kill
+inside each migration and the disk too full for the backup (both use `fork`), and the read-only folder by `chmod`. So on
+Windows no test kills the process during a migration, and no test uses the system's own refusal of a write. `FaultVfs`
+wraps the platform's default SQLite file layer and has never run on Windows.
 
 **Original criterion** (lead, 22 December 08:57): "tests for kill-during-migration, backup failure, disk full, read-only
 volume proving a schema-7 library is intact or restorable byte for byte".
@@ -243,3 +255,56 @@ ThreadSanitizer job's log (157291189299) for this record and not the other three
 - **Not covered:** no shipped decoder or method has changed yet, so every succession in a test comes from the test
   hooks; evidence `not_checked` is written when the old method cannot be computed, which no shipped method can cause
   today; nothing run on the owner's library.
+
+## 5. P1 items (parked after D-54 put P0 first; committed, targeted tests only)
+
+All implementation-reported; gui build, Linux cloud VM.
+
+### 5.1 Row drag carries the row's identity (`d7318e38`)
+
+- Before: `Browser` kept two row indices from mouse-down to mouse-up (`app/gui/Panels.cpp`). A list made again while the
+  button was down (a scan ending, an edit elsewhere) made them name other rows.
+- Now: the drag holds the dragged row's id and kind and the id and kind of the row the insert line stands before, or "the
+  end" (`AppModel::RowIdentity`, `manualIdentity`, `manualIndexOf` in `app/gui/AppModel.h`; `Browser::setReorderTarget`,
+  `syncReorder`, `dropReorder` in `Panels.cpp`). Indices are derived at paint, at each drag event and at release. A held
+  row that is gone ends the drag; a line whose row is gone moves nothing.
+- Test: a check in the app's integration self-test (`app/Main.cpp`, "Row drag by identity"): with another row removed
+  while a row is held, the release moves the row that was picked up to where the line stood; held row removed, nothing
+  moves; line's row removed, nothing moves; Undo restores the saved order each time. Result: ok; the self-test exit 0, 0
+  checks failed.
+- Limits: the check drives `previewReorder` and `dropReorder`, not real mouse events; that the old code fails the check is
+  reasoned from the source (its index would be past the end of the shorter list), not run. No screenshot changed.
+
+### 5.2 Undo/redo property test (`ade0c891`, `tests/streams/organisation/test_undo_property.cpp`; design: Stream B's checkpoint)
+
+- A real scanned library per sequence; 36 commands with valid and invalid arguments (nodes, items, smart folders, saved
+  searches, virtual samples, Recently deleted, slice markers and slices, icons, backup and both restores, collection export
+  and import, batches including abandoned ones, collapsing); bursts of undo and redo. The ten organisation tables are
+  compared as stored after every command with the test's own record; `canUndo`, `canRedo`, `undoCount` against the record;
+  every library file's size and time after every command, SHA-256 and the catalogue rows every 25 and at both ends; at the
+  end undo everything, redo everything, reopen the database and compare again.
+- Results: 40 seeds of 250: 8,816 commands, 4,493 recorded steps, 4,881 undos, 2,762 redos, longest history 134, 27 s.
+  3 seeds of 900: 2,409 commands, 1,633 steps, 1,245 undos, 642 redos, 432 steps dropped at the bound of 200, 10 s. Every
+  command that records steps recorded at least one. **It found no defect.**
+- Limits: the test has not been shown to fail on a seeded fault (no mutation run), so "found nothing" is weaker than it
+  reads; outside it by design: `deleteVirtualSamplesNow`, the editor saving a version between steps, `UndoSession`'s
+  ordering with the metadata undo, the byte bounds of the history; `collapsed` is left out of the comparison (D-39).
+  Reproduce one sequence: `SV_UNDO_PROPERTY_SEED=<n> sv_tests_organisation "Undo property: one sequence*"`.
+
+### 5.3 A drive that goes away mid-scan, mid-audition, mid-migration (`fc2e5a6e`)
+
+- Mid-scan (`tests/unit/test_library.cpp`, two tests, "[volume]"): after a complete scan of 24 files with the person's
+  ratings on some, a full rescan in which the library's folder is moved away at the 6th file found by the walk, or at the
+  6th file decoded. Required and found: no crash; every row keeps its id, UUID, path and content hash; no row "missing";
+  the person's rows unchanged; integrity ok; the next scan reports "offline"; after the return one scan leaves all 24
+  analysed; every file's SHA-256 unchanged. Passed, 0.5 s and 0.7 s.
+- Mid-audition (`tests/unit/test_engine.cpp`, "A drive that goes away during an audition…"): the file is cut short while
+  the loader holds one block and its folder is moved away. Found while writing it: **a clip that read short was cached as
+  the file's whole audio**, so it would have kept playing short after the drive returned. Changed (`ClipLoader.cpp`,
+  `AudioClip::shorterThanHeader`): such a clip plays and is not cached. Required now: one callback with what was read; a
+  request while away answered once with an error; the whole file loads after the return. Passed.
+- Mid-migration: not a separate test. A database whose drive fails is section 2.2's device error at each of 197 writes.
+- **Not simulated anywhere:** a read that blocks or returns a device error inside a decoder on a file already open, a
+  forced unmount, the application's interface during any of this, macOS volume events. These need a real drive: an owner
+  question, not something to run here. The three tests are skipped on Windows (an open file cannot be cut or its folder
+  moved there).
