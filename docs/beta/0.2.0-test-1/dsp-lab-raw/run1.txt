@@ -1,0 +1,192 @@
+29 fixtures in /home/claude/dwork/after/lab/fixtures
+PASS  DSP-Lab   width: width 0.0, export, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   width: width 0.0, export, Levels, channel 0: expected -13.4679 dBFS, got -13.467874871385037
+PASS  DSP-Lab   width: width 0.0, export, Frequency and pitch, channel 0: expected 440.000000 Hz, got 440.0000000000055
+PASS  DSP-Lab   width: width 0.0, export, Harmonic distortion and THD+N, channel 0: expected at most -100.0 dB, got -149.73100036508112
+PASS  DSP-Lab   width: width 0.0, export, Sample integrity, channel 1: expected 0 invalid samples, got 0
+PASS  DSP-Lab   width: width 0.0, export, Levels, channel 1: expected -13.4679 dBFS, got -13.467874871385037
+PASS  DSP-Lab   width: width 0.0, export, Frequency and pitch, channel 1: expected 440.000000 Hz, got 440.0000000000055
+PASS  DSP-Lab   width: width 0.0, export, Harmonic distortion and THD+N, channel 1: expected at most -100.0 dB, got -149.73100036508112
+PASS  DSP-Lab   width: width 0.0, preview, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   width: width 0.0, preview, Levels, channel 0: expected -13.4679 dBFS, got -13.467874871385037
+PASS  DSP-Lab   width: width 0.0, preview, Frequency and pitch, channel 0: expected 440.000000 Hz, got 440.0000000000055
+PASS  DSP-Lab   width: width 0.0, preview, Harmonic distortion and THD+N, channel 0: expected at most -100.0 dB, got -149.73100036508112
+PASS  DSP-Lab   width: width 0.0, preview, Sample integrity, channel 1: expected 0 invalid samples, got 0
+PASS  DSP-Lab   width: width 0.0, preview, Levels, channel 1: expected -13.4679 dBFS, got -13.467874871385037
+PASS  DSP-Lab   width: width 0.0, preview, Frequency and pitch, channel 1: expected 440.000000 Hz, got 440.0000000000055
+PASS  DSP-Lab   width: width 0.0, preview, Harmonic distortion and THD+N, channel 1: expected at most -100.0 dB, got -149.73100036508112
+PASS  reference width: width 0.0, export, mid (L+R)/2: expected the formula, got largest difference 1.88e-08
+PASS  reference width: width 0.0, export, side (L-R)/2: expected the formula, got largest difference 0
+PASS  reference width: width 0.0, preview, mid (L+R)/2: expected the formula, got largest difference 1.88e-08
+PASS  reference width: width 0.0, preview, side (L-R)/2: expected the formula, got largest difference 0
+PASS  reference width: width 0.0, preview against export: expected identical, got largest difference 0
+PASS  DSP-Lab   width: width 0.5, export, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   width: width 0.5, export, Levels, channel 0: expected -13.2046 dBFS, got -13.204585432444325
+PASS  DSP-Lab   width: width 0.5, export, Frequency and pitch, channel 0: expected 440.000000 Hz, got 439.99999999991746
+PASS  DSP-Lab   width: width 0.5, export, Sample integrity, channel 1: expected 0 invalid samples, got 0
+PASS  DSP-Lab   width: width 0.5, export, Levels, channel 1: expected -13.2046 dBFS, got -13.204585440774466
+PASS  DSP-Lab   width: width 0.5, export, Frequency and pitch, channel 1: expected 440.000000 Hz, got 439.99999999961614
+PASS  DSP-Lab   width: width 0.5, preview, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   width: width 0.5, preview, Levels, channel 0: expected -13.2046 dBFS, got -13.204585432444325
+PASS  DSP-Lab   width: width 0.5, preview, Frequency and pitch, channel 0: expected 440.000000 Hz, got 439.99999999991746
+PASS  DSP-Lab   width: width 0.5, preview, Sample integrity, channel 1: expected 0 invalid samples, got 0
+PASS  DSP-Lab   width: width 0.5, preview, Levels, channel 1: expected -13.2046 dBFS, got -13.204585440774466
+PASS  DSP-Lab   width: width 0.5, preview, Frequency and pitch, channel 1: expected 440.000000 Hz, got 439.99999999961614
+PASS  reference width: width 0.5, export, mid (L+R)/2: expected the formula, got largest difference 1.63e-08
+PASS  reference width: width 0.5, export, side (L-R)/2: expected the formula, got largest difference 1.82e-08
+PASS  reference width: width 0.5, preview, mid (L+R)/2: expected the formula, got largest difference 1.63e-08
+PASS  reference width: width 0.5, preview, side (L-R)/2: expected the formula, got largest difference 1.82e-08
+PASS  reference width: width 0.5, preview against export: expected identical, got largest difference 0
+PASS  DSP-Lab   width: width 1.0, export, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   width: width 1.0, export, Levels, channel 0: expected -12.4988 dBFS, got -12.49877472805115
+PASS  DSP-Lab   width: width 1.0, export, Frequency and pitch, channel 0: expected 440.000000 Hz, got 440.0000000028349
+PASS  DSP-Lab   width: width 1.0, export, Sample integrity, channel 1: expected 0 invalid samples, got 0
+PASS  DSP-Lab   width: width 1.0, export, Levels, channel 1: expected -12.4988 dBFS, got -12.498774720413016
+PASS  DSP-Lab   width: width 1.0, export, Frequency and pitch, channel 1: expected 440.000000 Hz, got 439.9999999998737
+PASS  DSP-Lab   width: width 1.0, preview, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   width: width 1.0, preview, Levels, channel 0: expected -12.4988 dBFS, got -12.49877472805115
+PASS  DSP-Lab   width: width 1.0, preview, Frequency and pitch, channel 0: expected 440.000000 Hz, got 440.0000000028349
+PASS  DSP-Lab   width: width 1.0, preview, Sample integrity, channel 1: expected 0 invalid samples, got 0
+PASS  DSP-Lab   width: width 1.0, preview, Levels, channel 1: expected -12.4988 dBFS, got -12.498774720413016
+PASS  DSP-Lab   width: width 1.0, preview, Frequency and pitch, channel 1: expected 440.000000 Hz, got 439.9999999998737
+PASS  reference width: width 1.0, export, mid (L+R)/2: expected the formula, got largest difference 1.13e-08
+PASS  reference width: width 1.0, export, side (L-R)/2: expected the formula, got largest difference 1.04e-08
+PASS  reference width: width 1.0, preview, mid (L+R)/2: expected the formula, got largest difference 1.13e-08
+PASS  reference width: width 1.0, preview, side (L-R)/2: expected the formula, got largest difference 1.04e-08
+PASS  reference width: width 1.0, preview against export: expected identical, got largest difference 0
+PASS  DSP-Lab   width: width 1.5, export, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   width: width 1.5, export, Levels, channel 0: expected -11.5297 dBFS, got -11.529674627857158
+PASS  DSP-Lab   width: width 1.5, export, Frequency and pitch, channel 0: expected 440.000000 Hz, got 440.0000000015604
+PASS  DSP-Lab   width: width 1.5, export, Sample integrity, channel 1: expected 0 invalid samples, got 0
+PASS  DSP-Lab   width: width 1.5, export, Levels, channel 1: expected -11.5297 dBFS, got -11.529674632059393
+PASS  DSP-Lab   width: width 1.5, export, Frequency and pitch, channel 1: expected 440.000000 Hz, got 439.99999999978274
+PASS  DSP-Lab   width: width 1.5, preview, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   width: width 1.5, preview, Levels, channel 0: expected -11.5297 dBFS, got -11.529674627857158
+PASS  DSP-Lab   width: width 1.5, preview, Frequency and pitch, channel 0: expected 440.000000 Hz, got 440.0000000015604
+PASS  DSP-Lab   width: width 1.5, preview, Sample integrity, channel 1: expected 0 invalid samples, got 0
+PASS  DSP-Lab   width: width 1.5, preview, Levels, channel 1: expected -11.5297 dBFS, got -11.529674632059393
+PASS  DSP-Lab   width: width 1.5, preview, Frequency and pitch, channel 1: expected 440.000000 Hz, got 439.99999999978274
+PASS  reference width: width 1.5, export, mid (L+R)/2: expected the formula, got largest difference 2.13e-08
+PASS  reference width: width 1.5, export, side (L-R)/2: expected the formula, got largest difference 2.49e-08
+PASS  reference width: width 1.5, preview, mid (L+R)/2: expected the formula, got largest difference 2.13e-08
+PASS  reference width: width 1.5, preview, side (L-R)/2: expected the formula, got largest difference 2.49e-08
+PASS  reference width: width 1.5, preview against export: expected identical, got largest difference 0
+PASS  DSP-Lab   width: width 2.0, export, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   width: width 2.0, export, Levels, channel 0: expected -10.4576 dBFS, got -10.457574895265491
+FAIL  DSP-Lab   width: width 2.0, export, Frequency and pitch, channel 0: expected 440.000000 Hz, got 439.9999999928794
+PASS  DSP-Lab   width: width 2.0, export, Sample integrity, channel 1: expected 0 invalid samples, got 0
+PASS  DSP-Lab   width: width 2.0, export, Levels, channel 1: expected -10.4576 dBFS, got -10.45757490317314
+FAIL  DSP-Lab   width: width 2.0, export, Frequency and pitch, channel 1: expected 440.000000 Hz, got 440.0000000001041
+PASS  DSP-Lab   width: width 2.0, preview, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   width: width 2.0, preview, Levels, channel 0: expected -10.4576 dBFS, got -10.457574895265491
+FAIL  DSP-Lab   width: width 2.0, preview, Frequency and pitch, channel 0: expected 440.000000 Hz, got 439.9999999928794
+PASS  DSP-Lab   width: width 2.0, preview, Sample integrity, channel 1: expected 0 invalid samples, got 0
+PASS  DSP-Lab   width: width 2.0, preview, Levels, channel 1: expected -10.4576 dBFS, got -10.45757490317314
+FAIL  DSP-Lab   width: width 2.0, preview, Frequency and pitch, channel 1: expected 440.000000 Hz, got 440.0000000001041
+PASS  reference width: width 2.0, export, mid (L+R)/2: expected the formula, got largest difference 2.34e-08
+PASS  reference width: width 2.0, export, side (L-R)/2: expected the formula, got largest difference 2.75e-08
+PASS  reference width: width 2.0, preview, mid (L+R)/2: expected the formula, got largest difference 2.34e-08
+PASS  reference width: width 2.0, preview, side (L-R)/2: expected the formula, got largest difference 2.75e-08
+PASS  reference width: width 2.0, preview against export: expected identical, got largest difference 0
+PASS  reference width: bypassed width 0.5, export against the source: expected identical, got largest difference 0
+PASS  reference width: bypassed width 0.5, preview against the source: expected identical, got largest difference 0
+PASS  DSP-Lab   width: width 0.5, preview on a 44.1 kHz device, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   width: width 0.5, preview on a 44.1 kHz device, Frequency and pitch, channel 0: expected 440.000000 Hz, got 440.00000000007975
+PASS  DSP-Lab   width: width 0.5, preview on a 44.1 kHz device, Sample integrity, channel 1: expected 0 invalid samples, got 0
+PASS  DSP-Lab   width: width 0.5, preview on a 44.1 kHz device, Frequency and pitch, channel 1: expected 440.000000 Hz, got 439.99999999994793
+PASS  reference width: no side in the source, width 2, export: expected the formula, got largest difference 0
+PASS  reference width: no mid in the source, width 0, export: expected the formula, got largest difference 0
+PASS  reference width: width on a mono file, export: expected refused with a code, no audio, got channel_mode_mismatch
+PASS  reference width: width on a mono file, preview: expected refused with a code, no audio, got channel_mode_mismatch
+PASS  reference copies: sine_55, untouched recipe, export: expected identical, got largest difference 0
+PASS  reference copies: sine_55, untouched recipe, preview: expected identical, got largest difference 0
+PASS  DSP-Lab   tones: sine_55, export, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   tones: sine_55, export, Levels, channel 0: expected -9.0309 dBFS, got -9.030899875161026
+PASS  DSP-Lab   tones: sine_55, export, Frequency and pitch, channel 0: expected 55.000000 Hz, got 54.999999999999986
+PASS  DSP-Lab   tones: sine_55, export, Harmonic distortion and THD+N, channel 0: expected at most -100.0 dB, got -154.4907366760699
+PASS  reference copies: sine_440, untouched recipe, export: expected identical, got largest difference 0
+PASS  reference copies: sine_440, untouched recipe, preview: expected identical, got largest difference 0
+PASS  DSP-Lab   tones: sine_440, export, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   tones: sine_440, export, Levels, channel 0: expected -9.0309 dBFS, got -9.030899887459038
+PASS  DSP-Lab   tones: sine_440, export, Frequency and pitch, channel 0: expected 440.000000 Hz, got 440.0000000000055
+PASS  DSP-Lab   tones: sine_440, export, Harmonic distortion and THD+N, channel 0: expected at most -100.0 dB, got -153.9030250327232
+PASS  reference copies: saw_55, untouched recipe, export: expected identical, got largest difference 0
+PASS  reference copies: saw_55, untouched recipe, preview: expected identical, got largest difference 0
+PASS  DSP-Lab   tones: saw_55, export, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   tones: saw_55, export, Levels, channel 0: expected -12.8973 dBFS, got -12.897284163866104
+PASS  DSP-Lab   tones: saw_55, export, Frequency and pitch, channel 0: expected 55.000000 Hz, got 55.000000174853675
+PASS  reference copies: square_55, untouched recipe, export: expected identical, got largest difference 0
+PASS  reference copies: square_55, untouched recipe, preview: expected identical, got largest difference 0
+PASS  DSP-Lab   tones: square_55, export, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   tones: square_55, export, Levels, channel 0: expected -12.5606 dBFS, got -12.560615477653698
+PASS  DSP-Lab   tones: square_55, export, Frequency and pitch, channel 0: expected 55.000000 Hz, got 55.000000014429645
+PASS  reference copies: distorted_bass_55, untouched recipe, export: expected identical, got largest difference 0
+PASS  reference copies: distorted_bass_55, untouched recipe, preview: expected identical, got largest difference 0
+PASS  DSP-Lab   tones: distorted_bass_55, export, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   tones: distorted_bass_55, export, Levels, channel 0: expected -9.0675 dBFS, got -9.067494389194014
+PASS  DSP-Lab   tones: distorted_bass_55, export, Frequency and pitch, channel 0: expected 55.000000 Hz, got 55.0000000096534
+PASS  reference copies: detuned_bass_55_plus20c, untouched recipe, export: expected identical, got largest difference 0
+PASS  reference copies: detuned_bass_55_plus20c, untouched recipe, preview: expected identical, got largest difference 0
+PASS  DSP-Lab   tones: detuned_bass_55_plus20c, export, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   tones: detuned_bass_55_plus20c, export, Levels, channel 0: expected -10.2422 dBFS, got -10.242191188843588
+PASS  DSP-Lab   tones: detuned_bass_55_plus20c, export, Frequency and pitch, channel 0: expected 55.639069 Hz, got 55.63906926431957
+PASS  DSP-Lab   edits: gain -6 dB, export, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   edits: gain -6 dB, export, Levels, channel 0: expected -15.0309 dBFS, got -15.030899897250746
+PASS  DSP-Lab   edits: gain -6 dB, export, Frequency and pitch, channel 0: expected 440.000000 Hz, got 440.0000000000055
+PASS  DSP-Lab   edits: gain -6 dB, export, Harmonic distortion and THD+N, channel 0: expected at most -100.0 dB, got -150.7906092034693
+PASS  DSP-Lab   edits: gain -6 dB, preview, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   edits: gain -6 dB, preview, Levels, channel 0: expected -15.0309 dBFS, got -15.030899897250746
+PASS  DSP-Lab   edits: gain -6 dB, preview, Frequency and pitch, channel 0: expected 440.000000 Hz, got 440.0000000000055
+PASS  DSP-Lab   edits: gain -6 dB, preview, Harmonic distortion and THD+N, channel 0: expected at most -100.0 dB, got -150.7906092034693
+PASS  DSP-Lab   edits: transpose 12 semitones, export, middle 80 %, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   edits: transpose 12 semitones, export, middle 80 %, Frequency and pitch, channel 0: expected 880.000000 Hz, got 879.9999999999852
+PASS  DSP-Lab   edits: transpose 12 semitones, export, middle 80 %, Harmonic distortion and THD+N, channel 0: expected at most -100.0 dB, got -153.74066770326903
+PASS  DSP-Lab   edits: transpose 12 semitones, preview, middle 80 %, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   edits: transpose 12 semitones, preview, middle 80 %, Frequency and pitch, channel 0: expected 880.000000 Hz, got 879.9999999999852
+PASS  DSP-Lab   edits: transpose 12 semitones, preview, middle 80 %, Harmonic distortion and THD+N, channel 0: expected at most -100.0 dB, got -153.74066770326903
+PASS  reference edits: transpose 12, preview against export: expected identical, got largest difference 0
+PASS  DSP-Lab   edits: transpose -12 semitones, export, middle 80 %, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   edits: transpose -12 semitones, export, middle 80 %, Frequency and pitch, channel 0: expected 220.000000 Hz, got 219.9999999999963
+PASS  DSP-Lab   edits: transpose -12 semitones, export, middle 80 %, Harmonic distortion and THD+N, channel 0: expected at most -100.0 dB, got -151.93671291369205
+PASS  DSP-Lab   edits: transpose -12 semitones, preview, middle 80 %, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   edits: transpose -12 semitones, preview, middle 80 %, Frequency and pitch, channel 0: expected 220.000000 Hz, got 219.9999999999963
+PASS  DSP-Lab   edits: transpose -12 semitones, preview, middle 80 %, Harmonic distortion and THD+N, channel 0: expected at most -100.0 dB, got -151.93671291369205
+PASS  reference edits: transpose -12, preview against export: expected identical, got largest difference 0
+PASS  DSP-Lab   edits: transpose 7 semitones, export, middle 80 %, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   edits: transpose 7 semitones, export, middle 80 %, Frequency and pitch, channel 0: expected 659.255114 Hz, got 659.2551138257905
+PASS  DSP-Lab   edits: transpose 7 semitones, export, middle 80 %, Harmonic distortion and THD+N, channel 0: expected at most -100.0 dB, got -152.14460565171203
+PASS  DSP-Lab   edits: transpose 7 semitones, preview, middle 80 %, Sample integrity, channel 0: expected 0 invalid samples, got 0
+PASS  DSP-Lab   edits: transpose 7 semitones, preview, middle 80 %, Frequency and pitch, channel 0: expected 659.255114 Hz, got 659.2551138257905
+PASS  DSP-Lab   edits: transpose 7 semitones, preview, middle 80 %, Harmonic distortion and THD+N, channel 0: expected at most -100.0 dB, got -152.14460565171203
+PASS  reference edits: transpose 7, preview against export: expected identical, got largest difference 0
+PASS  reference edits: reverse, export: expected identical, got largest difference 0
+PASS  reference edits: reverse, preview: expected identical, got largest difference 0
+PASS  reference boundaries: region 12345 to 45678, export: expected identical, got largest difference 0
+PASS  reference boundaries: region 12345 to 45678, preview: expected identical, got largest difference 0
+PASS  reference boundaries: loop 24000 to 48000 inside region 12000 to 60000, reported: expected (12000, 36000), got (12000, 36000)
+PASS  reference boundaries: loop, audio of the export: expected identical, got largest difference 0
+FAIL  reference boundaries: loop points in the file (smpl, last frame included): expected (12000, 35999), got None
+PASS  reference analysis: sine_55, root_note: expected 33, got 33.0
+PASS  reference analysis: sine_440, root_note: expected 69, got 69.0
+PASS  reference analysis: saw_55, root_note: expected 33, got 33.0
+PASS  reference analysis: square_55, root_note: expected 33, got 33.0
+PASS  reference analysis: distorted_bass_55, root_note: expected 33, got 33.0
+PASS  reference analysis: detuned_bass_55_plus20c, root_note: expected 33, got 33.0
+PASS  reference analysis: C major triad, root_note: expected no suggestion, got no suggestion (not_single_pitch)
+FAIL  reference analysis: C major triad, key: expected C major, got no suggestion (static_harmony)
+PASS  reference analysis: A minor triad, root_note: expected no suggestion, got no suggestion (atonal)
+FAIL  reference analysis: A minor triad, key: expected A minor, got no suggestion (static_harmony)
+PASS  reference analysis: unpitched percussion, root_note: expected no suggestion, got no suggestion (atonal)
+PASS  reference analysis: unpitched percussion, key: expected no suggestion, got no suggestion (too_short)
+PASS  reference analysis: unpitched percussion, bpm: expected no suggestion, got no suggestion (too_short)
+PASS  reference analysis: one bar at 140 BPM (1.714 s), bpm: expected 140.0, got no suggestion (too_short; a refusal is allowed under 2 s (SV-BETA-007))
+PASS  reference analysis: four bars at 120 BPM (8 s), bpm: expected 120.0, got 120.0
+PASS  reference analysis: A4 with a smpl chunk that says C4 (60), root_note: expected 69, got 69.0
+PASS  reference analysis: A4 with a smpl chunk that says C4 (60): the file's own root is kept beside the suggestion: expected 60, got 60
+PASS  reference analysis: a distinct note, A3, root_note: expected 57, got 57.0
+PASS  reference analysis: a distinct note, B3, root_note: expected 59, got 59.0
+PASS  reference analysis: unrelated recording: noise, root_note: expected no suggestion, got no suggestion (atonal)
+PASS  reference duplicates: exact duplicates (content hash): expected [['copies/item_20.wav', 'item_20.wav', 'item_21_renamed.wav']], got [['copies/item_20.wav', 'item_20.wav', 'item_21_renamed.wav']]
+PASS  reference duplicates: same audio, any metadata (audio hash); distinct notes and unrelated files stay apart: expected [['copies/item_20.wav', 'item_20.wav', 'item_21_renamed.wav', 'item_22.wav']], got [['copies/item_20.wav', 'item_20.wav', 'item_21_renamed.wav', 'item_22.wav']]
+PASS  reference sources: SHA-256 of all 29 source files after rendering and scanning: expected unchanged, got unchanged
+{"DSP-Lab": {"PASS": 110, "FAIL": 4, "ERROR": 0}, "reference": {"PASS": 73, "FAIL": 3, "ERROR": 0}}

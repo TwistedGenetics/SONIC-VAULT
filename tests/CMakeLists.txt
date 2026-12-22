@@ -15,6 +15,7 @@ add_executable(sv_tests
   unit/test_measurements.cpp
   unit/test_benchmark.cpp
   unit/test_layout.cpp
+  unit/test_midi_inputs.cpp
   unit/test_scanning.cpp
   unit/test_edits.cpp
   ${PROJECT_SOURCE_DIR}/app/gui/StallMonitor.cpp)

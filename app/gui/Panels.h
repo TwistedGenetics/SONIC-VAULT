@@ -45,7 +45,7 @@ private:
 public:
     juce::Rectangle<int> searchArea() const { return searchBox; }
 private:
-    juce::String statusLine, cpuLine, scopeText;
+    juce::String statusLine, cpuLine, scopeText, midiLine;
     std::int64_t reviewCount = 0;
 };
 

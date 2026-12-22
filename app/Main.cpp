@@ -8,6 +8,7 @@
 #include "gui/DuplicateReviewWindow.h"
 #include "gui/EditorHost.h"
 #include "gui/SimilarPanel.h"
+#include "gui/MidiSelfTest.h"
 #include "gui/SimilaritySelfTest.h"
 #include "gui/ExportSheets.h"   // Stream F (D-51)
 #include "gui/MacSystem.h"
@@ -4543,6 +4544,14 @@ public:
             interactionTest = std::make_unique<InteractionSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
             return;
         }
+        if (args.contains ("--midi-selftest"))   // SV-BETA-005: MIDI inputs changed while the app runs
+        {
+            AppModel::Options o;
+            o.database = argValue (args, "--db").toStdString();
+            o.peaks = argValue (args, "--peaks").toStdString();
+            midiTest = std::make_unique<MidiSelfTest> (o, args.contains ("--virtual-port"), [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
         if (args.contains ("--integration-selftest"))   // D-48, integration-work/C
         {
             integrationTest = std::make_unique<IntegrationSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
@@ -4620,6 +4629,7 @@ public:
     {
         selfTest.reset();
         interactionTest.reset();
+        midiTest.reset();
         editorTest.reset();
         integrationTest.reset();
         similarityTest.reset();
@@ -4646,6 +4656,7 @@ private:
     std::unique_ptr<MainWindow> window;
     std::unique_ptr<EvidenceSelfTest> selfTest;
     std::unique_ptr<InteractionSelfTest> interactionTest;
+    std::unique_ptr<MidiSelfTest> midiTest;
     std::unique_ptr<EditorSelfTest> editorTest;
     std::unique_ptr<IntegrationSelfTest> integrationTest;
     std::unique_ptr<SimilaritySelfTest> similarityTest;

@@ -29,3 +29,8 @@ target_link_libraries(sv_tests_ai_dsp_app PRIVATE sv_synthetic sv_library sv_db 
 target_compile_definitions(sv_tests_ai_dsp_app PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_include_directories(sv_tests_ai_dsp_app PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/ai-dsp")
 catch_discover_tests(sv_tests_ai_dsp_app DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 600 ADD_TAGS_AS_LABELS)
+
+# D-57 section 6: the application's export and preview renders of the deterministic fixtures, measured outside the app by
+# tests/dsp/dsplab/verify.py (DSP-Lab from a separate clone, and independent references). Not a ctest test: it needs DSP-Lab.
+add_executable(sv_reference_render ${PROJECT_SOURCE_DIR}/tests/dsp/dsplab/reference_render.cpp)
+target_link_libraries(sv_reference_render PRIVATE sv_editor sv_render sv_recipe sv_dsp sv_engine sv_audio_io sv_core sv_build_flags)

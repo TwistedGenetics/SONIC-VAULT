@@ -1,6 +1,7 @@
 #pragma once
 // The interface's view of the library: queries, selection, sidebar tree, details, edits, scanning and
 // audition. Runs on the message thread; background work happens in sv_library / sv_engine threads.
+#include "MidiInputs.h"
 #include "sv/analysis/Features.h"
 #include "sv/core/Json.h"
 #include "sv/audio_io/Peaks.h"
@@ -216,6 +217,8 @@ public:
         /** Stress tests (SV-R26): without a sound card, a thread renders the audition engine in
             512-frame blocks at 44.1 kHz in real time, so auditions run as they do with a device. */
         bool simulatedAudio = false;
+        /** Self-tests (SV-BETA-005): MIDI ports without devices, when `audio` is off. Outlives the model. */
+        MidiInputBackend* midiForTests = nullptr;
         /** Owner question D-11, option b: the provisional default (owner package Q72, Music Production Protection;
             Stream A, 15 December 2026), and the one switch that reverses it. On: new and changed files get their
             suggestions (tempo, key, root note, octave check) as part of their scan; the existing library only with
@@ -635,11 +638,16 @@ public:
     void auditionSample (std::int64_t id);
 
     // ---- MIDI activity (display only in the main window; the sample editor's keys play from it, P-11)
+    /** SV-BETA-005: the MIDI input in use now (the one played last, else switched on last), "+N" with others open. */
     juce::String midiDeviceName() const;
+    /** SV-BETA-005: the open inputs changed, or another one is being played: the displays follow. */
+    void midiChanged();
+    MidiInputs* midiPorts() { return midi; }
+    MidiNoteState& midiNotes() { return notes; }
     std::array<float, 8> midiActivity() const;
-    bool noteHeld (int midi) const { return midi >= 0 && midi < 128 && notes[(size_t) midi].load() > 0; }
+    bool noteHeld (int note) const { return notes.velocity (note) > 0; }
     /** The velocity of a held MIDI note (1..127), 0 when it is not held: the sample editor's keyboard (P-11). */
-    int noteVelocity (int midi) const { return midi >= 0 && midi < 128 ? notes[(size_t) midi].load() : 0; }
+    int noteVelocity (int note) const { return notes.velocity (note); }
 
     // ---- preferences -------------------------------------------------------------------------
     bool c4IsMiddleC() const { return middleC4; }
@@ -803,11 +811,11 @@ private:
     float volume = 1.0f;
     std::unique_ptr<juce::AudioDeviceManager> devices;
     std::unique_ptr<juce::AudioIODeviceCallback> callback;
-    std::vector<std::unique_ptr<juce::MidiInput>> midiInputs;
-    std::unique_ptr<juce::MidiInputCallback> midiCallback;
-    std::array<std::atomic<int>, 128> notes {};
-    std::array<std::atomic<float>, 8> activity {};
-    std::atomic<int> activityIndex { 0 };
+    MidiNoteState notes;                              // written by the MIDI threads (atomics only)
+    std::unique_ptr<MidiInputBackend> midiBackend;    // SV-BETA-005: on `devices`; destroyed before both
+    std::unique_ptr<MidiInputs> midiForTests;
+    MidiInputs* midi = nullptr;
+    juce::String midiShown;
     // Exit-criteria instrumentation: message-thread intervals are kept by StallMonitor (SV-R26);
     // selection-to-play latency here.
     std::vector<double> auditionLatencyMs;

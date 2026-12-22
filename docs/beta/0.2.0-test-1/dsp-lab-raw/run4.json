@@ -1,0 +1,1931 @@
+{
+ "dsp_lab_commit": "0195b443905586cc323fb379f30aa9e3769931aa",
+ "dsp_lab": {
+  "id": "dsp-lab-m1",
+  "version": "1.0.0",
+  "sha256": "f4b840f30eb935d1580dc7d1bd90724cff2f31b4ef96ea1a24c4227b9d0d32b5",
+  "overrides": [],
+  "lab_version": "0.2.0",
+  "environment": {
+   "lab_version": "0.2.0",
+   "lab_revision": {
+    "commit": null,
+    "status": "unavailable (not a git checkout or git missing)"
+   },
+   "python": {
+    "version": "3.13.18",
+    "implementation": "CPython",
+    "executable_bits": 64,
+    "reference_version": "3.13.17",
+    "is_reference_version": false
+   },
+   "platform": {
+    "system": "Linux",
+    "release": "6.18.44-fc-v4990",
+    "machine": "x86_64",
+    "platform_tag": "linux-x86_64"
+   },
+   "analyzer_methods": {
+    "distortion.harmonic-ls": 1,
+    "frequency.weighted-vp-sine-fit": 1,
+    "fundamental.harmonic-comb": 1,
+    "latency.xcorr-phase-slope": 1,
+    "levels": 1,
+    "spectrum": 1,
+    "integrity": 1
+   },
+   "packages": {
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "pip": "26.2.2",
+    "setuptools": "84.2.1"
+   },
+   "float64_eps": 2.220446049250313e-16
+  }
+ },
+ "counts": {
+  "DSP-Lab": {
+   "PASS": 122,
+   "FAIL": 4,
+   "ERROR": 0
+  },
+  "reference": {
+   "PASS": 74,
+   "FAIL": 4,
+   "ERROR": 0
+  }
+ },
+ "rows": [
+  {
+   "area": "width",
+   "what": "width 0.0, export, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.0, export, Levels, channel 0",
+   "by": "DSP-Lab",
+   "expected": "-13.4679 dBFS",
+   "got": -13.467874871385037,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.0, export, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 440.00000000000136 Hz (resolved), strongest tone 440.0000000000055 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.0, export, Harmonic distortion and THD+N, channel 0",
+   "by": "DSP-Lab",
+   "expected": "at most -100.0 dB",
+   "got": -149.73100036508112,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.0, export, Sample integrity, channel 1",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.0, export, Levels, channel 1",
+   "by": "DSP-Lab",
+   "expected": "-13.4679 dBFS",
+   "got": -13.467874871385037,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.0, export, Frequency and pitch, channel 1",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 440.00000000000136 Hz (resolved), strongest tone 440.0000000000055 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.0, export, Harmonic distortion and THD+N, channel 1",
+   "by": "DSP-Lab",
+   "expected": "at most -100.0 dB",
+   "got": -149.73100036508112,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.0, preview, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.0, preview, Levels, channel 0",
+   "by": "DSP-Lab",
+   "expected": "-13.4679 dBFS",
+   "got": -13.467874871385037,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.0, preview, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 440.00000000000136 Hz (resolved), strongest tone 440.0000000000055 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.0, preview, Harmonic distortion and THD+N, channel 0",
+   "by": "DSP-Lab",
+   "expected": "at most -100.0 dB",
+   "got": -149.73100036508112,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.0, preview, Sample integrity, channel 1",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.0, preview, Levels, channel 1",
+   "by": "DSP-Lab",
+   "expected": "-13.4679 dBFS",
+   "got": -13.467874871385037,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.0, preview, Frequency and pitch, channel 1",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 440.00000000000136 Hz (resolved), strongest tone 440.0000000000055 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.0, preview, Harmonic distortion and THD+N, channel 1",
+   "by": "DSP-Lab",
+   "expected": "at most -100.0 dB",
+   "got": -149.73100036508112,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.0, export, mid (L+R)/2",
+   "by": "reference",
+   "expected": "the formula",
+   "got": "largest difference 1.88e-08",
+   "limit": "1.19e-07",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.0, export, side (L-R)/2",
+   "by": "reference",
+   "expected": "the formula",
+   "got": "largest difference 0",
+   "limit": "1.19e-07",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.0, preview, mid (L+R)/2",
+   "by": "reference",
+   "expected": "the formula",
+   "got": "largest difference 1.88e-08",
+   "limit": "1.19e-07",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.0, preview, side (L-R)/2",
+   "by": "reference",
+   "expected": "the formula",
+   "got": "largest difference 0",
+   "limit": "1.19e-07",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.0, preview against export",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.5, export, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.5, export, Levels, channel 0",
+   "by": "DSP-Lab",
+   "expected": "-13.2046 dBFS",
+   "got": -13.204585432444325,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.5, export, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 440.00000000138283 Hz (resolved), strongest tone 439.99999999991746 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.5, export, Sample integrity, channel 1",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.5, export, Levels, channel 1",
+   "by": "DSP-Lab",
+   "expected": "-13.2046 dBFS",
+   "got": -13.204585440774466,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.5, export, Frequency and pitch, channel 1",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 440.00000000056366 Hz (resolved), strongest tone 439.99999999961614 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.5, preview, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.5, preview, Levels, channel 0",
+   "by": "DSP-Lab",
+   "expected": "-13.2046 dBFS",
+   "got": -13.204585432444325,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.5, preview, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 440.00000000138283 Hz (resolved), strongest tone 439.99999999991746 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.5, preview, Sample integrity, channel 1",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.5, preview, Levels, channel 1",
+   "by": "DSP-Lab",
+   "expected": "-13.2046 dBFS",
+   "got": -13.204585440774466,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.5, preview, Frequency and pitch, channel 1",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 440.00000000056366 Hz (resolved), strongest tone 439.99999999961614 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.5, export, mid (L+R)/2",
+   "by": "reference",
+   "expected": "the formula",
+   "got": "largest difference 1.63e-08",
+   "limit": "1.19e-07",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.5, export, side (L-R)/2",
+   "by": "reference",
+   "expected": "the formula",
+   "got": "largest difference 1.82e-08",
+   "limit": "1.19e-07",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.5, preview, mid (L+R)/2",
+   "by": "reference",
+   "expected": "the formula",
+   "got": "largest difference 1.63e-08",
+   "limit": "1.19e-07",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.5, preview, side (L-R)/2",
+   "by": "reference",
+   "expected": "the formula",
+   "got": "largest difference 1.82e-08",
+   "limit": "1.19e-07",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.5, preview against export",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.0, export, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.0, export, Levels, channel 0",
+   "by": "DSP-Lab",
+   "expected": "-12.4988 dBFS",
+   "got": -12.49877472805115,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.0, export, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 439.9999999964529 Hz (resolved), strongest tone 440.0000000028349 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.0, export, Sample integrity, channel 1",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.0, export, Levels, channel 1",
+   "by": "DSP-Lab",
+   "expected": "-12.4988 dBFS",
+   "got": -12.498774720413016,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.0, export, Frequency and pitch, channel 1",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 439.99999999987136 Hz (resolved), strongest tone 439.9999999998737 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.0, preview, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.0, preview, Levels, channel 0",
+   "by": "DSP-Lab",
+   "expected": "-12.4988 dBFS",
+   "got": -12.49877472805115,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.0, preview, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 439.9999999964529 Hz (resolved), strongest tone 440.0000000028349 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.0, preview, Sample integrity, channel 1",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.0, preview, Levels, channel 1",
+   "by": "DSP-Lab",
+   "expected": "-12.4988 dBFS",
+   "got": -12.498774720413016,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.0, preview, Frequency and pitch, channel 1",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 439.99999999987136 Hz (resolved), strongest tone 439.9999999998737 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.0, export, mid (L+R)/2",
+   "by": "reference",
+   "expected": "the formula",
+   "got": "largest difference 1.13e-08",
+   "limit": "1.19e-07",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.0, export, side (L-R)/2",
+   "by": "reference",
+   "expected": "the formula",
+   "got": "largest difference 1.04e-08",
+   "limit": "1.19e-07",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.0, preview, mid (L+R)/2",
+   "by": "reference",
+   "expected": "the formula",
+   "got": "largest difference 1.13e-08",
+   "limit": "1.19e-07",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.0, preview, side (L-R)/2",
+   "by": "reference",
+   "expected": "the formula",
+   "got": "largest difference 1.04e-08",
+   "limit": "1.19e-07",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.0, preview against export",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.5, export, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.5, export, Levels, channel 0",
+   "by": "DSP-Lab",
+   "expected": "-11.5297 dBFS",
+   "got": -11.529674627857158,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.5, export, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 440.0000000012689 Hz (resolved), strongest tone 440.0000000015604 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.5, export, Sample integrity, channel 1",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.5, export, Levels, channel 1",
+   "by": "DSP-Lab",
+   "expected": "-11.5297 dBFS",
+   "got": -11.529674632059393,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.5, export, Frequency and pitch, channel 1",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 439.99999999979804 Hz (resolved), strongest tone 439.99999999978274 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.5, preview, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.5, preview, Levels, channel 0",
+   "by": "DSP-Lab",
+   "expected": "-11.5297 dBFS",
+   "got": -11.529674627857158,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.5, preview, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 440.0000000012689 Hz (resolved), strongest tone 440.0000000015604 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.5, preview, Sample integrity, channel 1",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.5, preview, Levels, channel 1",
+   "by": "DSP-Lab",
+   "expected": "-11.5297 dBFS",
+   "got": -11.529674632059393,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.5, preview, Frequency and pitch, channel 1",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 439.99999999979804 Hz (resolved), strongest tone 439.99999999978274 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.5, export, mid (L+R)/2",
+   "by": "reference",
+   "expected": "the formula",
+   "got": "largest difference 2.13e-08",
+   "limit": "1.19e-07",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.5, export, side (L-R)/2",
+   "by": "reference",
+   "expected": "the formula",
+   "got": "largest difference 2.49e-08",
+   "limit": "1.19e-07",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.5, preview, mid (L+R)/2",
+   "by": "reference",
+   "expected": "the formula",
+   "got": "largest difference 2.13e-08",
+   "limit": "1.19e-07",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.5, preview, side (L-R)/2",
+   "by": "reference",
+   "expected": "the formula",
+   "got": "largest difference 2.49e-08",
+   "limit": "1.19e-07",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 1.5, preview against export",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, export, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, export, Levels, channel 0",
+   "by": "DSP-Lab",
+   "expected": "-10.4576 dBFS",
+   "got": -10.457574895265491,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, export, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 1000.0000000001623 Hz (resolved), strongest tone 439.9999999928794 Hz",
+   "limit": "0.1 cent",
+   "verdict": "FAIL"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, export, Sample integrity, channel 1",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, export, Levels, channel 1",
+   "by": "DSP-Lab",
+   "expected": "-10.4576 dBFS",
+   "got": -10.45757490317314,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, export, Frequency and pitch, channel 1",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 999.9999999965319 Hz (resolved), strongest tone 440.0000000001041 Hz",
+   "limit": "0.1 cent",
+   "verdict": "FAIL"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, preview, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, preview, Levels, channel 0",
+   "by": "DSP-Lab",
+   "expected": "-10.4576 dBFS",
+   "got": -10.457574895265491,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, preview, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 1000.0000000001623 Hz (resolved), strongest tone 439.9999999928794 Hz",
+   "limit": "0.1 cent",
+   "verdict": "FAIL"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, preview, Sample integrity, channel 1",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, preview, Levels, channel 1",
+   "by": "DSP-Lab",
+   "expected": "-10.4576 dBFS",
+   "got": -10.45757490317314,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, preview, Frequency and pitch, channel 1",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 999.9999999965319 Hz (resolved), strongest tone 440.0000000001041 Hz",
+   "limit": "0.1 cent",
+   "verdict": "FAIL"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, export, mid (L+R)/2",
+   "by": "reference",
+   "expected": "the formula",
+   "got": "largest difference 2.34e-08",
+   "limit": "1.19e-07",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, export, side (L-R)/2",
+   "by": "reference",
+   "expected": "the formula",
+   "got": "largest difference 2.75e-08",
+   "limit": "1.19e-07",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, preview, mid (L+R)/2",
+   "by": "reference",
+   "expected": "the formula",
+   "got": "largest difference 2.34e-08",
+   "limit": "1.19e-07",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, preview, side (L-R)/2",
+   "by": "reference",
+   "expected": "the formula",
+   "got": "largest difference 2.75e-08",
+   "limit": "1.19e-07",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, preview against export",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "bypassed width 0.5, export against the source",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "bypassed width 0.5, preview against the source",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, side 0.05: both renders made",
+   "by": "reference",
+   "expected": "made",
+   "got": "made",
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, side 0.05, export, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, side 0.05, export, Levels, channel 0",
+   "by": "DSP-Lab",
+   "expected": "-13.0103 dBFS",
+   "got": -13.010300029242277,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, side 0.05, export, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 440.00000000222144 Hz (resolved), strongest tone 440.00000000010454 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, side 0.05, export, Sample integrity, channel 1",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, side 0.05, export, Levels, channel 1",
+   "by": "DSP-Lab",
+   "expected": "-13.0103 dBFS",
+   "got": -13.010299968421377,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, side 0.05, export, Frequency and pitch, channel 1",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 440.0000000002745 Hz (resolved), strongest tone 439.99999999554825 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, side 0.05, preview, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, side 0.05, preview, Levels, channel 0",
+   "by": "DSP-Lab",
+   "expected": "-13.0103 dBFS",
+   "got": -13.010300029242277,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, side 0.05, preview, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 440.00000000222144 Hz (resolved), strongest tone 440.00000000010454 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, side 0.05, preview, Sample integrity, channel 1",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, side 0.05, preview, Levels, channel 1",
+   "by": "DSP-Lab",
+   "expected": "-13.0103 dBFS",
+   "got": -13.010299968421377,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 2.0, side 0.05, preview, Frequency and pitch, channel 1",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 440.0000000002745 Hz (resolved), strongest tone 439.99999999554825 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.5, preview on a 44.1 kHz device, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.5, preview on a 44.1 kHz device, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 440.0000000000581 Hz (resolved), strongest tone 440.00000000007975 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.5, preview on a 44.1 kHz device, Sample integrity, channel 1",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width 0.5, preview on a 44.1 kHz device, Frequency and pitch, channel 1",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 439.9999999999802 Hz (resolved), strongest tone 439.99999999994793 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "no side in the source, width 2, export",
+   "by": "reference",
+   "expected": "the formula",
+   "got": "largest difference 0",
+   "limit": "1.19e-07",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "no mid in the source, width 0, export",
+   "by": "reference",
+   "expected": "the formula",
+   "got": "largest difference 0",
+   "limit": "1.19e-07",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width on a mono file, export",
+   "by": "reference",
+   "expected": "refused with a code, no audio",
+   "got": "channel_mode_mismatch",
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "width",
+   "what": "width on a mono file, preview",
+   "by": "reference",
+   "expected": "refused with a code, no audio",
+   "got": "channel_mode_mismatch",
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "copies",
+   "what": "sine_55, untouched recipe, export",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "copies",
+   "what": "sine_55, untouched recipe, preview",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "tones",
+   "what": "sine_55, export, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "tones",
+   "what": "sine_55, export, Levels, channel 0",
+   "by": "DSP-Lab",
+   "expected": "-9.0309 dBFS",
+   "got": -9.030899875161026,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "tones",
+   "what": "sine_55, export, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "55.000000 Hz",
+   "got": "fundamental 54.999999999998266 Hz (resolved), strongest tone 54.999999999999986 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "tones",
+   "what": "sine_55, export, Harmonic distortion and THD+N, channel 0",
+   "by": "DSP-Lab",
+   "expected": "at most -100.0 dB",
+   "got": -154.4907366760699,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "copies",
+   "what": "sine_440, untouched recipe, export",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "copies",
+   "what": "sine_440, untouched recipe, preview",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "tones",
+   "what": "sine_440, export, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "tones",
+   "what": "sine_440, export, Levels, channel 0",
+   "by": "DSP-Lab",
+   "expected": "-9.0309 dBFS",
+   "got": -9.030899887459038,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "tones",
+   "what": "sine_440, export, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 440.00000000000136 Hz (resolved), strongest tone 440.0000000000055 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "tones",
+   "what": "sine_440, export, Harmonic distortion and THD+N, channel 0",
+   "by": "DSP-Lab",
+   "expected": "at most -100.0 dB",
+   "got": -153.9030250327232,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "copies",
+   "what": "saw_55, untouched recipe, export",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "copies",
+   "what": "saw_55, untouched recipe, preview",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "tones",
+   "what": "saw_55, export, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "tones",
+   "what": "saw_55, export, Levels, channel 0",
+   "by": "DSP-Lab",
+   "expected": "-12.8973 dBFS",
+   "got": -12.897284163866104,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "tones",
+   "what": "saw_55, export, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "55.000000 Hz",
+   "got": "fundamental 54.99999999959231 Hz (resolved), strongest tone 55.000000174853675 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "copies",
+   "what": "square_55, untouched recipe, export",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "copies",
+   "what": "square_55, untouched recipe, preview",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "tones",
+   "what": "square_55, export, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "tones",
+   "what": "square_55, export, Levels, channel 0",
+   "by": "DSP-Lab",
+   "expected": "-12.5606 dBFS",
+   "got": -12.560615477653698,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "tones",
+   "what": "square_55, export, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "55.000000 Hz",
+   "got": "fundamental 55.000000001385345 Hz (resolved), strongest tone 55.000000014429645 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "copies",
+   "what": "distorted_bass_55, untouched recipe, export",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "copies",
+   "what": "distorted_bass_55, untouched recipe, preview",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "tones",
+   "what": "distorted_bass_55, export, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "tones",
+   "what": "distorted_bass_55, export, Levels, channel 0",
+   "by": "DSP-Lab",
+   "expected": "-9.0675 dBFS",
+   "got": -9.067494389194014,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "tones",
+   "what": "distorted_bass_55, export, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "55.000000 Hz",
+   "got": "fundamental 54.99999999995415 Hz (resolved), strongest tone 55.0000000096534 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "copies",
+   "what": "detuned_bass_55_plus20c, untouched recipe, export",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "copies",
+   "what": "detuned_bass_55_plus20c, untouched recipe, preview",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "tones",
+   "what": "detuned_bass_55_plus20c, export, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "tones",
+   "what": "detuned_bass_55_plus20c, export, Levels, channel 0",
+   "by": "DSP-Lab",
+   "expected": "-10.2422 dBFS",
+   "got": -10.242191188843588,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "tones",
+   "what": "detuned_bass_55_plus20c, export, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "55.639069 Hz",
+   "got": "fundamental 55.63906921657935 Hz (resolved), strongest tone 55.63906926431957 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "gain -6 dB, export, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "gain -6 dB, export, Levels, channel 0",
+   "by": "DSP-Lab",
+   "expected": "-15.0309 dBFS",
+   "got": -15.030899897250746,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "gain -6 dB, export, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 440.00000000000136 Hz (resolved), strongest tone 440.0000000000055 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "gain -6 dB, export, Harmonic distortion and THD+N, channel 0",
+   "by": "DSP-Lab",
+   "expected": "at most -100.0 dB",
+   "got": -150.7906092034693,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "gain -6 dB, preview, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "gain -6 dB, preview, Levels, channel 0",
+   "by": "DSP-Lab",
+   "expected": "-15.0309 dBFS",
+   "got": -15.030899897250746,
+   "limit": "0.01 dB",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "gain -6 dB, preview, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "440.000000 Hz",
+   "got": "fundamental 440.00000000000136 Hz (resolved), strongest tone 440.0000000000055 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "gain -6 dB, preview, Harmonic distortion and THD+N, channel 0",
+   "by": "DSP-Lab",
+   "expected": "at most -100.0 dB",
+   "got": -150.7906092034693,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "transpose 12 semitones, export, middle 80 %, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "transpose 12 semitones, export, middle 80 %, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "880.000000 Hz",
+   "got": "fundamental 880.0000000000067 Hz (resolved), strongest tone 879.9999999999852 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "transpose 12 semitones, export, middle 80 %, Harmonic distortion and THD+N, channel 0",
+   "by": "DSP-Lab",
+   "expected": "at most -100.0 dB",
+   "got": -153.74066770326903,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "transpose 12 semitones, preview, middle 80 %, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "transpose 12 semitones, preview, middle 80 %, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "880.000000 Hz",
+   "got": "fundamental 880.0000000000067 Hz (resolved), strongest tone 879.9999999999852 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "transpose 12 semitones, preview, middle 80 %, Harmonic distortion and THD+N, channel 0",
+   "by": "DSP-Lab",
+   "expected": "at most -100.0 dB",
+   "got": -153.74066770326903,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "transpose 12, preview against export",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "transpose -12 semitones, export, middle 80 %, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "transpose -12 semitones, export, middle 80 %, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "220.000000 Hz",
+   "got": "fundamental 220.00000000000168 Hz (resolved), strongest tone 219.9999999999963 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "transpose -12 semitones, export, middle 80 %, Harmonic distortion and THD+N, channel 0",
+   "by": "DSP-Lab",
+   "expected": "at most -100.0 dB",
+   "got": -151.93671291369205,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "transpose -12 semitones, preview, middle 80 %, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "transpose -12 semitones, preview, middle 80 %, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "220.000000 Hz",
+   "got": "fundamental 220.00000000000168 Hz (resolved), strongest tone 219.9999999999963 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "transpose -12 semitones, preview, middle 80 %, Harmonic distortion and THD+N, channel 0",
+   "by": "DSP-Lab",
+   "expected": "at most -100.0 dB",
+   "got": -151.93671291369205,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "transpose -12, preview against export",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "transpose 7 semitones, export, middle 80 %, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "transpose 7 semitones, export, middle 80 %, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "659.255114 Hz",
+   "got": "fundamental 659.2551138257905 Hz (resolved), strongest tone 659.2551138257905 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "transpose 7 semitones, export, middle 80 %, Harmonic distortion and THD+N, channel 0",
+   "by": "DSP-Lab",
+   "expected": "at most -100.0 dB",
+   "got": -152.14460565171203,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "transpose 7 semitones, preview, middle 80 %, Sample integrity, channel 0",
+   "by": "DSP-Lab",
+   "expected": "0 invalid samples",
+   "got": 0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "transpose 7 semitones, preview, middle 80 %, Frequency and pitch, channel 0",
+   "by": "DSP-Lab",
+   "expected": "659.255114 Hz",
+   "got": "fundamental 659.2551138257905 Hz (resolved), strongest tone 659.2551138257905 Hz",
+   "limit": "0.1 cent",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "transpose 7 semitones, preview, middle 80 %, Harmonic distortion and THD+N, channel 0",
+   "by": "DSP-Lab",
+   "expected": "at most -100.0 dB",
+   "got": -152.14460565171203,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "transpose 7, preview against export",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "reverse, export",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "edits",
+   "what": "reverse, preview",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "boundaries",
+   "what": "region 12345 to 45678, export",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "boundaries",
+   "what": "region 12345 to 45678, preview",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "boundaries",
+   "what": "loop 24000 to 48000 inside region 12000 to 60000, reported",
+   "by": "reference",
+   "expected": [
+    12000,
+    36000
+   ],
+   "got": [
+    12000,
+    36000
+   ],
+   "limit": "0 frames",
+   "verdict": "PASS"
+  },
+  {
+   "area": "boundaries",
+   "what": "loop, audio of the export",
+   "by": "reference",
+   "expected": "identical",
+   "got": "largest difference 0",
+   "limit": "0",
+   "verdict": "PASS"
+  },
+  {
+   "area": "boundaries",
+   "what": "loop points in the file (smpl, last frame included)",
+   "by": "reference",
+   "expected": [
+    12000,
+    35999
+   ],
+   "got": null,
+   "limit": "0 frames",
+   "verdict": "FAIL"
+  },
+  {
+   "area": "boundaries",
+   "what": "root note in the file (smpl, MIDI unity note)",
+   "by": "reference",
+   "expected": 69,
+   "got": null,
+   "limit": "",
+   "verdict": "FAIL"
+  },
+  {
+   "area": "analysis",
+   "what": "sine_55, root_note",
+   "by": "reference",
+   "expected": 33,
+   "got": 33.0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "analysis",
+   "what": "sine_440, root_note",
+   "by": "reference",
+   "expected": 69,
+   "got": 69.0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "analysis",
+   "what": "saw_55, root_note",
+   "by": "reference",
+   "expected": 33,
+   "got": 33.0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "analysis",
+   "what": "square_55, root_note",
+   "by": "reference",
+   "expected": 33,
+   "got": 33.0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "analysis",
+   "what": "distorted_bass_55, root_note",
+   "by": "reference",
+   "expected": 33,
+   "got": 33.0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "analysis",
+   "what": "detuned_bass_55_plus20c, root_note",
+   "by": "reference",
+   "expected": 33,
+   "got": 33.0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "analysis",
+   "what": "C major triad, root_note",
+   "by": "reference",
+   "expected": "no suggestion",
+   "got": "no suggestion (not_single_pitch)",
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "analysis",
+   "what": "C major triad, key",
+   "by": "reference",
+   "expected": "C major",
+   "got": "no suggestion (static_harmony)",
+   "limit": "",
+   "verdict": "FAIL"
+  },
+  {
+   "area": "analysis",
+   "what": "A minor triad, root_note",
+   "by": "reference",
+   "expected": "no suggestion",
+   "got": "no suggestion (atonal)",
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "analysis",
+   "what": "A minor triad, key",
+   "by": "reference",
+   "expected": "A minor",
+   "got": "no suggestion (static_harmony)",
+   "limit": "",
+   "verdict": "FAIL"
+  },
+  {
+   "area": "analysis",
+   "what": "unpitched percussion, root_note",
+   "by": "reference",
+   "expected": "no suggestion",
+   "got": "no suggestion (atonal)",
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "analysis",
+   "what": "unpitched percussion, key",
+   "by": "reference",
+   "expected": "no suggestion",
+   "got": "no suggestion (too_short)",
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "analysis",
+   "what": "unpitched percussion, bpm",
+   "by": "reference",
+   "expected": "no suggestion",
+   "got": "no suggestion (too_short)",
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "analysis",
+   "what": "one bar at 140 BPM (1.714 s), bpm",
+   "by": "reference",
+   "expected": 140.0,
+   "got": "no suggestion (too_short; a refusal is allowed under 2 s (SV-BETA-007))",
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "analysis",
+   "what": "four bars at 120 BPM (8 s), bpm",
+   "by": "reference",
+   "expected": 120.0,
+   "got": 120.0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "analysis",
+   "what": "A4 with a smpl chunk that says C4 (60), root_note",
+   "by": "reference",
+   "expected": 69,
+   "got": 69.0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "analysis",
+   "what": "A4 with a smpl chunk that says C4 (60): the file's own root is kept beside the suggestion",
+   "by": "reference",
+   "expected": 60,
+   "got": 60,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "analysis",
+   "what": "a distinct note, A3, root_note",
+   "by": "reference",
+   "expected": 57,
+   "got": 57.0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "analysis",
+   "what": "a distinct note, B3, root_note",
+   "by": "reference",
+   "expected": 59,
+   "got": 59.0,
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "analysis",
+   "what": "unrelated recording: noise, root_note",
+   "by": "reference",
+   "expected": "no suggestion",
+   "got": "no suggestion (atonal)",
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "duplicates",
+   "what": "exact duplicates (content hash)",
+   "by": "reference",
+   "expected": [
+    [
+     "copies/item_20.wav",
+     "item_20.wav",
+     "item_21_renamed.wav"
+    ]
+   ],
+   "got": [
+    [
+     "copies/item_20.wav",
+     "item_20.wav",
+     "item_21_renamed.wav"
+    ]
+   ],
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "duplicates",
+   "what": "same audio, any metadata (audio hash); distinct notes and unrelated files stay apart",
+   "by": "reference",
+   "expected": [
+    [
+     "copies/item_20.wav",
+     "item_20.wav",
+     "item_21_renamed.wav",
+     "item_22.wav"
+    ]
+   ],
+   "got": [
+    [
+     "copies/item_20.wav",
+     "item_20.wav",
+     "item_21_renamed.wav",
+     "item_22.wav"
+    ]
+   ],
+   "limit": "",
+   "verdict": "PASS"
+  },
+  {
+   "area": "sources",
+   "what": "SHA-256 of all 29 source files after rendering and scanning",
+   "by": "reference",
+   "expected": "unchanged",
+   "got": "unchanged",
+   "limit": "",
+   "verdict": "PASS"
+  }
+ ]
+}

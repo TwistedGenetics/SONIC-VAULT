@@ -334,9 +334,126 @@ std::vector<double> onsetStrength (const std::vector<double>& xIn, double sample
     return env;
 }
 
+namespace {
+// ---- tempo/0.8.0, files under 2 s (tempo_short.py): is this one 4/4 bar?
+constexpr double shortBarLo = 118.0, shortBarHi = 200.0, shortMaxOffset = 0.025, shortMinAligned = 0.70, shortMinLead = 0.25;
+constexpr double shortMinRepeat = 0.15, shortStrong = 0.36, shortPeakHeight = 0.12, shortPeakSpacing = 0.045, shortTail = 0.02;
+constexpr double shortSwings[] = { 0.0, 0.08, 0.16, 0.24, 0.32 };
+constexpr int shortMinHits = 6;
+
+struct ShortGrid { double aligned = 0, swing = 0, offset = 0; };
+
+// _aligned: the length of the hits' mean phase vector on the sixteenth grid of a file of `beats` beats, for the best swing.
+ShortGrid shortGrid (const std::vector<double>& t, const std::vector<double>& a, double d, int beats)
+{
+    const double step = d / (4.0 * beats);
+    std::vector<double> w (a.size());
+    for (std::size_t i = 0; i < a.size(); ++i) w[i] = std::sqrt (a[i]);
+    const double total = npSum (w.data(), w.size());
+    ShortGrid best;
+    for (double s : shortSwings)
+    {
+        double re = 0, im = 0;
+        for (std::size_t i = 0; i < t.size(); ++i)
+        {
+            const double u = t[i] / step;
+            const bool odd = pyMod (std::floor (u + 0.5 - 0.5 * s), 2.0) == 1.0;
+            const double p = 2.0 * pi * (u - (odd ? s : 0.0));
+            re += w[i] / total * std::cos (p);
+            im += w[i] / total * std::sin (p);
+        }
+        const double length = std::hypot (re, im);
+        if (length > best.aligned + 1e-9) best = { length, s, std::atan2 (im, re) / (2.0 * pi) * step };
+    }
+    return best;
+}
+
+void estimateShortLoop (const std::vector<double>& x, double sampleRate, TempoResult& res)
+{
+    const double d = (double) x.size() / sampleRate, bpm = 240.0 * sampleRate / (double) std::max<std::size_t> (1, x.size());
+    res.gate = "too_short";
+    if (! (bpm >= shortBarLo && bpm <= shortBarHi)) return;
+    if (rmsDb (x) < silenceDb) { res.gate = "silent"; return; }
+    res.gate = "undetermined";
+    const auto env = onsetStrength (x, sampleRate);
+    const double top = percentileLinear (env, 99.0);
+    const auto pk = findPeaks (env, top > 0 ? shortPeakHeight * top : 1.0, (std::size_t) std::max (1, (int) (shortPeakSpacing * fps)));
+    const auto flags = hitFlags (x, sampleRate, pk);
+    const auto times = hitTimes (env, pk, flags);
+    std::vector<double> t, a;
+    for (std::size_t i = 0, k = 0; i < pk.size(); ++i)
+    {
+        if (! flags[i]) continue;
+        const double at = times[k++] - phaseReference;
+        if (at < d - shortTail) { t.push_back (at); a.push_back (env[pk[i]]); }
+    }
+    res.onsets = (int) t.size();
+    if (t.size() < 2) return;
+    const auto g = shortGrid (t, a, d, 4);
+    double rival = 0;
+    for (int b : { 3, 5, 7 }) rival = std::max (rival, shortGrid (t, a, d, b).aligned);
+    bool hit[4] = {};
+    for (double v : t) hit[(int) std::clamp (std::floor ((v - g.offset + d / 64.0) / (d / 4.0)), 0.0, 3.0)] = true;
+    // the envelope wrapped round: the best repetition at a half bar, a beat or half a beat
+    const auto j0 = (std::ptrdiff_t) std::nearbyint (timeFrame (0.0)), j1 = std::min ((std::ptrdiff_t) env.size(), (std::ptrdiff_t) std::nearbyint (timeFrame (d)));
+    if (j1 <= j0) return;
+    std::vector<double> e (env.begin() + j0, env.begin() + j1);
+    const std::size_t N = e.size();
+    const double mean = npSum (e.data(), N) / (double) N;
+    for (auto& v : e) v -= mean;
+    double r0 = 0;
+    for (double v : e) r0 += v * v;
+    auto circular = [&] (std::size_t k)
+    {
+        double acc = 0;
+        for (std::size_t i = 0; i < N; ++i) acc += e[i] * e[(i + k) % N];
+        return r0 > 0 ? acc / r0 : acc;
+    };
+    double repeat = -INFINITY;
+    const double frames = std::nearbyint (timeFrame (d)) - (double) j0;
+    for (double k : { 2.0, 4.0, 8.0 })
+    {
+        const double lag = frames / k;
+        const auto i = (std::size_t) lag;
+        const double f = lag - (double) i;
+        repeat = std::max (repeat, circular (i) * (1 - f) + circular (i + 1) * f);
+    }
+    if ((int) t.size() < shortMinHits || ! (hit[0] && hit[1] && hit[2] && hit[3]) || g.aligned < shortMinAligned || std::abs (g.offset) > shortMaxOffset
+        || g.aligned - rival < shortMinLead || repeat < shortMinRepeat) return;
+    res.score = g.aligned;
+    res.gridAlignment = g.aligned;
+    res.barRepeat = repeat;
+    res.loopBeats = 4;
+    res.candidates = { { bpm / 2.0, std::nullopt }, { bpm, std::nullopt } };
+    // which octave: a backbeat, or a hit on every beat
+    const double step = d / 16.0, strongest = *std::max_element (a.begin(), a.end());
+    auto strength = [&] (int k)
+    {
+        double m = 0;
+        for (std::size_t i = 0; i < t.size(); ++i)
+            if (std::abs (t[i] - g.offset - k * step) <= 0.35 * step) m = std::max (m, a[i]);
+        return std::nearbyint (m / strongest * 1000.0) / 1000.0;       // the reference compares the value at three places
+    };
+    if (std::min (strength (4), strength (12)) >= shortStrong) { res.gate = "ok"; res.bpm = bpm; res.snapped = true; }
+}
+} // namespace
+
 TempoResult estimateTempo (const float* mono, std::int64_t frames, double sampleRate, const TempoSettings& st)
 {
     TempoResult res;
+    if (st.method == TempoMethod::v080)
+    {
+        if (mono != nullptr && frames > 0 && sampleRate > 0 && (double) frames / sampleRate < minSeconds)
+            estimateShortLoop (std::vector<double> (mono, mono + frames), sampleRate, res);
+        else
+        {
+            auto same = st;                                       // 2 s or more: tempo/0.4.0, bit for bit
+            same.method = TempoMethod::v040;
+            res = estimateTempo (mono, frames, sampleRate, same);
+        }
+        res.method = tempoVersion080;
+        return res;
+    }
     const bool v070 = st.method == TempoMethod::v070;
     const bool v060 = st.method == TempoMethod::v060 || v070;       // 0.7.0 includes every 0.6.0 rule
     const bool v050 = st.method == TempoMethod::v050 || v060;       // 0.6.0 includes every 0.5.0 rule
