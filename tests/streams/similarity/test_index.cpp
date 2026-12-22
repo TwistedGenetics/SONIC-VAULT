@@ -14,6 +14,7 @@
 #include <fstream>
 #include <set>
 #include <atomic>
+#include <chrono>
 #include <mutex>
 #include <shared_mutex>
 #include <thread>
@@ -677,6 +678,10 @@ TEST_CASE ("threaded exact searches from several threads while the index is upda
                 std::shared_lock<std::shared_mutex> s (lock);
                 r = index.search (queries[(std::size_t) (which + i) % queries.size()].data(), p);
             }
+            // Readers that take the shared lock back at once starve the writer (glibc prefers readers): the first
+            // ThreadSanitizer run of this test timed out that way, with no report. A query in the app is followed by
+            // other work, so the readers pause here.
+            std::this_thread::sleep_for (std::chrono::milliseconds (2));
             if (r.size() != 20) ++wrong;
             for (std::size_t k = 1; k < r.size(); ++k)
                 if (r[k].score > r[k - 1].score || (r[k].score == r[k - 1].score && r[k].id < r[k - 1].id)) ++wrong;
