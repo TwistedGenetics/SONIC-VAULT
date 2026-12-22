@@ -18,7 +18,10 @@ migration is not at fault: the database and the organisation model always allowe
 
 **Tests.** `--selection-selftest` on a library with no groups: every kind made at the top level, 3 samples dropped on the new
 collection, a slice added, the library opened twice more with nothing added. "organisation: SV-BETA-001: ..." on the migrated library of
-five released builds (schemas 2, 4, 5, 6, 7). COUNTS-001
+five released builds (schemas 2, 4, 5, 6, 7). The migration test checks that every old
+row is there exactly as before, in the same order, with exactly the added rows beside them. It also alters the name, colour and order key of
+an old row and deletes one, on each library that has any, and requires the comparison to report each. (The first version of
+the check compared the texts wrongly and failed; no data was lost.) COUNTS-001
 
 **Not verified.** macOS. A library as large as the owner's.
 

@@ -14,7 +14,7 @@
 #include "sv/search/SmartEvaluator.h"
 #include <algorithm>
 #include <random>
-#include <regex>
+#include <sstream>
 
 using namespace sv::virt;
 namespace fs = std::filesystem;
@@ -1078,8 +1078,30 @@ TEST_CASE ("SV-R26: a smart folder matching Any over a large scope is evaluated 
 // make one was the "+" of a group. The model has always allowed the top level; this holds it to that on every released
 // library, migrated by the real runner: everything the sidebar's New row offers can be made there, samples go in, what was
 // there is unchanged, and opening the library again adds nothing.
+namespace {
+/** Compares two orgtest::dumpTree texts, the second after something was added. "" when every line of `old` is in `now`
+    exactly as it was, in the same relative order, no node of it twice, and exactly `added` lines are new; otherwise what
+    is wrong. (dumpTree writes a level before its children, so new top-level rows stand between old lines.) */
+std::string whatChanged (const std::string& old, const std::string& now, std::size_t added)
+{
+    auto lines = [] (const std::string& t) { std::vector<std::string> v; std::istringstream in (t); for (std::string l; std::getline (in, l);) v.push_back (l); return v; };
+    const auto was = lines (old), is = lines (now);
+    std::size_t at = 0;
+    for (const auto& l : was)
+    {
+        while (at < is.size() && is[at] != l) ++at;
+        if (at == is.size()) return "missing, altered or out of order: " + l;
+        ++at;
+        if (l.find (" desc=") != std::string::npos && std::count (is.begin(), is.end(), l) != 1) return "not exactly once: " + l;
+    }
+    if (is.size() != was.size() + added) return std::to_string (is.size()) + " lines, expected " + std::to_string (was.size()) + " and " + std::to_string (added) + " new";
+    return {};
+}
+} // namespace
+
 TEST_CASE ("SV-BETA-001: a migrated library of every released schema takes groups, collections, folders, projects and smart folders at the top level; reopening adds none", "[organisation][migration]")
 {
+    int withOldRows = 0;
     for (const char* fixture : { "library-85407a4.sqlite", "library-aa4cf52-schema4.sqlite", "library-c7b7b5f-schema5.sqlite", "library-8a1adc4-schema6.sqlite", "library-532f7f9-schema7.sqlite" })
     {
         INFO ("fixture " << fixture);
@@ -1092,11 +1114,10 @@ TEST_CASE ("SV-BETA-001: a migrated library of every released schema takes group
             auto db = sv::db::openLibraryDatabase (file);
             REQUIRE (sv::db::schemaVersion (*db) == sv::db::builtinMigrations().back().version);
             const auto users = db->scalarText ("SELECT group_concat(sample_id || '|' || COALESCE(rating, '') || '|' || COALESCE(notes, '')) FROM (SELECT * FROM sample_user ORDER BY sample_id)");
-            // The rows without their order keys: making one at the end may give an old library's rows new keys, in the same order.
-            auto rowsInOrder = [&] { return std::regex_replace (orgtest::dumpTree (*db), std::regex (" sort=[^ \\n]*"), ""); };
-            const auto old = rowsInOrder();
+            const auto old = orgtest::dumpTree (*db);
             Organiser o (*db);
-            before = o.children (std::nullopt)->size();
+            const auto oldTop = *o.children (std::nullopt);
+            before = oldTop.size();
             std::vector<ItemRef> refs;
             { auto st = db->prepare ("SELECT id FROM sample_files ORDER BY id LIMIT 3"); while (st.step()) refs.push_back ({ ItemRef::Kind::sample, st.int64 (0) }); }
             REQUIRE (refs.size() == 3);
@@ -1109,7 +1130,30 @@ TEST_CASE ("SV-BETA-001: a migrated library of every released schema takes group
             }
             ORG_REQUIRE_OK (o.createSmartFolder ("Top smart", std::nullopt, orgtest::textQuery ("bass")));
             CHECK (o.children (std::nullopt)->size() == before + 6);
-            CHECK (rowsInOrder().rfind (old.substr (0, old.find ("saved \"")), 0) == 0);       // what was there stands first, unchanged
+            // What was there: every old line as it was (order keys too), and beside them exactly what this test made: six
+            // nodes, three items in each of the four that hold samples, one smart folder's rules.
+            const auto now = orgtest::dumpTree (*db);
+            CHECK (whatChanged (old, now, 6 + 4 * 3 + 1) == "");
+            const auto top = *o.children (std::nullopt);
+            CHECK (std::equal (oldTop.begin(), oldTop.end(), top.begin()));                    // the old ones stand first, in their order
+            if (! oldTop.empty())
+            {
+                // The comparison is not blind: one old row altered, taken away or doubled in the library itself is reported.
+                ++withOldRows;
+                const auto id = std::to_string (oldTop.front().value);
+                for (const std::string& damage : { "UPDATE collection_nodes SET name = name || '!' WHERE id = " + id, "UPDATE collection_nodes SET colour = '#123456' WHERE id = " + id,
+                                                   "UPDATE collection_nodes SET sort_key = 'zz' WHERE id = " + id, "DELETE FROM collection_nodes WHERE id = " + id })
+                {
+                    INFO ("damage: " << damage);
+                    db->exec ("SAVEPOINT damaged");
+                    db->exec (damage);
+                    CHECK (whatChanged (old, orgtest::dumpTree (*db), 6 + 4 * 3 + 1) != "");
+                    db->exec ("ROLLBACK TO damaged");
+                    db->exec ("RELEASE damaged");
+                }
+                CHECK (whatChanged (old, now + now.substr (0, now.find ('\n') + 1), 6 + 4 * 3 + 1) != "");
+                CHECK (orgtest::dumpTree (*db) == now);
+            }
             CHECK (db->scalarText ("SELECT group_concat(sample_id || '|' || COALESCE(rating, '') || '|' || COALESCE(notes, '')) FROM (SELECT * FROM sample_user ORDER BY sample_id)") == users);
             CHECK (db->checkIntegrity (false).ok);
             nodes = db->scalarInt ("SELECT count(*) FROM collection_nodes");
@@ -1120,4 +1164,5 @@ TEST_CASE ("SV-BETA-001: a migrated library of every released schema takes group
             CHECK (db->scalarInt ("SELECT count(*) FROM collection_nodes") == nodes);
         }
     }
+    CHECK (withOldRows == 4);                   // schemas 4 to 7 hold an organisation; the first build's library has none
 }
