@@ -16,6 +16,7 @@
 #include "sv/library/ml_Suggestions.h"
 #include "sv/search/SmartQuery.h"
 #include "sv/virtual/RecipeStoreAdapters.h"
+#include "sv/virtual/SortedView.h"
 #include "sv/core/Json.h"
 #include "sv/core/Log.h"
 #include "sv/core/Util.h"
@@ -1145,7 +1146,8 @@ bool AppModel::buildManualOrder()
     q.music = search::Query::Music::include;
     q.limit = 1 << 20;
     std::map<std::int64_t, search::Row> byId;
-    for (auto& r : engineSearch->run (q)) byId.emplace (r.id, std::move (r));
+    std::map<std::int64_t, std::size_t> engineRank;     // the engine's own order (by name), kept for the sorted view
+    for (auto& r : engineSearch->run (q)) { engineRank.emplace (r.id, engineRank.size()); byId.emplace (r.id, std::move (r)); }
     // A virtual sample (screen 07): its own name, rating and derived length and note, with the category and
     // library of the sample it is made from. Not a catalogue sample: a negative row id.
     auto virtualRow = [&] (std::int64_t virtualId) -> std::optional<search::Row>
@@ -1231,13 +1233,29 @@ bool AppModel::buildManualOrder()
     }
     while (pi < pending.size()) addPending (pending[pi++]);
     m.offlineLibraries.assign (offline.begin(), offline.end());
+    if (! manualView)
+    {
+        // Screen 07 deviation 8 (Stream B hook): "Order: Name" lists the same rows. Catalogue samples stay in the
+        // search engine's order, untouched; virtual samples and references not found are placed among them by
+        // name (sv/virtual/SortedView.h). The saved order itself is not changed.
+        std::vector<virt::SortedViewRow> named;
+        for (auto& r : manualRows)
+        {
+            const auto rank = r.id > 0 ? engineRank.find (r.id) : engineRank.end();
+            named.push_back ({ r.filename, rank != engineRank.end() ? std::optional<std::size_t> (rank->second) : std::nullopt });
+        }
+        const auto order = virt::sortedViewOrder (named);
+        std::vector<search::Row> rows; std::vector<std::int64_t> ids; std::vector<ManualRow> extras;
+        for (auto i : order) { rows.push_back (std::move (manualRows[i])); ids.push_back (m.itemIds[i]); extras.push_back (m.rows[i]); }
+        manualRows = std::move (rows); m.itemIds = std::move (ids); m.rows = std::move (extras);
+    }
     manual = std::move (m);
     return true;
 }
 
 void AppModel::moveManualItem (int from, int to)
 {
-    if (! manual || from < 0 || from >= (int) manual->itemIds.size() || to < 0 || from == to) return;
+    if (! manual || ! manualView || from < 0 || from >= (int) manual->itemIds.size() || to < 0 || from == to) return;   // not in the sorted view
     const auto item = manual->itemIds[(std::size_t) from];
     if (item <= 0) return;                       // a pending reference keeps the place it had in the backup
     const auto node = virt::NodeId { manual->node };

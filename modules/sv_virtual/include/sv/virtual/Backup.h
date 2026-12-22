@@ -92,6 +92,8 @@ struct ItemMatch
     std::string reason;                       // for unresolved and changed matches
     std::string sortKey;
     json::Value reference;                    // the item as in the backup
+    /** A matched virtual sample that is in Recently deleted here: since when (virtual_samples.trashed_at). */
+    std::optional<std::string> recentlyDeletedAt;
 };
 
 struct RestorePlan
@@ -102,6 +104,12 @@ struct RestorePlan
     /** Matched virtual samples that folders here already reference: adding the backup as a new group
         makes them linked references (D-09); replacing does not. */
     int linkedVirtual = 0;
+    /** Matched virtual samples that are in Recently deleted here. A backup's references to virtual samples match
+        them whether or not they are there (the samples exist; nothing is "not found"). Those moved there after
+        the backup was made (trashed_at later than the backup's createdAt) are put back by the restore, in its one
+        undo step: the backup shows them. Those already there when the backup was made stay there, and their
+        references stay hidden, as they were. `virtualPutBack` counts the first kind, by sample. */
+    int virtualInRecentlyDeleted = 0, virtualPutBack = 0;
     std::vector<std::string> warnings;        // icons that are missing, smart folder rules that refer to missing taxonomy
 };
 
@@ -155,6 +163,7 @@ struct RestoreOptions
 struct RestoreReport
 {
     int nodes = 0, items = 0, pending = 0, savedSearches = 0, iconsStored = 0;
+    int virtualPutBack = 0;                   // virtual samples put back from Recently deleted (RestorePlan::virtualPutBack)
     std::vector<ItemMatch> unresolved;        // also stored as pending when the database supports it
     std::vector<std::string> warnings;
     std::optional<NodeId> group;              // addAsGroup: the new group

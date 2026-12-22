@@ -125,7 +125,7 @@ The pixel offsets of the sidebar rows themselves are within 1 to 2 px of the moc
 | 5 | Dragging a row | Floating chip and line | The chip (screen 04's: the row's icon in its category colour and its name) at the pointer, and the line | Built 21 December (`drawDragChip`, shared with screen 04) | **Resolved** (D-51) |
 | 6 | The rows | Samples SSD files, one on the offline Archive HDD | Synthetic catalogue rows (the showcase library has only 15 files), all on the offline "Synthetic" library, so each carries the tag (in the rating's place: the list is narrower than drawn because of the Phase 1 rating column and inspector) | Example content | Example content |
 | 7 | Title line | "Collection in My projects › Live sets · 18 samples" | Cut short ("… › Live se…") | The Phase 1 view switcher stays to the right of "Order" (screen 01 deviation 2) | Minor |
-| 8 | Sorted view ("Order: Name") | — | Lists the catalogue samples only; virtual and not-found rows appear in the saved order | A sorted view is a search, which finds catalogue samples | Minor |
+| 8 | Sorted view ("Order: Name") | — | Lists every row of the saved order by name: the catalogue samples exactly as the search engine orders them, virtual samples and references not found placed among them by name, with their tags. The saved order is not changed; rows cannot be dragged in this view | Built 22 December (`sv/virtual/SortedView.h`; the search engine is untouched) | **Resolved** (D-51) |
 
 ## Screen 08: backup and restore (`08-backup-and-restore-*.png`, implemented 14 December 2026)
 
