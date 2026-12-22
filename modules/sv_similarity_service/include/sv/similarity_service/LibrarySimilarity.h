@@ -74,6 +74,13 @@ const ModeInfo& modeInfo (CompareBy m);
 std::string featuresVersion();
 inline constexpr const char* nearMethod = "near-duplicate/0.1-proto";
 
+/** THE default of the "experimental near-duplicate suggestions" switch (D-52, D-53 section 8.5; owner item 3 is not
+    answered): true = today's behaviour, the suggestions are shown. The one place to change when the owner decides;
+    a saved preference of the user's wins over it. With the switch off, "Near duplicate" suggestions are not listed,
+    labelled or offered for a decision anywhere; "Identical file", "Same audio", Find Similar Sounds and the
+    pitch-relationship section (it does not depend on them) are untouched, and your recorded decisions are kept. */
+inline constexpr bool experimentalNearDuplicatesDefault = true;
+
 struct Options
 {
     std::filesystem::path database;            // the library database (schema 13 or later)
@@ -83,6 +90,7 @@ struct Options
     ClassificationThresholds thresholds;       // near-duplicate/0.1-proto: medium and high (DEV 1 % and 0.1 % FPR)
     int batch = 8;                             // items per write transaction
     bool lowerPriority = true;                 // the indexing thread runs below normal priority
+    bool experimentalNearDuplicates = experimentalNearDuplicatesDefault;   // the switch's state at start
     /** Tests only: called on the indexing thread before each item is read. */
     std::function<void()> beforeItemForTests;
 };
@@ -166,6 +174,7 @@ struct PitchResult
 
 struct DuplicateResult
 {
+    bool nearSwitchedOff = false;      // the experimental near-duplicate suggestions are switched off: none is listed
     bool nearChecked = false;          // near duplicates were looked for (false: not indexed yet, or not indexable)
     std::string reason;                // why not, in plain words
     std::vector<DuplicateEntry> entries;
@@ -185,6 +194,10 @@ public:
     /** Pauses or resumes the indexing thread between items (scans, "Pause analysis"). Any thread. */
     void setPaused (bool paused);
     Status status() const;
+    /** The "experimental near-duplicate suggestions" switch. Any thread; queries made afterwards follow it. Nothing
+        stored changes: the verified pairs, the derived groups and your decisions stay as they are. */
+    void setExperimentalNearDuplicates (bool on);
+    bool experimentalNearDuplicates() const;
     /** Tests and self-tests: waits until no pass is running or asked for (or the timeout). */
     bool waitIdle (std::chrono::milliseconds timeout) const;
 

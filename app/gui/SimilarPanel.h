@@ -33,6 +33,13 @@ public:
     /** D-44, D-45: "Repitched copy" and "Same sound, other note" (a second, slower query: it decodes). */
     const std::optional<similarity::service::PitchResult>& pitchRelations() const { return pitch; }
     bool waitingForPitch() const { return pitchPending; }
+    /** The "experimental near-duplicate suggestions" switch (D-52), as the pill in the Duplicates section sets it. */
+    void setNearDuplicateSuggestions (bool on);
+    /** What "experimental" means, in plain words, shown under the switch. */
+    static constexpr const char* experimentalExplanation =
+        "Experimental means: near duplicates are found by a method that has only been tested on computer-generated sounds, "
+        "not on real sample libraries. It can suggest sounds that are not duplicates, especially different notes of the "
+        "same instrument. They are suggestions only: nothing is ever deleted, moved or changed, and you decide.";
     /** D-45's own filter: show or hide "Same sound, other note". */
     void setShowOtherNotes (bool on);
     bool showingOtherNotes() const { return showOtherNotes; }

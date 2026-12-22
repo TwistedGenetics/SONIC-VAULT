@@ -602,6 +602,9 @@ public:
         scan runs or analysis is paused); its queries are made with a worker's connection (startBackgroundJob),
         never on the message thread. */
     similarity::service::LibrarySimilarity* similarity() { return similar.get(); }
+    /** The "experimental near-duplicate suggestions" switch, set by the user in the Similar tab (saved on exit). */
+    void chooseExperimentalNearDuplicates (bool on) { if (similar) { similar->setExperimentalNearDuplicates (on); nearDuplicatesChosen = true; } }
+    bool experimentalNearDuplicatesChosen() const { return nearDuplicatesChosen; }
     /** Your decision about a near-duplicate pair (nothing: withdraw your active one), written through the
         interface's connection as other edits are; refused while an organisation job holds the library.
         Returns why it was not saved, or nothing. */
@@ -742,6 +745,7 @@ private:
 
     std::unique_ptr<library::Scanner> scanner;
     std::unique_ptr<similarity::service::LibrarySimilarity> similar;   // Stream E (D-51)
+    bool nearDuplicatesChosen = false;
     bool paused = false, middleC4 = false;
     std::int64_t lastAnalysedSeen = 0;
     double lastRefresh = 0;
