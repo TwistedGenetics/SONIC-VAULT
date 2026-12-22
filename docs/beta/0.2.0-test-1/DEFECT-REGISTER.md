@@ -86,9 +86,9 @@ every branch and runs one CI matrix for the consolidated build.
 How it is counted: an entry scores **half** when its correction is committed and **full** when its regression tests pass and its `fixes/<ID>.md`
 exists. Work not committed scores nothing. FIXED is not VERIFIED: that needs the consolidated CI run on macOS.
 
-| Stream | Entries | Corrections committed | Tests passed | Score at 20:18 |
+| Stream | Entries | Corrections committed | Tests passed | Score at 20:28 |
 |---|---|---|---|---|
-| A | 4 | 4 | 4 (001, 011, 014, 022; Linux). Before merging: a run on about 3,000 real files, and what the keys act on when a search hides the selection | 100 % of tests, not merged |
+| A | 4 | 4 | 4 (Linux; 50 of 50 checks also on 3,012 real files plus 10,000 rows without files). Next: large batch edits hold the window (4.1 s for a category on 13,012) | 100 % |
 | B | 10 (with the badge) | 10 | 9 (all but 006; Linux). 006: Equal passes; Sensitivity reaches the detector but hardly changes the result, a proposal follows | 95 % |
 | C | 5 | 5 | 5 (Linux). The lead read all 1,916 changed test names: each only loses Vocal effect, none gains a category. Full suite: only the 4 intended failures. Merged. 018: the owner's exact case was not reproduced | 100 % |
 | D | 4 (005, 007, 015, DSP-Lab) | 4 | 3 (005 with simulated MIDI ports; 015 investigated; DSP-Lab report written, 8 failed rows explained in it). 007 is built, off, and waits for the reviewer. Merged | 88 % |
