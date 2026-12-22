@@ -610,3 +610,64 @@ New integration tests (`tests/integration/export-contracts/test_export_service.c
   out-of-range item and an empty owner are refused.
 - **On four workers at once.** Previews asked for together while another thread reads the counts render
   exactly once, give one file, and never show more than one entry.
+
+### Session of 22 December 2026 (D-51, F-gui3): the pack builder's model, read-back per profile, previews under TSan
+
+Branch `integration-work/F-gui3`, from `origin/integration-work/F-gui2` at `fce586ac`, as the lead asked. Nothing
+here is device-verified: every shipped profile stays a draft with compatibility "untested", and MPC programs stay
+marked "hardware compatibility unverified".
+
+**Delivered**
+- **The pack builder's model, behind no screen** (`sv/export/PackBuilder.h`; D-51 §2). The screens are proposals
+  until the owner approves them (F-13).
+  - **Pack details (`pack-details/1.0`).** The pack's metadata and naming template as one document.
+    - `checkPackDetails` reports, per field: a control character, text that is not UTF-8, a field over its
+      length, a version that is not one to three numbers, a template that does not parse (errors); an empty
+      name and a short name the target would change (warnings).
+    - Canonical JSON out and back. Reading refuses another format and any missing or mistyped member.
+    - Nothing stores the details yet: that needs a place in the library database (the lead's schema).
+  - **Naming-template editing.** `templateTokens` lists every token of `naming-template/1.0` with its meaning
+    and an example. `previewNames` gives the names a template writes for a target's name rules, with the
+    missing values, what the rules changed, whether each fits, and how many other names clash with it. The
+    planner still decides the names an export writes.
+  - **Pitched variations (`pack-variations/1.0`).** `planVariations` turns one source sound into the notes to
+    make (every note in a range, a scale, or picked notes) and names each from a template. It refuses what it
+    cannot make, never trims it: more than 48 semitones from the source (the recipe's own limit), more than
+    128 variations, two variations with one name. `variationRecipe` (in `ExportService.h`, which has the
+    recipe model) gives each variation's recipe, checked by the recipe's own validation.
+- **Every shipped profile read back against its documented rules** (the lead's item 2).
+  - The reader is `tests/streams/export/profile_readback.py`: Python only, no code shared with `sv_export`.
+  - Its 34 rules, the source of each and the status of that knowledge are in
+    `docs/research/export/FORMAT-RULES.md`; a test checks that the document lists every rule with its status.
+  - One integration test per profile, on a real export by the app's service with Stream C's renderer. The test
+    names say "FORMAT KNOWLEDGE UNVERIFIED" or "HARDWARE COMPATIBILITY UNVERIFIED" wherever that is so, and each
+    test checks that its profile says draft, untested, and has no verified fact.
+  - A ninth test fails when a profile is added without a read-back test.
+  - **One difference from a device fact, found and reported, not hidden.** For the Polyend Tracker profile a
+    stereo source is written in stereo, while the profile's fact `audio.channels` (to-verify) lists mono only.
+    Mono conversion waits for Stream C's `tg.channels/1`. Pack QA already warns about that file; the test
+    expects exactly this mismatch and checks the warning.
+- **The previews page's service calls under ThreadSanitizer** (the lead's item 3).
+  - A library-level test makes the calls the sheet makes, on worker threads and a "message" thread at once: the
+    play buttons, the level-match switch asking again, Make all previews, the counts, Release, and closing
+    while renders run. It is in the integration test program, which the CI TSan job builds.
+  - **A defect it was written for, fixed.** A render still running when the sheet closed pinned its result
+    after the sheet had released its pins, and the pin stayed until the next start. `ExportService::
+    endPreviewSession` now ends the sheet's owner: a late render is refused (cancelled) and leaves no pin.
+    `ExportSheet::close` calls it.
+- **Design proposals for F-13**: `design/export/07-pack-details-names.html` and `08-variations.html`, rendered
+  into `docs/parallel/owner-questions/F/proposal-07-*.png` and `proposal-08-*.png`. Text is 16 px or larger.
+  Not built.
+
+**Tests** (development workspace: Linux x86-64, GCC 13, RelWithDebInfo; the lead's `svbuild.sh`, `svtest.sh`,
+`svrun.sh` only)
+
+| Commit | Command | Result |
+|---|---|---|
+| `e46bfc6a` | `svbuild.sh <F> gui` | failed: a test file lacked an include (`RecipeIO.h`); fixed in `6988994a`; nothing was tested on that tree |
+| `6988994a` | `svtest.sh <F> gui` (the whole suite) | 673 tests: 667 passed, 3 failed (the 3 intended: key/0.3.0, the editor S-5 harness, ai_dsp_port_validation_report), 3 skipped. F's tests: `export:` 121, 119 passed, 2 skipped (the read-only case as root; no small volume); `integration:` 27 of 27 passed, with the 10 profile read-back tests, the variations test and the sheet test |
+| `6988994a` | `F-scripts/selftests.sh` (fresh showcase libraries, Xvfb) | `--export-selftest` 40/40, `--editor-selftest` 60/60, `--integration-selftest` 88/88 |
+| `6988994a`, `tsan` build (libraries) | `svtest.sh <F> tsan -R "export in the app\|^export: export validation\|^export: rendering\|^export: render cache\|^export: previews\|export end to end"` | 29 tests: 29 passed, **0 ThreadSanitizer warnings**, including the sheet test. Started with 18 GB free (F's gui build was deleted first to make room); the TSan build was deleted afterwards. The app itself was not run under TSan |
+
+- The profile read-back tests ran with the configured Python; none was skipped.
+- F's local gui build was deleted for the TSan run and not rebuilt.
