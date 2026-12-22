@@ -21,7 +21,8 @@ add_executable(sv_tests_export ${PROJECT_SOURCE_DIR}/tests/unit/test_main.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_database.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_verify.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_pack_builder.cpp
-  ${CMAKE_CURRENT_LIST_DIR}/export/test_destination_names.cpp)
+  ${CMAKE_CURRENT_LIST_DIR}/export/test_destination_names.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/export/test_failure_safety.cpp)
 # Linked by the tests only; sv_export uses none of them: sv_db (persistence rows are checked against the real schema),
 # sv_audio_io (the real C1 provider, PcmReader, gives the fixtures' PCM hashes and the C4 mock's sources) and
 # sv_platform (the shared tests/unit/TestSupport.h includes its header since develop f1a4571).
@@ -71,3 +72,11 @@ if(Python3_Interpreter_FOUND)
 else()
   target_compile_definitions(sv_export_testpack PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}" SV_PYTHON3="")
 endif()
+
+# Failure safety (D-52): a separate program that ends itself, without clean-up, in the middle of an export.
+add_executable(sv_export_abort_helper ${CMAKE_CURRENT_LIST_DIR}/export/export_abort_helper.cpp)
+target_link_libraries(sv_export_abort_helper PRIVATE sv_export sv_core sv_audio_io sv_platform sv_build_flags)
+target_include_directories(sv_export_abort_helper PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/export")
+target_compile_definitions(sv_export_abort_helper PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}" SV_PYTHON3="")
+target_compile_definitions(sv_tests_export PRIVATE SV_EXPORT_ABORT_HELPER="$<TARGET_FILE:sv_export_abort_helper>")
+add_dependencies(sv_tests_export sv_export_abort_helper)

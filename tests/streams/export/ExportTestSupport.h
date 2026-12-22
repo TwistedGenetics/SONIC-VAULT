@@ -227,6 +227,9 @@ struct Faults
     /** Windows and FAT-family names, emulated: a name with " * < > ? | cannot be created; a trailing dot or
      *  space is dropped; "a:b" is the entry "a" (an NTFS stream). Only the last component of a path is looked at. */
     bool windowsNames = false;
+    /** The volume is removed (a card pulled out) once this many bytes have been written: from then on every
+     *  operation through this file system fails, the clean-up included, so whatever was written stays. */
+    std::optional<std::uint64_t> volumeGoneAfterBytes;   // counted as diskFullAfterBytes is: bytes written through output files
 };
 
 /** Whether `dir`'s file system tells names apart by case: a probe file is created and looked up under
@@ -262,6 +265,7 @@ public:
     }
     Result<void> createDirectory (const fs::path& q) override
     {
+        if (gone_) return fail (errc::ioError, "injected: the volume is gone");
         bool bad = false;
         const auto p = win (q, bad);
         if (bad) return fail (errc::ioError, "emulated Windows: the name is not allowed: " + sv::pathToUtf8 (q));
@@ -271,6 +275,7 @@ public:
     }
     Result<std::unique_ptr<OutputFile>> createFile (const fs::path& q) override
     {
+        if (gone_) return Error { errc::ioError, "injected: the volume is gone" };
         bool bad = false;
         const auto p = win (q, bad);
         if (bad) return Error { errc::ioError, "emulated Windows: the name is not allowed: " + sv::pathToUtf8 (q) };
@@ -284,6 +289,7 @@ public:
     Result<std::unique_ptr<InputFile>> openRead (const fs::path& p) override { return real_->openRead (p); }
     Result<void> renameNoReplace (const fs::path& a, const fs::path& b) override
     {
+        if (gone_) return fail (errc::ioError, "injected: the volume is gone");
         if (auto s = sharingCheck (a, "rename"); ! s.ok()) return s;
         const auto parentName = sv::pathToUtf8 (a.parent_path().filename());
         if (f_.failFinalRename && parentName.rfind (stagingPrefix, 0) == 0)
@@ -295,6 +301,7 @@ public:
     }
     Result<void> removeFile (const fs::path& q) override
     {
+        if (gone_) return fail (errc::ioError, "injected: the volume is gone");
         bool bad = false;
         const auto p = win (q, bad);
         if (f_.failRemove) return fail (errc::ioError, "injected: remove failed");
@@ -303,12 +310,13 @@ public:
     }
     Result<void> removeTree (const fs::path& p) override
     {
+        if (gone_) return fail (errc::ioError, "injected: the volume is gone");
         if (f_.failRemove) return fail (errc::ioError, "injected: remove failed");
         if (auto s = sharingCheck (p, "remove"); ! s.ok()) return s;
         return real_->removeTree (p);
     }
     Result<void> resizeFile (const fs::path& p, std::uint64_t n) override { return real_->resizeFile (p, n); }
-    Result<void> syncDirectory (const fs::path& p) override { if (f_.failSync) return fail (errc::ioError, "injected: sync failed"); return real_->syncDirectory (p); }
+    Result<void> syncDirectory (const fs::path& p) override { if (gone_) return fail (errc::ioError, "injected: the volume is gone"); if (f_.failSync) return fail (errc::ioError, "injected: sync failed"); return real_->syncDirectory (p); }
     Result<std::uint64_t> freeSpace (const fs::path& p) override { if (f_.freeSpace) return *f_.freeSpace; return real_->freeSpace (p); }
     Result<std::vector<DirEntry>> list (const fs::path& p) override { return real_->list (p); }
     Result<fs::path> resolve (const fs::path& p) override { return real_->resolve (p); }
@@ -362,6 +370,8 @@ private:
         Out (std::unique_ptr<OutputFile> o, FaultFs& owner) : o_ (std::move (o)), fs_ (owner) {}
         Result<void> write (const void* d, std::size_t n) override
         {
+            if (fs_.f_.volumeGoneAfterBytes && fs_.written_ + n > *fs_.f_.volumeGoneAfterBytes) fs_.gone_ = true;
+            if (fs_.gone_) return fail (errc::ioError, "injected: the volume is gone");
             if (fs_.f_.diskFullAfterBytes)
             {
                 const auto budget = *fs_.f_.diskFullAfterBytes;
@@ -377,7 +387,7 @@ private:
         }
         Result<std::uint64_t> position() override { return o_->position(); }
         Result<void> seek (std::uint64_t off) override { return o_->seek (off); }
-        Result<void> sync() override { if (fs_.f_.failSync) return fail (errc::ioError, "injected: sync failed"); return o_->sync(); }
+        Result<void> sync() override { if (fs_.gone_) return fail (errc::ioError, "injected: the volume is gone"); if (fs_.f_.failSync) return fail (errc::ioError, "injected: sync failed"); return o_->sync(); }
         Result<void> close() override { return o_->close(); }
     private:
         std::unique_ptr<OutputFile> o_;
@@ -387,6 +397,7 @@ private:
     std::unique_ptr<ExportFs> real_;
     Faults f_;
     std::uint64_t written_ = 0;
+    bool gone_ = false;
 };
 
 /** In-memory output file (for ZipWriter unit tests). */

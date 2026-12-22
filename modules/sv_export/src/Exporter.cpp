@@ -757,6 +757,7 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
                 o.outputBytes = 0;
             }
         rep.extraFiles.clear();
+        rep.manifestJson.clear();   // a job that did not finish has no manifest, in the report either
         return rep;
     };
 
@@ -893,6 +894,17 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
     }
 
     // Programs (SFZ, Decent Sampler) from the items actually written.
+    // A pack none of whose files could be written is not written at all (D-52): a folder or archive holding
+    // only a manifest would look like an export. The job fails, and each item keeps its own reason.
+    if (rep.count (ItemState::done) == 0 && rep.count (ItemState::failed) > 0)
+    {
+        const auto first = std::find_if (rep.items.begin(), rep.items.end(), [] (const ItemOutcome& o) { return o.state == ItemState::failed; });
+        const auto failed = rep.count (ItemState::failed);
+        return abort (fail (errc::nothingWritten, "none of the " + std::to_string (failed) + (failed == 1 ? " file" : " files")
+                                                  + " could be written; the first: '" + plan.items[first->index].info.name + "': " + first->code + ": "
+                                                  + first->detail + ". No pack was written."));
+    }
+
     if (req.extraFiles)
         for (auto& x : req.extraFiles (plan, rep.items))
         {
