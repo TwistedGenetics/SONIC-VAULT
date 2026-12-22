@@ -40,7 +40,7 @@ double noise (int c, std::int64_t n)
     return ((double) (s >> 11) / 9007199254740992.0 - 0.5) * 1.9;
 }
 
-Result<RenderedAudio> renderMode (const SourcePcm& p, rc::ChannelMode mode)
+sv::Result<RenderedAudio> renderMode (const SourcePcm& p, rc::ChannelMode mode)
 {
     auto r = rc::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", pcmHash (p), p.sampleRate, (std::int64_t) p.channels.size(), p.frames() });
     r.channels.mode = mode;
