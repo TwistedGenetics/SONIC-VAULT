@@ -4,7 +4,7 @@
 
 It needs macOS 13 Ventura or later on an Apple Silicon Mac, as the Phase 1 build did. **Help › What Works in This Build** lists what works and what is only shown.
 
-**How to tell it apart.** Help › About This Build reads **"SONIC-VAULT 0.2.0 (Integrated Beta Test 1)"**, with its Git commit and **"Database schema: 13"** (the Phase 1 build reads "SONIC-VAULT 0.1.0 (Phase 1 test build)" and schema 7). The disk image is named `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-<commit>-macOS.dmg`. (A build of pull request #15 from before the change, 15 December, still reads 0.1.0: use a newer one.)
+**How to tell it apart.** Help › About This Build reads **"SONIC-VAULT 0.2.0 (Integrated Beta Test 1)"**, with its Git commit and **"Database schema: 14"** (the Phase 1 build reads "SONIC-VAULT 0.1.0 (Phase 1 test build)" and schema 7). The disk image is named `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-<commit>-macOS.dmg`. (A build of pull request #15 from before the change, 15 December, still reads 0.1.0: use a newer one.)
 
 About an hour for the checks below, plus the install.
 
@@ -15,7 +15,9 @@ About an hour for the checks below, plus the install.
 3. Copy that whole folder somewhere safe, for example your Desktop. It holds your library database (`library.sqlite`), settings, log and custom icons. (`~/Library/Caches/SONIC-VAULT` holds only caches that are made again; you need not copy it.)
 4. Keep your Phase 1 disk image, so you can go back.
 
-**Why.** On first start this build upgrades your library database from schema 7 to 13. It saves a backup first, in the `backups` folder inside that folder, named `library-v7-<date>T<time>Z.sqlite` (UTC; colons in the time are written as hyphens). After the upgrade, the Phase 1 build refuses to open the library: it says the database is "newer than this build" and changes nothing. **Going back** means: quit, put your copied folder back in place of `~/Library/Application Support/SONIC-VAULT` (or restore the backup file as `library.sqlite`), then open the Phase 1 build.
+**Why.** On first start this build upgrades your library database from schema 7 to 14. It saves a backup first, in the `backups` folder inside that folder, named `library-v7-<date>T<time>Z.sqlite` (UTC; colons in the time are written as hyphens). After the upgrade, the Phase 1 build refuses to open the library: it says the database is "newer than this build" and changes nothing. **Going back** means: quit, put your copied folder back in place of `~/Library/Application Support/SONIC-VAULT` (or restore the backup file as `library.sqlite`), then open the Phase 1 build.
+
+**What the upgrade adds.** Tables and columns for the organisation, the sample editor, suggestions, similar sounds and export, and (schema 14) for each sample how its decoded-audio fingerprint was made: the hash method and the decoder, with a history of fingerprint changes so your duplicate decisions can be kept after a decoder update. Nothing you see changes, and nothing already in your library is removed.
 
 ## 2. Install
 
@@ -24,7 +26,7 @@ About an hour for the checks below, plus the install.
 3. Double-click the `.zip` to get `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-<commit>-macOS.dmg`, then double-click the `.dmg`.
 4. Drag **SonicVault** onto **Applications** and choose **Replace**. Eject the disk image.
 5. Open it. The first time, macOS asks as it did for Phase 1: **System Settings › Privacy & Security › Open Anyway** ([Phase 1 guide](../phase-1/TESTING-ON-YOUR-MAC.md), section 1, steps 5 and 6).
-6. Help › About This Build: note the commit, and check "Database schema: 13". The `backups` folder now holds the `library-v7-…` file.
+6. Help › About This Build: note the commit, and check "Database schema: 14". The `backups` folder now holds the `library-v7-…` file.
 
 If the status at the top right of the window shows work in progress, let it finish before the checks.
 

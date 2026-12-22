@@ -210,3 +210,41 @@ only; the default drawing is unchanged.
   0.07 %; limits 1.5 and 0.5 %. So a text change of this size is not caught by the screenshot check alone. Reported
   in A-Q3 and to the lead; the tolerance is unchanged.
 - Images: `docs/parallel/owner-questions/A/aq3-now-and-proposed.png`, `aq3-proposed-main-list.png`.
+
+## INV-01's macOS abort in integration run 20 (found 15 December, reproduced 22 December 2026)
+
+**What happened.** Run 20 (49467193172), macOS arm64 job 152278893955: test 37, "Scanning a library: discovery, analysis,
+resolution, search text, peaks, and originals untouched (INV-01)", ended "Subprocess aborted" with
+`libc++abi: terminating due to uncaught exception of type std::__1::system_error: mutex lock failed: Invalid argument`,
+reported after `test_library.cpp:190` with 32 assertions passed. It passed in run 19 and, in run 20, on Windows and Linux.
+
+**Cause: a defect in the test, not in the scanner or the app.**
+- The test's audition block declared its `ClipLoader` first and the mutex, condition variable and counter its callbacks use
+  after it. It made three requests, waited for one callback and left the block, so those three were destroyed before the
+  loader.
+- A request still loading at that moment calls back from the loader's thread (the early hand-over at `ClipLoader.cpp:165`, or
+  inside `~ClipLoader` when the destructor stops the load). That callback locked the destroyed mutex. macOS's mutex refuses
+  that (`EINVAL`, then the abort); Linux's and Windows's do not, so they passed silently.
+- The app is not affected: its loader callbacks capture only the model's shared `alive` flag and post to the message thread.
+
+**Fix** (`7a837899`, in the integration branch since run 21). The callback state is declared before the loader in INV-01
+and in every other loader test with that order (`test_discovery.cpp`, `test_engine.cpp`). No check changed. Regression
+test: "ClipLoader: a request still loading when the loader is destroyed calls back inside the destructor, never after it"
+(`test_engine.cpp`; deterministic, slow reads).
+
+**Reproduced and verified locally** (22 December; cloud VM, 2 cores, GCC 13.3, `tsan` kind, libraries only, system SQLite
+3.45.1; `ctest -R "Scanning a library: discovery" --repeat until-fail:N` beside one busy-loop process; `svbuild`/`svrun`):
+- **Before the fix** (`test_library.cpp` as at `0b3bd827`, everything else at `7a837899`): 200 repeats asked, stopped at the
+  168th: `WARNING: ThreadSanitizer: data race`. The loader thread's callback (`test_library.cpp:261`, from
+  `ClipLoader.cpp:165`, holding the test's mutex) used the condition variable that the main thread had destroyed at the
+  block's end (`test_library.cpp:264`). 167 passed first: about 1 in 170 here.
+- **With the fix** (`7a837899`): 100 of 100 passed, 0 ThreadSanitizer reports.
+- gui build (no sanitizer), 15 December: the regression test 20 of 20, INV-01 20 of 20, the 33 engine, audition, alias and
+  INV-01 tests all passed.
+- The macOS abort itself was not reproduced here (it needs macOS's mutex check). On macOS, INV-01 has passed in integration
+  runs 21 and 22 since the fix (the lead's reading). Two clean runs of a 1-in-170 fault are not proof by themselves; the
+  proof is the TSan report above on the old code and its absence on the new.
+
+**Proposed known-issue entry (for the lead to number):** "INV-01 (`test_library.cpp`) aborted once on macOS (run 20, job
+152278893955, `mutex lock failed: Invalid argument`). Test defect: loader callback state declared after the `ClipLoader`.
+Reproduced under TSan on the old test (1 in 168); fixed in `7a837899` with a regression test; app unaffected. Closed."
