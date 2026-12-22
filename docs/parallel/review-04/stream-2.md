@@ -1,5 +1,9 @@
 # Review 04, Stream 2 (DSP, sample editor and intelligence): the sample editor's submission for the independent reviewer
 
+**Which of the 13 engineering decisions this file covers (D-54, D-55):** Q23, Q24, Q36 and the limit part of
+Q13 in "Editor engineering decisions" below; Q40, Q48 and Q49 in section K; Q53 and Q56 are to come from the
+similarity worker. Q25's DSP policy is in `stream-3.md` with the export worker's measurements.
+
 D-52 and D-53 (owner directions of 22 December 2026). This file was started as `stream-C.md`; D-53 merged the
 former Stream C into Stream 2. The former Streams D and E add their own sections after this one.
  The reviewer decides every measurement correction. Stream C
@@ -360,6 +364,171 @@ Reproduce: `$B "[isolation]"` and
 `cmake -DSOURCE_DIR=<worktree> -P tests/streams/editor/tools/check_proposed_methods_off.cmake`.
 
 ---
+
+## Editor engineering decisions (Q23, Q24, Q36, Q13 limit)
+
+Added 22 December 2026, 11:45 UTC, documentation only: no code, build or new measurement. Everything is
+**implementation-reported**. Where the record holds no measurement the entry says **ERROR**, never pass.
+Paths are from the repository root; "spec" is `docs/research/editor/DSP-SPECIFICATIONS.md` and "D-16 table" is
+`docs/research/editor/D-16-ACCEPTANCE-CRITERIA-PROPOSAL.md` (first committed 0b02cba9, 2 December; last changed
+fda0f14c, 15 December).
+
+Cross-platform, for all four: the editor and organisation suites run in the integration CI on macOS arm64,
+Windows x64, Linux x64 (ASan) and macOS TSan. The latest run on record is 50972931882 (integration e392b525);
+its only failures are the four intended ones. Job numbers for that run are not recorded in this file. Earlier
+runs with job numbers: 49480464423 and 50930092256 (item 2 and DSP-SPECIFICATIONS §2.1). The Python
+cross-checks (`tests/streams/editor/tools/check_*.py`) are **not run on macOS or Windows**; they ran in the
+Linux cloud workspace only.
+
+### Q23. The editor's acceptance criteria (D-16)
+
+**The decision asked:** whether the targets below are the editor's acceptance criteria. D-16 adopts DSP-Lab's
+provisional standards "with independent validation". DSP-Lab has no code yet, so no row was measured through
+DSP-Lab; the references are this repository's own independent ones (D-16 table lines 13 to 30).
+
+**Every criterion as first written, where it lives, and its state.** Line numbers are in the D-16 table.
+
+| process | criterion as written (where) | state |
+|---|---|---|
+| gain, stage 9 | bit-identical to the NumPy reference (line 36) | met |
+| clipping and overs | exact counts, no hidden limiter (line 37; spec §3) | met; **ERROR:** no systematic NaN/Inf test per stage |
+| peak normalise | bit-identical; default −0.3 dBFS stored (line 38; spec §4) | met |
+| true-peak normalise | measured true peak equals the target within 1e-12 (line 39) | met |
+| true peak `tg.truepeak/1` | EBU 3341 tolerance +0.2/−0.4 dB; never below the sample peak; over-read ≤ +0.2 dB (line 40) | met on the cases run; **ERROR:** the other EBU 3341/3342 cases. See Q24 |
+| loudness `tg.loudness/1` | EBU 3341 tests 1 to 5 within ±0.1 LU; coefficients within 1e-12 (line 41) | met; refused by default; **ERROR:** EBU tests beyond 1 to 5 |
+| fades `tg.fade/1` | bit-identical; first and last faded frame silent (line 43) | met; **ERROR:** no click measure at fade ends |
+| loop crossfade | equal to the written formula (line 44) | met; **ERROR:** no independent (non-ported) reference |
+| DC removal `tg.dc-remove/1` | output mean < 1e-15; sine returned within 1e-15 (line 45; spec §1) | met; refused by default. See Q36 |
+| DC high-pass `tg.dc-highpass/1` | as specified in spec §1 (line 46) | **ERROR: not implemented** |
+| channel modes `tg.channels/1` | bit-exact; M + S = L and M − S = R exactly (line 47; spec §2.1 (Ca)) | **changed after measurement, not accepted:** item 2.1 and 2.2 above |
+| stereo width `tg.width/1` | any width within 6 ulp of max(\|L\|,\|R\|) (line 48; spec §11) | met (2.20 ulp); **the bound was changed from 2 to 6 ulp after the first measurement**, disclosed in spec §11 |
+| EQ `tg.eq.biquad/1` | within 0.0001 dB and 1e-6 rad where above −60 dB; 0 dB bands identity (line 49; spec §10) | met; **amended after measurement** (0 dB bands are skipped), disclosed in spec §10; linear phase **ERROR: not implemented** |
+| resampling and repitch | ±0.01 dB to 0.9 × Nyquist; ≥ 100 dB stopband; ±0.1 cent; latency ±0.01 sample; THD+N < −100 dB (line 50; spec §6) | met; **ERROR:** r8brain's THD+N below the float32 floor |
+| export conversion | as resampling (line 51; spec §9) | met |
+| dither `tg.tpdf/1` | mean 0; variance 1/4 LSB²; \|error\| ≤ 1.5 LSB; same key, same bytes (line 52; spec §7) | met; **ERROR:** no stated confidence interval for the variance test |
+| determinism | byte-identical renders across platforms (line 53) | met: 18 of 18 golden renders on three platforms (CI 49480464423) |
+| pitch shift keeping length; time stretch | S5-CRITERIA.md T1 to T11 (lines 54, 55) | **no candidate passes.** T2's instrument has finding H1 (item 1). T9's instrument is not reviewed. **T11 ERROR** (owner's test) |
+| classic Akai stretch; AKAIZER-like | S5-CRITERIA.md V1 to V6 (lines 66, 67) | **ERROR: not implemented** |
+| vintage sampler `tg.vintage/1` | spec §12 (Va) to (Vj) (line 68) | **(Ve) and (Vg) changed after measurement, not accepted:** item 3 above |
+
+**Changed after measurement, in one list:** (Ve) and (Vg) of the vintage sampler (item 3.4); (Ca) of the channel
+modes (item 2); the stereo width bound, 2 to 6 ulp (spec §11); the EQ's 0 dB-band amendment (spec §10). The last
+two were made on 2 December and are disclosed in the spec; I have not re-derived them for this review.
+
+**Limitations.** The D-16 table's "measured" cells cite the commits of each measurement; they were not re-run for
+this section. The table is a proposal: nothing in it is accepted.
+
+Reproduce any row: `<worktree>/build/local-gui/tests/sv_tests_editor "[editor]"`, and for a single area its tag,
+for example `"[truepeak]"`, `"[eq]"`, `"[vintage]"`, `"[channels]"`.
+
+### Q24. True peak: is a 4× oversampled meter enough?
+
+**Method as implemented.** `modules/sv_dsp/src/TruePeak.cpp` (last changed c59c8a3d): 4× interpolation with a
+97-tap Kaiser-windowed sinc, 25 taps per phase (line 11); `truePeak()` at lines 90 and 91. It follows the method
+of ITU-R BS.1770-4 Annex 2 (oversample, then take the largest magnitude). It is never below the sample peak.
+
+**Criterion as first written** (D-16 table line 40): EBU Tech 3341 tolerance +0.2/−0.4 dB; never below the
+sample peak; over-read ≤ +0.2 dB.
+
+**Measured** (spec §4, lines 245 to 282; commit 2b678337; Linux, GCC 13.3, 48 kHz, one channel). The reference
+is `tests/streams/editor/tools/check_truepeak.py`: the ideal band-limited peak by 64× FFT zero-padding with
+parabolic refinement, written apart from the meter. Values are the meter minus the reference, in dB.
+
+| signal | reference (dBTP) | `tg.truepeak/1` | libebur128 |
+|---|---|---|---|
+| EBU 3341 test 15, fs/4, 0.5 FS | −5.933 | +0.019 | +0.016 |
+| fs/4, 0.5 FS, other phase | −5.808 | −0.039 | −0.100 |
+| EBU 3341 test 17, fs/6 | −6.012 | −0.009 | −0.009 |
+| EBU 3341 test 18, fs/8 | −5.960 | +0.007 | +0.017 |
+| EBU 3341 test 19, fs/4, 1.41 FS | +3.072 | +0.019 | +0.016 |
+| tone at 0.45 fs | −6.02 | −0.108 | the same |
+| two equal adjacent samples | −3.922 | −0.056 | −0.149 |
+| two opposite adjacent samples | −5.255 | −0.163 | −0.276 |
+| step | −4.873 | −0.066 | −0.115 |
+| Gaussian noise σ 0.2 | −0.919 | −0.221 | −0.509 |
+| Gaussian noise σ 0.2, another seed | −0.892 | **−0.256** | −0.263 |
+
+- **Worst over-read found: +0.019 dB.** Worst under-read found: **−0.256 dB**, on noise.
+- EBU 3341 tests 15 to 19 are within tolerance, and the test asserts it (`tests/streams/editor/test_measure.cpp:231`;
+  the other true-peak cases are at lines 74 and 132).
+- The spec also gives a bound from the 4× grid alone: at most −20 log10 cos(π f / 4 fs) for a component at f,
+  which is 0.05 dB at fs/8 and 0.38 dB at 0.75 × Nyquist (spec §4, lines 242 to 244). That is a formula, not a
+  measurement, and it does not include the interpolator's roll-off near Nyquist.
+
+**The trade-off for the reviewer.** The meter meets the EBU tolerance on the cases run and reads closer to the
+reference than libebur128 on every case in the table. Its under-read on noise (0.22 to 0.26 dB) is inside the
+EBU tolerance of −0.4 dB but is not zero, so a file normalised to −0.3 dBTP by this meter can have a true peak
+near 0 dBTP. An 8× meter was **not built or measured**; how much it would recover is **ERROR (no measurement)**.
+
+**Limitations.** One rate (48 kHz) and one channel in the reference comparison. The other EBU 3341 and 3342
+cases are **ERROR (not run)**. `check_truepeak.py` has not run on macOS or Windows.
+
+Reproduce: `mkdir -p /tmp/tp && SV_TP_DUMP=/tmp/tp $B "true peak: EBU*"`, then
+`python3 -I tests/streams/editor/tools/check_truepeak.py /tmp/tp`; and `$B "[truepeak]"`.
+
+### Q36. DC removal: the region's mean now, a high-pass later, or both?
+
+**What is implemented.** `tg.dc-remove/1`: per channel, the region's mean is subtracted (spec §1, lines 13 to 16).
+Code: `modules/sv_render/src/Render.cpp:270`. **It is refused by default** (`Render.cpp:144`,
+`unsupported_stage`), and the editor shows the reason (`modules/sv_editor/src/EditorController.cpp:371`). The
+isolation audit proves the refusal (item 4.2).
+
+**What is not implemented.** `tg.dc-highpass/1`: a 2nd-order Butterworth high-pass at 5 Hz, run forward and
+backward. It is specified only (spec §1, lines 30 to 37). **ERROR: no code and no measurement.**
+
+**Criterion as first written** (D-16 table line 45): output mean below 1e-15; a sine returned within 1e-15.
+
+**Measurements on record** (commit 5dc389b; `tests/streams/editor/test_processing.cpp:259`; Linux, GCC 13.3):
+the criterion is met on a constant offset plus a sine; a channel without offset changes by less than 1e-17;
+silence stays exactly zero; reversing before or after gives the same result within 1e-16 (spec §1, test plan).
+The individual figures behind "met" are not written in the spec beyond these bounds.
+
+**The trade-off, from the specification (not measured):**
+
+| | region mean (implemented, refused) | 5 Hz high-pass (specified only) |
+|---|---|---|
+| a constant offset | removed exactly | removed |
+| a drifting offset in a long recording | **not removed** | removed |
+| audio above 0 Hz | untouched | −6.02 dB at 5 Hz, −0.26 dB at 10 Hz, −0.017 dB at 20 Hz |
+| edges | none | two-sided impulse response: pre-ringing on a sample that starts at full level, unless the edges are handled |
+| matches the recipe schema's wording ("high-pass at 5 Hz, zero-phase") | **no**: the schema text would need the lead's change | yes |
+
+**Known limitations.** No measurement on real material with drift. No measurement of the high-pass's edge
+behaviour, because it does not exist. Whether "both" (mean by default, high-pass as an option) is wanted is a
+product question as well as an engineering one.
+
+Reproduce: `$B "proposed DC removal*"`.
+
+### Q13, limit part. The 4,096 slice-marker limit
+
+**Where it is enforced.** In code only: `modules/sv_virtual/include/sv/virtual/Slices.h:87`
+(`maxSliceMarkers = 4096`), checked when a marker set is validated and when one is changed
+(`modules/sv_virtual/src/Slices.cpp:110` and `:306`; last changed 15f1c2d8). The editor's "equal" slicing clamps
+its count to 1 to 4,096 (`modules/sv_editor/src/EditorController.cpp:587`).
+
+**Where it is not.** `docs/adr/ADR-0031-slice-markers-table.md` and `schema/migrations/0013_slice_markers.sql`
+(e8620efb) do not state the number. The table has no CHECK on the count: its key is `(virtual_id, seq)` with
+`seq >= 0`. So the database itself would hold more; only the module refuses.
+
+**What was measured at the limit.**
+- 4,097 markers are refused with `invalidArgument`, and nothing is written
+  (`tests/streams/organisation/test_slices.cpp:195`).
+- **ERROR: no test saves exactly 4,096 markers and reads them back.**
+- **ERROR: no time, memory or interface measurement at 4,096 markers is on record** (saving, loading, drawing
+  the markers, making 4,096 virtual samples from them, undo and redo of that step).
+
+**What a larger limit would need** (not built, not measured):
+- the measurements above, at the new limit, before the constant changes;
+- no schema change, since the table does not hold the limit;
+- a check of anything sized from the constant in `sv_virtual` and the editor's marker drawing;
+- a decision whether an existing library's markers above an old limit could ever exist (they cannot today,
+  since the module refuses them).
+
+**Limitations.** `sv_virtual` was the former Stream B's module; this subsection reads its code and tests and
+did not run them.
+
+Reproduce the refusal: `<worktree>/build/local-gui/tests/sv_tests_organisation "*slice*"` (the case containing
+line 195).
 
 # Near duplicates and similarity (former Stream E): submission for the independent reviewer (D-52)
 
