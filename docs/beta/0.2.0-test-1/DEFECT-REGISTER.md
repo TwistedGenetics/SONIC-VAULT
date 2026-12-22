@@ -23,7 +23,7 @@ with a regression test on a branch) · VERIFIED (passes in CI on macOS) · OWNER
 | 008 | Conflicting root notes, embedded C3 shown | C | OPEN | Embedded WAV root outranks other evidence; no review or accept control |
 | 009 | Generic FX filed as Vocal effect | C | CAUSE FOUND | The taxonomy node `vocals.fx` lets the bare word "fx" mean "Vocal effect" |
 | 010 | Duplicates hard to find; odd high similarity | E, second wave | OPEN | |
-| 011 | Pack builder shows the wrong sample | A | INVESTIGATE | It asks for the browser's selected **row number**, not a sample identity |
+| 011 | Pack builder shows the wrong sample | A | CAUSE FOUND | Opening the Pack builder tab went back to All Samples and re-ran the list, which selected its first row (`MainComponent::showTab`). The same first sample therefore always appeared |
 | 012 | Save As and Export Audio in the editor | B | OPEN | Not built |
 | 013 | Search turns names into filters | C | CAUSE FOUND | Names are split into tokens first: "Test123" becomes 123 → Tempo 118–128; "808_Bass_01_F" gives F → Note F |
 | 014 | Double-click does not open the editor | A | CAUSE FOUND | Double-click opens only edited samples and slices |
@@ -78,9 +78,9 @@ every branch and runs one CI matrix for the consolidated build.
 How it is counted: an entry scores **half** when its correction is committed and **full** when its regression tests pass and its `fixes/<ID>.md`
 exists. Work not committed scores nothing. FIXED is not VERIFIED: that needs the consolidated CI run on macOS.
 
-| Stream | Entries | Corrections committed | Tests passed | Score at 18:42 |
+| Stream | Entries | Corrections committed | Tests passed | Score at 18:46 |
 |---|---|---|---|---|
-| A | 4 | 0 | 0 | 0 % |
+| A | 4 | 4 | 0 | 50 % |
 | B | 10 (with the badge) | 2 | 0 | 10 % |
 | C | 5 | 5 | 0 | 50 % |
 | D | 4 (with DSP-Lab) | 1 | 0 | 13 % |
