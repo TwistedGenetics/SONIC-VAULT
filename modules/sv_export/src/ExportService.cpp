@@ -29,6 +29,26 @@ namespace fs = std::filesystem;
 
 // ---- profiles --------------------------------------------------------------------------------------------
 
+std::string profileScreenLabel (const ProfileChoice& p)
+{
+    if (p.verified() || p.kind == "generic") return {};
+    return p.device() ? "Untested on the device" : "Untested in a player";
+}
+
+std::string profileUnverifiedIssueCode (const ProfileChoice& p)
+{
+    if (p.verified() || p.kind == "generic") return {};
+    return p.device() ? unverifiedIssueCode : formatUnverifiedIssueCode;
+}
+
+std::string profileUnverifiedNote (const ProfileChoice& p)
+{
+    if (p.verified() || p.kind == "generic") return {};
+    const std::string facts = std::to_string (p.factsToVerify) + " of its " + std::to_string (p.facts) + " facts are still to verify";
+    return p.device() ? p.name + " " + p.version + ": untested on the device; " + facts + ", and Sonic Vault does not claim that this export loads"
+                      : p.name + " " + p.version + ": untested in a player; " + facts + ", and Sonic Vault does not claim that a player reads this export as intended";
+}
+
 const std::vector<ProfileChoice>& builtInProfiles()
 {
     static const std::vector<ProfileChoice> all = []
@@ -414,14 +434,15 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
         }
 
         // Hardware compatibility is never claimed (D-51): said in the plan, so in the manifest and the report.
-        if (profile && profile->device() && ! profile->verified())
-            p.plan.issues.push_back ({ PlanIssue::Severity::warning, unverifiedIssueCode,
-                                       profile->name + " " + profile->version + ": untested on the device; " + std::to_string (profile->factsToVerify)
-                                       + " of its " + std::to_string (profile->facts) + " facts are still to verify, and Sonic Vault does not claim that this export loads",
-                                       std::nullopt });
-        const bool kitXpm = p.kit && p.scope.kit.format == ProgramFormat::mpcXpm;
-        if (kitXpm || std::find (options.programs.begin(), options.programs.end(), ProgramFormat::mpcXpm) != options.programs.end())
-            p.plan.issues.push_back ({ PlanIssue::Severity::warning, unverifiedIssueCode, xpmUnverifiedNote, std::nullopt });
+        if (profile)
+            if (const auto code = profileUnverifiedIssueCode (*profile); ! code.empty())
+                p.plan.issues.push_back ({ PlanIssue::Severity::warning, code, profileUnverifiedNote (*profile), std::nullopt });
+        // Every program format written, once each: the kit's own, and those chosen for the pack.
+        std::vector<ProgramFormat> written = options.programs;
+        if (p.kit) written.push_back (p.scope.kit.format);
+        for (auto format : allProgramFormats())
+            if (std::find (written.begin(), written.end(), format) != written.end() && ! programFormatVerified (format))
+                p.plan.issues.push_back ({ PlanIssue::Severity::warning, programUnverifiedIssueCode (format), programUnverifiedNote (format), std::nullopt });
 
         // The recipes exported are the ones pinned now (rule 2): each must still be the virtual sample's current one.
         editor::RecipeStore recipes (*db);
@@ -467,6 +488,9 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
             for (const auto& f : p.qa.findings)
                 if (f.severity == QaFinding::Severity::error) p.blockers.push_back ("pack QA: " + f.path + ": " + f.reason);
         if (p.plan.items.size() == p.skipped) p.blockers.push_back ("no item can be exported");
+        // Mono is never written until its channel method is validated (D-52): refused here, whoever asks.
+        if (! monoConversionValidated && p.plan.settings.audio.mode == AudioTarget::Mode::convert && p.plan.settings.audio.channels == 1)
+            p.blockers.push_back (monoNotAvailableReason);
         return p;
     }
     catch (const std::exception& e) { return fail (errc::ioError, std::string ("library database: ") + e.what()); }

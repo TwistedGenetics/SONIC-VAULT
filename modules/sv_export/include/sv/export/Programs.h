@@ -27,6 +27,15 @@ inline constexpr const char* xpmUnverifiedNote =
     "not compared with the owner's reference .xpm files and not loaded on an MPC";
 /** The plan warning's code for outputs whose device or format compatibility is not verified. */
 inline constexpr const char* unverifiedIssueCode = "hardware-compatibility-unverified";
+/** The plan warning's code for a program or a format profile written from its documentation and not yet loaded
+ *  in a player (SFZ, Decent Sampler). */
+inline constexpr const char* formatUnverifiedIssueCode = "format-compatibility-unverified";
+inline constexpr const char* sfzUnverifiedNote =
+    "format compatibility unverified: SFZ written from the format's documentation as the author knows it (program-sfz/0.1); "
+    "not checked against sfzformat.com and not loaded in a player";
+inline constexpr const char* dspresetUnverifiedNote =
+    "format compatibility unverified: Decent Sampler preset written from the format's documentation as the author knows it "
+    "(program-dspreset/0.1); not loaded in Decent Sampler";
 
 enum class LoopMode { none, oneShot, loopContinuous, loopSustain };
 
@@ -70,6 +79,18 @@ enum class ProgramFormat { sfz, decentSampler, mpcXpm };
  *  program_formats value. */
 const char* programFormatName (ProgramFormat);
 std::optional<ProgramFormat> programFormatFromName (const std::string&);
+
+/** Every program format this module writes. */
+std::vector<ProgramFormat> allProgramFormats();
+/** Whether a program format has been verified: on the device (MPC), or in a player (SFZ, Decent Sampler). None
+ *  is: verification is an owner step, recorded here when it is done. */
+bool programFormatVerified (ProgramFormat);
+/** What every output of an unverified program format is labelled with (D-51, D-52): the plan warning's code and
+ *  text (they reach the manifest's issues and the job report), and the short label the screens show. Empty text
+ *  only for a verified format. */
+const char* programUnverifiedIssueCode (ProgramFormat);
+const char* programUnverifiedNote (ProgramFormat);
+const char* programScreenLabel (ProgramFormat);
 enum class KitLayout { automatic, drumKit, multisample };
 
 struct ProgramOptions

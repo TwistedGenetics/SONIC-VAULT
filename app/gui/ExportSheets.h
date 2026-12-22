@@ -95,6 +95,11 @@ public:
     bool running() const { return current == Page::running; }
     const std::optional<exp::ExportOutcome>& outcome() const { return result; }
     juce::String statusLine() const { return status; }
+    /** The report page's words for how the export ended: the headline's start ("Exported " only for a completed
+        job) and the state ("Completed", "Completed with errors", "Stopped", "Failed"). Never "Completed" for a
+        job that did not complete (D-52). */
+    juce::String reportHeadline() const;
+    juce::String reportStateWord() const;
 
     // ---- previews (screen 04) ----
     /** Makes (or takes from the render store) item `index`'s preview on a worker and selects it; with

@@ -1009,3 +1009,262 @@ TEST_CASE ("integration, export in the app: the previews sheet's calls on its wo
     CHECK (outcome.renders == 0);
     CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
 }
+
+// ---- labels (D-52): everything not tested on a device, or in a player, says so; nothing claims mono -----------------
+
+namespace {
+
+bool hasIssue (const sv::json::Value& issues, const std::string& code, const std::string& detail)
+{
+    for (const auto& i : issues.items())
+        if (i["code"].asString() == code && i["detail"].asString() == detail) return true;
+    return false;
+}
+
+} // namespace
+
+TEST_CASE ("labels: every profile and every program format that is not verified is labelled in the plan, the manifest, the job report "
+           "and the screens' label text; a missing label fails", "[integration][export][app][labels]")
+{
+    // Every program format has its label, its code and its note; the list is the whole enumeration.
+    std::set<std::string> formatNames;
+    for (auto f : ex::allProgramFormats())
+    {
+        INFO (ex::programFormatName (f));
+        formatNames.insert (ex::programFormatName (f));
+        REQUIRE_FALSE (ex::programFormatVerified (f));              // none is verified: when one is, its evidence comes with the change
+        CHECK_FALSE (std::string (ex::programScreenLabel (f)).empty());
+        CHECK_FALSE (std::string (ex::programUnverifiedNote (f)).empty());
+        CHECK_FALSE (std::string (ex::programUnverifiedIssueCode (f)).empty());
+        CHECK (std::string (ex::programUnverifiedNote (f)).find ("unverified") != std::string::npos);
+        const std::string label = ex::programScreenLabel (f);
+        CHECK ((label.find ("unverified") != std::string::npos || label.find ("untested") != std::string::npos));
+    }
+    CHECK (formatNames == std::set<std::string> { "sfz", "dspreset", "xpm" });
+    for (const char* name : { "sfz", "dspreset", "xpm" })
+    {
+        const auto f = ex::programFormatFromName (name);
+        REQUIRE (f.has_value());
+        const auto all = ex::allProgramFormats();
+        CHECK (std::find (all.begin(), all.end(), *f) != all.end());   // nothing can be written that the list leaves out
+    }
+
+    REQUIRE (ex::builtInProfiles().size() == 9);
+    for (const auto& profile : ex::builtInProfiles())
+    {
+        DYNAMIC_SECTION (profile.id)
+        {
+            const bool plainFolder = profile.kind == "generic";
+            REQUIRE_FALSE (profile.verified());
+            const auto label = ex::profileScreenLabel (profile);
+            const auto code = ex::profileUnverifiedIssueCode (profile);
+            const auto note = ex::profileUnverifiedNote (profile);
+            if (plainFolder)
+            {
+                CHECK (label.empty());                              // WAV files in a folder, for a computer: no device, no player format
+                CHECK (code.empty());
+            }
+            else
+            {
+                CHECK (label == (profile.device() ? "Untested on the device" : "Untested in a player"));
+                CHECK (code == (profile.device() ? ex::unverifiedIssueCode : ex::formatUnverifiedIssueCode));
+                CHECK (note.find (profile.name) != std::string::npos);
+                CHECK (note.find ("untested") != std::string::npos);
+                CHECK (note.find ("does not claim") != std::string::npos);
+            }
+
+            App app;
+            ex::ExportScope scope;
+            scope.items = { app.sample ("Drums/Kick 44k1 16 mono.wav"), app.sample ("Drums/Snare 48k 24 mono.wav") };
+            scope.label = "Label Pack";
+            ex::ExportOptions o;
+            o.profileId = profile.id;
+            auto s = ex::settingsForProfile (profile.id, {});
+            REQUIRE (s.ok());
+            o.settings = *s;
+            o.destination = app.out;
+            o.programs = ex::allProgramFormats();
+            auto prepared = app.service->prepare (scope, o);
+            REQUIRE (prepared.ok());
+            INFO (blockers (*prepared));
+            REQUIRE (prepared->canExport());
+            auto inPlan = [&] (const std::string& c, const std::string& d)
+            {
+                return std::any_of (prepared->plan.issues.begin(), prepared->plan.issues.end(), [&] (const ex::PlanIssue& i) { return i.code == c && i.detail == d; });
+            };
+            if (! plainFolder) CHECK (inPlan (code, note));
+            for (auto f : ex::allProgramFormats()) { INFO (ex::programFormatName (f)); CHECK (inPlan (ex::programUnverifiedIssueCode (f), ex::programUnverifiedNote (f))); }
+
+            c::CancelToken cancel;
+            const auto outcome = app.exportOnWorker (*prepared, cancel);
+            INFO (verifyText (outcome.verify));
+            REQUIRE (outcome.report.state == ex::JobState::completed);
+            const auto manifest = sv::json::parse (outcome.report.manifestJson);
+            REQUIRE (manifest.has_value());
+            const auto reportText = app.lib.db->scalarText ("SELECT report_json FROM export_jobs ORDER BY id DESC LIMIT 1");
+            const auto report = sv::json::parse (reportText);
+            REQUIRE (report.has_value());
+            if (! plainFolder)
+            {
+                CHECK (hasIssue ((*manifest)["issues"], code, note));          // the manifest says it
+                CHECK (hasIssue ((*report)["issues"], code, note));            // the job report says it
+            }
+            std::set<std::string> written;
+            for (const auto& prog : (*manifest)["programs"].items()) written.insert (prog["kind"].asString());
+            CHECK (written == formatNames);                                    // every format was really written here
+            for (auto f : ex::allProgramFormats())
+            {
+                INFO (ex::programFormatName (f));
+                CHECK (hasIssue ((*manifest)["issues"], ex::programUnverifiedIssueCode (f), ex::programUnverifiedNote (f)));
+                CHECK (hasIssue ((*report)["issues"], ex::programUnverifiedIssueCode (f), ex::programUnverifiedNote (f)));
+            }
+            CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+        }
+    }
+}
+
+TEST_CASE ("labels: a kit's program format is labelled too, whichever it is", "[integration][export][app][labels]")
+{
+    for (auto f : ex::allProgramFormats())
+    {
+        DYNAMIC_SECTION (ex::programFormatName (f))
+        {
+            App app;
+            ex::ExportScope scope;
+            scope.kind = ex::ExportScope::Kind::kit;
+            scope.kit.name = "Label Kit";
+            scope.kit.format = f;
+            ex::KitPad pad;
+            pad.note = 36;
+            pad.layers.push_back ({ app.sample ("Drums/Kick 44k1 16 mono.wav"), 1, 127, 0 });
+            scope.kit.pads.push_back (pad);
+            scope.label = scope.kit.name;
+            ex::ExportOptions o;
+            o.destination = app.out;
+            auto prepared = app.service->prepare (scope, o);
+            REQUIRE (prepared.ok());
+            INFO (blockers (*prepared));
+            CHECK (std::any_of (prepared->plan.issues.begin(), prepared->plan.issues.end(), [&] (const ex::PlanIssue& i)
+                                { return i.code == ex::programUnverifiedIssueCode (f) && i.detail == ex::programUnverifiedNote (f); }));
+            CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+        }
+    }
+}
+
+TEST_CASE ("labels: nothing writes or claims mono until its channel method is validated", "[integration][export][app][labels][mono]")
+{
+    // When Stream C's tg.channels/1 is accepted by the reviewer, this flag changes with its evidence, and this test with it.
+    REQUIRE_FALSE (ex::monoConversionValidated);
+
+    // No shipped profile asks for mono.
+    for (const auto& profile : ex::builtInProfiles())
+    {
+        INFO (profile.id);
+        auto s = ex::settingsForProfile (profile.id, {});
+        REQUIRE (s.ok());
+        CHECK (s->audio.channels != 1);
+    }
+    // An export that asks for mono is refused, with the reason, whoever asks.
+    {
+        App app;
+        ex::ExportScope scope;
+        scope.items = { app.sample ("Tones/Pad 96k 24 stereo.wav") };
+        scope.label = "Mono Pack";
+        ex::ExportOptions o;
+        o.destination = app.out;
+        o.settings.audio.mode = ex::AudioTarget::Mode::convert;
+        o.settings.audio.sampleRate = 44100;
+        o.settings.audio.bitDepth = 16;
+        o.settings.audio.channels = 1;
+        auto prepared = app.service->prepare (scope, o);
+        REQUIRE (prepared.ok());
+        CHECK_FALSE (prepared->canExport());
+        CHECK (std::find (prepared->blockers.begin(), prepared->blockers.end(), std::string (ex::monoNotAvailableReason)) != prepared->blockers.end());
+        c::CancelToken cancel;
+        ex::ExportProgress progress;
+        CHECK_FALSE (app.service->run (*prepared, cancel, progress).ok());
+        CHECK (fs::is_empty (app.out));
+        CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+    }
+    // The words on the screens, in the app's "What works" text, in the profiles and in the format rules: a line that
+    // speaks of mono together with converting, summing, supporting or compatibility must say that it is not so yet.
+    const std::vector<fs::path> files {
+        sourceDir() / "app" / "gui" / "ExportSheets.cpp", sourceDir() / "app" / "Main.cpp",
+        sourceDir() / "docs" / "research" / "export" / "FORMAT-RULES.md",
+        sourceDir() / "schema" / "export-profiles" / "polyend-tracker.json", sourceDir() / "schema" / "export-profiles" / "roland-p-6.json",
+        sourceDir() / "schema" / "export-profiles" / "akai-mpc-standalone.json", sourceDir() / "schema" / "export-profiles" / "dirtywave-m8.json",
+        sourceDir() / "schema" / "export-profiles" / "ableton-push-3.json", sourceDir() / "schema" / "export-profiles" / "roland-mc-707-mc-101.json",
+    };
+    auto lower = [] (std::string t) { for (auto& ch : t) ch = (char) std::tolower ((unsigned char) ch); return t; };
+    auto has = [] (const std::string& text, std::initializer_list<const char*> words)
+    {
+        for (const char* w : words) if (text.find (w) != std::string::npos) return true;
+        return false;
+    };
+    std::size_t monoLines = 0;
+    for (const auto& file : files)
+    {
+        const auto text = fileBytes (file);
+        REQUIRE_FALSE (text.empty());
+        std::size_t start = 0, number = 0;
+        while (start < text.size())
+        {
+            auto end = text.find ('\n', start);
+            if (end == std::string::npos) end = text.size();
+            const auto line = lower (text.substr (start, end - start));
+            start = end + 1;
+            ++number;
+            if (line.find ("mono") == std::string::npos || line.find ("monospace") != std::string::npos) continue;
+            if (! has (line, { "convert", "conversion", "sum", "compatib", "support", "available", "offered" })) continue;
+            ++monoLines;
+            INFO (sv::pathToUtf8 (file.filename()) << ":" << number << ": " << line);
+            CHECK (has (line, { "not ", "unavailable", "until", "waits", "needs", "unknown", "to verify", "to-verify", "decision", "expected", "never" }));
+        }
+    }
+    CHECK (monoLines >= 3);                                          // the scan really found the lines it is about
+}
+
+TEST_CASE ("failure safety in the app: an export that fails is recorded as failed, with its reason, and leaves no pack",
+           "[integration][export][app][safety]")
+{
+    App app;
+    ex::ExportScope scope;
+    scope.items = { app.sample ("Drums/Kick 44k1 16 mono.wav"), app.sample ("Drums/Snare 48k 24 mono.wav") };
+    scope.label = "Failing Pack";
+    ex::ExportOptions o;
+    o.destination = app.out / "card";
+    fs::create_directories (o.destination);
+    o.programs = { ex::ProgramFormat::sfz };
+    auto prepared = app.service->prepare (scope, o);
+    REQUIRE (prepared.ok());
+    REQUIRE (prepared->canExport());
+
+    SECTION ("the destination is gone when the export starts (a card pulled out after planning)")
+    {
+        fs::remove_all (o.destination);
+        c::CancelToken cancel;
+        const auto outcome = app.exportOnWorker (*prepared, cancel);
+        CHECK (outcome.report.state == ex::JobState::failed);
+        CHECK (outcome.report.destinationError.code == ex::errc::destinationMissing);
+        CHECK (outcome.report.manifestJson.empty());
+        CHECK_FALSE (outcome.verify.passed());                      // nothing to read back is never a pass
+        CHECK_FALSE (fs::exists (o.destination));
+        CHECK (app.lib.db->scalarText ("SELECT state FROM export_jobs ORDER BY id DESC LIMIT 1") == "failed");
+        const auto report = sv::json::parse (app.lib.db->scalarText ("SELECT report_json FROM export_jobs ORDER BY id DESC LIMIT 1"));
+        REQUIRE (report.has_value());
+        CHECK ((*report)["state"].asString() == "failed");
+        CHECK ((*report)["destination_error"]["code"].asString() == ex::errc::destinationMissing);
+        CHECK (app.lib.db->scalarInt ("SELECT count(*) FROM export_items WHERE state = 'done'") == 0);
+    }
+    SECTION ("stopped by the person before it starts")
+    {
+        c::CancelToken cancel;
+        const auto outcome = app.exportOnWorker (*prepared, cancel, true);
+        CHECK (outcome.report.state == ex::JobState::cancelled);
+        CHECK (outcome.report.manifestJson.empty());
+        CHECK (fs::is_empty (o.destination));                       // no pack, no staging folder
+        CHECK (app.lib.db->scalarText ("SELECT state FROM export_jobs ORDER BY id DESC LIMIT 1") == "cancelled");
+        CHECK (app.lib.db->scalarInt ("SELECT count(*) FROM export_items WHERE state = 'done'") == 0);
+    }
+    CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+}

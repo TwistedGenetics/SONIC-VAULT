@@ -1934,7 +1934,8 @@ const char* const buildStatusText =
     "SHOWN BUT NOT WORKING YET (placeholders)\n\n"
     "- Collections tab (top of the window): only a message. Collections, folders and projects are made and used in the "
     "sidebar.\n"
-    "- Export: mono conversion, the pack metadata editor, naming templates and batch variations, and the "
+    "- Export: mono conversion is not offered yet (its method is not validated).\n"
+    "- Export: the pack metadata editor, naming templates and batch variations, and the "
     "kept-renders cleanup are not in the window yet. In the editor, Render to store and the collection field are "
     "unavailable, with their reasons; the tile drags into the sidebar only, not out to a DAW or the Finder.\n"
     "- Edited samples and slices are shown only in the folders and collections you put them in: not under their original, "
@@ -4216,6 +4217,41 @@ private:
                 check (opened->prepared()->sourceNodeId == packNode->value && ! opened->prepared()->packProjectUuid.empty(),
                        "the sheet exports that pack project (and keeps its previews for it)");
                 opened->close();
+                // A failed export is shown as failed (D-52): the destination folder is removed after planning.
+                {
+                    goneDestination = out / "removed-destination";
+                    fs::create_directories (goneDestination);
+                    ex::ExportScope scope;
+                    scope.items = { { ex::ItemRef::Kind::sample, amen } };
+                    scope.label = "Failing Pack";
+                    sheet = window->showExport (scope);
+                    sheet->setDestination (goneDestination);
+                }
+                step = 14;
+                return;
+            }
+            case 14:
+            {
+                if (waiting (! sheet->planning() && sheet->prepared() != nullptr && sheet->prepared()->canExport(), 300, "the export that will fail was planned")) return;
+                std::error_code ec;
+                fs::remove_all (goneDestination, ec);            // the self-test's own folder, outside every library
+                sheet->pressExport();
+                step = 15;
+                return;
+            }
+            case 15:
+            {
+                if (waiting (sheet->page() == ExportSheet::Page::report, 300, "the failed export reached its report")) return;
+                const auto& o = sheet->outcome();
+                check (o.has_value() && o->report.state == ex::JobState::failed && ! o->report.destinationError.code.empty(),
+                       "an export whose destination is gone is reported as failed, with its reason"
+                       + (o ? std::string (": ") + ex::jobStateName (o->report.state) + ", " + o->report.destinationError.code : std::string (": no outcome")));
+                check (sheet->reportHeadline().startsWith ("Export ended") && sheet->reportStateWord() == "Failed",
+                       "the sheet says so: \"" + sheet->reportHeadline().toStdString() + "\", state \"" + sheet->reportStateWord().toStdString() + "\"");
+                check (! fs::exists (goneDestination) && o.has_value() && (o->report.target.empty() || ! fs::exists (o->report.target)), "and no pack was written");
+                check (model->database().scalarText ("SELECT state FROM export_jobs ORDER BY id DESC LIMIT 1") == "failed", "the job is recorded as failed in the library");
+                snap ("export-09-failed-report.png");
+                sheet->close();
                 window->mainContent().selectTab (2);
                 step = 12;
                 return;
@@ -4245,6 +4281,7 @@ private:
     ExportSheet* sheet = nullptr;
     KitBuilderSheet* kit = nullptr;
     std::optional<sv::exp::NodeId> packNode;
+    fs::path goneDestination;
     int step = 0, waits = 0, checks = 0, failures = 0;
 };
 

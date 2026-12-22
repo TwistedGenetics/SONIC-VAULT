@@ -68,6 +68,19 @@ struct ProfileChoice
     bool verified() const { return compatibility == "verified"; }
 };
 /** The profiles, "generic-folder" first, then the others by name. */
+/** What a profile is labelled with until the owner's test says it works (D-51, D-52): empty only for a verified
+ *  profile and for the generic folder (plain WAV files for a computer; no device, no player format).
+ *  The screen label is the badge; the issue is the plan warning that reaches the manifest and the job report. */
+std::string profileScreenLabel (const ProfileChoice&);
+std::string profileUnverifiedIssueCode (const ProfileChoice&);
+std::string profileUnverifiedNote (const ProfileChoice&);
+
+/** Mono conversion needs the renderer's channel method (tg.channels/1), which is proposed and not validated.
+ *  Until the reviewer accepts it, an export that asks for mono is refused, and nothing claims mono output. */
+inline constexpr bool monoConversionValidated = false;
+inline constexpr const char* monoNotAvailableReason =
+    "mono conversion is not available: its channel method (tg.channels/1) is not validated yet";
+
 const std::vector<ProfileChoice>& builtInProfiles();
 const ProfileChoice* findProfile (const std::string& id);
 

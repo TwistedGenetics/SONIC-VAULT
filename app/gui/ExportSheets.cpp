@@ -929,10 +929,14 @@ void ExportSheet::paint (juce::Graphics& g)
             footer = "Previews never change your files or the pack.";
             break;
         case Page::report:
-            paintHeader (g, b, result ? juce::String (result->report.state == exp::JobState::completed ? "Exported " : "Export ended: ") + u8 (pack)
+            paintHeader (g, b, result ? reportHeadline() + u8 (pack)
                                       : juce::String ("Export failed"), what);
             paintReport (g, body);
-            footer = "Every file was read back and checked against the plan. Your source files were only read.";
+            footer = result && result->report.state == exp::JobState::completed
+                         ? "Every file was read back and checked against the plan. Your source files were only read."
+                     : result && result->report.state == exp::JobState::completedWithErrors
+                         ? "Some files could not be written; the report and the manifest list them. Your source files were only read."
+                         : "The export did not complete, and no pack was left at the destination. Your source files were only read.";
             break;
     }
     if (status.isNotEmpty()) footer = status;
@@ -965,7 +969,7 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
     else if (profile)
     {
         float bx = x;
-        bx += badge (g, bx, y, device ? "Untested on the device" : "Untested in a player", Tone::warn) + 10;
+        if (const auto label = exp::profileScreenLabel (*profile); ! label.empty()) bx += badge (g, bx, y, u8 (label), Tone::warn) + 10;
         if (profile->factsToVerify > 0) badge (g, bx, y, plural (profile->factsToVerify, "fact to verify", "facts to verify"), Tone::warn);
         y += 38;
         const juce::String lead = device ? "Not yet checked on the device. " : "Not yet checked in a player. ";
@@ -1033,11 +1037,12 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
     checkBox (g, x, y, "SFZ", has (exp::ProgramFormat::sfz), true, [toggle] { toggle (exp::ProgramFormat::sfz); }, hot);
     checkBox (g, x + 90, y, "Decent Sampler", has (exp::ProgramFormat::decentSampler), true, [toggle] { toggle (exp::ProgramFormat::decentSampler); }, hot);
     checkBox (g, x + 260, y, "MPC (.xpm)", has (exp::ProgramFormat::mpcXpm), true, [toggle] { toggle (exp::ProgramFormat::mpcXpm); }, hot);
-    if (has (exp::ProgramFormat::mpcXpm))
-    {
-        y += 34;
-        badge (g, x, y, "MPC programs: hardware compatibility unverified", Tone::warn);
-    }
+    for (auto format : exp::allProgramFormats())   // every chosen program format that is not verified says so (D-52)
+        if (const juce::String label = exp::programScreenLabel (format); has (format) && label.isNotEmpty())
+        {
+            y += 34;
+            badge (g, x, y, label, Tone::warn);
+        }
 
     // ---- middle: audio, then what will be written
     x = mid.getX() + 30; y = body.getY() + 22; w = mid.getWidth() - 60;
@@ -1179,9 +1184,10 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
         check (errs ? -1 : warns ? 0 : 1, errs ? "Pack QA: " + plural (errs, "error", "errors") + (warns ? ", " + plural (warns, "warning", "warnings") : juce::String())
                                          : warns ? "Pack QA: " + plural (warns, "warning", "warnings") : juce::String ("Pack QA: nothing found"),
                qaSub);
-        std::size_t unverified = 0;
-        for (const auto& i : plan->plan.issues) if (i.code == exp::unverifiedIssueCode) ++unverified;
+        std::size_t unverified = 0, untested = 0;
+        for (const auto& i : plan->plan.issues) { if (i.code == exp::unverifiedIssueCode) ++unverified; if (i.code == exp::formatUnverifiedIssueCode) ++untested; }
         if (unverified) check (0, "Hardware compatibility unverified", "said in the manifest and the report: " + plural (unverified, "note", "notes"));
+        if (untested) check (0, "Untested in a player", "said in the manifest and the report: " + plural (untested, "note", "notes"));
     }
     // the summary box
     const float sh = 170;
@@ -1529,7 +1535,7 @@ void ExportSheet::paintPreviews (juce::Graphics& g, juce::Rectangle<float> body)
     }
     text (g, "Target", { x, y, 70, 26 }, 15.5f, Weight::bold, col (C::ink2));
     text (g, target, { x + 72, y, w - 330, 26 }, 15.5f, Weight::regular, col (C::ink));
-    if (profile && profile->device()) badge (g, x + w - 200, y, "Untested on the device", Tone::warn);
+    if (profile) if (const auto label = exp::profileScreenLabel (*profile); ! label.empty()) badge (g, x + w - 200, y, u8 (label), Tone::warn);
     y += 46;
     const float cFile = x + 66, cHow = x + w * 0.37f, cWrites = x + w * 0.55f, cPrev = x + w * 0.77f;
     text (g, "File in the pack", { cFile, y, 260, 26 }, 15.5f, Weight::bold, col (C::ink2));
@@ -1692,6 +1698,25 @@ void ExportSheet::paintPreviews (juce::Graphics& g, juce::Rectangle<float> body)
     para (g, "Released previews stay in the cache until it needs the space.", x, body.getY() + previewButtonsTop + 56, w, 15, col (C::ink3));
 }
 
+juce::String ExportSheet::reportHeadline() const
+{
+    if (! result) return "Export failed";
+    return result->report.state == exp::JobState::completed ? "Exported " : "Export ended: ";
+}
+
+juce::String ExportSheet::reportStateWord() const
+{
+    if (! result) return "Failed";
+    switch (result->report.state)
+    {
+        case exp::JobState::completed: return "Completed";
+        case exp::JobState::completedWithErrors: return "Completed with errors";
+        case exp::JobState::cancelled: return "Stopped";
+        case exp::JobState::failed: return "Failed";
+    }
+    return "Failed";
+}
+
 void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
 {
     const float rightW = 460 * body.getWidth() / 1400;
@@ -1709,8 +1734,7 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
     const auto& r = *result;
     const auto& rep = r.report;
     const bool ok = rep.state == exp::JobState::completed;
-    const juce::String stateWord = ok ? "Completed" : rep.state == exp::JobState::completedWithErrors ? "Completed with errors"
-                                                  : rep.state == exp::JobState::cancelled ? "Stopped" : "Failed";
+    const juce::String stateWord = reportStateWord();
     float bx = x;
     bx += badge (g, bx, y, stateWord, ok ? Tone::ok : Tone::err) + 10;
     bx += badge (g, bx, y, r.verify.passed() ? juce::String ("Read back: every check passed") : "Read back: " + juce::String ((int) (r.verify.failed + r.verify.errors)) + " problems",
@@ -1797,8 +1821,17 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
         for (const auto& f : writtenQa->findings) (f.severity == exp::QaFinding::Severity::error ? e : wn)++;
         y += para (g, "Pack QA on the written pack: " + plural (e, "error", "errors") + ", " + plural (wn, "warning", "warnings") + ".", x, y + 6, w, 15.5f, col (C::ink2)) + 14;
     }
-    std::size_t unverified = 0;
-    for (const auto& i : plan->plan.issues) if (i.code == exp::unverifiedIssueCode) ++unverified;
+    std::size_t unverified = 0, untested = 0;
+    for (const auto& i : plan->plan.issues) { if (i.code == exp::unverifiedIssueCode) ++unverified; if (i.code == exp::formatUnverifiedIssueCode) ++untested; }
+    if (untested)
+    {
+        const juce::String note = "Untested in a player: the SFZ or Decent Sampler files are written from the formats' documentation. Sonic Vault does not claim "
+                                  "that a player reads them as intended. The manifest and the report say so.";
+        const float nh = paraHeight (note, w - 26, 15) + 22;
+        boxFill (g, { x, y, w, nh }, col (C::warnBg), col (C::warnBorder));
+        para (g, note, x + 13, y + 11, w - 26, 15, col (C::warnInk));
+        y += nh + 12;
+    }
     if (unverified)
     {
         const juce::String note = "Hardware compatibility unverified: Sonic Vault does not claim that this pack loads on the device, or that an MPC program opens. "
@@ -2218,7 +2251,7 @@ void KitBuilderSheet::paint (juce::Graphics& g)
     y += 42;
     text (g, "Written beside the samples: " + u8 (kit.name) + "." + exp::programFormatName (kit.format), { x, y, w, 22 }, 15, Weight::regular, col (C::ink3));
     y += 30;
-    if (kit.format == exp::ProgramFormat::mpcXpm) { badge (g, x, y, "MPC: hardware compatibility unverified", Tone::warn); y += 36; }
+    if (const juce::String label = exp::programScreenLabel (kit.format); label.isNotEmpty()) { badge (g, x, y, label, Tone::warn); y += 36; }
     text (g, "Target limits", { x, y, w, 22 }, 15, Weight::bold, col (C::ink2));
     y += 28;
     const juce::String lim = juce::String ("16 pads") + juce::String::fromUTF8 (" \xC2\xB7 ") + (kit.format == exp::ProgramFormat::mpcXpm ? "4 layers per pad" : "no layer limit");
