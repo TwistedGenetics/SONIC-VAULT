@@ -293,6 +293,23 @@ public:
     /** "Order: Manual" or a sorted view (by name) that leaves the saved order unchanged. */
     void setManualView (bool on) { manualView = on; runQuery(); }
     bool manualViewOn() const { return manualView; }
+    /** What a listed row of a saved order (or its sorted view) is, however the list is made again meanwhile: its row id
+        and its kind together (a virtual sample and a reference not found can have the same negative row id). A row
+        drag holds these, not row indices (Stream 1, D-53). */
+    struct RowIdentity { std::int64_t id = 0; ManualRow::Kind kind = ManualRow::Kind::original; bool operator== (const RowIdentity&) const = default; };
+    std::optional<RowIdentity> manualIdentity (int index) const
+    {
+        if (! manual || index < 0 || index >= (int) manualRows.size() || index >= (int) manual->rows.size()) return std::nullopt;
+        return RowIdentity { manualRows[(std::size_t) index].id, manual->rows[(std::size_t) index].kind };
+    }
+    /** The row's index now, or -1 when it is no longer listed. */
+    int manualIndexOf (const RowIdentity& row) const
+    {
+        if (! manual) return -1;
+        for (std::size_t i = 0; i < manualRows.size() && i < manual->rows.size(); ++i)
+            if (manualRows[i].id == row.id && manual->rows[i].kind == row.kind) return (int) i;
+        return -1;
+    }
     /** Moves the row at `from` to index `to` in the saved order (one undo step). */
     void moveManualItem (int from, int to);
     /** A smart folder matching Any is being evaluated on a worker (SV-R26): the count is not known yet. */
