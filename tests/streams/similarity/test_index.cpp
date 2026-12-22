@@ -13,6 +13,11 @@
 #include <filesystem>
 #include <fstream>
 #include <set>
+#include <atomic>
+#include <chrono>
+#include <mutex>
+#include <shared_mutex>
+#include <thread>
 
 using namespace sv::similarity;
 
@@ -635,4 +640,70 @@ TEST_CASE ("exact search with several threads gives the single-threaded result e
             }
         }
     }
+}
+
+TEST_CASE ("threaded exact searches from several threads while the index is updated under the service's locking", "[similarity][index][threads]")
+{
+    // The service's rule (LibrarySimilarity): queries search under a shared lock, the indexing thread changes the index
+    // under the unique lock. Here three threads search a store above parallelRows with 3 threads each while a writer
+    // adds and removes rows. Run under ThreadSanitizer. Every answer must be ordered (score, then id) and hold k items.
+    const int dim = 8, rows = (int) BruteForceIndex::parallelRows + 2000;
+    BruteForceIndex index (dim);
+    SplitMix64 g (7);
+    auto unit = [&]
+    {
+        std::vector<float> v ((std::size_t) dim);
+        double n = 0;
+        for (auto& x : v) { x = (float) ((double) (g.next() >> 11) * (1.0 / 9007199254740992.0) - 0.5); n += (double) x * x; }
+        for (auto& x : v) x = (float) (x / std::sqrt (n));
+        return v;
+    };
+    for (int i = 0; i < rows; ++i)
+        index.add (i + 1, unit().data());
+    std::vector<std::vector<float>> queries, extra;
+    for (int i = 0; i < 8; ++i) queries.push_back (unit());
+    for (int i = 0; i < 60; ++i) extra.push_back (unit());
+    std::shared_mutex lock;
+    std::atomic<bool> done { false };
+    std::atomic<int> searches { 0 }, wrong { 0 };
+    auto reader = [&] (int which)
+    {
+        for (int i = 0; ! done.load() || i < 2; ++i)
+        {
+            SearchParams p;
+            p.k = 20;
+            p.threads = 3;
+            std::vector<Neighbour> r;
+            {
+                std::shared_lock<std::shared_mutex> s (lock);
+                r = index.search (queries[(std::size_t) (which + i) % queries.size()].data(), p);
+            }
+            // Readers that take the shared lock back at once starve the writer (glibc prefers readers): the first
+            // ThreadSanitizer run of this test timed out that way, with no report. A query in the app is followed by
+            // other work, so the readers pause here.
+            std::this_thread::sleep_for (std::chrono::milliseconds (2));
+            if (r.size() != 20) ++wrong;
+            for (std::size_t k = 1; k < r.size(); ++k)
+                if (r[k].score > r[k - 1].score || (r[k].score == r[k - 1].score && r[k].id < r[k - 1].id)) ++wrong;
+            ++searches;
+        }
+    };
+    std::thread a (reader, 0), b (reader, 3), c (reader, 5);
+    for (std::size_t i = 0; i < extra.size(); ++i)
+    {
+        {
+            std::unique_lock<std::shared_mutex> u (lock);
+            index.add (rows + 1 + (ItemId) i, extra[i].data());
+            index.remove ((ItemId) (i * 37 + 1));
+            if (i % 20 == 19) index.mergeDelta();
+        }
+        std::this_thread::yield();
+    }
+    done = true;
+    a.join();
+    b.join();
+    c.join();
+    CHECK (wrong.load() == 0);
+    CHECK (searches.load() >= 6);
+    CHECK (index.size() == (std::size_t) rows);   // 60 added, 60 removed
 }
