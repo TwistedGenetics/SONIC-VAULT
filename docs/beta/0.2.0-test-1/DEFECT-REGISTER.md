@@ -4,6 +4,8 @@ Source: the owner's acceptance test of build `36039673`, 22 December 2026
 ([verbatim](../../parallel/owner-instructions/2026-12-22-owner-acceptance-testing-and-corrective-directive.md)). The lead updates this
 file as evidence arrives.
 
+**Reproduced by a failing test on the owner's build's code (A, 19:04 UTC, Linux, `18a431bd`):** 001, 011, 014.
+
 **States:** OPEN (not started) · CAUSE FOUND (read in the code, not yet reproduced by a test) · INVESTIGATE (cause not known) · FIXED (corrected
 with a regression test on a branch) · VERIFIED (passes in CI on macOS) · OWNER CONFIRMED · BLOCKED. Only the owner sets OWNER CONFIRMED.
 
