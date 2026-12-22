@@ -3003,6 +3003,17 @@ private:
             check (shown && hz && pressed && accepted.rfind ("user_override ", 0) == 0 && stored (id) == beforeAccept,
                    "SV-BETA-008: the measured pitch has its own row (Hz and MIDI number); Accept makes it yours (" + beforeAccept + " to " + accepted + "); Undo takes it back");
         }
+        // D-57 section 5: the browser's menu offers to analyse exactly the selected samples.
+        {
+            model->selectAll();
+            const auto n = (int) model->selectedSampleIds().size();
+            bool offered = false;
+            auto menu = main.browser().selectionMenu();
+            for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+                offered = offered || (it.getItem().text.startsWith ("Analyse " + juce::String (n) + " Selected Samples") && it.getItem().isEnabled);
+            check (n == (int) files.size() && offered, "D-57: with every sample selected, the menu offers \"Analyse " + std::to_string (n) + " Selected Samples\"");
+            model->clearSelection();
+        }
         model->setSource (was);
         model->selectBySubstring ("Amen_Break");
         main.refreshAll();

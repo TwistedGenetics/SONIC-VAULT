@@ -2373,6 +2373,7 @@ void Browser::showItemMenu (int index)
     juce::PopupMenu m;
     m.addSectionHeader (juce::String::fromUTF8 (r->filename.c_str()));
     m.addItem (1, "Reveal in Finder");
+    m.addItem (2, "Analyse This Sample (tempo, key, root note)", ! model.scanRunning());   // workstream C hook (D-57 section 5)
     m.addSubMenu ("Content Type", type);
     if (model.organisationSidebar()) m.addSubMenu ("Add to", addToMenu (model, { id }));   // SV-BETA-001, 022 (D-57)
     if (model.manualOrder()) { m.addSeparator(); addItemCommands (model, index, m, {}); }   // Stream B (D-51): Move to, Copy to, Remove
@@ -2386,6 +2387,7 @@ void Browser::showItemMenu (int index)
             while (! f.exists() && f.getParentDirectory() != f) f = f.getParentDirectory();
             f.revealToUser();
         }
+        else if (c == 2) model.measureSamples ({ id });
         else if (c == 100) model.setUserContentType (id, std::nullopt);
         else if (c > 100 && c <= 107) model.setUserContentType (id, std::string (types[c - 101]));
         repaint();
@@ -2450,6 +2452,10 @@ juce::PopupMenu Browser::selectionMenu()
         if (model.manualOrder()) addSelectionCommands (model, m);     // Move to, Copy to, Remove
     }
     m.addSeparator();
+    // Workstream C hook (D-57 section 5). It measures and stores suggestions: no value changes, so nothing is asked first; the
+    // number in the menu is every selected sample, the ones a search hides too.
+    m.addItem ("Analyse " + juce::String ((int) ids.size()) + (ids.size() == 1 ? " Selected Sample" : " Selected Samples") + " (tempo, key, root note)", some && ! model.scanRunning(), false,
+               [md, ids] { md->measureSamples (ids); });
     const auto exported = (int) (ids.size() + virtualCount);
     m.addItem ("Export " + juce::String (exported) + (exported == 1 ? " Sample" : " Samples") + juce::String::fromUTF8 ("\xE2\x80\xA6"), exported > 0 && onExportSelection != nullptr, false,
                [this] { if (onExportSelection) onExportSelection(); });
