@@ -1,5 +1,5 @@
 #pragma once
-// Contract C4, render/1.2: deterministic offline rendering of a recipe (or a conversion-only render of
+// Contract C4, render/1.3: deterministic offline rendering of a recipe (or a conversion-only render of
 // an original) to a file. Provider: Stream C (sv_render's file-output adapter, FileRenderer).
 // Consumers: Stream F (export, packs, through the C6 cache), audition of processed samples.
 // Shape adopted from Stream C's header (a C1 PcmSource instead of PcmInfo), plus the conversion-only
@@ -36,6 +36,9 @@
 // The file-system types appear here because this is the file-output adapter's interface. The pure
 // render core (renderAudio, encodeWav) has no file-system header; see SHARED-ARCHITECTURE §3 rule 1.
 //
+// - 1.3 (SV-ENG-001, 22 December 2026, accepted by the lead): RenderSettings.writeRecipeMetadata and .metadata,
+//   RenderResult.metadataNotWritten, recipeMetadata(). Additive; with nothing to write, bytes and keys are as in 1.2.
+//
 // Header-only; depends on C1 and sv_core (Result, sha256Hex).
 #include "sv/contracts/PcmAccess.h"
 #include "sv/contracts/SampleMetadata.h"
@@ -52,7 +55,7 @@ namespace sv::recipe { struct Recipe; }   // Stream C, sv_recipe (recipe/1.0.0, 
 
 namespace sv::contracts {
 
-inline constexpr const char* renderContractVersion = "render/1.2";
+inline constexpr const char* renderContractVersion = "render/1.3";
 
 /** Target format of a render. 0 in sampleRate or channels means "as rendered" (no conversion). The
     provider resolves every value before hashing (method sv-render-settings/1, Stream C), so "as

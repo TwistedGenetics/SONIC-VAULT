@@ -67,6 +67,7 @@ int main (int argc, char** argv)
     render::RenderSettings s;
     s.bitDepth = 32;
     s.floatOutput = true;
+    s.writeRecipeMetadata = true;   // as every export asks (SV-ENG-001); the fixtures are unchanged
     const auto tmp = out / ("tmp-" + name);
     fs::create_directories (tmp);
     auto made = renderer.render (**reader, r, s, tmp, {});
