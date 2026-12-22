@@ -47,6 +47,10 @@
 #include <functional>
 #include <map>
 
+// sqlite3.h is private to sv_db; the selection self-test counts queries with this one function (SQLite's C API, its exact signature).
+struct sqlite3;
+extern "C" int sqlite3_trace_v2 (sqlite3*, unsigned, int (*) (unsigned, void*, void*, void*), void*);
+
 namespace fs = std::filesystem;
 using namespace sv::gui;
 
@@ -5280,6 +5284,7 @@ private:
                 const bool safe = org.items ({ rootCollection })->size() == 2;
                 model->undo();
                 check (removed && safe && org.items ({ rootCollection })->size() == 4, "SV-BETA-022: Delete removes the two selected rows (a second Delete, with nothing selected, removes nothing); one Undo brings both back");
+                checkMergeReview();
                 showAll();
                 ++step;
                 return;
@@ -5402,6 +5407,110 @@ private:
     }
     /** --measure-batch: how long the message thread takes to select everything and to edit it (figures for the record;
         no pass mark). */
+    /** Workstream C: the findings of the review of the merged tree (D-57, 22 December 22:41). */
+    void checkMergeReview()
+    {
+        auto& org = model->organisation();
+        auto& db = model->database();
+        // 1. "Add to" takes everything selected: 3 original samples and 2 slices, then the 2 slices alone.
+        std::vector<sv::virt::ItemRef> refs;
+        for (const auto id : picked) refs.push_back ({ sv::virt::ItemRef::Kind::sample, id });
+        for (int k = 0; k < 2; ++k)
+        {
+            auto st = db.prepare ("SELECT uuid, lower(hex(audio_hash)), sample_rate, channels, frames FROM sample_files WHERE id = ?1");
+            st.bind (1, picked[(std::size_t) k]);
+            st.step();
+            auto recipe = sv::recipe::makeNeutral ({ st.text (0), sv::contracts::hashText (st.text (1)), st.int64 (2), st.int64 (3), st.int64 (4) });
+            recipe.region.endFrame = st.int64 (4) / (3 + k);
+            st.reset();
+            if (const auto slice = sv::editor::RecipeStore (db).create (picked[(std::size_t) k], "Mixed " + std::to_string (k), recipe)) refs.push_back ({ sv::virt::ItemRef::Kind::virtualSample, slice->id });
+        }
+        sv::virt::NewNode n;
+        n.kind = sv::virt::NodeKind::collection; n.name = "Mixed"; n.position = model->topLevelPosition();
+        std::int64_t mixed = 0;
+        model->organise ("Could not make it", [&]() -> sv::Result<void> { auto id = org.create (n); if (! id) return id.error(); mixed = id->value; auto r = org.addItems (*id, refs); if (! r) return r.error(); return {}; });
+        Source from; from.kind = SourceKind::collection; from.nodeId = mixed; from.label = "Mixed";
+        model->setSource (from);
+        browser().updateFromModel();
+        auto addToNew = [&]
+        {
+            const auto last = db.scalarInt ("SELECT max(id) FROM collection_nodes");
+            const auto menu = browser().selectionMenu();
+            bool enabled = false;
+            for (juce::PopupMenu::MenuItemIterator it (menu); it.next();) enabled = enabled || (it.getItem().text == "Add to" && it.getItem().isEnabled);
+            if (enabled) chooseInMenu (menu, "New Collection", "Add to", "New Collection");
+            const auto made = db.scalarInt ("SELECT max(id) FROM collection_nodes");
+            std::vector<sv::virt::ItemRef> held;
+            if (made != last) if (const auto items = org.items ({ made })) for (const auto& i : *items) held.push_back (i.ref);
+            return held;
+        };
+        auto same = [] (const std::vector<sv::virt::ItemRef>& a, const std::vector<sv::virt::ItemRef>& b)
+        { return a.size() == b.size() && std::equal (a.begin(), a.end(), b.begin(), [] (const auto& x, const auto& y) { return x.kind == y.kind && x.id == y.id; }); };
+        model->selectAll();
+        const auto all = addToNew();
+        check (refs.size() == 5 && same (all, refs), "D-57 review 1: \"Add to\" with 3 originals and 2 slices selected adds all 5, in order (added " + std::to_string (all.size()) + ")");
+        click (3); click (4, cmd);
+        const auto slices = addToNew();
+        check (same (slices, { refs.begin() + 3, refs.end() }), "D-57 review 1: \"Add to\" with only the 2 slices selected adds both (added " + std::to_string (slices.size()) + ")");
+
+        // 3. The menu of a selection reads the tags of all its samples with one query, and offers each tag once.
+        model->addTagTo ({ picked[0], picked[1] }, "review one");
+        model->addTagTo ({ picked[1], picked[2] }, "Review two");
+        model->selectAll();
+        std::set<std::string> want;
+        for (const auto id : picked) for (const auto& t : sv::library::captureUserField (db, id, "tags").tags) want.insert (t);
+        int queries = 0;
+        sqlite3_trace_v2 (db.handle(), 1u /* SQLITE_TRACE_STMT */, [] (unsigned, void* count, void*, void* sql) { if (std::string_view (static_cast<const char*> (sql)).find ("sample_tags") != std::string_view::npos) ++*static_cast<int*> (count); return 0; }, &queries);
+        const auto menu = browser().selectionMenu();
+        sqlite3_trace_v2 (db.handle(), 0u, nullptr, nullptr);
+        std::set<std::string> offered;
+        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+            if (it.getItem().text == "Remove Tag" && it.getItem().subMenu != nullptr)
+                for (juce::PopupMenu::MenuItemIterator k (*it.getItem().subMenu); k.next();) offered.insert (k.getItem().text.toStdString());
+        check (offered == want && want.size() >= 2, "D-57 review 3: Remove Tag offers exactly the tags the selected samples have (" + std::to_string (offered.size()) + ")");
+        check (queries == 1, "D-57 review 3: one query for the tags of the whole selection (" + std::to_string (queries) + ")");
+        model->undo(); model->undo();
+
+        // 5. Accept: the value and the recorded answer are saved together, or neither is.
+        Detail::ReviewRow row;
+        row.field = "bpm"; row.label = "Suggested"; row.value = "123"; row.method = "review-test/1"; row.number = 123.0; row.suggestion = row.canAccept = true;
+        const auto id = picked[0];
+        const auto value = [&] { return sv::library::captureUserField (db, id, "bpm"); };
+        const auto was = value();
+        const auto label = model->undoLabel();
+        const auto answers = [&] { return db.scalarInt ("SELECT count(*) FROM label_feedback WHERE old_value = 'review-test/1'"); };
+        db.exec ("CREATE TEMP TRIGGER review_refuse BEFORE INSERT ON label_feedback BEGIN SELECT RAISE (ABORT, 'refused by the test'); END");
+        model->acceptReview (id, row);
+        const bool nothing = value() == was && answers() == 0 && model->undoLabel() == label && model->statusText().find ("Could not save") != std::string::npos;
+        db.exec ("DROP TRIGGER review_refuse");
+        check (nothing, "D-57 review 5: when the answer cannot be recorded, Accept changes no value, adds no Undo step and says it could not be saved");
+        model->acceptReview (id, row);
+        const bool saved = ! (value() == was) && answers() == 1 && model->undoLabel() != label;
+        model->undo();
+        check (saved && value() == was, "D-57 review 5: Accept saves the value and the answer; one Undo takes the value back");
+        db.exec ("DELETE FROM label_feedback WHERE old_value = 'review-test/1'");
+    }
+    void measureMergeReview (const std::vector<std::int64_t>& ids)
+    {
+        auto timed = [] (const std::function<void()>& f) { const auto t = juce::Time::getMillisecondCounterHiRes(); f(); return juce::Time::getMillisecondCounterHiRes() - t; };
+        model->selectAll();
+        for (int k = 0; k < 3; ++k)
+        {
+            juce::StringArray files;
+            std::vector<std::string> tags;
+            const auto drag = timed ([&] { files = browser().filesToDrag (0); });
+            const auto read = timed ([&] { tags = model->tagsOf (ids); });
+            const auto menu = timed ([&] { (void) browser().selectionMenu(); });
+            std::fprintf (stdout, "measured on %d samples (ms): files for a drag %.1f (%d files); tags of the selection %.1f (%d tags); the whole selection menu %.1f\n",
+                          (int) ids.size(), drag, files.size(), read, (int) tags.size(), menu);
+        }
+        std::vector<std::int64_t> many (100000);
+        for (std::size_t k = 0; k < many.size(); ++k) many[k] = (std::int64_t) k + 1;
+        const auto start = timed ([&] { model->measureSamples (many); });
+        model->cancelScan();
+        for (int k = 0; k < 600 && model->scanRunning(); ++k) juce::Thread::sleep (100);
+        std::fprintf (stdout, "measured: Analyse Selected Samples started with 100000 ids: %.1f ms on the message thread\n", start);
+    }
     void measure()
     {
         showAll();
@@ -5430,6 +5539,7 @@ private:
         edit ("rating", [&] { model->setRatings (ids, 3); });
         edit ("tag", [&] { model->addTagTo (ids, "measured"); });
         edit ("category", [&] { model->setPrimaryCategories (ids, taxon); });
+        measureMergeReview (ids);
     }
     void panelCleared()
     {
