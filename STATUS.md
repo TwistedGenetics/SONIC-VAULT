@@ -5,7 +5,7 @@
 **Current session:** [docs/parallel/SESSION-2026-12-14.md](docs/parallel/SESSION-2026-12-14.md) (resumed 13 Dec 23:52; task in `TASK.md`).
 
 ## Now (15 December, 02:38 UTC)
-- **22 December 01:40 UTC.** Latest fully tested integration head: **`1a58ba3b`, run 23 (50938172830), only the 3 intended gating failures on
+- **22 December 01:31 UTC.** Latest fully tested integration head: **`1a58ba3b`, run 23 (50938172830), only the 3 intended gating failures on
   every job**; DMG SHA-256 `60bfdcc8a1ec132ed5698f05634d12ca8da7f10de3204a4d0445ceba6cf94078`. It holds all five resumed streams' branches. The INV-01 macOS abort is
   explained (a test defect, KI-74) and fixed in the tests. Held: tg.channels/1 (mono export unavailable) and near-duplicate/0.2, both for the
   independent reviewer. All five agents are on their next tasks (session log). The figures in the next bullet are superseded by this one.

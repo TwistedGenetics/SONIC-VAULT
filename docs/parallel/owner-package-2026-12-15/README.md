@@ -1,6 +1,6 @@
 # Owner questions: one consolidated package (D-51)
 
-**Version 1, 15 December 2026, 02:38 UTC; updated 05:35 (Q72 added; built-provisional notes; Q50 precision; F's screens and E's same-note preview).** It brings together every open owner question from the lead and the six streams, with a
+**Version 1, 15 December 2026, 02:38 UTC; updated 05:35 and 22 December 01:31 (Q73 added: pack builder design, F-13; Q72 added; built-provisional notes; Q50 precision; F's screens and E's same-note preview).** It brings together every open owner question from the lead and the six streams, with a
 recommended answer for each. Questions already decided in the decision register (D-01 to D-51) are not asked again. Where two streams asked
 the same thing, it appears here once.
 
@@ -138,6 +138,7 @@ Previews: [Similar tab](previews/E-similar-tab.png), [pitch-independent](preview
 | Q68 | Will you send **MPC reference programs (.xpm)** as in the MPC Live 3 verification plan? (F-10) | **Yes, when convenient.** The device test itself is deferred by D-51, and every MPC program is marked "hardware compatibility unverified" until then. | Any compatibility claim |
 | Q69 | Should the MPC profile **write MPC programs by default**? (F-11) | **No: you tick it per export** until the format is verified. | — |
 | Q70 | Where do **kept renders** ("Rendered Audio") live by default: `~/Music/Sonic Vault/Rendered/` (asking for another folder if a library contains it), the app's data folder, or your choice? (F-12) | **`~/Music/Sonic Vault/Rendered/`, as approved.** | The editor's Render to store and drag-out |
+| Q73 | Approve a **Modular Dark design for the rest of the pack builder**: pack details (name, short name, manufacturer, version, description, genre, artwork), the naming-template editor with live preview, and batch variations? No approved design covers these (D-03 approved the main window only). Stream F is drawing two proposal screens with big, high-contrast text; they will be added here as previews. (F-13) | **Yes: review F's two proposal screens when they arrive; the editor is not built before you approve them.** The model behind it (pack details, template expansion, variations) is being built and tested with no screen. | The pack details, naming-template and variations editor |
 
 F's screens as built (proposed designs, for Q67): [export settings](previews/F-export-01-settings.png), [refusals](previews/F-export-02-refusals.png), [kit builder](previews/F-export-03-kit-builder.png), [kit builder, MPC refusal](previews/F-export-03-kit-builder-mpc-refused.png), [progress](previews/F-export-04-progress.png), [pack QA](previews/F-export-05-pack-qa.png), [report](previews/F-export-06-report.png), [Pack builder tab](previews/F-export-07-pack-builder-tab.png).
 
