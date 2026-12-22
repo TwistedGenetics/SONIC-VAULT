@@ -1338,7 +1338,7 @@ TEST_CASE ("ClipLoader: a request not begun when the loader is destroyed is drop
     CHECK (w.loadsBegun() == std::vector<std::int64_t> { 7 });   // request 1 was never begun
 }
 
-TEST_CASE ("ClipLoader: a newer request makes the older ones obsolete: none of them calls back, the newest calls back once", "[engine][lifetime]")
+TEST_CASE ("ClipLoader: a newer request makes the older ones obsolete: one still queued never calls back, one stopped at most once; the newest calls back once", "[engine][lifetime]")
 {
     LoaderFiles f;
     SECTION ("cancel, then ask again: A in flight, B asked, A asked again")
