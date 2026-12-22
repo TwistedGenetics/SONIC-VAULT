@@ -144,7 +144,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             clickPlay();
         });
         // a slow build can start and end 0.2 s of sound between two steps, so its start is counted, not looked for
-        until ("the 0.2 s sample to play and to end by itself", [this] { return host->auditionRenders() > rendersBefore && ! host->transportPlaying() && ! win().transportView().isPlaying(); });
+        until ("the 0.2 s sample to play and to end by itself", [this] { return host->auditionRenders() > rendersBefore && host->clipFinished() && ! win().transportView().isPlaying(); });
         now ([this]
         {
             check (shown (false, false), "019: when the sample ends by itself, Play goes off");

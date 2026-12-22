@@ -119,6 +119,8 @@ public:
     int auditionRenders() const { return auditionRendersStarted; }
     /** How often the 10 ms poll has run (the buttons and the MIDI line follow it), for tests. */
     int polls() const { return pollCount; }
+    /** The clip given to the engine last has ended or was taken off it, and the window has noticed. */
+    bool clipFinished() const { return playingClipId == 0; }
     bool transportPlaying() const { return playingClipId != 0 && model.playing() && model.playingClipId() == playingClipId; }
     /** The rates of the note clips kept (one rate: the device's). */
     std::set<double> noteClipRates() const;
