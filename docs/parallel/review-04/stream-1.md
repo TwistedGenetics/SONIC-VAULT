@@ -109,7 +109,26 @@ need it); and how many clean macOS runs of the new tests are wanted before KI-74
 **Reproduce:** `svbuild.sh <worktree> gui`, then `ctest --test-dir build/local-gui -R "ClipLoader: " --repeat
 until-fail:200`; for TSan `svbuild.sh <worktree> tsan` and the same in `build/local-tsan`.
 
-SECTION-1-6
+### 1.6 ThreadSanitizer results
+
+Linux x64 cloud VM, 2 shared cores, GCC 13.3.0 `-fsanitize=thread`; each test repeated with `--repeat until-fail:100`
+beside 4 busy-loop processes; the `tsan` build made for the run and deleted after it. Implementation-reported.
+
+| Code | Tests | Runs | Passed | ThreadSanitizer reports | Wall | When (UTC, 22 December) |
+|---|---|---|---|---|---|---|
+| `51e8cd76` | the five of section 1.5 | 500 | 500 | **0** | 882 s | 09:58 to 10:13 |
+| `5afa225d` (the branch's final code; later commits are documents) | the five, and "A drive that goes away during an audition…" (section 5.3) | 600 | 600 | **0** | 915 s | 11:45 to 12:01 |
+
+The second run is there because the loader changed after the first (`fc2e5a6e`: a test-only seam `loadEnded`, and a clip
+that read short of its header is no longer cached).
+
+Earlier, for occurrence 1 (section 1.3): the old test under TSan gave 1 report in 168 runs; with the fix 100 of 100 clean.
+
+**Reproduce:** `svbuild.sh <worktree> tsan`; `ctest --test-dir build/local-tsan -R "ClipLoader: |A drive that goes away
+during an audition" --repeat until-fail:100 --output-on-failure`; count `WARNING: ThreadSanitizer` in the output.
+
+**What this does not show:** anything on macOS (its runtime found occurrence 1; Linux's did not abort); the whole suite
+under TSan locally (CI's macOS ThreadSanitizer job runs it); the application's own callbacks under TSan.
 
 ## 2. Migration safety and database protection (P0-2)
 
@@ -148,12 +167,12 @@ Every test starts from the schema-7 fixture `tests/fixtures/legacy/library-532f7
 | Read-only volume | "…every write refused at SQLite's file layer" (1161) | every write returns `SQLITE_READONLY` | Passed |
 | Read-only folder, the system's refusal | "…a folder this user may not write to…" (1176) | `chmod` | **Skipped here** (the workspace runs as root, which ignores permissions); it runs where tests are not root |
 | Recorded migrations altered | "…recorded migrations are not this build's…" (1196) | a checksum changed | Passed |
-| Reading the backup back writes nothing (ADR-0034) | "…reading the backup back before migrating writes nothing to it…" | the backup is compared, by SHA-256, with a copy the test makes through the same backup interface and never reads back; the folder is listed | RESULT-0034A |
-| A backup that fails its check (ADR-0034) | "…a backup that does not pass its check stops the upgrade…" | an index page of the library is overwritten in the file; the backup copies it; the read-back's integrity check finds it | RESULT-0034B |
+| Reading the backup back writes nothing (ADR-0034) | "…reading the backup back before migrating writes nothing to it…" | the backup is compared, by SHA-256, with a copy the test makes through the same backup interface and never reads back; the folder is listed | Passed, 0.07 s (full suite, `5afa225d`) |
+| A backup that fails its check (ADR-0034) | "…a backup that does not pass its check stops the upgrade…" | an index page of the library is overwritten in the file; the backup copies it; the read-back's integrity check finds it | Passed, 0.02 s (full suite, `5afa225d`) |
 | Earlier tests, unchanged | lines 437, 508, 687, 868: every released schema (2 to 7) to the newest with backup, integrity and foreign keys checked; a failed upgrade rolled back; the backup restores; a newer library refused | | Passed |
 
 `ctest -R "Migration safety|upgrade|Upgrade|migration|Migration|backup|Backup|schema"`: **59 of 59, 1 of them the skip
-above**, 78 s.
+above**, 78 s (at `ade0c891`, before the two ADR-0034 tests were added; those ran in the full suite, section 6).
 
 **Which of these run on Windows.** Written to run there (not yet run there): the backup that cannot be made (three
 sections), the sweep over every write, the read-only volume at SQLite's file layer, the altered record, the two ADR-0034
@@ -308,3 +327,29 @@ All implementation-reported; gui build, Linux cloud VM.
   forced unmount, the application's interface during any of this, macOS volume events. These need a real drive: an owner
   question, not something to run here. The three tests are skipped on Windows (an open file cannot be cut or its folder
   moved there).
+
+## 6. Builds and runs behind this record, and the full suite
+
+All in the cloud workspace through the shared build slot (wall time includes waiting for it).
+
+| Build or run | Code | Compile | Wall |
+|---|---|---|---|
+| gui build | `70480657` | 238 s | 405 s |
+| gui build, incremental | `d63be8c6` | 13 s | 192 s |
+| gui build, incremental | `51e8cd76` | 22 s | 64 s |
+| tsan build (deleted after its run) | `51e8cd76` | 104 s | 114 s |
+| TSan repeats, 500 runs | `51e8cd76` | | 882 s |
+| gui build | `ade0c891` | 237 s | 551 s |
+| gui build, incremental | `5afa225d` | 14 s | 602 s |
+| **full gui suite** | `5afa225d` | | 360 s of tests, 1,154 s wall |
+| tsan build (deleted after its run) | `5afa225d` | 71 s | 705 s |
+| TSan repeats, 600 runs | `5afa225d` | | 915 s |
+
+No CI run was started by this stream.
+
+**Full suite, gui build, `5afa225d`, 22 December 11:2x UTC, system SQLite 3.45.1** (`svtest.sh <worktree> gui`): 727
+tests; 719 passed; **4 failed, the four intended gating failures** (224 key/0.3.0; 308 the S-5 harness; 375 the S-5 harness
+finding H1; 720 ai_dsp_port_validation_report), unchanged and visible; 4 skipped: 12 the SQLite guard (system SQLite,
+KI-17), 149 the read-only folder (root), 411 and 480 two export tests that need a real read-only destination and a real
+full volume. The app's integration self-test at `ade0c891`'s code: exit 0, 0 checks failed; the editor, export and
+evidence self-tests were not run on this branch.
