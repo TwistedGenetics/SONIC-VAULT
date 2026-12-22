@@ -12,7 +12,7 @@ the owner's own pairs are not reproduced; the behaviour is reproduced on generat
 
 "Closest matches" is the cosine of two summary vectors with no length in them. For Spectral (`fp-summary/0.1-proto`) the vector is the mean and
 the spread of 33 band levels over the loud frames of **the first 10 seconds** (`SpectralSummary.h`: `maxSeconds`; `SpectralSummary.cpp`:
-`analysisSignal`, `spectralSummaryMono`). A 0.3 s hit and a three-minute recording with a similar average spectrum therefore score alike.
+`analysisSignal`, `spectralSummaryMono`); Pitch-independent reads 11 seconds. A 0.3 s hit and a three-minute recording with a similar average spectrum therefore score alike.
 
 **Length does not raise the score; it is not looked at.** A sound of any length has about the same chance of an accidental high score.
 

@@ -313,7 +313,7 @@ public:
             y += h + 10;
         }
         paragraph (juce::String (svc::modeInfo (owner.compareBy).explanation)
-                       + " The score compares the average sound of the first 10 seconds, not the length: a short sound and a long recording can "
+                       + " The score compares the average sound of about the first 10 seconds, not the length: a short sound and a long recording can "
                          "score high without being related. Experimental: how well it finds similar sounds has not been measured on real libraries.",
                    t.font (F::secondary), t.colour (C::ink2));
 

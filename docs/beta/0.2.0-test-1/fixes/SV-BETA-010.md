@@ -9,7 +9,7 @@ short samples scored as very similar to much longer, unrelated recordings.
 1. The tab put "Compare by", a paragraph and the experimental switch before the duplicates (`app/gui/SimilarPanel.cpp:88` to `:153` at
    `69787c12`), and never said in words whether there were any.
 2. The rail and Library Health list identical files only, as a flat list; nothing showed groups, or files with the same audio, library-wide.
-3. The similarity score has no length in it and reads only the first 10 seconds. Full account and measurements:
+3. The similarity score has no length in it and reads only about the first 10 seconds. Full account and measurements:
    [LENGTH-MISMATCH-SUBMISSION.md](../../../research/similarity/LENGTH-MISMATCH-SUBMISSION.md).
 
 **Change.**
