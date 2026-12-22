@@ -1,0 +1,108 @@
+# Adaptive parallel development (D-53)
+
+In force from 22 December 2026, 08:55 UTC. Owner direction, verbatim:
+[owner-instructions/2026-12-22-adaptive-parallel-development.md](owner-instructions/2026-12-22-adaptive-parallel-development.md).
+This page is the lead's operating record for it: who is active, what is preserved, what blocks the beta. It replaces the
+six-stream tables in `PLAN.md` and `DASHBOARD.md` wherever they differ; module ownership stays in
+`docs/registers/module-ownership.md` with the mapping below.
+
+## 1. Streams
+
+| Stream | Responsibilities | Former streams | Modules (ownership register rows) | Work branch now |
+|---|---|---|---|---|
+| **1. Core, Organisation and Stability** | Core app and library, SQLite, migrations, backup and recovery, folders and collections, ClipLoader, thread safety, search and interface responsiveness, external storage, data protection | A, B | A's and B's | `integration-work/A-d52` |
+| **2. DSP, Sample Editor and Intelligence** | Editor and non-destructive processing, DSP and DSP-Lab validation, channels, stretch research, vintage processing, tempo/root/key, analysis, duplicates and similarity, accuracy and memory | C, D, E | C's, D's and E's | `integration-work/C-d52`, then `E-d52`, then `D-d52` |
+| **3. Product, Export and Beta Integration** | GUI and workflow consistency, approved designs, export and packs, format and file-system compatibility, cross-stream integration testing, macOS packaging, owner testing instructions, limitations | F and product-facing work | F's; app-wide wording and layout by agreement with the owning stream | `integration-work/F-d52` |
+| **Lead** | Roadmap, dependencies, integration checkpoints, owner decision register, engineering review register, CI budget, release readiness, handover; single schema and migration owner (rule 10) | Lead | `develop` records, `integration/2026-12-14`, `sv_db` migrations | |
+
+**Stream 2 runs one worker at a time.** Its three former streams each hold deep context in a saved agent; resuming the one
+whose context fits the task costs less than one agent re-reading the other two's modules, and running them one after
+another keeps the workspace's two cores and the build queue free for Streams 1 and 3. Order: editor and DSP reviewer
+evidence (former C), then near duplicates (former E), then key and analysis (former D).
+
+## 2. Concurrency log (D-53 §4: record every increase and the return)
+
+| When (UTC) | Active | Why |
+|---|---|---|
+| 22 Dec 08:55 | 6 | D-52 (all six streams wherever work exists), started minutes before D-53 arrived |
+| 22 Dec 08:57 | 3 | D-53: Streams 1, 2 (one worker), 3. Former B, D and E agents told to checkpoint and stop |
+
+## 3. Preserved checkpoints (nothing is deleted, reset or restarted; rule 11)
+
+| Former stream | Latest work branches (remote) | Phase branch | Handover branch | Worktrees | Checkpoint note |
+|---|---|---|---|---|---|
+| A | `A-beta7` `be7fde00` (merged), `A-d52` (active, Stream 1) | `phase-1/final-closeout` `14de3eed` | `handover/2026-12-13/A` `5ffe994a` | `sv-wt/A`, `sv-wt/int-A` | `docs/streams/A-core-stability.md` |
+| B | `B-d51d` `fcc909c9` (merged), `B-d52` (checkpoint being written) | `phase-2/library-organisation` `12618f55` | `handover/2026-12-13/B` `848d1046` | `sv-wt/B`, `sv-wt/int-B` | `docs/streams/B-checkpoint-2026-12-22.md` on `B-d52` |
+| C | `C-d51d` `8a57e853` (merged), `C-d52` (active, Stream 2) | `phase-3/sample-editor` `59b394f9` | `handover/2026-12-13/C` `d6ae5228` | `sv-wt/C`, `sv-wt/int-C` | stream doc and `docs/research/editor/` |
+| D | `D-app` `0fb33142` (merged), `D-d52` (checkpoint being written) | `phase-4/ai-dsp` `f2141cab` | `handover/2026-12-13/D` `00001334` | `sv-wt/D`, `sv-wt/int-D` | `docs/streams/D-checkpoint-2026-12-22.md` on `D-d52` |
+| E | `E-app3` `d31c8201` (merged), `E-d52` (checkpoint being written) | `phase-5/similarity` `02bd9516` | `handover/2026-12-13/E` `d378bfc8` | `sv-wt/E`, `sv-wt/int-E` | `docs/streams/E-checkpoint-2026-12-22.md` on `E-d52` |
+| F | `F-gui5` `21b79e00` (merged), `F-d52` (active, Stream 3) | `phase-6/export` `3c235eb6` | `handover/2026-12-13/F` `72978470` | `sv-wt/F`, `sv-wt/int-F` | `docs/streams/F-export.md` |
+
+Integration: `integration/2026-12-14` at `e392b525` (draft PR #15, run 26). `main` and `beta/0.1.0-phase1` at `719f527b`
+and `5676219f`, untouched. Saved agents are resumed by message, never re-created; their ids are in the session log.
+
+## 4. Remaining work by beta priority (D-53 §6)
+
+Classification is the lead's proposal. **Deferring any approved functionality from the beta is the owner's decision**
+(§5); nothing is removed from the roadmap.
+
+### P0: beta blockers (crash, corruption, data loss, severe regression, incorrect core behaviour)
+
+| # | Item | Stream | State |
+|---|---|---|---|
+| P0-1 | Intermittent macOS ClipLoader failures (KI-74): application or harness, shown with deterministic tests, accepted by the reviewer | 1 | Implementation-reported as a test defect twice (runs 20 and 25); **not resolved** until reviewed and repeated on macOS |
+| P0-2 | Migration 7 → 14 cannot damage an existing library: kill during migration, backup failure, disk full, read-only volume | 1 | Backup-first and the 3.55.0 downgrade check exist; the interrupted and failure paths are being tested |
+| P0-3 | SQLite 3.55.0 (KI-73 WAL-reset fix) independently accepted | 1, reviewer | Evidence package exists; reviewer has not answered |
+
+### P1: required for the integrated beta
+
+| # | Item | Stream | State |
+|---|---|---|---|
+| P1-1 | Row drag by identity, not by index (a rebuilt list could move another row) | 1 | Open |
+| P1-2 | Undo/redo property test over every organisation command | 1 | Open |
+| P1-3 | Library volume disappearing mid-scan, mid-audition, mid-migration | 1 | Open |
+| P1-4 | Reviewer evidence: H1 (S-5 fit), tg.channels/1 target (Ca), vintage targets changed after measurement | 2 | Being written |
+| P1-5 | Isolation audit: every unvalidated editor/DSP function refused or labelled by default, proven by test | 2 | Open |
+| P1-6 | Near duplicates: off by default behind an experimental switch (owner item 3), or the owner's other choice | 2 | Awaiting the owner; root cause and validation specification for the reviewer follow |
+| P1-7 | Export failure never leaves a pack that looks complete; sources unchanged; "unverified" labels and no mono claim enforced by test | 3 | Open |
+| P1-8 | Owner testing checklist, migration and recovery instructions, known limitations | 3 | Open |
+| P1-9 | GUI and workflow consistency pass across streams' screens | 3 | Open |
+| P1-10 | Beta gate package (D-52 §8) and the candidate DMG from one full CI run | Lead | After P0 and P1 |
+
+### P2: desirable, recommended to follow the beta
+
+Message-thread blocking proof on slow volumes and the Mac latency procedure (1); virtual-sample backup 1.1 (1; Q74);
+similarity memory at one million sounds (2; budget is the owner's); key accuracy-versus-coverage write-up and the
+jungle / drum & bass tempo cases (2); real-world reference dataset procedure (2); FAT32/exFAT matrix and remaining Windows
+Unicode cases (3); CI workflow de-duplication proposal (3); pack details, naming and variations screens (3; Q73).
+
+### P3: future development
+
+Time-stretch and pitch-shift keeping length (S-5 gating; no candidate passes); compressor, filters and character effects;
+S950 and Amiga vintage styles; embeddings and model evaluation (D-13); personal learning; library-wide near-duplicate list;
+hardware acceptance on MPC Live 3, Polyend Tracker, Push 3 and M8 (deferred by D-51); commercial release preparation.
+
+## 5. Proposed beta scope changes awaiting the owner
+
+1. Near-duplicate suggestions off by default (owner approval item 3).
+2. Mono export unavailable in Beta Test 1 (tg.channels/1 held for the reviewer).
+3. Time stretch and pitch shift keeping length unavailable (no candidate passes S-5).
+4. Pack details, naming-template and variations screens not in Beta Test 1 unless Q73 is approved in time.
+
+## 6. Cost rules in force (D-53 §5)
+
+- One compiler cache for every worktree (`/home/claude/.ccache`, `CCACHE_NOHASHDIR=1`); one build queue; `gui` builds only,
+  sanitizer builds only where threading changed and deleted afterwards.
+- Targeted tests while developing; one full local suite per stream before it reports; the lead does not rebuild a tree a
+  stream has already tested unless the merge changed code.
+- One full CI matrix per integration checkpoint, on the integration branch's pull request only (`integration-work/*` has
+  no CI; records pushes carry `[skip ci]`). Corrections are batched before a run.
+- No agent reviews unchanged code. An approach that fails twice is escalated to the lead, not tried a third way.
+- Coverage, criteria and visibility of failures are never reduced to save cost.
+
+## 7. Usage so far (for comparison after the change)
+
+| Period | Agents active | Full CI runs | Note |
+|---|---|---|---|
+| 21 Dec 23:37 to 22 Dec 05:19 | 5, then tapering | 4 (runs 23 to 26) | Runs 24 and 25 each exposed a platform failure that needed another run |
+| from 22 Dec 08:57 | 3 | 0 so far | Next run planned only when P0 and P1 items are merged |

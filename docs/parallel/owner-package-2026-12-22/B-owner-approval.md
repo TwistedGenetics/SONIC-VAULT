@@ -1,6 +1,6 @@
 # B. Owner approval package
 
-22 December 2026. 41 questions, grouped so most can be answered in one line each. Reply with the item numbers, for example
+22 December 2026. 41 items covering 52 of the 76 questions, grouped so most can be answered in one line each. Reply with the item numbers, for example
 "1 yes, 2 yes, 3 b, 7 all as built except Q33". Recommended answers are in **bold**. "Q" numbers are the 15 December package's.
 Previews named below are PNG files on the integration branch under `docs/parallel/owner-questions/<stream>/` unless a path is given.
 
