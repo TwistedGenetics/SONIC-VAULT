@@ -317,6 +317,11 @@ TEST_CASE ("SV-BETA-009: edits made while names are updated are kept and do not 
     app->setInteractive();                                                          // as the app's own connection
     std::atomic<bool> running { true };
     std::atomic<int> edits { 0 }, failed { 0 };
+    // The generated library already has ratings on every seventh sample; those the edits do not reach must stay as they are.
+    const char* others = "SELECT group_concat(sample_id || '=' || COALESCE(rating, '')) FROM (SELECT * FROM sample_user WHERE sample_id > ?1 ORDER BY sample_id)";
+    auto ratingsAfter = [&] (std::int64_t id) { auto st = db->prepare (others); st.bind (1, id); return st.step() ? st.text (0) : std::string(); };
+    std::vector<std::string> before;
+    for (int i = 0; i <= 200; ++i) before.push_back (ratingsAfter (i));
     std::thread person ([&]
     {
         for (int i = 0; running && i < 200; ++i)
@@ -334,7 +339,9 @@ TEST_CASE ("SV-BETA-009: edits made while names are updated are kept and do not 
     CHECK (n == 800);
     CHECK (failed == 0);
     CHECK (edits >= 3);                                                             // they did overlap
-    CHECK (db->scalarInt ("SELECT count(*) FROM sample_user WHERE rating = sample_id - 1 - (sample_id - 1) / 5 * 5 + 1") == edits);
+    CHECK (db->scalarInt (std::string ("SELECT count(*) FROM sample_user WHERE rating = sample_id - 1 - (sample_id - 1) / 5 * 5 + 1 AND sample_id <= ") + std::to_string (edits.load())) == edits);
+    CHECK_FALSE (before[(std::size_t) edits.load()].empty());
+    CHECK (ratingsAfter (edits.load()) == before[(std::size_t) edits.load()]);
     CHECK (lib::outdatedMetadataCount (*db, 0) == 0);
 }
 
