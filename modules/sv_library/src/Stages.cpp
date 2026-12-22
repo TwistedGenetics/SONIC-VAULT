@@ -195,13 +195,24 @@ std::int64_t updateMetadata (db::Database& db, const MetadataFilter& filter, boo
 {
     std::vector<std::int64_t> ids;
     {
-        std::string sql = "SELECT s.id FROM sample_files s JOIN libraries l ON l.id = s.library_id WHERE (?1 = 0 OR s.library_id = ?1) AND (?2 = 0 OR s.id = ?2)"
-                          " AND s.status NOT IN ('trashed')";
+        const bool given = ! filter.sampleIds.empty();
+        std::string sql = std::string ("SELECT s.id FROM sample_files s JOIN libraries l ON l.id = s.library_id WHERE (?1 = 0 OR s.library_id = ?1) AND ")
+                          + (given ? "s.id = ?2" : "(?2 = 0 OR s.id = ?2)") + " AND s.status NOT IN ('trashed')";
         if (filter.skipDisabled) sql += " AND l.enabled = 1";
         if (! filter.force) sql += " AND" + metadataOutdatedClause();
         auto st = db.prepare (sql + " ORDER BY s.id");
-        st.bind (1, filter.libraryId).bind (2, filter.sampleId);
-        while (st.step()) ids.push_back (st.int64 (0));
+        if (given)
+            for (const auto id : filter.sampleIds)
+            {
+                st.reset();
+                st.bind (1, filter.libraryId).bind (2, id);
+                if (st.step()) ids.push_back (id);
+            }
+        else
+        {
+            st.bind (1, filter.libraryId).bind (2, filter.sampleId);
+            while (st.step()) ids.push_back (st.int64 (0));
+        }
     }
     if (total) *total = (std::int64_t) ids.size();
     if (done) *done = 0;
