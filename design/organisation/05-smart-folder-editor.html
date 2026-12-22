@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Organisation 05: smart folder editor</title>
+<link rel="stylesheet" href="src/org.css">
+<style>
+  .sfe { left: 210px; top: 92px; width: 1180px; height: 800px; }
+  .sfe .cols2 { display: grid; grid-template-columns: 1fr 400px; height: 680px; }
+  .sfe .lft { padding: 18px 22px; border-right: 1px solid var(--line); }
+  .sfe .rgt { padding: 18px 20px; background: var(--base); }
+  .fl { display: grid; grid-template-columns: 120px 1fr; gap: 12px 14px; align-items: center; margin-bottom: 16px; }
+  .fl > label { color: var(--ink2); font-weight: 600; font-size: 15px; }
+  .rule { display: grid; grid-template-columns: 170px 150px 1fr 34px; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .rule .x { width: 34px; height: 34px; border-radius: 7px; display: grid; place-items: center; color: var(--ink2); border: 1px solid var(--line); }
+  .rule .x svg { width: 16px; height: 16px; transform: rotate(45deg); }
+  .h4 { font-size: 15px; font-weight: 700; margin: 4px 0 10px; display: flex; align-items: center; gap: 8px; }
+  .eq { background: var(--well); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+  .eq .q { font-weight: 600; margin-right: 4px; }
+  .pv { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+  .pv td { height: 32px; border-bottom: 1px solid #2B3038; white-space: nowrap; padding: 0 6px; }
+  .pv td.m { color: var(--ink2); text-align: right; }
+  .big { font-size: 28px; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<script src="../mockups/shared/sv.js"></script>
+<script src="src/icons.js"></script>
+<script src="src/org.js"></script>
+<script>
+ORG.boot(() => {
+  const T = ORG.T;
+  const tree = ORG.standardTree({ on: "Breaks" });
+  const sel = (t, w) => `<span class="field"${w ? ` style="width:${w}px"` : ""}>${t}<span class="caret">${ORG.chevDown}</span></span>`;
+  const rule = (a, b, c) => `<div class="rule">${sel(a)}${sel(b)}${c}<span class="x">${ORG.icon("ui.plus")}</span></div>`;
+  const pv = [["Reese_Rolling_Low_F#_174.wav", "F#1", "174"], ["Dark_Jungle_Reese_Bass_F#_174.wav", "F#1", "174"], ["Reese_Hollow_Rolling_F#.aif", "F#0", "172"],
+              ["Reese_Sharp_Mid_F#.wav", "F#2", "170"], ["Reese_Detuned_Roller_F#_172.wav", "F#1", "172"], ["Reese_Grit_Stab_F#_176.wav", "F#1", "176"],
+              ["Reese_Wide_Pulse_F#_170.wav", "F#1", "170"], ["Reese_Low_Drone_F#_174.wav", "F#0", "174"]]
+    .map(([n, k, b]) => `<tr><td>${n}</td><td class="m">${k}</td><td class="m">${b} BPM</td></tr>`).join("");
+  const dlg = `<div class="scrim"></div><div class="dlg sfe">
+    <header>${ORG.icon("ui.smart")}New smart folder<span class="sub">\u2014 fills itself from rules; nothing is copied or moved</span></header>
+    <div class="cols2"><div class="lft">
+      <div class="fl"><label>Name</label><span class="field focus" style="font-weight:600">Rolling Reese in F#<span style="width:2px;height:20px;background:var(--ink);margin-left:1px"></span></span>
+        <label>Put it in</label><span style="display:flex;gap:10px">${sel(ORG.icon("ui.group", "color:" + T.ink3) + " Smart folders", 290)}<span class="field" style="width:auto">${ORG.icon("ui.smart", "color:" + T.sky)} Colour and icon\u2026</span></span></div>
+      <div class="h4">Samples that match all of these rules</div>
+      ${rule("Category", "is", sel("Bass \u203a Reese"))}
+      ${rule("Tempo", "between", `<span style="display:flex;gap:8px;align-items:center"><span class="field" style="width:80px">170</span>and<span class="field" style="width:80px">176</span>BPM</span>`)}
+      ${rule("Root note", "is", sel("F# (any octave)"))}
+      ${rule("Genre", "is", sel("Jungle"))}
+      ${rule("Rating", "at least", `<span class="field" style="color:var(--gold);letter-spacing:2px">\u2605\u2605\u2605\u2606\u2606</span>`)}
+      ${rule("Words", "match", `<span class="field">rolling <span style="margin-left:auto;color:var(--ink3);font-size:14px">names, folders, tags, notes</span></span>`)}
+      ${rule("Where", "in", sel("All libraries"))}
+      <div style="display:flex;gap:10px;margin:6px 0 18px"><span class="btn">${ORG.icon("ui.plus")}Add rule</span><span class="btn">Add rule from current search</span></div>
+      <div class="h4">The same as searching for</div>
+      <div class="eq"><span class="q">rolling</span><span class="chip">Bass \u203a Reese</span><span class="chip t">Tempo 170\u2013176</span><span class="chip n">Note: F#</span><span class="chip g">Genre: Jungle</span><span class="chip t">\u2605 3+</span></div>
+      <p class="note" style="margin-top:10px">A smart folder is a saved search shown in the sidebar. It always gives the same results as this search, and updates as your libraries change.</p>
+    </div><div class="rgt">
+      <div class="note">Matches now</div><div class="big">128 samples</div>
+      <div class="note" style="margin:4px 0 14px">3 of them are on <b>Archive HDD</b>, which is offline.</div>
+      <table class="pv">${pv}</table>
+      <div class="note" style="margin-top:10px">\u2026 and 120 more</div>
+    </div></div>
+    <footer><span class="btn">${ORG.icon("ui.search")}Open as search</span><div class="r"><span class="btn">Cancel</span><span class="btn pri">Create smart folder</span></div></footer></div>`;
+  document.getElementById("app").innerHTML = ORG.top() + ORG.rail(1) +
+    `<nav class="side" aria-label="Sidebar">${ORG.tree(tree)}</nav>` + ORG.breaksMain() + ORG.folderInspector() + ORG.audition() + dlg;
+});
+</script>
+</body>
+</html>

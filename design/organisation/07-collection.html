@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Organisation 07: a collection with manual order, linked, offline and not-found items</title>
+<link rel="stylesheet" href="src/org.css">
+<style>
+  .chead { display: flex; align-items: center; gap: 12px; height: 64px; }
+  .chead h2 { font-size: 22px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+  .chead h2 svg { width: 26px; height: 26px; }
+  .chead .r { margin-left: auto; display: flex; gap: 8px; }
+  table.list tr.ghost td { opacity: .4; }
+  table.list tr.pend td { color: var(--ink3); }
+  .tbl { position: relative; }
+  .tbl .ins { position: absolute; left: 0; right: 0; height: 3px; background: var(--sel); border-radius: 2px; z-index: 3; }
+  .tbl .ins::before { content: ""; position: absolute; left: -5px; top: -3px; width: 7px; height: 7px; border: 2px solid var(--sel); border-radius: 50%; background: var(--base); }
+  .alias { color: var(--ink3); font-size: 14px; margin-left: 6px; }
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<script src="../mockups/shared/sv.js"></script>
+<script src="src/icons.js"></script>
+<script src="src/org.js"></script>
+<script>
+ORG.boot(() => {
+  const T = ORG.T;
+  const tree = ORG.standardTree({ on: "Rollers set" });
+  const off = '<span class="tag off">' + ORG.icon("ui.missing") + 'Archive HDD offline</span>';
+  const link = '<span class="tag link">' + ORG.icon("ui.link") + 'Linked \u00b7 in 2 places</span>';
+  const pend = '<span class="tag pend">' + ORG.icon("ui.pending") + 'Not found after restore</span>';
+  SV.samples.push({ id: 201, name: "Reese_Wide_Detuned_A_172", ext: "wav", cat: "Bass", sub: "Reese", root: "A1", key: "", bpm: "", dur: "3.10 s", wave: "reese", seed: 5, rating: 4 });
+  const rows = ORG.listRows([105, 1, 6, 201, 11, 12, 4, 102], { on: 1, handles: true, noRating: true, ghost: 12, extra: { 201: link, 4: off } });
+  const pendRow = `<tr class="pend"><td class="hdl">${ORG.icon("ui.drag-handle")}</td><td class="num">9</td><td class="ico" style="color:var(--ink3)">${ORG.icon("ui.pending")}</td>
+    <td>Hoover_Stab_Rave_F_172.wav</td><td colspan="3" style="color:var(--ink3)">Samples SSD \u203a Stabs (from the backup)</td><td>${pend}</td></tr>`;
+  const main = `<main class="main" aria-label="Collection">
+    <div class="chead"><h2>${ORG.icon("ui.collection", "color:" + T.gold)}Rollers set</h2><span style="color:var(--ink2)">Collection in My projects \u203a Live sets \u00b7 18 samples</span>
+      <span class="r"><span class="sortsel">Order: <b style="color:var(--ink)">Manual</b>${ORG.chevDown}</span><span class="btn">\u25b6 Play in order</span></span></div>
+    <div class="tbl"><table class="list"><thead><tr><th></th><th>#</th><th></th><th>Name</th><th>Category</th><th>Key / BPM</th><th>Length</th><th></th></tr></thead>
+      <tbody>${rows}${pendRow}</tbody></table><div class="ins" style="top:101px"></div>
+      <div class="drag" style="left:430px;top:84px">${ORG.icon("category.drums", "color:" + T.sky)}Closed_Hat_Shuffled_03.wav</div></div>
+    <div class="note" style="margin-top:12px">Order is yours: drag rows, or press \u2325\u2318\u2191 / \u2193. Sorting by a column shows a sorted view without changing the saved order.</div>
+  </main>`;
+  const insp = `<aside class="insp" aria-label="Inspector"><div class="itabs"><span class="on">Collection</span><span>Sample</span></div>
+    <h2>${ORG.icon("ui.collection", "color:" + T.gold)}Rollers set</h2><p class="sub">An ordered list of samples, like a crate. Collections have no sub-folders; use folders to nest.</p>
+    <div class="box"><h4>Contents</h4><div class="kv"><span>Samples</span><span>16 originals, 2 virtual</span><span>Linked</span><span>1 shared with TG Jungle Vol. 1</span><span>Offline</span><span>1 (Archive HDD)</span><span>Not found</span><span style="color:#FFD3CB">1 \u2014 kept, waiting to be matched</span></div></div>
+    <div class="warnbox" style="margin-bottom:12px"><b>1 sample from your backup was not found.</b> It stays in the list and is matched automatically when its drive or file returns (by content, then by path). <span style="text-decoration:underline">Find it\u2026</span></div>
+    <div style="display:flex;gap:8px;margin-bottom:12px"><span class="btn">Duplicate collection</span><span class="btn">Colour and icon\u2026</span></div>
+    <div class="safe">${ORG.icon("ui.lock")}<span>Removing a sample from a collection removes the reference only. The audio file is never touched.</span></div></aside>`;
+  document.getElementById("app").innerHTML = ORG.top({ tab: "Collections" }) + ORG.rail(1) +
+    `<nav class="side" aria-label="Sidebar">${ORG.tree(tree)}</nav>` + main + insp + ORG.audition();
+});
+</script>
+</body>
+</html>

@@ -68,6 +68,8 @@ MainComponent::MainComponent (AppModel& m)
     model.onSelection = [this] { StallScope s ("update inspector (selection)"); inspectorPanel.updateFromModel(); rack.repaint(); audition.repaint(); browserPanel.repaint(); };
     model.onData = [this] { StallScope s ("update inspector (data)"); sidebar.repaint(); inspectorPanel.updateFromModel(); browserPanel.repaint(); };
     model.onStatus = [this] { StallScope s ("update top bar"); top.updateFromModel(); };
+    // Stream B, component 9: the inspector's Collection tab opens the sidebar's colour and icon popover (screen 03).
+    inspectorPanel.nodeInspector().onColourAndIcon = [this] (std::int64_t node) { sidebar.showColourIcon (node); };
     model.onTransport = [this] { audition.repaint(); if (model.playing()) rack.repaint(); };
     model.onWaveforms = [this] { StallScope s ("repaint new waveforms"); browserPanel.repaint(); rack.repaint(); };
     rail.onSelect = [this] (int i)
@@ -232,6 +234,30 @@ bool MainComponent::keyPressed (const juce::KeyPress& k)
             if (k.getModifiers().isShiftDown()) model.redo(); else model.undo();
             return true;
         }
+    // Screen 02's shortcuts for the selected organisation row: ⇧⌘N new folder inside, ⌘D duplicate,
+    // ⌥← collapse everything inside (outside the undo history, D-39).
+    if (model.organisationSidebar() && model.source().nodeId > 0)
+    {
+        const virt::NodeId node { model.source().nodeId };
+        const auto mods = k.getModifiers();
+        if ((k.getKeyCode() == 'N' || k.getKeyCode() == 'n') && mods.isCommandDown() && mods.isShiftDown())
+        {
+            if (auto info = model.organisation().node (node); info && virt::childAllowed (info->kind, virt::NodeKind::folder)) model.createNode (node.value, virt::NodeKind::folder);
+            return true;
+        }
+        if ((k.getKeyCode() == 'D' || k.getKeyCode() == 'd') && mods.isCommandDown() && ! mods.isShiftDown())
+        {
+            model.organise ("Could not duplicate it", [&]() -> sv::Result<void> { auto r = model.organisation().duplicate (node); if (! r) return r.error(); return {}; });
+            return true;
+        }
+        if (k.getKeyCode() == juce::KeyPress::leftKey && mods.isAltDown())
+        {
+            (void) model.organisation().setCollapsedRecursive (node, true);
+            model.rebuildTree();
+            sidebar.repaint();
+            return true;
+        }
+    }
     return browserPanel.keyPressed (k);
 }
 
