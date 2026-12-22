@@ -93,7 +93,7 @@ exists. Work not committed scores nothing. FIXED is not VERIFIED: that needs the
 | B | 10 (with the badge) | 10 | 9 (all but 006; Linux). 006: Equal passes; Sensitivity reaches the detector but hardly changes the result, a proposal follows | 95 % |
 | C | 5 | 5 | 5 (Linux). The lead read all 1,916 changed test names: each only loses Vocal effect, none gains a category. Full suite: only the 4 intended failures. Merged. 018: the owner's exact case was not reproduced | 100 % |
 | D | 4 (005, 007, 015, DSP-Lab) | 4 | 3 (005 with simulated MIDI ports; 015 investigated; DSP-Lab report written, 8 failed rows explained in it). 007 is built, off, and waits for the reviewer. Merged | 88 % |
-| F | 2 (SV-ENG-001; 002, added 21:12) | 1 (001, merged) | 1 (001; Linux; D's independent check is being run again) | 50 % |
+| F | 2 (SV-ENG-001; 002, added 21:05) | 1 (001, merged) | 1 (001; Linux; D's independent check is being run again) | 50 % |
 | Second wave | 4 (010 with item 3; analyse selected; 43; 32) | 4 | 3 (010 merged; analyse selected; 43). 32 waits for its before and after images | 88 % |
 
 Lead decision, SV-BETA-010: "Keep this one" is stored in the existing `app_meta` table under `duplicate_choice/`. Accepted: no schema change, it is in
