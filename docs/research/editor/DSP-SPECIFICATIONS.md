@@ -189,8 +189,11 @@ enabled by default.
   Stream checks: 285 of 286. In each, the only failure is the S-5 harness (intended).
 - **Windows x64: the suite did not run (ERROR, no result).** The build stopped in `sv_s5_pghi` (MSVC C2589:
   the `max` macro of `<windows.h>`, included by r8brain). Only the golden print step ran there (18 of 18).
-  Fixed in 2043c3a9 by defining `NOMINMAX` for that target on Windows; the Windows suite's result is the
-  next CI run's.
+  Fixed in 2043c3a9 by defining `NOMINMAX` for that target on Windows.
+
+**CI at 2043c3a9** (PR run 50930092256, 22 December): Windows x64 277 of 278, Linux x64 with sanitizers 285
+of 286, macOS arm64 293 of 294, macOS ThreadSanitizer 290 of 291. In each, the only failure is the S-5
+harness (intended). The GUI build and screenshot job passed.
 
 ## 3. Clipping — implemented
 
