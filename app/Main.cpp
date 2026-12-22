@@ -3439,6 +3439,48 @@ private:
                            "D-51 (doc 10 §2): Move to Recently Deleted hides the virtual row (\"" + movedLabel + "\"), the sidebar's Recently deleted row and dialogue list it, "
                            "Put Back restores it, and Edit > Undo steps back through both");
                 }
+                // Screen 05 deviation 4: the editor's "Put it in" box shows the chosen place's icon before its name, and every
+                // place in its list carries its icon (the group the test made, its collection's parent, is chosen).
+                {
+                    const auto group = org.node (collection);
+                    auto setup = SmartFolderEditor::forNew (*model, group && group->parent ? std::optional<std::int64_t> (group->parent->value) : std::nullopt);
+                    auto* editor = SmartFolderEditor::show (main, *model, setup);
+                    main.resized();
+                    const bool shown = editor != nullptr && editor->placeIconShown();
+                    const int withIcons = editor != nullptr ? editor->placesWithIcons() : 0;
+                    if (editor != nullptr) snap (main, "d51-put-it-in.png");
+                    delete editor;
+                    check (shown && withIcons >= 1,
+                           "D-51 (screen 05 deviation 4): \"Put it in\" shows the chosen place's icon before its name, and " + std::to_string (withIcons) + " places in its list carry their icons");
+                }
+                // Screen 07 deviation 5: a row dragged by its handle in the saved order carries its chip (screen 04's: icon and
+                // name) at the pointer, with the insert line. Shown as a preview: nothing is moved.
+                {
+                    auto& browser = main.browser();
+                    const auto viewBefore = model->currentView();
+                    model->setView (View::list);                 // the saved order is a list (the test was in Grid)
+                    browser.updateFromModel();
+                    const int rows = (int) model->resultCount();
+                    const auto beforeOrder = snapshotState().collectionItems;
+                    const auto plain = browser.createComponentSnapshot (browser.getLocalBounds(), true, 1.0f);
+                    const bool previewing = rows >= 2 && browser.previewReorder (0, rows);
+                    const auto dragged = browser.createComponentSnapshot (browser.getLocalBounds(), true, 1.0f);
+                    const auto chip = browser.reorderChipBounds();
+                    // The chip's own fill (the theme's raised surface) at its left edge, where the plain list has none.
+                    const auto inside = chip.getSmallestIntegerContainer().getIntersection (browser.getLocalBounds());
+                    const bool drawn = previewing && chip.getWidth() > 60 && chip.getHeight() == 32.0f && browser.getLocalBounds().toFloat().contains (chip)
+                                       && dragged.getPixelAt (inside.getX() + 5, inside.getCentreY()) == theme().colour (C::raised).withAlpha (1.0f)
+                                       && plain.getPixelAt (inside.getX() + 5, inside.getCentreY()) != dragged.getPixelAt (inside.getX() + 5, inside.getCentreY());
+                    if (previewing) snap (main, "d51-drag-row-chip.png");
+                    browser.endReorderPreview();
+                    const auto after = browser.createComponentSnapshot (browser.getLocalBounds(), true, 1.0f);
+                    const bool gone = browser.reorderChipBounds().isEmpty() && after.getPixelAt (inside.getX() + 5, inside.getCentreY()) == plain.getPixelAt (inside.getX() + 5, inside.getCentreY());
+                    check (drawn && gone && snapshotState().collectionItems == beforeOrder,
+                           "D-51 (screen 07 deviation 5): a row dragged in the saved order shows its chip at the pointer (" + std::to_string ((int) chip.getWidth())
+                           + " x " + std::to_string ((int) chip.getHeight()) + " px, " + std::to_string (rows) + " rows); the preview moves nothing and leaves no chip");
+                    model->setView (viewBefore);
+                    browser.updateFromModel();
+                }
                 // Screen 05 with screen 03's popover (deviation 6): a smart folder created with a colour and an icon is one undo step.
                 {
                     const auto icon = org.builtinIcon ("genre.jungle");

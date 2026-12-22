@@ -30,6 +30,12 @@ if(TARGET sv_virtual)
   target_include_directories(sv_fuzz_organisation PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/organisation")
   catch_discover_tests(sv_tests_organisation DISCOVERY_MODE PRE_TEST TEST_PREFIX "organisation: " ADD_TAGS_AS_LABELS PROPERTIES TIMEOUT 600)
 
+  # Stream B's GUI never hands juce::String a UTF-8 literal it reads as ASCII (mojibake such as
+  # "counting\xE2\x80\xA6" drawn as "counting" and three Latin-1 characters; found on screen 05, D-51).
+  add_test(NAME "organisation: GUI text literals with UTF-8 escapes are never read as ASCII by juce String"
+           COMMAND ${CMAKE_COMMAND} -DGUI_DIR=${PROJECT_SOURCE_DIR}/app/gui -P ${CMAKE_CURRENT_LIST_DIR}/organisation/check_gui_utf8_literals.cmake)
+  set_tests_properties("organisation: GUI text literals with UTF-8 escapes are never read as ASCII by juce String" PROPERTIES LABELS "organisation;source-check")
+
   # The fuzz harnesses as ordinary tests (Linux: the harnesses use ELF weak symbols): every committed seed
   # (fuzz/seeds, minimised by run.sh) and named regression input (fuzz/regressions, inputs that once failed)
   # is replayed through its harness, whose invariants abort on any failure.

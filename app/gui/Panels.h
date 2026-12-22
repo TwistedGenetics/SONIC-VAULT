@@ -160,6 +160,12 @@ public:
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     bool keyPressed (const juce::KeyPress&) override;
     void updateFromModel();
+    /** Screen 07 (Stream B, captures and the self-test): shows a row of the saved order as it looks while dragged
+        to before row `to` (the insert line and the chip at the pointer), without moving anything. False when the
+        list is not a saved order or the row cannot be dragged (a reference not found). */
+    bool previewReorder (int from, int to);
+    void endReorderPreview();
+    juce::Rectangle<float> reorderChipBounds() const { return reorderChip; }
     void ensureSelectionVisible();
     /** Double-click on a virtual sample's row (doc 10): open it in the sample editor. */
     void mouseDoubleClick (const juce::MouseEvent&) override;
@@ -181,6 +187,8 @@ private:
     bool manualList() const;
     void mouseUp (const juce::MouseEvent&) override;
     int reorderFrom = -1, reorderTo = -1;
+    juce::Point<float> reorderPointer;                        // screen 07 deviation 5: where the dragged row's chip is drawn (Stream B)
+    juce::Rectangle<float> reorderChip;                       // the chip as last drawn (empty when none)
     juce::Rectangle<float> orderBox, playBox;                 // playBox: screen 07's "Play in order" (Stream B, D-51)
     std::unique_ptr<OrderPlayer> orderPlayer;
 };

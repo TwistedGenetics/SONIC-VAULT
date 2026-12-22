@@ -219,6 +219,11 @@ struct DragView
     int badge = 0;                             // samples: how many
 };
 
+/** Screens 04 and 07: the chip that follows the pointer during a drag (`.drag`: raised, 32 px, the icon and
+    name, a count badge for samples, a coral border and no-entry icon when refused). Returns its bounds. */
+juce::Rectangle<float> drawDragChip (juce::Graphics&, juce::Point<float> pointer, const std::string& icon, juce::Colour iconColour,
+                                     const juce::String& name, bool deny = false, int badge = 0);
+
 /** Draws screen 04's drag chip (raised, 32 px, the icon and name, a count badge for samples, a coral
     border and no-entry icon when refused) and the explanation box (the reason in words) over the window. */
 class DragOverlay final : public juce::Component
@@ -509,6 +514,10 @@ public:
     /** Adds a rule row by its field's name ("Category", "Tempo", "Root note", "Genre", "Rating", "Words",
         "Where"), as the Add rule menu does (screenshots draw a "Where: All libraries" row). */
     void addRuleRow (const juce::String& field);
+    /** Self-test (screen 05 deviation 4): whether the chosen place's icon is shown before its name in "Put it in",
+        with the name moved after it, and how many places in the list carry an icon. */
+    bool placeIconShown() const;
+    int placesWithIcons() const;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -543,6 +552,13 @@ private:
     juce::TextEditor name;
     juce::ComboBox parent, match;
     std::vector<std::optional<std::int64_t>> parentIds;
+    /** Screen 05 deviation 4 (D-51): each place's icon, parallel to parentIds, drawn before the chosen place's name in
+        the closed "Put it in" box (`placeIcon`, over the box, never taking a click) and before each name in its list. */
+    struct PlaceIcon { std::string key, custom; std::optional<juce::Colour> colour; };
+    std::vector<PlaceIcon> placeIcons;
+    std::unique_ptr<juce::Component> placeIcon;
+    void layoutPlaceIcon();
+    void lookAndFeelChanged() override;
     OrgButton colourButton { juce::String::fromUTF8 ("Colour and icon\xE2\x80\xA6"), "ui.smart" };
     OrgButton addRuleButton { "Add rule", "ui.plus" }, fromSearchButton { "Add rule from current search" };
     OrgButton openAsSearch { "Open as search", "ui.search" }, cancel { "Cancel" }, create { "Create smart folder", {}, true };

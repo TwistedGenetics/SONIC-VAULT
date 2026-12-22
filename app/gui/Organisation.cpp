@@ -89,6 +89,41 @@ void styleCombo (juce::ComboBox& c)
     c.setColour (juce::ComboBox::arrowColourId, t.colour (C::ink2));
 }
 
+/** Screen 05 deviation 4 (D-51): a place's icon (a custom icon from Sonic Vault's stored canonical PNG; a built-in
+    one in the place's colour, or in ink3 as the approved mockup draws the group). */
+template <typename Place>
+void drawPlaceIcon (juce::Graphics& g, const Place& p, juce::Rectangle<float> r)
+{
+    if (! p.custom.empty())
+    {
+        const auto image = juce::ImageCache::getFromFile (juce::File (juce::String::fromUTF8 (p.custom.c_str())));
+        if (image.isValid()) { g.drawImage (image, r); return; }
+    }
+    if (! p.key.empty()) theme().drawIcon (g, p.key, r, p.colour.value_or (theme().colour (C::ink3)));
+}
+
+template <typename Place>
+std::unique_ptr<juce::Drawable> placeIconDrawable (const Place& p)
+{
+    juce::Image image (juce::Image::ARGB, 36, 36, true);
+    {
+        juce::Graphics g (image);
+        g.addTransform (juce::AffineTransform::scale (2.0f));       // drawn at 2x, shown at the menu's size
+        drawPlaceIcon (g, p, { 0, 0, 18, 18 });
+    }
+    auto d = std::make_unique<juce::DrawableImage>();
+    d->setImage (image);
+    return d;
+}
+
+/** The chosen place's icon over the closed box; clicks go through to the box. */
+struct PlaceIconView final : juce::Component
+{
+    std::function<void (juce::Graphics&)> draw;
+    PlaceIconView() { setInterceptsMouseClicks (false, false); }
+    void paint (juce::Graphics& g) override { if (draw) draw (g); }
+};
+
 /** The chips of the equivalent search: the words, then one chip per rule, as the search bar draws them. */
 struct Chip { juce::String text; C bg, ink; bool words = false; };
 } // namespace
@@ -593,6 +628,7 @@ SmartFolderEditor::SmartFolderEditor (AppModel& m, Setup s) : model (m), setup (
     styleCombo (parent);
     parent.addItem ("Top level", 1);
     parentIds.push_back (std::nullopt);
+    placeIcons.push_back ({});
     auto& o = model.organisation();
     std::function<void (std::optional<virt::NodeId>, int)> walk = [&] (std::optional<virt::NodeId> at, int depth)
     {
@@ -607,7 +643,17 @@ SmartFolderEditor::SmartFolderEditor (AppModel& m, Setup s) : model (m), setup (
             auto label = o.label (id);
             const std::string text = std::string ((std::size_t) depth * 4, ' ') + (label ? label->display() : info->name);
             parentIds.push_back (id.value);
-            parent.addItem (utf8 (text), (int) parentIds.size());
+            PlaceIcon pi;
+            if (info->icon && info->icon->kind == virt::IconRef::Kind::custom) pi.custom = (model.iconFolder() / (info->icon->key + ".png")).string();
+            else pi.key = info->icon ? info->icon->key
+                                     : info->kind == virt::NodeKind::group ? std::string ("ui.group")
+                                     : info->kind == virt::NodeKind::songProject ? std::string ("ui.song-project") : std::string ("ui.folder");
+            if (info->colour) pi.colour = juce::Colour::fromString ("ff" + utf8 (info->colour->substr (1)));
+            placeIcons.push_back (pi);
+            juce::PopupMenu::Item item (utf8 (text));
+            item.itemID = (int) parentIds.size();
+            item.image = placeIconDrawable (pi);
+            parent.getRootMenu()->addItem (std::move (item));
             walk (id, depth + 1);
         }
     };
@@ -618,6 +664,17 @@ SmartFolderEditor::SmartFolderEditor (AppModel& m, Setup s) : model (m), setup (
         parent.setSelectedId (selectedId, juce::dontSendNotification);
     }
     addAndMakeVisible (parent);
+    {
+        auto view = std::make_unique<PlaceIconView>();
+        view->draw = [this] (juce::Graphics& g)
+        {
+            const int i = parent.getSelectedId() - 1;
+            if (i >= 0 && i < (int) placeIcons.size()) drawPlaceIcon (g, placeIcons[(std::size_t) i], { 0, 0, 18, 18 });
+        };
+        placeIcon = std::move (view);
+        addAndMakeVisible (*placeIcon);          // after the box: drawn over it
+    }
+    parent.onChange = [this] { layoutPlaceIcon(); };
 
     // D-38: All or Any, inside the heading's sentence ("Samples that match all of these rules").
     styleCombo (match);
@@ -662,6 +719,7 @@ SmartFolderEditor* SmartFolderEditor::show (juce::Component& owner, AppModel& mo
     auto* editor = new SmartFolderEditor (model, std::move (setup));
     editor->setBounds (owner.getLocalBounds());
     owner.addAndMakeVisible (editor);
+    editor->layoutPlaceIcon();                   // the box's label is new once the editor is in the window's look
     editor->onClose = [editor] { juce::MessageManager::callAsync ([editor] { delete editor; }); };
     editor->name.grabKeyboardFocus();
     return editor;
@@ -1023,6 +1081,46 @@ juce::Rectangle<int> SmartFolderEditor::dialogBounds() const
 
 juce::Rectangle<float> SmartFolderEditor::fieldFrame (const juce::Component& c) const { return c.getBounds().toFloat(); }
 
+void SmartFolderEditor::layoutPlaceIcon()
+{
+    if (! placeIcon) return;
+    const int i = parent.getSelectedId() - 1;
+    const bool icon = i >= 0 && i < (int) placeIcons.size() && (! placeIcons[(std::size_t) i].key.empty() || ! placeIcons[(std::size_t) i].custom.empty());
+    placeIcon->setBounds (parent.getX() + 10, parent.getY() + (parent.getHeight() - 18) / 2, 18, 18);
+    placeIcon->setVisible (icon);
+    placeIcon->repaint();
+    // The box's text starts after the icon (the label is the box's own child; JUCE makes a new one when the look
+    // changes, so this runs again then).
+    for (auto* c : parent.getChildren())
+        if (auto* l = dynamic_cast<juce::Label*> (c))
+        {
+            const juce::BorderSize<int> border (1, icon ? 34 : 5, 1, 5);
+            if (l->getBorderSize() != border) l->setBorderSize (border);
+        }
+}
+
+bool SmartFolderEditor::placeIconShown() const
+{
+    if (! placeIcon || ! placeIcon->isVisible()) return false;
+    for (auto* c : parent.getChildren())
+        if (auto* l = dynamic_cast<juce::Label*> (c)) return l->getBorderSize().getLeft() >= 28;
+    return false;
+}
+
+int SmartFolderEditor::placesWithIcons() const
+{
+    int n = 0;
+    for (juce::PopupMenu::MenuItemIterator it (*const_cast<juce::ComboBox&> (parent).getRootMenu()); it.next();)
+        if (it.getItem().image != nullptr) ++n;
+    return n;
+}
+
+void SmartFolderEditor::lookAndFeelChanged()
+{
+    juce::Component::SafePointer<SmartFolderEditor> self (this);
+    juce::MessageManager::callAsync ([self] { if (self != nullptr) self->layoutPlaceIcon(); });
+}
+
 void SmartFolderEditor::resized()
 {
     const auto d = dialogBounds();
@@ -1031,6 +1129,7 @@ void SmartFolderEditor::resized()
     const int y0 = d.getY() + headerH + padTop;
     name.setBounds (fx, y0, leftRight - fx, fieldH);
     parent.setBounds (fx, y0 + fieldH + 12, 290, fieldH);
+    layoutPlaceIcon();
     colourButton.setBounds (parent.getRight() + 10, parent.getY(), colourButton.idealWidth(), fieldH);
     rulesTop = parent.getBottom() + 16 + 4 + 20 + 10;
     // The All/Any choice sits in the heading's sentence, after "Samples that match".
@@ -1255,7 +1354,7 @@ void SmartFolderEditor::paint (juce::Graphics& g)
     {
         g.setFont (t.fontPx (14));
         g.setColour (t.colour (C::ink3));
-        g.drawText ("counting\xE2\x80\xA6", juce::Rectangle<float> (rx + textWidth (t.fontPx (28, Weight::bold), big) + 10, y, 120, 34), juce::Justification::centredLeft);
+        g.drawText (juce::String::fromUTF8 ("counting\xE2\x80\xA6"), juce::Rectangle<float> (rx + textWidth (t.fontPx (28, Weight::bold), big) + 10, y, 120, 34), juce::Justification::centredLeft);
     }
     y += 34 + 4;
     g.setFont (t.fontPx (14.5f));
@@ -1800,9 +1899,8 @@ IconImportDialog::IconImportDialog (AppModel& m, std::int64_t n, std::filesystem
     if (ec) refuse ("The file cannot be read", fileName + " could not be opened.");
     else if (bytes > limits.maxFileBytes)
     {
-        char size[32];
-        std::snprintf (size, sizeof size, "%.1f MB", (double) bytes / (1024.0 * 1024.0));
-        refuse ("File too big", fileName + " is " + size + ". Icons can be up to 2 MB.");
+        const auto r = virt::png::refusalForFileSize (fileName, bytes, limits);
+        refuse (r.title, r.reason);
     }
     else
     {
@@ -1811,21 +1909,10 @@ IconImportDialog::IconImportDialog (AppModel& m, std::int64_t n, std::filesystem
         auto canonical = virt::png::canonicalise (data, limits);
         if (! canonical)
         {
-            const auto& code = canonical.error().code;
-            const auto& message = canonical.error().message;
-            const std::string title = code == virt::errc::notPng ? "Not a PNG file"
-                                    : code == virt::errc::tooSmall ? "Image too small"
-                                    : code == virt::errc::tooLarge ? "Image too large"
-                                    : code == virt::errc::damaged ? "The PNG is damaged"
-                                    : message.find ("nterlac") != std::string::npos ? "Interlaced PNG" : "This PNG cannot be used";
-            // Screen 09's wording where the reason is known here; otherwise the checker's own message.
+            // Screen 09's wording for each case, with the checker's measured sizes and kind of damage (virt::png::refusal).
             const bool jpeg = data.size() >= 3 && (unsigned char) data[0] == 0xFF && (unsigned char) data[1] == 0xD8 && (unsigned char) data[2] == 0xFF;
-            if (code == virt::errc::notPng)
-                refuse (title, fileName + (jpeg ? " is a JPEG image." : " is not a PNG image.") + " Icons must be PNG files: export it as PNG and try again.");
-            else if (title == "Interlaced PNG")
-                refuse (title, fileName + " is interlaced, which icons don\xE2\x80\x99t support yet. Save it again without interlacing.");
-            else
-                refuse (title, fileName + ": " + message);
+            const auto r = virt::png::refusal (fileName, canonical.error(), jpeg);
+            refuse (r.title, r.reason);
         }
         else
         {
@@ -2027,32 +2114,40 @@ void IconImportDialog::paint (juce::Graphics& g)
 namespace sv::gui {
 
 // ---- screen 04: the drag chip and the explanation --------------------------------------------------------
-void DragOverlay::paint (juce::Graphics& g)
+juce::Rectangle<float> drawDragChip (juce::Graphics& g, juce::Point<float> pointer, const std::string& icon, juce::Colour iconColour,
+                                     const juce::String& name, bool deny, int badgeCount)
 {
-    if (view.mode == DragView::Mode::none) return;
     const auto& t = theme();
-    const bool deny = view.mode == DragView::Mode::deny;
     // `.drag`: 32 px, padding 0 12 0 10, 8 px gaps, semibold 15 px, raised with a line border and a shadow.
     const auto cf = t.fontPx (15, Weight::semibold);
     const auto bf = t.fontPx (14, Weight::bold);
-    const juce::String badge = view.badge > 0 ? juce::String (view.badge) : juce::String();
+    const juce::String badge = badgeCount > 0 ? juce::String (badgeCount) : juce::String();
     const float badgeW = badge.isEmpty() ? 0.0f : textWidth (bf, badge) + 16 + 8;
-    const float w = 10 + 18 + 8 + textWidth (cf, view.chip) + badgeW + 12;
-    const auto chip = juce::Rectangle<float> (view.pointer.x + 6, view.pointer.y - 8, w, 32);
+    const float w = 10 + 18 + 8 + textWidth (cf, name) + badgeW + 12;
+    const auto chip = juce::Rectangle<float> (pointer.x + 6, pointer.y - 8, w, 32);
     juce::DropShadow (t.colour (C::scrim).withAlpha (0.45f), 22, { 0, 8 }).drawForRectangle (g, chip.toNearestInt());
     g.setColour (t.colour (C::raised));
     g.fillRoundedRectangle (chip, 8);
     g.setColour (deny ? t.colour (C::coral) : t.colour (C::line));
     g.drawRoundedRectangle (chip.reduced (0.5f), 8, 1);
-    t.drawIcon (g, deny ? "ui.not-allowed" : view.chipIcon, { chip.getX() + 10, chip.getCentreY() - 9, 18, 18 }, deny ? t.colour (C::coral) : view.chipColour);
+    t.drawIcon (g, deny ? "ui.not-allowed" : icon, { chip.getX() + 10, chip.getCentreY() - 9, 18, 18 }, deny ? t.colour (C::coral) : iconColour);
     g.setColour (t.colour (C::ink));
     g.setFont (cf);
-    g.drawText (view.chip, juce::Rectangle<float> (chip.getX() + 36, chip.getY(), textWidth (cf, view.chip) + 2, 32), juce::Justification::centredLeft);
+    g.drawText (name, juce::Rectangle<float> (chip.getX() + 36, chip.getY(), textWidth (cf, name) + 2, 32), juce::Justification::centredLeft);
     if (badge.isNotEmpty())
     {
         const auto b = juce::Rectangle<float> (chip.getRight() - 12 - (badgeW - 8), chip.getCentreY() - 10, badgeW - 8, 20);
         drawPill (g, b, badge, t.colour (C::sel), t.colour (C::selInk), bf);
     }
+    return chip;
+}
+
+void DragOverlay::paint (juce::Graphics& g)
+{
+    if (view.mode == DragView::Mode::none) return;
+    const auto& t = theme();
+    const bool deny = view.mode == DragView::Mode::deny;
+    const auto chip = drawDragChip (g, view.pointer, view.chipIcon, view.chipColour, view.chip, deny, view.badge);
     if (view.tipTitle.isEmpty()) return;
     // `.tip`: well, line border (coral when refused), 8 px corners, padding 8 12, 14.5 px, the first line bold.
     const auto tf = t.fontPx (14.5f, Weight::bold), rf = t.fontPx (14.5f);
@@ -3245,7 +3340,7 @@ void VirtualInspector::paint (juce::Graphics& g)
     y += 22 + 6;
     // Where it comes from.
     juce::String sub = "A recipe applied to " + utf8 (info.sourceFilename.empty() ? std::string ("its original") : info.sourceFilename);
-    if (info.variationOf && ! info.variationOfName.empty()) sub += ", made from \xE2\x80\x9C" + utf8 (info.variationOfName) + "\xE2\x80\x9D";
+    if (info.variationOf && ! info.variationOfName.empty()) sub += juce::String::fromUTF8 (", made from \xE2\x80\x9C") + utf8 (info.variationOfName) + "\xE2\x80\x9D";
     sub += ".";
     juce::AttributedString subText;
     subText.append (sub, t.fontPx (14.5f), t.colour (C::ink2));
@@ -3306,7 +3401,7 @@ void VirtualInspector::paint (juce::Graphics& g)
         {
             const juce::String places = info.references == 0 ? juce::String ("Not in a folder or collection")
                                       : info.references == 1 ? juce::String ("In 1 folder or collection")
-                                      : "Linked \xC2\xB7 in " + juce::String (info.references) + " places";
+                                      : juce::String::fromUTF8 ("Linked \xC2\xB7 in ") + juce::String (info.references) + " places";
             g.setColour (info.references > 1 ? t.colour (C::sky) : t.colour (C::ink)); g.setFont (t.fontPx (15));
             g.drawText (places, value, juce::Justification::centredLeft);
         }
