@@ -5431,6 +5431,75 @@ private:
         edit ("tag", [&] { model->addTagTo (ids, "measured"); });
         edit ("category", [&] { model->setPrimaryCategories (ids, taxon); });
     }
+    // ---- SV-ENG-005: a library removed while its samples are in the undo history ------------------------------------
+    /** Three small libraries of generated files and a model of their own, under OUTDIR. sample_files.id is reused by SQLite:
+        the files added after the last library was removed get the removed files' ids. */
+    struct Removal
+    {
+        fs::path dir;
+        std::unique_ptr<AppModel> m;
+        std::int64_t first = 0, second = 0, third = 0;
+        std::vector<std::int64_t> a, b, c;                 // the samples of each
+        Removal (const fs::path& where, const char* name) : dir (where / name)
+        {
+            std::error_code ec;
+            fs::remove_all (dir, ec);
+            unsigned seed = 21;
+            for (const char* f : { "First", "Second", "Third" }) svault::generateLibrary (dir / f, 3, seed++);
+            AppModel::Options o;
+            o.database = dir / "data" / "library.sqlite"; o.peaks = dir / "data" / "peaks.sqlite";
+            o.audio = false; o.simulatedAudio = true; o.watchFolders = false; o.autoUpdate = false;
+            m = std::make_unique<AppModel> (o);
+            m->setOrganisationSidebar (true);
+            first = add ("First", a);
+            second = add ("Second", b);
+        }
+        std::int64_t add (const char* folder, std::vector<std::int64_t>& ids)
+        {
+            wait();
+            const auto id = m->addLibrary (dir / folder);
+            m->rescan (false, 0, "selection self-test");
+            wait();
+            auto st = m->database().prepare ("SELECT id FROM sample_files WHERE library_id = ?1 ORDER BY id");
+            st.bind (1, id);
+            while (st.step()) ids.push_back (st.int64 (0));
+            return id;
+        }
+        void addThird() { third = add ("Third", c); }
+        void wait()
+        {
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            while (m->scanRunning() && juce::Time::getMillisecondCounterHiRes() - t0 < 60000.0) { m->poll(); juce::Thread::sleep (10); }
+            m->poll();
+        }
+        int rating (std::int64_t id) { return (int) m->database().scalarInt ("SELECT COALESCE((SELECT rating FROM sample_user WHERE sample_id = " + std::to_string (id) + "), 0)"); }
+    };
+    void removedLibraries()
+    {
+        {
+            // A: the removed files' ids are given to other files, which the person has rated.
+            Removal r (out, "removed-a");
+            for (auto id : r.b) r.m->setRating (id, 5);
+            r.m->removeLibrary (r.second);
+            r.addThird();
+            const bool reused = r.b == r.c && r.b.size() == 3;
+            for (auto id : r.c) sv::library::setRating (r.m->database(), id, 2);
+            for (int k = 0; k < 3 && r.m->canUndo(); ++k) r.m->undo();
+            bool kept = true;
+            for (auto id : r.c) kept = kept && r.rating (id) == 2;
+            check (r.c.size() == 3 && kept, std::string ("SV-ENG-005 A: Undo of ratings of a removed library's files leaves the files added since as the person rated them")
+                   + (reused ? " (they have the removed files' ids)" : " (their ids are new)"));
+        }
+        {
+            // B: nothing added. The older step, of a file still there, can be undone.
+            Removal r (out, "removed-b");
+            r.m->setRating (r.a[0], 4);
+            r.m->setRating (r.b[0], 5);
+            r.m->removeLibrary (r.second);
+            for (int k = 0; k < 3 && r.m->canUndo(); ++k) r.m->undo();
+            check (r.rating (r.a[0]) == 0 && ! r.m->canUndo(), "SV-ENG-005 B: a step about a removed file does not block the one before it");
+        }
+    }
     void panelCleared()
     {
         model->clearSelection();
@@ -5442,6 +5511,7 @@ private:
     void finish()
     {
         stopTimer();
+        removedLibraries();
         if (measureBatch) measure();
         // The next launch: the same database opened again makes nothing of its own.
         if (nodesMade > 0)
