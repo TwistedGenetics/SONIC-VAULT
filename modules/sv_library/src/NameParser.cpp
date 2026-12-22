@@ -296,7 +296,10 @@ ParsedName parseName (const Vocabulary& vocab, std::string_view stem, const std:
         if (fx != out.categories.end() && std::any_of (out.categories.begin(), out.categories.end(), voice))
             if (auto effect = vocab.bySlug ("category", "vocals.fx"))
             {
+                // Beside the FX it came from: of labels equally strong, the first is the primary one.
                 const LabelHit base = *fx;
+                if (std::none_of (out.categories.begin(), out.categories.end(), [&] (const LabelHit& h) { return h.term.taxonId == effect->taxonId; }))
+                    out.categories.insert (fx, { *effect, 0, base.source, base.matched });
                 addLabel (out.categories, *effect, (0.6 + 0.05 * std::min (2, effect->depth)) * effectWeight, base.source, base.matched);
             }
     }

@@ -323,17 +323,20 @@ TEST_CASE ("SV-BETA-009: measured, 10,000 names updated while ratings are being 
         for (int i = 1; running; ++i)
         {
             const auto t0 = clock::now();
-            lib::setRating (*other, i % 1000 + 1, i % 6);
+            try { lib::setRating (*other, i % 1000 + 1, i % 6); } catch (const std::exception&) { waits.push_back (1e9); break; }   // shown as the longest wait
             waits.push_back (std::chrono::duration<double, std::milli> (clock::now() - t0).count());
             std::this_thread::sleep_for (std::chrono::milliseconds (50));
         }
     });
     const auto t0 = clock::now();
-    const auto n = lib::updateMetadata (*db, {}, false);
+    std::int64_t n = -1;
+    std::string problem;
+    try { n = lib::updateMetadata (*db, {}, false); } catch (const std::exception& e) { problem = e.what(); }
     const double seconds = std::chrono::duration<double> (clock::now() - t0).count();
     running = false;
     person.join();
     std::sort (waits.begin(), waits.end());
+    CHECK (problem == "");
     CHECK (n == outdated);
     std::printf ("[measure] %lld of %lld names updated in %.2f s; %zu ratings set meanwhile, median wait %.1f ms, longest %.1f ms\n", (long long) n, (long long) outdated, seconds,
                  waits.size(), waits.empty() ? 0.0 : waits[waits.size() / 2], waits.empty() ? 0.0 : waits.back());
