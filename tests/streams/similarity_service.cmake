@@ -7,6 +7,7 @@ if(TARGET sv_similarity_service)
     ${CMAKE_CURRENT_LIST_DIR}/similarity_service/test_library_similarity.cpp
     ${CMAKE_CURRENT_LIST_DIR}/similarity_service/test_service_invariants.cpp
     ${CMAKE_CURRENT_LIST_DIR}/similarity_service/test_keep_preview.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/similarity_service/test_duplicate_review.cpp
     ${CMAKE_CURRENT_LIST_DIR}/similarity_service/bench_service.cpp)
   # the scale bench (hidden) seeds a catalogue with svault's synthetic rows: only where that library is built
   if(TARGET sv_synthetic)

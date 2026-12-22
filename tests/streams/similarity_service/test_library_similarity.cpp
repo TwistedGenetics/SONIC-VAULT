@@ -173,6 +173,7 @@ struct Library
         svc::Options o;
         o.database = dbFile;
         o.cache = cache;
+        o.experimentalNearDuplicates = true;   // off by default since D-58: these cases test what the switch turns on
         return o;
     }
 };
@@ -662,6 +663,7 @@ TEST_CASE ("similarity service: the experimental near-duplicate suggestions swit
     auto service = std::make_unique<svc::LibrarySimilarity> (off);
     CHECK_FALSE (service->experimentalNearDuplicates());
     CHECK (svc::Options {}.experimentalNearDuplicates == svc::experimentalNearDuplicatesDefault);   // the one constant
+    CHECK_FALSE (svc::experimentalNearDuplicatesDefault);   // owner item 3 = b (D-58): off unless the user turns it on
     service->requestUpdate();
     REQUIRE (service->waitIdle (180s));
     const auto A = idOf (*db, "Reese_A.wav"), copy = idOf (*db, "Reese_A copy.wav"), tagged = idOf (*db, "Reese_A tagged.wav");

@@ -48,7 +48,8 @@ endif()
 # (tests/streams/similarity_service/test_service_invariants.cpp).
 if(TARGET sv_db AND TARGET sv_audio_io AND TARGET sv_library)
   add_library(sv_similarity_service STATIC "${CMAKE_CURRENT_SOURCE_DIR}/sv_similarity_service/src/LibrarySimilarity.cpp"
-              "${CMAKE_CURRENT_SOURCE_DIR}/sv_similarity_service/src/KeepDecisionsDb.cpp")
+              "${CMAKE_CURRENT_SOURCE_DIR}/sv_similarity_service/src/KeepDecisionsDb.cpp"
+              "${CMAKE_CURRENT_SOURCE_DIR}/sv_similarity_service/src/DuplicateReview.cpp")
   target_include_directories(sv_similarity_service PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/sv_similarity_service/include")
   # sv_library is public: KeepDecisionsDb.h maps library::AudioHashSuccession (migration 0014, Stream A)
   target_link_libraries(sv_similarity_service PUBLIC sv_similarity sv_core sv_library PRIVATE sv_db sv_audio_io sv_contracts sv_build_flags)

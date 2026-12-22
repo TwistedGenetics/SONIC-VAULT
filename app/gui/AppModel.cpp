@@ -4,6 +4,7 @@
 #include "PitchWarning.h"
 #include "StallMonitor.h"
 #include "Theme.h"
+#include "sv/similarity_service/DuplicateReview.h"
 #include "sv/analysis/Features.h"
 #include "sv/audio_io/PcmReader.h"
 #include "sv/contracts/Render.h"
@@ -2955,6 +2956,24 @@ std::optional<std::string> AppModel::recordPairDecision (std::int64_t sampleId, 
     const auto r = decision ? similar->decide (*db, sampleId, otherId, *decision, shownScore) : similar->withdraw (*db, sampleId, otherId);
     if (! r) return r.error().message;
     return std::nullopt;
+}
+
+std::optional<std::string> AppModel::chooseDuplicateToKeep (similarity::Classification kind, const std::string& groupKey, std::optional<std::int64_t> sampleId)
+{
+    if (auto why = writesBlocked()) return why;
+    StallScope scope ("duplicate review note");
+    const auto r = similarity::service::chooseToKeep (*db, kind, groupKey, sampleId);
+    if (! r) return r.error().message;
+    return std::nullopt;
+}
+
+bool AppModel::selectSample (std::int64_t id)
+{
+    StallScope scope ("show a sample in the browser");
+    const auto at = engineSearch->indexOf (parsed.query, id);
+    if (! at) return false;
+    select ((int) *at, false);
+    return true;
 }
 
 void AppModel::togglePlay() { if (engine.isPlaying()) stop(); else auditionSelected(); }
