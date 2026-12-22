@@ -253,14 +253,15 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         now ([this] { check (! win().standingNotice().empty(), "honest: an edit that becomes unplayable while it plays stops, and is named; it does not turn into the original"); });
     }
 
-    /** 48 kick-like hits, 176 ms apart, at 0, -6, -12, -18, -24 and -30 dB in turn, over noise at -60 dBFS: a signal on which
+    /** 48 kick-like hits, 176 ms apart, at 0, -6, -12, -18, -24 and -30 dB in turn, with a click, over noise at -74 dBFS: a signal on which
         the detector's own range of sensitivity finds more hits at the top than at the bottom. */
     static std::vector<double> gradedHits (int rate)
     {
         const int hits = 48, step = (int) (0.1764 * rate);
         std::vector<double> x ((std::size_t) (hits * step + rate / 2));
         std::uint32_t z = 12345;
-        for (auto& v : x) { z = z * 1664525u + 1013904223u; v = 0.001 * ((double) z / 2147483648.0 - 1.0); }
+        const auto noise = [&z] { z = z * 1664525u + 1013904223u; return (double) z / 2147483648.0 - 1.0; };
+        for (auto& v : x) v = 0.0002 * noise();
         for (int h = 0; h < hits; ++h)
         {
             const double a = 0.5 * std::pow (10.0, -6.0 * ((h * 5 + h / 6) % 6) / 20.0);
@@ -269,7 +270,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             {
                 const double t = (double) i / rate;
                 phase += 2 * 3.141592653589793 * (45.0 + 80.0 * std::exp (-t / 0.03)) / rate;
-                x[(std::size_t) (rate / 20 + h * step + i)] += a * std::sin (phase) * std::exp (-t / 0.12) * std::min (1.0, (i + 1) / (0.0008 * rate));
+                x[(std::size_t) (rate / 20 + h * step + i)] += a * (std::sin (phase) * std::exp (-t / 0.12) + 0.25 * noise() * std::exp (-t / 0.002)) * std::min (1.0, (i + 1) / (0.0008 * rate));
             }
         }
         return x;
