@@ -1,0 +1,29 @@
+{
+ "dev12": {
+  "sha256": "c5275555b25684df4ee45e319070865f71e13396a4e9a2e5180c16c43b1a0994",
+  "records": 254,
+  "kinds": {
+   "loop-1bar": 42,
+   "loop-2bar": 42,
+   "loop-4bar": 14,
+   "loop-8bar": 14,
+   "loop-16bar": 14,
+   "excerpt": 24,
+   "none": 104
+  }
+ },
+ "fresh12": {
+  "sha256": "25818a31cefcd080b1ff6455f6b908897ef03bbe4467b316a84074354da7cb4e",
+  "records": 307,
+  "kinds": {
+   "loop-1bar": 57,
+   "loop-2bar": 57,
+   "loop-4bar": 19,
+   "loop-8bar": 19,
+   "loop-16bar": 19,
+   "excerpt": 32,
+   "none": 104
+  }
+ },
+ "note": "Hashes of the generated material only. No method was run to make this file."
+}
