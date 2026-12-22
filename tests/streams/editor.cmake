@@ -2,7 +2,7 @@
 set(SV_EDITOR_TEST_SOURCES
   ${PROJECT_SOURCE_DIR}/tests/unit/test_main.cpp
   ${CMAKE_CURRENT_LIST_DIR}/editor/test_recipe.cpp)
-foreach(sv_editor_optional test_dsp test_render test_editor_session test_slicing test_processing test_measure test_stretch_eval test_golden test_resampling test_convert test_loudness test_effects test_editor_controller test_render_interface test_editor_document test_editor_keyboard test_slice_detectors test_spectrogram_lanes test_editor_params test_vintage test_channels test_stretch_harness_checks)
+foreach(sv_editor_optional test_dsp test_render test_editor_session test_slicing test_processing test_measure test_stretch_eval test_golden test_resampling test_convert test_loudness test_effects test_editor_controller test_render_interface test_editor_document test_editor_keyboard test_slice_detectors test_spectrogram_lanes test_editor_params test_vintage test_channels test_stretch_harness_checks test_h1_proposal_eval test_channels_more)
   if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/editor/${sv_editor_optional}.cpp")
     list(APPEND SV_EDITOR_TEST_SOURCES "${CMAKE_CURRENT_LIST_DIR}/editor/${sv_editor_optional}.cpp")
   endif()
@@ -98,4 +98,10 @@ if(SV_S5_CANDIDATES)
   target_compile_definitions(sv_s5_stereo_candidates PRIVATE SV_S5_HAVE_SIGNALSMITH=1 SV_S5_HAVE_BUNGEE=1)
   target_compile_options(sv_s5_stereo_candidates PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>)
   target_link_libraries(sv_s5_stereo_candidates PRIVATE sv_dsp sv_s5_bungee sv_tp_r8brain)
+  # offline speed of the four evaluated stretchers (STRETCH-COMPARISON-2026-12-22.md): evaluation only
+  add_executable(sv_s5_perf "${CMAKE_CURRENT_LIST_DIR}/editor/eval/s5_perf.cpp")
+  target_include_directories(sv_s5_perf PRIVATE "${CMAKE_CURRENT_LIST_DIR}/editor" "${sv_s5_stretch_SOURCE_DIR}" "${sv_s5_linear_SOURCE_DIR}/include")
+  target_compile_definitions(sv_s5_perf PRIVATE SV_S5_HAVE_SIGNALSMITH=1 SV_S5_HAVE_BUNGEE=1)
+  target_compile_options(sv_s5_perf PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>)
+  target_link_libraries(sv_s5_perf PRIVATE sv_dsp sv_s5_bungee sv_tp_r8brain)
 endif()
