@@ -8,9 +8,9 @@ candidate (owner package Q5). Every figure here was run. "Not run" means it was 
 | Item | Value |
 |---|---|
 | Branch | `integration/2026-12-14` (PR #15, draft, CI only, not merged) |
-| Latest fully tested head | `1a58ba3b`: integration run 23 (50938172830), all six streams' D-51 work to 22 December including the INV-01 test fix (KI-74), only the 3 intended gating failures on every job (runs 21 and 22 likewise) |
-| DMG (CI test build) | `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-1a58ba3b-macOS.dmg`, artifact `SONIC-VAULT-macOS-test-build` of run 50938172830 |
-| SHA-256 | `60bfdcc8a1ec132ed5698f05634d12ca8da7f10de3204a4d0445ceba6cf94078` (printed by CI, beside the DMG as `.dmg.sha256`) |
+| Latest fully tested head | `e392b525`: integration run 26 (50972931882), all six streams' D-51 work to 22 December 05:00, only the **four** intended gating failures on every job (key/0.3.0, S-5 harness, S-5 harness finding H1, ai_dsp_port_validation_report) |
+| DMG (CI test build) | `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-e392b525-macOS.dmg`, artifact `SONIC-VAULT-macOS-test-build` of run 50972931882 |
+| SHA-256 | `5fdb51042ef1a3ba1a4ebaebf4b8d0ce2d299dc03d25010dea4908138ea81a43` (printed by CI, beside the DMG as `.dmg.sha256`) |
 | Requirements | macOS 13 Ventura or later, Apple Silicon (as Phase 1) |
 | Database | migrates schema 7 → 14 on first start, after a backup (`backups/library-v7-<UTC time>.sqlite`); the Phase 1 build then refuses the library and changes nothing |
 | Protected | `beta/0.1.0-phase1` and the Phase 1 build are unchanged; source audio is read-only (rule 1) |
@@ -92,7 +92,7 @@ above:
 | INV-01 scan abort (macOS, once), KI-74 | Run 20's macOS job: the library scan test aborted with "mutex lock failed: Invalid argument". **Cause found (22 Dec): a defect in the test** (callback state destroyed before the loader that calls back), reproduced under ThreadSanitizer on the old test (1 in 168 repeats), not in the scanner or the app. Fixed in the tests with a regression test, in integration from `1a58ba3b`. Runs 21 and 22 ran the old test and passed by chance. The macOS abort itself was not reproduced; open until macOS CI has run the fixed test over several runs |
 | S-5 harness finding H1 | **Fourth intended gating failure (lead, 22 Dec).** The criterion's four-parameter pitch fit mis-converges when its start drifts 0.76 to 0.78 cycles or more; 7 of 56 recorded T2 verdicts used it unreliably, none would change by the zero crossings (dated correction note, `S5-CORRECTION-2026-12-22.md`). The instrument is not changed before the reviewer |
 | tg.channels/1 target (Ca) | Failed as written at 19 of 8,820 frames (floating-point rounding, at most 0.49 ulp); every other target met. Held (`channelsByDefault = false`); the amended wording is for the reviewer |
-| Export names the destination refuses | Run 24, Windows: four profile read-back tests failed. An export planned with APFS name rules could start and then fail on a destination that refuses `" * : < > ? \ |` or trailing dots and spaces (Windows; by reasoning also exFAT/FAT32 cards on macOS, not tested); since 1 December. Fixed in `8d8ce959` with a destination probe; confirmation by run 25 on Windows |
+| Export names the destination refuses | Run 24, Windows: four profile read-back tests failed. An export planned with APFS name rules could start and then fail on a destination that refuses `" * : < > ? \ |` or trailing dots and spaces (Windows; by reasoning also exFAT/FAT32 cards on macOS, not tested); since 1 December. Fixed in `8d8ce959` with a destination probe; cause confirmed by run 25's Windows log, all nine read-back tests pass on Windows in run 26 |
 | Stretch candidates, T9 | Measured with an instrument the reviewer has not seen: WSOLA 8 of 8 time ratios, Signalsmith 8 of 16, Bungee 0 of 16, PGHI 1 of 16. T11 (owner listening test) not measured: ERROR (Q26) |
 | Vintage targets changed after measurement | (Ve) stimulus 30 kHz → 30,050 Hz; (Vg) output limited to full scale. Both results recorded (DSP-SPECIFICATIONS §12); for the independent reviewer |
 
