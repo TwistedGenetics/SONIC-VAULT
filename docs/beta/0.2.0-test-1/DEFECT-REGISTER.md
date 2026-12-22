@@ -42,7 +42,8 @@ with a regression test on a branch) · VERIFIED (passes in CI on macOS) · OWNER
 
 | ID | What | Work | State | Cause |
 |---|---|---|---|---|
-| SV-ENG-001 | Every rendered WAV (editor Export Audio, edited sounds in pack export) loses its loop points and root note, with no message | Export worker (`ac3b4d4e73e99aa48`), `integration-work/fix-F`; verified by D | CAUSE FOUND | `Encode.cpp` writes only the audio chunks; the recipe's `metadata_out` flags are read by nobody. Found 22 December 19:41 by D's DSP-Lab fixtures; confirmed in the code by the lead |
+| SV-ENG-001 | Every rendered WAV (editor Export Audio, edited sounds in pack export) loses its loop points and root note, with no message | Export worker (`ac3b4d4e73e99aa48`), `integration-work/fix-F`; verified by D | FIXED | `Encode.cpp` writes only the audio chunks; the recipe's `metadata_out` flags are read by nobody. Found 22 December 19:41 by D's DSP-Lab fixtures; confirmed in the code by the lead |
+| SV-ENG-002 | A pack export that converts an unedited sample (rate, word length) loses the source file's own loop and root, with no message; copied files keep them | Export worker, `integration-work/fix-F2` | CAUSE FOUND | `renderToCache` in `Rendering.cpp` converts the audio only. If the correction is not ready in time, it is a stated limitation |
 
 Also from D-57 §5: analyse selected samples, progress and cancel (after 022); legible inspector; visible measured BPM, pitch and key with
 accept and reject (C); clear unavailable / experimental / validated marks.
@@ -86,13 +87,13 @@ every branch and runs one CI matrix for the consolidated build.
 How it is counted: an entry scores **half** when its correction is committed and **full** when its regression tests pass and its `fixes/<ID>.md`
 exists. Work not committed scores nothing. FIXED is not VERIFIED: that needs the consolidated CI run on macOS.
 
-| Stream | Entries | Corrections committed | Tests passed | Score at 20:26 |
+| Stream | Entries | Corrections committed | Tests passed | Score at 21:05 |
 |---|---|---|---|---|
 | A | 4 | 4 | 4 (Linux; 50 of 50 checks also on 3,012 real files plus 10,000 rows without files). Next: large batch edits hold the window (4.1 s for a category on 13,012) | 100 % |
 | B | 10 (with the badge) | 10 | 9 (all but 006; Linux). 006: Equal passes; Sensitivity reaches the detector but hardly changes the result, a proposal follows | 95 % |
 | C | 5 | 5 | 5 (Linux). The lead read all 1,916 changed test names: each only loses Vocal effect, none gains a category. Full suite: only the 4 intended failures. Merged. 018: the owner's exact case was not reproduced | 100 % |
 | D | 4 (005, 007, 015, DSP-Lab) | 4 | 3 (005 with simulated MIDI ports; 015 investigated; DSP-Lab report written, 8 failed rows explained in it). 007 is built, off, and waits for the reviewer. Merged | 88 % |
-| F | 1 (SV-ENG-001, added 19:46) | 1 (not built) | 0 | 50 % |
+| F | 2 (SV-ENG-001; 002, added 21:12) | 1 (001, merged) | 1 (001; Linux; D's independent check is being run again) | 50 % |
 | Second wave | 4 (010 with item 3; analyse selected; 43; 32) | 4 | 3 (010 merged; analyse selected; 43). 32 waits for its before and after images | 88 % |
 
 Lead decision, SV-BETA-010: "Keep this one" is stored in the existing `app_meta` table under `duplicate_choice/`. Accepted: no schema change, it is in
