@@ -4898,9 +4898,9 @@ private:
                 for (auto k : { K::group, K::collection, K::folder, K::songProject, K::packProject }) if (auto id = side.createAtRoot (k)) made[k] = *id;
                 std::string error;
                 sv::search::SmartQuery q; q.text = "amen";
+                main.browser().grabKeyboardFocus();                                  // ends the name being typed, as a click elsewhere does
                 const auto smart = model->createSmartFolder ("Amen", std::nullopt, q, std::nullopt, error);
                 const auto inGroup = made.count (K::group) ? model->createNode (made[K::group], K::collection) : std::nullopt;
-                main.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
                 check (made.size() == 5 && smart && inGroup && org.children (std::nullopt)->size() == 6 && control(),
                        "SV-BETA-001: a group, a collection, a folder, a song project, a sample pack project and a smart folder made at the top level, and a collection inside the group; the control stays");
                 rootCollection = made[K::collection];
@@ -4915,15 +4915,24 @@ private:
                 bool dropped = held && held->size() == 3;
                 if (dropped) for (std::size_t k = 0; k < 3; ++k) dropped = dropped && (*held)[k].ref.id == picked[k];
                 auto st = model->database().prepare ("SELECT uuid, lower(hex(audio_hash)), sample_rate, channels, frames FROM sample_files WHERE id = ?1");
-                st.bind (1, picked[0]);
+                st.bind (1, picked[2]);
                 st.step();
                 auto recipe = sv::recipe::makeNeutral ({ st.text (0), sv::contracts::hashText (st.text (1)), st.int64 (2), st.int64 (3), st.int64 (4) });
                 recipe.region.endFrame = st.int64 (4) / 2;
                 st.reset();
-                const auto slice = sv::editor::RecipeStore (model->database()).create (picked[0], "Slice 01", recipe);
+                const auto slice = sv::editor::RecipeStore (model->database()).create (picked[2], "Slice 01", recipe);
                 const bool sliced = slice && model->organise ("Could not add the slice", [&]() -> sv::Result<void>
                 { auto r = org.addItems ({ rootCollection }, { sv::virt::ItemRef { sv::virt::ItemRef::Kind::virtualSample, slice->id } }); if (! r) return r.error(); return {}; });
                 check (dropped && sliced && org.items ({ rootCollection })->size() == 4, "SV-BETA-001: 3 samples dropped on the new collection and a slice added to it are in it, in order");
+                // Nothing made at the top level stands after a group, where it would look like one of the group's own.
+                bool afterGroup = false, clear = true;
+                for (const auto id : *org.children (std::nullopt))
+                    if (const auto info = org.node (id))
+                    {
+                        if (info->kind == K::group) afterGroup = true;
+                        else if (afterGroup) clear = false;
+                    }
+                check (clear, "SV-BETA-001: collections, folders and projects made at the top level stand before the groups, not under one");
                 snap ("groups-made.png");
                 ++step;
                 return;
@@ -5021,6 +5030,13 @@ private:
                 panel = packPanel();
                 const bool three = listed() == chosen && chosen.size() == 3 && panel->statement (chosen.size(), {}).startsWith ("3 samples will be exported");
                 snap ("pack-builder-three.png");
+                {
+                    // Taller than its place: the wheel reaches the pack projects below (they were cut off).
+                    juce::Component& c = *panel;
+                    juce::MouseWheelDetails wheel; wheel.deltaX = 0; wheel.deltaY = -10.0f; wheel.isReversed = wheel.isSmooth = wheel.isInertial = false;
+                    c.mouseWheelMove (mouse (c, { 60.0f, 20.0f }, {}), wheel);
+                    snap ("pack-builder-scrolled.png");
+                }
                 panel->leaveOut ({ sv::exp::ItemRef::Kind::sample, chosen[0] });
                 const bool out1 = listed() == std::vector<std::int64_t> { chosen[1], chosen[2] };
                 check (realNames && three && out1, "SV-BETA-011: the Pack builder lists the 2 selected samples by their file names; one added in Browse makes 3; one taken out leaves 2 ("
@@ -5101,6 +5117,7 @@ private:
             const auto was = model->database().scalarText ("SELECT group_concat(uuid || name) FROM (SELECT uuid, name FROM collection_nodes ORDER BY id)");
             AppModel::Options o;
             o.database = model->databaseFile();
+            o.peaks = out / "relaunch-peaks.sqlite";
             o.audio = false; o.watchFolders = false; o.autoUpdate = false;
             for (int launch = 0; launch < 2; ++launch) { AppModel again (o); again.setOrganisationSidebar (true); (void) again.tree(); }
             check (model->database().scalarText ("SELECT group_concat(uuid || name) FROM (SELECT uuid, name FROM collection_nodes ORDER BY id)") == was,

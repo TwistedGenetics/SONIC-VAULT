@@ -381,6 +381,9 @@ public:
     const std::filesystem::path& iconFolder() const { return icons; }
     /** The "+" of a group heading: a new node of this kind inside the group, named "New <kind>"; one undo step. */
     std::optional<std::int64_t> createNode (std::optional<std::int64_t> parentGroup, virt::NodeKind kind);   // nothing: the top level (SV-BETA-001)
+    /** Where something that is not a group goes when it is made at the top level: before the first group. The rows of a
+        top-level group start at the left like the top level's own, so a collection after a group looks as if it were in it. */
+    std::optional<std::size_t> topLevelPosition();
     /** Screen 05 (D-38): a new smart folder with these rules, colour and icon (icons row id), one undo step (D-51).
         Returns its id, or nothing with the Organiser's reason in `error`. */
     std::optional<std::int64_t> createSmartFolder (const std::string& name, std::optional<std::int64_t> parent, const search::SmartQuery& q,

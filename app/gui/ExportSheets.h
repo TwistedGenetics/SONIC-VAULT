@@ -263,6 +263,8 @@ private:
     juce::String problem;
     /** Names and places of items[from] to items[from + count - 1] (only the rows drawn are read from the library). */
     std::vector<Chosen> describe (const std::vector<exp::ItemRef>& items, std::size_t from, std::size_t count) const;
+    float scrollY = 0, contentHeight = 0;      // the whole panel, when it is taller than its place
+    bool chosenScrolls = false;
     int firstChosen = 0;                       // the list of selected samples, scrolled
     juce::Rectangle<float> chosenArea;
 };

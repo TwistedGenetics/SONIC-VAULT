@@ -3666,6 +3666,7 @@ std::optional<std::int64_t> newCollectionWith (AppModel& model, const std::vecto
             virt::NewNode n;
             n.kind = o.capabilities().collectionKind ? virt::NodeKind::collection : virt::NodeKind::folder;
             n.name = "New collection";
+            n.position = model.topLevelPosition();
             auto id = o.create (n);
             if (! id) return id.error();
             auto added = o.addItems (*id, refs);

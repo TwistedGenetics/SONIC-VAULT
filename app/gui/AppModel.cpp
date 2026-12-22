@@ -1186,7 +1186,7 @@ void AppModel::buildOrganisationTree()
         TreeItem add;
         add.kind = TreeItem::Kind::collection;
         add.id = newRootRowId;
-        add.label = nodes.empty() ? "New group or collection\xE2\x80\xA6" : "New\xE2\x80\xA6";
+        add.label = "New group or collection\xE2\x80\xA6";
         add.iconKey = "ui.plus";
         add.count = -1;
         treeItems.push_back (add);
@@ -1233,12 +1233,22 @@ void AppModel::buildOrganisationTree()
     }
 }
 
+std::optional<std::size_t> AppModel::topLevelPosition()
+{
+    const auto top = organiser->children (std::nullopt);
+    if (! top) return std::nullopt;
+    for (std::size_t i = 0; i < top->size(); ++i)
+        if (const auto info = organiser->node ((*top)[i]); info && info->kind == virt::NodeKind::group) return i;
+    return std::nullopt;
+}
+
 std::optional<std::int64_t> AppModel::createNode (std::optional<std::int64_t> parentGroup, virt::NodeKind kind)
 {
     if (refuseWhileOrganisationJob ("Could not create it")) return std::nullopt;   // SV-R26 (writesBlocked)
     virt::NewNode n;
     n.kind = kind;
     if (parentGroup) n.parent = virt::NodeId { *parentGroup };
+    else if (kind != virt::NodeKind::group) n.position = topLevelPosition();
     n.name = kind == virt::NodeKind::collection ? "New collection" : kind == virt::NodeKind::songProject ? "New song project"
            : kind == virt::NodeKind::packProject ? "New sample pack project" : kind == virt::NodeKind::group ? "New group" : "New folder";
     auto r = undoSession->organisation ([&]
@@ -1266,7 +1276,7 @@ std::optional<std::int64_t> AppModel::createSmartFolder (const std::string& name
     {
         return organiser->batch ("New smart folder \xE2\x80\x9C" + name + "\xE2\x80\x9D", [&]() -> sv::Result<void>
         {
-            auto c = organiser->createSmartFolder (name, parentId, q);
+            auto c = organiser->createSmartFolder (name, parentId, q, parentId ? std::nullopt : topLevelPosition());
             if (! c) return c.error();
             created = c->value;
             if (colour)

@@ -2375,7 +2375,12 @@ void PackBuilderPanel::leaveOut (const exp::ItemRef& ref)
 
 void PackBuilderPanel::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
 {
-    if (! chosenArea.contains (e.position)) return;
+    if (! chosenArea.contains (e.position) || ! chosenScrolls)
+    {
+        scrollY = juce::jlimit (0.0f, std::max (0.0f, contentHeight - (float) getHeight()), scrollY - w.deltaY * 220.0f);
+        repaint();
+        return;
+    }
     firstChosen = std::max (0, firstChosen + (w.deltaY < 0 ? 1 : w.deltaY > 0 ? -1 : 0));   // paint keeps it inside the list
     repaint();
 }
@@ -2385,7 +2390,8 @@ void PackBuilderPanel::paint (juce::Graphics& g)
     hot.clear();
     g.fillAll (col (C::panel));
     const float x = 36, w = (float) getWidth() - 72;
-    float y = 28;
+    scrollY = juce::jlimit (0.0f, std::max (0.0f, contentHeight - (float) getHeight()), scrollY);   // contentHeight: as last drawn
+    float y = 28 - scrollY;
     text (g, "Pack builder", { x, y, w, 30 }, 22, Weight::bold, col (C::ink));
     y += 40;
     y += para (g, "Export a pack project, a collection or the selection to a folder or ZIP you choose, with device profiles, programs (SFZ, Decent Sampler, MPC) "
@@ -2409,6 +2415,7 @@ void PackBuilderPanel::paint (juce::Graphics& g)
         const auto sel = selection ? selection() : std::nullopt;
         const int n = sel ? (int) sel->items.size() : 0, shown = std::min (n, most);
         firstChosen = juce::jlimit (0, std::max (0, n - most), firstChosen);
+        chosenScrolls = n > most;
         const auto items = sel ? describe (sel->items, (std::size_t) firstChosen, (std::size_t) shown) : std::vector<Chosen>();
         const float h = 64 + (n > 0 ? (float) shown * rowH + 12 : 0) + (n > most ? 26.0f : 0.0f);
         boxFill (g, { x, y, w, h }, col (C::well), col (C::line));
@@ -2457,7 +2464,7 @@ void PackBuilderPanel::paint (juce::Graphics& g)
     if (rows.empty()) { text (g, "There are none yet: make a pack project or a collection with New in the sidebar.", { x, y, w, 26 }, 15.5f, Weight::regular, col (C::ink3)); return; }
     for (const auto& r : rows)
     {
-        if (y + 52 > getHeight() - 10) break;
+        if (y + 52 < 0 || y > (float) getHeight()) { y += 52; continue; }
         g.setColour (col (C::line));
         g.fillRect (x, y + 51, w, 1.0f);
         theme().drawIcon (g, r.kind == "Pack project" ? "ui.pack-project" : r.kind == "Smart folder" ? "ui.smart" : r.kind == "Folder" ? "ui.folder" : "ui.collection",
@@ -2485,6 +2492,17 @@ void PackBuilderPanel::paint (juce::Graphics& g)
         });
         y += 52;
     }
+    const float total = y + scrollY + 16;
+    const bool changed = std::abs (total - contentHeight) > 0.5f;
+    contentHeight = total;
+    if (contentHeight > (float) getHeight() + 1.0f)
+    {
+        // There is more than fits: where in it this is.
+        const float hh = (float) getHeight(), bar = std::max (30.0f, hh * hh / contentHeight);
+        g.setColour (col (C::line));
+        g.fillRoundedRectangle ((float) getWidth() - 10, (hh - bar) * scrollY / (contentHeight - hh), 6, bar, 3);
+    }
+    if (changed && scrollY > contentHeight - (float) getHeight()) repaint();   // the list became shorter
 }
 
 void PackBuilderPanel::mouseUp (const juce::MouseEvent& e)

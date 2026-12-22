@@ -14,6 +14,7 @@
 #include "sv/search/SmartEvaluator.h"
 #include <algorithm>
 #include <random>
+#include <regex>
 
 using namespace sv::virt;
 namespace fs = std::filesystem;
@@ -1091,7 +1092,9 @@ TEST_CASE ("SV-BETA-001: a migrated library of every released schema takes group
             auto db = sv::db::openLibraryDatabase (file);
             REQUIRE (sv::db::schemaVersion (*db) == sv::db::builtinMigrations().back().version);
             const auto users = db->scalarText ("SELECT group_concat(sample_id || '|' || COALESCE(rating, '') || '|' || COALESCE(notes, '')) FROM (SELECT * FROM sample_user ORDER BY sample_id)");
-            const auto old = orgtest::dumpTree (*db);
+            // The rows without their order keys: making one at the end may give an old library's rows new keys, in the same order.
+            auto rowsInOrder = [&] { return std::regex_replace (orgtest::dumpTree (*db), std::regex (" sort=[^ \\n]*"), ""); };
+            const auto old = rowsInOrder();
             Organiser o (*db);
             before = o.children (std::nullopt)->size();
             std::vector<ItemRef> refs;
@@ -1106,7 +1109,7 @@ TEST_CASE ("SV-BETA-001: a migrated library of every released schema takes group
             }
             ORG_REQUIRE_OK (o.createSmartFolder ("Top smart", std::nullopt, orgtest::textQuery ("bass")));
             CHECK (o.children (std::nullopt)->size() == before + 6);
-            CHECK (orgtest::dumpTree (*db).rfind (old.substr (0, old.find ("saved \"")), 0) == 0);       // what was there stands first, unchanged
+            CHECK (rowsInOrder().rfind (old.substr (0, old.find ("saved \"")), 0) == 0);       // what was there stands first, unchanged
             CHECK (db->scalarText ("SELECT group_concat(sample_id || '|' || COALESCE(rating, '') || '|' || COALESCE(notes, '')) FROM (SELECT * FROM sample_user ORDER BY sample_id)") == users);
             CHECK (db->checkIntegrity (false).ok);
             nodes = db->scalarInt ("SELECT count(*) FROM collection_nodes");
