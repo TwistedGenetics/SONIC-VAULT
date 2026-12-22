@@ -5,6 +5,11 @@ usage: python3 -I classify_sanitizer_reports.py TREE OUT_DIR   (OUT_DIR as gui_s
 import os, re, sys
 tree, root = os.path.realpath(sys.argv[1]), sys.argv[2]
 own = re.compile(re.escape(tree) + r"/(app|modules|tools|tests)/")
+# Ninja compiles with paths relative to the build folder, so a frame can read "../../modules/x.cpp" or
+# "TREE/build/local-gui-tsan/../../modules/x.cpp": both are put as TREE/modules/x.cpp before the reports are sorted.
+relative = re.compile(r"(?:" + re.escape(tree) + r"/build/[^/\s]+/|(?<![\w./-]))(?:\.\./)+(?=(?:app|modules|tools|tests)/)")
+def own_paths(text):
+    return relative.sub(lambda m: tree + "/", text)
 for run in sorted(os.listdir(root)):
     logdir = os.path.join(root, run, "LOG")
     if not os.path.isdir(logdir):
@@ -12,6 +17,7 @@ for run in sorted(os.listdir(root)):
     ours, third = [], []
     for f in sorted(os.listdir(logdir)):
         text = open(os.path.join(logdir, f), errors="replace").read()
+        text = own_paths(text)
         # one report per "==N==ERROR"/"WARNING: ThreadSanitizer"/"runtime error" block
         blocks = re.split(r"(?m)^(?===\d+==ERROR|WARNING: ThreadSanitizer|SUMMARY: |.*runtime error: )", text)
         for b in blocks:

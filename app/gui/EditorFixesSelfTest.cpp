@@ -133,8 +133,13 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             win().onEvent ({ "region-done" });
             clickPlay();
         });
-        until ("the first click on Play to be heard", [this] { return host->transportPlaying() && win().transportView().isPlaying(); });
-        now ([this] { check (shown (true, false), "019: the first click on Play plays, and only then is Play lit"); });
+        // judged at the moment it is first seen playing: the sound lasts 0.2 s, and a slow build can take longer for the next step
+        until ("the first click on Play to be heard", [this]
+        {
+            if (! (host->transportPlaying() && win().transportView().isPlaying())) return false;
+            check (shown (true, false), "019: the first click on Play plays, and only then is Play lit");
+            return true;
+        });
         until ("the 0.2 s sample to end by itself", [this] { return ! host->transportPlaying() && ! win().transportView().isPlaying(); });
         now ([this]
         {

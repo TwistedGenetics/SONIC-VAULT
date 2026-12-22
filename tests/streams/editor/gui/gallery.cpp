@@ -608,6 +608,16 @@ int main (int argc, char** argv)
         check (win.content().historyCurrent == 7 && win.button ("Undo")->getText() == "\xe2\x86\xb6 Undo Normalise", "window: Undo steps back and names the step it would undo next");
         win.button ("Redo")->onClick();
         check (win.content().historyCurrent == 8 && win.button ("Redo")->getText() == "\xe2\x86\xb7 Redo Gain", "window: Redo steps forward");
+        // Copy as: the app makes independent variations only, so Linked cannot be chosen and says why
+        {
+            auto& copy = *win.segmented ("Independent");
+            events.clear();
+            for (int x = 0; x < copy.getWidth(); x += 4) { auto e = mouse (copy, { (float) x, copy.getHeight() / 2.f }); copy.mouseDown (e); }
+            bool linked = false;
+            for (const auto& e : events) linked = linked || (e.name == "copy-as" && e.a == 1);
+            check (copy.isAvailable (0) && ! copy.isAvailable (1) && ! copy.reasonFor (1).empty() && copy.getSelected() == 0 && ! linked,
+                   "window: Copy as shows Independent, which is what the app does; Linked is unavailable with its reason and cannot be chosen");
+        }
         // refused and unavailable controls do nothing
         events.clear();
         click (win.modeBounds (1).getCentre());

@@ -4,11 +4,12 @@
 # showcase library, with every sanitizer report written to a log file per run, then sorted into ours and
 # third-party (classify_sanitizer_reports.py).
 # usage: gui_sanitizer_runs.sh asan|tsan BUILD_DIR OUT_DIR [run ...]   (Linux; needs xvfb-run)
-#   runs: editor-selftest evidence-selftest integration-selftest organisation-screenshots screenshots (default: all)
+#   runs: editor-selftest evidence-selftest integration-selftest selection-selftest midi-selftest similarity-selftest
+#         export-selftest organisation-screenshots screenshots (default: all)
 set -u
 SAN=$1; B=$(cd "$2" && pwd); R=$3; shift 3
 KIND=gui-$SAN
-ONLY="${*:-editor-selftest evidence-selftest integration-selftest organisation-screenshots screenshots}"
+ONLY="${*:-editor-selftest evidence-selftest integration-selftest selection-selftest midi-selftest similarity-selftest export-selftest organisation-screenshots screenshots}"
 W=$(cd "$(dirname "$0")/../.." && pwd)
 SV=$B/tools/svault/svault
 APP=$(find "$B/app" -type f -name SonicVault -perm -u+x | head -1)
@@ -31,12 +32,16 @@ run () {        # name, then the app's arguments; logs in $R/name
   env $opts xvfb-run -a -s "-screen 0 1920x1200x24" "$APP" "$@" > "$D/out.txt" 2>&1
   echo "$name: exit $? in $(( $(date +%s) - start )) s" | tee -a "$R/summary.txt"
 }
-for t in editor evidence integration; do
+for t in editor evidence integration selection midi similarity export; do
   case " $ONLY " in *" $t-selftest "*) rm -rf "$R/lib-$t"; mkdir -p "$R/lib-$t/data"; showcase "$R/lib-$t" ;; esac
 done
 run editor-selftest --editor-selftest "$R/editor-selftest/shots" --db "$R/lib-editor/data/library.sqlite" --peaks "$R/lib-editor/data/peaks.sqlite" --select Amen_Break
 run evidence-selftest --evidence-selftest "$R/evidence-selftest/report" --db "$R/lib-evidence/data/library.sqlite" --peaks "$R/lib-evidence/data/peaks.sqlite"
 run integration-selftest --integration-selftest "$R/integration-selftest/shots" --db "$R/lib-integration/data/library.sqlite" --peaks "$R/lib-integration/data/peaks.sqlite"
+for t in selection similarity export; do
+  run $t-selftest --$t-selftest "$R/$t-selftest/shots" --db "$R/lib-$t/data/library.sqlite" --peaks "$R/lib-$t/data/peaks.sqlite"
+done
+run midi-selftest --midi-selftest --db "$R/lib-midi/data/library.sqlite" --peaks "$R/lib-midi/data/peaks.sqlite"   # no virtual port on Linux
 # B's organisation screenshots on a scratch copy (the breaks of screen 01 copied as B's script does; no 214k synthetic rows)
 O=$R/lib-org; rm -rf "$O"; mkdir -p "$O/data"
 ( unset ASAN_OPTIONS UBSAN_OPTIONS TSAN_OPTIONS

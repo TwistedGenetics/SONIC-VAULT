@@ -57,7 +57,7 @@ it stood on 22 December 2026. Only the wording is shortened; nothing is added ex
   "same at any setting". A wider range is proposed to the reviewer and is not in this build. Equal slicing has its own number.
 - **Slicing, markers kept:** slices you placed by hand are kept when slices are found again, so the total can be more than
   the number you asked for.
-- **Editor, "Copy as: Independent or Linked":** the choice has no effect yet; a new variation is always a separate one.
+- **Editor, "Copy as":** a new variation is always independent. "Linked" is not built and is shown as unavailable.
 - **Editing thousands of samples at once:** in one test on 13,012 samples, Undo of a category change held the window for about 3
   seconds (cloud workspace, without the window's own refresh). Nothing is lost.
 - **Root note in exported loops:** when no root is known, other samplers show C3 or C4, because the file format needs a value.

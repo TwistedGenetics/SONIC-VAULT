@@ -1135,6 +1135,7 @@ void EditorWindowA::applyAvailability()
         if (why.empty() && model.slicesToMake == 0) why = "Every slice is a virtual sample already: making slices again makes none.";
         slicesToVirtual.setUnavailable (why);
     }
+    copyAs.setUnavailable (1, "Linked copies are not built yet: a new variation is always independent.");   // Independent is what the app does
     ab.setUnavailable (0, refusal);
     if (! refusal.empty() && ab.getSelected() == 0) { ab.setSelected (1); model.audition = 1; forcedOriginal = true; }   // only the original can be heard
     if (refusal.empty() && forcedOriginal)   // it renders again: back to what the user had chosen, A
