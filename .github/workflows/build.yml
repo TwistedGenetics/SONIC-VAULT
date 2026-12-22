@@ -112,7 +112,10 @@ jobs:
           "$APP" --selection-selftest build/macos-arm64/selection-selftest --db "$RUNNER_TEMP/selection-data/library.sqlite" --peaks "$RUNNER_TEMP/selection-data/peaks.sqlite"
       - name: MIDI self-test in the app (SV-BETA-005; simulated inputs, then a real CoreMIDI virtual port)
         if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('app/gui/MidiSelfTest.h') != '') }}
-        run: build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault --midi-selftest --virtual-port
+        run: |
+          APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
+          cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/midi-data"
+          "$APP" --midi-selftest --virtual-port --db "$RUNNER_TEMP/midi-data/library.sqlite" --peaks "$RUNNER_TEMP/midi-data/peaks.sqlite"
       - name: Similarity self-test in the app (Stream E, D-51; experimental DSP methods)
         if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('app/gui/SimilaritySelfTest.cpp') != '') }}
         run: |
@@ -384,7 +387,10 @@ jobs:
             --db "$RUNNER_TEMP/selection-data/library.sqlite" --peaks "$RUNNER_TEMP/selection-data/peaks.sqlite"
       - name: MIDI self-test in the app (SV-BETA-005; simulated inputs)
         if: ${{ !cancelled() && hashFiles('app/gui/MidiSelfTest.h') != '' }}
-        run: xvfb-run -a build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault --midi-selftest
+        run: |
+          cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/midi-data"
+          xvfb-run -a build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault --midi-selftest \
+            --db "$RUNNER_TEMP/midi-data/library.sqlite" --peaks "$RUNNER_TEMP/midi-data/peaks.sqlite"
       - name: Similarity self-test in the app (Stream E, D-51)
         if: ${{ !cancelled() && hashFiles('app/gui/SimilaritySelfTest.cpp') != '' }}
         run: |
