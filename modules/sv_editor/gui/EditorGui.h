@@ -156,6 +156,25 @@ public:
     /** The frequencies labelled on the axis of a lane of this height (Hz), and their labels' text. */
     static std::vector<std::pair<double, std::string>> spectrogramLabels (float laneHeight, double maxHz);
     static constexpr float spectrogramLabelPx = 15.0f;   // the design's largest ruler text (bar numbers)
+    // ---- direct manipulation (SV-BETA-003, 004, 020). The white Start and End tabs are the handles, wherever they are
+    //      drawn: beside their line, inside the view when they would fall off it, and held at the view's edge (with an
+    //      arrow) when their line is out of view. A slice's number is the handle of its marker.
+    std::function<void (std::int64_t frame)> onSliceAdd;                            // double-click
+    std::function<void (int slice)> onSliceSelected;                                // press on a marker
+    std::function<void (int slice, std::int64_t from, std::int64_t to)> onSliceMoved;   // every step of a drag; from: where it began
+    std::function<void()> onSliceDragEnded;
+    std::function<void (int slice)> onSliceMenu;                                    // right-click on a marker
+    struct Handle
+    {
+        enum class Kind { none, start, end, slice } kind = Kind::none;
+        int slice = -1;
+        bool operator== (const Handle&) const = default;
+    };
+    /** Where a handle's tab is drawn now (empty: not drawn). */
+    juce::Rectangle<float> handleBounds (Handle) const;
+    /** The handle a press at p takes hold of. */
+    Handle handleAt (juce::Point<float> p) const;
+    static constexpr float handleMargin = 5.0f;   // a tab is taken hold of this far outside it; a line this far beside it
     /** Snap applied to a dragged Start or End (e.g. to a zero crossing); identity when unset. */
     std::function<std::int64_t (std::int64_t)> snapFrame;
 
@@ -164,8 +183,14 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
 
 private:
+    std::string handleText (Handle) const;
+    std::int64_t handleFrame (Handle) const;
+    std::int64_t snappedTo (double frame) const;
     void paintLane (juce::Graphics&, int ch, juce::Rectangle<float> lane, float scale);
     void paintTags (juce::Graphics&);
     void resized() override { requestSpectrogram(); }
@@ -181,7 +206,10 @@ private:
     Marks marks;
     double from = 0, to = 1;
     float radiusTop = 0, radiusBottom = 0;
-    enum class Drag { none, start, end } drag = Drag::none;
+    Handle drag, hover;
+    double grabOffset = 0;               // px from the marker to where it was taken hold of
+    std::int64_t dragFrom = 0;
+    bool dragMoved = false, menuPress = false;
     // S-6
     Display shown = Display::waveform;
     editor::SpectroSide spectroSide;
@@ -258,6 +286,7 @@ public:
     enum class Size { normal, small };
     SegmentedControl (std::vector<std::string> options, int selected = 0, juce::Colour accent = Theme::colours().sel, Size size = Size::normal);
     void setSelected (int i, bool notify = false);
+    void clearSelected() { selected = -1; repaint(); }   // no segment is the current value
     /** Segment i cannot be chosen (its engine feature is not built or is refused): dimmed, not selectable,
         the reason as its tooltip. If it is the selected one (a recipe that asks for it), it is drawn in the
         warning colours: requested, refused. An empty reason makes it available again. */

@@ -145,7 +145,7 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d)
     loadSlices();
     binding = std::make_unique<editor::gui::EditorBinding> (window, doc->controller());
     binding->onHostEvent = [this] (const W::Event& e) { hostEvent (e); };
-    binding->onRecipeChanged = [this] { showIdentity(); };
+    binding->onRecipeChanged = [this] { showIdentity(); showHonestly(); recipeChangedWhilePlaying(); };
     binding->onRefused = [this] (const std::vector<std::string>& why) { window.showRefusal (why); };   // PB: the reason, in the window
     showIdentity();
     // S-6: the spectrogram's lanes are computed as the model's background jobs, their results posted back here
@@ -173,6 +173,7 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d)
     midiPoll.tick = [this] { pollMidi(); };
     midiPoll.startTimer (10);
     showTransport();
+    showHonestly();
 }
 
 EditorHost::~EditorHost()
@@ -258,7 +259,7 @@ void EditorHost::hostEvent (const W::Event& e)
         else exportHook (doc->virtualSample()->id, doc->name());
     }
     else if (e.name == "close") closeButtonPressed();
-    else if (e.name == "audition") audition = (int) e.a;
+    else if (e.name == "audition") { showHonestly(); if (transportPlaying()) play (playingSlice, true); }   // A/B is heard at once
     else if (e.name == "play") { if (e.a != 0) play(); else { renderGeneration->fetch_add (1); renderPending = false; releaseKeys(); model.stop(); } }
     else if (e.name == "play-slice") play ((int) e.a);
     else if (e.name == "stop") { renderGeneration->fetch_add (1); renderPending = false; releaseKeys(); model.stop(); }
@@ -269,26 +270,72 @@ void EditorHost::hostEvent (const W::Event& e)
     showTransport();
 }
 
-void EditorHost::play (int slice)
+// D-58: the window never lets the original pass for the edit. While the recipe has a stage that cannot be rendered, A is
+// unavailable, B is what is selected and heard, and this notice names the stage and says so.
+void EditorHost::showHonestly()
+{
+    const auto& why = window.content().refusals;
+    if (why.empty()) { window.setStandingNotice ({}); return; }
+    std::string t = "Your edit cannot be played, exported or dragged out: ";
+    for (std::size_t i = 0; i < why.size(); ++i) t += (i ? "; " : "") + why[i];
+    window.setStandingNotice (t + ". Play and the keys give the ORIGINAL until that stage is switched off or undone.");
+}
+
+void EditorHost::recipeChangedWhilePlaying()
+{
+    if (! transportPlaying() && ! renderPending) return;
+    if (! playingOriginal && ! window.content().refusals.empty())
+    {
+        // the sound playing is an edit that no longer renders: it stops, it does not turn into something else
+        renderGeneration->fetch_add (1);
+        renderPending = false;
+        model.stop();
+        return;
+    }
+    if (playingOriginal && playingSlice < 0) return;   // the original does not depend on the edit
+    const int wanted = ++replayWanted;
+    juce::Timer::callAfterDelay (120, [safe = juce::Component::SafePointer<EditorHost> (this), wanted]
+    {
+        if (safe != nullptr && safe->replayWanted == wanted && safe->transportPlaying()) safe->play (safe->playingSlice, true);
+    });
+}
+
+void EditorHost::play (int slice, bool keepPosition)
 {
     if (! model.canAudition()) { failed ("No audio output", "The app has no audio device open (Audio, MIDI and Preferences)."); return; }
-    const auto view = doc->controller().view();
-    const bool processed = audition == 0 && view.refusals.empty();
+    const auto& refusals = window.content().refusals;
+    const bool processed = ! hearsOriginal();
+    if (processed && ! refusals.empty())   // the window has switched to B by now; never the original in A's name
+    {
+        failed ("Your edit cannot be played", refusals[0]);
+        return;
+    }
     recipe::Recipe r = doc->controller().recipe();
     if (slice >= 0)
     {
         const auto slices = doc->controller().session().sliceRecipes();
         if (slice >= (int) slices.size()) return;
         r = slices[(std::size_t) slice];
+        if (! processed)   // B: the slice of the original, nothing applied to it
+        {
+            auto plain = recipe::makeNeutral ({ r.source.sampleUuid, r.source.audioHash, r.source.sampleRate, r.source.channels, r.source.frames });
+            plain.region.startFrame = r.region.startFrame;
+            plain.region.endFrame = r.region.endFrame;
+            r = std::move (plain);
+        }
     }
     const double rate = model.auditionDeviceRate();
     const std::int64_t clipId = clipIdFor (processed);
     const int generation = renderGeneration->fetch_add (1) + 1;
-    releaseKeys();                       // Play replaces the notes from the keys
-    renderPending = true;
+    if (! keepPosition)
+    {
+        releaseKeys();                   // Play replaces the notes from the keys
+        renderPending = true;
+    }
+    const int editsBefore = replayWanted;
     auto gen = renderGeneration;
     juce::Component::SafePointer<EditorHost> safe (this);
-    model.startWorker ([safe, gen, generation, processed, slice, rec = std::move (r), pcm = doc->pcm(), rate, clipId]
+    model.startWorker ([safe, gen, generation, processed, slice, keepPosition, editsBefore, rec = std::move (r), pcm = doc->pcm(), rate, clipId]
     {
         engine::ClipPtr clip;
         std::string error;
@@ -305,17 +352,27 @@ void EditorHost::play (int slice)
             if (made) clip = *made; else error = made.error().message;
         }
         else clip = editor::EditorDocument::originalClip (*pcm, rate, clipId);
-        juce::MessageManager::callAsync ([safe, gen, generation, clip, error]
+        juce::MessageManager::callAsync ([safe, gen, generation, clip, error, processed, slice, keepPosition, editsBefore]
         {
             if (safe == nullptr || gen->load() != generation) return;   // closed, or a newer play replaced it
             safe->renderPending = false;
             if (! clip) { safe->showTransport(); safe->failed ("Could not play", error); return; }
+            std::int64_t from = 0;
+            if (keepPosition)
+            {
+                if (! safe->transportPlaying()) { safe->showTransport(); return; }   // it ended meanwhile: nothing starts by itself
+                from = (std::int64_t) std::llround (safe->model.positionSeconds() * clip->sampleRate);
+                if (from < 0 || from >= clip->frames()) from = 0;
+            }
+            safe->playingSlice = slice;
+            safe->playingOriginal = ! processed;
             safe->playingClipId = clip->sampleId;
             safe->playingSeconds = clip->sampleRate > 0 ? (double) clip->frames() / clip->sampleRate : 0;
-            safe->model.playEditorClip (clip, safe->model.looping());
+            safe->model.playEditorClip (clip, safe->model.looping(), from);
             safe->startSeen = false;
             safe->startWaitTicks = 0;
             safe->startTimerHz (30);
+            if (safe->replayWanted != editsBefore) safe->recipeChangedWhilePlaying();   // edited while this was rendered
         });
     });
 }
@@ -370,7 +427,7 @@ void EditorHost::timerCallback()
         return;
     }
     startSeen = true;
-    window.transportView().setPosition (clock (model.positionSeconds()), "/ " + clock (playingSeconds));
+    window.transportView().setPosition (clock (model.positionSeconds()), "/ " + clock (playingSeconds) + (playingOriginal ? " \xc2\xb7 original" : " \xc2\xb7 processed"));
 }
 
 void EditorHost::showTransport()
@@ -431,7 +488,7 @@ void EditorHost::noteOn (int note, int velocity)
         s.recipe = slices[(std::size_t) plan.slice];
         s.audioKey = "slice " + recipe::recipeHash (s.recipe);
     }
-    else if (audition == 0 && c.refusals.empty())   // A · Processed, as Play does
+    else if (! hearsOriginal() && c.refusals.empty())   // A · Processed, as Play does
     {
         s.recipe = doc->controller().recipe();
         s.audioKey = "processed " + doc->controller().session().recipeHash();

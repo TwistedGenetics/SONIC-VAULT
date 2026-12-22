@@ -730,7 +730,7 @@ EditorWindowA::EditorWindowA()
     setWantsKeyboardFocus (true);
     for (juce::Component* c : std::initializer_list<juce::Component*> { &undo, &redo, &save, &render, &exportButton, &close, &leftClip, &rackClip, &nameField, &copyAs,
                                                                         &saveVariation, &tile, &viewTabs, &lanes, &snap, &overview, &wave, &inset, &sliceMethod,
-                                                                        &sensitivity, &playSlice, &addSlice, &removeSlice, &slicesToVirtual, &scrollBack, &scrollFwd,
+                                                                        &sensitivity, &equalCount, &equalCustom, &playSlice, &addSlice, &removeSlice, &slicesToVirtual, &scrollBack, &scrollFwd,
                                                                         &zoomOut, &zoomFit, &zoomIn, &zoomSelection, &zoomSamples,
                                                                         &ab, &transport, &keysPlay, &noteNames, &midi, &keyboard })
         addAndMakeVisible (c);
@@ -824,31 +824,47 @@ EditorWindowA::EditorWindowA()
     sliceMethod.onChange = [this] (int) { detectSlices(); };
     sensitivity.onChange = [this] (double v) { model.sensitivity = (int) std::lround (v * 100); if (sliceMethod.getSelected() == 0) detectSlices(); else repaint(); };
     playSlice.onClick = [this] { emit ({ "play-slice", model.selectedSlice }); };
-    addSlice.onClick = [this]
+    addSlice.onClick = [this] { if (model.playhead) addSliceAt (*model.playhead); };
+    removeSlice.onClick = [this] { removeSliceMarker (model.selectedSlice); };
+    // SV-BETA-004: the markers by hand, on the waveform
+    wave.onSliceAdd = [this] (std::int64_t f) { addSliceAt (f); };
+    wave.onSliceSelected = [this] (int i) { selectSlice (i); };
+    wave.onSliceMoved = [this] (int i, std::int64_t was, std::int64_t to)
     {
-        if (! model.playhead) return;
-        auto f = *model.playhead;
-        if (snap.isOn() && model.pcm)
-        {
-            std::vector<const float*> ptr;
-            for (const auto& c : model.pcm->channels) ptr.push_back (c.data());
-            f = dsp::snapBackToZeroCrossing ({ ptr.data(), (int) ptr.size(), model.pcm->frames() }, f, 1024);
-        }
-        if (f <= model.regionStart || f >= model.regionEnd || std::find (model.slices.begin(), model.slices.end(), f) != model.slices.end()) return;
-        model.slices.insert (std::upper_bound (model.slices.begin(), model.slices.end(), f), f);
-        const int i = (int) (std::find (model.slices.begin(), model.slices.end(), f) - model.slices.begin());
-        emit ({ "slice-add", f });
+        if (i <= 0 || i >= (int) model.slices.size()) return;
+        model.slices[(std::size_t) i] = to;
+        emit ({ "slice-move", was, to });
+        refresh();
+    };
+    wave.onSliceDragEnded = [this] { emit ({ "slice-move-done" }); };
+    wave.onSliceMenu = [this] (int i)
+    {
         selectSlice (i);
+        juce::PopupMenu m;
+        m.addItem (1, "Remove slice " + juce::String (i + 1), i > 0);
+        m.addItem (2, "Play slice " + juce::String (i + 1));
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&wave).withMousePosition(), [safe = juce::Component::SafePointer<EditorWindowA> (this), i] (int chosen)
+        {
+            if (safe == nullptr) return;
+            if (chosen == 1) safe->removeSliceMarker (i);
+            if (chosen == 2) safe->emit ({ "play-slice", i });
+        });
     };
-    removeSlice.onClick = [this]
-    {
-        if (model.selectedSlice <= 0 || model.selectedSlice >= (int) model.slices.size()) return;   // the first slice is the region start
-        const auto f = model.slices[(std::size_t) model.selectedSlice];
-        model.slices.erase (model.slices.begin() + model.selectedSlice);
-        if (model.playingSlice >= (int) model.slices.size()) model.playingSlice = -1;
-        emit ({ "slice-remove", f });
-        selectSlice (std::min (model.selectedSlice, (int) model.slices.size() - 1));
-    };
+    // SV-BETA-006: how many equal slices
+    equalCount.onChange = [this] (int i) { static const int n[] = { 4, 8, 16, 32, 64 }; setEqualCount (n[i], true); };
+    equalCustom.setFont (Theme::font (15, Weight::semibold));
+    equalCustom.setJustification (juce::Justification::centred);
+    equalCustom.setInputRestrictions (4, "0123456789");
+    equalCustom.setTooltip ("Any number of equal slices, 1 to 4096: type it and press Enter.");
+    equalCustom.setColour (juce::TextEditor::backgroundColourId, Theme::colours().well);
+    equalCustom.setColour (juce::TextEditor::outlineColourId, Theme::colours().line);
+    equalCustom.setColour (juce::TextEditor::focusedOutlineColourId, Theme::colours().sel);
+    equalCustom.setColour (juce::TextEditor::textColourId, Theme::colours().ink);
+    equalCustom.setColour (juce::CaretComponent::caretColourId, Theme::colours().sel);
+    equalCustom.setText ("16", false);
+    equalCustom.onReturnKey = [this] { typeEqualCount (equalCustom.getText().toStdString()); grabKeyboardFocus(); };
+    equalCustom.onEscapeKey = [this] { equalCustom.setText (juce::String (equalSlices), false); grabKeyboardFocus(); };
+    equalCustom.onFocusLost = [this] { equalCustom.setText (juce::String (equalSlices), false); };
     // S-7: the host makes the virtual samples (D-40); the window says how many
     slicesToVirtual.onClick = [this]
     {
@@ -906,7 +922,7 @@ EditorWindowA::EditorWindowA()
             setCollapsed (name, ! isCollapsed (name));
         };
     // dock
-    ab.onChange = [this] (int i) { model.audition = i; updateSpectrogramSide(); emit ({ "audition", i }); };
+    ab.onChange = [this] (int i) { forcedOriginal = false; model.audition = i; updateSpectrogramSide(); emit ({ "audition", i }); };
     transport.onPlay = [this] (bool b) { emit ({ "play", b ? 1 : 0 }); };
     transport.onStop = [this] { emit ({ "stop" }); };
     transport.onLoop = [this] (bool b) { emit ({ "loop", b ? 1 : 0 }); };
@@ -1108,7 +1124,13 @@ void EditorWindowA::applyAvailability()
         slicesToVirtual.setUnavailable (why);
     }
     ab.setUnavailable (0, refusal);
-    if (! refusal.empty() && ab.getSelected() == 0) { ab.setSelected (1); model.audition = 1; }   // only the original can be heard
+    if (! refusal.empty() && ab.getSelected() == 0) { ab.setSelected (1); model.audition = 1; forcedOriginal = true; }   // only the original can be heard
+    if (refusal.empty() && forcedOriginal)   // it renders again: back to what the user had chosen, A
+    {
+        forcedOriginal = false;
+        ab.setSelected (0);
+        model.audition = 0;
+    }
     undo.setUnavailable (model.historyCurrent > 0 ? "" : "Nothing to undo.");
     redo.setUnavailable (model.historyCurrent + 1 < (int) model.history.size() ? "" : "Nothing to redo.");
 }
@@ -1224,16 +1246,61 @@ void EditorWindowA::detectSlices()
         const double step = 30.0 / model.sourceBpm * model.pcm->sampleRate;
         for (int k = 1; (double) k * step < (double) len - 0.5; ++k) next.push_back (model.regionStart + (std::int64_t) std::llround (k * step));
     }
-    else   // equal: as many slices as now, equal lengths
+    else if (method == 2)   // equal: the count asked for, whatever was there before (SV-BETA-006)
     {
-        const int n = std::max<int> (1, (int) model.slices.size());
-        for (int k = 1; k < n; ++k) next.push_back (model.regionStart + (std::int64_t) std::llround ((double) len * k / n));
+        const auto n = std::min<std::int64_t> (equalSlices, len);
+        for (std::int64_t k = 1; k < n; ++k) next.push_back (model.regionStart + (std::int64_t) std::llround ((double) len * (double) k / (double) n));
     }
+    const auto asked = method == 2 ? (std::int64_t) equalSlices : (std::int64_t) next.size();
     model.slices = std::move (next);
     model.selectedSlice = std::min (std::max (0, model.selectedSlice), (int) model.slices.size() - 1);
     if (model.playingSlice >= (int) model.slices.size()) model.playingSlice = -1;
-    emit ({ "slices-detected", (std::int64_t) model.slices.size(), method, std::to_string (model.sensitivity) });
+    emit ({ "slices-detected", asked, method, std::to_string (model.sensitivity) });
     refresh();
+}
+
+void EditorWindowA::setEqualCount (int n, bool slice)
+{
+    equalSlices = juce::jlimit (1, 4096, n);
+    static const int presets[] = { 4, 8, 16, 32, 64 };
+    int at = -1;
+    for (int i = 0; i < 5; ++i) if (presets[i] == equalSlices) at = i;
+    if (at >= 0) equalCount.setSelected (at); else equalCount.clearSelected();
+    equalCustom.setText (juce::String (equalSlices), false);
+    if (slice && sliceMethod.getSelected() == 2) detectSlices();
+}
+
+void EditorWindowA::typeEqualCount (const std::string& text)
+{
+    const int n = juce::String (text).getIntValue();
+    if (n < 1 || n > 4096) { showRefusal ({ "\"" + text + "\" is not a number of slices (1 to 4096)" }); equalCustom.setText (juce::String (equalSlices), false); return; }
+    setEqualCount (n, true);
+}
+
+void EditorWindowA::addSliceAt (std::int64_t f)
+{
+    if (snap.isOn() && model.pcm)
+    {
+        std::vector<const float*> ptr;
+        for (const auto& c : model.pcm->channels) ptr.push_back (c.data());
+        f = dsp::snapBackToZeroCrossing ({ ptr.data(), (int) ptr.size(), model.pcm->frames() }, f, 1024);
+    }
+    if (f <= model.regionStart || f >= model.regionEnd) { showRefusal ({ "a slice marker goes between Start and End" }); return; }
+    if (const auto there = std::find (model.slices.begin(), model.slices.end(), f); there != model.slices.end()) { selectSlice ((int) (there - model.slices.begin())); return; }
+    model.slices.insert (std::upper_bound (model.slices.begin(), model.slices.end(), f), f);
+    emit ({ "slice-add", f });
+    const auto at = std::find (model.slices.begin(), model.slices.end(), f);   // the engine's markers by now
+    if (at != model.slices.end()) selectSlice ((int) (at - model.slices.begin()));
+}
+
+void EditorWindowA::removeSliceMarker (int i)
+{
+    if (i <= 0 || i >= (int) model.slices.size()) return;   // the first slice is the region start
+    const auto f = model.slices[(std::size_t) i];
+    model.slices.erase (model.slices.begin() + i);
+    if (model.playingSlice >= (int) model.slices.size()) model.playingSlice = -1;
+    emit ({ "slice-remove", f });
+    selectSlice (std::min (i, (int) model.slices.size() - 1));
 }
 
 // ------------------------------------------------------------------------------------------ geometry
@@ -1356,13 +1423,7 @@ void EditorWindowA::layoutChildren()
     inset.setVisible (g.insetW > 0);
     atR (inset, g.cx, sy + 24.1f, g.insetW, 111.7f);
     atR (sliceMethod, sx + measureText (sliceCount (model.slices.size()), 17, Weight::bold) + 10, sy, (float) sliceMethod.preferredWidth(), 34);
-    {
-        const float sensX = (float) sliceMethod.getRight() + 10 + measureText ("Sensitivity", 15, Weight::regular) + 10;
-        float right = sx + sw - measureText ("lengths in ms", 14, Weight::regular) - 10 - measureText (std::to_string (model.sensitivity), 15, Weight::bold) - 10;
-        showLengthsNote = right - sensX >= 60;   // the note goes first when the slicer is narrow
-        if (! showLengthsNote) right = sx + sw - measureText (std::to_string (model.sensitivity), 15, Weight::bold) - 10;
-        atR (sensitivity, sensX - 12, sy + 5, juce::jmax (40.f, right - sensX) + 24, 24);
-    }
+    layoutSlicer (sx, sy, sw);
     float bx = sx;
     for (auto* b : { &playSlice, &addSlice, &removeSlice })
     {
@@ -1450,8 +1511,33 @@ void EditorWindowA::layoutChildren()
     keyboard.setKeysTop (24);
 }
 
+// The slicer's own setting beside the method: Transients has the sensitivity, Equal the number of slices, the beat grid none.
+void EditorWindowA::layoutSlicer (float sx, float sy, float sw)
+{
+    auto place = [] (juce::Component& c, float x, float y, float w, float h) { c.setBounds ((int) std::lround (x), (int) std::lround (y), (int) std::lround (w), (int) std::lround (h)); };
+    const int method = sliceMethod.getSelected();
+    sensitivity.setVisible (method == 0);
+    equalCount.setVisible (method == 2);
+    equalCustom.setVisible (method == 2);
+    const float sensX = (float) sliceMethod.getRight() + 10 + measureText ("Sensitivity", 15, Weight::regular) + 10;
+    float right = sx + sw - measureText ("lengths in ms", 14, Weight::regular) - 10 - measureText (std::to_string (model.sensitivity), 15, Weight::bold) - 10;
+    showLengthsNote = right - sensX >= 60;   // the note goes first when the slicer is narrow
+    if (! showLengthsNote) right = sx + sw - measureText (std::to_string (model.sensitivity), 15, Weight::bold) - 10;
+    place (sensitivity, sensX - 12, sy + 5, juce::jmax (40.f, right - sensX) + 24, 24);
+    if (method == 0) return;
+    const float x = (float) sliceMethod.getRight() + 10;
+    place (equalCount, x, sy, (float) equalCount.preferredWidth(), 34);
+    equalLabelX = (float) equalCount.getRight() + 10;
+    const float fieldX = equalLabelX + measureText ("Custom", 15, Weight::regular) + 8;
+    place (equalCustom, fieldX, sy + 3, 56, 28);
+    showLengthsNote = sx + sw - measureText ("lengths in ms", 14, Weight::regular) - 10 >= (method == 2 ? fieldX + 56 : x + 220);
+}
+
 juce::Rectangle<float> EditorWindowA::cellBounds (int i) const
 {
+    const int first = cellPage();
+    if (i < first || i >= first + 16) return {};
+    i -= first;
     const auto g = geometry();
     const float sx = g.sx, sw = g.sw, cw = (sw - 7 * 4) / 8;
     const float y = g.strip.getY() + 10 + 34 + 8 + (float) (i / 8) * 35;
@@ -1818,12 +1904,18 @@ void EditorWindowA::paintCentre (juce::Graphics& g, const Geometry& geo)
         const float base = baselineIn (sy, 34, 17);
         baseText (g, sliceCount (model.slices.size()), sx, base, 17, Weight::bold, C.ink);
         const float x = (float) sliceMethod.getRight() + 10;
-        baseText (g, "Sensitivity", x, baselineIn (sy, 34, 15), 15, Weight::regular, C.ink2);
-        baseText (g, std::to_string (model.sensitivity), (float) sensitivity.getRight() - 12 + 10, baselineIn (sy, 34, 15), 15, Weight::bold, C.ink);
+        const int method = sliceMethod.getSelected();
+        if (method == 0)
+        {
+            baseText (g, "Sensitivity", x, baselineIn (sy, 34, 15), 15, Weight::regular, C.ink2);
+            baseText (g, std::to_string (model.sensitivity), (float) sensitivity.getRight() - 12 + 10, baselineIn (sy, 34, 15), 15, Weight::bold, C.ink);
+        }
+        else if (method == 1) baseText (g, model.sourceBpm > 0 ? "Eighth notes at " + fixed (model.sourceBpm, 1) + " BPM" : std::string ("Needs the sample's tempo"), x, baselineIn (sy, 34, 15), 15, Weight::regular, C.ink2);
+        else baseText (g, "Custom", equalLabelX, baselineIn (sy, 34, 15), 15, Weight::regular, C.ink2);
         const std::string l = "lengths in ms";
         if (showLengthsNote) baseText (g, l, sx + sw - measureText (l, 14, Weight::regular), baselineIn (sy, 34, 15), 14, Weight::regular, C.ink2);
     }
-    for (int i = 0; i < (int) model.slices.size() && i < 16; ++i)
+    for (int i = cellPage(); i < (int) model.slices.size() && i < cellPage() + 16; ++i)
     {
         // .cells span: raised, radius 6, padding 0 7; the number (14.5 px bold) on rgba(0,0,0,.3), the length right
         const auto r = cellBounds (i);
@@ -2148,7 +2240,7 @@ void EditorWindowA::mouseUp (const juce::MouseEvent& e)
     effectDrag = -1;
     for (const auto* name : { "History", "Recipe versions", "Save as new variation" })
         if (headerBounds (name).contains (p)) { setCollapsed (name, ! isCollapsed (name)); return; }
-    for (int i = 0; i < (int) model.slices.size() && i < 16; ++i)
+    for (int i = cellPage(); i < (int) model.slices.size() && i < cellPage() + 16; ++i)
         if (cellBounds (i).contains (p)) { selectSlice (i); return; }
     for (auto* v : { &model.stagesBefore, &model.stagesAfter })
         for (auto& s : *v)
@@ -2749,9 +2841,10 @@ void EditorWindowA::buildParameters()
 
 juce::Rectangle<float> EditorWindowA::refusalBounds (const Geometry& g) const
 {
-    if (refusalText.empty()) return {};
+    const auto banner = bannerText();
+    if (banner.empty()) return {};
     const float w = g.main.getWidth() - 24;
-    const float textW = measureText ("Refused: " + refusalText, 15, Weight::semibold);
+    const float textW = measureText (banner, 15, Weight::semibold);
     const int lines = juce::jlimit (1, 3, (int) std::ceil (textW / juce::jmax (1.f, w - 24)));
     return { g.main.getX() + 12, g.main.getY() + 40, w, 16 + (float) lines * lineHeight (15) };
 }
@@ -2783,7 +2876,7 @@ void EditorWindowA::paintOverChildren (juce::Graphics& g)
     g.drawRoundedRectangle (r.reduced (0.5f), 7.f, 1.f);
     g.setColour (C.warnInk);
     g.setFont (Theme::font (15, Weight::semibold));
-    g.drawFittedText (juce::String::fromUTF8 (("Refused: " + refusalText).c_str()), r.reduced (12, 8).toNearestInt(), juce::Justification::centredLeft,
+    g.drawFittedText (juce::String::fromUTF8 (bannerText().c_str()), r.reduced (12, 8).toNearestInt(), juce::Justification::centredLeft,
                       juce::jmax (1, (int) std::lround ((r.getHeight() - 16) / lineHeight (15))), 1.0f);
 }
 

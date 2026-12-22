@@ -107,6 +107,8 @@ public:
         When it changes, the clips kept are dropped and made again at the new rate as their keys are played. */
     std::function<double()> keyDeviceRate;
     /** True while the app's engine plays a clip this window started (not the browser's, not another editor's). */
+    /** What the clip started last holds (tests): the original as decoded, or the edit rendered. */
+    bool transportPlaysOriginal() const { return playingOriginal; }
     bool transportPlaying() const { return playingClipId != 0 && model.playing() && model.playingClipId() == playingClipId; }
     /** The rates of the note clips kept (one rate: the device's). */
     std::set<double> noteClipRates() const;
@@ -140,7 +142,12 @@ private:
     std::function<void (std::int64_t, std::string)> exportHook;   // Stream F hook (D-51)
     void hostEvent (const editor::gui::EditorWindowA::Event&);
     void showIdentity();                 // name, title, versions: the host's part of the window's content
-    void play (int slice = -1);          // the selected audition (A processed, B original), or one slice
+    /** The selected audition (A processed, B original), or one slice of it; keepPosition: the sound that plays is
+        replaced in place, at the same moment of it (the recipe, or A/B, changed while it plays). */
+    void play (int slice = -1, bool keepPosition = false);
+    bool hearsOriginal() const { return window.content().audition == 1; }   // what the A/B control shows is what is heard
+    void showHonestly();                 // D-58: the notice while the edit cannot be played
+    void recipeChangedWhilePlaying();    // SV-BETA-002: the edit is heard while it plays
     void failed (const std::string& what, const std::string& why);
     void timerCallback() override;       // the transport's position while an editor clip plays
     void showTransport();                // SV-BETA-019, 021: Play and Repeat as the audio engine has them
@@ -182,10 +189,12 @@ private:
     std::unique_ptr<editor::EditorDocument> doc;
     editor::gui::EditorWindowA window;
     std::unique_ptr<editor::gui::EditorBinding> binding;
-    int audition = 0;                    // 0 A · Processed, 1 B · Original
     bool renderPending = false;          // Play was pressed and its clip is still being made
     std::int64_t playingClipId = 0;
     double playingSeconds = 0;
+    int playingSlice = -1;               // what the clip started last is: a slice, or -1
+    bool playingOriginal = false;        // and which side of it
+    int replayWanted = 0;                // counts recipe changes, so that only the last of a drag is rendered
     bool startSeen = false;              // the engine has been seen playing the clip started last
     int startWaitTicks = 0;
     std::shared_ptr<std::atomic<int>> renderGeneration = std::make_shared<std::atomic<int>> (0);
