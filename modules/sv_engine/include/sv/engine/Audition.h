@@ -254,6 +254,9 @@ public:
         loader has written it would show; and wait this long after each block read (slow storage). */
     static inline std::atomic<bool> poisonUnwrittenForTests { false };
     static inline std::atomic<int> readDelayMicrosForTests { 0 };
+    /** Tests only: how many loads the loader threads have begun (a request taken from the queue and its file about to be
+        opened), so a test can wait until its request is really being loaded instead of sleeping and hoping. */
+    static inline std::atomic<int> loadsBegunForTests { 0 };
     explicit ClipLoader (std::size_t cacheClips = 24);
     ~ClipLoader();
     /** Most recent request wins; older pending requests are dropped (fast browsing). */

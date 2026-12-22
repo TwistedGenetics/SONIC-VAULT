@@ -90,6 +90,7 @@ void ClipLoader::addToCache (const ClipPtr& clip)
 ClipPtr ClipLoader::load (const Job& job, bool isUrgent, std::string& error, bool& handedOver)
 {
     handedOver = false;
+    loadsBegunForTests.fetch_add (1);
     // A newer request makes this load obsolete: the urgent one by generation, a prefetch by any request.
     auto superseded = [&] { return stopping || (isUrgent ? generation.load() != job.generation : urgentWaiting.load()); };
     auto c = std::make_shared<AudioClip>();

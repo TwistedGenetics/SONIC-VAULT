@@ -1138,50 +1138,99 @@ TEST_CASE ("Note voices start, play, are stolen and are released with no allocat
     else WARN ("Locks, waits and file I/O are intercepted on Linux only; this platform checks allocations and frees.");
 }
 
-// KI (Stream A, 15 December 2026): run 20's macOS job (152278893955) aborted INV-01 with "mutex lock failed: Invalid
-// argument". The test declared the mutex its loader callbacks lock after the loader, so it was destroyed first; a request
-// still loading when the block ended called back inside ~ClipLoader and locked it. Linux's mutex does not refuse that,
-// so only macOS showed it. This pins the loader's behaviour the fix relies on, deterministically (slow reads): a request
-// in flight when the loader is destroyed calls back inside the destructor, and none calls back after it returns. So what
-// a callback uses must be declared before the loader (INV-01 and the other loader tests now are).
+// KI-74 (Stream A, 15 and 22 December 2026). Run 20's macOS job (152278893955) aborted INV-01 with "mutex lock failed:
+// Invalid argument": the test declared the mutex its loader callbacks lock after the loader, so it was destroyed first, and
+// a request still loading called back and locked it. This pins the loader's contract that the fix relies on:
+//
+//   A request calls back at most once: when enough is loaded to start playing (the early hand-over, while the rest loads),
+//   or else when its load ends. A load the loader's destructor stops still calls back, inside the destructor, if it has
+//   not called back yet. A request not yet begun when the loader is destroyed is dropped without a callback. No callback
+//   comes after the destructor returns.
+//
+// So what a callback uses must be declared before the loader. The first version of this test slept 60 ms and required that
+// the second request had not called back yet; its early hand-over comes after the first block (0.1 s here), and on a loaded
+// macOS runner the sleep took longer (integration run 50962910116, job 157329454161: "2 == 1"). Nothing was called twice.
+// Now nothing depends on a sleep: the test waits until the load has begun (loadsBegunForTests), and each block read takes
+// 1.5 s, so the destructor arrives during the first block, long before the hand-over.
 TEST_CASE ("ClipLoader: a request still loading when the loader is destroyed calls back inside the destructor, never after it", "[engine][lifetime]")
 {
     TempDir t;
     writeWav (t.path / "short.wav", sine (440, 0.5, 0.1, 44100), 44100, 1);
     writeWav (t.path / "long.wav", sine (110, 0.5, 20.0, 44100), 44100, 1);
     struct ResetDelay { ~ResetDelay() { sv::engine::ClipLoader::readDelayMicrosForTests = 0; } } reset;
-    std::mutex m; std::condition_variable cv; int calls = 0;       // declared before the loader: it outlives every callback
-    std::atomic<bool> destroyed { false };
-    std::atomic<int> callsAfterDestructor { 0 };
-    auto cb = [&] (ClipPtr, std::string)
+    std::mutex m; std::condition_variable cv;                      // declared before the loader: they outlive every callback
+    int calls[3] = { 0, 0, 0 };                                    // per request (1 and 2)
+    std::atomic<bool> destroying { false }, destroyed { false };
+    std::atomic<int> callsAfterDestructor { 0 }, secondInsideDestructor { 0 };
+    auto callback = [&] (int request)
     {
-        if (destroyed.load()) ++callsAfterDestructor;
-        std::lock_guard<std::mutex> l (m); ++calls; cv.notify_all();
+        return [&, request] (ClipPtr, std::string)
+        {
+            if (destroyed.load()) ++callsAfterDestructor;
+            if (request == 2 && destroying.load() && ! destroyed.load()) ++secondInsideDestructor;
+            std::lock_guard<std::mutex> l (m); ++calls[request]; cv.notify_all();
+        };
     };
+    auto count = [&] (int request) { std::lock_guard<std::mutex> l (m); return calls[request]; };
     {
         sv::engine::ClipLoader loader;
-        sv::engine::ClipLoader::readDelayMicrosForTests = 100'000;   // 0.1 s after each block read
-        loader.request (1, t.path / "short.wav", 48000, cb);
+        loader.request (1, t.path / "short.wav", 48000, callback (1));
         {
             std::unique_lock<std::mutex> l (m);
-            REQUIRE (cv.wait_for (l, std::chrono::seconds (20), [&] { return calls >= 1; }));
+            REQUIRE (cv.wait_for (l, std::chrono::seconds (20), [&] { return calls[1] >= 1; }));
         }
-        loader.request (2, t.path / "long.wav", 48000, cb);
-        std::this_thread::sleep_for (std::chrono::milliseconds (60));   // the long file is being read (its first block takes 0.1 s): in flight
+        const int begunBefore = sv::engine::ClipLoader::loadsBegunForTests.load();
+        sv::engine::ClipLoader::readDelayMicrosForTests = 1'500'000;   // each block read of the long file takes 1.5 s
+        loader.request (2, t.path / "long.wav", 48000, callback (2));
+        bool begun = false;
+        for (int i = 0; i < 20000 && ! begun; ++i)                    // up to 20 s for the loader thread to take the request
         {
-            std::lock_guard<std::mutex> l (m);
-            REQUIRE (calls == 1);                                       // its first block is not read yet
+            begun = sv::engine::ClipLoader::loadsBegunForTests.load() > begunBefore;
+            if (! begun) std::this_thread::sleep_for (std::chrono::milliseconds (1));
         }
-    }   // ~ClipLoader: the load in flight stops at its next block and calls back, here, inside the destructor
+        REQUIRE (begun);                 // the long file's load is in flight (its first block is being read)
+        REQUIRE (count (1) == 1);        // the first request called back exactly once
+        REQUIRE (count (2) == 0);        // the second has not called back: its hand-over is at least one 1.5 s block away
+        destroying = true;
+    }   // ~ClipLoader: the load in flight stops after its block and calls back, here, inside the destructor
     destroyed = true;
-    {
-        std::lock_guard<std::mutex> l (m);
-        CHECK (calls == 2);
-    }
+    CHECK (count (1) == 1);
+    CHECK (count (2) == 1);                          // exactly once
+    CHECK (secondInsideDestructor.load() == 1);      // and it was inside the destructor
     std::this_thread::sleep_for (std::chrono::milliseconds (300));
     CHECK (callsAfterDestructor.load() == 0);
+    CHECK (count (1) == 1);
+    CHECK (count (2) == 1);
+}
+
+// The other case of the contract: a request that handed over early (playback may start while the rest loads) is not called
+// again when the loader's destructor stops its load. (A request not yet begun at destruction is dropped without a callback;
+// that case has no deterministic test here.)
+TEST_CASE ("ClipLoader: each request calls back at most once; one handed over early is not called again at destruction", "[engine][lifetime]")
+{
+    TempDir t;
+    writeWav (t.path / "long.wav", sine (110, 0.5, 20.0, 44100), 44100, 1);
+    struct ResetDelay { ~ResetDelay() { sv::engine::ClipLoader::readDelayMicrosForTests = 0; } } reset;
+    std::mutex m; std::condition_variable cv; int calls = 0;       // before the loader
+    std::atomic<bool> destroyed { false };
+    std::atomic<int> callsAfterDestructor { 0 };
+    {
+        sv::engine::ClipLoader loader;
+        sv::engine::ClipLoader::readDelayMicrosForTests = 20'000;      // 20 ms a block: the hand-over comes, the load goes on for seconds
+        loader.request (1, t.path / "long.wav", 48000, [&] (ClipPtr c, std::string)
+        {
+            if (destroyed.load()) ++callsAfterDestructor;
+            std::lock_guard<std::mutex> l (m); ++calls; cv.notify_all();
+            (void) c;
+        });
+        std::unique_lock<std::mutex> l (m);
+        REQUIRE (cv.wait_for (l, std::chrono::seconds (20), [&] { return calls >= 1; }));   // handed over while the rest loads
+    }   // the load is stopped here; it has called back already
+    destroyed = true;
+    std::this_thread::sleep_for (std::chrono::milliseconds (200));
     std::lock_guard<std::mutex> l (m);
-    CHECK (calls == 2);
+    CHECK (calls == 1);
+    CHECK (callsAfterDestructor.load() == 0);
 }
 
 // Stream F's hook (D-51): play() takes a start frame (the export previews' A/B switch). It is clamped on the audio thread:
