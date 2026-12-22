@@ -1204,3 +1204,63 @@ TEST_CASE ("Migration safety: a library whose recorded migrations are not this b
     CHECK (fileSha (file) == bytes);
     CHECK (backupsIn (dir.path / "data").empty());      // refused before anything, the backup included
 }
+
+// The runner reads the backup back before it migrates (ADR-0034). Two things are shown: reading it back writes nothing
+// (the backup is byte for byte the copy SQLite's backup interface makes of that library, and no -wal or -shm file is
+// left beside it), and a backup that does not pass stops the upgrade with the library untouched.
+TEST_CASE ("Migration safety: reading the backup back before migrating writes nothing to it and leaves no file beside it (ADR-0034)", "[upgrade][migration][safety]")
+{
+    TempDir dir;
+    const auto file = copyFixture (dir.path / "data", schema7Fixture());
+    { auto raw = sv::db::Database::open (file); raw->exec ("PRAGMA wal_checkpoint(TRUNCATE)"); }
+    // The copy the backup interface makes of this library, made here by the test and never read back.
+    const auto reference = dir.path / "reference" / "copy.sqlite";
+    { auto raw = sv::db::Database::open (file); raw->backupTo (reference); }
+    const auto referenceBytes = fileSha (reference);
+    const Before before (file);
+
+    { auto db = sv::db::openLibraryDatabase (file); CHECK (sv::db::schemaVersion (*db) == currentSchema()); }
+    const auto made = backupsIn (dir.path / "data");
+    REQUIRE (made.size() == 1);                                   // the backup alone: no -wal, no -shm, no -journal
+    CHECK (made[0].extension() == ".sqlite");
+    CHECK (fileSha (made[0]) == referenceBytes);                  // read back, and still exactly what was written
+    requireBackupsAreTheLibrary (dir.path / "data", before, 1);
+}
+
+TEST_CASE ("Migration safety: a backup that does not pass its check stops the upgrade; the library is byte for byte as it was and the backup is removed (ADR-0034)", "[upgrade][migration][safety]")
+{
+    // A library with a damaged page (an index of sample_files overwritten in the file, as a failing drive leaves one).
+    // SQLite's backup interface copies pages without reading into them, so the backup is made, and is damaged in the same
+    // place: the read-back's integrity check finds it. Nothing is migrated on top of a library whose backup is not sound.
+    TempDir dir;
+    const auto file = copyFixture (dir.path / "data", schema7Fixture());
+    std::int64_t page = 0, pageSize = 0;
+    {
+        auto raw = sv::db::Database::open (file);
+        raw->exec ("PRAGMA wal_checkpoint(TRUNCATE)");
+        page = raw->scalarInt ("SELECT rootpage FROM sqlite_master WHERE type = 'index' AND tbl_name = 'sample_files' AND rootpage > 1 ORDER BY rootpage DESC LIMIT 1");
+        pageSize = raw->scalarInt ("PRAGMA page_size");
+    }
+    REQUIRE (page > 1);
+    REQUIRE (pageSize >= 512);
+    for (const char* side : { "-wal", "-shm" }) { std::error_code ec; fs::remove (fs::path (file.string() + side), ec); }
+    {
+        std::fstream f (file, std::ios::in | std::ios::out | std::ios::binary);
+        REQUIRE (f.good());
+        f.seekp ((std::streamoff) ((page - 1) * pageSize));
+        const std::string junk ((std::size_t) pageSize, '\x5A');
+        f.write (junk.data(), (std::streamsize) junk.size());
+        REQUIRE (f.good());
+    }
+    const auto bytes = fileSha (file);
+    std::string said;
+    try { sv::db::openLibraryDatabase (file); FAIL ("a library whose backup fails its check was upgraded"); }
+    catch (const std::exception& e) { said = e.what(); }
+    INFO ("the refusal: " << said);
+    CHECK (said.find ("could not be verified") != std::string::npos);
+    CHECK (said.find ("nothing was changed") != std::string::npos);
+    CHECK (fileSha (file) == bytes);                              // the library: not one byte
+    CHECK (backupsIn (dir.path / "data").empty());                // no file with a backup's name that is not a sound backup
+    auto ro = sv::db::Database::open (file, sv::db::Database::Mode::readOnly);
+    CHECK (ro->scalarInt ("SELECT max(version) FROM schema_migrations") == 7);
+}
