@@ -214,7 +214,7 @@ public:
         s << filesText ((std::int64_t) x.copies.size());
         if (libraries.size() > 1) s << ", " << (int) libraries.size() << " libraries";
         if (away > 0) s << ", " << away << " offline";
-        if (noted) s << ", kept one noted";
+        if (noted) s << ", one marked to keep";
         g.setColour (selected ? ink : t.colour (C::ink2));
         g.setFont (t.font (F::secondary));
         g.drawText (s, juce::Rectangle<float> (22.0f + pw, 29.0f, (float) w - 36.0f - pw, 21.0f), juce::Justification::centredLeft, true);

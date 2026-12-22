@@ -284,7 +284,7 @@ public:
         }   // experimental
 
         // Similar sounds (the approved screen's "Closest matches"): never copies, only sounds that measure alike
-        section ("Closest matches (similar sounds, not copies)", juce::String (svc::modeInfo (owner.compareBy).label).toLowerCase() + " mode");
+        section ("Closest matches", juce::String (svc::modeInfo (owner.compareBy).label).toLowerCase() + " mode");
         // Compare by
         text ("Compare by", t.font (F::secondary), t.colour (C::ink3), 20);
         y += 24;
@@ -313,7 +313,7 @@ public:
             y += h + 10;
         }
         paragraph (juce::String (svc::modeInfo (owner.compareBy).explanation)
-                       + " The score compares the average sound of about the first 10 seconds, not the length: a short sound and a long recording can "
+                       + " These are similar sounds, not copies. The score compares the average sound of about the first 10 seconds, not the length: a short sound and a long recording can "
                          "score high without being related. Experimental: how well it finds similar sounds has not been measured on real libraries.",
                    t.font (F::secondary), t.colour (C::ink2));
 
