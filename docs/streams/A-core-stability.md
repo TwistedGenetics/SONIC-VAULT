@@ -252,3 +252,51 @@ test: "ClipLoader: a request still loading when the loader is destroyed calls ba
 152278893955, `mutex lock failed: Invalid argument`). Test defect: loader callback state declared after the `ClipLoader`.
 Reproduced under TSan on the old test (1 in 168); fixed in the tests in `7a837899` with a regression test; app unaffected; the macOS abort itself not reproduced. Open
 until macOS CI has run the fixed test repeatedly."
+
+## Worker callbacks and what they outlive: search after the INV-01 abort (22 December 2026)
+
+**Tests** (whole tree searched: every `ClipLoader::request`, `OrganisationWorker` call, `SmartEvaluator::start`,
+`ThreadPool::submit`, raw `std::thread` and `std::async`, and the global test hooks). Fixed, with no check changed:
+- `tests/unit/test_engine.cpp`, "Unwritten frames never reach the output": the flag its loader callback sets was declared
+  after the loader.
+- Stream B's `tests/streams/organisation/test_worker.cpp` (7 places) and `test_slices.cpp` (1): the promise a worker's
+  done callback fulfils was a local captured by reference; the scope could end (a wait that timed out, or straight after
+  `set_value`) while the worker thread was still in the callback. It is now shared and captured by value, as
+  `test_slices.cpp` already did for its check.
+- Already fixed in `7a837899`: INV-01, `test_discovery.cpp` (2), `test_engine.cpp` (6).
+
+**Found correct:** `test_organiser.cpp`'s two `SmartEvaluator` uses (state declared outside the evaluator's block); the
+scanner's test hooks (set in `ScanOptions` before the scanner exists, so what they capture is older than the scanner); the
+volume, link and migration hooks (called on the calling thread and cleared in the same test).
+
+**Left, recorded:** in `test_worker.cpp` the progress callbacks of one check and two restores still capture locals by
+reference. They are called only before the done callback, which the test waits for, so they are safe unless that
+five-minute wait times out (the test has then failed anyway). Raw `std::thread`s in tests are joined at the end of their
+test; a `REQUIRE` that throws before the join ends the process (a failing test becomes an abort), in 17 places.
+
+**The app: every callback run on a worker thread that captures `this` or a reference** (all judged safe; the rule that
+makes them safe is `AppModel::~AppModel`'s: every job is waited for before any member is destroyed, checked by
+`TeardownCheck`):
+
+| Where | Captures | On the worker thread it touches | Why safe |
+|---|---|---|---|
+| `AppModel.cpp:134` waveform service's ready callback | `this`, `pending`, `flag` | only `pending` (shared) | `this` is used only on the message thread after `flag` is checked |
+| `AppModel.cpp:177` simulated audio output thread | `this` | `engine`, `simulatedRunning` | joined in the destructor (`:232`) before members go |
+| `AppModel.cpp:543` interface counts | `this`, `flag` | its own connection, `flag` | `this` only on the message thread after `flag` |
+| `AppModel.cpp:633` result count | `this`, `flag` | its own connection and search engine | as above |
+| `AppModel.cpp:1315` smart folder evaluation | `this`, `flag` | nothing of the model | as above; the evaluator is reset first in the destructor |
+| `AppModel.cpp:2073`, `:2102` organisation backup and undo | `this`, `flag` | nothing of the model | as above |
+| `AppModel.cpp:2292` library check | `this`, `flag` | its own connection | as above |
+| `AppModel.cpp:2665` revalidate a path | `this`, `flag` | its own connection | as above |
+| `AppModel.cpp:2820`, `:2881` audition loader callbacks | `this`, `flag` | nothing of the model | `this` only on the message thread after `flag`; the loader is a member, destroyed (and its thread joined) with the model |
+| `AppModel.cpp:3026` virtual sample render | `this`, `flag` | copies only | as above |
+| `Evidence.cpp:85`, `:141` performance checks | `this`, `flag` | a local result, its own connection | `perfThread` is joined in the destructor; `this` only after `flag` |
+| `Evidence.cpp:978` report | `this`, `flag` | its own connection | waited for with `background` |
+| `LibraryHealth.cpp:676`, `:701` | `[=]` (copies, and `this`) | its own connection, copies | waited for with `background` |
+| `EditorHost.cpp:91` decode for the editor | `&model`, `alive` | `EditorDocument::decode` only | `model` is used only on the message thread after `alive`; a model job, waited for |
+| `EditorHost.cpp:153` spectrogram jobs | `this` | (called on the message thread) starts a model job | the window is a member of the host |
+
+Callbacks that capture no `this` on the worker (safe pointers or copies): `EditorHost.cpp:288, 327, 469, 486`,
+`ExportSheets.cpp:442, 492, 584, 652, 1942`, `SimilarPanel.cpp:455`, `AppModel.cpp:1285, 2543, 2598, 2640`.
+One fragile point, not a defect today: these all depend on the destructor's waits staying first; a new member with its own
+thread must be added to them.
