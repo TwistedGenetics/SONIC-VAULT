@@ -27,6 +27,7 @@ evidence (former C), then near duplicates (former E), then key and analysis (for
 | 22 Dec 08:55 | 6 | D-52 (all six streams wherever work exists), started minutes before D-53 arrived |
 | 22 Dec 08:57 | 3 | D-53: Streams 1, 2 (one worker), 3. Former B, D and E agents told to checkpoint and stop |
 | 22 Dec 09:01 | 3 | Former B, D and E agents have stopped with pushed checkpoints, clean worktrees and no queued jobs |
+| 22 Dec 09:27 | 3 | Stream 2's first worker (former C) finished and stopped (`C-d52` `43e789ee`); its second (former E) started on near duplicates |
 
 ## 3. Preserved checkpoints (nothing is deleted, reset or restarted; rule 11)
 
@@ -67,8 +68,8 @@ Classification is the lead's proposal. **Deferring any approved functionality fr
 | P1-1 | Row drag by identity, not by index (a rebuilt list could move another row) | 1 | Open |
 | P1-2 | Undo/redo property test over every organisation command | 1 | Open |
 | P1-3 | Library volume disappearing mid-scan, mid-audition, mid-migration | 1 | Open |
-| P1-4 | Reviewer evidence: H1 (S-5 fit), tg.channels/1 target (Ca), vintage targets changed after measurement | 2 | Being written |
-| P1-5 | Isolation audit: every unvalidated editor/DSP function refused or labelled by default, proven by test | 2 | Open |
+| P1-4 | Reviewer evidence: H1 (S-5 fit), tg.channels/1 target (Ca), vintage targets changed after measurement | 2 | Written (`C-d52` `43e789ee`, `review-04/stream-2.md`); awaiting the reviewer |
+| P1-5 | Isolation audit: every unvalidated editor/DSP function refused or labelled by default, proven by test | 2 | Done for the editor: 22 of 22 unvalidated functions refused by default; one gap, the vintage styles (tooltip added; owner item 42) |
 | P1-6 | Near duplicates: off by default behind an experimental switch (owner item 3), or the owner's other choice | 2 | Awaiting the owner; root cause and validation specification for the reviewer follow |
 | P1-7 | Export failure never leaves a pack that looks complete; sources unchanged; "unverified" labels and no mono claim enforced by test | 3 | Open |
 | P1-8 | Owner testing checklist, migration and recovery instructions, known limitations | 3 | Open |

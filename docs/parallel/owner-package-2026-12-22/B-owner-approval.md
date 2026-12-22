@@ -1,6 +1,6 @@
 # B. Owner approval package
 
-22 December 2026. 41 items covering 52 of the 76 questions, grouped so most can be answered in one line each. Reply with the item numbers, for example
+22 December 2026. 42 items (41 covering 52 of the 76 questions, and one new on 22 December), grouped so most can be answered in one line each. Reply with the item numbers, for example
 "1 yes, 2 yes, 3 b, 7 all as built except Q33". Recommended answers are in **bold**. "Q" numbers are the 15 December package's.
 Previews named below are PNG files on the integration branch under `docs/parallel/owner-questions/<stream>/` unless a path is given.
 
@@ -71,3 +71,9 @@ Answer "all as built" or name exceptions.
 | 39 | **Q63.** The manifest goes inside generic and format packs, beside the pack for device profiles. | **Yes, as drawn.** |
 | 40 | **Q64 and Q65.** Kit builder as a sheet (not a tab); a 16-pad grid with each device's limits shown "to verify". | **Yes to both.** |
 | 41 | **Q66.** Preview A/B level-matched by default. | **Yes.** |
+
+## 6. New since the 76 (1)
+
+| # | Question | Recommended |
+|---|---|---|
+| 42 | **C-18 (new, 22 December).** The vintage sampler styles (SP-1200, MPC60, S1000 style) work in the beta but have not been independently reviewed, and two of their targets were changed after measurement. How should the beta show them? (a) on, with a tooltip and a known-limitations line saying they are not independently reviewed (built now); (b) on, with a visible "not reviewed" badge beside the style control; (c) off until reviewed. | **(b).** A tooltip is easy to miss; a badge keeps the feature testable and honest. |
