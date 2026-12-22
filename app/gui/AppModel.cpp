@@ -2611,7 +2611,7 @@ void AppModel::poll()
         lastStatusText = st;
         notify (onStatus);
     }
-    for (auto& a : activity) a.store (a.load() * 0.85f);
+    notes.fade (0.85f);
     {
         StallScope scope ("transport update");
         notify (onTransport);

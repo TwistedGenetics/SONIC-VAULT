@@ -47,6 +47,8 @@ public:
     /** 1..127 while held, else 0. */
     int velocity (int note) const noexcept { return note >= 0 && note < 128 ? held[(std::size_t) note].load() : 0; }
     std::uint64_t lastSource() const noexcept { return last.load(); }
+    /** The activity lights fade (message thread); a note struck at the same moment wins. */
+    void fade (float by) noexcept { for (auto& l : level) { auto v = l.load(); l.compare_exchange_strong (v, v * by); } }
     std::array<float, 8> activity() const noexcept
     {
         std::array<float, 8> a {};
