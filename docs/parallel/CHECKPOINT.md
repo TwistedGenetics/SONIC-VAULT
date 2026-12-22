@@ -3,7 +3,7 @@
 Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any interruption, read this first, then act on
 "Exact next actions". History is in `SESSION-2026-12-14.md`; the model is in `ADAPTIVE-MODEL.md`.
 
-**Updated:** 22 December 2026, 18:37 UTC. **State: RUNNING.**
+**Updated:** 22 December 2026, 18:58 UTC. **State: RUNNING.**
 
 ## Objective (D-57)
 
@@ -19,8 +19,9 @@ causes, ownership and rules: `docs/beta/0.2.0-test-1/DEFECT-REGISTER.md`. The ow
 | C search, taxonomy, metadata | `ad80b60a42e472843` | `integration-work/fix-C` | `sv-wt/int-B` | 013, 009, 018, 017, 008 |
 | D MIDI, tempo, DSP-Lab evidence | `a823e6527c0ebd85f` | `integration-work/fix-D` | `sv-wt/int-D` | 005, 007, DSP-Lab, 015 |
 
-Second wave, as first-wave workers finish: items 43 and 32 with the export worker; item 3, 010 and analyse-selected with `afd7632dc62239add` (`sv-wt/int-E`) once A's selection interface is pushed. Suspended: export worker
-`ac3b4d4e73e99aa48` (`sv-wt/int-F`), called if 012 or 016 needs the exporter.
+Second wave: `afd7632dc62239add` (`sv-wt/int-E`, `integration-work/fix-E`) has item 3 and 010, writing while the others build; items 43 and 32 are
+written by B, analyse-selected by C. A also uses the worktree `sv-wt/int-A-edit`. Suspended: export worker `ac3b4d4e73e99aa48`. All first-wave
+corrections are written and pushed; the work now is building and testing, one build at a time.
 
 ## Commits
 

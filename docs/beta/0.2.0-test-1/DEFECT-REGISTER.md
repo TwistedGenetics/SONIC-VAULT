@@ -45,8 +45,8 @@ accept and reject (C); clear unavailable / experimental / validated marks.
 |---|---|---|
 | 3 b | Near duplicates and the repitched / other-note section off by default, one switch | E, with 010 |
 | 42 b | Visible "not reviewed" badge on the vintage styles | B |
-| 43 b | "Larger interface" setting, 115 %, off by default | F, second wave |
-| 32 yes | Two "Phase 3" sentences corrected; seven baselines for the owner's eye | F, second wave |
+| 43 b | "Larger interface" setting, 115 %, off by default | B |
+| 32 yes | The "Phase 3" sentences corrected (three places: two in the module area, one in the audition bar); seven baselines for the owner's eye | B |
 | 45, 46 yes | Mono export and length-preserving stretch stay out; already so | none |
 
 Rule from D-58 for every worker: a stage that cannot run is **named in the interface**, and original audio is never played, exported or
@@ -78,13 +78,13 @@ every branch and runs one CI matrix for the consolidated build.
 How it is counted: an entry scores **half** when its correction is committed and **full** when its regression tests pass and its `fixes/<ID>.md`
 exists. Work not committed scores nothing. FIXED is not VERIFIED: that needs the consolidated CI run on macOS.
 
-| Stream | Entries | Corrections committed | Tests passed | Score at 18:54 |
+| Stream | Entries | Corrections committed | Tests passed | Score at 18:58 |
 |---|---|---|---|---|
 | A | 4 | 4 | 0 | 50 % |
-| B | 10 (with the badge) | 10 | 2 (019, 021; fix records to follow) | 50 % |
+| B | 10 (with the badge) | 10 | 2 (019, 021) | 60 % |
 | C | 5 | 5 | 0 | 50 % |
 | D | 4 (with DSP-Lab) | 4 | 1 (015: investigated, no defect shown, nothing changed) | 63 % |
-| Second wave | 4 (010 with item 3; analyse selected; 43; 32) | 1 (analyse selected) | 0 | 13 % |
+| Second wave | 4 (010 with item 3; analyse selected; 43; 32) | 3 (all but 010) | 0 | 38 % |
 
 ## 3. Rules specific to this round
 
