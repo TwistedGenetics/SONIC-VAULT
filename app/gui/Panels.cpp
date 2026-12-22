@@ -11,8 +11,6 @@
 
 namespace sv::gui {
 
-static bool candidateTexts = false;   // A-Q3: the proposed texts, for candidate screenshots only
-void setCandidateTexts (bool on) { candidateTexts = on; }
 static bool candidateScopeHiding = false;   // A-Q9: candidate renders only
 void setCandidateScopeHiding (bool on) { candidateScopeHiding = on; }
 static bool scopeHidden (AppModel& model)
@@ -2328,8 +2326,7 @@ void Rack::paint (juce::Graphics& g)
         g.setColour (t.colour (C::ink2));
         g.setFont (t.font (F::secondary));
         g.drawText (! wide ? juce::String ("Original (never modified)")
-                    : candidateTexts ? juce::String::fromUTF8 ("Original (never modified). Edit it in the sample editor (\xE2\x8C\x98" "E).")
-                                     : juce::String ("Original (never modified). Processing modules take this space in Phase 3."),
+                    : juce::String::fromUTF8 ("Original (never modified). Edit it in the sample editor (\xE2\x8C\x98" "E)."),   // owner decision 32 (D-58)
                     foot, juce::Justification::centredLeft);
         g.drawText (durationText (*row), foot, juce::Justification::centredRight);
     }
@@ -2346,12 +2343,9 @@ void Rack::paint (juce::Graphics& g)
     g.fillPath (dashed);
     g.setColour (t.colour (C::ink2));
     g.setFont (t.font (F::body));
-    g.drawFittedText (candidateTexts
-                          ? juce::String::fromUTF8 ("Processing modules (Region, Time, Filter, Pitch, sampler character) are in the sample editor: "
+    g.drawFittedText (juce::String::fromUTF8 ("Processing modules (Region, Time, Filter, Pitch, sampler character) are in the sample editor: "
                                                     "Edit \xE2\x80\xBA Open in Sample Editor (\xE2\x8C\x98" "E).\n"
-                                                    "Edits are saved as recipes; your original files are never changed.")
-                          : juce::String ("Processing modules (Region, Time, Filter, Pitch, sampler character) arrive with the sample editor in Phase 3.\n"
-                                          "Edits will be saved as recipes; your original files are never changed."),
+                                                    "Edits are saved as recipes; your original files are never changed."),
                       area.reduced (40, 20).toNearestInt(), juce::Justification::centred, 4);
 }
 
@@ -2487,8 +2481,7 @@ void AuditionBar::paint (juce::Graphics& g)
     {
         g.setColour (t.colour (C::ink3));
         g.setFont (t.font (F::secondary));
-        g.drawText (candidateTexts ? juce::String::fromUTF8 ("Play the keyboard in the sample editor (\xE2\x8C\x98" "E)")
-                                   : juce::String ("Keyboard and MIDI playback arrive in Phase 3"),
+        g.drawText (juce::String::fromUTF8 ("Play the keyboard in the sample editor (\xE2\x8C\x98" "E)"),
                     juce::Rectangle<float> (kb.getX(), kb.getY() - 24, kb.getWidth(), 20), juce::Justification::centred);
     }
 

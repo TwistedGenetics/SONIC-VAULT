@@ -114,6 +114,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         slicing();
         markers();
         saving();
+        larger();
         now ([this] { host.reset(); second.reset(); });
     }
 
@@ -397,6 +398,38 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             event ("undo");
             check (win().content().slices.size() == 3, "004: and Undo brings it back");
             snapshot ("fix-slices.png");
+        });
+    }
+
+    // ---- owner decision 43 b ------------------------------------------------------------------------------------
+    static bool allInside (const juce::Component& root, const juce::Component& c, std::string& which)
+    {
+        for (auto* k : c.getChildren())
+            if (k->isVisible() && k->getWidth() > 0 && ! root.getLocalBounds().contains (root.getLocalArea (k, k->getLocalBounds()).getCentre())) { which = k->getName().toStdString() + " " + k->getBoundsInParent().toString().toStdString(); return false; }
+        return true;
+    }
+    void larger()
+    {
+        now ([this]
+        {
+            check (EditorHost::scaleFor (1.0f, 1200, 700) == 1.0f && EditorHost::scaleFor (1.15f, 1920, 1200) == 1.15f, "43 b: at 100 % the editor's scale is 1 on any display; at 115 % it is 1.15 where that fits");
+            const float laptop = EditorHost::scaleFor (1.15f, 1512, 944);
+            check (laptop > 1.0f && laptop < 1.15f && 1512 / laptop >= W::minimumWidth - 0.01f && (944 - 32) / laptop >= W::minimumHeight - W::titleBarHeight - 0.01f,
+                   "43 b: on a 1512 x 944 laptop screen the editor takes the largest size at which its whole layout fits: " + std::to_string (laptop));
+            host.reset();
+            juce::Desktop::getInstance().setGlobalScaleFactor (1.15f);
+            open (stereoId, host);
+        });
+        until ("the editor at 115 %", [this] { return host != nullptr; });
+        now ([this]
+        {
+            const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+            std::string out1;
+            check (std::abs (host->getDesktopScaleFactor() - 1.15f) < 1e-4f && d != nullptr && d->userBounds.expanded (1).contains (host->getBounds()), "43 b: at 115 % the editor window opens inside the display");
+            check (win().getWidth() >= W::minimumWidth && allInside (win(), win(), out1), "43 b: at 115 % every visible control is inside the window" + (out1.empty() ? std::string() : ": not " + out1));
+            snapshot ("fix-larger-interface.png");
+            host.reset();
+            juce::Desktop::getInstance().setGlobalScaleFactor (1.0f);
         });
     }
 

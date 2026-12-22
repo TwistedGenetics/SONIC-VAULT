@@ -59,6 +59,12 @@ public:
     EditorHost (AppModel& model, std::unique_ptr<editor::EditorDocument> doc);
     ~EditorHost() override;
 
+    /** Owner decision 43 b (D-58): the interface size chosen for the app, but never so large that this window's smallest
+        layout, with every control in it, would not fit the display. 1 at 100 %. */
+    float getDesktopScaleFactor() const override;
+    /** That size for a display whose usable area is w x h at 100 %. */
+    static float scaleFor (float chosen, float w, float h);
+    void parentSizeChanged() override;    // the interface size or the display changed: back inside the display
     /** Asks to save first when there are unsaved changes; then closes (onClosed). */
     void closeButtonPressed() override;
     std::function<void (EditorHost*)> onClosed;
@@ -160,6 +166,7 @@ public:
 private:
     std::function<void (std::int64_t, std::string)> exportHook;   // Stream F hook (D-51)
     void hostEvent (const editor::gui::EditorWindowA::Event&);
+    void fitDisplay();
     void showIdentity();                 // name, title, versions: the host's part of the window's content
     /** The selected audition (A processed, B original), or one slice of it; keepPosition: the sound that plays is
         replaced in place, at the same moment of it (the recipe, or A/B, changed while it plays). */

@@ -517,7 +517,6 @@ int runScreenshots (const juce::StringArray& args)
     fs::create_directories (out);
     // D-24 (approved): refinements on; --original-design renders the earlier look for comparison.
     Theme::setProposedRefinements (! args.contains ("--original-design"));
-    setCandidateTexts (args.contains ("--candidate-texts"));   // owner question A-Q3: the proposed texts, for review only
     Theme::setScrollBars (Theme::ScrollBars::onHover);   // screenshots: macOS default (overlay), independent of the build machine
     AppModel::Options o;
     o.database = argValue (args, "--db").toStdString();
@@ -1804,7 +1803,8 @@ private:
 class PreferencesPanel final : public juce::Component
 {
 public:
-    PreferencesPanel (AppModel& m, Settings& st, std::function<void()> changed) : model (m), settings (st), onChanged (std::move (changed))
+    PreferencesPanel (AppModel& m, Settings& st, std::function<void()> changed, std::function<void (float)> scaleChosen = {})
+        : model (m), settings (st), onChanged (std::move (changed)), onScale (std::move (scaleChosen))
     {
         if (auto* devices = model.audioDevices())
         {
@@ -1815,6 +1815,18 @@ public:
         naming.setToggleState (model.c4IsMiddleC(), juce::dontSendNotification);
         naming.onClick = [this] { model.setC4IsMiddleC (naming.getToggleState()); };
         addAndMakeVisible (naming);
+
+        // Owner decision 43 b (D-58): the whole interface at 115 %, applied at once and remembered. View > Interface Size
+        // has the same setting with more steps; both show what is in force.
+        larger.setButtonText ("Larger interface (115 %); other sizes are in View > Interface Size");
+        larger.setToggleState (std::abs (settings.interfaceScale() - 1.15f) < 0.01f, juce::dontSendNotification);
+        larger.onClick = [this]
+        {
+            // after this click has been handled: every window, this one too, is laid out again
+            juce::MessageManager::callAsync ([scale = onScale, on = larger.getToggleState()] { if (scale) scale (on ? 1.15f : 1.0f); });
+        };
+        larger.setEnabled (onScale != nullptr);
+        addAndMakeVisible (larger);
 
         // D-24: scroll bars follow the macOS setting unless chosen here.
         scrollLabel.setText ("Scroll bars", juce::dontSendNotification);
@@ -1844,7 +1856,7 @@ public:
             dc[i].onFocusLost = dc[i].onReturnKey = [this] { applyDc(); };
             addAndMakeVisible (dc[i]);
         }
-        setSize (620, selector ? 540 : 180);
+        setSize (620, selector ? 578 : 218);
     }
     void resized() override
     {
@@ -1857,6 +1869,8 @@ public:
         auto sRow = r.removeFromBottom (30);
         scrollLabel.setBounds (sRow.removeFromLeft (120));
         scroll.setBounds (sRow.removeFromLeft (300));
+        r.removeFromBottom (6);
+        larger.setBounds (r.removeFromBottom (32));
         r.removeFromBottom (6);
         naming.setBounds (r.removeFromBottom (32));
         if (selector) selector->setBounds (r);
@@ -1882,8 +1896,9 @@ private:
     AppModel& model;
     Settings& settings;
     std::function<void()> onChanged;
+    std::function<void (float)> onScale;
     std::unique_ptr<juce::AudioDeviceSelectorComponent> selector;
-    juce::ToggleButton naming;
+    juce::ToggleButton naming, larger;
     juce::Label scrollLabel, dcLabel;
     juce::ComboBox scroll;
     juce::TextEditor dc[4];
@@ -2439,9 +2454,7 @@ public:
         if (id >= 70 && id <= 73)
         {
             const float scales[] = { 1.0f, 1.15f, 1.3f, 1.5f };
-            applyInterfaceScale (scales[id - 70]);
-            settings.setInterfaceScale (scales[id - 70]);
-            menuItemsChanged();
+            chooseInterfaceScale (scales[id - 70]);
             return;
         }
         using P = MainComponent::Panel;
@@ -2503,6 +2516,13 @@ public:
         }
     }
 
+    /** The user's choice of size (the View menu, or Preferences): applied at once and remembered. */
+    void chooseInterfaceScale (float scale)
+    {
+        applyInterfaceScale (scale);
+        settings.setInterfaceScale (scale);
+        menuItemsChanged();
+    }
     /** Interface size (SV-R17). The minimum window size is in interface units, so it is relaxed at
         larger sizes to keep the window on a laptop screen. */
     void applyInterfaceScale (float scale)
@@ -2639,7 +2659,8 @@ private:
     void showPreferences()
     {
         juce::DialogWindow::LaunchOptions o;
-        o.content.setOwned (new PreferencesPanel (model, settings, [this] { content->refreshAll(); content->repaint(); }));
+        o.content.setOwned (new PreferencesPanel (model, settings, [this] { content->refreshAll(); content->repaint(); },
+            [safe = juce::Component::SafePointer<MainWindow> (this)] (float scale) { if (safe != nullptr) safe->chooseInterfaceScale (scale); }));
         o.dialogTitle = "Audio, MIDI and Preferences";
         o.dialogBackgroundColour = theme().colour (C::panel);
         o.useNativeTitleBar = true;

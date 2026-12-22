@@ -163,6 +163,7 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d)
     auto area = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() != nullptr
                     ? juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userBounds.toNearestInt()
                     : juce::Rectangle<int> (0, 0, 1680, 1050);
+    if (const float g = juce::Desktop::getInstance().getGlobalScaleFactor(); g > 1.0f) area = (area.toFloat() * (g / getDesktopScaleFactor())).toNearestInt();
     const int w = juce::jlimit (W::minimumWidth, juce::jmax (W::minimumWidth, area.getWidth()), 1680);
     const int h = juce::jlimit (W::minimumHeight - W::titleBarHeight, juce::jmax (W::minimumHeight - W::titleBarHeight, area.getHeight() - 40),
                                 1050 - W::titleBarHeight);
@@ -190,6 +191,36 @@ EditorHost::~EditorHost()
     if (transportPlaying() || (playingClipId != 0 && ! startSeen)) model.stop();   // never the browser's sound
     binding.reset();
     clearContentComponent();
+}
+
+float EditorHost::scaleFor (float chosen, float w, float h)
+{
+    if (chosen <= 1.0f) return chosen;
+    const float fits = std::min (w / (float) W::minimumWidth, (h - 32.0f) / (float) (W::minimumHeight - W::titleBarHeight));   // 32: the system title bar
+    return juce::jlimit (1.0f, chosen, fits);
+}
+
+float EditorHost::getDesktopScaleFactor() const
+{
+    const float chosen = juce::Desktop::getInstance().getGlobalScaleFactor();
+    const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+    if (d == nullptr) return chosen;
+    return scaleFor (chosen, (float) d->userBounds.getWidth() * chosen, (float) d->userBounds.getHeight() * chosen);   // userBounds are in the app's scaled units
+}
+
+void EditorHost::fitDisplay()
+{
+    const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+    if (d == nullptr || isFullScreen()) return;
+    const float k = juce::Desktop::getInstance().getGlobalScaleFactor() / getDesktopScaleFactor();   // the app's units to this window's
+    const auto area = (d->userBounds.toFloat() * k).toNearestInt();
+    if (getWidth() > area.getWidth() || getHeight() > area.getHeight()) setBounds (getBounds().constrainedWithin (area));
+}
+
+void EditorHost::parentSizeChanged()
+{
+    juce::DocumentWindow::parentSizeChanged();
+    if (getWidth() > 0 && juce::Desktop::getInstance().getGlobalScaleFactor() > 1.0f) fitDisplay();
 }
 
 void EditorHost::showIdentity()
