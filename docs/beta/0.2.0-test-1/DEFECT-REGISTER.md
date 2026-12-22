@@ -73,6 +73,19 @@ every branch and runs one CI matrix for the consolidated build.
 - **18:39, 013:** stored searches gain a version 3 with an "exact text" mark, written only when needed; existing smart folders keep the old, unchanged
   reading. No database schema change. A build older than this one refuses such a folder as "newer" instead of misreading it. ADR-0035 (draft with C).
 
+### Progress count
+
+How it is counted: an entry scores **half** when its correction is committed and **full** when its regression tests pass and its `fixes/<ID>.md`
+exists. Work not committed scores nothing. FIXED is not VERIFIED: that needs the consolidated CI run on macOS.
+
+| Stream | Entries | Corrections committed | Tests passed | Score at 18:39 |
+|---|---|---|---|---|
+| A | 4 | 0 | 0 | 0 % |
+| B | 10 (with the badge) | 0 | 0 | 0 % |
+| C | 5 | 0 | 0 | 0 % |
+| D | 4 (with DSP-Lab) | 1 | 0 | 13 % |
+| Second wave | 4 (010 with item 3; analyse selected; 43; 32) | 0 | 0 | 0 % |
+
 ## 3. Rules specific to this round
 
 1. **Protect what passed.** Before changing an area, the behaviour the owner confirmed there (D-57 §3) has a regression test.
