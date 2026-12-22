@@ -1183,3 +1183,34 @@ TEST_CASE ("ClipLoader: a request still loading when the loader is destroyed cal
     std::lock_guard<std::mutex> l (m);
     CHECK (calls == 2);
 }
+
+// Stream F's hook (D-51): play() takes a start frame (the export previews' A/B switch). It is clamped on the audio thread:
+// a start before the clip or past its end never reads outside the clip.
+TEST_CASE ("AuditionEngine: a start frame is clamped to the clip, and playback starts there", "[engine][rt]")
+{
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 128);
+    std::vector<float> ramp (4800);
+    for (std::size_t i = 0; i < ramp.size(); ++i) ramp[i] = 0.25f + 0.5f * (float) i / (float) ramp.size();   // 0.25 rising to 0.75: where playback is can be read off
+    const auto clip = makeClip (1, ramp, 48000);
+    std::vector<float> l (128), r (128);
+    float* ch[2] = { l.data(), r.data() };
+    auto settle = [&] (std::int64_t start)
+    {
+        e.stop();
+        for (int i = 0; i < 20; ++i) e.process (ch, 2, 128);      // the previous sound has faded out
+        e.play (clip, false, start);
+        float peak = 0;
+        for (int i = 0; i < 6; ++i) { e.process (ch, 2, 128); for (float v : l) { REQUIRE (std::isfinite (v)); peak = std::max (peak, std::abs (v)); } }
+        return peak;
+    };
+    const float fromStart = settle (0), fromMiddle = settle (2400), beforeStart = settle (-500), pastEnd = settle (1'000'000);
+    CHECK (fromStart > 0.2f);
+    CHECK (fromMiddle > fromStart);          // the ramp is louder further in: playback started further in
+    CHECK (beforeStart > 0.2f);              // a negative start plays from the first frame
+    CHECK (beforeStart <= fromMiddle);
+    CHECK (pastEnd <= 0.76f);                // past the end: at most the last frame, never beyond the clip
+    e.stop();
+    for (int i = 0; i < 20; ++i) e.process (ch, 2, 128);
+    e.collectGarbage();
+}

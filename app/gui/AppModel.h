@@ -285,6 +285,9 @@ public:
         if (! manual || index < 0 || index >= (int) manual->rows.size()) return nullptr;
         return &manual->rows[(std::size_t) index];
     }
+    /** Whether the browsed organisation node is a collection (not a folder or project): asked of the Organiser when
+        the source is set, so it does not depend on which sidebar rows are visible (screen 07 deviation 4). */
+    bool sourceIsCollection() const { return srcIsCollection; }
     bool manualOrder() const { return manual.has_value() && manualView; }
     const std::optional<ManualOrder>& manualInfo() const { return manual; }
     /** "Order: Manual" or a sorted view (by name) that leaves the saved order unchanged. */
@@ -690,6 +693,13 @@ private:
     std::vector<search::Row> manualRows;
     bool manualView = true;
     bool buildManualOrder();
+    bool srcIsCollection = false;
+    /** A listed row of a saved order or its sorted view: its id and kind together (a virtual sample and a reference
+        not found can have the same negative row id). Used to keep the selection on the same row when the list is
+        made again (an edit, an undo, a move, a rename that moves it in the sorted view). */
+    struct ManualKey { std::int64_t id = 0; ManualRow::Kind kind = ManualRow::Kind::original; int index = -1; };
+    std::optional<ManualKey> selectedManualKey() const;
+    void reselectManual (const std::optional<ManualKey>& key);
     /** "Open as search": rules shown as a source without a smart folder (Source::nodeId 0). */
     std::optional<search::SmartQuery> transientSmart;
     /** A smart folder that matches Any (D-38): its rows, in order, paged from memory. They are evaluated
@@ -827,6 +837,15 @@ private:
         and volume checks, the performance check) before it tears anything down. */
     void waitForBackgroundJobs();
     int backgroundJobsRunning() const;
+    void teardownViolation (const char* where, int jobs) const;
+public:
+    /** The exit rule's guard (Stream A, 22 December 2026). The destructor waits for every background job before any
+        member is stopped or destroyed; worker callbacks that capture `this` rely on it. If a job is still running after
+        those waits, or when the members are destroyed, that is logged always and, with this set, the process stops with a
+        message. Set by the self-tests and screenshot modes (CI on three systems), so a destructor put in another order
+        fails there. tests/unit/test_layout.cpp checks the order in the source as well. */
+    static inline std::atomic<bool> abortOnTeardownViolation { false };
+private:
     /** Declared last, so destroyed first among the members: logs (and asserts in debug builds) if any background
         job is still running when the members start to go. */
     struct TeardownCheck { const AppModel& model; ~TeardownCheck(); };

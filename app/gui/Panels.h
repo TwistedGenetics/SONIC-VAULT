@@ -58,6 +58,7 @@ public:
     int active = 0;
     static constexpr const char* icons[] = { "ui.libraries", "ui.collections", "ui.smart", "ui.favourites", "ui.duplicates", "ui.missing" };
     static constexpr const char* tips[] = { "Libraries", "Collections", "Smart folders", "Favourites", "Duplicates", "Missing files" };
+    juce::Rectangle<float> buttonBounds (int i) const { return button (i); }   // for the self-test's clicks
 private:
     juce::Rectangle<float> button (int i) const;
 };

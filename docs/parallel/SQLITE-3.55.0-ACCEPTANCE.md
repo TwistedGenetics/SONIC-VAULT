@@ -107,6 +107,24 @@ the lead (03:25 UTC); Stream A read the job logs through the GitHub API at 03:55
 - The guard test passed in all four test jobs. That shows the linked SQLite is 3.51.3 or later on every system;
   it is not a test of the race (section 3).
 
+**Which SQLite each platform's job linked: integration run 50951330923** (`Build and test`, head `b04b31bd`, 22 December
+2026; read from the job logs through the GitHub API at 02:50 UTC, no extra run started). The version is the one the linked
+library reports at run time (`sqlite3_libversion()`, printed by the STAT4 test); the guard test requires 3.51.3 or later and
+that the header compiled against is the library linked.
+
+| Job (id) | Linked SQLite, as reported at run time | Guard test (KI-73) | Other evidence in the log |
+|---|---|---|---|
+| macOS arm64, app + tests (157291189305) | "SQLite 3.55.0" | Passed | the downloaded archive is `sqlite-amalgamation-3550000` |
+| Windows x64 (157291189321) | "SQLite 3.55.0" | Passed | |
+| Linux x64, ASan + UBSan (157291189259) | "SQLite 3.55.0" | Passed | `sqlite-src/sqlite3.c` compiled as `sv_tp_sqlite`; no third-party UBSan report |
+| Linux GUI (157291188911) | not printed (the job runs no unit tests) | not run | `_deps/sqlite-src/sqlite3.c` compiled and linked as `libsv_tp_sqlite.a`: the pinned amalgamation, not the system library |
+| macOS arm64 ThreadSanitizer (157291189299) | **not known yet**: the job was still running when this was written | | to be read when it ends |
+
+- The run's other results are not this document's subject; its test jobs end "failure" because of the intended failing tests
+  (and, on Windows, four export tests: reported to the lead).
+- Not shown by any log: the SQLite inside the packaged app of the disk image is the same build's static library (one
+  link), but no step prints its version from the packaged executable.
+
 ## 6. What was run on 3.55.0 in this workspace, and what was not
 
 This workspace cannot reach sqlite.org, and its builds normally link the system SQLite 3.45.1
