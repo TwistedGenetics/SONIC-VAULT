@@ -2,6 +2,8 @@
 #include "sv/core/Embedded.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
+#include "sv/library/Library.h"
+#include "sv/platform/Platform.h"
 #include "sv/recipe/RecipeIO.h"
 #include <algorithm>
 #include <cmath>
@@ -44,7 +46,6 @@ std::string clock (double seconds)
 
 // True on the editor's own branch and in the integrated app alike: the editor is not wired to these yet.
 const std::string kRender = "Render to store is not connected to the render store (C6, Stream F) in the editor yet.";
-const std::string kExport = "Export is not connected to the export screens in the editor yet; they are waiting for the owner's approval.";
 const std::string kNoCollection = "Not connected to collections yet";
 
 // Stream B's slice commands store recipes and versions through the editor's recipe store (ADR-0031: B writes,
@@ -114,7 +115,9 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d)
     window.setDrawsTitleBar (false);   // the system title bar is the mockup's title bar
     window.setHostConnected (true);
     window.setHostUnavailable ("render", kRender);
-    window.setHostUnavailable ("export", kExport);
+    window.setHostUnavailable ("export", "");   // SV-BETA-012: Export Audio needs no export screen
+    dragFolder = platform::appDataFolder() / "Dragged Audio";
+    window.onTilePointerOver = [this] { prepareDragFile(); };
     window.setHostUnavailable ("tile", "");   // doc 10: the tile adds the virtual sample to a sidebar folder or collection
     window.setHostUnavailable ("slices-to-virtual", "");   // D-40: this host stores slices (Stream B's commands)
     // doc 10: the tile drags this window's virtual sample into the main window's sidebar (an in-app drag, which the
@@ -145,7 +148,7 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d)
     loadSlices();
     binding = std::make_unique<editor::gui::EditorBinding> (window, doc->controller());
     binding->onHostEvent = [this] (const W::Event& e) { hostEvent (e); };
-    binding->onRecipeChanged = [this] { showIdentity(); showHonestly(); recipeChangedWhilePlaying(); };
+    binding->onRecipeChanged = [this] { showIdentity(); showHonestly(); recipeChangedWhilePlaying(); if (window.wavTile().isMouseOver()) prepareDragFile(); };
     binding->onRefused = [this] (const std::vector<std::string>& why) { window.showRefusal (why); };   // PB: the reason, in the window
     showIdentity();
     // S-6: the spectrogram's lanes are computed as the model's background jobs, their results posted back here
@@ -219,7 +222,6 @@ void EditorHost::showIdentity()
 void EditorHost::connectExport (std::function<void (std::int64_t, std::string)> f)   // Stream F hook (D-51)
 {
     exportHook = std::move (f);
-    window.setHostUnavailable ("export", exportHook ? std::string() : kExport);
 }
 
 void EditorHost::failed (const std::string& what, const std::string& why)
@@ -229,16 +231,17 @@ void EditorHost::failed (const std::string& what, const std::string& why)
 
 void EditorHost::hostEvent (const W::Event& e)
 {
-    if ((e.name == "save" || e.name == "save-variation") && model.writesBlocked())
+    if ((e.name == "save" || e.name == "save-as" || e.name == "save-variation") && model.writesBlocked())
     {
         failed ("Could not save", *model.writesBlocked());   // SV-R26: an organisation job holds the library (AppModel::writesBlocked)
         return;
     }
     if (e.name == "save") save ([] (bool) {});
+    else if (e.name == "save-as") askSaveAs();
     else if (e.name == "slices-to-virtual") askMakeSlices();
     else if (e.name == "save-variation")
     {
-        if (auto r = doc->saveAsVariation (e.text); ! r) failed ("Could not save the variation", r.error().message);
+        if (auto why = saveAsNow (e.text, true)) failed ("Could not save the variation", *why);
         else
         {
             auto c = window.content();
@@ -253,11 +256,7 @@ void EditorHost::hostEvent (const W::Event& e)
         binding->refresh();
         showIdentity();
     }
-    else if (e.name == "export" && exportHook)   // Stream F hook (D-51): the saved version is what is exported
-    {
-        if (! doc->virtualSample() || doc->modified()) failed ("Save first", "Export writes the saved version of this virtual sample. Save your changes, then choose Export again.");
-        else exportHook (doc->virtualSample()->id, doc->name());
-    }
+    else if (e.name == "export") askExport();
     else if (e.name == "close") closeButtonPressed();
     else if (e.name == "audition") { showHonestly(); if (transportPlaying()) play (playingSlice, true); }   // A/B is heard at once
     else if (e.name == "play") { if (e.a != 0) play(); else { renderGeneration->fetch_add (1); renderPending = false; releaseKeys(); model.stop(); } }
@@ -1090,6 +1089,198 @@ void EditorHost::askMakeSlices()
         std::size_t made = 0;
         if (auto why = safe->makeSlicesNow (made, into)) safe->failed ("Could not make the slices", *why);
     }), true);
+}
+
+// ------------------------------------------------------------------------------------------ SV-BETA-012
+std::optional<std::string> EditorHost::saveAsNow (const std::string& given, bool variation)
+{
+    if (auto why = model.writesBlocked()) return *why;
+    const auto name = juce::String::fromUTF8 (given.c_str()).trim().toStdString();
+    if (name.empty()) return std::string ("It needs a name.");
+    auto& session = doc->controller().session();
+    auto plain = markersToStore (false);
+    if (auto r = variation ? doc->saveAsVariation (name) : doc->saveAs (name); ! r) return r.error().message;
+    // the markers go with it, without the links: the slices made before stay the other sample's
+    session.setSliceIds (std::vector<std::optional<std::int64_t>> (session.sliceMarkers().size() + 1));
+    storedStart.reset();
+    lastStored.clear();
+    if (! session.sliceMarkers().empty())
+    {
+        for (auto& m : plain) m.sliceVirtualId.reset();
+        const auto& region = session.recipe().region;
+        plain.erase (std::remove_if (plain.begin(), plain.end(), [&] (const auto& m) { return m.startFrame < region.startFrame || m.startFrame >= region.endFrame; }), plain.end());
+        const virt::WriteGuard guard = [this] { return model.writesBlocked(); };
+        std::string why;
+        const bool done = model.organise ("Save slice markers", [&]() -> Result<void>
+        {
+            auto r = virt::saveSliceMarkers (model.organisation(), guard, doc->virtualSample()->id, plain);
+            if (! r) why = r.error().message;
+            return r;
+        });
+        if (! done)
+        {
+            binding->refresh();
+            showIdentity();
+            return "\"" + name + "\" is saved, but its slice markers are not: " + (why.empty() ? std::string ("refused") : why);
+        }
+        session.markSlicesSaved();
+        loadSlices();
+    }
+    binding->refresh();
+    showIdentity();
+    return std::nullopt;
+}
+
+void EditorHost::askSaveAs()
+{
+    juce::Component::SafePointer<EditorHost> safe (this);
+    auto* w = new juce::AlertWindow ("Save As", juce::String::fromUTF8 (("A new virtual sample with the edits as they are now. \"" + doc->name()
+                                                 + "\" keeps its last saved state; no audio file is written.").c_str()), juce::MessageBoxIconType::NoIcon, this);
+    w->addTextEditor ("name", juce::String::fromUTF8 ((doc->name() + " copy").c_str()), "Name");
+    w->addButton ("Save As", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w] (int result)
+    {
+        if (result == 0 || safe == nullptr) return;
+        if (auto why = safe->saveAsNow (w->getTextEditorContents ("name").toStdString(), false)) safe->failed ("Could not save", *why);
+    }), true);
+}
+
+std::vector<std::filesystem::path> EditorHost::libraryRoots() const
+{
+    std::vector<std::filesystem::path> roots;
+    for (const auto& l : library::listLibraries (model.database(), false)) roots.push_back (l.root);
+    return roots;
+}
+
+void EditorHost::exportAudio (std::filesystem::path folder, std::string name, EditorAudioFormat format, bool replace, std::function<void (Result<EditorAudioFile>)> then)
+{
+    EditorAudioRequest rq { doc->pcm(), doc->controller().recipe(), std::move (name), std::move (folder), format, libraryRoots(), doc->source().file, replace };
+    model.startWorker ([rq = std::move (rq), scratch = platform::cacheFolder() / "editor-export", closing = closing, alive = model.aliveFlag(), then = std::move (then)]
+    {
+        auto made = std::make_shared<Result<EditorAudioFile>> (writeEditorAudio (rq, scratch, closing.get()));
+        juce::MessageManager::callAsync ([alive, made, then] { if (alive->load()) then (std::move (*made)); });
+    });
+}
+
+void EditorHost::askExport()
+{
+    juce::PopupMenu m;
+    m.addSectionHeader ("Export Audio: your edits as they are now, to a new file");
+    m.addItem (1, juce::String::fromUTF8 ("24-bit WAV\xe2\x80\xa6"));
+    m.addItem (2, juce::String::fromUTF8 ("16-bit WAV\xe2\x80\xa6"));
+    m.addItem (3, juce::String::fromUTF8 ("32-bit float WAV\xe2\x80\xa6"));
+    if (exportHook)
+    {
+        m.addSectionHeader ("Export screen: packs and other formats");
+        const bool saved = doc->virtualSample() && ! doc->modified();
+        m.addItem (4, saved ? juce::String::fromUTF8 ("Export the saved version\xe2\x80\xa6") : juce::String ("Export the saved version (save your changes first)"), saved);
+    }
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (window.button ("Export")), [safe = juce::Component::SafePointer<EditorHost> (this)] (int r)
+    {
+        if (safe == nullptr || r == 0) return;
+        if (r == 4) { if (safe->doc->virtualSample()) safe->exportHook (safe->doc->virtualSample()->id, safe->doc->name()); return; }
+        safe->askExportAudio (r == 1 ? EditorAudioFormat { 24, false } : r == 2 ? EditorAudioFormat { 16, false } : EditorAudioFormat { 32, true });
+    });
+}
+
+void EditorHost::askExportAudio (EditorAudioFormat format)
+{
+    const auto start = juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile (juce::String::fromUTF8 (editorAudioFileName (doc->name()).c_str()));
+    chooser = std::make_unique<juce::FileChooser> ("Export Audio (" + juce::String (format.text()) + ")", start, "*.wav");
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles, [safe = juce::Component::SafePointer<EditorHost> (this), format] (const juce::FileChooser& c)
+    {
+        const auto f = c.getResult();
+        if (safe == nullptr || f == juce::File()) return;
+        const auto name = f.hasFileExtension ("wav") ? f.getFileNameWithoutExtension() : f.getFileName();
+        safe->exportAudioTo (utf8ToPath (f.getParentDirectory().getFullPathName().toStdString()), name.toStdString(), format, false);
+    });
+}
+
+void EditorHost::exportAudioTo (std::filesystem::path folder, std::string name, EditorAudioFormat format, bool replace)
+{
+    juce::Component::SafePointer<EditorHost> safe (this);
+    exportAudio (folder, name, format, replace, [safe, folder, name, format] (Result<EditorAudioFile> made)
+    {
+        if (safe == nullptr) return;
+        auto text = [] (const std::string& s) { return juce::String::fromUTF8 (s.c_str()); };
+        if (! made && made.error().code == "exists")
+        {
+            const auto other = freeEditorAudioName (folder, name);
+            auto* w = new juce::AlertWindow ("Replace the file?", text ("\"" + editorAudioFileName (name) + "\" is in that folder already."), juce::MessageBoxIconType::WarningIcon, safe.getComponent());
+            w->addButton (text ("Keep Both (" + editorAudioFileName (other) + ")"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+            w->addButton ("Replace", 2);
+            w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, folder, name, other, format] (int r)
+            {
+                if (safe != nullptr && r != 0) safe->exportAudioTo (folder, r == 1 ? other : name, format, r == 2);
+            }), true);
+            return;
+        }
+        if (! made) { safe->failed ("Nothing was exported", made.error().message); return; }
+        std::string t = pathToUtf8 (made->file.filename()) + "\n" + clock (made->sampleRate > 0 ? (double) made->frames / made->sampleRate : 0) + ", " + std::to_string (made->sampleRate) + " Hz, "
+                        + (made->channels == 1 ? "mono" : made->channels == 2 ? "stereo" : std::to_string (made->channels) + " channels") + ", " + format.text()
+                        + (made->dither == "none" ? "" : ", dithered") + ". Read back and checked.";
+        if (made->clippedSamples > 0) t += "\n\n" + std::to_string (made->clippedSamples) + " samples were above full scale and are clipped. Lower the gain, or export 32-bit float.";
+        auto* w = new juce::AlertWindow ("Exported", text (t), juce::MessageBoxIconType::InfoIcon, safe.getComponent());
+        w->addButton ("OK", 0, juce::KeyPress (juce::KeyPress::returnKey), juce::KeyPress (juce::KeyPress::escapeKey));
+        w->addButton ("Show the File", 1);
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([file = juce::File (text (pathToUtf8 (made->file)))] (int r) { if (r == 1) file.revealToUser(); }), true);
+    });
+}
+
+// ------------------------------------------------------------------------------------------ SV-BETA-016
+std::optional<std::filesystem::path> EditorHost::dragFile() const
+{
+    std::error_code ec;
+    if (dragReady.empty() || dragReadyFor != doc->controller().session().recipeHash() + "\n" + doc->name() || ! std::filesystem::exists (dragReady, ec)) return std::nullopt;
+    return dragReady;
+}
+
+void EditorHost::prepareDragFile()
+{
+    const auto hash = doc->controller().session().recipeHash();
+    const auto wanted = hash + "\n" + doc->name();
+    if (! window.content().refusals.empty() || dragFile() || dragRendering == wanted) return;
+    dragRendering = wanted;
+    // one folder per edit, named by its recipe: a later edit of the same name never changes a file already dropped
+    const auto base = dragFolder / hash.substr (0, 16);
+    EditorAudioRequest rq { doc->pcm(), doc->controller().recipe(), doc->name(), {}, { 24, false }, {}, doc->source().file, false };
+    juce::Component::SafePointer<EditorHost> safe (this);
+    model.startWorker ([safe, rq = std::move (rq), base, wanted, scratch = platform::cacheFolder() / "editor-export", closing = closing, alive = model.aliveFlag()]() mutable
+    {
+        auto folder = base;
+        std::error_code ec;
+        // a file from an earlier session is not trusted to be as it was left: it stays, and this one goes beside it
+        for (int i = 2; std::filesystem::exists (folder / utf8ToPath (editorAudioFileName (rq.name)), ec); ++i) folder = utf8ToPath (pathToUtf8 (base) + "-" + std::to_string (i));
+        std::filesystem::create_directories (folder, ec);
+        rq.folder = folder;
+        auto made = writeEditorAudio (rq, scratch, closing.get());
+        const auto file = made ? made->file : std::filesystem::path();
+        const auto why = made ? std::string() : made.error().message;
+        juce::MessageManager::callAsync ([safe, alive, file, wanted, why]
+        {
+            if (! alive->load() || safe == nullptr) return;
+            if (safe->dragRendering == wanted) safe->dragRendering.clear();
+            if (file.empty()) { safe->window.showRefusal ({ "the WAV to drag could not be made: " + why }); return; }
+            safe->dragReady = file;
+            safe->dragReadyFor = wanted;
+        });
+    });
+}
+
+bool EditorHost::shouldDropFilesWhenDraggedExternally (const juce::DragAndDropTarget::SourceDetails& d, juce::StringArray& files, bool& canMoveFiles)
+{
+    canMoveFiles = false;   // a copy: the receiver never takes the file away
+    if ((std::int64_t) (juce::int64) d.description.getProperty ("sonicVaultEditorTile", -1) != tileToken()) return false;
+    if (const auto f = dragFile())
+    {
+        files.add (juce::String::fromUTF8 (pathToUtf8 (*f).c_str()));
+        return true;
+    }
+    prepareDragFile();
+    if (window.standingNotice().empty()) window.showRefusal ({ "the WAV of your edits was still being made. Drag it again in a moment" });
+    return false;
 }
 
 void EditorHost::closeButtonPressed()

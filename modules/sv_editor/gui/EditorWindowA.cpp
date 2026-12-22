@@ -735,7 +735,7 @@ const std::string& EditorWindowA::reason (const std::string& key)
 EditorWindowA::EditorWindowA()
 {
     setWantsKeyboardFocus (true);
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &undo, &redo, &save, &render, &exportButton, &close, &leftClip, &rackClip, &nameField, &copyAs,
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &undo, &redo, &save, &saveAs, &render, &exportButton, &close, &leftClip, &rackClip, &nameField, &copyAs,
                                                                         &saveVariation, &tile, &viewTabs, &lanes, &snap, &overview, &wave, &inset, &sliceMethod,
                                                                         &sensitivity, &equalCount, &equalCustom, &playSlice, &addSlice, &removeSlice, &slicesToVirtual, &scrollBack, &scrollFwd,
                                                                         &zoomOut, &zoomFit, &zoomIn, &zoomSelection, &zoomSamples,
@@ -791,6 +791,7 @@ EditorWindowA::EditorWindowA()
         refresh();
     };
     save.onClick = [this] { emit ({ "save" }); };
+    saveAs.onClick = [this] { emit ({ "save-as" }); };
     render.onClick = [this] { emit ({ "render" }); };
     exportButton.onClick = [this] { emit ({ "export" }); };
     close.onClick = [this] { emit ({ "close" }); };
@@ -800,6 +801,7 @@ EditorWindowA::EditorWindowA()
     copyAs.onChange = [this] (int i) { emit ({ "copy-as", i }); };
     saveVariation.onClick = [this] { emit ({ "save-variation", 0, 0, model.variationName }); };
     tile.fileToDrag = [this]() -> std::optional<juce::File> { return fileToDrag ? fileToDrag() : std::nullopt; };
+    tile.onPointerOver = [this] { if (onTilePointerOver) onTilePointerOver(); };
     tile.internalDrag = [this] { return tileDrag ? tileDrag (tile) : false; };
     // centre
     viewTabs.onChange = [this] (int i)
@@ -1114,6 +1116,7 @@ void EditorWindowA::applyAvailability()
         return it == hostReasons.end() ? std::string() : it->second;
     };
     save.setUnavailable (hostConnected ? "" : kHost);
+    saveAs.setUnavailable (hostConnected ? "" : kHost);
     close.setUnavailable (hostConnected ? "" : kHost);
     saveVariation.setUnavailable (hostConnected ? "" : kHost);
     render.setUnavailable (! refusal.empty() ? refusal : hostReason ("render"));
@@ -1393,7 +1396,7 @@ void EditorWindowA::layoutChildren()
     // widths do not add up rounding errors along the row
     auto edge = [] (juce::Component& c, float x0, float x1, float y, float h) { c.setBounds ((int) std::lround (x0), (int) std::lround (y), (int) std::lround (x1) - (int) std::lround (x0), (int) std::lround (h)); };
     float x = g.toolbar.getRight() - 16;
-    for (auto* b : { &close, &exportButton, &render, &save, &redo, &undo })
+    for (auto* b : { &close, &exportButton, &render, &saveAs, &save, &redo, &undo })
     {
         const float w = b->preferredWidthExact();
         edge (*b, x - w, x, g.toolbar.getY() + 12, 38);
@@ -1633,7 +1636,7 @@ void EditorWindowA::setPanelSizes (int l, int r, int d)
 
 UiButton* EditorWindowA::button (const std::string& t)
 {
-    for (auto* b : { &undo, &redo, &save, &render, &exportButton, &close, &saveVariation, &playSlice, &addSlice, &removeSlice, &slicesToVirtual,
+    for (auto* b : { &undo, &redo, &save, &saveAs, &render, &exportButton, &close, &saveVariation, &playSlice, &addSlice, &removeSlice, &slicesToVirtual,
                      &scrollBack, &scrollFwd, &zoomOut, &zoomFit, &zoomIn, &zoomSelection, &zoomSamples })
         if (b->getText().rfind (t, 0) == 0 || b->getText().find (t) != std::string::npos) return b;
     return nullptr;
@@ -1658,7 +1661,7 @@ std::vector<std::pair<std::string, std::string>> EditorWindowA::unavailable() co
 {
     std::vector<std::pair<std::string, std::string>> out;
     auto addButton = [&] (const UiButton& b) { if (! b.isAvailable()) out.push_back ({ "button: " + b.getText(), b.unavailableReason() }); };
-    for (auto* b : { &undo, &redo, &save, &render, &exportButton, &close, &saveVariation, &playSlice, &addSlice, &removeSlice, &slicesToVirtual })
+    for (auto* b : { &undo, &redo, &save, &saveAs, &render, &exportButton, &close, &saveVariation, &playSlice, &addSlice, &removeSlice, &slicesToVirtual })
         addButton (*b);
     auto addSeg = [&] (const SegmentedControl& s, const std::vector<std::string>& names, const std::string& where)
     {
@@ -2326,6 +2329,7 @@ bool EditorWindowA::keyPressed (const juce::KeyPress& k)
     const auto cmd = juce::ModifierKeys::commandModifier;
     if (k == juce::KeyPress ('z', cmd, 0)) { if (undo.isAvailable() && undo.onClick) undo.onClick(); return true; }
     if (k == juce::KeyPress ('z', cmd | juce::ModifierKeys::shiftModifier, 0)) { if (redo.isAvailable() && redo.onClick) redo.onClick(); return true; }
+    if (k == juce::KeyPress ('s', cmd | juce::ModifierKeys::shiftModifier, 0)) { if (saveAs.isAvailable() && saveAs.onClick) saveAs.onClick(); return true; }
     if (k == juce::KeyPress ('s', cmd, 0)) { if (save.isAvailable() && save.onClick) save.onClick(); return true; }
     if (k == juce::KeyPress ('r', cmd, 0)) { if (render.isAvailable() && render.onClick) render.onClick(); return true; }
     // P-11: the computer keyboard plays notes (no modifier: Command, Control and Option keys stay shortcuts)

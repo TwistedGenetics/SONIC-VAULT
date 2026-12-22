@@ -80,6 +80,9 @@ public:
     /** "Save as new variation": a new virtual sample with the current recipe, made from this one
         (variation_of_id), which becomes the document's virtual sample. */
     Result<VirtualSampleRecord> saveAsVariation (const std::string& name);
+    /** "Save As" (SV-BETA-012): a new virtual sample of the same source with the current recipe, standing on its own
+        (no variation_of_id), which becomes the document's. The one it was opened from keeps its last saved state. */
+    Result<VirtualSampleRecord> saveAs (const std::string& name);
     /** Opens saved version `index` (into versions()) in the session as one undo step. */
     Result<void> openVersion (std::size_t index);
 
@@ -96,6 +99,7 @@ public:
 private:
     EditorDocument (db::Database& d, SourceInfo s) : store (d), src (std::move (s)) {}
     Result<void> reloadVersions();
+    Result<VirtualSampleRecord> saveNew (const std::string& name, std::optional<std::int64_t> variationOf);
     RecipeStore store;   // on the interface's database connection
     SourceInfo src;
     std::unique_ptr<EditorController> ctl;

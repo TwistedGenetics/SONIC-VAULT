@@ -403,6 +403,9 @@ public:
     /** Called first when a drag starts: true when the host started a drag of its own instead (the app drags
         the virtual sample onto a sidebar folder or collection, doc 10; hook added by Stream A, A-virtual). */
     std::function<bool()> internalDrag;
+    /** The pointer came onto the tile: the host starts making the file a drag to another app will need (SV-BETA-016). */
+    std::function<void()> onPointerOver;
+    void mouseEnter (const juce::MouseEvent&) override { if (onPointerOver && unavailable.empty()) onPointerOver(); }
     bool dragStarted() const { return started; }
     void paint (juce::Graphics&) override;
     void mouseDrag (const juce::MouseEvent&) override;

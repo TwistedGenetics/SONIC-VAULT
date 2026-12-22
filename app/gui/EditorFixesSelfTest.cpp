@@ -1,6 +1,7 @@
 #include "EditorFixesSelfTest.h"
 #include "AppModel.h"
 #include "EditorHost.h"
+#include "sv/audio_io/PcmReader.h"
 #include "sv/core/Util.h"
 #include "sv/dsp/ZeroCrossing.h"
 #include "sv/db/Database.h"
@@ -112,6 +113,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         live();
         slicing();
         markers();
+        saving();
         now ([this] { host.reset(); second.reset(); });
     }
 
@@ -398,6 +400,151 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         });
     }
 
+    // ---- SV-BETA-012 and 016 -----------------------------------------------------------------------------------
+    std::vector<std::vector<float>> preview()   // the current edits as Play renders them
+    {
+        auto a = render::renderAudio (*host->document().pcm(), host->document().controller().recipe());
+        std::vector<std::vector<float>> v;
+        if (a) for (const auto& c : a->channels) v.emplace_back (c.begin(), c.end());
+        return v;
+    }
+    static std::vector<std::vector<float>> readBack (const fs::path& f)
+    {
+        auto r = audio::PcmReader::open (f);
+        if (! r) return {};
+        auto p = render::readAll (**r);
+        return p ? p->channels : std::vector<std::vector<float>> {};
+    }
+    static double worst (const std::vector<std::vector<float>>& a, const std::vector<std::vector<float>>& b)
+    {
+        if (a.empty() || a.size() != b.size() || a[0].size() != b[0].size()) return 1e9;
+        double w = 0;
+        for (std::size_t c = 0; c < a.size(); ++c) for (std::size_t n = 0; n < a[c].size(); ++n) w = std::max (w, (double) std::abs (a[c][n] - b[c][n]));
+        return w;
+    }
+    static juce::MemoryBlock bytes (const fs::path& f) { juce::MemoryBlock b; juce::File (juce::String::fromUTF8 (pathToUtf8 (f).c_str())).loadFileAsData (b); return b; }
+    std::int64_t number (const std::string& sql) { return model->database().scalarInt (sql); }
+    bool refusedWith (const char* code) const { return written && ! written->ok() && written->error().code == code; }
+    void write (std::string label, std::function<fs::path()> folder, std::string name, EditorAudioFormat format, bool replace)
+    {
+        now ([this, folder, name, format, replace] { written.reset(); host->exportAudio (folder(), name, format, replace, [this] (Result<EditorAudioFile> r) { written.emplace (std::move (r)); }); });
+        until (std::move (label), [this] { return written.has_value(); });
+    }
+    void saving()
+    {
+        now ([this]
+        {
+            exportsTo = fs::absolute (out / "exports");
+            fs::remove_all (exportsTo);
+            fs::create_directories (exportsTo);
+            open (stereoId, host);
+        });
+        until ("the editor for saving", [this] { return host != nullptr; });
+        now ([this]
+        {
+            host->dragFolder = fs::absolute (out / "dragged");
+            fs::remove_all (host->dragFolder);
+            event ("stage", 1, 0, "4");
+            event ("gain", 0, 0, "-3");
+            versionsBefore = number ("SELECT count(*) FROM virtual_recipe_history");
+        });
+        const auto here = [this] { return exportsTo; };
+        write ("Export Audio, 32-bit float", here, "My edit: v1", { 32, true }, false);
+        now ([this]
+        {
+            const bool ok = written->ok();
+            check (ok, "012: Export Audio writes the unsaved edits: " + (ok ? pathToUtf8 ((*written)->file.filename()) : written->error().message));
+            if (! ok) return;
+            check (worst (readBack ((*written)->file), preview()) == 0.0, "012: the 32-bit float file is, sample for sample, what the editor plays");
+            check (pathToUtf8 ((*written)->file.filename()).find (':') == std::string::npos, "012: the name is cleaned by the export name rules");
+            check (host->unsaved() && number ("SELECT count(*) FROM virtual_recipe_history") == versionsBefore, "012: exporting saved nothing: the edits are still unsaved");
+            firstBytes = bytes ((*written)->file);
+        });
+        write ("Export Audio over an existing name", here, "My edit: v1", { 16, false }, false);
+        now ([this]
+        {
+            check (refusedWith ("exists") && bytes (exportsTo / utf8ToPath (editorAudioFileName ("My edit: v1"))) == firstBytes, "012: a name that is taken is not overwritten; the file there is untouched");
+            check (freeEditorAudioName (exportsTo, "My edit: v1") == "My edit: v1 2", "012: and a free name is offered");
+        });
+        write ("Export Audio replacing, confirmed", here, "My edit: v1", { 16, false }, true);
+        now ([this] { check (written->ok() && (*written)->dither == "tpdf" && worst (readBack ((*written)->file), preview()) <= 2.0 / 32768, "012: replaced only when confirmed; 16-bit, dithered by pack export's policy, within 2 steps of what plays"); });
+        write ("Export Audio into a library", [this] { return model->absolutePath (stereoId).parent_path(); }, "intruder", { 24, false }, false);
+        now ([this]
+        {
+            const auto library = model->absolutePath (stereoId).parent_path();
+            check (refusedWith ("destination_inside_library") && ! fs::exists (library / "intruder.wav"), "012: a folder inside a library is refused, and nothing is written there");
+            std::error_code ec;
+            fs::create_directory_symlink (library, exportsTo / "alias", ec);
+            linked = ! ec;
+            ec.clear();
+            fs::create_hard_link (model->absolutePath (stereoId), exportsTo / "source.wav", ec);
+            hard = ! ec;
+        });
+        write ("Export Audio through a link into the library", [this] { return linked ? exportsTo / "alias" : exportsTo; }, "intruder", { 24, false }, false);
+        now ([this] { check (! linked || refusedWith ("destination_inside_library"), std::string ("012: a link into a library is refused too") + (linked ? "" : " (no links on this system: NOT TESTED)")); });
+        write ("Export Audio onto the source by another name", here, "source", { 24, false }, true);
+        now ([this]
+        {
+            check (! hard || refusedWith ("not_replaceable"), std::string ("012: the original is never replaced, under any name of it") + (hard ? "" : " (no hard links on this system: NOT TESTED)"));
+            // Save As and Save as new variation
+            event ("slice-add", win().content().regionStart + (win().content().regionEnd - win().content().regionStart) / 2);
+            const auto before = number ("SELECT count(*) FROM virtual_samples");
+            const auto oldId = host->document().virtualSample() ? host->document().virtualSample()->id : 0;
+            const std::string recipeOfOld = "SELECT COALESCE(max(recipe_id), 0) FROM virtual_samples WHERE id = " + std::to_string (oldId);
+            const auto oldRecipe = number (recipeOfOld);
+            check (host->saveAsNow ("  ", false).has_value(), "012: Save As without a name is refused");
+            const auto why = host->saveAsNow ("Separate one", false);
+            const auto id = host->document().virtualSample()->id;
+            check (! why && number ("SELECT count(*) FROM virtual_samples") == before + 1 && id != oldId && host->document().name() == "Separate one" && ! host->unsaved(),
+                   "012: Save As makes one separately named virtual sample, and the window edits it" + (why ? ": " + *why : std::string()));
+            check (number ("SELECT variation_of_id IS NULL FROM virtual_samples WHERE id = " + std::to_string (id)) == 1, "012: it stands on its own");
+            check (number (recipeOfOld) == oldRecipe, "012: the one it came from is as it was last saved");
+            check (number ("SELECT count(*) FROM virtual_slices WHERE virtual_id = " + std::to_string (id)) == 2 && win().content().slices.size() == 2, "012: the slice markers go with it");
+            event ("save-variation", 0, 0, "Varied");
+            check (host->document().name() == "Varied" && number ("SELECT variation_of_id FROM virtual_samples WHERE id = " + std::to_string (host->document().virtualSample()->id)) == id,
+                   "012: Save as new variation still records what it was made from");
+            snapshot ("fix-save-as.png");
+            // the drag
+            check (! host->dragFile(), "016: no file is made before the pointer comes to the tile");
+            event ("gain", 0, 0, "-9");   // unsaved again
+            win().wavTile().mouseEnter (mouse (win().wavTile(), { 5, 5 }, { 5, 5 }, false));
+        });
+        until ("the WAV to drag", [this] { return host->dragFile().has_value(); });
+        now ([this]
+        {
+            dragged = *host->dragFile();
+            check (dragged.filename() == "Varied.wav" && worst (readBack (dragged), preview()) <= 2.0 / 8388608, "016: with unsaved edits, the WAV to drag is what plays, at 24 bits, under the sample's name");
+            juce::StringArray files;
+            bool canMove = true;
+            const juce::DragAndDropTarget::SourceDetails d (host->tileDragDescription(), &win().wavTile(), {});
+            check (host->shouldDropFilesWhenDraggedExternally (d, files, canMove) && files.size() == 1 && ! canMove && juce::File (files[0]).existsAsFile(), "016: a drag that leaves the app hands that file over, as a copy");
+            draggedBytes = bytes (dragged);
+            event ("gain", 0, 0, "-12");
+            files.clear();
+            check (! host->shouldDropFilesWhenDraggedExternally (d, files, canMove) && files.isEmpty(), "016: after another edit the earlier file is not handed over as the current one");
+        });
+        until ("the WAV of the newer edit", [this] { return host->dragFile().has_value(); });
+        now ([this]
+        {
+            check (*host->dragFile() != dragged && bytes (dragged) == draggedBytes, "016: the newer edit is another file; the one already dropped is unchanged");
+            host.reset();
+            check (fs::exists (dragged), "016: closing the editor deletes neither");
+            open (monoId != 0 ? monoId : stereoId, host);
+        });
+        until ("the mono sample's editor", [this] { return host != nullptr; });
+        now ([this]
+        {
+            event ("effect-add", 0, 0, "Stereo width");
+            check (monoId == 0 || ! win().wavTile().isAvailable(), "D-58: with a refused stage the tile cannot be dragged");
+        });
+        write ("Export Audio with a refused stage", here, "refused", { 24, false }, false);
+        now ([this] { check (monoId == 0 || (! written->ok() && written->error().message.find ("stereo width") != std::string::npos && ! fs::exists (exportsTo / "refused.wav")), "D-58: Export Audio with a refused stage writes nothing and names it"); });
+    }
+    fs::path exportsTo, dragged;
+    std::optional<Result<EditorAudioFile>> written;
+    juce::MemoryBlock firstBytes, draggedBytes;
+    std::int64_t versionsBefore = 0;
+    bool linked = false, hard = false;
     int rendersBefore = 0;
     std::function<void (int)> done;
     fs::path out;

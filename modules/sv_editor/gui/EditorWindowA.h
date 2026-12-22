@@ -215,7 +215,7 @@ public:
         KeyboardView::Layout keys;
         std::vector<int> keysOn;
     };
-    /** Every action, for the host to apply. name: undo, redo, save, render, export, close, save-variation,
+    /** Every action, for the host to apply. name: undo, redo, save, save-as, render, export, close, save-variation,
         history (a = step), version (a = index), region (a, b; every step of a drag), region-done (the drag
         ended), playhead (a), slice-select (a), slice-add (a), slice-remove (a = frame), slice-move (a = the frame it
         had when the drag began, b = its new frame; every step of a drag), slice-move-done, slices-detected
@@ -233,6 +233,8 @@ public:
     std::function<std::optional<juce::File>()> fileToDrag;
     /** The tile's drag (WavTile::internalDrag): the host drags its virtual sample to the app's sidebar. */
     std::function<bool (juce::Component& tile)> tileDrag;
+    std::function<void()> onTilePointerOver;
+    WavTile& wavTile() { return tile; }
 
     /** The smallest size the layout is designed for (the host's window limits): the slicer keeps 620 px. */
     static constexpr int minimumWidth = 1360, minimumHeight = 860;
@@ -419,7 +421,7 @@ private:
 
     // toolbar
     UiButton undo { "\xe2\x86\xb6 Undo", UiButton::Style::normal, "\xe2\x8c\x98Z" }, redo { "\xe2\x86\xb7 Redo", UiButton::Style::normal, "\xe2\x87\xa7\xe2\x8c\x98Z" };
-    UiButton save { "Save", UiButton::Style::primary, "\xe2\x8c\x98S" }, render { "Render to store", UiButton::Style::normal, "\xe2\x8c\x98R" };
+    UiButton save { "Save", UiButton::Style::primary, "\xe2\x8c\x98S" }, saveAs { "Save As\xe2\x80\xa6" }, render { "Render to store", UiButton::Style::normal, "\xe2\x8c\x98R" };
     UiButton exportButton { "Export\xe2\x80\xa6" }, close { "\xe2\x9c\x95 Close", UiButton::Style::ghost };
     // left
     HistoryList history;
@@ -427,7 +429,7 @@ private:
     juce::TextEditor nameField;
     SegmentedControl copyAs { { "Independent", "Linked" }, 0, Theme::colours().sel, SegmentedControl::Size::small };
     UiButton saveVariation { "Save as new variation", UiButton::Style::primary };
-    WavTile tile { "", "Drop on a sidebar collection" };
+    WavTile tile { "", "To a collection or another app" };
     // centre
     SegmentedControl viewTabs { { "Waveform", "Spectrogram" }, 0, Theme::colours().sel, SegmentedControl::Size::small };
     SegmentedControl lanes { { "Stereo", "Mid", "L", "R" }, 0, Theme::colours().sel, SegmentedControl::Size::small };

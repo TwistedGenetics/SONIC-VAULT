@@ -668,7 +668,7 @@ Applied EditorController::applyCommand (const Command& c)
     }
     static const char* viewOnly[] = { "view-tab", "lanes", "snap", "playhead", "slice-select", "follow", "keys-mode", "note-names" };
     for (const char* v : viewOnly) if (c.name == v) return kind (Applied::Kind::view);
-    static const char* hostOnly[] = { "save", "render", "export", "close", "version", "save-variation", "audition", "play", "stop", "loop",
+    static const char* hostOnly[] = { "save", "save-as", "render", "export", "close", "version", "save-variation", "audition", "play", "stop", "loop",
                                       "note-on", "note-off", "play-slice", "copy-as", "name", "collection", "slices-to-virtual" };
     for (const char* h : hostOnly) if (c.name == h) return kind (Applied::Kind::host);
     return a;
