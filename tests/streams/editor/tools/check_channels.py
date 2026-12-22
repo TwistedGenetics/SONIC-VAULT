@@ -18,6 +18,7 @@ It only measures and tabulates; the targets are checked in the C++ test.
 import math
 import os
 import sys
+import warnings
 
 import numpy as np
 from scipy import optimize
@@ -36,7 +37,10 @@ def read(d, name):
     return cin, cout, meta
 
 
-def fit_amplitude(y, fs, f0):
+FIT_WARNINGS = []
+
+
+def fit_amplitude(y, fs, f0, label=""):
     a, b = len(y) // 10, len(y) - len(y) // 10
     t = (np.arange(a, b) - 0.5 * (a + b - 1)) / fs
     seg = y[a:b]
@@ -46,7 +50,13 @@ def fit_amplitude(y, fs, f0):
     def model(tt, A, B, C, f):
         return A * np.cos(2 * np.pi * f * tt) + B * np.sin(2 * np.pi * f * tt) + C
 
-    p, _ = optimize.curve_fit(model, t, seg, p0=[c[0], c[1], c[2], f0])
+    # SciPy's warnings are caught and attributed to the fit that raised them (which case, which signal), so
+    # that none is anonymous; the covariance (the second return value) is not used by this tool
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        p, _ = optimize.curve_fit(model, t, seg, p0=[c[0], c[1], c[2], f0])
+    for w in caught:
+        FIT_WARNINGS.append((label, type(w.message).__name__, str(w.message), float(np.max(np.abs(seg))), float(np.sqrt(np.mean((seg - model(t, *p)) ** 2)))))
     return math.hypot(p[0], p[1])
 
 
@@ -87,20 +97,23 @@ def main():
         if name.startswith("cb-"):
             fs = int(meta["rate"][0])
             phi = float(meta["phi"][0])
-            ain = fit_amplitude(cin[0], fs, 1000.0)
-            levels = [20 * math.log10(fit_amplitude(o, fs, 1000.0) / ain) if phi > 0 or k < 2 else None for k, o in enumerate(cout)]
+            ain = fit_amplitude(cin[0], fs, 1000.0, name + " input L")
+            levels = [20 * math.log10(fit_amplitude(o, fs, 1000.0, name + " output " + ("mono_sum", "mid", "side")[k]) / ain) if phi > 0 or k < 2 else None for k, o in enumerate(cout)]
             expect = [20 * math.log10(abs(math.cos(phi / 2)))] * 2 + [20 * math.log10(abs(math.sin(phi / 2))) if phi > 0 else None]
             for got, want_db in zip(levels, expect):
                 if got is not None and want_db is not None:
                     worst = max(worst, abs(got - want_db))
             line += "; levels (mono_sum, mid, side) " + ", ".join("-" if g is None else f"{g:.6f}" for g in levels) + " dB"
         if name == "cc-orthogonal":
-            a440 = 20 * math.log10(fit_amplitude(cout[0], 44100, 440.0) / fit_amplitude(cin[0], 44100, 440.0))
-            a3k = 20 * math.log10(fit_amplitude(cout[0], 44100, 3000.0) / fit_amplitude(cin[1], 44100, 3000.0))
+            a440 = 20 * math.log10(fit_amplitude(cout[0], 44100, 440.0, name + " output 440 Hz") / fit_amplitude(cin[0], 44100, 440.0, name + " input L 440 Hz"))
+            a3k = 20 * math.log10(fit_amplitude(cout[0], 44100, 3000.0, name + " output 3 kHz") / fit_amplitude(cin[1], 44100, 3000.0, name + " input R 3 kHz"))
             worst = max(worst, abs(a440 - 20 * math.log10(0.5)), abs(a3k - 20 * math.log10(0.5)))
             line += f"; 440 Hz {a440:.6f} dB, 3 kHz {a3k:.6f} dB"
         print(line)
     print(f"{exact} of {len(names)} cases identical to the NumPy recomputation; largest level difference from the analytic value {worst:.2g} dB")
+    print(f"{len(FIT_WARNINGS)} SciPy warning(s) from the fits")
+    for label, kind, text, peak, resid in FIT_WARNINGS:
+        print(f"  {kind} in the fit of [{label}]: {text} (signal peak {peak:.3g}, fit residual RMS {resid:.3g})")
     print("SciPy " + __import__("scipy").__version__ + ", NumPy " + np.__version__)
     return 0 if exact == len(names) else 1
 
