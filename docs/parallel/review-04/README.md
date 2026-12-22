@@ -125,3 +125,20 @@ what DSP-Lab validation each processing stage still needs: **pending** (stream 2
 ## 12. Engineering questions from the owner package
 
 `docs/parallel/owner-package-2026-12-22/A-engineering.md`: 13 items with the lead's recommendations.
+
+## 13. Export transaction integrity (D-55 finding 1)
+
+The reviewer's concern, and Stream 3's own disclosed gap: a process ended between the two renames (pack moved into place,
+beside-manifest not yet) is untested, so a completed-looking device pack could exist without its separate manifest. The
+transaction and recovery design, the stage × fault table and its deterministic tests: **pending** (`stream-3.md`).
+Already reported (implementation-reported, Linux): 44 failure cases and an abort helper that ends the process at every
+file an export creates leave nothing that looks finished; an all-failed export now fails with `nothing_written`.
+
+## 14. Dither behaviour (D-55 finding 2)
+
+Reported fact: `Planner.cpp:36` requests TPDF on every integer render or conversion; the export screen and `Planner.h:119`
+say "When reducing (TPDF)". Whether the renderer dithers in the extra cases, and how many times dither is applied across
+stages, has not been measured. The measurements per case (bit-perfect copy, reduction, expansion, rate conversion,
+processed audio to integer, float exports, multiple stages), the proposed policy table and its numerical tests:
+**pending** (`stream-3.md`, "Dither policy (proposed, for ChatGPT)"). Nothing about dither is accepted.
+
