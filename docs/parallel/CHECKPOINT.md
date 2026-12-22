@@ -3,7 +3,7 @@
 Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any interruption, read this first, then act on
 "Exact next actions". History is in `SESSION-2026-12-14.md`; the model is in `ADAPTIVE-MODEL.md`.
 
-**Updated:** 22 December 2026, 22:26 UTC. **State: RUNNING.**
+**Updated:** 22 December 2026, 22:30 UTC. **State: RUNNING.**
 
 ## Objective (D-57)
 
@@ -29,8 +29,9 @@ corrections are written and pushed; the work now is building and testing, one bu
 small build left; F (SV-ENG-001) waits for its first build. Scores: DEFECT-REGISTER.md, progress table.
 
 **All of A, B, C, D, E and SV-ENG-001 are merged** on `integration-work/lead-d57-merge` (made in `sv-wt/m`, to be fast-forwarded into `sv-wt/int3` when its
-build ends). SV-ENG-002 and 003 are merged too (`fb57b911`). Still open: A's batch edit time
-(`fix-A2`: one Undo check on real files), B's repeat ThreadSanitizer run and ASan/UBSan, then the final build, apps, full suite and one CI run.
+build ends). SV-ENG-002, 003 and A's `fix-A2` are merged too, and `develop`: **`750bb397` is the
+final corrective tree unless something is found.** Running: complete local run (`/tmp/int3-final.log`), B's sanitizer runs (`fix-B2`), D's migration
+evidence (`fix-D2`), the export worker's read-only review of the merged tree. When all are clean: push `integration/2026-12-14` once, one CI run.
 
 **Combined app checks** at `93724747` (Linux, 20:48 UTC, `/home/claude/int3-run1`): editor 61, integration 121, selection 50, MIDI 7, similarity 48,
 export 47 checks, 0 failed; evidence exit 0. Screenshots: 5 of 7 within the limit; `main-grid-search` and `main-grid-analysis` differ (search mode
