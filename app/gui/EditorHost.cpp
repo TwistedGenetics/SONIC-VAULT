@@ -364,6 +364,7 @@ void EditorHost::play (int slice, bool keepPosition)
                 from = (std::int64_t) std::llround (safe->model.positionSeconds() * clip->sampleRate);
                 if (from < 0 || from >= clip->frames()) from = 0;
             }
+            ++safe->auditionRendersStarted;
             safe->playingSlice = slice;
             safe->playingOriginal = ! processed;
             safe->playingClipId = clip->sampleId;

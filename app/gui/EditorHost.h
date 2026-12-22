@@ -109,6 +109,7 @@ public:
     /** True while the app's engine plays a clip this window started (not the browser's, not another editor's). */
     /** What the clip started last holds (tests): the original as decoded, or the edit rendered. */
     bool transportPlaysOriginal() const { return playingOriginal; }
+    int auditionRenders() const { return auditionRendersStarted; }
     bool transportPlaying() const { return playingClipId != 0 && model.playing() && model.playingClipId() == playingClipId; }
     /** The rates of the note clips kept (one rate: the device's). */
     std::set<double> noteClipRates() const;
@@ -194,6 +195,7 @@ private:
     double playingSeconds = 0;
     int playingSlice = -1;               // what the clip started last is: a slice, or -1
     bool playingOriginal = false;        // and which side of it
+    int auditionRendersStarted = 0;
     int replayWanted = 0;                // counts recipe changes, so that only the last of a drag is rendered
     bool startSeen = false;              // the engine has been seen playing the clip started last
     int startWaitTicks = 0;

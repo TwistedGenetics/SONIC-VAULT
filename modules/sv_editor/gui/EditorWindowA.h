@@ -85,8 +85,8 @@ class ParameterBody : public juce::Component, public juce::TooltipClient
 public:
     struct Cell
     {
-        enum class Type { big, value, icon, button, add, label } type = Type::value;
-        std::string id, label, text;           // big: label above the value; label: the text drawn
+        enum class Type { big, value, icon, button, add, label, badge } type = Type::value;
+        std::string id, label, text;           // big: label above the value; label and badge: the text drawn
         std::string unavailable;               // non-empty: dimmed, does nothing, the reason is its tooltip
         std::string tooltip;
         juce::Rectangle<float> bounds;         // in the body

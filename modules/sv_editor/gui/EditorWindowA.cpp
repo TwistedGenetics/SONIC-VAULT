@@ -557,6 +557,13 @@ void ParameterBody::paint (juce::Graphics& g)
                 dashedRoundRect (g, b, 7.f, C.line);
                 drawText (g, c.text, b, 15, Weight::semibold, C.ink2, juce::Justification::centred);
                 break;
+            case Cell::Type::badge:   // the warning chip's colours
+                g.setColour (C.warnBg);
+                g.fillRoundedRectangle (b, b.getHeight() / 2);
+                g.setColour (C.warnBorder);
+                g.drawRoundedRectangle (b.reduced (0.5f), b.getHeight() / 2, 1.f);
+                drawText (g, c.text, b, 14, Weight::semibold, C.warnInk, juce::Justification::centred);
+                break;
             case Cell::Type::label:
                 drawText (g, c.text, b, c.selected ? 15.f : 14.f, c.selected ? Weight::bold : Weight::semibold, c.selected ? C.ink : C.ink2);
                 break;
@@ -2640,7 +2647,16 @@ void EditorWindowA::buildParameters()
             st.type = Cell::Type::button;
             st.id = "vintage-style";
             st.text = std::string (styleNames[current]) + " \xe2\x96\xbe";
-            st.bounds = { x0, 8, right - x0, 34 };
+            // owner decision 42 b (D-58): said beside the control, not only in its tooltip
+            Cell nr;
+            nr.type = Cell::Type::badge;
+            nr.id = "vintage-not-reviewed";
+            nr.text = "not reviewed";
+            nr.tooltip = "Measured by its developers (DSP-SPECIFICATIONS 12); not yet independently reviewed.";
+            const float badgeW = measureText (nr.text, 14, Weight::semibold) + 20;
+            nr.bounds = { right - badgeW, 8 + 5, badgeW, 24 };
+            cells.push_back (std::move (nr));
+            st.bounds = { x0, 8, right - x0 - badgeW - 8, 34 };
             st.parse = [] (const std::string& t) -> std::optional<double>
             {
                 const auto n = lowerAscii (trimmed (t));
