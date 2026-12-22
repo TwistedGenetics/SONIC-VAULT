@@ -342,3 +342,18 @@ Nothing below stops other editor work. Each question pauses only the feature it 
   menu, and keep double-click on catalogue samples as it is, so that auditioning while browsing never
   opens windows. Stream A owns the browser.
 - **Paused until answered:** A-3's icons and A-7's context-menu item only.
+
+### C-18. The vintage sampler styles in the beta, while the reviewer has not accepted them (22 December)
+
+- **Question:** the SP-1200, MPC60 and S1000 styles render by default, and two changes made after their
+  first measurement wait for the independent reviewer. How should the beta show that?
+- **Options:**
+  - (a) keep them on, with the tooltip added on 22 December ("Measured by its developers; not yet
+    independently reviewed") and a line in the beta's known limitations;
+  - (b) add a visible "not yet reviewed" badge on the effect's row (a design change, so it needs your
+    approval and a new screenshot baseline);
+  - (c) switch the three styles off for the beta until the reviewer accepts them.
+- **Recommended:** (a) now, and (b) if you want it visible without hovering. (c) loses a working feature
+  that damages nothing: the processing is non-destructive and the originals are untouched.
+- **Paused until answered:** only the badge. The tooltip is built.
+- **Preview:** none (a tooltip; no layout change).

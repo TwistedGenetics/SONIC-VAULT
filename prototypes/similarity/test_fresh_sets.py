@@ -21,10 +21,18 @@ class FreshSets(unittest.TestCase):
         import eval_pitch_candidates as ec
         import eval_pitch_variants as ep
         earlier = {98, 99, nd.DEV_SEED, nd.TEST_SEED, ep.DEV_SEED, ep.TEST_SEED, 398, 399, *ec.EVAL_SEEDS, *ec.DESIGN_SEEDS, 20261215}
-        self.assertEqual(earlier, set(self.fresh["seeds_used_before"]))
-        seeds = {s["seed"] for s in self.fresh["near_duplicate_v02"].values()}
+        self.assertTrue(earlier <= set(self.fresh["seeds_used_before"]))
+        seeds = {s["seed"] for k, s in self.fresh["near_duplicate_v02"].items() if k in ("F1", "F2")}   # run once on 15 December
         self.assertEqual(len(seeds), 2)
         self.assertFalse(seeds & earlier)
+
+
+    def test_d52_evaluation_seeds_are_new(self):
+        d = self.fresh["d52_near_duplicate_validation"]
+        evaluation = {d["class_set"]["evaluation"]["seed"], *d["tonal_library_set"]["evaluation"]["seeds"].values()}
+        development = {d["class_set"]["development"]["seed"], *d["tonal_library_set"]["development"]["seeds"].values()}
+        self.assertEqual(len(evaluation), 4)
+        self.assertFalse(evaluation & (set(self.fresh["seeds_used_before"]) | development))
 
 
 if __name__ == "__main__":

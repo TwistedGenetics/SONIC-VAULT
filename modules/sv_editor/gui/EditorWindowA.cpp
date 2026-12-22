@@ -2554,7 +2554,8 @@ void EditorWindowA::buildParameters()
                                  });
             };
             st.tooltip = "The style: the published word length and rate of the machine it is named after, with our own filters; "
-                         "hardware-inspired, no emulation claimed (D-41).";
+                         "hardware-inspired, no emulation claimed (D-41). Measured by its developers (DSP-SPECIFICATIONS 12); "
+                         "not yet independently reviewed.";
             cells.push_back (std::move (st));
             const float bw = (right - x0 - 8) / 2, y = 8 + 34 + 7;
             Cell d;

@@ -44,6 +44,8 @@ float Settings::volume (float fallback) const { return juce::jlimit (0.0f, 1.0f,
 void Settings::setVolume (float v) { props->setValue ("audition.volume", (double) v); }
 bool Settings::middleC4 (bool fallback) const { return props->getBoolValue ("notes.middleC4", fallback); }
 void Settings::setMiddleC4 (bool c4) { props->setValue ("notes.middleC4", c4); }
+bool Settings::experimentalNearDuplicates (bool fallback) const { return props->getBoolValue ("similarity.experimentalNearDuplicates", fallback); }
+void Settings::setExperimentalNearDuplicates (bool on) { props->setValue ("similarity.experimentalNearDuplicates", on); }
 
 BrowserPrefs Settings::browserPrefs() const
 {

@@ -25,6 +25,9 @@ public:
     void setVolume (float volume);
     bool middleC4 (bool fallback) const;
     void setMiddleC4 (bool c4);
+    /** Stream 2 (similarity): the "experimental near-duplicate suggestions" switch, once the user has set it. */
+    bool experimentalNearDuplicates (bool fallback) const;
+    void setExperimentalNearDuplicates (bool on);
     /** List columns, waveform row size and rack waveform (SV-R17). Defaults reproduce the approved design. */
     BrowserPrefs browserPrefs() const;
     void setBrowserPrefs (const BrowserPrefs& prefs);
