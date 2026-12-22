@@ -22,17 +22,17 @@ with a regression test on a branch) · VERIFIED (passes in CI on macOS) · OWNER
 | 005 | MIDI device change needs a restart | D | CAUSE FOUND | MIDI inputs are opened once, at launch; the editor shows the first one opened |
 | 006 | Equal slicing does nothing at first | B | CAUSE FOUND | "Equal" makes as many slices as there already are; with none there is nothing to divide, and there is no count control |
 | 007 | One-bar breaks refused for tempo | D | CAUSE FOUND | The tempo method refuses anything under 2.0 seconds. A bar at 172 BPM is about 1.4 s |
-| 008 | Conflicting root notes, embedded C3 shown | C | OPEN | Embedded WAV root outranks other evidence; no review or accept control |
+| 008 | Conflicting root notes, embedded C3 shown | C | FIXED | Embedded WAV root outranks other evidence; no review or accept control |
 | 009 | Generic FX filed as Vocal effect | C | CAUSE FOUND | The taxonomy node `vocals.fx` lets the bare word "fx" mean "Vocal effect" |
 | 010 | Duplicates hard to find; odd high similarity | E, second wave | OPEN | |
 | 011 | Pack builder shows the wrong sample | A | FIXED | Opening the Pack builder tab went back to All Samples and re-ran the list, which selected its first row (`MainComponent::showTab`). The same first sample therefore always appeared |
 | 012 | Save As and Export Audio in the editor | B | OPEN | Not built |
-| 013 | Search turns names into filters | C | CAUSE FOUND | Names are split into tokens first: "Test123" becomes 123 → Tempo 118–128; "808_Bass_01_F" gives F → Note F |
+| 013 | Search turns names into filters | C | FIXED | Names are split into tokens first: "Test123" becomes 123 → Tempo 118–128; "808_Bass_01_F" gives F → Note F |
 | 014 | Double-click does not open the editor | A | CAUSE FOUND | Double-click opens only edited samples and slices |
 | 015 | Ableton and Sonic Vault audio together | D | INVESTIGATE | Not established as a defect |
 | 016 | Drag processed audio out of the editor | B | OPEN | The drag tile is not connected to a renderer |
-| 017 | Type-to-search in long menus | C | OPEN | Not built |
-| 018 | Root note cannot be set when empty | C | INVESTIGATE | The commit code accepts an empty starting value, so the cause is elsewhere |
+| 017 | Type-to-search in long menus | C | FIXED | Not built |
+| 018 | Root note cannot be set when empty | C | FIXED | The commit code accepts an empty starting value, so the cause is elsewhere |
 | 019 | Play shown active before playing | B | CAUSE FOUND | The Play button's state starts as "on" |
 | 020 | Fit does not show the End marker | B | OPEN | |
 | 021 | Loop works only after off and on | B | CAUSE FOUND | The Loop button starts as "on" while the player's loop starts "off" |
@@ -80,13 +80,13 @@ every branch and runs one CI matrix for the consolidated build.
 How it is counted: an entry scores **half** when its correction is committed and **full** when its regression tests pass and its `fixes/<ID>.md`
 exists. Work not committed scores nothing. FIXED is not VERIFIED: that needs the consolidated CI run on macOS.
 
-| Stream | Entries | Corrections committed | Tests passed | Score at 19:36 |
+| Stream | Entries | Corrections committed | Tests passed | Score at 19:40 |
 |---|---|---|---|---|
 | A | 4 | 4 | 2 (011, 022; Linux). 014 reported passing, its saved output is awaited; 001 waits for its corrected migration test | 75 % |
 | B | 10 (with the badge) | 10 | 2 (019, 021) | 60 % |
-| C | 5 | 5 | 0 | 50 % |
+| C | 5 | 5 | 4 (008, 013, 017, 018; Linux). 009: rule corrected again (a voice word inside a longer phrase), not built | 90 % |
 | D | 4 (with DSP-Lab) | 4 | 1 (015: investigated, no defect shown, nothing changed) | 63 % |
-| Second wave | 4 (010 with item 3; analyse selected; 43; 32) | 4 | 0 | 50 % |
+| Second wave | 4 (010 with item 3; analyse selected; 43; 32) | 4 | 1 (analyse selected; Linux) | 63 % |
 
 ## 3. Rules specific to this round
 
