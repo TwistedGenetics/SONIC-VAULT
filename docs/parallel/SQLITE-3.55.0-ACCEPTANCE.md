@@ -127,8 +127,8 @@ job had already run the whole suite under ASan and UBSan on 3.55.0 (section 5).
   `-DSV_USE_SYSTEM_SQLITE=OFF -DFETCHCONTENT_SOURCE_DIR_SQLITE=<the amalgamation above>`. The built `svault` contains
   "3.55.0" and the source id `2026-12-07 14:18:39 c63252be…a985`. The build was deleted afterwards (disk rule).
 - **Method** (`svrun`, one job):
-  1. `tests/fixtures/legacy/library-532f7f9-schema7.sqlite` (the owner's library at the Phase 1 closeout, written by the
-     3.50.4 build) copied to a scratch folder.
+  1. `tests/fixtures/legacy/library-532f7f9-schema7.sqlite` (the schema-7 fixture, as written by build
+     `532f7f9`) copied to a scratch folder.
   2. `svault --db … libraries` with the 3.55.0 build: it migrated the library from schema 7 to 14 and wrote
      `backups/library-v7-2026-12-22T01-22-00.596Z.sqlite` first. Exit 0.
   3. Both files opened with SQLite **3.50.4**'s own shell (built 14 December from the released sources, GCC, UBSan).
