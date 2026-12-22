@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Export 07: pack details and names (proposal)</title>
+<link rel="stylesheet" href="src/export.css">
+<style>
+  /* Larger text than screens 01 to 06 (owner: small on-screen text is hard to read): body 17 px, nothing under 16 px. */
+  .dlg { font-size: 17px; }
+  .db { grid-template-columns: 380px 1fr 340px; }
+  .col { gap: 16px; padding: 20px 22px; }
+  .dh .title { font-size: 22px; } .sub { font-size: 17px; } .hint { font-size: 16px; color: var(--ink2); }
+  h3.sec { font-size: 19px; } .lbl { font-size: 16px; color: var(--ink); }
+  .field { height: 46px; font-size: 18px; color: var(--ink); }
+  .field.area { height: 96px; align-items: flex-start; padding: 10px 12px; white-space: normal; font-weight: 500; line-height: 1.35; }
+  .btn { height: 46px; font-size: 17px; padding: 0 20px; } .badge { height: 30px; font-size: 16px; border-radius: 15px; }
+  table.t { font-size: 17px; table-layout: fixed; } table.t td { overflow: hidden; text-overflow: ellipsis; } table.t th { font-size: 16px; color: var(--ink); } table.t td { padding: 10px 10px; }
+  .tmpl { min-height: 58px; border: 2px solid var(--sel); border-radius: var(--radius); background: var(--well); display: flex; align-items: center; gap: 6px; padding: 8px 12px; flex-wrap: wrap; }
+  .tok { height: 38px; padding: 0 10px; border-radius: 8px; background: var(--chipCategoryBg); color: var(--chipCategoryInk); font-weight: 700; font-size: 18px; display: inline-flex; align-items: center; }
+  .lit { font-size: 20px; font-weight: 700; color: var(--ink); padding: 0; }
+  .pal { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .pal span { height: 40px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); display: flex; align-items: center; padding: 0 12px; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; }
+  .pal span b { color: var(--chipCategoryInk); margin-right: 8px; }
+  .pf { font-size: 17px; } .pf .s { font-size: 16px; } .pf > span:nth-child(odd) { font-size: 19px; }
+  .sum { font-size: 17px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  td.w { color: var(--warnInk); } td.name { font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="app">
+<div id="behind"></div>
+<section class="dlg" role="dialog" aria-label="Pack details and names">
+  <header class="dh"><span id="mk"></span><span class="title">Pack details and names: Night Drive Breaks</span><span class="sub">what the pack says about itself, and how its files are named</span><span class="x">✕</span></header>
+  <div class="db">
+    <div class="col">
+      <h3 class="sec">Pack details</h3>
+      <div class="opt"><span class="lbl">Pack name</span><div class="field">Night Drive Breaks</div></div>
+      <div class="two">
+        <div class="opt"><span class="lbl">Short name</span><div class="field">NDB</div></div>
+        <div class="opt"><span class="lbl">Version</span><div class="field">1.0.2</div></div>
+      </div>
+      <div class="opt"><span class="lbl">Made by</span><div class="field">Example Audio</div></div>
+      <div class="opt"><span class="lbl">Genre</span><div class="field">Jungle, Drum and Bass</div></div>
+      <div class="opt"><span class="lbl">Description</span><div class="field area">Rolling basses, crisp snares and cut-up breaks for 170 to 175 BPM.</div></div>
+      <span class="hint">These go into the pack's manifest. The short name is used in file names, where you ask for it.</span>
+    </div>
+    <div class="col">
+      <h3 class="sec">File names</h3>
+      <div class="opt"><span class="lbl">Name of each file</span>
+        <div class="tmpl"><span class="tok">Short name</span><span class="lit">_</span><span class="tok">Category</span><span class="lit">_</span><span class="tok">Root note</span><span class="lit">_</span><span class="tok">Number 001</span><span class="lit">.wav</span></div></div>
+      <div class="opt"><span class="lbl">Add to the name</span>
+        <div class="pal"><span><b>+</b>Sample name</span><span><b>+</b>Folder</span><span><b>+</b>Tempo</span><span><b>+</b>Key</span><span><b>+</b>Mono or stereo</span><span><b>+</b>Pack name</span></div></div>
+      <div class="row" style="gap:10px"><span class="lbl">Shown for</span><div class="field grow" style="height:42px;font-size:17px">Polyend Tracker family: FAT32 card, plain letters only <span class="caret">▾</span></div></div>
+      <table class="t">
+        <tr><th style="width:26%">Sample</th><th style="width:40%">Written as</th><th>Note</th></tr>
+        <tr><td>Reese Dark</td><td class="name">NDB_Bass_F1_001.wav</td><td></td></tr>
+        <tr><td>Reese Hollow</td><td class="name">NDB_Bass_F#1_002.wav</td><td></td></tr>
+        <tr><td>Amen Chopped</td><td class="name">NDB_Breakbeat_003.wav</td><td class="w">no root note: left out</td></tr>
+        <tr><td>Kick Punchy</td><td class="name">NDB_Kick_C1_004.wav</td><td class="w">same name as the next</td></tr>
+        <tr><td>Kick Hard</td><td class="name">NDB_Kick_C1_004.wav</td><td class="w">export adds _2</td></tr>
+        <tr><td>Texture Air</td><td class="name">NDB_Other_006.wav</td><td class="w">no category: "Other"</td></tr>
+      </table>
+      <span class="hint">6 of 38 files shown. Names change here as you edit.</span>
+    </div>
+    <div class="col">
+      <h3 class="sec">Checks</h3>
+      <div class="pf">
+        <span class="ok">✓</span><span><b>The details are complete</b><span class="s">Name, version and maker are set.</span></span>
+        <span class="ok">✓</span><span><b>Every name fits the card</b><span class="s">The longest is 22 characters.</span></span>
+        <span class="wn">!</span><span><b>2 files would have one name</b><span class="s">Both are number 004 in their own folders, and the card gets one folder. The export adds _2, or number across the pack.</span></span>
+        <span class="wn">!</span><span><b>6 samples have no root note</b><span class="s">The root note is left out of their names.</span></span>
+      </div>
+      <div class="note" style="font-size:16px"><b>Untested on the device.</b> The card's name rules are still to verify. Sonic Vault does not claim these names load.</div>
+      <div class="box sum" style="margin-top:auto"><span>Files in the pack</span><b>38</b><span>Names changed for the card</span><b>3</b><span>Ready to save</span><b>yes</b></div>
+    </div>
+  </div>
+  <footer class="df"><span class="sub">Names are for the exported files only. Nothing in your library is renamed.</span>
+    <div class="r"><span class="btn">Cancel</span><span class="btn pri">Save details</span></div></footer>
+</section>
+</div>
+<script src="src/frame.js"></script>
+<script>document.getElementById("mk").innerHTML = EX.mark;</script>
+</body>
+</html>

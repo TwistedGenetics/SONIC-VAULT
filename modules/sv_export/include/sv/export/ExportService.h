@@ -22,6 +22,7 @@
 #include "sv/export/CacheMirror.h"
 #include "sv/export/Exporter.h"
 #include "sv/export/Kit.h"
+#include "sv/export/PackBuilder.h"
 #include "sv/export/PackQa.h"
 #include "sv/export/Preview.h"
 #include "sv/export/Programs.h"
@@ -33,7 +34,9 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -195,6 +198,11 @@ public:
                                    bool decode = true);
     /** Releases `owner`'s preview pins; the renders stay in the store until it needs the space. */
     std::size_t releasePreviews (const std::string& owner);
+    /** The sheet that owned `owner` closed: its pins are released, and a preview still being rendered for it on
+        a worker is refused when it arrives (cancelled) and leaves no pin behind. A pack project's uuid can be
+        ended too (its previews are then simply released); only owners made by sessionPreviewOwner() stay
+        closed, because a project's sheet can be opened again. */
+    std::size_t endPreviewSession (const std::string& owner);
     /** A preview owner for previews that belong to no pack project (a selection, a folder): its pins are
      *  released when the sheet closes, and by open() at the next start if the app stopped first. */
     static std::string sessionPreviewOwner();
@@ -207,10 +215,18 @@ private:
     explicit ExportService (ExportServiceConfig);
     ExportServiceConfig config_;
     std::unique_ptr<RenderCache> cache_;
+    mutable std::mutex sessionsMutex_;
+    std::set<std::string> endedSessions_;      // session owners whose sheet closed
 };
 
 /** A one-line description of an item's method in the plan: "copied as it is", "converted 48 -> 44.1 kHz,
  *  24 -> 16-bit", "rendered from its recipe". */
 std::string methodText (const PlannedItem&, const AudioTarget&);
+
+/** The recipe of one pitched variation (PackBuilder.h, planVariations) of `base`: the variation's semitones are
+ *  added to the recipe's transposition (its target note follows, when it has one), and the pitch mode is
+ *  repitch, or pitch shift when the length is kept. Everything else is `base`'s. An error (invalid_argument)
+ *  when the result is not a valid recipe, for example a transposition beyond the recipe's limit. */
+Result<recipe::Recipe> variationRecipe (const recipe::Recipe& base, const Variation&, bool keepLength);
 
 } // namespace sv::exp

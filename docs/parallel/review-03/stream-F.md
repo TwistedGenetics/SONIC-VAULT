@@ -605,3 +605,41 @@ Branch `integration-work/F-gui2`, made by the lead at `0f3a3656` (the integratio
 `export-04-previews`, `export-08-sidebar-export`).
 
 **Open:** owner question F-13 (the pack builder's design), beside F-1 to F-12.
+
+## Session of 22 December 2026 (D-51, F-gui3)
+
+Branch `integration-work/F-gui3`, from `origin/integration-work/F-gui2` at `fce586ac` (which the lead merged into
+the integration tree as `db2d69b7`). Details and results are in `docs/streams/F-export.md`, "Session of 22
+December 2026".
+
+**Built:**
+1. **F-13 proposals.** Two Modular Dark design previews for the pack builder (pack details and names; pitched
+   variations), text 16 px or larger, in `docs/parallel/owner-questions/F/proposal-07-*.png` and
+   `proposal-08-*.png`. Proposals only: the screens are not built.
+2. **The pack builder's model, behind no screen** (D-51 §2): pack details (`pack-details/1.0`), naming-template
+   editing (token list, name preview for a target) and pitched variations (`pack-variations/1.0`), with tests.
+3. **Read-back per profile.** Each of the nine shipped profiles is exported by the app's service and read back
+   by an independent Python reader against 34 documented rules (`docs/research/export/FORMAT-RULES.md`), each
+   with its source and the status of that knowledge. Test names and profiles say where the knowledge is
+   unverified. Nothing is device-verified.
+4. **Previews under ThreadSanitizer.** A library-level test drives the sheet's service calls on several threads,
+   including closing while a render runs. A pin left behind by a late render is fixed
+   (`ExportService::endPreviewSession`).
+
+**Found:** the Polyend Tracker profile writes a stereo source in stereo while its fact (to-verify) lists mono
+only. Pack QA warns; mono conversion waits for Stream C's `tg.channels/1`.
+
+**Tested:**
+- At `6988994a`:
+  - the whole gui suite: 673 tests, 667 passed, 3 failed (the 3 intended), 3 skipped;
+  - F's tests: `export:` 119 passed, 2 skipped; `integration:` 27 of 27 passed;
+  - the app self-tests: export 40/40, editor 60/60, integration 88/88;
+  - TSan (libraries): 29 targeted tests passed, 0 ThreadSanitizer warnings; the build was deleted afterwards.
+
+**Screenshot baselines:** none changed or promoted. The two `proposal-*.png` files are design previews for the
+owner package, not app screenshots.
+
+**Open:** owner question F-13 (now with the two proposals and three points to decide), beside F-1 to F-12.
+
+**Not built:** the pack builder's screens (F-13); storing the pack details (needs a schema change, the lead's);
+mono conversion (C's `tg.channels/1`).
