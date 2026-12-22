@@ -1107,7 +1107,7 @@ TEST_CASE ("labels: every profile and every program format that is not verified 
             if (! plainFolder)
             {
                 CHECK (hasIssue ((*manifest)["issues"], code, note));          // the manifest says it
-                CHECK (hasIssue ((*report)["issues"], code, note));            // the job report says it
+                CHECK (hasIssue ((*report)["plan_issues"], code, note));            // the job report says it
             }
             std::set<std::string> written;
             for (const auto& prog : (*manifest)["programs"].items()) written.insert (prog["kind"].asString());
@@ -1116,7 +1116,7 @@ TEST_CASE ("labels: every profile and every program format that is not verified 
             {
                 INFO (ex::programFormatName (f));
                 CHECK (hasIssue ((*manifest)["issues"], ex::programUnverifiedIssueCode (f), ex::programUnverifiedNote (f)));
-                CHECK (hasIssue ((*report)["issues"], ex::programUnverifiedIssueCode (f), ex::programUnverifiedNote (f)));
+                CHECK (hasIssue ((*report)["plan_issues"], ex::programUnverifiedIssueCode (f), ex::programUnverifiedNote (f)));
             }
             CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
         }

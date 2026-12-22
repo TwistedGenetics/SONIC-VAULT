@@ -1737,8 +1737,11 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
     const juce::String stateWord = reportStateWord();
     float bx = x;
     bx += badge (g, bx, y, stateWord, ok ? Tone::ok : Tone::err) + 10;
-    bx += badge (g, bx, y, r.verify.passed() ? juce::String ("Read back: every check passed") : "Read back: " + juce::String ((int) (r.verify.failed + r.verify.errors)) + " problems",
-                 r.verify.passed() ? Tone::ok : Tone::err) + 10;
+    const bool nothingWritten = rep.count (exp::ItemState::done) == 0;   // a failed or stopped job: there is nothing to read back
+    bx += badge (g, bx, y, nothingWritten ? juce::String ("Nothing was written")
+                           : r.verify.passed() ? juce::String ("Read back: every check passed")
+                                               : "Read back: " + juce::String ((int) (r.verify.failed + r.verify.errors)) + " problems",
+                 ! nothingWritten && r.verify.passed() ? Tone::ok : Tone::err) + 10;
     y += 44;
     text (g, "Written to", { x, y, w, 22 }, 15, Weight::bold, col (C::ink2));
     y += 26;
@@ -1746,9 +1749,10 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
     y += 60;
     if (! exp::isNone (rep.destinationError))
     {
-        const float h = paraHeight (u8 (rep.destinationError.message), w - 26, 15.5f) + 22;
+        const juce::String lead = refusalTitle (rep.destinationError.code) + juce::String (". ");
+        const float h = paraHeight (lead + u8 (rep.destinationError.message), w - 26, 15.5f, Weight::bold) + 22;   // measured with the bold lead, so it never overflows
         boxFill (g, { x, y, w, h }, col (C::dangerBg), col (C::dangerBorder));
-        para (g, u8 (rep.destinationError.message), x + 13, y + 11, w - 26, 15.5f, col (C::dangerInk), Weight::regular, refusalTitle (rep.destinationError.code) + juce::String (". "), col (C::ink));
+        para (g, u8 (rep.destinationError.message), x + 13, y + 11, w - 26, 15.5f, col (C::dangerInk), Weight::regular, lead, col (C::ink));
         y += h + 14;
     }
     text (g, "Files", { x, y, w, 22 }, 15, Weight::bold, col (C::ink2));
@@ -1779,7 +1783,9 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
         if (o.state == exp::ItemState::done || ly + 28 > list.getBottom() - 6) continue;
         cross (g, { list.getX() + 14, ly + 3, 20, 20 }, col (C::coral));
         const auto& item = plan->plan.items[o.index];
-        text (g, u8 (item.info.name) + juce::String::fromUTF8 (" \xE2\x80\x94 ") + exp::itemStateName (o.state) + ": " + u8 (o.code) + " " + u8 (o.detail),
+        const juce::String why = o.code.empty() ? juce::String (o.state == exp::ItemState::cancelled ? "not written: the export did not complete" : "not written")
+                                                : juce::String (exp::itemStateName (o.state)) + ": " + u8 (o.code) + " " + u8 (o.detail);
+        text (g, u8 (item.info.name) + juce::String::fromUTF8 (" \xE2\x80\x94 ") + why,
               { list.getX() + 46, ly, list.getWidth() - 62, 26 }, 15.5f, Weight::regular, col (C::coral));
         ly += 28;
     }
@@ -1815,7 +1821,7 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
     y += 36;
     y += para (g, u8 (r.verify.summary()) + " (" + u8 (r.verify.version) + ").", x, y, w, 15.5f, col (C::ink2)) + 8;
     for (const auto& n : r.verify.notRun) y += para (g, "Not run: " + u8 (n), x, y, w, 15, col (C::ink3)) + 6;
-    if (writtenQa)
+    if (writtenQa && ! nothingWritten)   // no pack: nothing for pack QA to say
     {
         std::size_t e = 0, wn = 0;
         for (const auto& f : writtenQa->findings) (f.severity == exp::QaFinding::Severity::error ? e : wn)++;

@@ -268,6 +268,8 @@ TEST_CASE ("failure safety: the process ended in the middle of an export leaves 
         // How many files a whole export creates (the marker, each item or the archive, the manifest).
         int creates = 0;
         std::map<std::string, std::string> libraryAsGenerated;      // the helper generates the same library each time
+        std::vector<std::string> completeNames;                      // what an uninterrupted export leaves at the destination
+        std::map<std::string, std::string> completePack;             // and the pack folder's files, hashed
         {
             svtest::TempDir tmp;
             REQUIRE (runProgram ({ sv::pathToUtf8 (helper), sv::pathToUtf8 (tmp.path), kind, where, "0" }) == 0);
@@ -275,6 +277,8 @@ TEST_CASE ("failure safety: the process ended in the middle of an export leaves 
             REQUIRE (text.rfind ("creates ", 0) == 0);
             creates = std::atoi (text.c_str() + 8);
             libraryAsGenerated = snapshot (tmp.path / "library");
+            completeNames = looksComplete (tmp.path / "out");
+            if (v.kind == TargetKind::folder) completePack = snapshot (tmp.path / "out" / safetyPackName);
             REQUIRE (libraryAsGenerated.size() == 4);
             // The export that was not interrupted is there, complete.
             CHECK (looksComplete (tmp.path / "out").size() == (v.manifest == ManifestPlacement::beside ? 2u : 1u));
@@ -287,22 +291,23 @@ TEST_CASE ("failure safety: the process ended in the middle of an export leaves 
                 svtest::TempDir tmp;
                 REQUIRE (runProgram ({ sv::pathToUtf8 (helper), sv::pathToUtf8 (tmp.path), kind, where, std::to_string (at) }) == 42);
                 const auto out = tmp.path / "out";
-                // Whatever was being written, nothing looks like a finished pack: no pack folder, archive or manifest.
-                CHECK (looksComplete (out).empty());
-                // What is there is the hidden staging folder (none yet when the process ended at the marker itself).
+                const std::string staging = std::string (stagingPrefix) + safetyJobId;
                 const auto names = listNames (out);
-                REQUIRE (names.size() <= 1);
-                if (at > 1) REQUIRE (names.size() == 1);
-                if (! names.empty())
+                FaultFs later;
+                if (at < creates)
                 {
-                    CHECK (names[0] == std::string (stagingPrefix) + safetyJobId);
-                    FaultFs later;
+                    // Whatever was being written, nothing looks like a finished pack: no pack folder, archive or manifest.
+                    CHECK (looksComplete (out).empty());
+                    // What is there is the hidden staging folder.
+                    REQUIRE (names == std::vector<std::string> { staging });
                     const auto cleaned = cleanUpStaging ({ out }, {}, { { tmp.path / "library" } }, later);
                     if (at == 1)
                     {
                         // Ended while the marker itself was being written: the folder cannot be proved to be this
-                        // app's, so the clean-up leaves it and says why. It is empty of any pack.
-                        if (! cleaned.left.empty()) { CHECK (cleaned.removed.empty()); CHECK (looksComplete (out).empty()); }
+                        // app's, so the clean-up leaves it and says why. It is hidden, and holds no pack.
+                        CHECK (cleaned.removed.empty());
+                        REQUIRE (cleaned.left.size() == 1);
+                        CHECK (listNames (out / sv::utf8ToPath (staging)).empty());
                     }
                     else
                     {
@@ -310,6 +315,29 @@ TEST_CASE ("failure safety: the process ended in the middle of an export leaves 
                         CHECK (cleaned.removed.size() == 1);
                         CHECK (listNames (out).empty());
                     }
+                }
+                else
+                {
+                    // The last file an export creates is its "committed" note, written after the finished pack was
+                    // moved into place. Ended there, the pack IS finished: it is whole, with its manifest, and equal to
+                    // the pack of an export that was not interrupted; the staging folder is the only thing extra, and
+                    // the clean-up at the next start removes it and nothing else.
+                    CHECK (looksComplete (out) == completeNames);
+                    for (const auto& name : completeNames)
+                        if (fs::is_directory (out / sv::utf8ToPath (name)))
+                        {
+                            auto files = snapshot (out / sv::utf8ToPath (name));
+                            CHECK (files.count (manifestFileName) == completePack.count (manifestFileName));   // the manifest is there
+                            files.erase (manifestFileName);                                                // (it may name the folder it was made in)
+                            auto expected = completePack;
+                            expected.erase (manifestFileName);
+                            CHECK (files == expected);
+                        }
+                    REQUIRE (names.size() == completeNames.size() + 1);
+                    const auto cleaned = cleanUpStaging ({ out }, {}, { { tmp.path / "library" } }, later);
+                    for (const auto& [path, why] : cleaned.left) UNSCOPED_INFO (sv::pathToUtf8 (path) << ": " << why);
+                    CHECK (cleaned.removed.size() == 1);
+                    CHECK (listNames (out) == completeNames);
                 }
                 CHECK (snapshot (tmp.path / "library") == libraryAsGenerated);   // the sources are as they were written
             }

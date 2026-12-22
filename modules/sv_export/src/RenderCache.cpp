@@ -632,8 +632,8 @@ Result<CacheEntry> RenderCache::acquire (const RenderKey& key, CacheArea area, c
     else if (stagingDir.empty()) st = fail (errc::ioError, "create staging directory: every name tried already exists");
     else if (copyFrom)
     {
-        ext = copyFrom->file.extension().string();
-        staged = stagingDir / (id + ext);
+        ext = pathToUtf8 (copyFrom->file.extension());
+        staged = stagingDir / utf8ToPath (id + ext);
         fs::copy_file (copyFrom->file, staged, ec);
         if (ec) st = fail (errc::ioError, "copy into the kept area: " + ec.message());
     }
@@ -656,7 +656,7 @@ Result<CacheEntry> RenderCache::acquire (const RenderKey& key, CacheArea area, c
         else
         {
             staged = r->file;
-            ext = staged.extension().string();
+            ext = pathToUtf8 (staged.extension());
             for (auto& ch : ext) if (ch >= 'A' && ch <= 'Z') ch = (char) (ch - 'A' + 'a');
             if (ext.size() < 2 || ext.size() > 9 || ! std::all_of (ext.begin() + 1, ext.end(), [] (char ch) { return (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9'); }))
                 st = fail (errc::renderMismatch, "the render's file has no usable extension: " + pathToUtf8 (r->file));

@@ -407,7 +407,13 @@ TEST_CASE ("rendering failures are per item; a changed source is caught before r
         auto src2 = f.source (*fsys, renderer, other, job2);
         const auto rep2 = runExport (plan2, f.request (f.out / "again", TargetKind::folder, job2), *fsys, *src2);
         INFO (itemErrors (rep2));
-        REQUIRE (rep2.state == JobState::completedWithErrors);
+        // Every item of this plan failed, so no pack is written at all and the job failed (D-52, 22 December: before,
+        // a folder holding only a manifest was written and the job was "completed with errors"). Each item still
+        // carries the renderer's own error, which is what this section is about.
+        REQUIRE (rep2.state == JobState::failed);
+        CHECK (rep2.destinationError.code == errc::nothingWritten);
+        CHECK (rep2.count (ItemState::done) == 0);
+        CHECK (listNames (f.out / "again").empty());
         for (const auto& p : plan2.items)
             if (p.method == PlannedItem::Method::render && p.info.ref.id != 3 && p.info.ref.id != 10)
                 CHECK (rep2.items[p.index].code == "unsupported_settings");

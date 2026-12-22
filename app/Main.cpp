@@ -3964,7 +3964,7 @@ private:
                                                        + ", within the word length's dither; limit 1e-3)");
             }
         }
-        const auto xpm = fileBytes (pack / (pack.filename().string() + ".xpm"));
+        const auto xpm = fileBytes (pack / sv::utf8ToPath (sv::pathToUtf8 (pack.filename()) + ".xpm"));
         check (xpm.find ("HARDWARE COMPATIBILITY UNVERIFIED") != std::string::npos, "the MPC program says in the file that its hardware compatibility is unverified");
         const auto manifest = sv::json::parse (fileBytes (pack / sv::exp::manifestFileName));
         bool marked = false;
