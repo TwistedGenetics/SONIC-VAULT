@@ -357,15 +357,32 @@ public:
     void setVolume (float v) { volume = v; engine.setVolume (v); }
     float getVolume() const { return volume; }
     bool playing() const { return engine.isPlaying(); }
+    /** The sample editor (E-6): clips it makes on a worker (the processed render, or the original as
+        decoded) play on the same real-time engine, which only reads them (rule 3). */
+    double auditionDeviceRate() const { return engine.deviceRate(); }
+    /** E-6 (the sample editor's decoding and audition renders): runs `job` on a worker thread, as the
+        other background jobs; the app waits for it on exit, so a job should stop early when asked.
+        What it posts back to the message thread checks aliveFlag() before using the model. */
+    void startWorker (std::function<void()> job) { background.push_back (std::async (std::launch::async, std::move (job))); }
+    std::shared_ptr<const std::atomic<bool>> aliveFlag() const { return alive; }
+    bool canAudition() const { return audioAvailable(); }
+    void playEditorClip (engine::ClipPtr clip, bool loopIt)
+    {
+        if (! clip || ! audioAvailable()) return;
+        engine.play (std::move (clip), loopIt);
+        notify (onTransport);
+    }
     double positionSeconds() const;
     double lengthSeconds() const;
     juce::AudioDeviceManager* audioDevices() { return devices.get(); }
     double cpuPercent() const;
 
-    // ---- MIDI activity (display only in Phase 1) ----------------------------------------------
+    // ---- MIDI activity (display only in the main window; the sample editor's keys play from it, P-11)
     juce::String midiDeviceName() const;
     std::array<float, 8> midiActivity() const;
     bool noteHeld (int midi) const { return midi >= 0 && midi < 128 && notes[(size_t) midi].load() > 0; }
+    /** The velocity of a held MIDI note (1..127), 0 when it is not held: the sample editor's keyboard (P-11). */
+    int noteVelocity (int midi) const { return midi >= 0 && midi < 128 ? notes[(size_t) midi].load() : 0; }
 
     // ---- preferences -------------------------------------------------------------------------
     bool c4IsMiddleC() const { return middleC4; }

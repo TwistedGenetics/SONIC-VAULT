@@ -42,6 +42,8 @@ public:
     void resetPanelSizes();
     /** Called after the user resizes, hides or shows a panel (to persist the layout). */
     std::function<void()> onLayoutChanged;
+    /** E-6: Command-E asks to open the sample editor on the selected sample. */
+    std::function<void()> onOpenEditor;
 private:
     bool paintOpen = false;
     int sizeOf (Panel p) const;

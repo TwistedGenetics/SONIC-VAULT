@@ -1,0 +1,62 @@
+# S-5 candidates, run 2 (14 December 2026, 06:28 UTC): sv_s5_eval at the code of 5848828 (T2 by the four-parameter fit, the zero-crossing value in brackets; Signalsmith seeded; T10 over every output)
+# Environment: cloud workspace, Linux x86-64 6.18, Intel Xeon 2.1 GHz, 2 cores; clang 18.1.3 RelWithDebInfo (svbuild.sh clang -DSV_S5_CANDIDATES=ON); run through svrun.sh (exclusive slot), 14 s
+# Pins: Signalsmith Stretch a670068 (1.4.0), Signalsmith Linear de55e6a (0.6.4), Bungee f52feaf (v2.4.43) with Eigen c29c800 and PFFFT 02fe771
+# Criteria: S5-CRITERIA.md as committed on 2 December 2026, unchanged. Material synthetic; nothing here is a statement about musical quality.
+
+S-5 transparent criteria (S5-CRITERIA.md section 1); instruments tg.eval.onset/1, tg.eval.lsd/1
+| algorithm | rate | condition | T1 length | T2 pitch, fit (cents) | T3 recall | T4 median / p95 (ms) | T5 extra onsets | T6 attack out/in | T7 pre-echo (dB) | T8 LSD (dB) | T10 determinism | failed |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| tg.eval.wsola/1 | 44100 | time x0.5 | 0 | +0.000 (zc +0.000) | 1.00 | 2.52 / 5.32 | 0 | 2.40 **FAIL** | -211.4 | 8.50 **FAIL** | identical | T6 T8 |
+| tg.eval.wsola/1 | 44100 | time x0.8 | 0 | +0.098 (zc +0.098) | 1.00 | 2.50 / 2.53 | 0 | 1.00 | -215.2 | 5.95 **FAIL** | identical | T8 |
+| tg.eval.wsola/1 | 44100 | time x1.25 | 0 | -0.079 (zc -0.079) | 1.00 | 3.75 / 4.76 | 0 | 1.00 | -1.2 **FAIL** | 5.14 **FAIL** | identical | T7 T8 |
+| tg.eval.wsola/1 | 44100 | time x2 | 0 | -0.196 (zc -0.196) | 1.00 | 14.99 / 14.99 **FAIL** | 4 **FAIL** | 1.40 | 0.9 **FAIL** | 7.28 **FAIL** | identical | T4 T5 T7 T8 |
+| tg.eval.wsola/1 | 44100 | pitch -12 st | refused by the algorithm ||||||||| all (not processed) |
+| tg.eval.wsola/1 | 44100 | pitch -7 st | refused by the algorithm ||||||||| all (not processed) |
+| tg.eval.wsola/1 | 44100 | pitch +7 st | refused by the algorithm ||||||||| all (not processed) |
+| tg.eval.wsola/1 | 44100 | pitch +12 st | refused by the algorithm ||||||||| all (not processed) |
+| tg.eval.wsola/1 | 48000 | time x0.5 | 0 | +0.361 (zc +0.360) | 1.00 | 2.52 / 5.29 | 0 | 2.27 **FAIL** | -211.8 | 8.64 **FAIL** | identical | T6 T8 |
+| tg.eval.wsola/1 | 48000 | time x0.8 | 0 | -0.361 (zc -0.362) | 1.00 | 2.50 / 2.52 | 0 | 1.00 | -215.6 | 5.77 **FAIL** | identical | T8 |
+| tg.eval.wsola/1 | 48000 | time x1.25 | 0 | +0.289 (zc +0.290) | 1.00 | 3.75 / 4.73 | 0 | 1.00 | -1.1 **FAIL** | 6.24 **FAIL** | identical | T7 T8 |
+| tg.eval.wsola/1 | 48000 | time x2 | 0 | +0.722 (zc +0.723) | 1.00 | 15.00 / 15.00 **FAIL** | 4 **FAIL** | 1.49 | 0.9 **FAIL** | 7.79 **FAIL** | identical | T4 T5 T7 T8 |
+| tg.eval.wsola/1 | 48000 | pitch -12 st | refused by the algorithm ||||||||| all (not processed) |
+| tg.eval.wsola/1 | 48000 | pitch -7 st | refused by the algorithm ||||||||| all (not processed) |
+| tg.eval.wsola/1 | 48000 | pitch +7 st | refused by the algorithm ||||||||| all (not processed) |
+| tg.eval.wsola/1 | 48000 | pitch +12 st | refused by the algorithm ||||||||| all (not processed) |
+tg.eval.wsola/1: 16 of 16 conditions fail at least one of T1-T8, T10. Not measured (ERROR): T9 stereo coherence (tg.eval.stereo/1 not defined), T11 listening (the owner's test).
+
+| signalsmith.stretch/1.4.0 | 44100 | time x0.5 | 0 | +0.000 (zc -0.000) | 0.71 **FAIL** | 4.33 / 19.16 **FAIL** | 4 **FAIL** | 2.81 **FAIL** | -10.5 **FAIL** | 1.75 | identical | T3 T4 T5 T6 T7 |
+| signalsmith.stretch/1.4.0 | 44100 | time x0.8 | 0 | -0.000 (zc +0.000) | 0.43 **FAIL** | 1.46 / 1.94 | 0 | 2.50 **FAIL** | -19.0 **FAIL** | 1.16 | identical | T3 T6 T7 |
+| signalsmith.stretch/1.4.0 | 44100 | time x1.25 | 0 | -0.000 (zc -0.000) | 1.00 | 2.64 / 2.91 | 0 | 4.34 **FAIL** | -14.1 **FAIL** | 1.04 | identical | T6 T7 |
+| signalsmith.stretch/1.4.0 | 44100 | time x2 | 0 | +0.000 (zc +0.000) | 0.86 **FAIL** | 1.88 / 2.36 | 7 **FAIL** | 8.45 **FAIL** | -15.9 **FAIL** | 2.49 | identical | T3 T5 T6 T7 |
+| signalsmith.stretch/1.4.0 | 44100 | pitch -12 st | 0 | -1.205 (zc -1.204) **FAIL** | 1.00 | 3.31 / 3.63 | 0 | 3.99 **FAIL** | -13.9 **FAIL** | 6.57 **FAIL** | identical | T2 T6 T7 T8 |
+| signalsmith.stretch/1.4.0 | 44100 | pitch -7 st | 0 | -1.797 (zc +5.462) **FAIL** | 1.00 | 2.04 / 2.43 | 0 | 3.06 **FAIL** | -17.8 **FAIL** | 0.93 | identical | T2 T6 T7 |
+| signalsmith.stretch/1.4.0 | 44100 | pitch +7 st | 0 | +19.437 (zc +2.779) **FAIL** | 1.00 | 1.70 / 2.54 | 0 | 2.93 **FAIL** | -20.8 | 2.07 | identical | T2 T6 |
+| signalsmith.stretch/1.4.0 | 44100 | pitch +12 st | 0 | +0.938 (zc +0.938) | 1.00 | 2.88 / 3.20 | 0 | 2.95 **FAIL** | -20.8 | 8.03 **FAIL** | identical | T6 T8 |
+| signalsmith.stretch/1.4.0 | 48000 | time x0.5 | 0 | +0.000 (zc -0.000) | 0.71 **FAIL** | 4.60 / 18.00 **FAIL** | 3 **FAIL** | 2.84 **FAIL** | -10.5 **FAIL** | 1.91 | identical | T3 T4 T5 T6 T7 |
+| signalsmith.stretch/1.4.0 | 48000 | time x0.8 | 0 | -0.000 (zc -0.000) | 1.00 | 1.67 / 18.44 **FAIL** | 0 | 2.65 **FAIL** | -18.6 **FAIL** | 1.12 | identical | T4 T6 T7 |
+| signalsmith.stretch/1.4.0 | 48000 | time x1.25 | 0 | +0.000 (zc -0.000) | 1.00 | 2.46 / 2.73 | 0 | 4.62 **FAIL** | -14.5 **FAIL** | 1.00 | identical | T6 T7 |
+| signalsmith.stretch/1.4.0 | 48000 | time x2 | 0 | +0.000 (zc -0.000) | 1.00 | 2.29 / 2.92 | 7 **FAIL** | 12.56 **FAIL** | -15.2 **FAIL** | 2.37 | identical | T5 T6 T7 |
+| signalsmith.stretch/1.4.0 | 48000 | pitch -12 st | 0 | +42.654 (zc +6.561) **FAIL** | 1.00 | 2.98 / 3.40 | 0 | 4.02 **FAIL** | -14.7 **FAIL** | 4.25 **FAIL** | identical | T2 T6 T7 T8 |
+| signalsmith.stretch/1.4.0 | 48000 | pitch -7 st | 0 | -0.282 (zc -0.282) | 1.00 | 2.06 / 2.27 | 0 | 3.29 **FAIL** | -19.1 **FAIL** | 0.90 | identical | T6 T7 |
+| signalsmith.stretch/1.4.0 | 48000 | pitch +7 st | 0 | +0.004 (zc +0.004) | 1.00 | 1.40 / 1.81 | 0 | 2.98 **FAIL** | -21.1 | 2.32 | identical | T6 |
+| signalsmith.stretch/1.4.0 | 48000 | pitch +12 st | 0 | -8.467 (zc +1.030) **FAIL** | 1.00 | 2.38 / 2.81 | 0 | 2.73 **FAIL** | -20.6 | 7.39 **FAIL** | identical | T2 T6 T8 |
+signalsmith.stretch/1.4.0: 16 of 16 conditions fail at least one of T1-T8, T10. Not measured (ERROR): T9 stereo coherence (tg.eval.stereo/1 not defined), T11 listening (the owner's test).
+
+| bungee.basic/2.4.43 | 44100 | time x0.5 | 0 | -0.002 (zc -0.000) | 1.00 | 13.89 / 16.24 **FAIL** | 0 | 2.69 **FAIL** | -13.0 **FAIL** | 1.54 | identical | T4 T6 T7 |
+| bungee.basic/2.4.43 | 44100 | time x0.8 | 0 | -0.001 (zc +0.003) | 1.00 | 1.69 / 1.83 | 0 | 2.42 **FAIL** | -20.1 | 0.85 | identical | T6 |
+| bungee.basic/2.4.43 | 44100 | time x1.25 | 0 | -0.002 (zc -0.002) | 1.00 | 1.50 / 3.50 | 0 | 2.84 **FAIL** | -19.6 **FAIL** | 1.07 | identical | T6 T7 |
+| bungee.basic/2.4.43 | 44100 | time x2 | 0 | -0.000 (zc +0.000) | 0.71 **FAIL** | 4.60 / 19.89 **FAIL** | 14 **FAIL** | 2.25 **FAIL** | -15.7 **FAIL** | 2.13 | identical | T3 T4 T5 T6 T7 |
+| bungee.basic/2.4.43 | 44100 | pitch -12 st | 0 | -0.002 (zc -0.000) | 0.71 **FAIL** | 3.90 / 4.17 | 1 | 1.90 | -11.5 **FAIL** | 2.72 | identical | T3 T7 |
+| bungee.basic/2.4.43 | 44100 | pitch -7 st | 0 | -0.003 (zc -0.006) | 0.57 **FAIL** | 17.57 / 17.57 **FAIL** | 0 | 2.39 **FAIL** | -15.0 **FAIL** | 1.35 | identical | T3 T4 T6 T7 |
+| bungee.basic/2.4.43 | 44100 | pitch +7 st | 0 | -0.002 (zc -0.006) | 0.86 **FAIL** | 2.54 / 6.35 | 0 | 5.45 **FAIL** | -16.3 **FAIL** | 2.44 | identical | T3 T6 T7 |
+| bungee.basic/2.4.43 | 44100 | pitch +12 st | 0 | -0.000 (zc -0.000) | 1.00 | 1.88 / 14.08 **FAIL** | 7 **FAIL** | 1.33 | -19.8 **FAIL** | 5.51 **FAIL** | identical | T4 T5 T7 T8 |
+| bungee.basic/2.4.43 | 48000 | time x0.5 | 0 | -0.003 (zc -0.011) | 1.00 | 13.44 / 15.83 **FAIL** | 0 | 2.88 **FAIL** | -13.5 **FAIL** | 1.62 | identical | T4 T6 T7 |
+| bungee.basic/2.4.43 | 48000 | time x0.8 | 0 | -0.002 (zc -0.002) | 1.00 | 1.46 / 13.42 **FAIL** | 0 | 2.24 **FAIL** | -21.4 | 1.05 | identical | T4 T6 |
+| bungee.basic/2.4.43 | 48000 | time x1.25 | 0 | -0.002 (zc -0.006) | 1.00 | 1.75 / 3.23 | 0 | 3.14 **FAIL** | -19.7 **FAIL** | 0.89 | identical | T6 T7 |
+| bungee.basic/2.4.43 | 48000 | time x2 | 0 | +0.000 (zc +0.000) | 0.86 **FAIL** | 5.46 / 20.00 **FAIL** | 14 **FAIL** | 2.09 **FAIL** | -16.5 **FAIL** | 2.41 | identical | T3 T4 T5 T6 T7 |
+| bungee.basic/2.4.43 | 48000 | pitch -12 st | 0 | -0.003 (zc -0.011) | 0.29 **FAIL** | 5.00 / 5.00 | 0 | 2.77 **FAIL** | -11.8 **FAIL** | 2.66 | identical | T3 T6 T7 |
+| bungee.basic/2.4.43 | 48000 | pitch -7 st | 0 | -0.003 (zc -0.006) | 1.00 | 2.98 / 17.46 **FAIL** | 0 | 3.83 **FAIL** | -13.6 **FAIL** | 1.35 | identical | T4 T6 T7 |
+| bungee.basic/2.4.43 | 48000 | pitch +7 st | 0 | -0.003 (zc +0.001) | 0.57 **FAIL** | 2.67 / 19.50 **FAIL** | 0 | 5.08 **FAIL** | -16.9 **FAIL** | 2.42 | identical | T3 T4 T6 T7 |
+| bungee.basic/2.4.43 | 48000 | pitch +12 st | 0 | +0.000 (zc +0.000) | 1.00 | 1.83 / 14.00 **FAIL** | 7 **FAIL** | 8.25 **FAIL** | -20.8 | 5.80 **FAIL** | identical | T4 T5 T6 T8 |
+bungee.basic/2.4.43: 16 of 16 conditions fail at least one of T1-T8, T10. Not measured (ERROR): T9 stereo coherence (tg.eval.stereo/1 not defined), T11 listening (the owner's test).
+

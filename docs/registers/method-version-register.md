@@ -37,10 +37,11 @@ method is integrated; a clash is resolved by the lead.
 | Spectrum | `tg.spectrum/2` (replaces `/1`) | C | `sv_dsp` | spectrogram and mean spectrum for display; larger FFTs for narrow low bands |
 | Onsets | `tg.onset.flux/1` | C | `sv_dsp` | breakbeat slicing onsets |
 | Loop crossfade | `tg.loop-xfade/1` | C | `sv_dsp` | baked loop crossfade, ported from Paula's Revenge (`e9348ec`) with provenance |
-| DC removal, channel modes | `tg.dc-remove/1`, `tg.channels/1` | C | `sv_render` | **proposed**: refused in the default path until the independent review |
+| DC removal, channel modes | `tg.dc-remove/1`, `tg.channels/1` | C | `sv_render` | **proposed**: refused in the default path until the independent review. `tg.channels/1` was measured for enabling by default on 15 December (DSP-SPECIFICATIONS §2.1). It is held behind `sv::render::channelsByDefault = false` because target (Ca) was not met as written; the decision on the disclosed amendment is the lead's |
 | Dither | `sv-dither/1` | C | `sv_render` | TPDF dither and its seed |
 | Equaliser | `tg.eq.biquad/1` | C | `sv_dsp` (`Eq`, `Biquad`) | recipe stage 6 eq, minimum phase, W3C Audio EQ Cookbook biquads (Q form, Direct Form I); 0 dB bands skipped |
 | Stereo width | `tg.width/1` | C | `sv_dsp` (`StereoWidth`) | recipe stage 6 width without bass mono (E-111 bound for review) |
+| Vintage sampler styles | `tg.vintage/1` | C | `sv_dsp` (`Vintage`) | recipe stage 6 vintage_sampler: SP-1200, MPC60 and S1000 styles (published nominal word length and rate; our own filters; hardware-inspired, D-41); S950 and Amiga refused until a rate is decided (DSP-SPECIFICATIONS §12) |
 | Loudness | `tg.loudness/1` | C | `sv_dsp` (`Loudness`) | **proposed**: BS.1770-4 one or two channels, EBU Tech 3341 within ±0.1 LU; behind `enableProposedMethods` until review |
 | Export conversion | `convert()` with `r8brain.24/7.7` and `tg.channels/1` | C | `sv_render` | rate changes between 44.1, 48 and 96 kHz; channel changes still proposed (E-110) |
 | Fades | `tg.fade/1` | C | `sv_dsp` | five fade curves (P-3) |

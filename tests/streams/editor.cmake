@@ -1,0 +1,88 @@
+# Stream C (editor) tests: sv_recipe, sv_render, sv_dsp, sv_editor. See tests/streams/README.md.
+set(SV_EDITOR_TEST_SOURCES
+  ${PROJECT_SOURCE_DIR}/tests/unit/test_main.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/editor/test_recipe.cpp)
+foreach(sv_editor_optional test_dsp test_render test_editor_session test_slicing test_processing test_measure test_stretch_eval test_golden test_resampling test_convert test_loudness test_effects test_editor_controller test_render_interface test_editor_document test_editor_keyboard test_slice_detectors test_spectrogram_lanes test_editor_params test_vintage test_channels)
+  if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/editor/${sv_editor_optional}.cpp")
+    list(APPEND SV_EDITOR_TEST_SOURCES "${CMAKE_CURRENT_LIST_DIR}/editor/${sv_editor_optional}.cpp")
+  endif()
+endforeach()
+add_executable(sv_tests_editor ${SV_EDITOR_TEST_SOURCES})
+set(SV_EDITOR_TEST_LIBS sv_recipe sv_core)
+foreach(sv_editor_lib sv_dsp sv_render sv_editor)
+  if(TARGET ${sv_editor_lib})
+    list(APPEND SV_EDITOR_TEST_LIBS ${sv_editor_lib})
+  endif()
+endforeach()
+# sv_platform: tests/unit/TestSupport.h includes sv/platform/Platform.h since SV-R44 (develop 6253a90).
+target_link_libraries(sv_tests_editor PRIVATE ${SV_EDITOR_TEST_LIBS} sv_audio_io sv_engine sv_platform sv_tp_ebur128 Catch2::Catch2 sv_build_flags)
+target_compile_definitions(sv_tests_editor PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_include_directories(sv_tests_editor PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/editor")
+target_compile_options(sv_tests_editor PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>)
+# Catch2 tags become ctest labels: the golden render test is tagged [print-on-pass], so CI prints its
+# per-platform hash table even when it passes (tests/streams/README.md). PRE_TEST discovery names the
+# tests only when ctest runs, so a set_tests_properties by name would stop the configure step.
+catch_discover_tests(sv_tests_editor DISCOVERY_MODE PRE_TEST ADD_TAGS_AS_LABELS TEST_PREFIX "editor: " PROPERTIES TIMEOUT 600)
+# S-5 research (D-51): the preregistered tg.eval.pghi/1 (S5-EVALUATION-PLAN.md section 9), evaluation only: an
+# executable in the test tree, never linked into the app and not a ctest test (run by hand, once, as preregistered).
+add_executable(sv_s5_pghi "${CMAKE_CURRENT_LIST_DIR}/editor/eval/s5_pghi.cpp")
+target_include_directories(sv_s5_pghi PRIVATE "${CMAKE_CURRENT_LIST_DIR}/editor")
+target_compile_options(sv_s5_pghi PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>)
+target_link_libraries(sv_s5_pghi PRIVATE sv_dsp sv_tp_r8brain)
+# r8brain includes <windows.h>, whose min and max macros break std::max (MSVC C2589 in CI run 49480464423)
+target_compile_definitions(sv_s5_pghi PRIVATE $<$<PLATFORM_ID:Windows>:NOMINMAX>)
+# Review 03 (stream A, finding 6): the editor's host in the app starts no thread of its own (source check).
+add_test(NAME "editor: the app's sample editor starts no thread of its own (background jobs the app waits for)"
+         COMMAND ${CMAKE_COMMAND} -DAPP_GUI_DIR=${PROJECT_SOURCE_DIR}/app/gui -P ${CMAKE_CURRENT_LIST_DIR}/editor/tools/check_editor_host_threads.cmake)
+set_tests_properties("editor: the app's sample editor starts no thread of its own (background jobs the app waits for)" PROPERTIES LABELS "editor")
+
+# The editor's GUI component gallery and checks (D-34): only where JUCE is built (SV_BUILD_APP=ON).
+# sv_editor_gui_gallery renders each shared component at the size and with the data of the approved
+# mockups (1x and 2x) for the side-by-side comparisons, and runs the components' functional checks.
+if(TARGET sv_editor_gui)
+  juce_add_console_app(sv_editor_gui_gallery PRODUCT_NAME "sv_editor_gui_gallery")
+  target_sources(sv_editor_gui_gallery PRIVATE ${CMAKE_CURRENT_LIST_DIR}/editor/gui/gallery.cpp)
+  target_compile_definitions(sv_editor_gui_gallery PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+  if(SV_LINUX_DEV_GUI)
+    target_compile_definitions(sv_editor_gui_gallery PRIVATE JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0 JUCE_USE_XRENDER=0 JUCE_USE_XSHM=0)
+  endif()
+  target_link_libraries(sv_editor_gui_gallery PRIVATE sv_editor_gui sv_audio_io juce::juce_recommended_config_flags)
+endif()
+
+# ---- S-5 evaluation only (lead decision of 14 December 2026, E-9). OFF by default: nothing is fetched or
+# built unless -DSV_S5_CANDIDATES=ON. The candidates are fetched at pinned commits and compiled into the
+# evaluation tool sv_s5_eval only; never linked into the app, a module or any shipped target. Registered as
+# evaluation-only dependencies (docs/registers/dependency-register.md, licence-register.md). Choosing one
+# for the product is a separate ADR and an owner decision (S5-CRITERIA.md, S5-LICENCES.md).
+option(SV_S5_CANDIDATES "S-5 evaluation only: fetch Signalsmith Stretch, Signalsmith Linear and Bungee (with Eigen and PFFFT) at pinned commits and build sv_s5_eval" OFF)
+if(SV_S5_CANDIDATES)
+  include(FetchContent)
+  # SOURCE_SUBDIR names a folder the projects do not have, so their own CMake (which fetches further
+  # dependencies by tag, or needs CMake 3.30) is not run: the sources are compiled by the targets below.
+  FetchContent_Declare(sv_s5_linear GIT_REPOSITORY https://github.com/Signalsmith-Audio/linear.git
+                       GIT_TAG de55e6a50ffcf6f8f43f649692d94691c7025151 SOURCE_SUBDIR sv-not-built)                 # 0.6.4, MIT
+  FetchContent_Declare(sv_s5_stretch GIT_REPOSITORY https://github.com/Signalsmith-Audio/signalsmith-stretch.git
+                       GIT_TAG a670068d9aeb64913331d5cc29337b19a457a7df SOURCE_SUBDIR sv-not-built)                 # 1.4.0, MIT
+  FetchContent_Declare(sv_s5_bungee GIT_REPOSITORY https://github.com/bungee-audio-stretch/bungee.git
+                       GIT_TAG f52feafedd8e7423982daba1a9a48f7ddfd76f85 GIT_SUBMODULES submodules/eigen submodules/pffft
+                       SOURCE_SUBDIR sv-not-built)                                                                  # v2.4.43, MPL-2.0
+  FetchContent_MakeAvailable(sv_s5_linear sv_s5_stretch sv_s5_bungee)
+  # PFFFT as Bungee uses it (BSD-style licence), compiled without -ffast-math (this project uses no
+  # fast-math anywhere; the library's own build adds it)
+  add_library(sv_s5_pffft STATIC "${sv_s5_bungee_SOURCE_DIR}/submodules/pffft/pffft.c" "${sv_s5_bungee_SOURCE_DIR}/submodules/pffft/fftpack.c")
+  file(GLOB sv_s5_bungee_sources "${sv_s5_bungee_SOURCE_DIR}/src/*.cpp")
+  add_library(sv_s5_bungee STATIC ${sv_s5_bungee_sources})
+  target_include_directories(sv_s5_bungee PUBLIC "${sv_s5_bungee_SOURCE_DIR}"
+                             PRIVATE "${sv_s5_bungee_SOURCE_DIR}/submodules/eigen" "${sv_s5_bungee_SOURCE_DIR}/submodules/pffft")
+  # the library's own definitions; EIGEN_MPL2_ONLY makes the build fail if any non-MPL-2.0 Eigen code is used
+  target_compile_definitions(sv_s5_bungee PRIVATE BUNGEE_VISIBILITY= BUNGEE_SELF_TEST=0 eigen_assert=BUNGEE_ASSERT1
+                             EIGEN_DONT_PARALLELIZE=1 EIGEN_MPL2_ONLY BUNGEE_VERSION="2.4.43")
+  target_compile_options(sv_s5_bungee PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-fwrapv -w>)
+  target_compile_features(sv_s5_bungee PRIVATE cxx_std_20)
+  target_link_libraries(sv_s5_bungee PRIVATE sv_s5_pffft)
+  add_executable(sv_s5_eval "${CMAKE_CURRENT_LIST_DIR}/editor/eval/s5_candidates.cpp")
+  target_include_directories(sv_s5_eval PRIVATE "${CMAKE_CURRENT_LIST_DIR}/editor" "${sv_s5_stretch_SOURCE_DIR}" "${sv_s5_linear_SOURCE_DIR}/include")
+  target_compile_definitions(sv_s5_eval PRIVATE SV_S5_HAVE_SIGNALSMITH=1 SV_S5_HAVE_BUNGEE=1)
+  target_compile_options(sv_s5_eval PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>)
+  target_link_libraries(sv_s5_eval PRIVATE sv_dsp sv_s5_bungee)
+endif()
