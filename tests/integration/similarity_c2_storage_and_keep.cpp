@@ -243,7 +243,7 @@ TEST_CASE ("similarity integration: D's C2 1.2 embeddings keep their identity th
     // The contract in full (Stream E, 22 December; embedding integration stays blocked on D-13): a model that is not
     // registered at all, and a registered model in every state other than 'verified', is refused; a stored row cannot
     // be moved to such a model; and nothing was stored by the refusals.
-    const auto stored = db->scalarInt ("SELECT count(*) FROM embeddings");
+    const auto rowsStored = db->scalarInt ("SELECT count(*) FROM embeddings");
     const std::int64_t unregistered = db->scalarInt ("SELECT max(id) FROM ml_models") + 1000;   // no such row
     CHECK_THROWS_AS (storeEmbedding (*db, 97, unregistered, eNoise), sv::db::Error);
     int n = 0;
@@ -258,7 +258,7 @@ TEST_CASE ("similarity integration: D's C2 1.2 embeddings keep their identity th
     }
     CHECK_THROWS_AS (db->exec ("UPDATE embeddings SET model_id = " + std::to_string (unregistered)), sv::db::Error);
     CHECK_THROWS_AS (db->exec ("UPDATE embeddings SET model_id = " + std::to_string (unverified)), sv::db::Error);
-    CHECK (db->scalarInt ("SELECT count(*) FROM embeddings") == stored);
+    CHECK (db->scalarInt ("SELECT count(*) FROM embeddings") == rowsStored);
     CHECK (db->scalarInt ("SELECT count(*) FROM embeddings WHERE model_id <> " + std::to_string (modelRow)) == 0);
     const auto integrity = db->checkIntegrity (false);
     CHECK (integrity.ok);
