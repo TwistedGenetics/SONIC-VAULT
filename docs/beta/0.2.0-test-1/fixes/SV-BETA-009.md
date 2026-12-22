@@ -58,7 +58,7 @@ CHECK( was == now )   key := "FX/Vocal Loop 02"
 
 **Commits.** 32639819, 65ad6114, 4f643c40, 4b21e682, 12b4bcb7, 6a5600fa, 26f8e282, e16b83e9, 6faa9d37, f9badbee.
 
-**Tests.** `test_owner_findings.cpp`: the rule, the comparison above, existing files keeping your values with audio unread and files unchanged, an interrupted update, offline files, edits during the update. `test_backup_acceptance.cpp`: a populated library, everything you set, cleared, rejected or locked unchanged. Results are implementation-reported, from the development workspace (Linux, `gui` build). Self-test: the integration self-test, 121 checks, 0 failed. Full suite: 779 of 783 passed at f9badbee; the four failures are the known intended ones (key/0.3.0, the S-5 harness, S-5 harness finding H1, ai_dsp_port_validation_report).
+**Tests.** `test_owner_findings.cpp`: the rule, the comparison above, existing files keeping your values with audio unread and files unchanged, an interrupted update, offline files, edits during the update. `test_backup_acceptance.cpp`: a populated library, everything you set, cleared, rejected or locked unchanged. Results are implementation-reported, from the development workspace (Linux, `gui` build). Self-test: the integration self-test, 121 checks, 0 failed. Full suite: 775 passed, 4 skipped and 4 failed of 783 at f9badbee. The skipped tests are #12, #149, #442 and #512 (SQLite pin, unwritable folder, read-only export folder, disk full). The four failures are the known intended ones (key/0.3.0, the S-5 harness, S-5 harness finding H1, ai_dsp_port_validation_report).
 
 **Not verified.** Anything on a Mac. The owner's own library and pack names.
 

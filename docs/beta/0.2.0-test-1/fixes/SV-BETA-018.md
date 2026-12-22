@@ -12,7 +12,7 @@
 
 **Commits.** c8e6dd1d.
 
-**Tests.** `test_owner_findings.cpp`: a typed note is read, or refused with the reason. Self-test: F1 in an empty field is saved as yours; "F" alone gives a reason and stays in the field; a note typed before choosing another sample goes to the right one; Clear, Reset and Undo. Results are implementation-reported, from the development workspace (Linux, `gui` build). Self-test: the integration self-test, 121 checks, 0 failed. Full suite: 779 of 783 passed at f9badbee; the four failures are the known intended ones (key/0.3.0, the S-5 harness, S-5 harness finding H1, ai_dsp_port_validation_report).
+**Tests.** `test_owner_findings.cpp`: a typed note is read, or refused with the reason. Self-test: F1 in an empty field is saved as yours; "F" alone gives a reason and stays in the field; a note typed before choosing another sample goes to the right one; Clear, Reset and Undo. Results are implementation-reported, from the development workspace (Linux, `gui` build). Self-test: the integration self-test, 121 checks, 0 failed. Full suite: 775 passed, 4 skipped and 4 failed of 783 at f9badbee. The skipped tests are #12, #149, #442 and #512 (SQLite pin, unwritable folder, read-only export folder, disk full). The four failures are the known intended ones (key/0.3.0, the S-5 harness, S-5 harness finding H1, ai_dsp_port_validation_report).
 
 **Not verified.** That this is the exact fault the owner saw: it was not reproduced with "F1". Anything on a Mac.
 

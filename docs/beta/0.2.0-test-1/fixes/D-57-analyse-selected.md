@@ -13,7 +13,7 @@
 
 **Commits.** 433b90da, cf3b19d8, 9de1bcfb.
 
-**Tests.** `test_owner_findings.cpp`: only the chosen files are measured, those left out are named, your values are kept, and the files are only read. Self-test: one of four measured, the panel closes, and with 12 selected the menu offers "Analyse 12 Selected Samples". Results are implementation-reported, from the development workspace (Linux, `gui` build). Self-test: the integration self-test, 121 checks, 0 failed. Full suite: 779 of 783 passed at f9badbee; the four failures are the known intended ones (key/0.3.0, the S-5 harness, S-5 harness finding H1, ai_dsp_port_validation_report).
+**Tests.** `test_owner_findings.cpp`: only the chosen files are measured, those left out are named, your values are kept, and the files are only read. Self-test: one of four measured, the panel closes, and with 12 selected the menu offers "Analyse 12 Selected Samples". Results are implementation-reported, from the development workspace (Linux, `gui` build). Self-test: the integration self-test, 121 checks, 0 failed. Full suite: 775 passed, 4 skipped and 4 failed of 783 at f9badbee. The skipped tests are #12, #149, #442 and #512 (SQLite pin, unwritable folder, read-only export folder, disk full). The four failures are the known intended ones (key/0.3.0, the S-5 harness, S-5 harness finding H1, ai_dsp_port_validation_report).
 
 **Not verified.** Anything on a Mac. How long it takes on the owner's files.
 
