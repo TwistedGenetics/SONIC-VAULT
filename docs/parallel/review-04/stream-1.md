@@ -347,7 +347,7 @@ All in the cloud workspace through the shared build slot (wall time includes wai
 
 No CI run was started by this stream.
 
-**Full suite, gui build, `5afa225d`, 22 December 11:2x UTC, system SQLite 3.45.1** (`svtest.sh <worktree> gui`): 727
+**Full suite, gui build, `5afa225d`, 22 December 11:22 to 11:28 UTC, system SQLite 3.45.1** (`svtest.sh <worktree> gui`): 727
 tests; 719 passed; **4 failed, the four intended gating failures** (224 key/0.3.0; 308 the S-5 harness; 375 the S-5 harness
 finding H1; 720 ai_dsp_port_validation_report), unchanged and visible; 4 skipped: 12 the SQLite guard (system SQLite,
 KI-17), 149 the read-only folder (root), 411 and 480 two export tests that need a real read-only destination and a real
