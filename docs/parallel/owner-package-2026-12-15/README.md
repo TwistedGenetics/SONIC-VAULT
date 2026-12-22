@@ -1,6 +1,6 @@
 # Owner questions: one consolidated package (D-51)
 
-**Version 1, 15 December 2026, 02:38 UTC; updated 05:35 and 22 December 01:31 (Q73 added: pack builder design, F-13; Q74 added: virtual samples in backups; Q72 added; built-provisional notes; Q50 precision; F's screens and E's same-note preview).** It brings together every open owner question from the lead and the six streams, with a
+**Version 1, 15 December 2026, 02:38 UTC; updated 05:35 and 22 December 01:31 (Q73 added: pack builder design, F-13; Q74 added: virtual samples in backups; Q75 and Q76 added: scope control and audition bar; Q72 added; built-provisional notes; Q50 precision; F's screens and E's same-note preview).** It brings together every open owner question from the lead and the six streams, with a
 recommended answer for each. Questions already decided in the decision register (D-01 to D-51) are not asked again. Where two streams asked
 the same thing, it appears here once.
 
@@ -148,6 +148,8 @@ F's screens as built (proposed designs, for Q67): [export settings](previews/F-e
 | Q | Question | Recommended | Paused until answered |
 |---|---|---|---|
 | Q71 | Run the **Finder-alias check (SV-R44)**, testing guide §20, on your Mac with this build? (A-Q4) | **Yes, as part of the beta test.** It uses your own Mac and drive, not studio hardware. | SV-R44's acceptance |
+| Q75 | Should the **scope control hide while a folder or collection is browsed**? The Phase 1 design (SV-R43) has it; the organisation mockups omit it, so two approved designs conflict. Render: `docs/parallel/owner-questions/A/aq9-screen01-rail-and-scope.png` on the integration branch (mockup, before, now, candidate). (A-Q9) | **Keep it.** No screenshot baseline changes either way. | Screen 01 deviation 8 |
+| Q76 | The organisation mockups draw a different **audition bar** from the approved Phase 1 bar (volume slider and tempo button). Keep the Phase 1 bar, or change to the mockups'? (A-Q10) | **Keep the Phase 1 bar.** The alternative changes all 7 Phase 1 screenshot baselines. | Screen 01 deviation 9 |
 
 Also on your Mac, when you choose: Q45 (reference set), Q46 (model timing), Q54 (similarity pairs) and Q58 (benchmark).
 
