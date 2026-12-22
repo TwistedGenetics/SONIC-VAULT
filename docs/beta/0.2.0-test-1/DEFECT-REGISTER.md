@@ -44,6 +44,7 @@ with a regression test on a branch) · VERIFIED (passes in CI on macOS) · OWNER
 |---|---|---|---|---|
 | SV-ENG-001 | Every rendered WAV (editor Export Audio, edited sounds in pack export) loses its loop points and root note, with no message | Export worker (`ac3b4d4e73e99aa48`), `integration-work/fix-F`; verified by D | FIXED | `Encode.cpp` writes only the audio chunks; the recipe's `metadata_out` flags are read by nobody. Found 22 December 19:41 by D's DSP-Lab fixtures; confirmed in the code by the lead |
 | SV-ENG-002 | A pack export that converts an unedited sample (rate, word length) loses the source file's own loop and root, with no message; copied files keep them | Export worker, `integration-work/fix-F2` | CAUSE FOUND | `renderToCache` in `Rendering.cpp` converts the audio only. If the correction is not ready in time, it is a stated limitation |
+| SV-ENG-003 | Use after free: "Choose in Browse" in the Pack builder went on using the panel after leaving the tab had deleted it. Added in this round (`977c4fde`), never in a build the owner has | Lead (`7770825b`), found by B's ThreadSanitizer run | FIXED | The callback is owned by the panel that `showTab` deletes. The run is to be repeated |
 
 Also from D-57 §5: analyse selected samples, progress and cancel (after 022); legible inspector; visible measured BPM, pitch and key with
 accept and reject (C); clear unavailable / experimental / validated marks.
