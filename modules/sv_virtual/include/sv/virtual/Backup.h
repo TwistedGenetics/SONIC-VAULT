@@ -108,7 +108,9 @@ struct RestorePlan
         them whether or not they are there (the samples exist; nothing is "not found"). Those moved there after
         the backup was made (trashed_at later than the backup's createdAt) are put back by the restore, in its one
         undo step: the backup shows them. Those already there when the backup was made stay there, and their
-        references stay hidden, as they were. `virtualPutBack` counts the first kind, by sample. */
+        references stay hidden, as they were. `virtualPutBack` counts the first kind, by sample. Equal times (to the
+        millisecond) count as already there. Exact within one library database; across machines it relies on their
+        clocks (docs/architecture/INTEGRATION-CONTRACTS.md, C7). */
     int virtualInRecentlyDeleted = 0, virtualPutBack = 0;
     std::vector<std::string> warnings;        // icons that are missing, smart folder rules that refer to missing taxonomy
 };

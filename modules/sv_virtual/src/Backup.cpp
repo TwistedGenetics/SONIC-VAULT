@@ -23,6 +23,35 @@ using namespace detail;
 
 
 // ---- writing ---------------------------------------------------------------------------------------
+namespace {
+/** A stored reference with every member the format lists (absent optional ones as null, others dropped), or
+    nothing when it does not say which file or virtual sample it means. */
+std::optional<Value> wholeReference (const Value& r)
+{
+    if (! r.isObject()) return std::nullopt;
+    auto out = Value::object();
+    if (r["kind"].asString() == "virtual")
+    {
+        if (! r["virtualUuid"].isString() || r["virtualUuid"].asString().empty()) return std::nullopt;
+        out.set ("kind", "virtual");
+        out.set ("virtualUuid", r["virtualUuid"]);
+        out.set ("name", r["name"].isString() ? r["name"] : Value());
+        auto source = r["source"].isObject() ? wholeReference (r["source"]) : std::nullopt;
+        out.set ("source", source && (*source)["kind"].asString() == "original" ? *source : Value());
+        return out;
+    }
+    if (r["kind"].asString() != "original") return std::nullopt;
+    if (! r["relPath"].isString() || ! r["filename"].isString() || r["relPath"].asString().empty() || r["filename"].asString().empty()) return std::nullopt;
+    out.set ("kind", "original");
+    out.set ("contentHash", r["contentHash"].isString() && isHex (r["contentHash"].asString(), 32) ? r["contentHash"] : Value());
+    out.set ("library", r["library"].isString() ? r["library"] : Value());
+    out.set ("relPath", r["relPath"]);
+    out.set ("filename", r["filename"]);
+    out.set ("sizeBytes", r["sizeBytes"].isNumber() ? r["sizeBytes"] : Value());
+    return out;
+}
+}
+
 Result<json::Value> makeBackup (Organiser& o, const BackupOptions& options)
 {
     auto& db = o.database();
@@ -149,8 +178,12 @@ Result<json::Value> makeBackup (Organiser& o, const BackupOptions& options)
                     {
                         auto ref = json::parse (p.text (0));
                         if (! ref) throw db::Error ("a pending item is not valid JSON");
+                        // Written whole, as readBackup requires it: a stored reference that lacks a member a
+                        // reference may leave empty (no content hash, no size) gets it as null.
+                        auto whole = wholeReference (*ref);
+                        if (! whole) throw db::Error ("a reference kept as not found names no file (" + p.text (0).substr (0, 120) + ")");
                         auto item = Value::object();
-                        item.set ("reference", *ref);
+                        item.set ("reference", *whole);
                         item.set ("sortKey", p.text (2));
                         item.set ("displayName", Value());
                         item.set ("addedAt", p.text (3));
@@ -222,6 +255,9 @@ Result<void> writeBackupFile (Organiser& o, const fs::path& file, const BackupOp
     auto doc = makeBackup (o, options);
     if (! doc) return doc.error();
     const std::string text = backupText (*doc);
+    // A file is saved only if it passes the check a restore starts with: never a backup that cannot be read back.
+    if (auto check = readBackup (text); ! check)
+        return fail (errc::damaged, "The backup was not saved: it did not pass its own check (" + check.error().message + ")");
     std::error_code ec;
     const fs::path temp = file.parent_path() / (file.filename().string() + ".tmp-" + newUuid());
     {

@@ -293,7 +293,22 @@ public:
     void close();
     /** A check or a restore is running on the worker (the footer shows its progress). */
     bool busy() const { return checking || restoring; }
+    /** The backup dialogue's "Not included" text: everything an organisation backup does not carry (owner question
+        Q74 is open; until it is answered the dialogue says so plainly). */
+    static juce::String notIncludedText();
+    /** The restore dialogue's text under "Replace my organisation" once it is chosen: what replacing does to the
+        virtual samples only the replaced folders used (behaviour pinned by test_backup_acceptance.cpp; Q6). */
+    static juce::String replaceConsequenceText();
+    /** Self-test: the text a dialogue of this kind shows there now, and whether all of it fits where it is drawn. */
+    juce::String shownNote() const;
+    bool shownNoteFits() const;
+    /** Self-test: chooses "Replace my organisation" or "Add as a new group", as a click on its box does. */
+    void chooseReplace (bool on);
+    bool reportShown() const { return kind == Kind::restore && plan != nullptr; }
+    /** Self-test: the primary button shows all of its words, inside the dialogue and clear of Cancel. */
+    bool primaryButtonWhole() const;
 private:
+    juce::Rectangle<float> noteArea() const;
     juce::Rectangle<int> box() const;
     void chooseFile (bool restore);
     void doRestore();
@@ -371,7 +386,13 @@ public:
     void mouseUp (const juce::MouseEvent&) override;
     /** Taller than a short inspector (with the rack open): the view scrolls with the wheel. */
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    /** Where the "A recipe applied to ..., made from ..." text is drawn (all of its lines) and where the box under it
+        starts, in the tab's content coordinates: the text ends above the box (self-test). */
+    juce::Rectangle<float> sourceTextBounds() const;
+    float detailsBoxTop() const;
+    int sourceTextLines() const;
 private:
+    juce::TextLayout sourceLayout() const;
     void edit (const virt::VirtualSampleEdit& e);
     void commitName();
     void commitNotes();
