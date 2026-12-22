@@ -24,7 +24,7 @@ with a regression test on a branch) · VERIFIED (passes in CI on macOS) · OWNER
 | 007 | One-bar breaks refused for tempo | D | CAUSE FOUND | The tempo method refuses anything under 2.0 seconds. A bar at 172 BPM is about 1.4 s |
 | 008 | Conflicting root notes, embedded C3 shown | C | FIXED | Embedded WAV root outranks other evidence; no review or accept control |
 | 009 | Generic FX filed as Vocal effect | C | CAUSE FOUND | The taxonomy node `vocals.fx` lets the bare word "fx" mean "Vocal effect" |
-| 010 | Duplicates hard to find; odd high similarity | E, second wave | OPEN | |
+| 010 | Duplicates hard to find; odd high similarity | E, second wave | FIXED | |
 | 011 | Pack builder shows the wrong sample | A | FIXED | Opening the Pack builder tab went back to All Samples and re-ran the list, which selected its first row (`MainComponent::showTab`). The same first sample therefore always appeared |
 | 012 | Save As and Export Audio in the editor | B | OPEN | Not built |
 | 013 | Search turns names into filters | C | FIXED | Names are split into tokens first: "Test123" becomes 123 → Tempo 118–128; "808_Bass_01_F" gives F → Note F |
@@ -86,14 +86,17 @@ every branch and runs one CI matrix for the consolidated build.
 How it is counted: an entry scores **half** when its correction is committed and **full** when its regression tests pass and its `fixes/<ID>.md`
 exists. Work not committed scores nothing. FIXED is not VERIFIED: that needs the consolidated CI run on macOS.
 
-| Stream | Entries | Corrections committed | Tests passed | Score at 19:43 |
+| Stream | Entries | Corrections committed | Tests passed | Score at 19:55 |
 |---|---|---|---|---|
 | A | 4 | 4 | 2 (011, 022; Linux). 014 reported passing, its saved output is awaited; 001 waits for its corrected migration test | 75 % |
 | B | 10 (with the badge) | 10 | 2 (019, 021) | 60 % |
 | C | 5 | 5 | 4 (008, 013, 017, 018; Linux). 009: rule corrected again (a voice word inside a longer phrase), not built | 90 % |
 | D | 4 (005, 007, 015, DSP-Lab) | 4 | 2 (005 with simulated MIDI ports; 015 investigated). 007 waits for the reviewer; the DSP-Lab run's failed rows are explained: 4 a fixture with no single fundamental, 2 a documented refusal, 1 SV-ENG-001; the report is not written | 75 % |
 | F | 1 (SV-ENG-001, added 19:46) | 0 | 0 | 0 % |
-| Second wave | 4 (010 with item 3; analyse selected; 43; 32) | 4 | 1 (analyse selected; Linux) | 63 % |
+| Second wave | 4 (010 with item 3; analyse selected; 43; 32) | 4 | 2 (010 with item 3, merged; analyse selected; Linux) | 75 % |
+
+Lead decision, SV-BETA-010: "Keep this one" is stored in the existing `app_meta` table under `duplicate_choice/`. Accepted: no schema change, it is in
+every database backup, and it changes no file. The length rule for closest matches is a submission to the reviewer and is not in the application.
 
 ## 3. Rules specific to this round
 
