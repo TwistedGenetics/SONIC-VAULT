@@ -1,6 +1,7 @@
 #include "AppModel.h"
 #include "Organisation.h"      // Stream B: recentlyDeletedRowId
 #include "MacSystem.h"
+#include "MidiInputsJuce.h"
 #include "PitchWarning.h"
 #include "StallMonitor.h"
 #include "Theme.h"
@@ -79,20 +80,6 @@ private:
     engine::AuditionEngine& engine;
 };
 
-class MidiMonitor final : public juce::MidiInputCallback
-{
-public:
-    MidiMonitor (std::array<std::atomic<int>, 128>& n, std::array<std::atomic<float>, 8>& a, std::atomic<int>& i) : notes (n), activity (a), index (i) {}
-    void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& m) override
-    {
-        if (m.isNoteOn()) { notes[(size_t) m.getNoteNumber()] = m.getVelocity(); activity[(size_t) (index++ & 7)] = m.getFloatVelocity(); }
-        else if (m.isNoteOff()) notes[(size_t) m.getNoteNumber()] = 0;
-    }
-private:
-    std::array<std::atomic<int>, 128>& notes;
-    std::array<std::atomic<float>, 8>& activity;
-    std::atomic<int>& index;
-};
 } // namespace
 
 AppModel::AppModel (Options o) : opts (std::move (o))
@@ -168,10 +155,12 @@ AppModel::AppModel (Options o) : opts (std::move (o))
         devices->initialiseWithDefaultDevices (0, 2);
         callback = std::make_unique<EngineCallback> (engine);
         devices->addAudioCallback (callback.get());
-        midiCallback = std::make_unique<MidiMonitor> (notes, activity, activityIndex);
-        for (auto& info : juce::MidiInput::getAvailableDevices())
-            if (auto in = juce::MidiInput::openDevice (info.identifier, midiCallback.get()))
-            { in->start(); midiInputs.push_back (std::move (in)); }
+        // SV-BETA-005: one owner of the MIDI inputs, the device manager the Preferences list edits, so a tick there, an
+        // unplugged keyboard and a new one take effect at once.
+        auto juceMidi = std::make_unique<JuceMidiInputs> (*devices, notes, [this] { midiChanged(); });
+        midi = &juceMidi->inputs();
+        midiBackend = std::move (juceMidi);
+        midiChanged();
     }
     else if (opts.simulatedAudio)
     {
@@ -189,6 +178,13 @@ AppModel::AppModel (Options o) : opts (std::move (o))
                 std::this_thread::sleep_until (next);
             }
         });
+    }
+    if (! opts.audio && opts.midiForTests != nullptr)
+    {
+        midiForTests = std::make_unique<MidiInputs> (*opts.midiForTests, notes);
+        midi = midiForTests.get();
+        midi->openAll();
+        midiChanged();
     }
     if (opts.watchFolders) startWatching();
     // SV-R22: classifications or measurements from an older version are redone at once. The scan's
@@ -229,7 +225,8 @@ AppModel::~AppModel()
     if (scanner) { scanner->cancel(); scanner->wait(); }
     if (scanActivityHeld) { endUserInitiatedActivity(); scanActivityHeld = false; }
     watcher.reset();
-    for (auto& m : midiInputs) m->stop();
+    midi = nullptr;
+    midiBackend.reset();   // SV-BETA-005: no MIDI message reaches the model after this
     if (devices && callback) devices->removeAudioCallback (callback.get());
     simulatedRunning = false;
     if (simulatedOutput.joinable()) simulatedOutput.join();
@@ -2525,6 +2522,7 @@ void AppModel::poll()
 {
     // SV-R26: every interval is recorded (never filtered or reset), with the message-thread
     // operations that ran inside the long ones.
+    midiChanged();   // SV-BETA-005: the input shown follows the one being played
     const double nowMs = StallMonitor::nowMs();
     const bool scanningNow = scanner && scanner->running();
     // SV-R35: a JUCE pop-up menu or modal window open during an interval is recorded with it.
@@ -3130,15 +3128,21 @@ double AppModel::cpuPercent() const { return devices ? devices->getCpuUsage() * 
 
 juce::String AppModel::midiDeviceName() const
 {
-    if (midiInputs.empty()) return {};
-    return midiInputs.front()->getName();
+    return midiShown;
+}
+
+void AppModel::midiChanged()
+{
+    const auto now = juce::String::fromUTF8 (midi != nullptr ? midi->display().c_str() : "");
+    if (now == midiShown) return;
+    midiShown = now;
+    notify (onStatus);
+    notify (onTransport);
 }
 
 std::array<float, 8> AppModel::midiActivity() const
 {
-    std::array<float, 8> a {};
-    for (size_t i = 0; i < 8; ++i) a[i] = activity[i].load();
-    return a;
+    return notes.activity();
 }
 
 } // namespace sv::gui

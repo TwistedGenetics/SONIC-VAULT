@@ -62,8 +62,10 @@ void TopBar::updateFromModel()
     const juce::String cpu = model.audioDevices() != nullptr ? "CPU " + juce::String ((int) std::lround (model.cpuPercent())) + " %" : juce::String();
     const auto review = model.reviewCount();
     const juce::String scope (model.scopeLabel());
-    if (status == statusLine && cpu == cpuLine && review == reviewCount && scope == scopeText) return;
-    const bool relayout = review != reviewCount || scope != scopeText;
+    const juce::String midi = model.midiDeviceName();   // Stream D hook (SV-BETA-005): the MIDI input shown is live
+    if (status == statusLine && cpu == cpuLine && review == reviewCount && scope == scopeText && midi == midiLine) return;
+    const bool relayout = review != reviewCount || scope != scopeText || midi != midiLine;
+    midiLine = midi;
     scopeText = scope;
     statusLine = status;
     cpuLine = cpu;
