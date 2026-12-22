@@ -59,6 +59,11 @@ const char* relationName (Relation r)
     return nullptr;
 }
 
+bool DurationGate::consistent (double a, double b) const
+{
+    return std::abs (a - b) <= std::max (slackSeconds, (1.0 - minRatio) * std::max (a, b));
+}
+
 Relation inferRelation (const NearSample& a, const NearSample& b, int offsetFrames, double durationA, double durationB,
                         double loudnessDifferenceDb)
 {

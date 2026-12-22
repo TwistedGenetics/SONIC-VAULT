@@ -6,8 +6,13 @@
 // - Duplicates, as the six approved classifications (D-43) name them: "Identical file" (equal content hash),
 //   "Same audio" (other bytes, equal decoded-audio hash) and "Near duplicate" (a fingerprint/0.1-proto score
 //   at or above near-duplicate/0.1-proto's threshold, verified pair by pair). Near-duplicate candidates are each
-//   new item's nearest neighbours by the spectral summary. "Repitched copy" and "Same sound, other note"
-//   (D-44, D-45) are not computed here yet.
+//   new item's nearest neighbours by the spectral summary.
+// - "Repitched copy" and "Same sound, other note" (D-44, D-45; session of 15 December, second item): computed on
+//   request for one sample (pitchRelationsOf), as a star from it, never stored or grouped: its nearest neighbours by
+//   the pitch-invariant summary, each verified with pitch-variant/0.2-proto (both decoded through C1) and classified
+//   by D-43's rules (a pair the shift explains better than no shift is a pitch relationship, never a near
+//   duplicate, D-44). The musical note beside "Same sound, other note" only where reliable (D-45: your own root
+//   note; Stream D's root-note results are not in the app). Measured on generated audio only (RESULTS.md 4.4).
 // - Find Similar Sounds compares DSP feature vectors, not embeddings from a model: no embedding model is
 //   chosen (D-13), so migration 0011's `embeddings` table stays empty (it accepts only a verified model) and
 //   the vectors go to `feature_vectors` (mode 'spectral': fp-summary/0.1-proto; mode 'pitch_invariant':
@@ -134,6 +139,31 @@ struct DuplicateEntry
     bool scored = false;               // false: kept only because you confirmed it
 };
 
+/** One pitch relationship of the selected sample (D-44, D-45). */
+struct PitchEntry
+{
+    Classification kind = Classification::repitchedCopy;   // repitchedCopy or sameSoundOtherNote
+    Confidence confidence = Confidence::medium;
+    std::int64_t sampleId = 0;
+    std::string filename, folder, library;
+    std::int64_t durationMs = -1;
+    double score = 0.0;                // pitch-variant/0.2-proto's effective score
+    double semitones = 0.0;            // the other relative to the selected sample (positive: higher)
+    std::string mode;                  // varispeed, keep_duration or unknown
+    std::optional<std::string> noteSelf, noteOther;   // D-45: only where reliable (your root note)
+};
+
+struct PitchResult
+{
+    enum class State { ok, notIndexedYet, notIndexable, unknownSample };
+    State state = State::unknownSample;
+    std::string reason;
+    std::string method;                // pitch-variant/0.2-proto
+    std::vector<PitchEntry> entries;   // best first
+    int candidates = 0, verified = 0, unreadable = 0;
+    double milliseconds = 0;
+};
+
 struct DuplicateResult
 {
     bool nearChecked = false;          // near duplicates were looked for (false: not indexed yet, or not indexable)
@@ -162,6 +192,10 @@ public:
     SimilarResult findSimilar (db::Database& conn, std::int64_t sampleId, CompareBy mode, int k) const;
     /** Identical files, Same audio and Near duplicates of one sample, with your decisions. */
     DuplicateResult duplicatesOf (db::Database& conn, std::int64_t sampleId) const;
+    /** "Repitched copy" and "Same sound, other note" of one sample: its `candidates` nearest by the pitch-invariant
+        summary, decoded through C1 and verified (pitch-variant/0.2-proto). Decodes files: a worker, never the
+        message thread. Recently prepared items are kept in a small cache (16). */
+    PitchResult pitchRelationsOf (db::Database& conn, std::int64_t sampleId, int candidates = 10) const;
     /** Records your decision about a pair (keyed by the two decoded-audio hashes; an earlier active decision
         about the pair is ended as 'replaced', never edited). `conn` is a writer (the interface's). Errors:
         unknown_sample, not_decoded, same_audio (two samples with one decoded audio are "Same audio"). */

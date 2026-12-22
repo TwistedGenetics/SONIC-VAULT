@@ -78,6 +78,18 @@ struct GroupingOptions
 std::vector<NearGroup> groupNearDuplicates (const std::vector<NearSample>& samples, const std::vector<ScoredPair>& pairs,
                                             const std::vector<DecisionRecord>& decisions, const GroupingOptions& options);
 
+/** near-duplicate/0.2-proto's duration-consistency gate (docs/research/similarity/NEAR-DUPLICATE-0.2-PROTOCOL.md):
+    0.2 suggests a pair if and only if 0.1 does and |a - b| <= max(slack, (1 - minRatio) * max(a, b)), a and b the
+    whole decoded durations in seconds. EVALUATION ONLY: the app uses near-duplicate/0.1-proto; whether 0.2 replaces
+    it is the lead's decision after the fresh-set result. The parameters are chosen on DEV data by the protocol's rule. */
+struct DurationGate
+{
+    static constexpr const char* method = "near-duplicate/0.2-proto";
+    double minRatio = 0.0;
+    double slackSeconds = 0.0;
+    bool consistent (double durationA, double durationB) const;
+};
+
 /** The likely relation of a verified pair from what is known about both files and the match: resample
     (sample rates differ), encoding (one is lossy), trim (offset or durations differ by more than 10 ms),
     gain (integrated loudness differs by 0.5 dB or more), otherwise processed. */

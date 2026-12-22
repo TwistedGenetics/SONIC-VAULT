@@ -11,7 +11,7 @@ generated showcase library plus a generated test library (generated sounds only,
 | Earlier open point (ARCHITECTURE.md section 13) | Decided by | What the app does |
 |---|---|---|
 | F-32's label "similar" for near duplicates collides with musically similar samples; the wording of the kinds | **D-43** (six classifications, approved wording) | Duplicates are labelled "Identical file", "Same audio" and "Near duplicate"; "Similar sound" is never used for a duplicate. Request to the lead: F-32's own text in the feature register still says "similar" and could cite D-43 |
-| Are pitch variants near duplicates? (decision 7) | **D-44** (no, by default) and **D-45** ("Same sound, other note" shown) | Not computed in the app yet (engineering, next increment); never grouped with near duplicates |
+| Are pitch variants near duplicates? (decision 7) | **D-44** (no, by default) and **D-45** ("Same sound, other note" shown) | Since 15 December (branch `integration-work/E-app2`): the Similar tab lists "Repitched copy" and "Same sound, other note" for the selected sample, with D-45's own filter and the note only where you set the root notes; never grouped; a pair the shift explains is never also a "Near duplicate" (deviation SIM-2 below) |
 | Your pair decisions after a decoder change (the carry-over proposal) | **D-46** ("Keep my earlier decisions", confirmed, with preview, undo and audit trail) | Decisions are stored keyed by decoded audio and never edited or deleted. The action itself waits for the scanner to record audio-hash successions (a request to Stream A and the lead, not a question) and for its screen (E-Q6) |
 | Budgets provisional, both sets reported | **D-47** | Both sets are still reported side by side; which one applies is E-Q4 |
 
@@ -120,8 +120,9 @@ generated showcase library plus a generated test library (generated sounds only,
   whose decoders give unchanged files new audio, Library Health › Duplicates shows "Keep my earlier decisions…",
   which opens a list (each decision: kept, or to review with its reason), then Apply or Cancel; after Apply, Undo.
 - **Options.** 1. Build that. 2. Wait for a mockup.
-- **Recommended: option 1**, built only once the scanner records audio-hash successions (request to Stream A and the
-  lead). The engine, its storage (migration 0011 section 6) and an integration test exist.
+- **Recommended: option 1.** Since 15 December the scanner records audio-hash successions (Stream A, migration 0014),
+  and the preview over them is built and tested on real scanner output (a hash-method change keeps both decisions; a
+  decoder whose frames changed sends them to review). It is read-only: apply, undo and the screen wait for this answer.
 - **Paused until answered.** The screen. (Also blocked by the scanner hook, independently of this question.)
 
 ## E-Q7. May the similarity cache keep fingerprints of every sound?
@@ -162,3 +163,4 @@ generated showcase library plus a generated test library (generated sounds only,
 | Id | What | Where | Preview |
 |---|---|---|---|
 | SIM-1 | The "Similar sounds" window is the inspector's Similar tab; map, threshold, filters, A/B and mini waveforms not built; a Duplicates section added | E-Q2 | E/similar-tab*.png |
+| SIM-2 | D-44 and D-45 in the tab (no approved design): a section "Other notes and repitched copies" between Duplicates and Closest matches; rows with D-43's labels, the shift in semitones, the score and its confidence, and the notes only where you set root notes; D-45's own filter as one switch ("Showing / Hiding "Same sound, other note""); a match that is a pitch relationship carries that label among the closest matches. Checked on request for the selected sample (its 10 nearest by pitch-independent features, each decoded), so it appears a moment after the rest | covered by E-Q2 (accept with the tab, or change) | [E/similar-tab-pitch.png](E/similar-tab-pitch.png), [E/similar-tab-pitch-filtered.png](E/similar-tab-pitch-filtered.png) |

@@ -44,6 +44,31 @@ std::vector<float> reese()
     return v;
 }
 
+/** The same patch at another note, rendered separately with the same length (D-45: "Same sound, other note"). */
+std::vector<float> reeseAt (double semitones)
+{
+    const double k = std::pow (2.0, semitones / 12.0);
+    const auto n = (std::size_t) (1.6 * rate);
+    std::vector<float> v (n, 0.0f);
+    const double hz[] = { 55.0 * k, 55.37 * k, 110.2 * k };
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        const double t = (double) i / rate;
+        double s = 0.0;
+        for (int j = 0; j < 3; ++j) s += 0.3 * (2.0 * std::fmod (0.13 * j + hz[j] * (double) i / rate, 1.0) - 1.0);
+        v[i] = (float) (s * std::min (1.0, t / 0.01) * std::exp (-t / 1.2));
+    }
+    return v;
+}
+
+/** A sampler-style repitch (D-44: "Repitched copy"): played faster, so higher and shorter. */
+std::vector<float> repitched (const std::vector<float>& x, double semitones)
+{
+    const auto down = (std::int64_t) std::llround (1000.0 * std::pow (2.0, semitones / 12.0));
+    const auto y = similarity::resamplePoly (std::vector<double> (x.begin(), x.end()), 1000, down);
+    return std::vector<float> (y.begin(), y.end());
+}
+
 std::vector<float> chord()
 {
     const auto n = (std::size_t) (1.2 * rate);
@@ -106,6 +131,8 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
         ok = ok && writeWav (lib / "Bass" / "SimTest_Reese_minus6dB.wav", scaled (r, 0.5), rate);
         ok = ok && writeWav (lib / "Bass" / "SimTest_Reese_48k.wav", to48k (r), 48000);
         ok = ok && writeWav (lib / "Keys" / "SimTest_Chord.wav", chord(), rate);
+        ok = ok && writeWav (lib / "Bass" / "SimTest_Reese_up2.wav", repitched (r, 2.0), rate);       // Repitched copy
+        ok = ok && writeWav (lib / "Bass" / "SimTest_Reese_note3.wav", reeseAt (3.0), rate);          // Same sound, other note
         if (! ok) { fail ("could not write the generated library"); return; }
         for (const auto& e : fs::recursive_directory_iterator (lib))
             if (e.is_regular_file()) before[e.path().string()] = fileHash (e.path());
@@ -178,8 +205,8 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
         {
             case 0:   // the scan
                 if (model->scanRunning()) return;
-                check (model->database().scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'analysed' AND library_id = " + std::to_string (libraryId)) == 6,
-                       "the scan analysed the six generated files");
+                check (model->database().scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'analysed' AND library_id = " + std::to_string (libraryId)) == 8,
+                       "the scan analysed the eight generated files");
                 service->requestUpdate (true);
                 step = 1;
                 return;
@@ -199,6 +226,8 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
                 tagged = idOf ("SimTest_Reese_tagged.wav");
                 gain = idOf ("SimTest_Reese_minus6dB.wav");
                 r48 = idOf ("SimTest_Reese_48k.wav");
+                up2 = idOf ("SimTest_Reese_up2.wav");
+                note3 = idOf ("SimTest_Reese_note3.wav");
                 model->refresh (true);
                 check (model->selectBySubstring ("SimTest_Reese.wav") && model->selectedId() == reeseId, "selected the generated Reese bass");
                 seenQueries = panel().queriesMade();
@@ -206,9 +235,38 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
                 step = 2;
                 return;
             }
-            case 2:   // the Similar tab, spectral
+            case 2:   // the Similar tab, spectral, and the pitch relationships (a second, slower query)
             {
-                if (! panelReady()) return;
+                if (! panelReady() || panel().waitingForPitch() || panel().pitchQueriesMade() == 0) return;
+                {
+                    const auto& p = panel().pitchRelations();
+                    const svc::PitchEntry* a = nullptr;
+                    const svc::PitchEntry* b = nullptr;
+                    bool onlyThose = p.has_value();
+                    if (p)
+                        for (const auto& e : p->entries)
+                        {
+                            if (e.sampleId == up2) a = &e;
+                            else if (e.sampleId == note3) b = &e;
+                            else onlyThose = false;
+                        }
+                    check (p && p->state == svc::PitchResult::State::ok && p->verified == p->candidates,
+                           "the pitch relationships were checked on a worker: " + (p ? std::to_string (p->verified) + " candidates decoded and verified in "
+                           + juce::String (p->milliseconds, 0).toStdString() + " ms" : std::string ("no result")));
+                    check (a && a->kind == Classification::repitchedCopy && std::string (similarity::classificationLabel (a->kind)) == "Repitched copy"
+                               && a->mode == "varispeed" && std::abs (a->semitones - 2.0) < 0.1,
+                           "D-44: the copy played 2 semitones faster is a \"Repitched copy\" (pitch-variant/0.2-proto, score "
+                               + (a ? juce::String (a->score, 3).toStdString() : std::string ("-")) + ")");
+                    check (b && b->kind == Classification::sameSoundOtherNote && std::string (similarity::classificationLabel (b->kind)) == "Same sound, other note"
+                               && std::abs (b->semitones - 3.0) < 0.1 && ! b->noteOther,
+                           "D-45: the patch played 3 semitones higher at the same length is \"Same sound, other note\", with no note shown (no root note of yours)");
+                    check (onlyThose, "no other sound is named a pitch relationship of the Reese (the near duplicates stay near duplicates, D-44)");
+                    snap ("similar-tab-pitch.png");
+                    panel().setShowOtherNotes (false);
+                    check (! panel().showingOtherNotes(), "D-45's own filter hides \"Same sound, other note\"");
+                    snap ("similar-tab-pitch-filtered.png");
+                    panel().setShowOtherNotes (true);
+                }
                 check (panel().isVisible(), "the Similar tab shows its panel");
                 const auto* e1 = entry (copy);
                 const auto* e2 = entry (tagged);
@@ -280,7 +338,7 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
                 bool same = true;
                 for (const auto& [path, h] : before)
                     same = same && fs::exists (path) && fileHash (path) == h;
-                check (same && before.size() == 6, "no library file was changed (xxh3-128 of all six before and after)");
+                check (same && before.size() == 8, "no library file was changed (xxh3-128 of all eight before and after)");
                 // For the owner's questions (limitation L1, not a check): two generated synth basses of the showcase
                 // on the same note, which the fingerprint may suggest as near duplicates.
                 if (model->selectBySubstring ("Reese_Wide_Detuned_G1"))
@@ -322,7 +380,7 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
     std::unique_ptr<AppModel> model;
     std::unique_ptr<Inspector> inspector;
     std::unique_ptr<juce::DocumentWindow> window;
-    std::int64_t libraryId = 0, reeseId = 0, copy = 0, tagged = 0, gain = 0, r48 = 0;
+    std::int64_t libraryId = 0, reeseId = 0, copy = 0, tagged = 0, gain = 0, r48 = 0, up2 = 0, note3 = 0;
     int step = 0, ticks = 0, failures = 0, seenQueries = 0;
 };
 

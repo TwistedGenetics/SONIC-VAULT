@@ -192,6 +192,11 @@ Branch `phase-5/similarity`, not integrated; the lead pushes. All figures are **
 - **Tests and evidence:** see the review package `docs/parallel/review-03/stream-E.md` §15 (commands, counts, commits). Measurements: [RESULTS.md](../research/similarity/RESULTS.md) §6.
 - **Owner questions:** `docs/parallel/owner-questions/E.md` (E-Q1 to E-Q9, with renders in `docs/parallel/owner-questions/E/`).
 
+**Session of 15 December 2026, second item (branch `integration-work/E-app2` from the integration head `1be11acd`; the lead's instruction of 05:00 and 05:20):**
+- **D-44 and D-45 in the app.** `LibrarySimilarity::pitchRelationsOf()` lists "Repitched copy" and "Same sound, other note" for one sample: its 10 nearest by the pitch-invariant summary, each decoded through C1 and verified with `pitch-variant/0.2-proto` (r8brain restoration), classified by D-43's rules (`classify()`: a pair the shift explains better than no shift is a pitch relationship, never a near duplicate, D-44); thresholds per classification from the December DEV splits. Computed on request, as a star from the selected sample, never stored or grouped; prepared items cached (16). The note beside "Same sound, other note" only where reliable (D-45): your own root notes (Stream D's root-note results are not in the app). The Similar tab shows them in their own section with D-45's filter (deviation SIM-2, renders in `docs/parallel/owner-questions/E/`), as a second worker job. Labelled experimental. Tests: `similarity service: "Repitched copy" and "Same sound, other note"` (a +2 semitone varispeed copy, the same patch 3 semitones up at the same length, a gain copy that must stay a near duplicate, your root notes A1 and C2 shown); the threading test also runs the query; the app self-test checks both and the filter.
+- **D-46 over the scanner's successions** (Stream A's migration 0014, merged from the integration branch at `966fb2c5`): `toKeepSuccession()`, `readKeepInputs()` and the read-only `previewKeepDecisions()` (`sv/similarity_service/KeepDecisionsDb.h`), tested on real scanner output (`tests/streams/similarity_service/test_keep_preview.cpp`): a stand-in hash-method change keeps both decisions (`frames_identical`), a stand-in decoder change sends both to review (`earlier_decoding`); nothing is recorded. The action (apply, undo, its screen) stays unbuilt until the owner answers Q55 and Q57 (E-Q6, E-Q8).
+- **near-duplicate/0.2-proto, by rule 13** ([NEAR-DUPLICATE-0.2-PROTOCOL.md](../research/similarity/NEAR-DUPLICATE-0.2-PROTOCOL.md)): the protocol and the fresh seeds (F1 seed 601, F2 seed 602) committed and pushed first (`5b5cf1ac`), then the gate developed on DEV only (seed 201 and the bench's 20261215), frozen by the pre-stated rule at minRatio 0.70 and slack 0.15 s (`7b68a81b`), then each fresh set run once. Results: [RESULTS.md](../research/similarity/RESULTS.md) §7. **0.1 stays in the app**; replacing it is the lead's decision, then the reviewer's.
+
 **Not done:**
 - HNSW or USearch;
 - real embeddings;
@@ -200,7 +205,6 @@ Branch `phase-5/similarity`, not integrated; the lead pushes. All figures are **
 - a map prototype;
 - owner-judged sets;
 - the carry-over action in the app (engine, storage and tests exist; waits for the scanner's audio-hash successions and for its screen, E-Q6);
-- "Repitched copy" and "Same sound, other note" (D-44, D-45) in the app (C++ methods exist; next increment);
 - a library-wide list of near duplicates (E-Q3);
 - the export of real embeddings (waits for D's model and the owner's permission).
 

@@ -9,12 +9,17 @@
 //    fingerprint comparisons, cache bytes per item, findSimilar + duplicatesOf latency with rows (the query the
 //    Similar tab makes on its worker), p50 and p95 over every sample, and the near-duplicate suggestions against the
 //    generator's truth (variants share a file stem): precision and recall on this generated set only.
+// 3. near-duplicate/0.2-proto (NEAR-DUPLICATE-0.2-PROTOCOL.md): the same suggestions through the duration gate.
+//    SV_BENCH_SEED: the generator's seed (default 20261215, development; 602 is the fresh set F2, run once).
+//    SV_BENCH_GRID=1: every grid setting of the protocol (development seed only; refused on any other seed).
+//    SV_BENCH_GATE="minRatio,slackSeconds": the one setting to report (the frozen one, for F2).
 // Generated data only: these are cost measurements, not accuracy.
 #include <catch2/catch_test_macros.hpp>
 #include "TestSupport.h"
 #include "sv/db/Database.h"
 #include "sv/library/Library.h"
 #include "sv/similarity/Fingerprint.h"
+#include "sv/similarity/NearDuplicates.h"
 #include "sv/similarity/VectorIndex.h"
 #include "sv/similarity_service/LibrarySimilarity.h"
 
@@ -24,6 +29,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <map>
+#include <optional>
 #include <random>
 #include <set>
 
@@ -85,10 +91,21 @@ TEST_CASE ("bench: exact search at the app's vector sizes", "[.bench][similarity
 TEST_CASE ("bench: the similarity service on a generated library", "[.bench][similarity]")
 {
     const int files = std::getenv ("SV_BENCH_FILES") ? std::atoi (std::getenv ("SV_BENCH_FILES")) : 1000;
+    const unsigned seed = std::getenv ("SV_BENCH_SEED") ? (unsigned) std::strtoul (std::getenv ("SV_BENCH_SEED"), nullptr, 10) : 20261215u;
+    const bool grid = std::getenv ("SV_BENCH_GRID") != nullptr;
+    REQUIRE ((! grid || seed == 20261215u));   // the grid is development: only on the development seed (protocol)
+    std::optional<sv::similarity::DurationGate> frozen;
+    if (const char* gate = std::getenv ("SV_BENCH_GATE"))
+    {
+        sv::similarity::DurationGate d;
+        REQUIRE (std::sscanf (gate, "%lf,%lf", &d.minRatio, &d.slackSeconds) == 2);
+        frozen = d;
+    }
+    std::printf ("generator seed %u, %d files\n", seed, files);
     svtest::TempDir t;
     const auto root = t.path / "Samples";
     const int rate = 44100;
-    std::mt19937 g (20261215);
+    std::mt19937 g (seed);
     std::uniform_real_distribution<double> u (0.0, 1.0);
     int written = 0;
     for (int f = 0; written < files; ++f)
@@ -159,13 +176,15 @@ TEST_CASE ("bench: the similarity service on a generated library", "[.bench][sim
     }
     // The generator's truth: files sharing a stem ("s12", "s12 -4dB", "s12 48k") are variants of one sound.
     std::map<std::int64_t, std::string> stem;
+    std::map<std::int64_t, double> seconds;
     {
-        auto q = db->prepare ("SELECT id, filename FROM sample_files");
+        auto q = db->prepare ("SELECT id, filename, COALESCE(duration_ms, -1) FROM sample_files");
         while (q.step())
         {
             auto f = q.text (1);
             f = f.substr (0, f.find_first_of (" ."));
             stem[q.int64 (0)] = f;
+            seconds[q.int64 (0)] = (double) q.int64 (2) / 1000.0;
         }
     }
     std::map<std::string, int> perStem;
@@ -195,7 +214,30 @@ TEST_CASE ("bench: the similarity service on a generated library", "[.bench][sim
         if (stem[x] == stem[y]) ++correct;
     for (const auto& [x, y] : suggestedHigh)
         if (stem[x] == stem[y]) ++highCorrect;
-    std::printf ("high confidence only: %zu pairs, precision %.3f, recall %.3f\n", suggestedHigh.size(),
+    auto gated = [&] (const sv::similarity::DurationGate& gt, const char* label)
+    {
+        for (int level = 0; level < 2; ++level)
+        {
+            const auto& set = level == 0 ? suggested : suggestedHigh;
+            std::int64_t kept = 0, right = 0;
+            for (const auto& [x, y] : set)
+                if (gt.consistent (seconds[x], seconds[y]))
+                {
+                    ++kept;
+                    if (stem[x] == stem[y]) ++right;
+                }
+            std::printf ("%s near-duplicate/0.2-proto minRatio %.2f slack %.2f s, %s: %lld pairs, %lld variants (precision %.3f), recall %.3f\n", label,
+                         gt.minRatio, gt.slackSeconds, level == 0 ? "all" : "high confidence", (long long) kept, (long long) right,
+                         kept == 0 ? 0.0 : (double) right / (double) kept, truePairs == 0 ? 0.0 : (double) right / (double) truePairs);
+        }
+    };
+    if (grid)
+        for (const double mr : { 0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85 })
+            for (const double sl : { 0.05, 0.10, 0.15, 0.20 })
+                gated ({ mr, sl }, "grid");
+    if (frozen)
+        gated (*frozen, "frozen");
+    std::printf ("near-duplicate/0.1-proto, high confidence only: %zu pairs, precision %.3f, recall %.3f\n", suggestedHigh.size(),
                  suggestedHigh.empty() ? 0.0 : (double) highCorrect / (double) suggestedHigh.size(), truePairs == 0 ? 0.0 : (double) highCorrect / (double) truePairs);
     std::printf ("near-duplicate suggestions on this generated set (one-shot saws and noise; not real-world accuracy): %zu pairs suggested, "
                  "%lld of them variants of one sound (precision %.3f); %lld of %lld variant pairs suggested (recall %.3f)\n",

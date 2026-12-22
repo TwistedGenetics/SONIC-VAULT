@@ -4,6 +4,7 @@
 #include "sv/similarity/NearDuplicates.h"
 
 #include <algorithm>
+#include <string>
 
 using namespace sv::similarity;
 
@@ -104,4 +105,17 @@ TEST_CASE ("near duplicates: relation inference", "[similarity][neardup]")
     CHECK (inferRelation (a, same, 0, 1.0, 1.0, 0.1) == Relation::processed);
     CHECK (relationName (Relation::unknown) == nullptr);
     CHECK (std::string (relationName (Relation::encoding)) == "encoding");
+}
+
+TEST_CASE ("near-duplicate/0.2-proto's duration gate: a relative bound with an absolute slack", "[similarity][near][v02]")
+{
+    // Independent reference: the formula of NEAR-DUPLICATE-0.2-PROTOCOL.md worked by hand.
+    const DurationGate g { 0.7, 0.1 };
+    CHECK (std::string (DurationGate::method) == "near-duplicate/0.2-proto");
+    CHECK (g.consistent (2.0, 2.0));
+    CHECK (g.consistent (2.0, 1.45));          // 0.55 <= 0.3 * 2.0 = 0.6
+    CHECK_FALSE (g.consistent (2.0, 1.35));    // 0.65 > 0.6
+    CHECK (g.consistent (0.05, 0.14));         // short: the 0.1 s slack covers encoder padding
+    CHECK_FALSE (g.consistent (0.05, 0.16));
+    CHECK (g.consistent (1.35, 2.0) == g.consistent (2.0, 1.35));   // symmetric
 }
