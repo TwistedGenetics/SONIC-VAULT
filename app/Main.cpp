@@ -3816,7 +3816,7 @@ public:
     {
         // OUTDIR as an absolute path: CI passes a relative one, and an export goes only to a full path the person
         // chose (ExportService refuses a relative destination, which would resolve against the current folder).
-        out = fs::absolute (fs::path (argValue (args, "--export-selftest").toStdString()));
+        out = fs::absolute (sv::utf8ToPath (argValue (args, "--export-selftest").toStdString()));
         fs::create_directories (out);
         AppModel::Options o;
         o.database = argValue (args, "--db").toStdString();
