@@ -710,3 +710,20 @@ names are not probed. Windows device names (CON, NUL ...) are not probed.
   40/40, editor 60/60, integration 95/95.
 - **Not verified:** anything on Windows or on a real exFAT or FAT32 volume. The cause is inferred as above; the
   next Windows run prints the job's error if the export still fails.
+
+### Session of 22 December 2026, later (F-gui5): a test path built from a narrow string
+
+Run 50962910116 on Windows confirmed the F-gui4 cause (the probe refused the names; three of the four tests pass
+after planning again with NTFS rules). The Push test still failed at one check of its own: it looked for the
+manifest beside the pack with `app.out / (std::string)`. On Windows a narrow string joined to a path is read in
+the ANSI code page, and the pack's name has an "ä", so the check looked for another name. The read-back itself
+(`MAN-PLACE`) had found the file.
+
+- **A test defect.** Fixed in `6329a85a`: the path is built with `utf8ToPath`, and the test also checks that the
+  pack's name survives the round trip. The export self-test's OUTDIR argument is built the same way now.
+- **Product code searched for the same pattern** (a path built from a UTF-8 `std::string` without the helper):
+  `modules/sv_export/src`, `modules/sv_export/include` and `app/gui/ExportSheets.cpp`. None found: every
+  name joined to a path goes through `utf8ToPath`; the other joins are path-to-path or ASCII constants
+  (`manifestFileName`, `stagingMarkerName`, the render store's hexadecimal ids).
+- At `6329a85a` (Linux): F's tests, 152: 150 passed, 2 skipped (the read-only case as root; no small volume);
+  `--export-selftest` 40/40. **Not verified:** Windows.
