@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Export 08: pitched variations (proposal)</title>
+<link rel="stylesheet" href="src/export.css">
+<style>
+  /* Larger text than screens 01 to 06 (owner: small on-screen text is hard to read): body 17 px, nothing under 16 px. */
+  .dlg { font-size: 17px; }
+  .db { grid-template-columns: 440px 1fr 340px; }
+  .col { gap: 16px; padding: 20px 22px; }
+  .dh .title { font-size: 22px; } .sub { font-size: 17px; } .hint { font-size: 16px; color: var(--ink2); }
+  h3.sec { font-size: 19px; } .lbl { font-size: 16px; color: var(--ink); }
+  .field { height: 46px; font-size: 18px; color: var(--ink); }
+  .btn { height: 46px; font-size: 17px; padding: 0 20px; } .btn.small { height: 42px; font-size: 16px; }
+  .seg span { height: 44px; font-size: 17px; padding: 0 16px; } .seg span.dis { color: var(--ink2); opacity: .6; }
+  .check, .radio span { font-size: 17px; } .badge { height: 30px; font-size: 16px; border-radius: 15px; }
+  table.t { font-size: 17px; } table.t th { font-size: 16px; color: var(--ink); } table.t td { padding: 9px 10px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .keys { display: grid; grid-template-columns: repeat(25, 1fr); gap: 3px; height: 56px; }
+  .keylbl { display: grid; grid-template-columns: repeat(25, 1fr); gap: 3px; font-size: 16px; font-weight: 700; color: var(--ink); } .keylbl span { white-space: nowrap; overflow: visible; }
+  .keys i { border-radius: 4px; background: #D9DEE7; display: flex; align-items: flex-end; justify-content: center; font-style: normal; font-size: 16px; font-weight: 800; color: #14171B; padding-bottom: 4px; }
+  .keys i.b { background: #0F1114; border: 1px solid var(--line); } .keys i.on { background: var(--sel); color: var(--selInk); border: 0; } .keys i.src { background: var(--amber); color: #2A1B02; border: 0; }
+  .pf { font-size: 17px; } .pf .s { font-size: 16px; } .pf > span:nth-child(odd) { font-size: 19px; } .sum { font-size: 17px; }
+  td.name { font-weight: 700; } td.num { font-size: 17px; }
+</style>
+</head>
+<body>
+<div class="app">
+<div id="behind"></div>
+<section class="dlg" role="dialog" aria-label="Pitched variations">
+  <header class="dh"><span id="mk"></span><span class="title">Pitched variations: Reese Dark</span><span class="sub">one sound, made at other notes</span><span class="x">✕</span></header>
+  <div class="db">
+    <div class="col">
+      <h3 class="sec">Make from</h3>
+      <div class="field">Reese Dark <span class="badge render" style="margin-left:auto">From its recipe</span></div>
+      <div class="row" style="gap:10px"><span class="lbl">Its note</span><span class="badge conv">F1</span><span class="hint">your root note</span></div>
+      <div class="opt"><span class="lbl">Notes to make</span><div class="seg"><span class="on">Every note</span><span>A scale</span><span>Pick notes</span></div></div>
+      <div class="two">
+        <div class="opt"><span class="lbl">From</span><div class="field">C1 <span class="caret">▾</span></div></div>
+        <div class="opt"><span class="lbl">To</span><div class="field">C3 <span class="caret">▾</span></div></div>
+      </div>
+      <span class="check on"><i></i>Include F1 itself</span>
+      <div class="opt"><span class="lbl">Pitch</span><div class="seg"><span class="on">Repitch: length changes</span><span class="dis">Keep length</span></div>
+        <span class="hint">Keep length is offered once its pitch-shift method is validated.</span></div>
+      <div class="opt"><span class="lbl">Name of each</span><div class="field">Reese Dark_<span class="badge ok">Note</span></div></div>
+    </div>
+    <div class="col">
+      <h3 class="sec">What will be made: 25 virtual samples</h3>
+      <div class="opt" style="gap:4px"><div class="keys" id="keys" aria-hidden="true"></div><div class="keylbl" id="keylbl" aria-hidden="true"></div></div>
+      <span class="hint">C1 to C3. Amber is the sound's own note.</span>
+      <table class="t">
+        <tr><th>Note</th><th>From F1</th><th>Name</th><th style="text-align:right">Length</th></tr>
+        <tr><td>C1</td><td>5 down</td><td class="name">Reese Dark_C1</td><td class="num">2.67 s</td></tr>
+        <tr><td>C#1</td><td>4 down</td><td class="name">Reese Dark_C#1</td><td class="num">2.52 s</td></tr>
+        <tr><td>D1</td><td>3 down</td><td class="name">Reese Dark_D1</td><td class="num">2.38 s</td></tr>
+        <tr class="sel"><td>F1</td><td>the sound itself</td><td class="name">Reese Dark_F1</td><td class="num">2.00 s</td></tr>
+        <tr><td>F2</td><td>12 up</td><td class="name">Reese Dark_F2</td><td class="num">1.00 s</td></tr>
+        <tr><td>C3</td><td>19 up</td><td class="name">Reese Dark_C3</td><td class="num">0.67 s</td></tr>
+      </table>
+      <span class="hint">6 of 25 shown.</span>
+      <div class="row" style="gap:10px"><span class="lbl">Listen first</span><span class="btn small">▶ C1</span><span class="btn small">▶ C2</span><span class="btn small">▶ C3</span></div>
+    </div>
+    <div class="col">
+      <h3 class="sec">Before you make them</h3>
+      <div class="pf">
+        <span class="ok">✓</span><span><b>Every note is in reach</b><span class="s">Up to 48 semitones from the sound's note.</span></span>
+        <span class="ok">✓</span><span><b>Every name is different</b><span class="s">The note is in each name.</span></span>
+        <span class="ok">✓</span><span><b>25 of at most 128</b><span class="s">One batch makes up to 128.</span></span>
+      </div>
+      <div class="note" style="border-color:var(--line);background:var(--well);color:var(--ink2);font-size:16px"><b style="color:var(--ink)">No audio file is written.</b> Each variation is a virtual sample with its own recipe. It is rendered when you play it, drag it out or export the pack.</div>
+      <div class="box sum" style="margin-top:auto"><span>Added to</span><b>Reese Bass</b><span>Virtual samples</span><b>25</b><span>Files written now</span><b>none</b></div>
+    </div>
+  </div>
+  <footer class="df"><span class="sub">Your source file is never changed. You can remove the variations again.</span>
+    <div class="r"><span class="btn">Cancel</span><span class="btn pri">Make 25 virtual samples</span></div></footer>
+</section>
+</div>
+<script src="src/frame.js"></script>
+<script>
+document.getElementById("mk").innerHTML = EX.mark;
+// C1 (36) to C3 (60); black keys by pitch class; the source is F1 (41)
+let h = "", l = "";
+for (let n = 36; n <= 60; n++) { h += `<i class="${n === 41 ? "src" : "on"}"></i>`; l += `<span>${n % 12 === 0 ? "C" + (n / 12 - 2) : n === 41 ? "F1" : ""}</span>`; }
+document.getElementById("keylbl").innerHTML = l;
+document.getElementById("keys").innerHTML = h;
+</script>
+</body>
+</html>

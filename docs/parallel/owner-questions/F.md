@@ -151,27 +151,40 @@ generated showcase library, at 1600 x 976 in the Linux GUI build (JUCE's softwar
   breaking those projects: not reversible, so not built on a provisional answer. The hook is ready
   (`ExportHost::service()->renderStore()`, contract C6).
 
-## F-13. The pack builder: pack details, naming templates and variations
+## F-13. The pack builder: pack details, file names and pitched variations
 
-- **Question.** Should Stream F draw a Modular Dark design for the rest of the pack builder, for approval? That is:
-  the pack's details (name, short name, manufacturer, version, description, genre, artwork), the naming-template
-  editor with its live preview, and batch variations (for example chromatic variations from one recipe).
-- **Why it is asked.** These are in the Phase 0 secondary screen `design/mockups/screens/pack-builder.html`.
-  D-03 approved Concept 2 Modular for the main window only, not the secondary screens, and F's proposed export
-  screens (01 to 06) do not cover them. So no approved design exists.
+- **Question.** Approve, approve with changes, or reject the two proposed screens below, so Stream F can build
+  them.
+- **Why it is asked.** The Phase 0 screen `design/mockups/screens/pack-builder.html` shows these in the Foundry
+  theme. D-03 approved Concept 2 Modular for the main window only, and F's export screens 01 to 06 do not cover
+  them, so no approved design exists. The screens are **not built**. They are drawn in the approved Modular Dark
+  colours and fonts, with larger text than screens 01 to 06: nothing is under 16 px, and everything you need to
+  read uses the two brightest text colours.
+
+| Proposal | What it shows |
+|---|---|
+| ![](F/proposal-07-pack-details-names.png) `F/proposal-07-pack-details-names.png` | **07 Pack details and names.** Left: the pack's name, short name, version, maker, genre and description. Middle: the name of each file, built from pieces you add or remove, with the names as the chosen target will write them and a note where something is left out, changed or clashes. Right: the checks, and the "untested on the device" notice for a device target |
+| ![](F/proposal-08-variations.png) `F/proposal-08-variations.png` | **08 Pitched variations.** Left: the sound, its note, which notes to make (every note, a scale, or picked notes), the range, the pitch method and the name of each. Middle: what will be made, with each name and length, and three notes to listen to first. Right: the limits, and that no audio file is written: each variation is a virtual sample with its own recipe |
+
 - **Options.**
-  - (a) F draws two screens in the approved style for the owner's approval, then builds them: a pack details and
-    naming sheet opened from the Pack builder tab, and a variations sheet.
+  - (a) Approve the two screens (with any changes you name); F builds them, opened from the Pack builder tab.
   - (b) Build them from the Phase 0 mockup as it is, in its Foundry theme.
   - (c) Leave them out of 0.2.0.
-- **Recommended: (a).** The engine already supports them:
-  - the pack metadata goes into the manifest (`ExportSettings::pack`);
-  - `naming-template/1.0` with filters, collisions and file-system rules;
-  - the recipes exist for variations.
-
-  Only their screens are missing. (b) would bring an unapproved theme into the app.
-- **Paused until answered:** the pack details, naming-template and variations screens. Exports meanwhile use:
+- **Recommended: (a).** (b) would bring an unapproved theme into the app.
+- **Three points to decide with it.**
+  - **Artwork.** The Phase 0 screen has a cover image. The manifest has no place for one, so the proposal
+    leaves it out. Recommended: leave it out of 0.2.0.
+  - **Keep length.** Variations that keep their length need the recipe's pitch-shift method. The proposal shows
+    it as not yet available. Recommended: offer it only once Stream C has validated that method (D-51: no
+    unvalidated processing as production quality).
+  - **Where the details are kept.** Saving the details with the pack project needs a place in the library
+    database (a schema change, the lead's). Recommended: with the pack project.
+- **Built meanwhile, behind no screen (D-51 §2, authorised):** the model the screens will use
+  (`sv/export/PackBuilder.h`), with tests.
+  - Pack details: checked, and stored as `pack-details/1.0` JSON. Nothing stores them yet.
+  - File names: the list of name pieces and the preview of names for a target.
+  - Pitched variations (`pack-variations/1.0`): which notes, each name, and each variation's recipe.
+- **Paused until answered:** the two screens. Exports meanwhile use:
   - the pack's name (the project's, the folder's or "Selection");
   - the profile's naming template (`{name}`);
   - the profile's file-system rules (chosen in the export sheet).
-
