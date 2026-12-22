@@ -452,6 +452,63 @@ int runOrganisationScreenshots (const juce::StringArray& args)
     return ok ? 0 : 1;
 }
 
+/** Owner item 43 (D-55): a PREVIEW for the owner's decision, not a feature. Renders the main window at the
+    approved size (1600 x 1000) as it is, and with "Larger text" done two ways, into images of the same pixel
+    size so what no longer fits can be seen:
+      interface-115 / interface-130   the whole interface scaled (what JUCE's global scale factor does to a
+                                      window of the same size on screen: laid out at 1600/s x 1000/s, drawn at s)
+      text-115 / text-130             only the type sizes scaled, the layout as approved
+    Hidden: reached only by this command-line flag; no menu or preference. No baseline is read or written.
+    SonicVault --larger-text-preview OUTDIR --db FILE --peaks FILE [--select NAME] */
+bool writePreviewPng (const juce::Image& image, const fs::path& file)
+{
+    juce::File f (juce::String (file.string()));
+    f.deleteFile();
+    juce::FileOutputStream stream (f);
+    juce::PNGImageFormat png;
+    const bool ok = stream.openedOk() && png.writeImageToStream (image, stream);
+    if (ok) std::printf ("wrote %s (%d x %d px)\n", f.getFullPathName().toRawUTF8(), image.getWidth(), image.getHeight());
+    return ok;
+}
+
+int runLargerTextPreview (const juce::StringArray& args)
+{
+    const fs::path out = argValue (args, "--larger-text-preview").toStdString();
+    fs::create_directories (out);
+    Theme::setProposedRefinements (true);
+    Theme::setScrollBars (Theme::ScrollBars::onHover);
+    AppModel::Options o;
+    o.database = argValue (args, "--db").toStdString();
+    o.peaks = argValue (args, "--peaks").toStdString();
+    o.audio = false;
+    o.watchFolders = false;
+    o.autoUpdate = false;
+    AppModel model (o);
+    model.setCountsOnCallingThread (true);
+    const auto select = argValue (args, "--select").toStdString();
+    if (! select.empty()) model.selectBySubstring (select);
+    struct Variant { const char* name; float interfaceScale, textScale; };
+    bool ok = true;
+    for (const auto& v : { Variant { "current", 1.0f, 1.0f }, Variant { "interface-115", 1.15f, 1.0f }, Variant { "interface-130", 1.30f, 1.0f },
+                           Variant { "text-115", 1.0f, 1.15f }, Variant { "text-130", 1.0f, 1.30f } })
+    {
+        Theme::setTextScaleForPreview (v.textScale);
+        {
+            MainComponent main (model);   // a new one each time: nothing keeps a font of another size
+            main.setSize (juce::roundToInt (1600.0f / v.interfaceScale), juce::roundToInt (1000.0f / v.interfaceScale));
+            main.refreshAll();
+            main.createComponentSnapshot (main.getLocalBounds(), true, v.interfaceScale);
+            if (! model.waitForWaveforms (60000)) std::fprintf (stderr, "waveforms still being made after 60 s\n");
+            const auto image = main.createComponentSnapshot (main.getLocalBounds(), true, v.interfaceScale);
+            std::printf ("main window, %s: laid out at %d x %d, body text %.2f px on screen\n", v.name, main.getWidth(), main.getHeight(),
+                         (double) (theme().font (F::body).getHeightInPoints() * v.interfaceScale));
+            ok = writePreviewPng (image, out / (std::string ("main-") + v.name + ".png")) && ok;
+        }
+        Theme::setTextScaleForPreview (1.0f);
+    }
+    return ok ? 0 : 1;
+}
+
 /** Renders the main window offscreen at the mockup's reference size, in each browser view. */
 int runScreenshots (const juce::StringArray& args)
 {
@@ -649,6 +706,7 @@ public:
     EditorSelfTest (const juce::StringArray& args, std::function<void (int)> finish) : done (std::move (finish))
     {
         out = argValue (args, "--editor-selftest").toStdString();
+        if (args.contains ("--larger-text-preview")) largerTextOut = argValue (args, "--larger-text-preview").toStdString();   // owner item 43, hidden
         AppModel::Options o;
         o.database = argValue (args, "--db").toStdString();
         o.peaks = argValue (args, "--peaks").toStdString();
@@ -694,6 +752,29 @@ private:
     {
         if (quitAnswer != -1 || ++answerWaits > 100) { answerWaits = 0; return false; }
         return true;
+    }
+    /** Owner item 43 (D-55), preview only, with the hidden --larger-text-preview flag: the editor window as it is,
+        with the whole interface scaled and with only the type sizes scaled, in images of the window's own pixel
+        size. The window is put back exactly as it was before the self-test goes on. */
+    fs::path largerTextOut;
+    void writeLargerTextPreview (sv::editor::gui::EditorWindowA& w)
+    {
+        fs::create_directories (largerTextOut);
+        const auto bounds = w.getBounds();
+        struct Variant { const char* name; float interfaceScale, textScale; };
+        for (const auto& v : { Variant { "current", 1.0f, 1.0f }, Variant { "interface-115", 1.15f, 1.0f }, Variant { "interface-130", 1.30f, 1.0f },
+                               Variant { "text-115", 1.0f, 1.15f }, Variant { "text-130", 1.0f, 1.30f } })
+        {
+            sv::editor::gui::Theme::setTextScaleForPreview (v.textScale);
+            w.setSize (juce::roundToInt ((float) bounds.getWidth() / v.interfaceScale), juce::roundToInt ((float) bounds.getHeight() / v.interfaceScale));
+            w.resized();
+            const auto image = w.createComponentSnapshot (w.getLocalBounds(), true, v.interfaceScale);
+            std::printf ("editor window, %s: laid out at %d x %d\n", v.name, w.getWidth(), w.getHeight());
+            writePreviewPng (image, largerTextOut / (std::string ("editor-") + v.name + ".png"));
+        }
+        sv::editor::gui::Theme::setTextScaleForPreview (1.0f);
+        w.setBounds (bounds);
+        w.resized();
     }
     std::int64_t savedVersions() { return model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history"); }
     /** True while `ready` is false, for up to 10 s (100 ticks); the step's checks then fail. */
@@ -803,6 +884,7 @@ private:
                 if (f.openedOk()) { f.setPosition (0); f.truncate(); juce::PNGImageFormat().writeImageToStream (img, f); }
                 check (img.getWidth() == w.getWidth() && img.getHeight() == w.getHeight(), "the window rendered to editor-in-app.png ("
                                                                                        + std::to_string (img.getWidth()) + " x " + std::to_string (img.getHeight()) + ")");
+                if (! largerTextOut.empty()) writeLargerTextPreview (w);
                 w.segmented ("Waveform")->setSelected (1, true);   // S-6: the Spectrogram tab, checked at the next ticks
                 spectroPhase = 1;
                 --step;
@@ -4367,6 +4449,15 @@ public:
         {
             try { measurement = std::make_unique<InterfaceMeasurement> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); }); }
             catch (const std::exception& e) { std::fprintf (stderr, "measurement failed: %s\n", e.what()); setApplicationReturnValue (1); quit(); }
+            return;
+        }
+        if (args.contains ("--larger-text-preview") && ! args.contains ("--editor-selftest"))   // owner item 43: hidden, preview only
+        {
+            int rc = 1;
+            try { rc = runLargerTextPreview (args); }
+            catch (const std::exception& e) { std::fprintf (stderr, "larger-text preview failed: %s\n", e.what()); }
+            setApplicationReturnValue (rc);
+            quit();
             return;
         }
         if (args.contains ("--screenshot"))

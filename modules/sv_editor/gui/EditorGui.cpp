@@ -7,6 +7,7 @@ namespace sv::editor::gui {
 
 namespace {
 juce::Typeface::Ptr faces[4];
+float previewTextScale = 1.0f;   // owner item 43 preview only (Theme::setTextScaleForPreview; Stream 3)
 const Colours colourSet;
 constexpr float pi = juce::MathConstants<float>::pi;
 
@@ -64,8 +65,10 @@ juce::Font Theme::font (float px, Weight w)
 {
     auto tf = faces[(int) w];
     auto opts = tf != nullptr ? juce::FontOptions().withTypeface (tf) : juce::FontOptions();
-    return juce::Font (opts.withPointHeight (px));
+    return juce::Font (opts.withPointHeight (px * previewTextScale));
 }
+
+void Theme::setTextScaleForPreview (float scale) { previewTextScale = scale > 0 ? scale : 1.0f; }
 
 const char* statusWord (StageState s) { return s == StageState::on ? "On" : s == StageState::off ? "Off" : "Bypassed"; }
 
