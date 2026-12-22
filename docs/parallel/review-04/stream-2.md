@@ -1152,3 +1152,124 @@ from the reference set (K.7). Source separation is a model question (D-13, rule 
   grain-timestretched breaks, swung ghost notes, sparse intros, pitched-up breaks; classes right / octave error / other level /
   wrong / refused. Known findings: F-D17, F-D22, F-D28, F-D30. The tempo range is the owner's (item 33, D-2); any octave rule
   would be a suggestion beside stored candidates and never overwrite a user value (rule 4). Follows the beta.
+
+# L. Tempo of loops shorter than two seconds (SV-BETA-007), for the reviewer's decision
+
+**Asked of the reviewer:** may `tempo/0.8.0` replace `tempo/0.4.0` as the method the app suggests tempos from? Until then it is
+off. One constant holds it back: `suggestionTempoMethod` in `modules/sv_analysis/include/sv/analysis/ml_SuggestionMethods.h`.
+
+All results are implementation-reported, on generated drums. **They are not real-world accuracy.** No recorded break was used.
+
+## L.1 The problem
+The owner's one-bar jungle break at 172 BPM lasts about 1.39 s. The app's method, `tempo/0.4.0`, refuses every file under 2.0 s
+(`minSeconds`, `ml_Tempo.cpp`), so no one-bar loop above 120 BPM can get a tempo. The owner's 22.07 s break at 174 BPM was
+measured correctly; that path must not change.
+
+## L.2 The method
+From 2.0 s up, `tempo/0.8.0` calls `tempo/0.4.0` and returns its result unchanged. Under 2.0 s:
+
+1. **Hypothesis.** The file is one 4/4 bar, so its tempo would be 240 / duration. Only 118 to 200 BPM is considered.
+   The length gives a hypothesis, never an answer.
+2. **Enough hits.** At least 6 attacks, with one in every beat of the bar.
+3. **On the grid.** The attacks sit on the bar's sixteenth-note grid. The measure is the length of their mean phase vector, weighted
+   by the square root of strength: 1 when all are exactly on it. It must reach 0.70, with late off-beat sixteenths (swing) allowed.
+   The grid must begin within 25 ms of the file's start.
+4. **Better than other bars.** The same measure is taken as if the file held 3, 5 or 7 beats. Four beats must lead by 0.25.
+5. **Repetition.** The onset envelope, wrapped round, must repeat (correlation 0.15 or more) at a half bar, a beat or half a beat.
+6. **Which octave.** If beats 2 and 4 are strong (0.36 of the strongest attack or more), one tempo is given. If not, the answer is
+   "undetermined", with the tempo **and** its half as candidates and no single tempo.
+
+Failing 2 to 5 gives "undetermined" with no tempo at all.
+
+## L.3 How it was judged
+- The untouched set `fresh12` (307 files) was committed before any method code: `e7d13834`, 18:39 UTC, 22 December 2026, SHA-256
+  `25818a31…cb4e` in `prototypes/ai-dsp/short_loops_manifest.json`.
+- The method was developed on `dev12` and generated stress material only, then frozen by hash: `5f3354fc`, 18:41 UTC.
+- `fresh12` was run **once**, at 18:52 UTC. Nothing was changed after it. The record is in
+  `docs/research/ai-dsp/short-loops/fresh12-run/`. `fresh12` is now used and cannot judge another revision.
+- "Right" means within 1 % of the written tempo.
+
+## L.4 Results on fresh12
+
+| Loops | Files | Method | Right | Half or double | Wrong | Both offered | No tempo |
+|---|---:|---|---:|---:|---:|---:|---:|
+| 1 bar, under 2 s | 51 | 0.4.0 (now) | 0 | 0 | 0 | 0 | 51 |
+| 1 bar, under 2 s | 51 | **0.8.0** | **30** | 0 | 0 | 12 | 9 |
+| 1 bar, 2 s or more | 6 | both alike | 3 | 3 | 0 | 0 | 0 |
+| 2 bars | 57 | both alike | 49 | 6 | 0 | 0 | 2 |
+| 4 bars | 19 | both alike | 17 | 2 | 0 | 0 | 0 |
+| 8 bars | 19 | both alike | 17 | 2 | 0 | 0 | 0 |
+| 16 bars | 19 | both alike | 17 | 2 | 0 | 0 | 0 |
+
+"Both offered" always contained the written tempo. Files of 2 s or more whose result differs between the two versions: **0**.
+
+| Not a loop, under 2 s | Files | Refused | Wrong tempo given |
+|---|---:|---:|---:|
+| Random hits, single hits, crashes, risers, noise, tones, flams and others | 104 | 104 | 0 |
+| Pieces cut out of longer loops | 32 | 31 | **1** |
+
+One-bar loops under 2 s, by style (3 files a row unless shown):
+
+| Style | Right | Both offered | No tempo |
+|---|---:|---:|---:|
+| Jungle (9) | 5 | 1 | 3 |
+| Jungle, chopped | 0 | 3 | 0 |
+| Drum & bass (6) | 4 | 0 | 2 |
+| Drum & bass, 180 BPM | 3 | 0 | 0 |
+| Garage (6) | 5 | 0 | 1 |
+| Speed garage | 2 | 1 | 0 |
+| House | 3 | 0 | 0 |
+| Techno (6) | 5 | 1 | 0 |
+| Breaks, 128 BPM | 3 | 0 | 0 |
+| Half-time drum & bass | 0 | 3 | 0 |
+| Dubstep, half-time | 0 | 3 | 0 |
+| Half-time, sparse | 0 | 0 | 3 |
+
+## L.5 Representative failures
+
+**A wrong tempo.** `F12-EXCERPT-techno-134-1.83s`: a 1.83 s piece of a 134 BPM loop, cut 0.41 s in. A bar at 134 BPM lasts 1.79 s, so
+the cut is only 39 ms from a true bar. The method answered 131.15 BPM. Every test passed: grid 0.85, best rival 0.28, repetition
+0.21, and a grid start 18.9 ms from the file's start, under the 25 ms limit. **A badly trimmed one-bar loop will do the same: the
+tempo follows the file's length, not the drums.**
+
+**Refused although it is a loop.**
+
+| File | What stopped it | Measured | Needed |
+|---|---|---:|---:|
+| Jungle 172 BPM, kit 1 | lead over other bar lengths | 0.21 | 0.25 |
+| Jungle 172 BPM, kit 2 | repetition | 0.07 | 0.15 |
+| Jungle 166 BPM, kit 2 | lead | 0.18 | 0.25 |
+| Drum & bass 174 BPM, kit 1 | lead | 0.21 | 0.25 |
+| Drum & bass 173 BPM, kit 2 | lead; repetition | 0.22; 0.06 | 0.25; 0.15 |
+| Garage 130 BPM, kit 2 | repetition | 0.10 | 0.15 |
+| Half-time sparse 170 BPM, kits 0 to 2 | number of attacks | 4, 5, 4 | 6 |
+
+The first two are the owner's own case, a one-bar jungle break at 172 BPM: of three such files, **one** got its tempo.
+
+**Two tempos where a listener would want one.** Chopped jungle at 168 BPM offers 84 and 168 in all three files, because its snare is
+moved off beat 4 (beat strengths 0.97, 0.11, 0.00, 0.21 in kit 0). Techno at 146 BPM, kit 0, offers 73 and 146: beat 4 measured
+0.356 against the limit of 0.36.
+
+**Existing half and double errors, unchanged.** The longer path gives 90 for 180 BPM and 170 for 85 BPM, because it prefers 88 to
+176 BPM. That is the open question F-D17, not part of this change.
+
+## L.6 Development results that limit the claim
+From `docs/research/ai-dsp/short-loops/dev-stress.txt`. This is development material, so it is optimistic.
+- **Loose timing.** With hits spread by 10 ms (standard deviation), 12 to 15 of 30 one-bar loops got the right tempo. At 15 ms it was
+  4 to 8 of 30. Most of the rest were refused. Played breaks may well be this loose.
+- **Random hits.** Of 500 files, 1 got a tempo and 3 got a pair.
+- **Cut pieces.** Of 400, 2 got a wrong tempo and 9 a wrong pair.
+
+## L.7 What it does not do
+- It takes a short file for one bar only. A two-beat loop, a two-bar loop under 2 s, and other time signatures are not recognised.
+- It has not met a recorded break. The real-world reference set (K.7) does not exist yet.
+- When the answer is "undetermined", the app would today show no tempo and record only the reason. Showing both candidates needs a
+  small addition to the suggestion record and the Analysis tab. It is not built, pending this decision.
+
+## L.8 The C++ version
+`ml_Tempo.cpp`, `TempoMethod::v080`. @PORT@
+
+## L.9 Questions
+1. Is one wrong tempo in 32 cut pieces acceptable for a suggestion that is never applied by itself?
+2. Should it become the default now, stay off until recorded breaks have been measured, or be offered as "undetermined" only?
+3. If a revision is wanted (for example a stricter grid start, against badly trimmed loops), a new untouched set comes first.
