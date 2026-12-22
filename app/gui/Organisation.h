@@ -469,6 +469,9 @@ private:
 
 /** The sidebar row's id for Recently deleted (never a node id). */
 inline constexpr std::int64_t recentlyDeletedRowId = -2;
+/** The sidebar row that makes a group, or anything else the top level holds (SV-BETA-001, D-57): always there, so a
+    library without a single group has somewhere to start. */
+inline constexpr std::int64_t newRootRowId = -3;
 
 /** Stream B, D-51 (doc 10 §5): File > Export Collection… writes the browsed folder, collection or project and
     everything in it as a portable collection (.svcollection: metadata only, never audio; never inside a sample

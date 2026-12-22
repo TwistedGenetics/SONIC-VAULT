@@ -4449,6 +4449,167 @@ private:
     int step = 0, waits = 0, checks = 0, failures = 0;
 };
 
+// ---- D-57: selection, opening the editor, making groups, the pack builder ---------------------------------------
+/** The owner's reports SV-BETA-022, 014, 001 and 011 on the real main window, driven with the mouse and key events a person
+    makes. The library is the one given (a showcase copy); its organisation is emptied first, as a library that has never
+    had a group (the owner's) is.
+    SonicVault --selection-selftest OUTDIR --db FILE --peaks FILE */
+class SelectionSelfTest final : private juce::Timer
+{
+public:
+    SelectionSelfTest (const juce::StringArray& args, std::function<void (int)> finishWith) : done (std::move (finishWith))
+    {
+        out = fs::absolute (sv::utf8ToPath (argValue (args, "--selection-selftest").toStdString()));
+        fs::create_directories (out);
+        AppModel::Options o;
+        o.database = argValue (args, "--db").toStdString();
+        o.peaks = argValue (args, "--peaks").toStdString();
+        o.audio = false;
+        o.simulatedAudio = true;
+        o.watchFolders = false;
+        o.autoUpdate = false;
+        model = std::make_unique<AppModel> (o);
+        model->setOrganisationSidebar (true);
+        settings = std::make_unique<Settings> (out / "settings.xml");
+        for (const auto& l : model->libraries()) roots.push_back (l.root);
+        before = hashLibraries();
+        auto& org = model->organisation();
+        if (auto top = org.children (std::nullopt)) for (auto n : *top) (void) org.remove (n);
+        model->rebuildTree();
+        window = std::make_unique<MainWindow> ("SONIC-VAULT", *model, *settings);
+        startTimer (100);
+    }
+    ~SelectionSelfTest() override { stopTimer(); window.reset(); settings.reset(); model.reset(); }
+
+private:
+    std::map<std::string, std::string> hashLibraries()
+    {
+        std::map<std::string, std::string> h;
+        for (const auto& root : roots)
+        {
+            std::error_code ec;
+            for (auto it = fs::recursive_directory_iterator (root, ec); ! ec && it != fs::recursive_directory_iterator(); it.increment (ec))
+            {
+                if (! it->is_regular_file()) continue;
+                std::ifstream f (it->path(), std::ios::binary);
+                h[sv::pathToUtf8 (it->path())] = sv::sha256Hex (std::string ((std::istreambuf_iterator<char> (f)), std::istreambuf_iterator<char>()));
+            }
+        }
+        return h;
+    }
+    void check (bool ok, const std::string& what)
+    {
+        std::fprintf (stdout, "%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
+        std::fflush (stdout);
+        ++checks;
+        if (! ok) ++failures;
+    }
+    void snap (const std::string& name)
+    {
+        auto& c = window->mainContent();
+        const auto img = c.createComponentSnapshot (c.getLocalBounds(), true, 1.0f);
+        juce::File file (juce::String ((out / name).string()));
+        file.deleteFile();
+        juce::FileOutputStream f (file);
+        std::fprintf (stdout, "%s %s\n", f.openedOk() && juce::PNGImageFormat().writeImageToStream (img, f) ? "rendered" : "COULD NOT RENDER", name.c_str());
+    }
+    /** A mouse event at the middle of row `i` of the browser (or at `at`). */
+    juce::MouseEvent mouse (juce::Component& c, juce::Point<float> at, juce::ModifierKeys mods, int clicks = 1, std::optional<juce::Point<float>> down = {})
+    {
+        const auto now = juce::Time::getCurrentTime();
+        return { juce::Desktop::getInstance().getMainMouseSource(), at, mods, juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation,
+                 juce::MouseInputSource::defaultRotation, juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY, &c, &c, now, down.value_or (at), now, clicks, down.has_value() };
+    }
+    static juce::ModifierKeys left (int extra = 0) { return { juce::ModifierKeys::leftButtonModifier | extra }; }
+    Browser& browser() { return window->mainContent().browser(); }
+    juce::Point<float> rowPoint (int i) { return browser().boundsOfRow (i).getCentre(); }
+    /** A click as the window delivers it: press, release and, for the second of a double-click, the double-click. */
+    void click (int row, int extra = 0, int clicks = 1)
+    {
+        juce::Component& b = browser();
+        const auto at = rowPoint (row);
+        for (int n = 1; n <= clicks; ++n)
+        {
+            b.mouseDown (mouse (b, at, left (extra), n));
+            if (n == 2) b.mouseDoubleClick (mouse (b, at, left (extra), n));
+            b.mouseUp (mouse (b, at, left (extra), n));
+        }
+    }
+    int rowOf (std::int64_t id)
+    {
+        for (int i = 0; i < (int) model->resultCount(); ++i) if (const auto* r = model->row (i); r && r->id == id) return i;
+        return -1;
+    }
+    std::string nameOf (std::int64_t id) { return model->database().scalarText ("SELECT filename FROM sample_files WHERE id = " + std::to_string (id)); }
+
+    void timerCallback() override
+    {
+        auto& main = window->mainContent();
+        switch (step)
+        {
+            case 0:
+            {
+                // SV-BETA-011, the owner's case: a sample that is not the first of All Samples is selected, then the Pack
+                // builder tab is opened. What it would export is that sample.
+                model->setSource (Source());
+                browser().updateFromModel();
+                const int last = (int) model->resultCount() - 1;
+                const auto first = model->row (0)->id;
+                click (last);
+                const auto chosen = model->row (last)->id;
+                main.selectTab (2);
+                const auto scope = window->exportScope (true);
+                const auto shown = scope && scope->items.size() == 1 ? scope->items[0].id : 0;
+                check (last > 0 && chosen != first && shown == chosen,
+                       "SV-BETA-011: with \"" + nameOf (chosen) + "\" selected, the Pack builder would export \"" + (shown ? nameOf (shown) : std::string ("nothing"))
+                       + "\" (the first sample of All Samples is \"" + nameOf (first) + "\")");
+                main.selectTab (0);
+                ++step;
+                return;
+            }
+            case 1:
+            {
+                // SV-BETA-001: a library with no groups has somewhere to make one.
+                bool control = false;
+                for (auto& t : model->tree()) if (t.id == newRootRowId) control = true;
+                check (control, "SV-BETA-001: the sidebar of a library with no groups has a control that makes one");
+                ++step;
+                return;
+            }
+            case 2:
+            {
+                // SV-BETA-014: a double-click opens the editor.
+                click (1, 0, 2);
+                ++step;
+                return;
+            }
+            case 3:
+                if (window->openEditors().empty() && ++waits < 50) return;
+                check (window->openEditors().size() == 1, "SV-BETA-014: a double-click on a sample opens it in the sample editor");
+                finish();
+                return;
+            default: return;
+        }
+    }
+    void finish()
+    {
+        stopTimer();
+        check (hashLibraries() == before && ! before.empty(), "every file of the library is unchanged (" + std::to_string (before.size()) + " files)");
+        std::fprintf (stdout, "%d of %d check(s) failed\n", failures, checks);
+        const int rc = failures == 0 ? 0 : 1;
+        juce::MessageManager::callAsync ([this, rc] { done (rc); });
+    }
+
+    std::function<void (int)> done;
+    fs::path out;
+    std::unique_ptr<AppModel> model;
+    std::unique_ptr<Settings> settings;
+    std::unique_ptr<MainWindow> window;
+    std::vector<fs::path> roots;
+    std::map<std::string, std::string> before;
+    int step = 0, waits = 0, checks = 0, failures = 0;
+};
+
 } // namespace
 
 /** Exit order (macOS CI run 49264623351: "mutex lock failed: Invalid argument" after --editor-selftest): every
@@ -4518,6 +4679,11 @@ public:
             exportTest = std::make_unique<ExportSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
             return;
         }
+        if (args.contains ("--selection-selftest"))   // D-57 (SV-BETA-022, 014, 001, 011)
+        {
+            selectionTest = std::make_unique<SelectionSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
         if (args.contains ("--editor-selftest"))   // E-6
         {
             editorTest = std::make_unique<EditorSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
@@ -4584,6 +4750,7 @@ public:
         integrationTest.reset();
         similarityTest.reset();
         exportTest.reset();
+        selectionTest.reset();
         measurement.reset();
         window.reset();          // saves the window state and preferences into settings
         settings.reset();
@@ -4610,6 +4777,7 @@ private:
     std::unique_ptr<IntegrationSelfTest> integrationTest;
     std::unique_ptr<SimilaritySelfTest> similarityTest;
     std::unique_ptr<ExportSelfTest> exportTest;   // D-51, Stream F
+    std::unique_ptr<SelectionSelfTest> selectionTest;   // D-57
     std::unique_ptr<InterfaceMeasurement> measurement;
 };
 

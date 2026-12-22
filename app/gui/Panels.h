@@ -178,6 +178,8 @@ public:
     void dropReorder();
     juce::Rectangle<float> reorderChipBounds() const { return reorderChip; }
     void ensureSelectionVisible();
+    /** Tests: where row `index` is drawn, in this component's coordinates (scrolled). */
+    juce::Rectangle<float> boundsOfRow (int index) const { return itemBounds (index); }
     /** Double-click on a virtual sample's row (doc 10): open it in the sample editor. */
     void mouseDoubleClick (const juce::MouseEvent&) override;
     std::function<void()> onOpenVirtual;
