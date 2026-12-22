@@ -18,3 +18,14 @@
 **Not covered.** A collection shown in its saved order lists offline files (marked) even with "Hide files that are offline" on.
 
 **Screenshots that change.** Every main-window baseline: the search field has the mode control at its right end. The search baseline also has one chip per category and remove marks. None re-captured.
+
+**Commits.** 64fb9a62, 65ad6114, 4f643c40.
+
+**Tests.** `test_typed_query.cpp`: 8 tests (every file found first by its name in both modes; explicit filters still work; removable filters; stored rules list exactly as before). `test_backup_acceptance.cpp`: stored rules of every version written back byte for byte, and a backup with a version 3 rule restored. The reader of 69787c12 refuses version 3 with "the stored query was written by a newer version (query version 3; this version reads 2)". Self-test: 12 of 12 files listed first by name. Results are implementation-reported, from the development workspace (Linux, `gui` build). Self-test: the integration self-test, 121 checks, 0 failed. Full suite: 779 of 783 passed at f9badbee; the four failures are the known intended ones (key/0.3.0, the S-5 harness, S-5 harness finding H1, ai_dsp_port_validation_report).
+
+**Not verified.** Anything on a Mac. Speed on the owner's library.
+
+**Owner retest.**
+1. Type Test123, then 808_Bass_01_F. The file with that name is first in the list each time.
+2. Type "amen 170". Remove the tempo filter with its x; the word is then searched as text.
+3. Click Smart at the right end of the search field and choose Text. Nothing you type becomes a filter.
