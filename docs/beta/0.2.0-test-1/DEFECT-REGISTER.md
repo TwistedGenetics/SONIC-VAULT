@@ -65,6 +65,14 @@ dragged out as if it were processed.
 Four workers run at first because the entries are independent by file; the count falls as each finishes. The lead owns schema changes, merges
 every branch and runs one CI matrix for the consolidated build.
 
+### Lead decisions in this round
+
+- **18:39, 009:** the name and folder rule versions are raised, so an existing library re-derives its automatic names once at the next start, in the
+  background: no decoding, no rebuild, values the owner set, cleared or rejected kept. Conditional on a full before/after list of changed outcomes
+  and tests on a populated schema-14 library.
+- **18:39, 013:** stored searches gain a version 3 with an "exact text" mark, written only when needed; existing smart folders keep the old, unchanged
+  reading. No database schema change. A build older than this one refuses such a folder as "newer" instead of misreading it. ADR-0035 (draft with C).
+
 ## 3. Rules specific to this round
 
 1. **Protect what passed.** Before changing an area, the behaviour the owner confirmed there (D-57 §3) has a regression test.
