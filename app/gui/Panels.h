@@ -35,13 +35,18 @@ public:
     juce::TextEditor& searchField() { return search; }
     void showScopeMenu();
     juce::Rectangle<int> scopeArea() const { return scopeBox; }
+    // SV-BETA-013 (workstream C): the reading of the field ("Smart" or "Text"), and each filter's own remove mark.
+    void showModeMenu();
+    juce::Rectangle<int> modeArea() const { return modeBox; }
+    const std::vector<std::pair<std::string, juce::Rectangle<float>>>& chipAreas() const { return chipBoxes; }
 private:
     void textEditorTextChanged (juce::TextEditor&) override;
     void textEditorReturnKeyPressed (juce::TextEditor&) override;
     juce::Rectangle<float> tabArea (int i) const;
     AppModel& model;
     juce::TextEditor search;
-    juce::Rectangle<int> searchBox, scopeBox;
+    juce::Rectangle<int> searchBox, scopeBox, modeBox;
+    std::vector<std::pair<std::string, juce::Rectangle<float>>> chipBoxes;   // as painted
 public:
     juce::Rectangle<int> searchArea() const { return searchBox; }
 private:

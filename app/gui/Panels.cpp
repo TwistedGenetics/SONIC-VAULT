@@ -112,8 +112,11 @@ void TopBar::resized()
     metaW = juce::jlimit (180.0f, 560.0f, metaW);
     const float right = (float) getWidth() - t.size (S::topBarPadding) - metaW - t.size (S::topBarGap);
     searchBox = juce::Rectangle<float> (left, ((float) getHeight() - t.size (S::searchHeight)) / 2, std::max (200.0f, right - left), t.size (S::searchHeight)).toNearestInt();
+    // SV-BETA-013: how the text is read, at the right end of the field.
+    const int modeW = (int) std::ceil (textWidth (t.font (F::secondary, Weight::semibold), model.searchMode() == search::TypedMode::smart ? "Smart" : "Text")) + 26;
+    modeBox = searchBox.withLeft (searchBox.getRight() - modeW - 4).reduced (0, 4);
     // Text first, chips after it (as in the mockup).
-    const float textW = search.getText().isEmpty() ? (float) searchBox.getWidth() - 44
+    const float textW = search.getText().isEmpty() ? (float) (searchBox.getWidth() - 44 - modeW)
                                                    : std::min ((float) searchBox.getWidth() * 0.55f, textWidth (t.font (F::body), search.getText()) + 18);
     search.setBounds (searchBox.getX() + 36, searchBox.getY() + 1, (int) textW, searchBox.getHeight() - 2);
 }
@@ -185,15 +188,39 @@ void TopBar::paint (juce::Graphics& g)
     t.drawIcon (g, "ui.search", { sb.getX() + 12, cy - 9, 18, 18 }, t.colour (C::ink2));
     float x = (float) search.getRight() + 8;
     const auto cf = t.font (F::secondary, Weight::semibold);
-    for (auto& chip : model.chips())
+    chipBoxes.clear();
+    // SV-BETA-013: every filter has its own remove mark; "Offline hidden" is one of them.
+    auto chips = model.chips();
+    if (model.offlineHidden()) chips.push_back ({ "offline", "Offline hidden", "offline" });
+    for (auto& chip : chips)
     {
-        const juce::String label (chip.label);
-        const float w = pillWidth (label, cf, 9);
-        if (x + w > sb.getRight() - 8) break;
+        const auto label = juce::String::fromUTF8 (chip.label.c_str());
+        const float w = pillWidth (label, cf, 9) + 14;
+        if (x + w > (float) modeBox.getX() - 6) break;
         const bool tempo = chip.kind != "category";
-        drawPill (g, { x, cy - t.size (S::chipHeight) / 2, w, t.size (S::chipHeight) }, label,
-                  tempo ? t.colour (C::chipTempoBg) : t.colour (C::chipCategoryBg), tempo ? t.colour (C::chipTempoInk) : t.colour (C::chipCategoryInk), cf);
+        const auto ink = tempo ? t.colour (C::chipTempoInk) : t.colour (C::chipCategoryInk);
+        const auto box = juce::Rectangle<float> (x, cy - t.size (S::chipHeight) / 2, w, t.size (S::chipHeight));
+        drawPill (g, box, {}, tempo ? t.colour (C::chipTempoBg) : t.colour (C::chipCategoryBg), ink, cf);
+        g.setColour (ink);
+        g.setFont (cf);
+        g.drawText (label, box.withTrimmedLeft (9).withTrimmedRight (18), juce::Justification::centredLeft);
+        const auto cross = juce::Rectangle<float> (box.getRight() - 18, cy - 4, 8, 8);
+        g.drawLine ({ cross.getTopLeft(), cross.getBottomRight() }, 1.6f);
+        g.drawLine ({ cross.getTopRight(), cross.getBottomLeft() }, 1.6f);
+        chipBoxes.push_back ({ chip.id, box });
         x += w + 8;
+    }
+    {
+        const auto r = modeBox.toFloat();
+        const bool smart = model.searchMode() == search::TypedMode::smart;
+        g.setColour (t.colour (C::line));
+        g.fillRect (r.getX() - 2, r.getY() + 4, 1.0f, r.getHeight() - 8);
+        g.setColour (t.colour (smart ? C::ink2 : C::ink));
+        g.setFont (t.font (F::secondary, Weight::semibold));
+        g.drawText (smart ? "Smart" : "Text", r.withTrimmedLeft (6), juce::Justification::centredLeft);
+        juce::Path chev;
+        chev.startNewSubPath (r.getRight() - 14, cy - 2); chev.lineTo (r.getRight() - 10, cy + 2); chev.lineTo (r.getRight() - 6, cy - 2);
+        g.strokePath (chev, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
     // Status: MIDI device, CPU, analysis.
@@ -217,6 +244,26 @@ void TopBar::paint (juce::Graphics& g)
         rx += textWidth (mf, cpuLine) + 14;
     }
     g.drawText (statusLine, juce::Rectangle<float> (rx, 0, (float) getWidth() - rx - pad, (float) getHeight()), juce::Justification::centredLeft, true);
+}
+
+/** SV-BETA-013: how the search text is read, and whether files on a drive that is away are listed. */
+void TopBar::showModeMenu()
+{
+    juce::PopupMenu m;
+    const bool smart = model.searchMode() == search::TypedMode::smart;
+    m.addItem (1, "Smart: categories, tempo and notes become filters", true, smart);
+    m.addItem (2, "Text: search for the words as typed", true, ! smart);
+    m.addSeparator();
+    m.addItem (3, "Hide files that are offline", true, model.offlineHidden());
+    juce::Component::SafePointer<TopBar> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (modeBox)), [safe] (int r)
+    {
+        if (! safe || r <= 0) return;
+        if (r == 3) safe->model.setOfflineHidden (! safe->model.offlineHidden());
+        else safe->model.setSearchMode (r == 1 ? search::TypedMode::smart : search::TypedMode::text);
+        safe->resized();
+        safe->repaint();
+    });
 }
 
 void TopBar::showScopeMenu()
@@ -257,6 +304,13 @@ void TopBar::mouseUp (const juce::MouseEvent& e)
         if (owner != nullptr) SavedSearchPanel::show (*owner, model, owner->getLocalArea (this, searchBox));
         return;
     }
+    if (modeBox.contains (e.getPosition())) { showModeMenu(); return; }
+    for (const auto& [id, area] : chipBoxes)
+        if (area.contains (e.position))
+        {
+            if (id == "offline") model.setOfflineHidden (false); else model.removeChip (std::string (id));
+            resized(); repaint(); return;
+        }
     if (searchBox.contains (e.getPosition())) search.grabKeyboardFocus();
 }
 
@@ -2106,7 +2160,8 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
                 g.setFont (tf);
                 if (label.isNotEmpty()) g.drawText (label, box.withTrimmedLeft (icon != nullptr ? 27 : 9), juce::Justification::centredLeft, true);
             };
-            if (savedOrderList && ! row->libraryOnline)
+            // SV-BETA-013: a search result on a drive that is away says so (it could look playable otherwise).
+            if ((savedOrderList || model.queryText().trim().isNotEmpty()) && ! row->libraryOnline)
                 tag (juce::String::fromUTF8 (row->libraryName.c_str()) + " offline", "Offline", "ui.missing", C::warnBg, C::warnBorder, C::warnInk, true);
             else if (kindOfRow && kindOfRow->kind == AppModel::ManualRow::Kind::virtualSample && kindOfRow->links > 1)
                 tag (juce::String::fromUTF8 ("Linked \xC2\xB7 in ") + juce::String (kindOfRow->links) + " places", "Linked", "ui.link", C::panel, C::sky, C::sky, false);

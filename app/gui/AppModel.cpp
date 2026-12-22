@@ -263,6 +263,7 @@ void AppModel::startWatching()
 void AppModel::setQueryText (const juce::String& t)
 {
     text = t;
+    if (text.trim().isEmpty()) typedOptions.removed.clear();      // SV-BETA-013: a new search starts with every filter
     runQuery();
 }
 
@@ -310,7 +311,10 @@ void AppModel::runQuery()
     manual.reset();
     manualRows.clear();
     if (smartEvaluator) smartEvaluator->cancel();
-    parsed = search::parseQueryText (*vocab, text.toStdString());
+    // SV-BETA-013: names typed in full are never hidden by the filters the text makes.
+    typed = search::parseTyped (*vocab, text.toStdString(), typedOptions);
+    typed.query = engineSearch->withExactNames (std::move (typed.query));
+    parsed = typed;
     auto& q = parsed.query;
     switch (src.kind)
     {
@@ -340,12 +344,11 @@ void AppModel::runQuery()
             else stored = transientSmart;
             if (! stored)
             {
-                auto extra = search::parseQueryText (*vocab, src.smartText + " " + text.toStdString());
-                q = extra.query;
+                q = search::parseQueryText (*vocab, src.smartText).query;
+                if (! text.trim().isEmpty()) q.also = { typed.query };
                 break;
             }
             auto sq = *stored;
-            if (const auto typed = trim (text.toStdString()); ! typed.empty()) sq.text = trim (sq.text + " " + typed);
             auto compiled = search::compile (sq, *db, *vocab);
             if (! compiled.ok())
             {
@@ -360,6 +363,9 @@ void AppModel::runQuery()
                 notify (onSelection);
                 return;
             }
+            // What is typed narrows the folder's results; it is not added to the folder's rules.
+            if (! text.trim().isEmpty()) compiled.query.also = { typed.query };
+            compiled.query.hideOffline = hideOffline;
             q = compiled.query;
             if (compiled.match == search::SmartQuery::Match::any && ! compiled.anyOf.empty())
             {
@@ -384,6 +390,7 @@ void AppModel::runQuery()
         case SourceKind::review:     q.needsReview = true; break;
         case SourceKind::all: break;
     }
+    q.hideOffline = hideOffline;
     q.limit = pageSize;
     pages.clear();
     // Timed as in the benchmark: count, then the first page (which the browser would load next anyway).
@@ -1354,7 +1361,7 @@ void AppModel::evaluateSmartAny (std::optional<std::int64_t> keepSelected, bool 
     smartAnyDirty = false;
     smartPending = true;
     const auto flag = alive;
-    smartEvaluator->start (smartAnyQuery, [this, flag, keepSelected] (search::SmartEvaluator::Result r)
+    smartEvaluator->start (smartAnyQuery, smartAny->query.also, hideOffline, [this, flag, keepSelected] (search::SmartEvaluator::Result r)
     {
         // On the worker: hand the rows to the message thread; a newer evaluation or a closed model drops them.
         juce::MessageManager::callAsync ([this, flag, keepSelected, r = std::move (r)]() mutable
@@ -1751,6 +1758,63 @@ Detail AppModel::detail (std::int64_t id)
             d.suggestions.push_back (std::move (row));
         }
     }
+    // SV-BETA-008: the evidence for the root note, each source on its own row, and the tempo and key suggestions.
+    {
+        static const char* const pcNames[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+        const auto naming = middleC4 ? NoteNaming::c4IsMiddleC : NoteNaming::c3IsMiddleC;
+        const bool mine = d.attributeSource.count ("root_note") && d.attributeSource.at ("root_note").rfind ("user_", 0) == 0;
+        auto note = [&] (int midi) { return midiNoteName (midi, naming) + "  (MIDI " + std::to_string (midi) + ")"; };
+        auto offer = [&] (int midi) { return ! (mine && d.row.rootMidi == midi); };
+        for (const auto& e : library::rootNoteEvidence (*db, id))
+        {
+            Detail::ReviewRow r;
+            r.field = "root_note"; r.number = e.midi; r.canAccept = offer (e.midi);
+            if (e.source == "embedded") { r.label = "In the file"; r.value = note (e.midi); r.meta = "the key a sampler maps it to; not a measured pitch"; }
+            else if (e.source == "dsp")
+            {
+                r.label = "Measured";
+                const double exact = e.detectedMidi.value_or (e.midi);
+                const int nearest = (int) std::lround (exact);
+                r.number = nearest; r.canAccept = offer (nearest);
+                r.value = note (nearest);
+                r.meta = (e.hz ? fmt1 (*e.hz, 1) + " Hz, " : std::string()) + "MIDI " + fmt1 (exact, 2);
+            }
+            else if (! e.explicitOctave) continue;       // the measured pitch under the name's letter: listed as both
+            else { r.label = e.source == "folder" ? "Folder" : "File name"; r.value = note (e.midi); r.meta = "octave written in the name"; }
+            d.rootReview.push_back (std::move (r));
+        }
+        for (const char* source : { "filename", "folder" })
+            if (auto pc = library::nameNoteWithoutOctave (*db, id, source))
+                d.rootReview.push_back ({ "root_note", std::string (source) == "folder" ? "Folder" : "File name", pcNames[*pc], "no octave written, so no root note on its own", {}, {}, {}, false, false, false });
+        for (const auto& g : library::suggestionsFor (*db, id))
+        {
+            if (! g.hasValue || ! g.applies || (g.stage != "root_note" && g.stage != "tempo" && g.stage != "key")) continue;
+            Detail::ReviewRow r;
+            r.field = g.stage == "tempo" ? "bpm" : g.stage;
+            r.method = g.method;
+            r.suggestion = true;
+            r.meta = g.method + (g.current ? "" : ", older");
+            if (g.stage == "root_note")
+            {
+                r.label = "Suggested";
+                if (g.number) { r.number = std::round (*g.number); r.value = note ((int) *r.number); r.canAccept = offer ((int) *r.number); }
+                else { r.value = pcNames[((g.pitchClass.value_or (0) % 12) + 12) % 12]; r.meta += ", octave undetermined"; }
+            }
+            else if (g.stage == "tempo" && g.number)
+            {
+                r.label = "Tempo"; r.number = std::round (*g.number * 10) / 10; r.value = fmt1 (*g.number, 1) + " BPM";
+                r.canAccept = ! (g.fieldSource.rfind ("user_", 0) == 0 && d.row.bpm == r.number);
+            }
+            else if (g.stage == "key" && g.text)
+            {
+                r.label = "Key"; r.text = *g.text; r.value = *g.text;
+                r.canAccept = ! (g.fieldSource.rfind ("user_", 0) == 0 && d.row.key == g.text);
+            }
+            else continue;
+            r.rejected = library::suggestionRejected (*db, id, r.field, r.method, r.value);
+            (g.stage == "root_note" ? d.rootReview : d.suggestionReview).push_back (std::move (r));
+        }
+    }
     // SV-R24: each editable field's provenance, and what automation would give without your value.
     {
         StallScope scope ("load field provenance");
@@ -1965,6 +2029,24 @@ void AppModel::resetField (std::int64_t id, const std::string& field)
         else library::resetUserAttribute (*db, id, field, middleC4);
     });
     afterEdit (id, true);
+}
+
+void AppModel::acceptReview (std::int64_t id, const Detail::ReviewRow& r)
+{
+    if (! r.canAccept || (! r.number && ! r.text)) return;
+    recordEdit (id, r.field, "Accept " + fieldLabel (r.field), [&]
+    {
+        library::setUserAttribute (*db, id, r.field, r.number, r.text, false);
+        if (r.suggestion) library::answerSuggestion (*db, id, r.field, r.method, r.value, true);
+    });
+    afterEdit (id, false);
+}
+void AppModel::rejectReview (std::int64_t id, const Detail::ReviewRow& r)
+{
+    if (! r.suggestion || refuseWhileOrganisationJob ("Could not record the decision")) return;   // SV-R26 (writesBlocked)
+    try { library::answerSuggestion (*db, id, r.field, r.method, r.value, false); editError.clear(); }
+    catch (const std::exception& ex) { editError = std::string ("Could not record the decision: ") + ex.what(); log::error (editError); notify (onStatus); return; }
+    notify (onSelection);
 }
 
 void AppModel::clearField (std::int64_t id, const std::string& field)

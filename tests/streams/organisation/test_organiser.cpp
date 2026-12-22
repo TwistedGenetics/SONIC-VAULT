@@ -796,7 +796,7 @@ TEST_CASE ("D-38: smart folders match All or Any of their rules; Any is the unio
     CHECK (anyJson == "{\"version\":2,\"categories\":[\"bass.reese\"],\"bpmMin\":170,\"bpmMax\":176,\"favouritesOnly\":true,\"sort\":\"bpm\",\"match\":\"any\"}");
     CHECK (*sv::search::parseSmartQuery (anyJson).query == any);
     CHECK_FALSE (sv::search::parseSmartQuery ("{\"version\":2,\"match\":\"some\"}").query);
-    CHECK (sv::search::parseSmartQuery ("{\"version\":3,\"match\":\"any\"}").newerVersion);
+    CHECK (sv::search::parseSmartQuery ("{\"version\":" + std::to_string (sv::search::smartQueryVersion + 1) + ",\"match\":\"any\"}").newerVersion);
     // A huge version number is reported as written, never cast to an integer (libFuzzer found the cast,
     // a float-cast-overflow under clang's UBSan, on 14 December 2026).
     {

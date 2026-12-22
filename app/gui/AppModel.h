@@ -16,6 +16,7 @@
 #include "sv/search/SmartQuery.h"
 #include "sv/search/SmartEvaluator.h"
 #include "sv/similarity_service/LibrarySimilarity.h"
+#include "sv/search/TypedQuery.h"
 #include "sv/virtual/Organiser.h"
 #include "sv/virtual/OrganisationWorker.h"
 #include "sv/virtual/UndoSession.h"
@@ -195,6 +196,16 @@ struct Detail
     /** Stream D (D-51): the suggestions of the Analysis tab (tempo, key, root note, octave check): never applied. */
     struct SuggestionRow { std::string label, value, meta; bool stale = false; };
     std::vector<SuggestionRow> suggestions;
+    /** SV-BETA-008: every piece of evidence for a field, each on its own row, with what you can do about it. Nothing
+        here is applied until you accept it; a value you set is never replaced. */
+    struct ReviewRow
+    {
+        std::string field, label, value, meta, method;
+        std::optional<double> number;            // root_note: MIDI note number; bpm: BPM
+        std::optional<std::string> text;         // key
+        bool suggestion = false, canAccept = false, rejected = false;
+    };
+    std::vector<ReviewRow> rootReview, suggestionReview;             // root note; tempo and key
     /** SV-R24: for category, content_type, root_note, bpm and key: whether the value is automatic,
         yours ("manual") or "none" set by you ("cleared"), and what automation would give. */
     std::map<std::string, library::UserFieldState::Mode> fieldMode;
@@ -239,7 +250,16 @@ public:
     const std::vector<juce::String>& recentSearches() const { return recent; }
     void noteRecentSearch (const juce::String& text);
     juce::String queryText() const { return text; }
-    const std::vector<search::Chip>& chips() const { return parsed.chips; }
+    const std::vector<search::Chip>& chips() const { return typed.chips; }
+    // SV-BETA-013 (workstream C): how the search field is read (search::parseTyped), and offline files.
+    search::TypedMode searchMode() const { return typedOptions.mode; }
+    void setSearchMode (search::TypedMode m) { typedOptions.mode = m; typedOptions.removed.clear(); runQuery(); }
+    /** Removes one automatic filter: its words are searched as plain text until the field is emptied. */
+    void removeChip (const std::string& id) { typedOptions.removed.insert (id); runQuery(); }
+    bool offlineHidden() const { return hideOffline; }
+    void setOfflineHidden (bool on) { hideOffline = on; runQuery(); }
+    /** What is typed, as it was read (a smart folder's own rules are not in it). */
+    const search::ParsedQuery& typedQuery() const { return typed; }
     void setSource (const Source& s);
     const Source& source() const { return src; }
     /** SV-R43: the search scope, as the scope selector and the browser show it. */
@@ -435,6 +455,9 @@ public:
     /** SV-R24: the automatic value again (category, content_type, root_note, bpm, key). */
     void resetField (std::int64_t id, const std::string& field);
     /** SV-R24: "none, set by you" (category, root_note, bpm, key). */
+    /** SV-BETA-008: accept makes the row's value yours (one undo step); reject records the answer, changing no value. */
+    void acceptReview (std::int64_t id, const Detail::ReviewRow& row);
+    void rejectReview (std::int64_t id, const Detail::ReviewRow& row);
     void clearField (std::int64_t id, const std::string& field);
     /** One Edit > Undo for metadata edits (SV-R24, kept for the session) and organisation steps (F-06
         journal), newest first. Only this session's steps: `while (canUndo()) undo();` never reaches
@@ -701,6 +724,9 @@ private:
     juce::String text;
     std::vector<juce::String> recent;
     search::ParsedQuery parsed;
+    search::ParsedQuery typed;                 // SV-BETA-013: the search field alone
+    search::TypedOptions typedOptions;
+    bool hideOffline = false;
     Source src;
     View view = View::grid;
     std::int64_t total = 0;

@@ -734,16 +734,8 @@ SmartFolderEditor::Setup SmartFolderEditor::forNew (AppModel& model, std::option
     const auto text = model.queryText().trim().toStdString();
     if (! text.empty())
     {
-        const auto& vocab = model.vocabulary();
-        const auto parsed = search::parseQueryText (vocab, text);
-        auto slugOf = [&] (std::int64_t id) { for (auto& term : vocab.all()) if (term.taxonId == id) return term.slug; return std::string(); };
-        s.query.text = parsed.query.text;
-        for (auto id : parsed.query.categories) if (auto slug = slugOf (id); ! slug.empty()) s.query.categories.push_back (slug);
-        for (auto id : parsed.query.genres) if (auto slug = slugOf (id); ! slug.empty()) s.query.genres.push_back (slug);
-        s.query.bpmMin = parsed.query.bpmMin;
-        s.query.bpmMax = parsed.query.bpmMax;
-        s.query.pitchClass = parsed.query.pitchClass;
-        s.query.minRating = parsed.query.minRating;
+        // SV-BETA-013: as the search field reads it now (its mode, and without the filters removed there).
+        s.query = search::storedForm (model.vocabulary(), s.query, model.typedQuery());
     }
     return s;
 }
@@ -925,6 +917,12 @@ search::SmartQuery SmartFolderEditor::query() const
                 else if (! key.empty()) q.libraryUuid = key;
                 break;
         }
+    }
+    // SV-BETA-013: new words are read as the search field reads them; the words the rules came with keep their meaning.
+    if (q.text != base.text)
+    {
+        q.textExact = false;
+        if (! search::readsTheSame (model.vocabulary(), q.text)) q = search::storedForm (model.vocabulary(), q, search::parseTyped (model.vocabulary(), q.text));
     }
     q.match = match.getSelectedId() == 2 ? search::SmartQuery::Match::any : search::SmartQuery::Match::all;
     return q;
@@ -2477,7 +2475,7 @@ void SavedSearchPanel::mouseUp (const juce::MouseEvent& e)
         const bool wordsOnly = ss.query.categories.empty() && ss.query.genres.empty() && ! ss.query.bpmMin && ! ss.query.bpmMax && ! ss.query.pitchClass && ! ss.query.minRating
                             && ! ss.query.favouritesOnly && ss.query.match == search::SmartQuery::Match::all;
         close();
-        if (wordsOnly) model.setQueryText (utf8 (ss.query.text));
+        if (wordsOnly && ! ss.query.textExact && search::readsTheSame (model.vocabulary(), ss.query.text)) model.setQueryText (utf8 (ss.query.text));
         else model.showSmartQuery (ss.query, ss.name);
         return;
     }
