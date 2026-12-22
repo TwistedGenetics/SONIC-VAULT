@@ -117,23 +117,44 @@ from SQLite's Git mirror (tag `version-3.55.0`): `sqlite3.c` SHA3-256
 `0ec0baba5c3f7d2a1b50193495f90d4336bf218d7d10ee29af0c7dedf16d3156`, identical to the release log; source id
 `2026-12-07 14:18:39 c63252be…a985`. It was used for the KI-71 reproduction (section 4), not for Sonic Vault's code.
 
-**A local build of Sonic Vault on 3.55.0 was planned for 15 December and not run.** The plan was an `asan` build
+**A local build of Sonic Vault on 3.55.0 was planned for 15 December and not run then** (it was run on 22 December, below)**.** The plan was an `asan` build
 through `-DSV_USE_SYSTEM_SQLITE=OFF -DFETCHCONTENT_SOURCE_DIR_SQLITE=…`. It was dropped under the lead's throughput
 rule of 03:25 UTC: the build queue held 18 jobs on two cores, this branch changes no threading, and run 17's Linux
 job had already run the whole suite under ASan and UBSan on 3.55.0 (section 5).
-- **So the downgrade check (section 7, item 4) has not been run.** It needs a `svault` built on 3.55.0; none exists
-  here. The procedure, for a reviewer or a later job:
-  1. Copy `tests/fixtures/legacy/library-532f7f9-schema7.sqlite` to `<dir>/data/library.sqlite`.
-  2. Run `svault --db <dir>/data/library.sqlite libraries` with a 3.55.0 build. It migrates the library and
-     writes `<dir>/data/backups/*.sqlite`.
-  3. Open both files with SQLite 3.50.4's shell and run `PRAGMA integrity_check` (expected: `ok`).
-  4. Count `sample_files` and `sample_user` (unchanged by the migration).
+**22 December 2026: a local build on 3.55.0, and the downgrade check (section 7, item 4). Result: passed.**
+- **Commit and build.** `integration-work/A-beta5` at `bbf1cbae`'s code (integration `1a58ba3b`, schema 14); the `asan`
+  kind (libraries and `svault`, ASan and UBSan, GCC 13.3.0, cloud VM, 2 cores) with
+  `-DSV_USE_SYSTEM_SQLITE=OFF -DFETCHCONTENT_SOURCE_DIR_SQLITE=<the amalgamation above>`. The built `svault` contains
+  "3.55.0" and the source id `2026-12-07 14:18:39 c63252be…a985`. The build was deleted afterwards (disk rule).
+- **Method** (`svrun`, one job):
+  1. `tests/fixtures/legacy/library-532f7f9-schema7.sqlite` (the owner's library at the Phase 1 closeout, written by the
+     3.50.4 build) copied to a scratch folder.
+  2. `svault --db … libraries` with the 3.55.0 build: it migrated the library from schema 7 to 14 and wrote
+     `backups/library-v7-2026-12-22T01-22-00.596Z.sqlite` first. Exit 0.
+  3. Both files opened with SQLite **3.50.4**'s own shell (built 14 December from the released sources, GCC, UBSan).
+- **Results.**
+
+| File | Opened by 3.50.4 | `PRAGMA integrity_check` | journal mode | Tables | `sample_files` | `sample_user` |
+|---|---|---|---|---|---|---|
+| The migrated library (schema 14, written by 3.55.0) | yes, exit 0 | ok | wal | 60 | 13 | 4 |
+| The backup (schema 7, copied by 3.55.0) | yes, exit 0 | ok | wal | 49 | 13 | 4 |
+
+  - Then 3.50.4 wrote to the migrated library (a table created, a row inserted, the table dropped; integrity ok), the
+    3.55.0 `svault` opened it again (exit 0), and 3.50.4's integrity check was ok again. No UBSan report from the shell.
+  - So a library and a backup written by the 3.55.0 build are readable and writable by 3.50.4's SQLite. Going back to the
+    Phase 1 build still means restoring the backup or the copied folder: that build refuses schema 14 by design.
+- **Tests on this 3.55.0 build** (`svtest … -R "sqlite|SQLite|WAL|upgrade|Upgrade|migration|schema|SV-R03|backup"`): 39 of
+  39 passed under ASan and UBSan, among them the guard test (passed, not skipped), SV-R03 and the upgrade chain; no
+  sanitizer report. The whole suite was not run locally on 3.55.0 (CI's Linux job does that on every integration run).
+- **Not covered:** macOS and Windows (CI only); the Phase 1 application itself opening the backup on a Mac (a reviewer or
+  the owner can: section 7).
+
 
 **Run locally on the system SQLite 3.45.1 (KI-17), not on 3.55.0:** the gui configuration's whole suite at
 `38a54b92`'s code. 607 tests: 601 passed, 3 skipped, 3 failed (the intended three). The guard test was skipped, as
 designed. The app's editor, integration and evidence self-tests also ran on 3.45.1.
 
-**Not run on 3.55.0 here:** any of Sonic Vault's tests, the app, or the downgrade check. On 3.55.0 the integrated beta
+**Not run on 3.55.0 here:** the app and its self-tests, and the whole suite (39 tests and the downgrade check were, on 22 December). On 3.55.0 the integrated beta
 ran only in CI (run 17), including ThreadSanitizer, macOS and Windows.
 
 ## 7. What a reviewer checks
@@ -159,5 +180,5 @@ ran only in CI (run 17), including ThreadSanitizer, macOS and Windows.
 - The race itself is not reproduced (section 3).
 - The 3.50.7 backport is not verified.
 - No macOS or Windows run outside CI.
-- The downgrade check (section 6) has not been run.
+- The downgrade check (section 6) was run on 22 December on Linux and passed; not on a Mac.
 - The 3.55.0 results for the integrated beta are CI's (run 17, section 5); none are local.
