@@ -2433,7 +2433,12 @@ void PackBuilderPanel::paint (juce::Graphics& g)
             place (exportLabel, [this, scope = *sel] { exportScope (scope); });
             place ("Clear", [this] { host.appModel().clearSelection(); repaint(); });
         }
-        if (onChooseInBrowse) place (n > 0 ? "Add or change in Browse" : "Choose in Browse", [this] { onChooseInBrowse(); });
+        chooseArea = {};
+        if (onChooseInBrowse)
+        {
+            place (n > 0 ? "Add or change in Browse" : "Choose in Browse", [this] { onChooseInBrowse(); });
+            if (! hot.empty()) chooseArea = hot.back().area;
+        }
         text (g, statement ((std::size_t) n, items.empty() ? std::string() : items.front().name), { x + 160, y, ax - x - 170, 60 }, 15.5f, Weight::regular, col (n > 0 ? C::ink : C::ink2));
         float ry = y + 62;
         chosenArea = { x, ry, w, (float) shown * rowH };

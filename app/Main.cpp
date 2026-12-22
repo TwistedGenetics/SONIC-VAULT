@@ -5342,7 +5342,16 @@ private:
                 bool realNames = panel->chosen().size() == 2;
                 for (auto& c : panel->chosen()) realNames = realNames && c.name == nameOf (c.ref.id);
                 snap ("pack-builder-two.png");
-                panel->onChooseInBrowse();
+                {
+                    // the button itself, pressed and released: the click leaves the tab, which deletes the panel that took it
+                    juce::Component& c = *panel;
+                    const auto at = panel->chooseInBrowseArea().getCentre();
+                    check (! panel->chooseInBrowseArea().isEmpty(), "SV-BETA-011: Add or change in Browse is drawn");
+                    c.mouseDown (mouse (c, at, left()));
+                    c.mouseUp (mouse (c, at, left()));
+                    panel = nullptr;
+                    check (packPanel() == nullptr && main.topBar().activeTab == 0, "SV-BETA-011: a click on it goes back to Browse");
+                }
                 click (8, cmd);                                                     // one more, from Browse
                 const auto chosen = model->selectedSampleIds();
                 main.selectTab (2);
