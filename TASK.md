@@ -38,3 +38,9 @@ It supersedes the requirement to keep all six streams continuously active; every
 Beta stabilisation and Independent Engineering Review 04, recorded verbatim in
 [docs/parallel/owner-instructions/2026-12-22-beta-stabilisation-and-review-04.md](docs/parallel/owner-instructions/2026-12-22-beta-stabilisation-and-review-04.md).
 Three P0 blockers first; complete Review 04 and notify the owner; one integration checkpoint; a CI DMG is an engineering test build.
+
+## Update, 22 December 2026, 10:41 (owner direction D-55)
+
+Final beta stabilisation and Review 04, recorded verbatim in
+[docs/parallel/owner-instructions/2026-12-22-final-beta-stabilisation-and-review-04.md](docs/parallel/owner-instructions/2026-12-22-final-beta-stabilisation-and-review-04.md).
+Two new findings (export transaction integrity; dither behaviour); eight essential owner decisions; notify the owner when Review 04 is ready.

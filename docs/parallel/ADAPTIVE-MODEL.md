@@ -31,6 +31,7 @@ evidence (former C), then near duplicates (former E), then key and analysis (for
 | 22 Dec 09:57 | 3 | Stream 3 finished its P1 list (`F-d52` `5c4ba886`) and has one short follow-up; it stops after it until the checkpoint |
 | 22 Dec 09:59 | 2 to 3 | Stream 2's second worker (former E) finished (`E-d52` `9f444e98`); its third (former D) started on key and the port report. Stream 3 on a short follow-up; Stream 1 running |
 | 22 Dec 10:26 | 2 | Stream 3 suspended (D-54 §5: no meaningful authorised work left before the checkpoint; `F-d52` `fc93d7bc`; P2.6 and P3 outstanding). Streams 1 and 2 running |
+| 22 Dec 10:42 | 3 | D-55: the former export worker is reactivated temporarily for two reviewer findings (export transaction integrity; dither behaviour) and the item 43 text-size comparison. Justification: named by the owner, independent files (`sv_export`, export sheets), defined deliverables, needed before the checkpoint. It is suspended again when they are pushed |
 
 ## 3. Preserved checkpoints (nothing is deleted, reset or restarted; rule 11)
 
@@ -63,6 +64,7 @@ Classification is the lead's proposal. **Deferring any approved functionality fr
 | P0-1 | Intermittent macOS ClipLoader failures (KI-74): application or harness, shown with deterministic tests, accepted by the reviewer | 1 | Implementation-reported as a test defect twice (runs 20 and 25); **not resolved** until reviewed and repeated on macOS |
 | P0-2 | Migration 7 → 14 cannot damage an existing library: kill during migration, backup failure, disk full, read-only volume | 1 | Backup-first and the 3.55.0 downgrade check exist; the interrupted and failure paths are being tested |
 | P0-3 | SQLite 3.55.0 (KI-73 WAL-reset fix) independently accepted | 1, reviewer | Evidence package exists; reviewer has not answered |
+| P0-4 | **Export transaction integrity (D-55 finding 1):** an interrupted export can leave a completed-looking pack without its beside-manifest (the two-rename window Stream 3 reported as untested) | 3 | Being fixed with fault injection at every stage |
 
 ### P1: required for the integrated beta
 
@@ -77,6 +79,7 @@ Classification is the lead's proposal. **Deferring any approved functionality fr
 | P1-7 | Export failure never leaves a pack that looks complete; sources unchanged; "unverified" labels and no mono claim enforced by test | 3 | Done on `F-d52` `5c4ba886` (44 failure cases; three defects fixed: an all-failed export wrote a manifest-only pack and reported completed with errors; a failed export's report said "0 problems"; the service accepted a mono request). Two small gaps being closed |
 | P1-8 | Owner testing checklist, migration and recovery instructions, known limitations | 3 | Written (`docs/beta/0.2.0-test-1/` on `F-d52`); the lead checks them against Stream 1's migration evidence before the gate |
 | P1-9 | GUI and workflow consistency pass across streams' screens | 3 | Done: four fixed in the export sheets, nine listed by owner (plain defects being fixed; two wait on owner item 32) |
+| P1-11 | **Dither (D-55 finding 2):** the planner requests TPDF on every integer render or conversion, the screen says "When reducing"; policy, verification and truthful GUI, planner, renderer and manifest | 3, with the renderer (former C's file) | Being investigated; the policy goes to the reviewer |
 | P1-10 | Beta gate package (D-52 §8) and the candidate DMG from one full CI run | Lead | After P0 and P1 |
 
 ### P2: desirable, recommended to follow the beta
