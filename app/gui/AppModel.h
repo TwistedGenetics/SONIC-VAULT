@@ -371,6 +371,8 @@ public:
     void returnTo (const Source& s, SelectionSet kept);
     /** The identity of a listed row, or nothing outside the results. */
     std::optional<RowIdentity> identityAt (int index);
+    /** That row is still in the library, and is the sample it was when it was chosen (SV-ENG-005). */
+    bool stillThere (const RowIdentity& r);
     bool isSelected (int index) { const auto r = identityAt (index); return r && chosen.contains (*r); }
     /** The chosen catalogue samples that are still in the library, in the order they were chosen (a range in list order). */
     std::vector<std::int64_t> selectedSampleIds();
@@ -737,6 +739,8 @@ public:
     void setC4IsMiddleC (bool b) { middleC4 = b; notify (onData); }
 
     std::function<void()> onResults, onSelection, onData, onStatus, onTransport;
+    /** A library was removed: windows that list samples of their own read them again (SV-ENG-005). */
+    std::function<void()> onSamplesRemoved;
     std::function<void()> onWaveforms;   // new waveform levels are ready: repaint (no re-query)
 
 private:
@@ -959,15 +963,22 @@ private:
     /** One step: one sample, or every sample of a batch edit (D-57). */
     struct UndoEntry
     {
-        struct Part { std::int64_t sampleId = 0; library::UserFieldState before, after; };
+        struct Part { std::int64_t sampleId = 0; std::string uuid; library::UserFieldState before, after; };   // the uuid says which sample it was (SV-ENG-005)
         std::vector<Part> parts;
         std::string label;
     };
     bool recordBatch (const std::vector<std::int64_t>& ids, const std::string& field, const std::string& label, const std::function<void (std::int64_t)>& change);
     std::vector<UndoEntry> undoStack, redoStack;
     /** Phase 1's metadata undo and redo, now called through undoSession; false when nothing was applied. */
-    bool metadataUndo();
-    bool metadataRedo();
+    virt::UndoSession::StepResult metadataUndo() { return restoreStep (false); }
+    virt::UndoSession::StepResult metadataRedo() { return restoreStep (true); }
+    /** Writes the newest step's values back (Undo: before, Redo: after) for the samples that are still the ones it changed;
+        a removed sample is left out and said so, and a step with none left is dropped. */
+    virt::UndoSession::StepResult restoreStep (bool redo);
+    /** Takes the steps whose samples are all gone out of both histories, wherever they are. */
+    void dropDeadSteps();
+    std::string sampleUuid (std::int64_t id);
+    void nameRows (std::vector<RowIdentity>& rows);        // writes each row's uuid into it
     void afterOrganisationChange();
     std::unique_ptr<virt::VirtualSampleCopier> virtualCopier;   // Stream B (D-09, D-51): before organiser, which uses it
     std::unique_ptr<virt::Organiser> organiser;          // after db: destroyed before it

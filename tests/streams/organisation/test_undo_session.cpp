@@ -266,3 +266,58 @@ TEST_CASE ("UndoSession: Edit > Undo names an organisation step as soon as it is
     CHECK (session.redoLabel() == "Rename collection \xE2\x80\x9CIntegration set\xE2\x80\x9D");
     CHECK_FALSE (session.undoLabel().empty());
 }
+
+TEST_CASE ("SV-ENG-005: steps dropped by the application leave the session's order right, organisation steps in between", "[organisation][undo][removed]")
+{
+    OrgDb t (true, 0);
+    Organiser o (*t.db);
+    MetadataStack meta;
+    UndoSession session (o, meta.hooks());
+    auto folder = [&] (const char* name) { ORG_REQUIRE_OK (session.organisation ([&] { auto r = o.create (folderNamed (name)); return r ? Result<void>() : Result<void> (r.error()); })); };
+    auto edit = [&] (const char* label) { meta.edit (label); session.otherStepRecorded(); };
+    edit ("A"); folder ("One"); edit ("B"); edit ("C"); folder ("Two"); edit ("D");
+    ORG_REQUIRE_OK (session.undo());                          // D waits for Redo
+    // B and D go: B is the second newest of the undo steps, D the newest of the redo steps.
+    meta.undo.erase (meta.undo.begin() + 1);
+    meta.redo.clear();
+    session.otherStepsDropped ({ 1 }, { 0 });
+    CHECK_FALSE (session.canRedo());
+    std::vector<std::string> order;
+    while (session.canUndo()) { order.push_back (session.undoLabel()); ORG_REQUIRE_OK (session.undo()); }
+    REQUIRE (order.size() == 4);
+    CHECK (order[1] == "C");
+    CHECK (order[3] == "A");
+    CHECK (order[0].find ("Two") != std::string::npos);
+    CHECK (order[2].find ("One") != std::string::npos);
+    CHECK (t.db->scalarInt ("SELECT count(*) FROM collection_nodes") == 0);
+    std::vector<std::string> again;
+    while (session.canRedo()) { again.push_back (session.redoLabel()); ORG_REQUIRE_OK (session.redo()); }
+    CHECK (again == std::vector<std::string> (order.rbegin(), order.rend()));
+}
+
+TEST_CASE ("SV-ENG-005: a step the application finds it can no longer apply to anything goes, and the one before it can be undone", "[organisation][undo][removed]")
+{
+    OrgDb t (true, 0);
+    Organiser o (*t.db);
+    MetadataStack meta;
+    auto hooks = meta.hooks();
+    bool gone = false;
+    const auto undo = hooks.undo;
+    hooks.undo = [&]() -> UndoSession::StepResult
+    {
+        if (! gone) return undo();
+        gone = false;
+        meta.undo.pop_back();
+        return UndoSession::StepResult::Kind::gone;
+    };
+    UndoSession session (o, hooks);
+    meta.edit ("A"); session.otherStepRecorded();
+    meta.edit ("B"); session.otherStepRecorded();
+    gone = true;
+    ORG_REQUIRE_OK (session.undo());
+    CHECK_FALSE (session.canRedo());                          // nothing was changed, so there is nothing to redo
+    CHECK (session.undoLabel() == "A");
+    ORG_REQUIRE_OK (session.undo());
+    CHECK_FALSE (session.canUndo());
+    CHECK (session.redoLabel() == "A");
+}

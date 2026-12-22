@@ -568,8 +568,8 @@ void Scanner::run (std::int64_t onlyLibrary)
             std::vector<std::int64_t> pendingRevived;
             double pendingSince = -1;
             auto insFolder = db->prepare ("INSERT INTO folders (library_id, parent_id, name, rel_path, depth) VALUES (?1, ?2, ?3, ?4, ?5)");
-            auto insSample = db->prepare ("INSERT INTO sample_files (uuid, library_id, folder_id, rel_path, filename, extension, size_bytes, mtime_ns, status, scan_stage, first_seen_at, last_seen_at)"
-                                          " VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'discovered', 0, ?9, ?9)");
+            auto insSample = db->prepare ("INSERT INTO sample_files (uuid, library_id, folder_id, rel_path, filename, extension, size_bytes, mtime_ns, status, scan_stage, first_seen_at, last_seen_at, id)"
+                                          " VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'discovered', 0, ?9, ?9, ?10)");
             auto ensureFolder = [&] (const std::string& rel) -> std::int64_t
             {
                 if (auto it = folderIds.find (rel); it != folderIds.end()) return it->second;
@@ -594,15 +594,16 @@ void Scanner::run (std::int64_t onlyLibrary)
                 for (const auto id : pendingRevived)
                     db->prepare ("UPDATE sample_files SET status = 'discovered' WHERE id = ?1").bind (1, id).exec();
                 const auto now = nowIso();
+                auto id = db::nextRowId (*db, db::KeptIds::samples);     // SV-ENG-005: never an id a removed file had
                 for (const auto& n : pendingNew)
                 {
                     const std::int64_t folderId = ensureFolder (n.folderRel);
                     insSample.bind (1, newUuid()).bind (2, lib.id).bind (3, folderId).bind (4, n.rel).bind (5, n.leaf).bind (6, n.ext)
-                             .bind (7, n.size).bind (8, n.mtime).bind (9, now).exec();
-                    const auto id = db->lastInsertId();
+                             .bind (7, n.size).bind (8, n.mtime).bind (9, now).bind (10, id).exec();
                     work[n.workIndex].sampleId = id;
                     seen.insert (id);
                     refreshSearchText (*db, id);   // searchable by name before analysis finishes
+                    ++id;
                 }
                 t.commit();
                 pendingNew.clear();

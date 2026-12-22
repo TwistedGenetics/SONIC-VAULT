@@ -190,3 +190,25 @@ TEST_CASE ("SV-ENG-005: a deleted virtual sample's id is not given out again", "
     ORG_REQUIRE_OK (n);
     CHECK (db.scalarInt ("SELECT CAST(value AS INTEGER) FROM app_meta WHERE key = 'virtual_sample_id_floor'", -1) >= id);
 }
+
+TEST_CASE ("SV-ENG-005: Undo of an edit of a virtual sample refuses another one that has its id", "[organisation][removed]")
+{
+    orgtest::OrgDb t (true, 5);
+    auto& db = *t.db;
+    db.prepare ("INSERT INTO recipes (hash, schema_version, render_version, json, created_at) VALUES (?1, '1.0.0', '0.1.0', '{\"stages\":[]}', 'now')")
+        .bindBlob (1, std::string (32, '\x01').data(), 32).exec();
+    db.prepare ("INSERT INTO virtual_samples (uuid, source_sample_id, recipe_id, name, created_at, updated_at) VALUES ('first', ?1, 1, 'First', 'now', 'now')")
+        .bind (1, t.samples (1)[0]).exec();
+    const auto id = db.lastInsertId();
+    Organiser o (db);
+    ORG_REQUIRE_OK (o.record ("Rate", [&] (ChangeRecorder& rec) -> Result<void>
+    {
+        rec.touch ("virtual_samples", id);
+        db.prepare ("UPDATE virtual_samples SET rating = 3 WHERE id = ?1").bind (1, id).exec();
+        return {};
+    }));
+    // Ids given again by a build that did not keep them back; the other one has the same rating, by chance.
+    db.prepare ("UPDATE virtual_samples SET uuid = 'second' WHERE id = ?1").bind (1, id).exec();
+    CHECK_FALSE (o.undo().ok());
+    CHECK (db.scalarInt ("SELECT rating FROM virtual_samples") == 3);
+}
