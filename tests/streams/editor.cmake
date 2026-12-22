@@ -2,7 +2,7 @@
 set(SV_EDITOR_TEST_SOURCES
   ${PROJECT_SOURCE_DIR}/tests/unit/test_main.cpp
   ${CMAKE_CURRENT_LIST_DIR}/editor/test_recipe.cpp)
-foreach(sv_editor_optional test_dsp test_render test_editor_session test_slicing test_processing test_measure test_stretch_eval test_golden test_resampling test_convert test_loudness test_effects test_editor_controller test_render_interface test_editor_document test_editor_keyboard test_slice_detectors test_spectrogram_lanes test_editor_params test_vintage test_channels)
+foreach(sv_editor_optional test_dsp test_render test_editor_session test_slicing test_processing test_measure test_stretch_eval test_golden test_resampling test_convert test_loudness test_effects test_editor_controller test_render_interface test_editor_document test_editor_keyboard test_slice_detectors test_spectrogram_lanes test_editor_params test_vintage test_channels test_stretch_harness_checks)
   if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/editor/${sv_editor_optional}.cpp")
     list(APPEND SV_EDITOR_TEST_SOURCES "${CMAKE_CURRENT_LIST_DIR}/editor/${sv_editor_optional}.cpp")
   endif()
@@ -32,6 +32,12 @@ target_compile_options(sv_s5_pghi PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-
 target_link_libraries(sv_s5_pghi PRIVATE sv_dsp sv_tp_r8brain)
 # r8brain includes <windows.h>, whose min and max macros break std::max (MSVC C2589 in CI run 49480464423)
 target_compile_definitions(sv_s5_pghi PRIVATE $<$<PLATFORM_ID:Windows>:NOMINMAX>)
+# T9 with tg.eval.stereo/1 (S5-EVALUATION-PLAN.md section 10.2) for the WSOLA baseline and tg.eval.pghi/1: evaluation only.
+add_executable(sv_s5_stereo "${CMAKE_CURRENT_LIST_DIR}/editor/eval/s5_stereo.cpp")
+target_include_directories(sv_s5_stereo PRIVATE "${CMAKE_CURRENT_LIST_DIR}/editor")
+target_compile_options(sv_s5_stereo PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>)
+target_compile_definitions(sv_s5_stereo PRIVATE $<$<PLATFORM_ID:Windows>:NOMINMAX>)
+target_link_libraries(sv_s5_stereo PRIVATE sv_dsp sv_tp_r8brain)
 # Review 03 (stream A, finding 6): the editor's host in the app starts no thread of its own (source check).
 add_test(NAME "editor: the app's sample editor starts no thread of its own (background jobs the app waits for)"
          COMMAND ${CMAKE_COMMAND} -DAPP_GUI_DIR=${PROJECT_SOURCE_DIR}/app/gui -P ${CMAKE_CURRENT_LIST_DIR}/editor/tools/check_editor_host_threads.cmake)
