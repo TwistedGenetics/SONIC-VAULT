@@ -1,5 +1,7 @@
 # SONIC-VAULT 0.2.0 Integrated Beta Test 1: proposed scope
 
+**The owner settled the eight decisions this scope depends on (D-58, 22 December 2026). Items 3, 42, 45 and 46 are approved as proposed here.**
+
 Proposed by the lead on 22 December 2026 (D-56 §6). **A proposal: nothing here changes the approved scope until the owner
 approves it.** The eight decisions that settle it are in
 [the essential approval list](../../parallel/owner-package-2026-12-22/B-owner-approval.md) (Part 1). Every approved feature

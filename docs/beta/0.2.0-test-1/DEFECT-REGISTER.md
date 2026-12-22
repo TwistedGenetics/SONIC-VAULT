@@ -39,6 +39,19 @@ with a regression test on a branch) · VERIFIED (passes in CI on macOS) · OWNER
 Also from D-57 §5: analyse selected samples, progress and cancel (after 022); legible inspector; visible measured BPM, pitch and key with
 accept and reject (C); clear unavailable / experimental / validated marks.
 
+### Owner decisions to build in this round (D-58)
+
+| Item | What | Work |
+|---|---|---|
+| 3 b | Near duplicates and the repitched / other-note section off by default, one switch | E, with 010 |
+| 42 b | Visible "not reviewed" badge on the vintage styles | B |
+| 43 b | "Larger interface" setting, 115 %, off by default | F, second wave |
+| 32 yes | Two "Phase 3" sentences corrected; seven baselines for the owner's eye | F, second wave |
+| 45, 46 yes | Mono export and length-preserving stretch stay out; already so | none |
+
+Rule from D-58 for every worker: a stage that cannot run is **named in the interface**, and original audio is never played, exported or
+dragged out as if it were processed.
+
 ## 2. Workstreams
 
 | Work | Owns | Entries |
