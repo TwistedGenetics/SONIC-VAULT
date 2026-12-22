@@ -294,7 +294,16 @@ void resolveSample (db::Database& db, const ResolveInput& in)
     }
 }
 
+static void writeSearchText (db::Database& db, std::int64_t sampleId);
+
 void refreshSearchText (db::Database& db, std::int64_t sampleId)
+{
+    // In a batch once for each sample, after everything else: it is made from what the changes left (db::Batch, SV-R26).
+    if (db.deferInBatch (sampleId, [] (db::Database& d, const std::vector<std::int64_t>& ids) { for (const auto id : ids) writeSearchText (d, id); })) return;
+    writeSearchText (db, sampleId);
+}
+
+static void writeSearchText (db::Database& db, std::int64_t sampleId)
 {
     auto st = db.prepare ("SELECT s.filename, fo.rel_path, COALESCE(u.notes, ''), COALESCE(p.name, ''),"
                           " (SELECT group_concat(t.name, ' ') FROM sample_labels l JOIN taxonomy t ON t.id = l.taxon_id WHERE l.sample_id = s.id AND l.state = 'active'),"

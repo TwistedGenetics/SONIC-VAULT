@@ -23,6 +23,11 @@ struct StatementStore
 {
     std::unordered_map<std::string, std::vector<sqlite3_stmt*>> free;
     std::unordered_set<sqlite3_stmt*> used;
+    // Database::deferInBatch
+    std::vector<std::int64_t> laterRows;
+    std::unordered_set<std::int64_t> laterSeen;
+    Database::RowWork later = nullptr;
+    bool finishing = false;
     bool open = true;
     ~StatementStore() { close(); }
     void close() noexcept
@@ -321,9 +326,21 @@ void Batch::end() noexcept
     db.store->close();                      // a statement still in use is finalised by its owner
     db.store.reset();
 }
+bool Database::deferInBatch (std::int64_t row, RowWork work)
+{
+    if (! store || store->finishing || (store->later != nullptr && store->later != work)) return false;
+    store->later = work;
+    if (store->laterSeen.insert (row).second) store->laterRows.push_back (row);
+    return true;
+}
 Batch::~Batch() { end(); }                  // then `whole` rolls back, unless committed
 void Batch::commit()
 {
+    if (db.store && db.store->later != nullptr && ! db.batchFailed)
+    {
+        db.store->finishing = true;
+        db.store->later (db, db.store->laterRows);
+    }
     end();
     if (db.batchFailed) throw Error ("one part of the change could not be made, so none of it was");
     whole->commit();

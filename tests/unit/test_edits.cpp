@@ -653,7 +653,8 @@ TEST_CASE ("Batch edits store exactly what editing one sample after another stor
                 case 1: lib::clearUserCategory (*db, id); break;
                 case 2: { auto st = db->prepare ("SELECT taxon_id FROM sample_labels WHERE sample_id = ?1 AND state = 'active' LIMIT 1"); st.bind (1, id);
                           if (st.step()) { const auto t = st.int64 (0); st.reset(); lib::rejectLabel (*db, id, t); } break; }
-                case 3: db->exec ("UPDATE sample_labels SET locked = 1 WHERE is_primary = 1 AND sample_id = " + std::to_string (id)); break;
+                case 3: lib::setUserPrimaryCategory (*db, id, cat);        // a locked label is the person's: nothing else in the library locks one
+                        db->exec ("UPDATE sample_labels SET locked = 1 WHERE is_primary = 1 AND sample_id = " + std::to_string (id)); break;
                 case 4: lib::addTag (*db, id, "already"); lib::setRating (*db, id, 5); break;
                 case 5: lib::setNotes (*db, id, "mine, bass"); lib::setFavourite (*db, id, true); break;
                 case 6: lib::setUserAttribute (*db, id, "bpm", 171.0, std::nullopt, true); break;
@@ -730,6 +731,14 @@ TEST_CASE ("Batch edits store exactly what editing one sample after another stor
         go (beforeA, beforeB);
         { INFO ("after Undo again"); requireSame (*a, *b); }
     }
+    // Search finds what the edits left, for a sample edited twice in one batch too.
+    {
+        sv::db::Batch t (*b);
+        lib::addTag (*b, ids[0], "zzfirst"); lib::addTag (*b, ids[0], "zzsecond"); lib::removeTag (*b, ids[0], "zzfirst");
+        t.commit();
+        CHECK (b->scalarInt ("SELECT count(*) FROM sample_fts WHERE sample_fts MATCH 'zzsecond'") == 1);
+        CHECK (b->scalarInt ("SELECT count(*) FROM sample_fts WHERE sample_fts MATCH 'zzfirst'") == 0);
+    }
     // Why it is quick, as counts and not as a time: no savepoint for each sample, the vocabulary read once for each Undo.
     CHECK (savepoints == 0);
     CHECK (vocabularies <= 2);
@@ -776,6 +785,16 @@ TEST_CASE ("A batch is one transaction: a part that fails takes everything back,
             t.commit();
         }());
         CHECK (everything (*db) == was);
+    }
+    SECTION ("a category over a locked automatic label, which the database refuses: refused whole, as one after another")
+    {
+        db->exec ("UPDATE sample_labels SET locked = 1 WHERE is_primary = 1 AND source NOT IN ('user_confirmed', 'user_override') AND sample_id = 5");
+        const auto locked = everything (*db);
+        const auto taxon = db->scalarInt ("SELECT id FROM taxonomy WHERE kind = 'category' AND slug = 'bass'");
+        REQUIRE (db->scalarInt ("SELECT count(*) FROM sample_labels WHERE locked = 1") == 1);
+        CHECK_THROWS (oldpath::setCategory (*db, 5, taxon));
+        CHECK_THROWS ([&] { sv::db::Batch t (*db); for (std::int64_t id : { 4, 5, 6 }) lib::setUserPrimaryCategory (*db, id, taxon); t.commit(); }());
+        CHECK (everything (*db) == locked);
     }
     SECTION ("not committed at all")
     {

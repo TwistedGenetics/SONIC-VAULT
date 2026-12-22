@@ -94,6 +94,12 @@ public:
     std::string sqliteVersion() const;
     const std::filesystem::path& path() const { return file; }
     sqlite3* handle() const { return db; }
+    /** Inside a Batch: keeps `row` for `work`, which commit() runs once, on every row kept (each once, in the order first
+        given), after all the other changes and in the same transaction; true. Outside a Batch: false, do it now.
+        For work that only reads what the changes left, such as a sample's search text: SQLite writes the full-text index
+        out before every statement that can abort, so index writes between other writes cost a write-out each. */
+    using RowWork = void (*) (Database&, const std::vector<std::int64_t>&);
+    bool deferInBatch (std::int64_t row, RowWork work);
     /** True while a transaction is open on this connection. */
     bool inTransaction() const;
 
@@ -144,6 +150,7 @@ private:
     SV-R26). All or nothing: rolls back unless commit() is called. While it is open, on this connection:
      - prepare() gives back a statement compiled earlier for the same text, when that one is free, instead of compiling it
        again;
+     - deferInBatch() holds work back to the end;
      - a Transaction inside it is part of it and makes no savepoint (each savepoint made the full-text index write out
        what it held, for every sample). So a part cannot be rolled back alone: if one is not committed, commit() of the
        batch throws and everything is rolled back. Do not use it round code that catches such a failure and goes on, or
