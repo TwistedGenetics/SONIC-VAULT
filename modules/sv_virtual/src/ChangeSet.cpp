@@ -662,6 +662,9 @@ Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
             if (tgt)
             {
                 if (! hasRecordedColumns (*cur, *exp)) return conflict ("the columns of " + s.rc->table + " changed");
+                // SV-ENG-005: the same row, not another one that was given its id later.
+                if (const Cell* was = find (*exp, "uuid"))
+                    if (const Cell* is = find (*cur, "uuid"); ! is || ! (*is == *was)) return conflict (describe (*s.rc) + " is another one now");
                 for (auto& col : changedColumns (s.rc->before ? *s.rc->before : RowImage {}, s.rc->after ? *s.rc->after : RowImage {}))
                 {
                     const Cell* c = find (*cur, col);
@@ -765,6 +768,8 @@ Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
         auto rank = [] (const Step& s) { return tableRank (s.rc->table); };
         // 4. Deletes, children first.
         std::stable_sort (deletes.begin(), deletes.end(), [&] (const Step& a, const Step& b) { return rank (a) > rank (b); });
+        if (std::any_of (deletes.begin(), deletes.end(), [] (const Step& s) { return s.rc->table == "virtual_samples"; }))
+            db::keepIdsBack (db, db::KeptIds::virtualSamples);     // SV-ENG-005: Redo brings them back under these ids
         for (auto& s : deletes)
         {
             auto st = db.prepare ("DELETE FROM " + ident (s.rc->table) + " WHERE rowid = ?1");

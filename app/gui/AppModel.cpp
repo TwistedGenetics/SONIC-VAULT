@@ -455,7 +455,13 @@ void AppModel::select (int index, bool audition)
     if (audition) selectionStartNs = steadyNs();
     if (total == 0) return;
     selected = juce::jlimit (0, (int) total - 1, index);
-    if (const auto r = identityAt (selected)) { chosen.setOnly (*r); notShown = 0; }
+    if (const auto r = identityAt (selected))
+    {
+        std::vector<RowIdentity> one { *r };
+        nameRows (one);
+        chosen.setOnly (one.front());
+        notShown = 0;
+    }
     ++selectionSerial;              // SV-R26: a result count started before this does not move the selection
     if (! playProblem.empty() || ! playPending.empty())
     {
@@ -481,6 +487,36 @@ std::optional<AppModel::RowIdentity> AppModel::identityAt (int index)
     return std::nullopt;
 }
 
+// ---- which sample a row is (SV-ENG-005) ----------------------------------------------------------------
+std::string AppModel::sampleUuid (std::int64_t id)
+{
+    auto st = db->prepare ("SELECT uuid FROM sample_files WHERE id = ?1");
+    st.bind (1, id);
+    return st.step() ? st.text (0) : std::string();
+}
+
+void AppModel::nameRows (std::vector<RowIdentity>& rows)
+{
+    auto samples = db->prepare ("SELECT uuid FROM sample_files WHERE id = ?1");
+    auto virtuals = db->prepare ("SELECT uuid FROM virtual_samples WHERE id = ?1");
+    for (auto& r : rows)
+    {
+        if (r.kind == RowKind::pending) continue;
+        auto& st = r.kind == RowKind::original ? samples : virtuals;
+        st.reset();
+        st.bind (1, r.kind == RowKind::original ? r.id : -r.id);
+        if (st.step()) r.uuid = st.text (0);
+    }
+}
+
+bool AppModel::stillThere (const RowIdentity& r)
+{
+    if (r.kind == RowKind::pending) return true;                 // not a sample; the saved order's list says when it is gone
+    std::vector<RowIdentity> now { { r.id, r.kind } };
+    nameRows (now);
+    return ! now.front().uuid.empty() && now.front() == r;
+}
+
 int AppModel::indexOfRow (const RowIdentity& r)
 {
     if (manual) return manualIndexOf (r);
@@ -498,8 +534,11 @@ int AppModel::indexOfRow (const RowIdentity& r)
 
 void AppModel::returnTo (const Source& s, SelectionSet kept)
 {
-    setSource (Source (s));
+    // A tab can come back to a library removed meanwhile, or to samples of it (SV-ENG-005).
+    const bool gone = s.libraryId != 0 && ! db->prepare ("SELECT 1 FROM libraries WHERE id = ?1").bind (1, s.libraryId).step();
+    setSource (gone ? Source() : Source (s));
     chosen = std::move (kept);
+    chosen.forget ([this] (const RowIdentity& r) { return stillThere (r); });
     ++selectionSerial;
     placeCurrentRow();
     notify (onResults);
@@ -509,8 +548,11 @@ void AppModel::returnTo (const Source& s, SelectionSet kept)
 void AppModel::toggleSelected (int index)
 {
     StallScope stallScope ("select sample");
-    const auto r = identityAt (index);
+    auto r = identityAt (index);
     if (! r) return;
+    std::vector<RowIdentity> one { *r };
+    nameRows (one);
+    r = one.front();
     ++selectionSerial;
     if (chosen.toggle (*r)) selected = index;
     else
@@ -540,6 +582,7 @@ void AppModel::selectRangeTo (int index)
         const auto ids = search::allResultIds (*engineSearch, parsed.query);
         for (int i = lo; i <= hi && i < (int) ids.size(); ++i) rows.push_back ({ ids[(std::size_t) i], RowKind::original });
     }
+    nameRows (rows);
     ++selectionSerial;
     chosen.setRange (std::move (rows), *r);
     selected = index;
@@ -555,6 +598,7 @@ void AppModel::selectAll()
     else if (smartAny) for (const auto& x : smartRows) rows.push_back ({ x.id, RowKind::original });
     else for (const auto id : search::allResultIds (*engineSearch, parsed.query)) rows.push_back ({ id, RowKind::original });
     if (rows.empty()) return;
+    nameRows (rows);
     ++selectionSerial;
     const auto shown = identityAt (selected);
     chosen.setAll (std::move (rows));
@@ -586,13 +630,13 @@ void AppModel::deselect (const std::vector<RowIdentity>& rows)
 std::vector<std::int64_t> AppModel::selectedSampleIds()
 {
     std::vector<std::int64_t> out;
-    auto st = db->prepare ("SELECT 1 FROM sample_files WHERE id = ?1 AND status <> 'trashed'");
+    auto st = db->prepare ("SELECT uuid FROM sample_files WHERE id = ?1 AND status <> 'trashed'");
     for (const auto& r : chosen.items())
     {
         if (r.kind != RowKind::original) continue;
         st.reset();
         st.bind (1, r.id);
-        if (st.step()) out.push_back (r.id);
+        if (st.step() && (r.uuid.empty() || st.text (0) == r.uuid)) out.push_back (r.id);
     }
     return out;
 }
@@ -2166,6 +2210,7 @@ void AppModel::recordEdit (std::int64_t id, const std::string& field, const std:
     p.sampleId = id;
     try
     {
+        p.uuid = sampleUuid (id);
         p.before = library::captureUserField (*db, id, field);
         change();
         p.after = library::captureUserField (*db, id, field);
@@ -2197,7 +2242,7 @@ bool AppModel::recordBatch (const std::vector<std::int64_t>& ids, const std::str
     {
         // All or nothing, with each statement compiled once and the search index written once (db::Batch, SV-R26).
         db::Batch t (*db);
-        auto there = db->prepare ("SELECT 1 FROM sample_files WHERE id = ?1");
+        auto there = db->prepare ("SELECT uuid FROM sample_files WHERE id = ?1");
         for (const auto id : ids)
         {
             there.reset();
@@ -2205,6 +2250,7 @@ bool AppModel::recordBatch (const std::vector<std::int64_t>& ids, const std::str
             if (! there.step()) continue;
             UndoEntry::Part p;
             p.sampleId = id;
+            p.uuid = there.text (0);
             p.before = library::captureUserField (*db, id, field);
             change (id);
             p.after = library::captureUserField (*db, id, field);
@@ -2355,46 +2401,71 @@ void AppModel::clearField (std::int64_t id, const std::string& field)
     afterEdit (id, true);
 }
 
-bool AppModel::metadataUndo()
+virt::UndoSession::StepResult AppModel::restoreStep (bool redo)
 {
-    if (undoStack.empty()) return false;
-    auto e = undoStack.back();
-    StallScope scope ("undo");
+    using Kind = virt::UndoSession::StepResult::Kind;
+    auto& from = redo ? redoStack : undoStack;
+    auto& to = redo ? undoStack : redoStack;
+    if (from.empty()) return false;
+    const std::string what = redo ? "redo" : "undo";
+    StallScope scope (redo ? "redo" : "undo");
+    auto e = from.back();
+    std::size_t gone = 0;
     try
     {
         db::Batch t (*db);           // a batch goes back whole, or not at all
         std::vector<std::pair<std::int64_t, const library::UserFieldState*>> states;
-        for (const auto& p : e.parts) states.emplace_back (p.sampleId, &p.before);
-        library::restoreUserFields (*db, states, middleC4);
+        {
+            // SV-ENG-005: only samples that are still the ones the step changed.
+            auto there = db->prepare ("SELECT 1 FROM sample_files WHERE id = ?1 AND uuid = ?2");
+            for (const auto& p : e.parts)
+            {
+                there.reset();
+                there.bind (1, p.sampleId).bind (2, p.uuid);
+                if (there.step()) states.emplace_back (p.sampleId, redo ? &p.after : &p.before);
+                else ++gone;
+            }
+        }
+        if (! states.empty()) library::restoreUserFields (*db, states, middleC4);
         t.commit();
     }
-    catch (const std::exception& ex) { editError = std::string ("Could not undo: ") + ex.what(); log::error (editError); notify (onStatus); return false; }
+    catch (const std::exception& ex) { editError = "Could not " + what + ": " + ex.what(); log::error (editError); notify (onStatus); return false; }
     editError.clear();
-    undoStack.pop_back();
-    redoStack.push_back (e);
+    const bool dropped = gone == e.parts.size();
+    from.pop_back();
+    if (! dropped) to.push_back (e);
+    if (gone > 0)
+        editError = dropped ? "Nothing to " + what + " for \u201c" + e.label + "\u201d: " + (gone == 1 ? "its file is" : "its files are") + " no longer in the library."
+                            : (redo ? "Redo" : "Undo") + std::string (" left out ") + std::to_string (gone) + " of " + std::to_string (e.parts.size())
+                                  + " samples of \u201c" + e.label + "\u201d: " + (gone == 1 ? "its file is" : "their files are") + " no longer in the library.";
     afterEdit (0, true);
-    return true;
+    if (gone > 0) notify (onStatus);
+    return dropped ? Kind::gone : Kind::done;
 }
 
-bool AppModel::metadataRedo()
+void AppModel::dropDeadSteps()
 {
-    if (redoStack.empty()) return false;
-    auto e = redoStack.back();
-    StallScope scope ("redo");
-    try
+    auto there = db->prepare ("SELECT 1 FROM sample_files WHERE id = ?1 AND uuid = ?2");
+    auto dropFrom = [&] (std::vector<UndoEntry>& steps)
     {
-        db::Batch t (*db);
-        std::vector<std::pair<std::int64_t, const library::UserFieldState*>> states;
-        for (const auto& p : e.parts) states.emplace_back (p.sampleId, &p.after);
-        library::restoreUserFields (*db, states, middleC4);
-        t.commit();
-    }
-    catch (const std::exception& ex) { editError = std::string ("Could not redo: ") + ex.what(); log::error (editError); notify (onStatus); return false; }
-    editError.clear();
-    redoStack.pop_back();
-    undoStack.push_back (e);
-    afterEdit (0, true);
-    return true;
+        std::vector<std::size_t> places;                        // counted from the newest
+        for (std::size_t i = steps.size(); i-- > 0;)
+        {
+            const bool living = std::any_of (steps[i].parts.begin(), steps[i].parts.end(), [&] (const UndoEntry::Part& p)
+            {
+                there.reset();
+                there.bind (1, p.sampleId).bind (2, p.uuid);
+                return there.step();
+            });
+            if (! living) places.push_back (steps.size() - 1 - i);
+        }
+        const auto n = steps.size();
+        for (const auto place : places) steps.erase (steps.begin() + (std::ptrdiff_t) (n - 1 - place));   // the newest first: the others keep their index
+        return places;
+    };
+    const auto undone = dropFrom (undoStack);
+    const auto redone = dropFrom (redoStack);
+    undoSession->otherStepsDropped (undone, redone);
 }
 
 // ---- screen 08 on the organisation worker (SV-R26) ---------------------------------------------------
@@ -2687,8 +2758,18 @@ void AppModel::removeLibrary (std::int64_t id)
     if (refuseWhileOrganisationJob ("Could not remove the library")) return;   // SV-R26 (writesBlocked)
     const auto stamp = juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H%M%S").toStdString();
     library::removeLibrary (*db, id, opts.database.parent_path() / "backups" / ("before removing a library " + stamp + ".sqlite"));
+    // SV-ENG-005: nothing that names a removed sample by its id outlives it: the undo history, the selection, decoded
+    // sounds, paths, and what the list shows (read again here, not when the worker has counted).
+    dropDeadSteps();
+    chosen.forget ([this] (const RowIdentity& r) { return stillThere (r); });
+    ++selectionSerial;
+    loader.clear();
+    waveformPaths.clear();
+    revalidatedAuditionId = 0;
     if (src.libraryId == id) src = Source();
-    treeDirty = true; startWatching(); refresh (false); notify (onData);
+    runQuery();
+    treeDirty = true; startWatching(); refresh (true); notify (onData);
+    notify (onSamplesRemoved);
 }
 library::RelocationCheck AppModel::relocateLibrary (std::int64_t id, const fs::path& root, bool apply)
 {

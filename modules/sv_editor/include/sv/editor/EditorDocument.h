@@ -97,9 +97,11 @@ public:
     std::shared_ptr<const waveform::Levels> levels() const { return waveLevels; }
 
 private:
-    EditorDocument (db::Database& d, SourceInfo s) : store (d), src (std::move (s)) {}
+    EditorDocument (db::Database& d, SourceInfo s) : database (d), store (d), src (std::move (s)) {}
     Result<void> reloadVersions();
+    Result<void> sourceStillThere();     // the source's id still belongs to its uuid (SV-ENG-005)
     Result<VirtualSampleRecord> saveNew (const std::string& name, std::optional<std::int64_t> variationOf);
+    db::Database& database;
     RecipeStore store;   // on the interface's database connection
     SourceInfo src;
     std::unique_ptr<EditorController> ctl;

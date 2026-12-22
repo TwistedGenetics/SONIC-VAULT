@@ -248,8 +248,9 @@ std::vector<SyntheticRow> generateRows (sv::db::Database& db, int count, unsigne
     };
     auto insS = db.prepare ("INSERT INTO sample_files (uuid, library_id, folder_id, rel_path, filename, extension, size_bytes, mtime_ns, content_hash, audio_hash,"
                             " container, codec, sample_rate, bit_depth, is_float, channels, frames, duration_ms, status, scan_stage, first_seen_at, last_seen_at,"
-                            " content_type)"
-                            " VALUES (?1, ?2, ?3, ?4, ?5, 'wav', ?6, 0, ?7, ?7, 'wav', ?8, ?9, ?10, 0, ?11, ?12, ?13, 'analysed', 3, ?14, ?14, ?15)");
+                            " content_type, id)"
+                            " VALUES (?1, ?2, ?3, ?4, ?5, 'wav', ?6, 0, ?7, ?7, 'wav', ?8, ?9, ?10, 0, ?11, ?12, ?13, 'analysed', 3, ?14, ?14, ?15, ?16)");
+    auto nextId = sv::db::nextRowId (db, sv::db::KeptIds::samples);
     auto insL = db.prepare ("INSERT INTO sample_labels (sample_id, taxon_id, state, source, confidence, is_primary, updated_at) VALUES (?1, ?2, 'active', ?3, ?4, ?5, ?6)");
     auto insA = db.prepare ("INSERT INTO sample_attributes (sample_id, attr_key, value_num, source, confidence, updated_at) VALUES (?1, ?2, ?3, 'filename', 0.7, ?4)");
     auto insF = db.prepare ("INSERT INTO sample_features (sample_id, algo_version, analysed_at, peak_dbfs, clipped_samples, pitch_gate) VALUES (?1, 'features/1.0.0', ?2, ?3, ?4, 'ok')");
@@ -274,8 +275,8 @@ std::vector<SyntheticRow> generateRows (sv::db::Database& db, int count, unsigne
         insS.bind (1, sv::newUuid()).bind (2, lib).bind (3, folderId (folder)).bind (4, folder + "/" + name).bind (5, name)
             .bind (6, (std::int64_t) (secs * rate * ch * bits / 8)).bindBlob (7, h.bytes.data(), 16).bind (8, "pcm_s" + std::to_string (bits))
             .bind (9, rate).bind (10, bits).bind (11, ch).bind (12, (std::int64_t) (secs * rate)).bind (13, (std::int64_t) (secs * 1000)).bind (14, now)
-            .bind (15, type).exec();
-        const auto id = db.lastInsertId();
+            .bind (15, type).bind (16, nextId).exec();
+        const auto id = nextId++;
         const auto taxon = taxa.find (k.slug);
         if (taxon == taxa.end()) throw sv::db::Error (std::string ("synthetic generator: unknown taxonomy slug ") + k.slug);
         insL.bind (1, id).bind (2, taxon->second).bind (3, "filename").bind (4, 0.7).bind (5, 1).bind (6, now).exec();

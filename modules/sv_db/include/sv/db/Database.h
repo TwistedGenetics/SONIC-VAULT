@@ -192,6 +192,19 @@ void setMigrationHookForTests (std::function<void (int version)> hook);
 /** Inserts the built-in taxonomy (schema/taxonomy.json) when the taxonomy table is empty. */
 int seedTaxonomy (Database& db);
 
+// ---- Row ids that are never given out again (SV-ENG-005, ADR-0036) ---------------------------------------
+/** The tables whose ids are remembered outside the database's foreign keys (the undo histories, open windows): SQLite
+    alone would give the highest id out again once its row is deleted. */
+enum class KeptIds { samples, virtualSamples };
+/** The id for the next row: above every id there is and above the floor in app_meta. Call it inside the transaction that
+    inserts, and insert with that id. For many rows, call it once and count on from it. */
+std::int64_t nextRowId (Database& db, KeptIds table);
+/** Call before deleting rows, in the transaction that deletes them: no id used until now is given out again. */
+void keepIdsBack (Database& db, KeptIds table);
+/** Sets the floors a library does not have yet, from its rows and from the ids the organisation undo history names, so
+    that a removal by an earlier build cannot let an old step meet a new file. Writes only when one is missing. */
+void ensureIdFloors (Database& db);
+
 /** Opens, migrates and seeds — what the app and the CLI call. */
 std::unique_ptr<Database> openLibraryDatabase (const std::filesystem::path& file,
                                                MigrationReport* report = nullptr);

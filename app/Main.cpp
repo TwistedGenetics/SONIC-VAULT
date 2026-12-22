@@ -2197,6 +2197,12 @@ public:
         content->onOpenEditor = [this] { openEditor(); };   // E-6: Command-E on the browser
         // SV-BETA-010: the Similar tab's way to the library-wide review, and to a copy in the browser
         content->inspector().similarPanel().onReviewDuplicates = [this] (std::optional<std::int64_t> sample) { reviewDuplicates (sample); };
+        model.onSamplesRemoved = [this]                        // SV-ENG-005: windows of their own list samples too
+        {
+            if (health && health->isVisible()) health->refresh();      // a hidden one reads again when it is shown
+            if (duplicateReview && duplicateReview->isVisible()) duplicateReview->refresh();
+            content->inspector().similarPanel().refresh();
+        };
         content->inspector().similarPanel().onShowInBrowser = [this] (std::int64_t sample) { showInBrowser (sample); };
         content->onEditorTileDropped = [this] (std::int64_t token, std::int64_t node) { editorTileDropped (token, node); };   // doc 10
         setContentNonOwned (content.get(), false);
@@ -2777,7 +2783,7 @@ private:
             id = model.selectedId();
             if (! id) return;
             for (auto& e : editors)
-                if (e->sampleId() == *id && ! e->openedVirtualId()) { e->toFront (true); return; }
+                if (model.stillThere ({ e->sampleId(), RowKind::original, e->document().source().sampleUuid }) && e->sampleId() == *id && ! e->openedVirtualId()) { e->toFront (true); return; }
         }
         // A second request while the first is still decoding (two quick double-clicks) opens one editor, not two.
         const auto key = std::make_pair (*id, virtualId.value_or (0));
@@ -5431,6 +5437,117 @@ private:
         edit ("tag", [&] { model->addTagTo (ids, "measured"); });
         edit ("category", [&] { model->setPrimaryCategories (ids, taxon); });
     }
+    // ---- SV-ENG-005: a library removed while its samples are in the undo history ------------------------------------
+    /** Three small libraries of generated files and a model of their own, under OUTDIR. sample_files.id is reused by SQLite:
+        the files added after the last library was removed get the removed files' ids. */
+    struct Removal
+    {
+        fs::path dir;
+        std::unique_ptr<AppModel> m;
+        std::int64_t first = 0, second = 0, third = 0;
+        std::vector<std::int64_t> a, b, c;                 // the samples of each
+        Removal (const fs::path& where, const char* name) : dir (where / name)
+        {
+            std::error_code ec;
+            fs::remove_all (dir, ec);
+            unsigned seed = 21;
+            for (const char* f : { "First", "Second", "Third" }) svault::generateLibrary (dir / f, 3, seed++);
+            AppModel::Options o;
+            o.database = dir / "data" / "library.sqlite"; o.peaks = dir / "data" / "peaks.sqlite";
+            o.audio = false; o.simulatedAudio = true; o.watchFolders = false; o.autoUpdate = false;
+            m = std::make_unique<AppModel> (o);
+            m->setOrganisationSidebar (true);
+            first = add ("First", a);
+            second = add ("Second", b);
+        }
+        std::int64_t add (const char* folder, std::vector<std::int64_t>& ids)
+        {
+            wait();
+            const auto id = m->addLibrary (dir / folder);
+            m->rescan (false, 0, "selection self-test");
+            wait();
+            auto st = m->database().prepare ("SELECT id FROM sample_files WHERE library_id = ?1 ORDER BY id");
+            st.bind (1, id);
+            while (st.step()) ids.push_back (st.int64 (0));
+            return id;
+        }
+        void addThird() { third = add ("Third", c); }
+        void wait()
+        {
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            while (m->scanRunning() && juce::Time::getMillisecondCounterHiRes() - t0 < 60000.0) { m->poll(); juce::Thread::sleep (10); }
+            m->poll();
+        }
+        int rating (std::int64_t id) { return (int) m->database().scalarInt ("SELECT COALESCE((SELECT rating FROM sample_user WHERE sample_id = " + std::to_string (id) + "), 0)"); }
+    };
+    void removedLibraries()
+    {
+        {
+            // A: the removed files' ids are given to other files, which the person has rated.
+            Removal r (out, "removed-a");
+            for (auto id : r.b) r.m->setRating (id, 5);
+            r.m->removeLibrary (r.second);
+            r.addThird();
+            const bool reused = r.b == r.c && r.b.size() == 3;
+            for (auto id : r.c) sv::library::setRating (r.m->database(), id, 2);
+            for (int k = 0; k < 3 && r.m->canUndo(); ++k) r.m->undo();
+            bool kept = true;
+            for (auto id : r.c) kept = kept && r.rating (id) == 2;
+            check (r.c.size() == 3 && kept, std::string ("SV-ENG-005 A: Undo of ratings of a removed library's files leaves the files added since as the person rated them")
+                   + (reused ? " (they have the removed files' ids)" : " (their ids are new)"));
+        }
+        {
+            // B: nothing added. The older step, of a file still there, can be undone.
+            Removal r (out, "removed-b");
+            r.m->setRating (r.a[0], 4);
+            r.m->setRating (r.b[0], 5);
+            r.m->removeLibrary (r.second);
+            for (int k = 0; k < 3 && r.m->canUndo(); ++k) r.m->undo();
+            check (r.rating (r.a[0]) == 0 && ! r.m->canUndo(), "SV-ENG-005 B: a step about a removed file does not block the one before it");
+        }
+        {
+            // A step of two libraries, an older one, a single edit, and organisation steps in between; then one library goes.
+            Removal r (out, "removed-c");
+            r.m->setSource (Source());
+            r.m->setRating (r.a[1], 3);                                                 // the older step
+            (void) r.m->createNode (std::nullopt, sv::virt::NodeKind::collection);
+            auto both = r.a; both.insert (both.end(), r.b.begin(), r.b.end());
+            r.m->selectAll();
+            const bool six = r.m->selection().size() == 6;
+            (void) r.m->setRatings (both, 5);
+            (void) r.m->createNode (std::nullopt, sv::virt::NodeKind::collection);
+            r.m->setNotes (r.b[1], "only in the removed library");
+            r.m->removeLibrary (r.second);
+            check (six && r.m->selection().size() == 3 && r.m->selectedSampleIds().size() == 3 && r.m->resultCount() == 3,
+                   "SV-ENG-005: the removed files leave the selection and the list at once");
+            r.addThird();
+            for (auto id : r.c) sv::library::setRating (r.m->database(), id, 1);
+            auto others = [&] { return r.rating (r.c[0]) == 1 && r.rating (r.c[1]) == 1 && r.rating (r.c[2]) == 1; };
+            auto nodes = [&] { return (int) r.m->database().scalarInt ("SELECT count(*) FROM collection_nodes"); };
+            r.m->undo();                                                                // the note's step went with its file
+            const bool first = nodes() == 1 && r.rating (r.a[0]) == 5;
+            r.m->undo();
+            const bool second = r.rating (r.a[0]) == 0 && r.rating (r.a[1]) == 3 && r.rating (r.a[2]) == 0 && others();
+            const auto said = r.m->statusText();
+            // The partly removed step again: Redo and Undo give the same for the files that remain, and say it each time.
+            auto kept = [&] { return std::vector<int> { r.rating (r.a[0]), r.rating (r.a[1]), r.rating (r.a[2]) }; };
+            r.m->redo();
+            const bool again = kept() == std::vector<int> { 5, 5, 5 } && others() && r.m->statusText().find ("Redo left out 3 of 6 samples") != std::string::npos;
+            r.m->undo();
+            check (again && kept() == std::vector<int> { 0, 3, 0 } && others() && r.m->statusText() == said,
+                   "SV-ENG-005: Undo, Redo and Undo of a partly removed step give the same for the files that remain, with the line each time");
+            r.m->undo();
+            const bool third = nodes() == 0;
+            r.m->undo();
+            const bool fourth = r.rating (r.a[1]) == 0 && ! r.m->canUndo();
+            check (first && second && third && fourth, "SV-ENG-005: Undo takes back every step about files still there, in order, with organisation steps in between");
+            check (said.find ("Undo left out 3 of 6 samples") != std::string::npos, "SV-ENG-005: one line says what Undo left out: " + said);
+            int redone = 0;
+            while (r.m->canRedo() && redone < 9) { r.m->redo(); ++redone; }
+            check (redone == 4 && nodes() == 2 && r.rating (r.a[0]) == 5 && r.rating (r.a[1]) == 5 && r.rating (r.a[2]) == 5 && others(),
+                   "SV-ENG-005: Redo does the same, and never touches the files added since");
+        }
+    }
     void panelCleared()
     {
         model->clearSelection();
@@ -5442,6 +5559,7 @@ private:
     void finish()
     {
         stopTimer();
+        removedLibraries();
         if (measureBatch) measure();
         // The next launch: the same database opened again makes nothing of its own.
         if (nodesMade > 0)

@@ -232,6 +232,7 @@ Result<int> deleteVirtualSamplesNow (Organiser& organiser, const WriteGuard& gua
                 return fail (errc::notAllowed, quote (st.text (0)) + " was exported; the export's history keeps it. Put it back, or leave it in Recently deleted.");
         }
         db::Transaction t (db);
+        db::keepIdsBack (db, db::KeptIds::virtualSamples);     // SV-ENG-005: the undo history may name them
         int deleted = 0;
         for (auto id : ids)
         {

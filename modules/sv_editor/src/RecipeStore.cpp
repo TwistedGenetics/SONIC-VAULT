@@ -95,12 +95,12 @@ Result<VirtualSampleRecord> RecipeStore::create (std::int64_t sourceSampleId, co
         if (! recipeId) return recipeId.error();
         const std::string now = nowIso(), uuid = newUuid();
         auto ins = db.prepare ("INSERT INTO virtual_samples (uuid, source_sample_id, recipe_id, name, variation_of_id, out_duration_ms, "
-                               "out_root_midi, out_bpm, out_channels, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                               "out_root_midi, out_bpm, out_channels, created_at, updated_at, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        const std::int64_t id = db::nextRowId (db, db::KeptIds::virtualSamples);     // SV-ENG-005: never one a deleted virtual sample had
         ins.bind (1, uuid).bind (2, sourceSampleId).bind (3, *recipeId).bind (4, name).bindOpt (5, variationOf)
            .bind (6, outDurationMs (r)).bindOpt (7, outRoot (r)).bindOpt (8, outBpm (r)).bind (9, render::channelsOut (r))
-           .bind (10, now).bind (11, now);
+           .bind (10, now).bind (11, now).bind (12, id);
         ins.exec();
-        const std::int64_t id = db.lastInsertId();
         auto hist = db.prepare ("INSERT INTO virtual_recipe_history (virtual_id, seq, recipe_id, saved_at, note) VALUES (?, 1, ?, ?, ?)");
         hist.bind (1, id).bind (2, *recipeId).bind (3, now);
         if (note.empty()) hist.bindNull (4); else hist.bind (4, note);
