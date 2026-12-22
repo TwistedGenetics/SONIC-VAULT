@@ -6,6 +6,7 @@
 #include "gui/Settings.h"
 #include "gui/HealthWindow.h"
 #include "gui/EditorHost.h"
+#include "gui/EditorFixesSelfTest.h"
 #include "gui/SimilaritySelfTest.h"
 #include "gui/ExportSheets.h"   // Stream F (D-51)
 #include "gui/MacSystem.h"
@@ -4518,9 +4519,21 @@ public:
             exportTest = std::make_unique<ExportSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
             return;
         }
+        if (args.contains ("--editor-fixes-selftest"))   // D-57, workstream B, alone
+        {
+            editorFixesTest = std::make_unique<EditorFixesSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
         if (args.contains ("--editor-selftest"))   // E-6
         {
-            editorTest = std::make_unique<EditorSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            editorTest = std::make_unique<EditorSelfTest> (args, [this, args] (int rc)
+            {
+                juce::MessageManager::callAsync ([this, args, rc]   // D-57, workstream B: then the owner's editor defects, on the same database
+                {
+                    editorTest.reset();
+                    editorFixesTest = std::make_unique<EditorFixesSelfTest> (args, [this, rc] (int fixes) { setApplicationReturnValue (rc != 0 ? rc : fixes); quit(); });
+                });
+            });
             return;
         }
         if (args.contains ("--measure-interface"))   // SV-R26 (Stream A): message-thread time, before and after
@@ -4581,6 +4594,7 @@ public:
         selfTest.reset();
         interactionTest.reset();
         editorTest.reset();
+        editorFixesTest.reset();
         integrationTest.reset();
         similarityTest.reset();
         exportTest.reset();
@@ -4607,6 +4621,7 @@ private:
     std::unique_ptr<EvidenceSelfTest> selfTest;
     std::unique_ptr<InteractionSelfTest> interactionTest;
     std::unique_ptr<EditorSelfTest> editorTest;
+    std::unique_ptr<EditorFixesSelfTest> editorFixesTest;   // D-57
     std::unique_ptr<IntegrationSelfTest> integrationTest;
     std::unique_ptr<SimilaritySelfTest> similarityTest;
     std::unique_ptr<ExportSelfTest> exportTest;   // D-51, Stream F

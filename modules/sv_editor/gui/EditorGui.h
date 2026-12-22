@@ -296,10 +296,18 @@ private:
 };
 
 // ---------------------------------------------------------------------------------------------- transport
-class Transport : public juce::Component
+/** Play, Stop, Repeat playback and Follow. Play and Repeat are lit only while the host says so (setPlaying,
+    setLooping): the buttons show the transport's real state and never guess it (SV-BETA-019, SV-BETA-021).
+    A click asks the host (onPlay, onLoop); the host then shows what is true. Repeat is the playback's: it does
+    not change the sample, whose own loop is stage 7. */
+class Transport : public juce::Component, public juce::TooltipClient
 {
 public:
     Transport();
+    void setPlaying (bool b) { if (playing != b) { playing = b; repaint(); } }
+    void setLooping (bool b) { if (looping != b) { looping = b; repaint(); } }
+    const std::string& positionText() const { return pos; }
+    juce::String getTooltip() override;
     bool isPlaying() const { return playing; }
     bool isLooping() const { return looping; }
     bool isFollowing() const { return following; }
@@ -311,7 +319,7 @@ public:
     void setShowsPosition (bool b) { showPosition = b; repaint(); }
 private:
     juce::Rectangle<float> buttonBounds (int i) const;   // 0 play, 1 stop, 2 loop, 3 follow
-    bool playing = true, looping = true, following = true, showPosition = true;
+    bool playing = false, looping = false, following = true, showPosition = true;
     std::string pos, posDetail;
 };
 

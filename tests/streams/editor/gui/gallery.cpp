@@ -394,16 +394,25 @@ int main (int argc, char** argv)
 
     // ---- transport with position (mockup A: 264 x 42, position 51 px below)
     Transport tp;
+    check (! tp.isPlaying() && ! tp.isLooping(), "transport: Play and Repeat start off: nothing is playing yet (SV-BETA-019, 021)");
+    tp.setPlaying (true);   // the mockup shows a sample playing with Repeat on
+    tp.setLooping (true);
     tp.setSize (264, 80);
     tp.setPosition ("0:01.565", "/ 0:02.759 \xc2\xb7 bar 2.1.3");
     save (tp, out, "transport");
     {
-        bool loop = true;
+        bool loop = true, play = true;
         tp.onLoop = [&] (bool b) { loop = b; };
-        auto e = mouse (tp, { 52.f * 2 + 23, 21.f });
-        tp.mouseUp (e);
-        check (! loop && ! tp.isLooping(), "transport: the loop button toggles looping");
-        tp.mouseUp (e);
+        tp.onPlay = [&] (bool b) { play = b; };
+        tp.mouseUp (mouse (tp, { 52.f * 2 + 23, 21.f }));
+        tp.mouseUp (mouse (tp, { 23.f, 21.f }));
+        check (! loop && ! play && tp.isLooping() && tp.isPlaying(), "transport: a click asks the host for the other state and shows nothing until the host says it is so");
+        tp.setLooping (loop);
+        tp.setPlaying (play);
+        check (! tp.isLooping() && ! tp.isPlaying(), "transport: the buttons show what the host set");
+        play = false;
+        tp.mouseUp (mouse (tp, { 23.f, 21.f }));
+        check (play, "transport: the first click on Play after opening asks to play (not to stop)");
     }
 
     // ---- history (mockup A: 270 x 308) and saved versions (270 x 85)
@@ -569,6 +578,8 @@ int main (int argc, char** argv)
     win.setHostConnected (true);
     win.setContent (wc);
     win.transportView().setPosition (wc.position, wc.positionDetail);
+    win.transportView().setPlaying (true);   // as the mockup draws it
+    win.transportView().setLooping (true);
     save (win, out, "window");
     check (overlaps (win).empty(), "window: at 1680 x 1050 no two components overlap and none leaves the window");
     std::printf ("window: unavailable controls (%d):\n", (int) win.unavailable().size());
@@ -767,6 +778,8 @@ int main (int argc, char** argv)
             w->setHostConnected (true);
             w->setContent (wc);
             w->transportView().setPosition (wc.position, wc.positionDetail);
+            w->transportView().setPlaying (true);   // as the mockup draws it
+            w->transportView().setLooping (true);
         }
         const auto a = withBar.createComponentSnapshot (withBar.getLocalBounds(), true, 1.0f);
         const auto b = inApp.createComponentSnapshot (inApp.getLocalBounds(), true, 1.0f);
@@ -949,6 +962,8 @@ int main (int argc, char** argv)
         auto click = [&] (juce::Point<float> p) { auto e = mouse (bound, p); bound.mouseDown (e); bound.mouseUp (e); };
         const auto& bc = bound.content();
         bound.transportView().setPosition (wc.position, wc.positionDetail);
+        bound.transportView().setPlaying (true);   // as the mockup draws it
+        bound.transportView().setLooping (true);
         save (bound, out, "window-bound");   // the engine's state of the mockup's recipe, before any edit
         check (bc.history.size() == 1 && bc.history[0].title == "Opened version 3" && bc.refusals.size() == 2 && bc.renderKey == "none (does not render)"
                    && bc.recipeId == sv::recipe::recipeHash (*parsed.recipe) && bc.regionStart == rs && bc.regionEnd == re && bc.semitones == 3,
@@ -1186,6 +1201,8 @@ int main (int argc, char** argv)
         small.setHostConnected (true);
         small.setContent (wc);
         small.transportView().setPosition (wc.position, wc.positionDetail);
+        small.transportView().setPlaying (true);   // as the mockup draws it
+        small.transportView().setLooping (true);
         check (small.waveform().getWidth() == W::minimumWidth - 298 - 404 - 4 - 24 && small.waveform().getHeight() == W::minimumHeight - 100 - 156 - 2 - 146 - 222,
                "window: at the minimum size the centre column and the waveform take the change in size");
         check (overlaps (small).empty(), "window: at the minimum size no two components overlap and none leaves the window");

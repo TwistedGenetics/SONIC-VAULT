@@ -172,6 +172,7 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d)
     midiSource = [this] (int note) { return model.noteVelocity (note); };
     midiPoll.tick = [this] { pollMidi(); };
     midiPoll.startTimer (10);
+    showTransport();
 }
 
 EditorHost::~EditorHost()
@@ -182,7 +183,7 @@ EditorHost::~EditorHost()
     stopTimer();
     renderGeneration->fetch_add (1);   // renders still running are no longer wanted
     releaseKeys();                     // P-11: this window's notes fade out
-    if (playingClipId != 0 && model.playing()) model.stop();
+    if (transportPlaying() || (playingClipId != 0 && ! startSeen)) model.stop();   // never the browser's sound
     binding.reset();
     clearContentComponent();
 }
@@ -258,13 +259,14 @@ void EditorHost::hostEvent (const W::Event& e)
     }
     else if (e.name == "close") closeButtonPressed();
     else if (e.name == "audition") audition = (int) e.a;
-    else if (e.name == "play") { if (e.a != 0) play(); else { releaseKeys(); model.stop(); } }
+    else if (e.name == "play") { if (e.a != 0) play(); else { renderGeneration->fetch_add (1); renderPending = false; releaseKeys(); model.stop(); } }
     else if (e.name == "play-slice") play ((int) e.a);
-    else if (e.name == "stop") { renderGeneration->fetch_add (1); releaseKeys(); model.stop(); }
-    else if (e.name == "loop") { loopOn = e.a != 0; model.setLoop (loopOn); }
+    else if (e.name == "stop") { renderGeneration->fetch_add (1); renderPending = false; releaseKeys(); model.stop(); }
+    else if (e.name == "loop") model.setLoop (e.a != 0);   // the app has one repeat setting; the button shows it (showTransport)
     else if (e.name == "note-on") noteOn ((int) e.a, (int) e.b);
     else if (e.name == "note-off") noteOff ((int) e.a);
     // name, copy-as and collection stay in the window until the organisation (Stream B) takes them
+    showTransport();
 }
 
 void EditorHost::play (int slice)
@@ -280,9 +282,10 @@ void EditorHost::play (int slice)
         r = slices[(std::size_t) slice];
     }
     const double rate = model.auditionDeviceRate();
-    const std::int64_t clipId = -(doc->source().sampleId * 4 + (processed ? 1 : 2));
+    const std::int64_t clipId = clipIdFor (processed);
     const int generation = renderGeneration->fetch_add (1) + 1;
     releaseKeys();                       // Play replaces the notes from the keys
+    renderPending = true;
     auto gen = renderGeneration;
     juce::Component::SafePointer<EditorHost> safe (this);
     model.startWorker ([safe, gen, generation, processed, slice, rec = std::move (r), pcm = doc->pcm(), rate, clipId]
@@ -305,10 +308,11 @@ void EditorHost::play (int slice)
         juce::MessageManager::callAsync ([safe, gen, generation, clip, error]
         {
             if (safe == nullptr || gen->load() != generation) return;   // closed, or a newer play replaced it
-            if (! clip) { safe->failed ("Could not play", error); return; }
+            safe->renderPending = false;
+            if (! clip) { safe->showTransport(); safe->failed ("Could not play", error); return; }
             safe->playingClipId = clip->sampleId;
             safe->playingSeconds = clip->sampleRate > 0 ? (double) clip->frames() / clip->sampleRate : 0;
-            safe->model.playEditorClip (clip, safe->loopOn);
+            safe->model.playEditorClip (clip, safe->model.looping());
             safe->startSeen = false;
             safe->startWaitTicks = 0;
             safe->startTimerHz (30);
@@ -354,10 +358,29 @@ void EditorHost::timerCallback()
         if (! startSeen && ++startWaitTicks < 30) return;
         stopTimer();
         playingClipId = 0;
+        showTransport();
+        return;
+    }
+    if (model.playingClipId() != playingClipId)   // another sound took the engine (the browser, another editor)
+    {
+        if (! startSeen && ++startWaitTicks < 30) return;
+        stopTimer();
+        playingClipId = 0;
+        showTransport();
         return;
     }
     startSeen = true;
     window.transportView().setPosition (clock (model.positionSeconds()), "/ " + clock (playingSeconds));
+}
+
+void EditorHost::showTransport()
+{
+    auto& t = window.transportView();
+    const bool now = transportPlaying();
+    t.setPlaying (now);
+    t.setLooping (model.looping());
+    if (renderPending && ! now) t.setPosition ("Preparing\xe2\x80\xa6", "");
+    else if (! now && t.positionText().rfind ("Preparing", 0) == 0) t.setPosition (clock (0), "");
 }
 
 void EditorHost::activeWindowStatusChanged()
@@ -574,7 +597,7 @@ void EditorHost::startNote (int note, engine::ClipPtr clip)
     if (model.playing()) model.stop(); // a key takes over from Play (or the browser's preview), as before the voices
     const double seconds = clip->sampleRate > 0 ? (double) clip->frames() / clip->sampleRate : 0;
     // the note's voice, at its velocity (a note already sounding on this key is faded out by the engine)
-    if (! model.playEditorNote (keyBase + note, std::move (clip), engine::AuditionEngine::velocityGain (down->second), loopOn)) return;
+    if (! model.playEditorNote (keyBase + note, std::move (clip), engine::AuditionEngine::velocityGain (down->second), model.looping())) return;
     sounding.erase (std::remove_if (sounding.begin(), sounding.end(), [note] (const auto& n) { return n.first == note; }), sounding.end());
     sounding.emplace_back (note, seconds);
 }
@@ -591,6 +614,7 @@ void EditorHost::pollMidi()
         else if (v <= 0 && midiDown[(size_t) n]) { midiDown[(size_t) n] = false; window.releaseNote (n); }
         held += midiDown[(size_t) n] ? 1 : 0;
     }
+    showTransport();   // the clip ended, the browser took the engine, or its Repeat button changed: at most 10 ms behind
     // the MIDI line: the app's MIDI input, every channel, a dot for each note held (up to four)
     const auto name = model.midiDeviceName();
     const std::string device = name.isEmpty() ? std::string ("none") : name.toStdString();

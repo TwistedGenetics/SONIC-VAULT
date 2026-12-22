@@ -106,6 +106,8 @@ public:
     /** The audio device's rate the note clips are made for: the app's engine's, unless a test replaces it.
         When it changes, the clips kept are dropped and made again at the new rate as their keys are played. */
     std::function<double()> keyDeviceRate;
+    /** True while the app's engine plays a clip this window started (not the browser's, not another editor's). */
+    bool transportPlaying() const { return playingClipId != 0 && model.playing() && model.playingClipId() == playingClipId; }
     /** The rates of the note clips kept (one rate: the device's). */
     std::set<double> noteClipRates() const;
     static constexpr std::size_t keyClipBudget = 256u << 20;
@@ -141,6 +143,8 @@ private:
     void play (int slice = -1);          // the selected audition (A processed, B original), or one slice
     void failed (const std::string& what, const std::string& why);
     void timerCallback() override;       // the transport's position while an editor clip plays
+    void showTransport();                // SV-BETA-019, 021: Play and Repeat as the audio engine has them
+    std::int64_t clipIdFor (bool processed) const { return -((std::int64_t (1) << 52) + keyBase + (processed ? 1 : 2)); }   // this window's own: no other sound has it
     void renderForSpectrogram();         // S-6: the processed side, rendered on a worker for the Spectrogram tab
     void activeWindowStatusChanged() override;
 
@@ -179,7 +183,7 @@ private:
     editor::gui::EditorWindowA window;
     std::unique_ptr<editor::gui::EditorBinding> binding;
     int audition = 0;                    // 0 A · Processed, 1 B · Original
-    bool loopOn = false;
+    bool renderPending = false;          // Play was pressed and its clip is still being made
     std::int64_t playingClipId = 0;
     double playingSeconds = 0;
     bool startSeen = false;              // the engine has been seen playing the clip started last

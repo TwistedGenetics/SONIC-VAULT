@@ -848,14 +848,26 @@ void Transport::paint (juce::Graphics& g)
     }
 }
 
+juce::String Transport::getTooltip()
+{
+    const auto p = getMouseXYRelative().toFloat();
+    if (buttonBounds (0).contains (p)) return playing ? "Playing. Click to stop." : "Play";
+    if (buttonBounds (1).contains (p)) return "Stop";
+    if (buttonBounds (2).contains (p))
+        return looping ? "Repeat playback is on: what you hear starts again when it ends. This does not change the sample; the sample's own loop is stage 7, Loop."
+                       : "Repeat playback is off: what you hear plays once. This does not change the sample; the sample's own loop is stage 7, Loop.";
+    return {};
+}
+
 void Transport::mouseUp (const juce::MouseEvent& e)
 {
     for (int i = 0; i < 4; ++i)
     {
         if (! buttonBounds (i).contains (e.position)) continue;
-        if (i == 0) { playing = ! playing; if (onPlay) onPlay (playing); }
-        if (i == 1) { playing = false; if (onStop) onStop(); }
-        if (i == 2) { looping = ! looping; if (onLoop) onLoop (looping); }
+        // Play and Repeat ask; the host answers with setPlaying and setLooping when it is so (SV-BETA-019, 021)
+        if (i == 0 && onPlay) onPlay (! playing);
+        if (i == 1 && onStop) onStop();
+        if (i == 2 && onLoop) onLoop (! looping);
         if (i == 3) { following = ! following; if (onFollow) onFollow (following); }
         repaint();
         return;
