@@ -1,4 +1,5 @@
 #include "EditorAudioExport.h"
+#include "sv/audio_io/AudioReader.h"
 #include "sv/audio_io/PcmReader.h"
 #include "sv/core/Util.h"
 #include "sv/export/ExportFs.h"
@@ -174,6 +175,13 @@ Result<EditorAudioFile> writeEditorAudio (const EditorAudioRequest& rq, const fs
     out.sampleRate = info.sampleRate;
     out.channels = info.channels;
     if (info.frames != made->frames || info.channels <= 0) { undo(); return Error { "verify_failed", "the exported file has another length than the render" }; }
+    std::string unreadable;
+    const auto stated = audio::openFile (target, &unreadable);   // the format asked for, as the file itself states it
+    if (! stated || stated->info().bitDepth != rq.format.bitDepth || stated->info().isFloat != rq.format.isFloat)
+    {
+        undo();
+        return Error { "verify_failed", "the exported file is not in the format asked for" };
+    }
     if (exists) (void) efs->removeFile (aside);
     (void) efs->syncDirectory (*folder);
     return out;

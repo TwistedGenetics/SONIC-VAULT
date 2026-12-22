@@ -405,7 +405,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
     static bool allInside (const juce::Component& root, const juce::Component& c, std::string& which)
     {
         for (auto* k : c.getChildren())
-            if (k->isVisible() && k->getWidth() > 0 && ! root.getLocalBounds().contains (root.getLocalArea (k, k->getLocalBounds()).getCentre())) { which = k->getName().toStdString() + " " + k->getBoundsInParent().toString().toStdString(); return false; }
+            if (k->isVisible() && k->getWidth() > 0 && ! root.getLocalBounds().contains (root.getLocalArea (k, k->getLocalBounds()))) { which = k->getName().toStdString() + " " + k->getBoundsInParent().toString().toStdString(); return false; }
         return true;
     }
     void larger()
@@ -425,7 +425,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         {
             const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
             std::string out1;
-            check (std::abs (host->getDesktopScaleFactor() - 1.15f) < 1e-4f && d != nullptr && d->userBounds.expanded (1).contains (host->getBounds()), "43 b: at 115 % the editor window opens inside the display");
+            check (std::abs (host->getDesktopScaleFactor() - 1.15f) < 1e-4f && d != nullptr && (d->userBounds.toFloat() * (juce::Desktop::getInstance().getGlobalScaleFactor() / host->getDesktopScaleFactor())).expanded (1.0f).contains (host->getBounds().toFloat()), "43 b: at 115 % the editor window opens inside the display");
             check (win().getWidth() >= W::minimumWidth && allInside (win(), win(), out1), "43 b: at 115 % every visible control is inside the window" + (out1.empty() ? std::string() : ": not " + out1));
             snapshot ("fix-larger-interface.png");
             host.reset();
