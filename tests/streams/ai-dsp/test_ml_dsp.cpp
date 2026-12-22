@@ -5,6 +5,7 @@
 #include "sv/analysis/ml_OctaveCheck.h"
 #include "sv/analysis/ml_RootNote.h"
 #include "sv/analysis/ml_Spectral.h"
+#include "sv/analysis/ml_SuggestionMethods.h"
 #include "sv/analysis/ml_Tempo.h"
 #include "sv/analysis/ml_WrittenNote.h"
 #include <catch2/catch_test_macros.hpp>
@@ -745,4 +746,56 @@ TEST_CASE ("tempo/0.7.0: loops keep their exact snap; excerpts cut off the grid 
     CHECK (removed > 0);
     const auto loop = syn::drumLoop (165.0, 2, 44100, 1, 300u);
     CHECK (estimateTempo (loop.data(), (std::int64_t) loop.size(), 44100).method == std::string (tempoVersion));   // default 0.4.0 (E-116)
+}
+
+// SV-BETA-007. Synthetic drums only: what these show is that the rule does what it says, not real-world accuracy.
+TEST_CASE ("tempo/0.8.0: a one-bar loop under 2 s gets its tempo; length alone gives none; from 2 s it is tempo/0.4.0 bit for bit", "[ai-dsp][dsp-port][short-loop]")
+{
+    TempoSettings s;
+    s.method = TempoMethod::v080;
+    auto run = [&] (const std::vector<float>& x, const TempoSettings& t) { return estimateTempo (x.data(), (std::int64_t) x.size(), 44100, t); };
+    for (double bpm : { 125.0, 140.0, 174.0 })
+    {
+        const auto x = syn::drumLoop (bpm, 1, 44100, 0, 980);       // kick, snare on 2 and 4, hats
+        INFO ("one bar at " << bpm);
+        CHECK (run (x, {}).gate == "too_short");                    // what the app's method answers
+        const auto r = run (x, s);
+        CHECK (r.method == std::string ("tempo/0.8.0"));
+        CHECK (r.gate == "ok");
+        REQUIRE (r.bpm);
+        CHECK (std::abs (*r.bpm - bpm) <= 0.01);
+        REQUIRE (r.candidates.size() == 2);
+        CHECK (std::abs (r.candidates[0].bpm - bpm / 2) <= 0.01);   // the half stays visible
+    }
+    // the same lengths without the evidence: noise, silence, a tone, hits at random times
+    const double bar = 240.0 / 140.0;
+    CHECK_FALSE (run (syn::noise (bar, 44100, 981), s).bpm);
+    CHECK_FALSE (run (std::vector<float> ((std::size_t) (bar * 44100), 0.0f), s).bpm);
+    CHECK (run (std::vector<float> ((std::size_t) (bar * 44100), 0.0f), s).gate == "silent");
+    for (std::uint32_t k = 0; k < 8; ++k)
+    {
+        const auto r = run (syn::randomHits (bar, 44100, 8, 990 + k), s);
+        INFO ("random hits " << k << ": " << r.gate);
+        CHECK_FALSE (r.bpm);
+    }
+    CHECK (run (syn::drumLoop (140, 1, 44100, 0, 982), { 88.0, true, TempoMethod::v040 }).gate == "too_short");
+    CHECK (run (std::vector<float> (4410, 0.1f), s).gate == "too_short");      // 0.1 s cannot be a bar at 118 to 200 BPM
+    // the longer path
+    for (int pattern = 0; pattern < 8; ++pattern)
+        for (int bars : { 2, 4 })
+        {
+            const auto x = syn::drumLoop (120 + 7 * pattern, bars, 44100, pattern, 983);
+            const auto a = run (x, {}), b = run (x, s);
+            CHECK (a.gate == b.gate);
+            CHECK (a.bpm == b.bpm);
+            CHECK (a.score == b.score);
+            CHECK (a.familyScore == b.familyScore);
+            CHECK (a.unsnappedBpm == b.unsnappedBpm);
+            CHECK (a.seamCorrelation == b.seamCorrelation);
+            CHECK (a.snapped == b.snapped);
+            REQUIRE (a.candidates.size() == b.candidates.size());
+            for (std::size_t i = 0; i < a.candidates.size(); ++i) CHECK ((a.candidates[i].bpm == b.candidates[i].bpm && a.candidates[i].salience == b.candidates[i].salience));
+        }
+    CHECK (suggestionTempoMethod == TempoMethod::v040);             // not the app's method until the reviewer has decided
+    CHECK (std::string (suggestionTempoVersion) == "tempo/0.4.0");
 }

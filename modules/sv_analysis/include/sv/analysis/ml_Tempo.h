@@ -50,6 +50,12 @@
 // (parabolic peaks of the onset envelope; hits after the first 30 ms) modulo the 16th-note step 15 / b, taken relative to
 // the onset latency of -15 ms, lies within 20 ms (gridPhase); otherwise the snap is refused (snapVetoed). With fewer than
 // 4 such hits there is no check. A loop trimmed to its grid passes; an excerpt cut at an arbitrary point mostly does not.
+// tempo/0.8.0 (SV-BETA-007; port of tempo/0.8.0-proto, prototypes/ai-dsp/svproto/tempo_short.py; selectable, not the default
+// until the independent reviewer has decided) is tempo/0.4.0 bit for bit for 2 s or more. A shorter file is tested as ONE 4/4
+// bar at 240 / duration (118-200 BPM): its hits must lie on that bar's sixteenth grid, better than on the grids of 3, 5 and 7
+// beats, reach every beat, and repeat. The length alone never gives a tempo. When beats 2 and 4 are strong the tempo is
+// given (ok, snapped); otherwise the gate is "undetermined" with the tempo and its half as candidates and no single tempo;
+// too little evidence is "undetermined" without candidates.
 // Runs in the analysis worker, never on the audio or message thread (it allocates).
 #include <cstdint>
 #include <optional>
@@ -66,15 +72,33 @@ inline constexpr const char* tempoVersion042 = "tempo/0.4.2";   // port of tempo
 inline constexpr const char* tempoVersion050 = "tempo/0.5.0";   // port of tempo/0.5.0-proto, selectable (not the default, E-116)
 inline constexpr const char* tempoVersion060 = "tempo/0.6.0";   // port of tempo/0.6.0-proto, selectable (not the default, E-116)
 inline constexpr const char* tempoVersion070 = "tempo/0.7.0";   // port of tempo/0.7.0-proto, selectable (not the default, E-116)
+inline constexpr const char* tempoVersion080 = "tempo/0.8.0";   // port of tempo/0.8.0-proto, selectable (not the default, SV-BETA-007)
 
-enum class TempoMethod { v020, v031, v040, v041, v042, v050, v060, v070 };
+enum class TempoMethod { v020, v031, v040, v041, v042, v050, v060, v070, v080 };
+
+constexpr const char* tempoVersionOf (TempoMethod m)
+{
+    switch (m)
+    {
+        case TempoMethod::v020: return tempoVersion020;
+        case TempoMethod::v031: return tempoVersion031;
+        case TempoMethod::v041: return tempoVersion041;
+        case TempoMethod::v042: return tempoVersion042;
+        case TempoMethod::v050: return tempoVersion050;
+        case TempoMethod::v060: return tempoVersion060;
+        case TempoMethod::v070: return tempoVersion070;
+        case TempoMethod::v080: return tempoVersion080;
+        case TempoMethod::v040: break;
+    }
+    return tempoVersion;
+}
 
 struct TempoCandidate { double bpm = 0; std::optional<double> salience; };
 
 struct TempoResult
 {
     std::string method = tempoVersion;
-    std::string gate;                      // ok | too_short | silent | not_rhythmic
+    std::string gate;                      // ok | too_short | silent | not_rhythmic | undetermined (0.8.0)
     std::optional<double> bpm;
     std::optional<double> score;           // salience at the chosen tempo (raw, uncalibrated)
     std::optional<double> familyScore;     // best salience over {T/2, T, 2T}

@@ -25,11 +25,13 @@
 
 namespace sv::analysis::ml {
 
+/** SV-BETA-007: the one constant that decides whether loops under 2 s get a tempo. v080 does that and is v040 bit for bit
+    from 2 s up; it stays v040 until the independent reviewer has decided (docs/parallel/review-04/stream-2.md). */
 inline constexpr TempoMethod suggestionTempoMethod = TempoMethod::v040;
 inline constexpr KeyMethod suggestionKeyMethod = KeyMethod::v030;
 inline constexpr RootNoteMethod suggestionRootNoteMethod = RootNoteMethod::v030;
 /** The method ids of the methods above, as their results name them (tests check that they agree). */
-inline constexpr const char* suggestionTempoVersion = tempoVersion;               // tempo/0.4.0
+inline constexpr const char* suggestionTempoVersion = tempoVersionOf (suggestionTempoMethod);   // tempo/0.4.0
 inline constexpr const char* suggestionKeyVersion = keyVersion;                   // key/0.3.0
 inline constexpr const char* suggestionRootNoteVersion = rootNoteVersion;         // root-note/0.3.0
 inline constexpr const char* suggestionOctaveCheckVersion = octaveCheckVersion;   // octave-check/0.2.0

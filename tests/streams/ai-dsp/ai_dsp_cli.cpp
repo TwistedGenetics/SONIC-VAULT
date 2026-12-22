@@ -87,6 +87,7 @@ int main (int argc, char** argv)
         if (argc >= 5 && std::string (argv[4]) == "0.5.0") settings.method = TempoMethod::v050;
         if (argc >= 5 && std::string (argv[4]) == "0.6.0") settings.method = TempoMethod::v060;
         if (argc >= 5 && std::string (argv[4]) == "0.7.0") settings.method = TempoMethod::v070;
+        if (argc >= 5 && std::string (argv[4]) == "0.8.0") settings.method = TempoMethod::v080;
         const auto r = estimateTempo (x.data(), n, rate, settings);
         std::string c = "[";
         for (std::size_t i = 0; i < r.candidates.size(); ++i)
