@@ -3,7 +3,7 @@
 Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any interruption, read this first, then act on
 "Exact next actions". History is in `SESSION-2026-12-14.md`; the model is in `ADAPTIVE-MODEL.md`.
 
-**Updated:** 22 December 2026, 11:13 UTC. **State: RUNNING.**
+**Updated:** 22 December 2026, 11:39 UTC. **State: RUNNING.**
 
 ## Objective
 
@@ -15,7 +15,7 @@ a macOS Apple Silicon DMG (an engineering test build until the owner approves a 
 | Worker | Agent id | Branch and worktree | Doing now | Stops when |
 |---|---|---|---|---|
 | Stream 1 (former A) | `a032969479c99a351` | `integration-work/A-d52`, `sv-wt/int-A` | Full local suite on the final head; final ThreadSanitizer pass on the loader; record sections 5 and 6 | It reports; then it is suspended unless the CI run finds something in its modules |
-| Stream 2, third worker (former D) | `a823e6527c0ebd85f` | `integration-work/D-d52`, `sv-wt/int-D` | Key method matrix (accuracy versus coverage), the two failing gating tests explained, Q40, Q48, Q49 for Review 04 | It reports; then Stream 2 is suspended |
+| Stream 2 (former C, short documentation task) | `a4fe2ea96f8cbeb6b` | `integration-work/S2-review04` from `D-d52` | Review 04 subsections for Q23, Q24, Q36, Q13; then the former E worker adds Q53 and Q56 | It reports; then Stream 2 is suspended |
 | Export worker (former F, temporary) | `ac3b4d4e73e99aa48` | `integration-work/F-d52`, `sv-wt/int-F` | Export transaction and recovery (finding 1), then dither (finding 2), then the item 43 text-size comparison | It reports; then suspended |
 
 Suspended with checkpoints: former B (`ad80b60a42e472843`, `B-d52` `318527b1`), former C (`a4fe2ea96f8cbeb6b`, `C-d52`
@@ -29,7 +29,7 @@ Suspended with checkpoints: former B (`ad80b60a42e472843`, `B-d52` `318527b1`), 
 | `develop` | this commit | Records |
 | `integration-work/A-d52` | `43138370` or later | Loader tests, migration safety, sv_db changes (ADR-0034), parked P1 items |
 | `integration-work/E-d52` | `9f444e98` | Contains `C-d52`: reviewer evidence, isolation audit, near-duplicate switch |
-| `integration-work/D-d52` | `07964368` or later | Key work (will contain `E-d52` once merged by the worker) |
+| `integration-work/D-d52` | `53868953` | Contains `E-d52` and `C-d52`; key section K.1 to K.7 written (the former D worker has finished and is suspended) |
 | `integration-work/F-d52` | `59ece0e3` or later | Export safety, labels, beta documents, transaction work |
 
 ## Completed since run 26 (on branches, not yet integrated or run on macOS/Windows)
@@ -43,7 +43,7 @@ specification; export failure safety (44 cases), three export defects fixed, lab
 
 1. Stream 1's final suite, TSan pass and report.
 2. Export transaction integrity with fault injection (P0); dither policy, fix and evidence (P1).
-3. Key section of Review 04.
+3. Review 04: the key section is written (`D-d52` `53868953`); per-decision subsections for Q23, Q24, Q36, Q13 (in progress) and Q53, Q56 (next).
 4. Lead: merge `A-d52`, `D-d52` (which carries C and E), `F-d52` into the integration branch; add the Linux dependency
    cache to the workflows; one local gui suite and the app self-tests on the merged tree; push; **one** CI run.
 5. Lead: assemble Review 04 on `develop` from the three stream files and notify the owner that it is ready.
