@@ -115,13 +115,19 @@ void EditorBinding::handle (const EditorWindowA::Event& e)
         regionDragging = true;
     }
     else if (e.name == "region-done") regionDragging = false;
+    else if (e.name == "slice-move")   // SV-BETA-004: one undo step for the drag of a marker
+    {
+        cmd.continues = sliceDragging;
+        sliceDragging = true;
+    }
+    else if (e.name == "slice-move-done") sliceDragging = false;
     if (e.name == "slices-detected")
     {
         cmd.frames = window.content().slices;
-        cmd.continues = previousEvent == "slices-detected" && previousMethod == e.b;
+        cmd.continues = previousEvent == "slices-detected" && previousMethod == e.b && e.b == 0;   // the sensitivity slider; each equal count is a step of its own
         previousMethod = e.b;
     }
-    if (e.name != "region-done") previousEvent = e.name;
+    if (e.name != "region-done" && e.name != "slice-move-done") previousEvent = e.name;
 
     last = controller.apply (cmd);
     switch (last.kind)

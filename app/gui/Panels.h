@@ -8,10 +8,6 @@
 
 namespace sv::gui {
 
-/** Owner question A-Q3 (docs/parallel/owner-questions/A.md): draw the proposed replacements for the two texts of the
-    approved screenshots that still say "arrive in Phase 3". Off by default, so the approved baselines are drawn as
-    approved; the screenshot mode turns it on with --candidate-texts to render the candidates for the owner. */
-void setCandidateTexts (bool on);
 /** Owner question A-Q9 (organisation screen 01 deviation 8), for candidate renders only: no scope control in the top bar
     while a folder or collection of the organisation sidebar is browsed without search words. Off by default (SV-R43). */
 void setCandidateScopeHiding (bool on);

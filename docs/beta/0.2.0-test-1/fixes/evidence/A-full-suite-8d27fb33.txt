@@ -1,0 +1,11 @@
+Full suite, gui build, 8d27fb33, Linux cloud VM, 22 December 2026 (svtest.sh; whole log kept in the workspace: /home/claude/sv-wt/A-keep/run3/suite.test.log)
+99% tests passed, 4 tests failed out of 763
+Total Test time (real) = 381.46 sec
+ 13/763 Test  #12: The pinned SQLite has the WAL-reset fix: 3.51.3 or later (KI-73)  ***Skipped   0.01 sec
+150/763 Test #149: Migration safety: a library in a folder this user may not write to is refused and not changed: the system's own refusal (D-53)  ***Skipped   0.02 sec
+224/763 Test #226: key/0.3.0: the opening bass gives natural-minor loops their key; one detuned note has none  ***Failed    0.95 sec
+308/763 Test #310: editor: S-5 harness: length, pitch, transients and spectrum measured for a stretcher  ***Failed    0.76 sec
+375/763 Test #377: editor: S-5 harness FINDING (H1): the four-parameter fit started at the nominal 440 Hz, as evaluate() starts it, on tones detuned by +1.186 and -0.739 cents  ***Failed    1.03 sec
+422/763 Test #424: export: folder export: a real read-only destination is refused  ***Skipped   0.00 sec
+492/763 Test #494: export: disk full on a real volume: refused by the pre-flight, or failed cleanly while writing  ***Skipped   0.00 sec
+760/763 Test #755: ai_dsp_port_validation_report  ***Failed   51.57 sec

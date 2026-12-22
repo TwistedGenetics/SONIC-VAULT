@@ -276,7 +276,7 @@ TEST_CASE ("controller: effects are added, bypassed and reordered; only built ef
     CHECK (v.effects[0].name == "Equaliser");
     CHECK (v.effects[0].detail == "flat");
     CHECK (v.effects[1].name == "Stereo width");
-    CHECK (v.effects[1].detail == "100 %");
+    CHECK (v.effects[1].detail == "100 % \xc2\xb7 no change");   // SV-BETA-002: said, not left to be heard
     CHECK (v.refusals.empty());
     CHECK (c.apply (cmd ("effect-move", 1, 0)).kind == Applied::Kind::recipe);
     CHECK (c.recipe().effects[0].algorithm == "tg.width/1");

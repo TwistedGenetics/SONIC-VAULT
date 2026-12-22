@@ -1,0 +1,171 @@
+ok    DM Sans loaded from resources/fonts
+ok    the mockup's break: 249,035 frames, stereo
+wrote waveform (950 x 424)
+ok    waveform: every column's min and max equal a brute-force scan of the PCM
+ok    waveform: frame <-> x mapping exact in double, within half a frame in float drawing coordinates
+ok    waveform: zoom keeps the frame under the pointer
+ok    waveform: zooms in to 16 px per frame (one dot per frame)
+wrote waveform-sample-level (950 x 424)
+ok    waveform: at sample level each column is exactly one frame's value
+ok    waveform: a click sets the playhead at that frame
+wrote knob (69 x 93)
+ok    knob: dragging up raises the value and reports it
+ok    knob: double-click resets to the default
+wrote module-header (380 x 34)
+ok    module header: the power dot bypasses the stage
+wrote module-header-bypassed (380 x 34)
+ok    module header: and turns it back on
+ok    module header: status words On, Off, Bypassed
+wrote segmented (208 x 34)
+ok    segmented control: a click selects the segment
+segmented: preferred width 208 (mockup 207.5)
+wrote chip (143 x 28)
+chip: preferred width 142 (mockup 143)
+ok    transport: Play and Repeat start off: nothing is playing yet (SV-BETA-019, 021)
+wrote transport (264 x 80)
+ok    transport: a click asks the host for the other state and shows nothing until the host says it is so
+ok    transport: the buttons show what the host set
+ok    transport: the first click on Play after opening asks to play (not to stop)
+wrote history (270 x 308)
+ok    history: clicking a step asks to go to it
+wrote versions (270 x 85)
+ok    versions: clicking a version reports it
+wrote wav-tile (270 x 68)
+ok    WAV tile: a drag asks for the rendered file to drag out
+wrote keyboard (652 x 67)
+ok    keyboard: a click on C3 plays MIDI 60
+ok    keyboard: C3 = 60 and C4 = 60 names
+wrote midi-line (256 x 20)
+ok    window: the mockup's example recipe parses (recipe 1.0)
+renderer 0.3.0 refuses: [unsupported_stage] time stretching (stage 5b) is not implemented in renderer 0.3.0
+renderer 0.3.0 refuses: [unsupported_algorithm] effect vintage_sampler pins tg.eracrush/1; renderer 0.3.0 implements tg.vintage/1 (warn the user first)
+ok    window: renderer 0.3.0 refuses exactly the two stages the mockup shows on (stage 5b, the vintage sampler)
+wrote window (1680 x 1050)
+ok    window: at 1680 x 1050 no two components overlap and none leaves the window
+window: unavailable controls (18):
+  - button: Render to store: This recipe does not render in renderer 0.3.0: time stretching (stage 5b) is not implemented in renderer 0.3.0; effect vintage_sampler pins tg.eracrush/1; renderer 0.3.0 implements tg.vintage/1 (warn the user first).
+  - button: Export…: This recipe does not render in renderer 0.3.0: time stretching (stage 5b) is not implemented in renderer 0.3.0; effect vintage_sampler pins tg.eracrush/1; renderer 0.3.0 implements tg.vintage/1 (warn the user first).
+  - button: Slices → 16 virtual samples…: Where slice markers are stored is the lead's decision (D-40; proposal in docs/research/editor/SLICE-STORAGE.md), and creating virtual samples needs the library database (Stream B). Unavailable until both are settled.
+  - 5a Pitch mode: Keep length: Pitch shift keeping the length (or the formants) is refused by renderer 0.3.0 until S-5 passes (S5-CRITERIA.md T1-T11; the instrument fails its 4.0 dB guard).
+  - 5a Pitch mode: Keep formants: Pitch shift keeping the length (or the formants) is refused by renderer 0.3.0 until S-5 passes (S5-CRITERIA.md T1-T11; the instrument fails its 4.0 dB guard).
+  - audition: A · Processed: This recipe does not render in renderer 0.3.0: time stretching (stage 5b) is not implemented in renderer 0.3.0; effect vintage_sampler pins tg.eracrush/1; renderer 0.3.0 implements tg.vintage/1 (warn the user first).
+  - 5b Time stretch (stage): Time stretching (stage 5b) is refused by renderer 0.3.0 until S-5 passes its preregistered criteria (S5-CRITERIA.md T1-T11): the current instrument fails the 4.0 dB guard at all four ratios (log-spectral distance 5.14 to 8.50 dB, S5-EVALUATION-PLAN.md). Percussive and tonal are presets proposed for recipe 1.1 (P-9); recipe 1.0 cannot store them yet.
+  - 5b Time stretch mode: Transparent: Time stretching (stage 5b) is refused by renderer 0.3.0 until S-5 passes its preregistered criteria (S5-CRITERIA.md T1-T11): the current instrument fails the 4.0 dB guard at all four ratios (log-spectral distance 5.14 to 8.50 dB, S5-EVALUATION-PLAN.md). Percussive and tonal are presets proposed for recipe 1.1 (P-9); recipe 1.0 cannot store them yet.
+  - 5b Time stretch mode: Percussive: Time stretching (stage 5b) is refused by renderer 0.3.0 until S-5 passes its preregistered criteria (S5-CRITERIA.md T1-T11): the current instrument fails the 4.0 dB guard at all four ratios (log-spectral distance 5.14 to 8.50 dB, S5-EVALUATION-PLAN.md). Percussive and tonal are presets proposed for recipe 1.1 (P-9); recipe 1.0 cannot store them yet.
+  - 5b Time stretch mode: Tonal: Time stretching (stage 5b) is refused by renderer 0.3.0 until S-5 passes its preregistered criteria (S5-CRITERIA.md T1-T11): the current instrument fails the 4.0 dB guard at all four ratios (log-spectral distance 5.14 to 8.50 dB, S5-EVALUATION-PLAN.md). Percussive and tonal are presets proposed for recipe 1.1 (P-9); recipe 1.0 cannot store them yet.
+  - 5b Time stretch mode: Classic Akai: Classic Akai is a character mode: it needs the S-5 vintage criteria (S5-CRITERIA.md V1-V6) measured and the documented algorithm or hardware recordings (F-10). An AKAIZER-like mode also waits for the owner's licence answer (S5-LICENCES.md).
+  - 5b Time stretch mode: Repitch: A tempo change by speed is stage 5b in the recipe, which renderer 0.3.0 does not implement; 5a Repitch changes the speed.
+  - 5b Tempo (from, to): Time stretching (stage 5b) is refused by renderer 0.3.0 until S-5 passes its preregistered criteria (S5-CRITERIA.md T1-T11): the current instrument fails the 4.0 dB guard at all four ratios (log-spectral distance 5.14 to 8.50 dB, S5-EVALUATION-PLAN.md). Percussive and tonal are presets proposed for recipe 1.1 (P-9); recipe 1.0 cannot store them yet.
+  - 5b Transients: Time stretching (stage 5b) is refused by renderer 0.3.0 until S-5 passes its preregistered criteria (S5-CRITERIA.md T1-T11): the current instrument fails the 4.0 dB guard at all four ratios (log-spectral distance 5.14 to 8.50 dB, S5-EVALUATION-PLAN.md). Percussive and tonal are presets proposed for recipe 1.1 (P-9); recipe 1.0 cannot store them yet.
+  - 6 Effects: Vintage sampler: Refused: renderer 0.3.0 renders the vintage sampler's SP-1200, MPC60 and S1000 styles with tg.vintage/1 (measured, DSP-SPECIFICATIONS 12); this one asks for another method or for the S950 or Amiga style, whose rate needs a decision first. "SP-1200 style" is a hardware-inspired name; no hardware emulation is claimed (D-41).
+  - 6 Effects: Compressor: No compressor is implemented in renderer 0.3.0 (it needs a reviewer decision first, REFUSED-STAGES.md); a recipe can keep one only bypassed.
+  - stage 3 DC removal: DC removal (tg.dc-remove/1) is specified but not yet reviewed; renderer 0.3.0 refuses it unless proposed methods are enabled.
+  - WAV drag tile: This recipe does not render in renderer 0.3.0: time stretching (stage 5b) is not implemented in renderer 0.3.0; effect vintage_sampler pins tg.eracrush/1; renderer 0.3.0 implements tg.vintage/1 (warn the user first).
+ok    window: every control without an engine feature is listed as unavailable, with its reason (the Spectrogram tab is built: S-6, 14 December)
+ok    window: no unavailable control is without a reason
+ok    window: the recipe does not render, so the audition is B (Original)
+ok    window: a slice cell selects the slice; the sample view follows it
+ok    window: Undo steps back and names the step it would undo next
+ok    window: Redo steps forward
+ok    window: unavailable time-stretch modes do nothing
+ok    window: DC removal (proposed, unreviewed) cannot be switched on
+ok    window: the vintage sampler (refused) cannot be switched
+ok    window: Render to store is unavailable: the recipe does not render
+ok    window: a stage row switches its stage (Reverse on)
+ok    window: an effect's status bypasses it (Filter)
+ok    window: Off is the one time-stretch mode that can be chosen
+ok    window: dragging the Semitones box up changes the transpose (+2 st per 16 px)
+ok    window: collapsing Pitch moves Time stretch up by the Pitch body (140.5 px)
+ok    window: the History section collapses
+ok    window: dragging the left divider widens the left column; the waveform gives the space
+ok    window: the Mid lane shows one lane, named Mid
+ok    window: 1 : 1 samples shows one frame per pixel
+ok    window: Fit shows the whole file
+ok    window: dragging Start with Snap on lands on a zero crossing; the first slice follows; the drag's end is reported
+ok    window: a key plays its note (C3 = 60)
+ok    window: Keys play Slices maps one key per slice
+ok    window: the computer keyboard's D plays E3 (MIDI 64): A is the root's C
+ok    window: a held key's auto-repeat plays nothing more
+ok    window: releasing the key reports note-off
+ok    window: X raises the computer keyboard an octave
+ok    window: losing the focus releases a held key
+ok    window: Z lowers it again; a key with Option, or outside the row, plays nothing
+ok    window: two held keys are both lit; releasing one leaves the other lit
+ok    window: the information line names the key pressed last of those held, with its own velocity
+ok    window: Equal keeps the count and divides the region equally
+window: Transients at sensitivity 62 finds 20 slices (tg.onset.flux/1)
+ok    window: Transients detects slices in the region from PCM
+ok    window: Save asks the host to save a version
+ok    window: without the app, Save is unavailable and says why
+in app: 10 pixels differ from the window with its title bar, by at most 1 level(s)
+ok    in app: without its own title bar the window is the same drawing, 36 px higher (1680 x 1014)
+ok    in app: the system title bar gets the window's title text
+ok    in app: no layout fault at 1680 x 1014
+wrote window-in-app (1680 x 1014)
+ok    in app: no layout fault at the minimum size without the title bar (1360 x 824)
+ok    in app: no layout fault at the macOS runner's 1360 x 792 (below the minimum height)
+ok    in app: a host feature that is not there is unavailable with the host's reason, and available again without it
+ok    in app: Slices → N is unavailable until the host stores slices; then N counts the slices without a virtual sample, and none left is unavailable with the reason
+ok    spectrogram: the tab is available and shows two lanes (L, R) of the original over the waveform's view, 1024 columns
+ok    spectrogram: the break's lanes are above the floor somewhere
+ok    spectrogram: it follows the waveform's zoom and scroll
+wrote window-spectrogram (1680 x 1014)
+ok    spectrogram: no layout fault with the tab shown
+ok    spectrogram: Mid shows one lane of (L + R) / 2, L one lane of the left channel
+ok    spectrogram: A · Processed asks the host for the current recipe's render and shows it; a render of another recipe is not shown
+ok    spectrogram: Waveform shows the waveform again
+ok    spectrogram: the colour map runs from the well (the floor) to the ink (0 dB), its luminance rising
+ok    spectrogram: the frequency axis is logarithmic and labelled at decades in 15 px text
+ok    spectrogram: silence draws the floor colour (the well)
+wrote window-bound (1680 x 1050)
+ok    bound: the window shows the engine's state (one history step, the renderer's two refusals, no render key, region, pitch)
+ok    bound: effect and stage rows come from the recipe, with the window's reasons for what is refused
+ok    bound: Off in Time stretch removes the stretch from the recipe: one undo step, one refusal left
+ok    bound: the Reverse row reverses the recipe
+ok    bound: Undo restores the recipe and the row; the undone step is shown as redo
+ok    bound: Redo applies it again
+ok    bound: a drag of Start is one undo step in the recipe, ending where the drag ended
+ok    bound: dragging the Semitones box transposes the recipe (+5 st)
+ok    bound: detected slices are the session's slices, one recipe per slice
+ok    bound: the refused vintage sampler cannot be switched
+ok    bound: Save goes to the host; the recipe is unchanged
+ok    bound: no layout fault after the edits
+ok    params: a click on the Fades row opens its body under the row, in view; opening changes nothing
+ok    params: the Fades body shows the engine's values (fade-out 60 ms = 2,646 fr, equal power; Tension unavailable for it)
+wrote window-params-fades (1680 x 1050)
+ok    params: no layout fault with the Fades body open
+ok    params: "150 ms" typed into Fade out sets 6,615 output frames: one undo step; the row, the body and the waveform's fade follow
+ok    params: Undo restores the fade; the body stays open with it
+ok    params: the Exponential icon sets the curve and makes Tension available; 0.4 typed sets it (one step each)
+ok    params: dragging Fade in up 40 px shows 100 ms while dragging and sets 4,410 frames once, on release; the waveform shows the fade-in
+wrote window-params-refused (1680 x 1050)
+ok    params: a fade longer than the output is refused with the renderer's reason, shown over the waveform in the warning colours; nothing changes
+ok    params: text that is not a length is refused in the window, with its reason; nothing is sent
+ok    params: a length in frames is set; the next change of the recipe clears the refusal
+ok    params: a second click closes the Fades body; the Gain body's box dragged up 30 px sets +3.0 dB (0.1 dB a pixel): one undo step
+ok    params: "−4.5 dB" typed sets the gain (the window's minus sign is read)
+ok    params: the Gain row's status still switches the gain off
+ok    params: and on again, back to the value set
+ok    params: a gain beyond the schema's +48 dB is refused by validation, with its reason in the window
+ok    params: a click on the Filter opens its band under it (the next effects move down): High-pass, 40 Hz, no gain, Q 0.71
+ok    params: 80 Hz typed moves the high-pass; + Add band adds a peak at 1 kHz; its gain, frequency (2.5k), Q and kind (high shelf) are set
+ok    params: a band at half the sample rate is refused with the renderer's reason
+ok    params: − removes the band
+ok    params: the stereo width's body sets 150 % (width 1.5)
+ok    params: no layout fault with an effect's body open
+ok    params: a vintage sampler added from the menu is the SP-1200 style (tg.vintage/1); its body sets the MPC60 style, drive 0.30 and mix 70 %
+ok    params: the S950 style is refused with the renderer's reason (its rate needs a decision)
+ok    params: the mockup's vintage sampler (it pins tg.eracrush/1) stays unavailable, with the window's reason
+wrote window-params-vintage (1680 x 1050)
+ok    params: closed, the effects are 47 px apart again
+ok    window: at the minimum size the centre column and the waveform take the change in size
+ok    window: at the minimum size no two components overlap and none leaves the window
+ok    long source: prepare() gives the PCM hash and the waveform levels (on the decode worker)
+long source: 60 s stereo, 2646000 frames; levels' finest block 256 frames; waveform 950 columns
+long source, zoomed out: samples read by a paint with levels: waveform 0, overview 0; without: waveform 5292000, overview 5292000
+ok    long source, zoomed out: a paint of the waveform and the overview reads no PCM sample (levels)
+ok    long source without levels: the same paint reads every frame of both channels twice (the cost before)
+ok    long source: each column from the levels holds every sample of the column, within a quantisation step and one finest block
+long source, a view of 121600 frames (below the levels' detail): samples read 243200, bound 486400
+ok    long source, zoomed in past the levels' detail: a paint reads only the frames shown (at most columns x finest block per lane)
+0 check(s) failed

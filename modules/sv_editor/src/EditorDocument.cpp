@@ -153,10 +153,17 @@ Result<RecipeVersion> EditorDocument::save (const std::string& note)
 
 Result<VirtualSampleRecord> EditorDocument::saveAsVariation (const std::string& variationName)
 {
-    if (variationName.empty()) return Error { "invalid_argument", "a variation needs a name" };
     std::optional<std::int64_t> from;
     if (current) from = current->id;
-    auto created = store.create (src.sampleId, variationName, ctl->recipe(), from);
+    return saveNew (variationName, from);
+}
+
+Result<VirtualSampleRecord> EditorDocument::saveAs (const std::string& newName) { return saveNew (newName, std::nullopt); }
+
+Result<VirtualSampleRecord> EditorDocument::saveNew (const std::string& newName, std::optional<std::int64_t> from)
+{
+    if (newName.empty()) return Error { "invalid_argument", "a virtual sample needs a name" };
+    auto created = store.create (src.sampleId, newName, ctl->recipe(), from);
     if (! created) return created.error();
     current = *created;
     if (auto ok = reloadVersions(); ! ok) return ok.error();

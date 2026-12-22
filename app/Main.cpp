@@ -11,6 +11,7 @@
 #include "gui/EditorHost.h"
 #include "gui/SimilarPanel.h"
 #include "gui/MidiSelfTest.h"
+#include "gui/EditorFixesSelfTest.h"
 #include "gui/SimilaritySelfTest.h"
 #include "gui/ExportSheets.h"   // Stream F (D-51)
 #include "gui/MacSystem.h"
@@ -521,7 +522,6 @@ int runScreenshots (const juce::StringArray& args)
     fs::create_directories (out);
     // D-24 (approved): refinements on; --original-design renders the earlier look for comparison.
     Theme::setProposedRefinements (! args.contains ("--original-design"));
-    setCandidateTexts (args.contains ("--candidate-texts"));   // owner question A-Q3: the proposed texts, for review only
     Theme::setScrollBars (Theme::ScrollBars::onHover);   // screenshots: macOS default (overlay), independent of the build machine
     AppModel::Options o;
     o.database = argValue (args, "--db").toStdString();
@@ -1808,7 +1808,8 @@ private:
 class PreferencesPanel final : public juce::Component
 {
 public:
-    PreferencesPanel (AppModel& m, Settings& st, std::function<void()> changed) : model (m), settings (st), onChanged (std::move (changed))
+    PreferencesPanel (AppModel& m, Settings& st, std::function<void()> changed, std::function<void (float)> scaleChosen = {})
+        : model (m), settings (st), onChanged (std::move (changed)), onScale (std::move (scaleChosen))
     {
         if (auto* devices = model.audioDevices())
         {
@@ -1819,6 +1820,18 @@ public:
         naming.setToggleState (model.c4IsMiddleC(), juce::dontSendNotification);
         naming.onClick = [this] { model.setC4IsMiddleC (naming.getToggleState()); };
         addAndMakeVisible (naming);
+
+        // Owner decision 43 b (D-58): the whole interface at 115 %, applied at once and remembered. View > Interface Size
+        // has the same setting with more steps; both show what is in force.
+        larger.setButtonText ("Larger interface (115 %); other sizes are in View > Interface Size");
+        larger.setToggleState (std::abs (settings.interfaceScale() - 1.15f) < 0.01f, juce::dontSendNotification);
+        larger.onClick = [this]
+        {
+            // after this click has been handled: every window, this one too, is laid out again
+            juce::MessageManager::callAsync ([scale = onScale, on = larger.getToggleState()] { if (scale) scale (on ? 1.15f : 1.0f); });
+        };
+        larger.setEnabled (onScale != nullptr);
+        addAndMakeVisible (larger);
 
         // D-24: scroll bars follow the macOS setting unless chosen here.
         scrollLabel.setText ("Scroll bars", juce::dontSendNotification);
@@ -1848,7 +1861,7 @@ public:
             dc[i].onFocusLost = dc[i].onReturnKey = [this] { applyDc(); };
             addAndMakeVisible (dc[i]);
         }
-        setSize (620, selector ? 540 : 180);
+        setSize (620, selector ? 578 : 218);
     }
     void resized() override
     {
@@ -1861,6 +1874,8 @@ public:
         auto sRow = r.removeFromBottom (30);
         scrollLabel.setBounds (sRow.removeFromLeft (120));
         scroll.setBounds (sRow.removeFromLeft (300));
+        r.removeFromBottom (6);
+        larger.setBounds (r.removeFromBottom (32));
         r.removeFromBottom (6);
         naming.setBounds (r.removeFromBottom (32));
         if (selector) selector->setBounds (r);
@@ -1886,8 +1901,9 @@ private:
     AppModel& model;
     Settings& settings;
     std::function<void()> onChanged;
+    std::function<void (float)> onScale;
     std::unique_ptr<juce::AudioDeviceSelectorComponent> selector;
-    juce::ToggleButton naming;
+    juce::ToggleButton naming, larger;
     juce::Label scrollLabel, dcLabel;
     juce::ComboBox scroll;
     juce::TextEditor dc[4];
@@ -2487,9 +2503,7 @@ public:
         if (id >= 70 && id <= 73)
         {
             const float scales[] = { 1.0f, 1.15f, 1.3f, 1.5f };
-            applyInterfaceScale (scales[id - 70]);
-            settings.setInterfaceScale (scales[id - 70]);
-            menuItemsChanged();
+            chooseInterfaceScale (scales[id - 70]);
             return;
         }
         using P = MainComponent::Panel;
@@ -2551,6 +2565,13 @@ public:
         }
     }
 
+    /** The user's choice of size (the View menu, or Preferences): applied at once and remembered. */
+    void chooseInterfaceScale (float scale)
+    {
+        applyInterfaceScale (scale);
+        settings.setInterfaceScale (scale);
+        menuItemsChanged();
+    }
     /** Interface size (SV-R17). The minimum window size is in interface units, so it is relaxed at
         larger sizes to keep the window on a laptop screen. */
     void applyInterfaceScale (float scale)
@@ -2687,7 +2708,8 @@ private:
     void showPreferences()
     {
         juce::DialogWindow::LaunchOptions o;
-        o.content.setOwned (new PreferencesPanel (model, settings, [this] { content->refreshAll(); content->repaint(); }));
+        o.content.setOwned (new PreferencesPanel (model, settings, [this] { content->refreshAll(); content->repaint(); },
+            [safe = juce::Component::SafePointer<MainWindow> (this)] (float scale) { if (safe != nullptr) safe->chooseInterfaceScale (scale); }));
         o.dialogTitle = "Audio, MIDI and Preferences";
         o.dialogBackgroundColour = theme().colour (C::panel);
         o.useNativeTitleBar = true;
@@ -4844,6 +4866,27 @@ private:
         auto& org = model->organisation();
         switch (step)
         {
+            case 40:
+            {
+                // The first launch: nothing is selected yet, and the first sample is shown (its row outlined). Command-E opens
+                // the sample shown, as in the build the owner tested; the Pack builder has nothing of its own accord.
+                if (model->countsBusy() && ++waits < 100) return;
+                waits = 0;
+                shownId = model->selectedId().value_or (0);
+                check (model->resultCount() > 0 && model->selection().empty() && shownId == model->row (0)->id && ! window->exportScope (true),
+                       "at the first launch nothing is selected, the inspector shows the first sample, and there is no selection to export");
+                main.keyPressed (juce::KeyPress ('e', juce::ModifierKeys::commandModifier, 0));
+                step = 41;
+                return;
+            }
+            case 41:
+                if (window->openEditors().empty() && ++waits < 100) return;
+                waits = 0;
+                check (window->openEditors().size() == 1 && window->openEditors().back()->sampleId() == shownId && model->selection().empty(),
+                       "at the first launch, with nothing selected, Command-E opens the sample shown (" + nameOf (shownId) + ")");
+                editorsBefore = (int) window->openEditors().size();
+                step = 0;
+                return;
             case 0:
             {
                 // SV-BETA-011, the owner's case: a sample that is not the first of All Samples is selected, then the Pack
@@ -4933,6 +4976,8 @@ private:
                 // Selection by identity: three samples, then the list changes under them.
                 click (2); click (5, cmd); click (8, cmd);
                 picked = { model->row (2)->id, model->row (5)->id, model->row (8)->id };
+                others.clear();
+                for (int i : { 10, 9, 7, 6 }) if (i < (int) model->resultCount()) others.push_back (model->row (i)->id);
                 const auto stem = nameOf (picked[1]).substr (0, nameOf (picked[1]).find ('.'));
                 model->setQueryText (juce::String::fromUTF8 (stem.c_str()));         // a search that lists few of them
                 ++step;
@@ -4978,10 +5023,72 @@ private:
                 check (changed == std::set<std::int64_t> (picked.begin(), picked.end()), "SV-BETA-022: agreed to, it changes exactly those 3");
                 model->undo();
                 check (changedSince (sortedBefore).empty() && model->selectedSampleIds() == picked, "SV-BETA-022: Undo takes it back; the 3 are still selected");
+                // A search that lists none of the 3: its first result is shown (outlined), not selected.
+                shownId = 0;
+                for (const auto candidate : others)
+                {
+                    const auto n = nameOf (candidate);
+                    model->setQueryText (juce::String::fromUTF8 (n.substr (0, n.find ('.')).c_str()));
+                    bool none = model->resultCount() > 0;
+                    for (int i = 0; i < (int) model->resultCount(); ++i) if (model->isSelected (i)) none = false;
+                    if (none) { shownId = model->row (0)->id; break; }
+                }
+                model->stop();
+                step = 33;
+                return;
+            }
+            case 33:
+            {
+                // What the keys do there: they act on the sample the inspector shows, never on a hidden selected one.
+                if ((model->countsBusy() || model->playing()) && ++waits < 100) return;
+                waits = 0;
+                check (shownId != 0 && model->selectedId() == shownId && ! model->isSelected (model->selectedIndex()) && model->selectedSampleIds() == picked
+                           && browser().selectionText() == "3 selected, not in this list",
+                       "a search that hides all 3 selected samples shows its first result (" + nameOf (shownId) + "), outlined and not selected");
+                browser().keyPressed (juce::KeyPress (juce::KeyPress::spaceKey));
+                step = 34;
+                return;
+            }
+            case 34:
+                if (! model->playing() && ++waits < 100) return;
+                waits = 0;
+                spaceRight = model->playing() && model->playingClipId() == shownId;
+                model->stop();
+                step = 35;
+                return;
+            case 35:
+                if (model->playing() && ++waits < 100) return;
+                waits = 0;
+                browser().keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
+                step = 36;
+                return;
+            case 36:
+            {
+                if (! model->playing() && ++waits < 100) return;
+                waits = 0;
+                const bool returnRight = model->playing() && model->playingClipId() == shownId;
+                model->stop();
+                check (spaceRight && returnRight, "in that state Space and Return play the sample shown, not a hidden selected one");
+                const auto was = metadata();
+                browser().keyPressed (juce::KeyPress (juce::KeyPress::deleteKey));
+                main.selectTab (2);
+                auto* panel = packPanel();
+                std::vector<std::int64_t> listed;
+                if (panel != nullptr) for (auto& c : panel->chosen()) listed.push_back (c.ref.id);
+                main.selectTab (0);
+                check (listed == picked && metadata() == was, "in that state the Pack builder lists the 3 selected samples by name, not the one shown; Delete changes nothing");
+                main.keyPressed (juce::KeyPress ('e', juce::ModifierKeys::commandModifier, 0));
+                step = 37;
+                return;
+            }
+            case 37:
+                if ((int) window->openEditors().size() < editorsBefore + 1 && ++waits < 100) return;
+                waits = 0;
+                check ((int) window->openEditors().size() == editorsBefore + 1 && window->openEditors().back()->sampleId() == shownId, "in that state Command-E opens the sample shown");
+                editorsBefore = (int) window->openEditors().size();
                 model->setQueryText ({});
                 step = 4;
                 return;
-            }
             case 32:
             {
                 // The tabs: whatever is opened and left again, Browse is as it was: the same source, selection and place.
@@ -5192,7 +5299,7 @@ private:
                 // A double-click in each of the five views, each time on another sample, then on a slice in a collection.
                 if (waits == 0)
                 {
-                    check (viewTried > 0 || window->openEditors().empty(), "SV-BETA-014: single clicks opened no editor");
+                    check (viewTried > 0 || (int) window->openEditors().size() == editorsBefore, "SV-BETA-014: single clicks opened no editor");
                     if (viewTried < 5) { model->setView ((View) viewTried); browser().updateFromModel(); click (viewTried + 1, 0, 2); }
                     else
                     {
@@ -5202,10 +5309,10 @@ private:
                     }
                     click (viewTried < 5 ? viewTried + 1 : 3, 0, 2);          // again at once: still one editor for it
                 }
-                if ((int) window->openEditors().size() < viewTried + 1 && ++waits < 100) return;
+                if ((int) window->openEditors().size() < editorsBefore + viewTried + 1 && ++waits < 100) return;
                 {
                     const auto editors = window->openEditors();
-                    const bool one = (int) editors.size() == viewTried + 1;
+                    const bool one = (int) editors.size() == editorsBefore + viewTried + 1;
                     const bool right = one && (viewTried < 5 ? editors.back()->sampleId() == model->selectedId() : editors.back()->openedVirtualId() == model->selectedVirtualId());
                     check (right, viewTried < 5 ? "SV-BETA-014: a double-click in view " + std::to_string (viewTried + 1) + " of 5 opens the sample editor on that sample"
                                                 : std::string ("SV-BETA-014: a double-click on a slice in a collection opens the editor on the slice"));
@@ -5337,7 +5444,10 @@ private:
     std::map<std::int64_t, std::string> sortedBefore;
     std::vector<int> rowsWere;
     std::int64_t rootCollection = 0, pack = 0, nodesMade = 0, hiddenListed = 0;
-    bool measureBatch = false;
+    bool measureBatch = false, spaceRight = false;
+    std::vector<std::int64_t> others;
+    std::int64_t shownId = 0;
+    int editorsBefore = 0;
     int viewTried = 0;
     ExportSheet* sheet = nullptr;
     fs::path destination;
@@ -5348,7 +5458,7 @@ private:
     std::unique_ptr<MainWindow> window;
     std::vector<fs::path> roots;
     std::map<std::string, std::string> before;
-    int step = 0, waits = 0, checks = 0, failures = 0;
+    int step = 40, waits = 0, checks = 0, failures = 0;   // 40: the first launch, before anything is clicked
 };
 
 } // namespace
@@ -5433,9 +5543,21 @@ public:
             selectionTest = std::make_unique<SelectionSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
             return;
         }
+        if (args.contains ("--editor-fixes-selftest"))   // D-57, workstream B, alone
+        {
+            editorFixesTest = std::make_unique<EditorFixesSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
         if (args.contains ("--editor-selftest"))   // E-6
         {
-            editorTest = std::make_unique<EditorSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            editorTest = std::make_unique<EditorSelfTest> (args, [this, args] (int rc)
+            {
+                juce::MessageManager::callAsync ([this, args, rc]   // D-57, workstream B: then the owner's editor defects, on the same database
+                {
+                    editorTest.reset();
+                    editorFixesTest = std::make_unique<EditorFixesSelfTest> (args, [this, rc] (int fixes) { setApplicationReturnValue (rc != 0 ? rc : fixes); quit(); });
+                });
+            });
             return;
         }
         if (args.contains ("--measure-interface"))   // SV-R26 (Stream A): message-thread time, before and after
@@ -5497,6 +5619,7 @@ public:
         interactionTest.reset();
         midiTest.reset();
         editorTest.reset();
+        editorFixesTest.reset();
         integrationTest.reset();
         similarityTest.reset();
         exportTest.reset();
@@ -5525,6 +5648,7 @@ private:
     std::unique_ptr<InteractionSelfTest> interactionTest;
     std::unique_ptr<MidiSelfTest> midiTest;
     std::unique_ptr<EditorSelfTest> editorTest;
+    std::unique_ptr<EditorFixesSelfTest> editorFixesTest;   // D-57
     std::unique_ptr<IntegrationSelfTest> integrationTest;
     std::unique_ptr<SimilaritySelfTest> similarityTest;
     std::unique_ptr<ExportSelfTest> exportTest;   // D-51, Stream F

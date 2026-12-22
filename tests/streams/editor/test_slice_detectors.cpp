@@ -241,3 +241,40 @@ TEST_CASE ("controller: Beat grid slices at the recipe's tempo, else the library
     Command bad { "slices-detected", 3, 0, "loud", {}, false };
     CHECK (c.apply (bad).kind == Applied::Kind::refused);
 }
+
+TEST_CASE ("SV-BETA-006: a hit within the detector's 30 ms gap of the region start stays inside the first slice; stored and hand-placed markers do not move", "[editor][slicing][d57]")
+{
+    br::Options o;
+    o.seed = 5; o.pattern = 1; o.bpm = 172;
+    const auto b = br::generate (o);
+    auto pcm = std::make_shared<sv::render::SourcePcm>();
+    pcm->sampleRate = b.rate;
+    pcm->channels = b.pcm;
+    std::vector<const float*> ptr { pcm->channels[0].data(), pcm->channels[1].data() };
+    const auto onsets = sv::dsp::detectOnsets ({ ptr.data(), 2, pcm->frames() }, b.rate);
+    REQUIRE (onsets.size() > 6);
+    const auto hit = onsets[4].frame, end = pcm->frames();
+    const auto ms = [&] (double t) { return (std::int64_t) std::llround (t / 1000.0 * b.rate); };
+    struct Case { std::int64_t before; bool ownSlice; };
+    for (const auto& c : { Case { 0, false }, Case { 1, false }, Case { ms (29), false }, Case { ms (30), true }, Case { ms (31), true } })
+    {
+        INFO ("the hit is " << c.before << " frames after the region start");
+        EditSession s (neutral (*pcm), pcm);
+        REQUIRE (crop (s, hit - c.before, end).ok());
+        REQUIRE (s.detectSlices().ok());
+        CHECK ((std::find (s.slices().begin(), s.slices().end(), hit) != s.slices().end()) == c.ownSlice);
+        const auto recipes = s.sliceRecipes();
+        REQUIRE (recipes.size() == s.slices().size() + 1);
+        CHECK (recipes[0].region.startFrame == hit - c.before);   // no audio is lost: the first slice starts where the region does
+        CHECK (recipes[0].region.endFrame == (c.ownSlice ? hit : onsets[5].frame));
+    }
+    // stored markers load as they are, one frame after the start too; a new detection leaves the user's where they are
+    EditSession t (neutral (*pcm), pcm);
+    const std::vector<SliceMarker> saved { { 1, "tg.onset.flux/1", 0.95, 0.04, {} }, { 700, "user", {}, {}, {} }, { 30000, "tg.onset.flux/1", 0.5, 0.8, {} } };
+    REQUIRE (t.loadSliceMarkers (saved).ok());
+    CHECK (t.sliceMarkers() == saved);
+    REQUIRE (t.detectSlices().ok());
+    CHECK (std::find (t.slices().begin(), t.slices().end(), (std::int64_t) 700) != t.slices().end());
+    REQUIRE (t.undo());
+    CHECK (t.sliceMarkers() == saved);
+}

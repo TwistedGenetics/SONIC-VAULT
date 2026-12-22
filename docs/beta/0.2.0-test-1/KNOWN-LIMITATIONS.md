@@ -52,6 +52,11 @@ it stood on 22 December 2026. Only the wording is shortened; nothing is added ex
 - **Dither (Stream 3; proposed rule, not yet accepted by the reviewer):** with "When reducing (TPDF)" a file is
   dithered only when it is written with fewer bits than its audio has, or after resampling or processing. A
   sample you only trimmed or reversed is still dithered when written as 16 or 24 bit.
+- **Slicing, Sensitivity:** on many samples the slider finds the same transients at every setting. The slicer then says
+  "same at any setting". A wider range is proposed to the reviewer and is not in this build. Equal slicing has its own number.
+- **Slicing, markers kept:** slices you placed by hand are kept when slices are found again, so the total can be more than
+  the number you asked for.
+- **Editor, "Copy as: Independent or Linked":** the choice has no effect yet; a new variation is always a separate one.
 - **Unsigned build:** macOS asks for confirmation the first time it opens.
 
 ## Tests that fail on purpose

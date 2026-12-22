@@ -498,10 +498,15 @@ void WaveformView::paintTags (juce::Graphics& g)
         }
     }
     if (marks.region)
-    {
-        tag ("Start", (double) marks.region->first, h / 2 - 13, -1, -3, C.ink, C.panel);
-        tag ("End", (double) marks.region->second, h / 2 - 13, 1, 3, C.ink, C.panel);
-    }
+        for (const auto kind : { Handle::Kind::start, Handle::Kind::end })   // white tabs; the accent while the pointer is on one or drags it
+        {
+            const Handle hd { kind, -1 };
+            const auto r = handleBounds (hd);
+            const bool hot = hover == hd || drag == hd;
+            g.setColour (hot ? C.sel : C.ink);
+            g.fillRoundedRectangle (r, 4.f);
+            text (g, handleText (hd), r, 14.5f, Weight::bold, hot ? C.selInk : C.panel, juce::Justification::centred);
+        }
     if (marks.loop)
     {
         tag ("Loop", (double) marks.loop->first, 9, 1, 3, C.amber, C.moduleInk);
@@ -509,30 +514,170 @@ void WaveformView::paintTags (juce::Graphics& g)
     }
     if (marks.fadeOut) tag (marks.fadeOutLabel, (double) marks.fadeOut->second, h - 40 - 22.5f, -1, -4, C.coral, C.badgeInk);
     if (marks.playhead) tag ("\xe2\x96\xb6", (double) *marks.playhead, 34, 0, 0, C.amber, C.moduleInk);
-    for (std::size_t i = 0; i < marks.slices.size(); ++i)
+    // slice numbers: where they would run into each other only the selected one and those with room are drawn
+    float free = -1e9f;
+    const auto chosen = handleBounds ({ Handle::Kind::slice, marks.selectedSlice });
+    auto sliceTab = [&] (int i, juce::Rectangle<float> r)
     {
-        const bool s = (int) i == marks.selectedSlice;
-        tag (std::to_string (i + 1), (double) marks.slices[i], h - 8 - 22.5f, 1, 2, s ? C.sel : C.sliceTab, s ? C.selInk : C.ink, 6, 24);
+        const Handle hd { Handle::Kind::slice, i };
+        const bool on = i == marks.selectedSlice, hot = hover == hd || drag == hd;
+        g.setColour (on || hot ? C.sel : C.sliceTab);
+        g.fillRoundedRectangle (r, 4.f);
+        text (g, handleText (hd), r, 14.5f, Weight::bold, on || hot ? C.selInk : C.ink, juce::Justification::centred);
+        if (hot) { g.setColour (C.ink); g.drawRoundedRectangle (r.reduced (0.5f), 4.f, 1.f); }
+    };
+    for (int i = 0; i < (int) marks.slices.size(); ++i)
+    {
+        const auto r = handleBounds ({ Handle::Kind::slice, i });
+        if (r.isEmpty() || i == marks.selectedSlice || r.getX() < free || (! chosen.isEmpty() && r.intersects (chosen))) continue;
+        sliceTab (i, r);
+        free = r.getRight() + 1;
     }
+    if (! chosen.isEmpty()) sliceTab (marks.selectedSlice, chosen);
+}
+
+// ---------------------------------------------------------------------------------------------- handles
+std::int64_t WaveformView::handleFrame (Handle hd) const
+{
+    if (hd.kind == Handle::Kind::start && marks.region) return marks.region->first;
+    if (hd.kind == Handle::Kind::end && marks.region) return marks.region->second;
+    if (hd.kind == Handle::Kind::slice && hd.slice >= 0 && hd.slice < (int) marks.slices.size()) return marks.slices[(std::size_t) hd.slice];
+    return 0;
+}
+
+std::string WaveformView::handleText (Handle hd) const
+{
+    if (hd.kind == Handle::Kind::slice) return std::to_string (hd.slice + 1);
+    const std::string name = hd.kind == Handle::Kind::start ? "Start" : "End";
+    const double x = xAtFrameExact ((double) handleFrame (hd));
+    return x < 0 ? "\xe2\x80\xb9 " + name : x > getWidth() ? name + " \xe2\x80\xba" : name;   // the line is out of view on that side
+}
+
+juce::Rectangle<float> WaveformView::handleBounds (Handle hd) const
+{
+    const float w = (float) getWidth(), h = (float) getHeight(), th = 14.5f + 8;
+    if (hd.kind == Handle::Kind::slice)
+    {
+        if (hd.slice < 0 || hd.slice >= (int) marks.slices.size()) return {};
+        const double f = (double) marks.slices[(std::size_t) hd.slice];
+        if (f < from || f > to) return {};
+        const float tw = std::max (24.f, textWidth (handleText (hd), 14.5f, Weight::bold) + 12);
+        return { std::min (xAtFrame (f) + 2, std::max (0.f, w - tw)), h - 8 - 22.5f, tw, th };
+    }
+    if (hd.kind == Handle::Kind::none || ! marks.region) return {};
+    auto place = [&] (Handle k)
+    {
+        const float tw = textWidth (handleText (k), 14.5f, Weight::bold) + 14, x = (float) juce::jlimit (-1e6, 1e6, xAtFrameExact ((double) handleFrame (k)));
+        // beside the line, outside the region, as the design draws them; inside it where that would leave the view
+        float left = k.kind == Handle::Kind::start ? x - 3 - tw : x + 3;
+        if (k.kind == Handle::Kind::start && left < 0) left = x + 3;
+        if (k.kind == Handle::Kind::end && left + tw > w) left = x - 3 - tw;
+        return juce::Rectangle<float> (juce::jlimit (0.f, std::max (0.f, w - tw), left), h / 2 - 13, tw, th);
+    };
+    auto r = place (hd);
+    // a region narrower than its two tabs: End goes one row down, so that each can be taken hold of
+    if (hd.kind == Handle::Kind::end && r.expanded (2, 0).intersects (place ({ Handle::Kind::start, -1 }))) r.translate (0, th + 4);
+    return r;
+}
+
+WaveformView::Handle WaveformView::handleAt (juce::Point<float> p) const
+{
+    const Handle start { Handle::Kind::start, -1 }, end { Handle::Kind::end, -1 };
+    // the tabs first (the one under the pointer before one that is only near it), then the lines
+    for (const float margin : { 0.f, handleMargin })
+    {
+        for (const auto& hd : { start, end })
+            if (const auto r = handleBounds (hd); ! r.isEmpty() && r.expanded (margin).contains (p)) return hd;
+        if (const Handle chosen { Handle::Kind::slice, marks.selectedSlice }; ! handleBounds (chosen).isEmpty() && handleBounds (chosen).expanded (margin).contains (p)) return chosen;
+        for (int i = 0; i < (int) marks.slices.size(); ++i)
+            if (const auto r = handleBounds ({ Handle::Kind::slice, i }); ! r.isEmpty() && r.expanded (margin).contains (p)) return { Handle::Kind::slice, i };
+    }
+    Handle best;
+    double near = handleMargin + 1e-6;
+    auto line = [&] (Handle hd)
+    {
+        const double d = std::abs (p.x - xAtFrameExact ((double) handleFrame (hd)));
+        if (d < near) { near = d; best = hd; }
+    };
+    if (marks.region) { line (start); line (end); }
+    for (int i = 1; i < (int) marks.slices.size(); ++i) line ({ Handle::Kind::slice, i });   // the first slice's line is Start's
+    return best;
+}
+
+std::int64_t WaveformView::snappedTo (double frame) const
+{
+    const std::int64_t last = pcm ? pcm->frames() : (std::int64_t) 1 << 62;
+    const auto f = juce::jlimit<std::int64_t> (0, last, (std::int64_t) std::llround (juce::jlimit (0.0, (double) last, frame)));
+    if (f == 0 || f == last) return f;   // the sample's own ends are always reachable, whatever Snap would choose
+    return snapFrame ? snapFrame (f) : f;
+}
+
+void WaveformView::mouseMove (const juce::MouseEvent& e)
+{
+    const auto hd = handleAt (e.position);
+    if (hd == hover) return;
+    hover = hd;
+    const bool moves = hd.kind != Handle::Kind::none;
+    setMouseCursor (moves ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor);
+    repaint();
+}
+
+void WaveformView::mouseExit (const juce::MouseEvent&)
+{
+    if (hover.kind == Handle::Kind::none) return;
+    hover = {};
+    setMouseCursor (juce::MouseCursor::NormalCursor);
+    repaint();
 }
 
 void WaveformView::mouseDown (const juce::MouseEvent& e)
 {
-    drag = Drag::none;
-    if (marks.region)
+    drag = handleAt (e.position);
+    dragMoved = false;
+    menuPress = e.mods.isPopupMenu();
+    if (menuPress)
     {
-        if (std::abs (e.position.x - xAtFrame ((double) marks.region->first)) <= 4) drag = Drag::start;
-        else if (std::abs (e.position.x - xAtFrame ((double) marks.region->second)) <= 4) drag = Drag::end;
+        const auto hd = drag;
+        drag = {};
+        if (hd.kind == Handle::Kind::slice && onSliceMenu) onSliceMenu (hd.slice);
+        return;
     }
+    if (drag.kind == Handle::Kind::slice)
+    {
+        if (onSliceSelected) onSliceSelected (drag.slice);
+        if (drag.slice == 0) drag = { Handle::Kind::start, -1 };   // the first slice starts where the region does
+    }
+    if (drag.kind == Handle::Kind::none) return;
+    dragFrom = handleFrame (drag);
+    // where it was taken hold of stays under the pointer; a tab held at the view's edge brings its marker to the pointer
+    const double x = xAtFrameExact ((double) dragFrom);
+    grabOffset = x >= 0 && x <= getWidth() ? e.position.x - x : 0.0;
+    repaint();
 }
 
 void WaveformView::mouseDrag (const juce::MouseEvent& e)
 {
-    if (drag == Drag::none || ! marks.region) return;
-    auto f = (std::int64_t) std::llround (frameAtX (e.position.x));
-    if (snapFrame) f = snapFrame (f);
+    if (drag.kind == Handle::Kind::none || menuPress) return;
+    if (! dragMoved && std::abs (e.getDistanceFromDragStartX()) < 2) return;   // a click moves nothing
+    dragMoved = true;
+    const auto f = snappedTo (frameAtXExact ((double) e.position.x - grabOffset));
+    if (drag.kind == Handle::Kind::slice)
+    {
+        const auto i = (std::size_t) drag.slice;
+        if (i >= marks.slices.size()) return;
+        // between its neighbours: a marker keeps its number while it is moved
+        const auto low = marks.slices[i - 1] + 1, high = (i + 1 < marks.slices.size() ? marks.slices[i + 1] : marks.sliceEnd) - 1;
+        if (low > high) return;
+        const auto to2 = juce::jlimit (low, high, f);
+        if (to2 == marks.slices[i]) return;
+        marks.slices[i] = to2;
+        if (onSliceMoved) onSliceMoved (drag.slice, dragFrom, to2);
+        repaint();
+        return;
+    }
+    if (! marks.region) return;
     auto& r = *marks.region;
-    if (drag == Drag::start) r.first = juce::jlimit<std::int64_t> (0, r.second - 1, f);
+    if (drag.kind == Handle::Kind::start) r.first = juce::jlimit<std::int64_t> (0, r.second - 1, f);
     else r.second = juce::jlimit<std::int64_t> (r.first + 1, pcm ? pcm->frames() : r.first + 1, f);
     if (onRegionChanged) onRegionChanged (r.first, r.second);
     repaint();
@@ -540,16 +685,25 @@ void WaveformView::mouseDrag (const juce::MouseEvent& e)
 
 void WaveformView::mouseUp (const juce::MouseEvent& e)
 {
-    if (drag == Drag::none && ! e.mouseWasDraggedSinceMouseDown())
+    if (menuPress) { menuPress = false; return; }
+    if (drag.kind == Handle::Kind::none && ! e.mouseWasDraggedSinceMouseDown())
     {
         const auto f = (std::int64_t) std::llround (frameAtX (e.position.x));
         marks.playhead = f;
         if (onPlayheadSet) onPlayheadSet (f);
         repaint();
     }
-    const bool ended = drag != Drag::none;   // a press on Start or End: the gesture ends here
-    drag = Drag::none;
-    if (ended && onRegionDragEnded) onRegionDragEnded();
+    const auto ended = drag;   // the gesture ends here
+    drag = {};
+    if (ended.kind == Handle::Kind::slice) { if (dragMoved && onSliceDragEnded) onSliceDragEnded(); }
+    else if (ended.kind != Handle::Kind::none && onRegionDragEnded) onRegionDragEnded();
+    repaint();
+}
+
+void WaveformView::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    if (e.mods.isPopupMenu() || handleAt (e.position).kind != Handle::Kind::none) return;   // on a marker there is one already
+    if (onSliceAdd) onSliceAdd ((std::int64_t) std::llround (frameAtX (e.position.x)));
 }
 
 void WaveformView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& d)
@@ -848,14 +1002,26 @@ void Transport::paint (juce::Graphics& g)
     }
 }
 
+juce::String Transport::getTooltip()
+{
+    const auto p = getMouseXYRelative().toFloat();
+    if (buttonBounds (0).contains (p)) return playing ? "Playing. Click to stop." : "Play";
+    if (buttonBounds (1).contains (p)) return "Stop";
+    if (buttonBounds (2).contains (p))
+        return looping ? "Repeat playback is on: what you hear starts again when it ends. This does not change the sample; the sample's own loop is stage 7, Loop."
+                       : "Repeat playback is off: what you hear plays once. This does not change the sample; the sample's own loop is stage 7, Loop.";
+    return {};
+}
+
 void Transport::mouseUp (const juce::MouseEvent& e)
 {
     for (int i = 0; i < 4; ++i)
     {
         if (! buttonBounds (i).contains (e.position)) continue;
-        if (i == 0) { playing = ! playing; if (onPlay) onPlay (playing); }
-        if (i == 1) { playing = false; if (onStop) onStop(); }
-        if (i == 2) { looping = ! looping; if (onLoop) onLoop (looping); }
+        // Play and Repeat ask; the host answers with setPlaying and setLooping when it is so (SV-BETA-019, 021)
+        if (i == 0 && onPlay) onPlay (! playing);
+        if (i == 1 && onStop) onStop();
+        if (i == 2 && onLoop) onLoop (! looping);
         if (i == 3) { following = ! following; if (onFollow) onFollow (following); }
         repaint();
         return;

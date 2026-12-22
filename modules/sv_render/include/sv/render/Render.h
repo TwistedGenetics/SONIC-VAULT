@@ -18,6 +18,7 @@
 // sv::Result / sv::Error (sv_core); sources are C1 PcmSources (sv/contracts/PcmAccess.h, which has no
 // file-system header either). The file-output adapter is Renderer.h.
 #include "sv/contracts/PcmAccess.h"
+#include "sv/contracts/SampleMetadata.h"
 #include "sv/core/Result.h"
 #include "sv/recipe/Recipe.h"
 #include <cstdint>
@@ -149,6 +150,12 @@ std::int64_t outputFrames (const recipe::Recipe& r);
 /** Maps a boundary between source frames (start <= p <= end of the region) to the boundary between
     output frames: offset into the region (from its end when reversed) / pitch ratio, rounded half to
     even. nullopt outside the region. */
+/** What the recipe asks to be written into its render (metadata_out, SV-ENG-001): the loop in output frames of
+    the render when write_loop_points and an enabled loop; the root when write_root_note and a root note, as
+    the note the output sounds (root + transpose, as virtual_samples.out_root_midi; fine cents are not a
+    note), absent outside 0..127. Never invented. A write_ field the recipe lacks
+    counts as true (the schema's default). The recipe is one checkRenderable() accepts. */
+contracts::SampleMetadata recipeMetadata (const recipe::Recipe& r);
 std::optional<std::int64_t> sourceToOutputBoundary (const recipe::Recipe& r, std::int64_t sourceBoundary);
 /** The inverse (exact without repitch; with repitch, rounded the same way). */
 std::optional<std::int64_t> outputToSourceBoundary (const recipe::Recipe& r, std::int64_t outputBoundary);

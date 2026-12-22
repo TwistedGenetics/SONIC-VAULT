@@ -113,6 +113,7 @@ std::vector<SliceMarker> EditSession::plannedSlices (const SliceDetection& d, Ed
         const dsp::PlanarView v { channelPtrs.data(), (int) channelPtrs.size(), pcm->frames() };
         for (const auto& o : dsp::detectOnsets (v, pcm->sampleRate, d.onsets))
         {
+            if (onsetInFirstSlice (o.frame, start, rate, d.onsets.minGapMs)) continue;
             auto m = place (o.frame, dsp::onsetMethodVersion);
             m.sensitivity = std::clamp (d.onsets.sensitivity, 0.0, 1.0);
             m.strength = std::clamp (o.strength, 0.0, 1.0);

@@ -1,0 +1,9 @@
+[svrun] 18:53:51 waiting for slot (intA-repro)
+[svrun] 18:59:17 running (intA-repro)
+FAIL  SV-BETA-011: with "Think_Break_Dusty_136.wav" selected, the Pack builder would export "Amen_Break_Chopped_170.wav" (the first sample of All Samples is "Amen_Break_Chopped_170.wav")
+FAIL  SV-BETA-001: the sidebar of a library with no groups has a control that makes one
+FAIL  SV-BETA-014: a double-click on a sample opens it in the sample editor
+ok    every file of the library is unchanged (12 files)
+3 of 4 check(s) failed
+exit 1
+[svrun] rc=0 in 7s (intA-repro)

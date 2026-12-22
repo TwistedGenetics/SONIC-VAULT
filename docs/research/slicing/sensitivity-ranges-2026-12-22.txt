@@ -1,0 +1,118 @@
+[svrun] 20:02:20 waiting for slot (fixB-sens3)
+[svrun] 20:15:20 running (fixB-sens3)
+snare, noise -90 dBFS: 8 hits at each of 0 -6 -12 -18 -24 -30 dB
+  now           0: 41 points, 41 of 48 hits found,  7 missed,  0 false; per level 8 8 8 8 8 1
+  now          25: 41 points, 41 of 48 hits found,  7 missed,  0 false; per level 8 8 8 8 8 1
+  now          50: 41 points, 41 of 48 hits found,  7 missed,  0 false; per level 8 8 8 8 8 1
+  now          75: 41 points, 41 of 48 hits found,  7 missed,  0 false; per level 8 8 8 8 8 1
+  now         100: 41 points, 41 of 48 hits found,  7 missed,  0 false; per level 8 8 8 8 8 1
+  A linear      0:  5 points,  5 of 48 hits found, 43 missed,  0 false; per level 5 0 0 0 0 0
+  A linear     25: 23 points, 23 of 48 hits found, 25 missed,  0 false; per level 8 8 7 0 0 0
+  B geometric   0:  5 points,  5 of 48 hits found, 43 missed,  0 false; per level 5 0 0 0 0 0
+  B geometric  25: 40 points, 40 of 48 hits found,  8 missed,  0 false; per level 8 8 8 8 8 0
+snare, noise -60 dBFS: 8 hits at each of 0 -6 -12 -18 -24 -30 dB
+  now           0: 41 points, 41 of 48 hits found,  7 missed,  0 false; per level 8 8 8 8 8 1
+  now          25: 41 points, 41 of 48 hits found,  7 missed,  0 false; per level 8 8 8 8 8 1
+  now          50: 41 points, 41 of 48 hits found,  7 missed,  0 false; per level 8 8 8 8 8 1
+  now          75: 41 points, 41 of 48 hits found,  7 missed,  0 false; per level 8 8 8 8 8 1
+  now         100: 41 points, 41 of 48 hits found,  7 missed,  0 false; per level 8 8 8 8 8 1
+  A linear      0:  5 points,  5 of 48 hits found, 43 missed,  0 false; per level 5 0 0 0 0 0
+  A linear     25: 23 points, 23 of 48 hits found, 25 missed,  0 false; per level 8 8 7 0 0 0
+  B geometric   0:  5 points,  5 of 48 hits found, 43 missed,  0 false; per level 5 0 0 0 0 0
+  B geometric  25: 40 points, 40 of 48 hits found,  8 missed,  0 false; per level 8 8 8 8 8 0
+snare, noise -45 dBFS: 8 hits at each of 0 -6 -12 -18 -24 -30 dB
+  now           0: 41 points, 41 of 48 hits found,  7 missed,  0 false; per level 8 8 8 8 8 1
+  now          25: 41 points, 41 of 48 hits found,  7 missed,  0 false; per level 8 8 8 8 8 1
+  now          50: 41 points, 41 of 48 hits found,  7 missed,  0 false; per level 8 8 8 8 8 1
+  now          75: 41 points, 41 of 48 hits found,  7 missed,  0 false; per level 8 8 8 8 8 1
+  now         100: 41 points, 41 of 48 hits found,  7 missed,  0 false; per level 8 8 8 8 8 1
+  A linear      0:  7 points,  7 of 48 hits found, 41 missed,  0 false; per level 7 0 0 0 0 0
+  A linear     25: 23 points, 23 of 48 hits found, 25 missed,  0 false; per level 8 8 7 0 0 0
+  B geometric   0:  7 points,  7 of 48 hits found, 41 missed,  0 false; per level 7 0 0 0 0 0
+  B geometric  25: 40 points, 40 of 48 hits found,  8 missed,  0 false; per level 8 8 8 8 8 0
+kick, noise -90 dBFS: 8 hits at each of 0 -6 -12 -18 -24 -30 dB
+  now           0: 58 points, 44 of 48 hits found,  4 missed, 14 false; per level 8 8 8 8 8 4
+  now          25: 62 points, 48 of 48 hits found,  0 missed, 14 false; per level 8 8 8 8 8 8
+  now          50: 63 points, 48 of 48 hits found,  0 missed, 15 false; per level 8 8 8 8 8 8
+  now          75: 63 points, 48 of 48 hits found,  0 missed, 15 false; per level 8 8 8 8 8 8
+  now         100: 63 points, 48 of 48 hits found,  0 missed, 15 false; per level 8 8 8 8 8 8
+  A linear      0:  8 points,  8 of 48 hits found, 40 missed,  0 false; per level 8 0 0 0 0 0
+  A linear     25: 21 points, 21 of 48 hits found, 27 missed,  0 false; per level 8 8 5 0 0 0
+  B geometric   0:  8 points,  8 of 48 hits found, 40 missed,  0 false; per level 8 0 0 0 0 0
+  B geometric  25: 41 points, 33 of 48 hits found, 15 missed,  8 false; per level 8 8 8 8 1 0
+kick, noise -60 dBFS: 8 hits at each of 0 -6 -12 -18 -24 -30 dB
+  now           0: 53 points, 40 of 48 hits found,  8 missed, 13 false; per level 8 8 8 8 8 0
+  now          25: 54 points, 40 of 48 hits found,  8 missed, 14 false; per level 8 8 8 8 8 0
+  now          50: 62 points, 48 of 48 hits found,  0 missed, 14 false; per level 8 8 8 8 8 8
+  now          75: 62 points, 48 of 48 hits found,  0 missed, 14 false; per level 8 8 8 8 8 8
+  now         100: 62 points, 48 of 48 hits found,  0 missed, 14 false; per level 8 8 8 8 8 8
+  A linear      0:  8 points,  8 of 48 hits found, 40 missed,  0 false; per level 8 0 0 0 0 0
+  A linear     25: 16 points, 16 of 48 hits found, 32 missed,  0 false; per level 8 8 0 0 0 0
+  B geometric   0:  8 points,  8 of 48 hits found, 40 missed,  0 false; per level 8 0 0 0 0 0
+  B geometric  25: 40 points, 32 of 48 hits found, 16 missed,  8 false; per level 8 8 8 8 0 0
+kick, noise -45 dBFS: 8 hits at each of 0 -6 -12 -18 -24 -30 dB
+  now           0: 43 points, 35 of 48 hits found, 13 missed,  8 false; per level 8 8 8 8 3 0
+  now          25: 43 points, 35 of 48 hits found, 13 missed,  8 false; per level 8 8 8 8 3 0
+  now          50: 43 points, 35 of 48 hits found, 13 missed,  8 false; per level 8 8 8 8 3 0
+  now          75: 43 points, 35 of 48 hits found, 13 missed,  8 false; per level 8 8 8 8 3 0
+  now         100: 43 points, 35 of 48 hits found, 13 missed,  8 false; per level 8 8 8 8 3 0
+  A linear      0:  8 points,  8 of 48 hits found, 40 missed,  0 false; per level 8 0 0 0 0 0
+  A linear     25: 16 points, 16 of 48 hits found, 32 missed,  0 false; per level 8 8 0 0 0 0
+  B geometric   0:  8 points,  8 of 48 hits found, 40 missed,  0 false; per level 8 0 0 0 0 0
+  B geometric  25: 39 points, 31 of 48 hits found, 17 missed,  8 false; per level 8 8 8 7 0 0
+hat, noise -90 dBFS: 8 hits at each of 0 -6 -12 -18 -24 -30 dB
+  now           0: 48 points, 48 of 48 hits found,  0 missed,  0 false; per level 8 8 8 8 8 8
+  now          25: 48 points, 48 of 48 hits found,  0 missed,  0 false; per level 8 8 8 8 8 8
+  now          50: 48 points, 48 of 48 hits found,  0 missed,  0 false; per level 8 8 8 8 8 8
+  now          75: 48 points, 48 of 48 hits found,  0 missed,  0 false; per level 8 8 8 8 8 8
+  now         100: 48 points, 48 of 48 hits found,  0 missed,  0 false; per level 8 8 8 8 8 8
+  A linear      0: 10 points, 10 of 48 hits found, 38 missed,  0 false; per level 8 2 0 0 0 0
+  A linear     25: 19 points, 19 of 48 hits found, 29 missed,  0 false; per level 8 8 3 0 0 0
+  B geometric   0: 10 points, 10 of 48 hits found, 38 missed,  0 false; per level 8 2 0 0 0 0
+  B geometric  25: 33 points, 33 of 48 hits found, 15 missed,  0 false; per level 8 8 8 8 1 0
+hat, noise -60 dBFS: 8 hits at each of 0 -6 -12 -18 -24 -30 dB
+  now           0: 50 points, 48 of 48 hits found,  0 missed,  2 false; per level 8 8 8 8 8 8
+  now          25: 50 points, 48 of 48 hits found,  0 missed,  2 false; per level 8 8 8 8 8 8
+  now          50: 50 points, 48 of 48 hits found,  0 missed,  2 false; per level 8 8 8 8 8 8
+  now          75: 50 points, 48 of 48 hits found,  0 missed,  2 false; per level 8 8 8 8 8 8
+  now         100: 50 points, 48 of 48 hits found,  0 missed,  2 false; per level 8 8 8 8 8 8
+  A linear      0: 12 points, 12 of 48 hits found, 36 missed,  0 false; per level 8 4 0 0 0 0
+  A linear     25: 26 points, 26 of 48 hits found, 22 missed,  0 false; per level 8 8 6 1 3 0
+  B geometric   0: 12 points, 12 of 48 hits found, 36 missed,  0 false; per level 8 4 0 0 0 0
+  B geometric  25: 48 points, 46 of 48 hits found,  2 missed,  2 false; per level 8 8 8 8 7 7
+hat, noise -45 dBFS: 8 hits at each of 0 -6 -12 -18 -24 -30 dB
+  now           0: 50 points, 48 of 48 hits found,  0 missed,  2 false; per level 8 8 8 8 8 8
+  now          25: 50 points, 48 of 48 hits found,  0 missed,  2 false; per level 8 8 8 8 8 8
+  now          50: 50 points, 48 of 48 hits found,  0 missed,  2 false; per level 8 8 8 8 8 8
+  now          75: 50 points, 48 of 48 hits found,  0 missed,  2 false; per level 8 8 8 8 8 8
+  now         100: 50 points, 48 of 48 hits found,  0 missed,  2 false; per level 8 8 8 8 8 8
+  A linear      0: 10 points, 10 of 48 hits found, 38 missed,  0 false; per level 8 2 0 0 0 0
+  A linear     25: 29 points, 28 of 48 hits found, 20 missed,  1 false; per level 8 8 6 1 4 1
+  B geometric   0: 10 points, 10 of 48 hits found, 38 missed,  0 false; per level 8 2 0 0 0 0
+  B geometric  25: 50 points, 48 of 48 hits found,  0 missed,  2 false; per level 8 8 8 8 8 8
+24 generated breaks: points at slider 0 10 25 40 50 | A linear | B geometric; nested = every lower set inside the set at 50
+  pattern 0, 150 BPM, seed 1000, 44100 Hz                    |  9  9 12 15 20 |  9 12 16 20 20 nested
+  pattern 1, 170 BPM, seed 1001, humanised, flams, 44100 Hz  |  9  9 16 17 22 |  9 16 17 22 22 nested
+  pattern 2, 180 BPM, seed 1002, humanised, room, 44100 Hz   |  6  7 13 15 17 |  6 13 15 17 17 nested
+  pattern 3, 160 BPM, seed 1003, 12-bit, 44100 Hz            |  8  9 17 23 27 |  8 17 23 25 27 NOT nested
+  pattern 0, 174 BPM, seed 1004, humanised, mono, 44100 Hz   |  9  9 11 14 19 |  9 11 14 19 19 nested
+  pattern 1, 136 BPM, seed 1005, humanised, flams, 48000 Hz  |  9  9 18 20 24 |  9 18 21 23 24 nested
+  pattern 2, 165 BPM, seed 1006, 44100 Hz                    |  8 10 13 15 17 |  8 12 16 17 17 nested
+  pattern 3, 175 BPM, seed 1007, humanised, room, 44100 Hz   |  6  9 10 23 27 |  6 10 23 23 27 nested
+  pattern 0, 150 BPM, seed 1008, humanised, 44100 Hz         |  9  9 12 15 19 |  9 12 15 19 19 nested
+  pattern 1, 170 BPM, seed 1009, flams, 12-bit, 44100 Hz     |  9  9 16 18 22 |  9 16 18 22 22 nested
+  pattern 2, 180 BPM, seed 1010, humanised, 44100 Hz         |  7  9 13 15 17 |  7 13 15 17 17 nested
+  pattern 3, 160 BPM, seed 1011, humanised, mono, 44100 Hz   |  7  8 16 23 27 |  7 16 23 23 27 NOT nested
+  pattern 0, 174 BPM, seed 1012, room, 44100 Hz              |  8  9 12 14 19 |  8 12 14 19 19 nested
+  pattern 1, 136 BPM, seed 1013, humanised, flams, 48000 Hz  |  9  9 18 19 23 |  9 18 21 23 23 nested
+  pattern 2, 165 BPM, seed 1014, humanised, 44100 Hz         |  6  9 13 15 17 |  6 13 16 17 17 nested
+  pattern 3, 175 BPM, seed 1015, 12-bit, 44100 Hz            |  7  9 16 22 27 |  7 15 23 25 27 nested
+  pattern 0, 150 BPM, seed 1016, humanised, 44100 Hz         |  9  9 12 15 19 |  9 12 16 19 19 nested
+  pattern 1, 170 BPM, seed 1017, humanised, flams, room, 44100 Hz |  8  9 13 16 22 |  8 13 18 22 22 nested
+  pattern 2, 180 BPM, seed 1018, mono, 44100 Hz              |  7 10 13 15 17 |  7 13 15 17 17 nested
+  pattern 3, 160 BPM, seed 1019, humanised, 44100 Hz         |  7  9 14 22 27 |  7 14 23 23 27 NOT nested
+  pattern 0, 174 BPM, seed 1020, humanised, 44100 Hz         |  9  9 12 14 19 |  9 12 14 19 19 nested
+  pattern 1, 136 BPM, seed 1021, flams, 12-bit, 48000 Hz     |  8  9 17 19 23 |  8 17 22 23 23 nested
+  pattern 2, 165 BPM, seed 1022, humanised, room, 44100 Hz   |  6  9 13 15 17 |  6 13 17 17 17 nested
+  pattern 3, 175 BPM, seed 1023, humanised, 44100 Hz         |  7  8 12 23 27 |  7 12 23 25 27 nested
+[svrun] rc=0 in 30s (fixB-sens3)

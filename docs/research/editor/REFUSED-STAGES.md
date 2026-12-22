@@ -29,7 +29,7 @@ value the references leave undefined is not a choice (nothing is rendered approx
 | 8 amplitude envelope | `envelope.amp` | refused | no | reviewer: segment curves (linear or exponential), when release starts without `note_length_ms`, rounding of ms to frames, how it combines with the fades |
 | 10 loudness | `level.normalise.mode` = `loudness` | proposed `tg.loudness/1` (§4), refused by default | no (definition complete, awaiting review) | reviewer: accept §4 |
 | export: rate and channel changes in `render()` | `RenderSettings` | refused (only `convert()` converts) | yes for rates, no for channels | lead: whether `render()` should convert at all (Stream F renders then converts?); channels wait for §2 |
-| export: `metadata_out` (`smpl`, `acid` chunks) | `metadata_out` | ignored by the renderer (no audio effect); WAV has no extra chunks | — | Stream F's export work (not a renderer stage) |
+| export: `metadata_out` (`smpl`, `acid` chunks) | `metadata_out` | **loop points and root note written to `smpl` by every export since 22 December (SV-ENG-001, implementation-reported)**; `write_tempo` and the `acid` chunk are still not written; a render that does not ask for metadata (`RenderSettings.writeRecipeMetadata`) is byte-identical to before | — | Stream F: tempo, `acid` |
 
 **Finding, now resolved (Review 02, E-115: ping-pong crossfades are refused as `loop_crossfade_undefined`).** `loop.mode = ping_pong` with `crossfade_frames > 0` is rendered with the
 same baked crossfade as a forward loop (`tg.loop-xfade/1` blends the audio before the loop start into

@@ -42,7 +42,7 @@ private:
     EditorWindowA& window;
     EditorController& controller;
     Applied last;
-    bool regionDragging = false;
+    bool regionDragging = false, sliceDragging = false;
     std::string previousEvent;
     std::int64_t previousMethod = -1;
 };
