@@ -353,4 +353,9 @@ the embeddings refusal test. Records: [SCALE-VALIDATION-PROTOCOL.md](../../resea
 - **Interruptions**: the workspace restarted three times during the after-change runs; only the one complete run is recorded.
 - **Finding for the owner package (E-Q1)**: on 10,000 generated tonal one-shots near-duplicate precision is 0.071
   (0.238 at 1,000): L1 grows with the density of same-timbre sounds. Generated material only.
+- **ThreadSanitizer on the threaded exact search** (22 December, libs-only `tsan` build, `halt_on_error=1`, the lead's request before CI):
+  - run 1 at `db4d250c`, `-R similarity`: 85 tests, 84 passed, **0 ThreadSanitizer reports**; the one failure was the test added for this run ("threaded exact searches from several threads while the index is updated…"): a **timeout after 600 s, no report**. Cause: a defect in the test, not a race: its readers took the shared lock back at once and starved the writer (glibc's reader preference);
+  - the test's readers now pause 2 ms between searches (`a1586c9f`); run 2, the two index thread tests and the six service tests: **8/8 passed, 0 ThreadSanitizer reports** (the concurrent-update test 37 s; the service's queries-during-indexing test 40 s);
+  - both build directories deleted.
+  - **Remark for review:** the service uses the same shared lock. Queries from the interface are sporadic, so the indexing thread is not starved in practice, but a caller that queried in a tight loop could delay index updates; nothing was changed for it.
 
