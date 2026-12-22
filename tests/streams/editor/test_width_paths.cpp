@@ -199,12 +199,37 @@ TEST_CASE ("SV-BETA-002: stereo width by known mid and side, through the command
             const Energy dev = energy (of (*at48));
             const double floor48 = 1e-6 * (in48.mid + in48.side);
             CHECK (std::abs (dev.mid - in48.mid) <= 1e-6 * in48.mid + floor48);
+            if (std::string (sig.name).find ("noise") == std::string::npos)   // the tones are far inside the pass band: the energy per second itself
+                CHECK (std::abs (dev.side * 44100.0 / 48000.0 - out.side) <= 0.01 * out.side + 1e-6 * (in.mid + in.side));
             CHECK (std::abs (dev.side - w * w * in48.side) <= 1e-6 * std::max (1.0, w * w) * in48.side + floor48);
         }
         // bypassed: the input comes back, in both paths
         REQUIRE (c.apply (cmd ("effect", 0, 0, "Stereo width")).kind == Applied::Kind::recipe);
         CHECK (worstDifference (of (*EditorDocument::processedClip (pcm, c.recipe(), rate, 1)), of (*pcm)) == 0.0);
         CHECK (worstDifference (exported (pcm, c.recipe(), tmp.path), of (*pcm)) == 0.0);
+    }
+}
+
+TEST_CASE ("SV-BETA-002: at a 48 kHz device the side of a 44.1 kHz edit keeps its level up to 20 kHz, and is 3 dB down where the converter documents it", "[editor][width][d57]")
+{
+    // r8brain's CDSPResampler24 as used for the device: a transition band of 2 % of the input's spectral space between the filter's
+    // -3 dB point and the Nyquist frequency (CDSPResampler.h, ReqTransBand), so -3 dB at 0.98 x 22,050 = 21,609 Hz
+    struct Point { double hz, expected, tolerance; };
+    for (const auto& p : { Point { 1000, 0, 0.01 }, Point { 10000, 0, 0.01 }, Point { 20000, 0, 0.01 }, Point { 21609, -3.0103, 0.1 } })
+    {
+        const double f = p.hz;
+        const Signal tone { "side tone", [] (std::int64_t) { return 0.0; }, [f] (std::int64_t n) { return 0.2 * std::sin (2 * pi * f * (double) n / rate); } };
+        const auto pcm = sourceOf (tone);
+        EditorController c (neutralFor (*pcm), pcm);
+        REQUIRE (c.apply (cmd ("effect-add", 0, 0, "Stereo width")).kind == Applied::Kind::recipe);
+        REQUIRE (c.apply (cmd ("width", 0, 0, "2")).kind == Applied::Kind::recipe);
+        const auto clip = EditorDocument::processedClip (pcm, c.recipe(), 48000, 1);
+        REQUIRE (clip.ok());
+        auto x = of (*clip);
+        for (auto& ch : x) { ch.erase (ch.begin(), ch.begin() + 12000); ch.resize (24000); }   // the steady half second
+        const double level = db (energy (x).side / 24000 / (0.4 * 0.4 / 2));
+        std::printf ("width at 48 kHz: side tone %.0f Hz at width 200 %%: %+.4f dB re its level (expected %+.4f)\n", f, level, p.expected);
+        CHECK (std::abs (level - p.expected) <= p.tolerance);
     }
 }
 

@@ -277,6 +277,7 @@ int main (int argc, char** argv)
     if (! read) { std::fprintf (stderr, "cannot read %s\n", argv[2]); return 1; }
     auto pcm = std::make_shared<const sv::render::SourcePcm> (std::move (read).value());
     check (pcm->frames() == 249035 && pcm->channels.size() == 2, "the mockup's break: 249,035 frames, stereo");
+    if (pcm->frames() != 249035 || pcm->channels.size() != 2) { std::fprintf (stderr, "%s is not the mockup's break; the checks below index its two channels\n", argv[2]); return 1; }
 
     const std::int64_t rs = 62264, re = 186782;
     const std::vector<std::int64_t> sl { 62264, 70010, 77839, 89613, 97287, 101224, 108979, 120714, 124544, 132365, 140174, 151739, 159603, 163426, 171253, 179109 };
