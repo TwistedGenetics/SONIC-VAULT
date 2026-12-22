@@ -32,11 +32,11 @@ const char* itemStateName (ItemState);  // export_items.state values
 /** Cooperative cancellation: C4's token, so one token cancels the export and the renders it starts. */
 using CancelToken = contracts::CancelToken;
 
-/** Where the bytes of a planned item come from. Copies: the source file, opened read-only. Renders: the
- *  rendered file (C6 lookup, else C4 render), at integration. */
 /** Manifest issue code of an ItemSource note: a loop of the original that the converted file does not have. */
 inline constexpr const char* loopLeftOutIssueCode = "loop-left-out";
 
+/** Where the bytes of a planned item come from. Copies: the source file, opened read-only. Renders: the
+ *  rendered file (C6 lookup, else C4 render), at integration. */
 class ItemSource
 {
 public:

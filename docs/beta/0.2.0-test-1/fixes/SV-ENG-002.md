@@ -36,7 +36,24 @@ source's `smpl` chunk was read by the scanner and used nowhere in an export.
 - **A loop end one frame past the audio** (some programs write the end that way) counts as outside: not written, and said.
 
 ## Tests
-RESULTS
+Two new cases, tag `[source]`, in `tests/integration/export-contracts/test_export_service.cpp`. Files are read by the
+independent Python reader; expected frames were worked out by hand; clicks on the loop's first and last frame confirm them.
+1. 14 source files exported through `ExportService`, 24-bit 44.1 kHz to 48 kHz 16-bit and to 16-bit: forward, alternating,
+   backward, whole file, play count 3, two loops, a loop one frame past the end, a loop whose end is before its start, two
+   loops with a bad first one, root only (with a pitch fraction), note 0, marked with a loop, marked with a bad loop, and no
+   chunk. For each: the file, the item's notes, the manifest and the job's record. The manifest also passes the independent
+   validator and its JSON schema. An edited sound of a looped source states nothing of that source.
+2. 22.05 to 44.1 kHz, 96 to 48 kHz; to 22.05 kHz refused; a copy byte for byte; with dither, the file with the chunk is
+   the file without plus the chunk; an earlier build's conversion is replaced for the looped file and still used for the
+   plain one; the note is still given when the conversion comes from the cache.
+The library is hashed before and after both.
+
+| Commit | Run | Result |
+|---|---|---|
+| `2cf42830` | export, integration, contract, reader and renderer tests | 235: 233 passed, 2 skipped (they need a real read-only folder and a small real volume) |
+
+First run: 1 failure. The validator refused a new `notes` field on manifest items, so a loop left out is now one of the
+manifest's existing issues. The whole gui suite was not run on this branch.
 
 ## Not verified
 Any real sampler; files from real sample libraries (the test files' chunks are written number by number in the test);
