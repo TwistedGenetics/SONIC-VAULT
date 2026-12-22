@@ -2984,3 +2984,780 @@ wurli/Sound_01	primary=instrument.epiano categories=instrument.epiano:0.488:fold
 wurli/FX_01	primary=vocals.fx categories=fx:0.600:filename,instrument.epiano:0.488:folder,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
 wurli/FX/Sound_01	primary=vocals.fx categories=fx:0.450:folder,instrument.epiano:0.436:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
 FX/wurli/Sound_01	primary=instrument.epiano categories=fx:0.402:folder,instrument.epiano:0.488:folder,vocals.fx:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Vocal FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Vocal_FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Vocal-FX-01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Vocal.FX.01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+VocalFX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+vocalfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Vocal_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXVocal	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Vocal_Dub_FX	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Vocal_01	primary=vocals categories=vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Vocal/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.450:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vocal/Sound_02	primary=vocals categories=vocals:0.450:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Vocal/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.402:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Vocal/One Shots/Sound_02	primary=vocals categories=vocals:0.402:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vocal/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.402:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vocal/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals:0.402:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vocal_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.450:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vocal_FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals:0.450:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+VocalFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.450:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+VocalFX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals:0.450:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Vocal_02	primary=vocals categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vocals FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Vocals_FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Vocals-FX-01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Vocals.FX.01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+VocalsFX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+vocalsfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Vocals_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXVocals	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Vocals_Dub_FX	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Vocals_01	primary=vocals categories=vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Vocals/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.450:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vocals/Sound_02	primary=vocals categories=vocals:0.450:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Vocals/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.402:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Vocals/One Shots/Sound_02	primary=vocals categories=vocals:0.402:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vocals/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.402:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vocals/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals:0.402:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vocals_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.450:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vocals_FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals:0.450:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+VocalsFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.450:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+VocalsFX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals:0.450:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Vocals_02	primary=vocals categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+VOCALS FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+VOCALS_FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+VOCALS-FX-01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+VOCALS.FX.01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+VOCALSFX_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+vocalsfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_VOCALS_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXVOCALS	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+VOCALS_Dub_FX	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+VOCALS_01	primary=vocals categories=vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+VOCALS/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.450:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+VOCALS/Sound_02	primary=vocals categories=vocals:0.450:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack VOCALS/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.402:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack VOCALS/One Shots/Sound_02	primary=vocals categories=vocals:0.402:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+VOCALS/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.402:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+VOCALS/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals:0.402:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+VOCALS_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.450:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+VOCALS_FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals:0.450:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+VOCALSFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+VOCALSFX/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/VOCALS_02	primary=vocals categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Voc FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Voc_FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Voc-FX-01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Voc.FX.01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+VocFX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+vocfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Voc_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXVoc	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Voc_Dub_FX	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Voc_01	primary=vocals categories=vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Voc/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.450:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Voc/Sound_02	primary=vocals categories=vocals:0.450:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Voc/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.402:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Voc/One Shots/Sound_02	primary=vocals categories=vocals:0.402:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Voc/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.402:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Voc/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals:0.402:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Voc_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.450:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Voc_FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals:0.450:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+VocFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.450:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+VocFX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals:0.450:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Voc_02	primary=vocals categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vox FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Vox_FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Vox-FX-01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Vox.FX.01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+VoxFX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+voxfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Vox_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXVox	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Vox_Dub_FX	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Vox_01	primary=vocals categories=vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Vox/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.450:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vox/Sound_02	primary=vocals categories=vocals:0.450:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Vox/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.402:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Vox/One Shots/Sound_02	primary=vocals categories=vocals:0.402:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vox/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.402:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vox/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals:0.402:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vox_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.450:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vox_FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals:0.450:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+VoxFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.450:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+VoxFX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals:0.450:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Vox_02	primary=vocals categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+vox FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+vox_FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+vox-FX-01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+vox.FX.01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+voxFX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+voxfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_vox_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXvox	primary=- categories= genres= characteristics= bpm=-1.0 note=5/-99/0 shot=-1 variation=-1
+vox_Dub_FX	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+vox_01	primary=vocals categories=vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+vox/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.450:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+vox/Sound_02	primary=vocals categories=vocals:0.450:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack vox/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.402:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack vox/One Shots/Sound_02	primary=vocals categories=vocals:0.402:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+vox/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.402:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+vox/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals:0.402:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+vox_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.450:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+vox_FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals:0.450:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+voxFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals:0.450:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+voxFX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals:0.450:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/vox_02	primary=vocals categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Voice FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Voice_FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Voice-FX-01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Voice.FX.01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+VoiceFX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+voicefx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Voice_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXVoice	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Voice_Dub_FX	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Voice_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Voice/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Voice/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Voice/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Voice/One Shots/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Voice/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Voice/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Voice_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Voice_FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+VoiceFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+VoiceFX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Voice_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Voices FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Voices_FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Voices-FX-01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Voices.FX.01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+VoicesFX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+voicesfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Voices_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXVoices	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Voices_Dub_FX	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Voices_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Voices/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Voices/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Voices/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Voices/One Shots/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Voices/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Voices/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Voices_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Voices_FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+VoicesFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+VoicesFX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Voices_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Choir FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Choir_FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Choir-FX-01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Choir.FX.01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+ChoirFX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+choirfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Choir_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXChoir	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Choir_Dub_FX	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Choir_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Choir/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Choir/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Choir/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Choir/One Shots/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Choir/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Choir/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Choir_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Choir_FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+ChoirFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+ChoirFX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Choir_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Choirs FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Choirs_FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Choirs-FX-01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Choirs.FX.01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+ChoirsFX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+choirsfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Choirs_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXChoirs	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Choirs_Dub_FX	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Choirs_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Choirs/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Choirs/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Choirs/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Choirs/One Shots/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Choirs/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Choirs/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Choirs_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Choirs_FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+ChoirsFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+ChoirsFX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Choirs_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Acapella FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Acapella_FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Acapella-FX-01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Acapella.FX.01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+AcapellaFX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+acapellafx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Acapella_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXAcapella	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Acapella_Dub_FX	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Acapella_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Acapella/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Acapella/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Acapella/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Acapella/One Shots/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Acapella/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Acapella/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Acapella_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Acapella_FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+AcapellaFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+AcapellaFX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Acapella_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Acapellas FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Acapellas_FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Acapellas-FX-01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Acapellas.FX.01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+AcapellasFX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+acapellasfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Acapellas_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXAcapellas	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Acapellas_Dub_FX	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Acapellas_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Acapellas/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Acapellas/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Acapellas/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Acapellas/One Shots/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Acapellas/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Acapellas/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Acapellas_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Acapellas_FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+AcapellasFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+AcapellasFX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Acapellas_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Acappella FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Acappella_FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Acappella-FX-01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Acappella.FX.01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+AcappellaFX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+acappellafx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Acappella_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXAcappella	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Acappella_Dub_FX	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Acappella_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Acappella/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Acappella/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Acappella/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Acappella/One Shots/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Acappella/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Acappella/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Acappella_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Acappella_FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+AcappellaFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+AcappellaFX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Acappella_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+A Capella FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=9/-99/0 shot=-1 variation=1
+A Capella_FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=9/-99/0 shot=-1 variation=1
+A Capella-FX-01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=9/-99/0 shot=-1 variation=1
+A Capella.FX.01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=9/-99/0 shot=-1 variation=1
+A CapellaFX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=9/-99/0 shot=-1 variation=1
+a capellafx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_A Capella_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=9/-99/0 shot=-1 variation=1
+FXA Capella	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+A Capella_Dub_FX	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=9/-99/0 shot=-1 variation=-1
+A Capella_01	primary=- categories= genres= characteristics= bpm=-1.0 note=9/-99/0 shot=-1 variation=1
+A Capella/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=9/-99/0 shot=-1 variation=2
+A Capella/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=9/-99/0 shot=-1 variation=2
+Pack A Capella/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=9/-99/0 shot=-1 variation=2
+Pack A Capella/One Shots/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=9/-99/0 shot=-1 variation=2
+A Capella/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=9/-99/0 shot=-1 variation=2
+A Capella/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=9/-99/0 shot=-1 variation=2
+A Capella_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=9/-99/0 shot=-1 variation=2
+A Capella_FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=9/-99/0 shot=-1 variation=2
+A CapellaFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=9/-99/0 shot=-1 variation=2
+A CapellaFX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=9/-99/0 shot=-1 variation=2
+FX/A Capella_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=9/-99/0 shot=-1 variation=2
+Shout FX_01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Shout_FX_01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Shout-FX-01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Shout.FX.01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+ShoutFX_01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+shoutfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Shout_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXShout	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Shout_Dub_FX	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Shout_01	primary=vocals.shout categories=vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Shout/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Shout/Sound_02	primary=vocals.shout categories=vocals.shout:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Shout/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Shout/One Shots/Sound_02	primary=vocals.shout categories=vocals.shout:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Shout/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Shout/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.shout:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Shout_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Shout_FX/Sound_02	primary=vocals.shout categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.shout:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+ShoutFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+ShoutFX/Sound_02	primary=vocals.shout categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.shout:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Shout_02	primary=vocals.shout categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Shouts FX_01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Shouts_FX_01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Shouts-FX-01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Shouts.FX.01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+ShoutsFX_01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+shoutsfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Shouts_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXShouts	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Shouts_Dub_FX	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Shouts_01	primary=vocals.shout categories=vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Shouts/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Shouts/Sound_02	primary=vocals.shout categories=vocals.shout:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Shouts/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Shouts/One Shots/Sound_02	primary=vocals.shout categories=vocals.shout:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Shouts/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Shouts/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.shout:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Shouts_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Shouts_FX/Sound_02	primary=vocals.shout categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.shout:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+ShoutsFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+ShoutsFX/Sound_02	primary=vocals.shout categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.shout:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Shouts_02	primary=vocals.shout categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Chant FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Chant_FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Chant-FX-01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Chant.FX.01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+ChantFX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+chantfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Chant_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXChant	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Chant_Dub_FX	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Chant_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Chant/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Chant/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Chant/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Chant/One Shots/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Chant/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Chant/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Chant_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Chant_FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+ChantFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+ChantFX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Chant_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Chants FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Chants_FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Chants-FX-01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Chants.FX.01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+ChantsFX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+chantsfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Chants_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXChants	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Chants_Dub_FX	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Chants_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Chants/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Chants/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Chants/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Chants/One Shots/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Chants/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Chants/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Chants_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Chants_FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+ChantsFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+ChantsFX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Chants_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Spoken FX_01	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Spoken_FX_01	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Spoken-FX-01	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Spoken.FX.01	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+SpokenFX_01	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+spokenfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Spoken_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXSpoken	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Spoken_Dub_FX	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Spoken_01	primary=vocals.spoken categories=vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Spoken/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Spoken/Sound_02	primary=vocals.spoken categories=vocals.spoken:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Spoken/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Spoken/One Shots/Sound_02	primary=vocals.spoken categories=vocals.spoken:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Spoken/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Spoken/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.spoken:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Spoken_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Spoken_FX/Sound_02	primary=vocals.spoken categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.spoken:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+SpokenFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+SpokenFX/Sound_02	primary=vocals.spoken categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.spoken:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Spoken_02	primary=vocals.spoken categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Spoken Word FX_01	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.700:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Spoken Word_FX_01	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.700:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Spoken Word-FX-01	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.700:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Spoken Word.FX.01	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.700:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Spoken WordFX_01	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.700:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+spoken wordfx_01	primary=vocals.spoken categories=vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Spoken Word_01	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.700:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXSpoken Word	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.700:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Spoken Word_Dub_FX	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.700:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Spoken Word_01	primary=vocals.spoken categories=vocals.spoken:0.700:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Spoken Word/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.525:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Spoken Word/Sound_02	primary=vocals.spoken categories=vocals.spoken:0.525:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Spoken Word/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.469:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Spoken Word/One Shots/Sound_02	primary=vocals.spoken categories=vocals.spoken:0.469:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Spoken Word/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.469:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Spoken Word/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.spoken:0.469:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Spoken Word_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.525:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Spoken Word_FX/Sound_02	primary=vocals.spoken categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.spoken:0.525:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Spoken WordFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.525:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Spoken WordFX/Sound_02	primary=vocals.spoken categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.spoken:0.525:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Spoken Word_02	primary=vocals.spoken categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.spoken:0.700:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Speech FX_01	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Speech_FX_01	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Speech-FX-01	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Speech.FX.01	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+SpeechFX_01	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+speechfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Speech_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXSpeech	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Speech_Dub_FX	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Speech_01	primary=vocals.spoken categories=vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Speech/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Speech/Sound_02	primary=vocals.spoken categories=vocals.spoken:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Speech/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Speech/One Shots/Sound_02	primary=vocals.spoken categories=vocals.spoken:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Speech/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Speech/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.spoken:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Speech_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Speech_FX/Sound_02	primary=vocals.spoken categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.spoken:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+SpeechFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+SpeechFX/Sound_02	primary=vocals.spoken categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.spoken:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Speech_02	primary=vocals.spoken categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Dialogue FX_01	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Dialogue_FX_01	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Dialogue-FX-01	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Dialogue.FX.01	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+DialogueFX_01	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+dialoguefx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Dialogue_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXDialogue	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Dialogue_Dub_FX	primary=vocals.spoken categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Dialogue_01	primary=vocals.spoken categories=vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Dialogue/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Dialogue/Sound_02	primary=vocals.spoken categories=vocals.spoken:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Dialogue/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Dialogue/One Shots/Sound_02	primary=vocals.spoken categories=vocals.spoken:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Dialogue/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Dialogue/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.spoken:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Dialogue_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Dialogue_FX/Sound_02	primary=vocals.spoken categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.spoken:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+DialogueFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.spoken:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+DialogueFX/Sound_02	primary=vocals.spoken categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.spoken:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Dialogue_02	primary=vocals.spoken categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.spoken:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Singer FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Singer_FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Singer-FX-01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Singer.FX.01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+SingerFX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+singerfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Singer_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXSinger	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Singer_Dub_FX	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Singer_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Singer/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Singer/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Singer/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Singer/One Shots/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Singer/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Singer/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Singer_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Singer_FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+SingerFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+SingerFX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Singer_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Singers FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Singers_FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Singers-FX-01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Singers.FX.01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+SingersFX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+singersfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Singers_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXSingers	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Singers_Dub_FX	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Singers_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Singers/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Singers/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Singers/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Singers/One Shots/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Singers/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Singers/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Singers_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Singers_FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+SingersFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+SingersFX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Singers_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Singing FX_01	primary=vocals.singing categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Singing_FX_01	primary=vocals.singing categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Singing-FX-01	primary=vocals.singing categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Singing.FX.01	primary=vocals.singing categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+SingingFX_01	primary=vocals.singing categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+singingfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Singing_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXSinging	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Singing_Dub_FX	primary=vocals.singing categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Singing_01	primary=vocals.singing categories=vocals.singing:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Singing/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Singing/Sound_02	primary=vocals.singing categories=vocals.singing:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Singing/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Singing/One Shots/Sound_02	primary=vocals.singing categories=vocals.singing:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Singing/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Singing/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.singing:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Singing_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Singing_FX/Sound_02	primary=vocals.singing categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.singing:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+SingingFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+SingingFX/Sound_02	primary=vocals.singing categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.singing:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Singing_02	primary=vocals.singing categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.singing:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Sung FX_01	primary=vocals.singing categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Sung_FX_01	primary=vocals.singing categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Sung-FX-01	primary=vocals.singing categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Sung.FX.01	primary=vocals.singing categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+SungFX_01	primary=vocals.singing categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+sungfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Sung_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXSung	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Sung_Dub_FX	primary=vocals.singing categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Sung_01	primary=vocals.singing categories=vocals.singing:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Sung/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Sung/Sound_02	primary=vocals.singing categories=vocals.singing:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Sung/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Sung/One Shots/Sound_02	primary=vocals.singing categories=vocals.singing:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Sung/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Sung/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.singing:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Sung_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Sung_FX/Sound_02	primary=vocals.singing categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.singing:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+SungFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.singing:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+SungFX/Sound_02	primary=vocals.singing categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.singing:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Sung_02	primary=vocals.singing categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.singing:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Whisper FX_01	primary=vocals.whisper categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Whisper_FX_01	primary=vocals.whisper categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Whisper-FX-01	primary=vocals.whisper categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Whisper.FX.01	primary=vocals.whisper categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+WhisperFX_01	primary=vocals.whisper categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+whisperfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Whisper_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXWhisper	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Whisper_Dub_FX	primary=vocals.whisper categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Whisper_01	primary=vocals.whisper categories=vocals.whisper:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Whisper/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Whisper/Sound_02	primary=vocals.whisper categories=vocals.whisper:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Whisper/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Whisper/One Shots/Sound_02	primary=vocals.whisper categories=vocals.whisper:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Whisper/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Whisper/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.whisper:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Whisper_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Whisper_FX/Sound_02	primary=vocals.whisper categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.whisper:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+WhisperFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+WhisperFX/Sound_02	primary=vocals.whisper categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.whisper:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Whisper_02	primary=vocals.whisper categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.whisper:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Whispers FX_01	primary=vocals.whisper categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Whispers_FX_01	primary=vocals.whisper categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Whispers-FX-01	primary=vocals.whisper categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Whispers.FX.01	primary=vocals.whisper categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+WhispersFX_01	primary=vocals.whisper categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+whispersfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Whispers_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXWhispers	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Whispers_Dub_FX	primary=vocals.whisper categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Whispers_01	primary=vocals.whisper categories=vocals.whisper:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Whispers/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Whispers/Sound_02	primary=vocals.whisper categories=vocals.whisper:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Whispers/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Whispers/One Shots/Sound_02	primary=vocals.whisper categories=vocals.whisper:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Whispers/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Whispers/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.whisper:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Whispers_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Whispers_FX/Sound_02	primary=vocals.whisper categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.whisper:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+WhispersFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.whisper:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+WhispersFX/Sound_02	primary=vocals.whisper categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.whisper:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Whispers_02	primary=vocals.whisper categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.whisper:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+MC FX_01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+MC_FX_01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+MC-FX-01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+MC.FX.01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+MCFX_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+mcfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_MC_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXMC	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+MC_Dub_FX	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+MC_01	primary=vocals.shout categories=vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+MC/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+MC/Sound_02	primary=vocals.shout categories=vocals.shout:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack MC/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack MC/One Shots/Sound_02	primary=vocals.shout categories=vocals.shout:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+MC/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+MC/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.shout:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+MC_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+MC_FX/Sound_02	primary=vocals.shout categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.shout:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+MCFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+MCFX/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/MC_02	primary=vocals.shout categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+MCs FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+MCs_FX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+MCs-FX-01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+MCs.FX.01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+MCsFX_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+mcsfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_MCs_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXMCs	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+MCs_Dub_FX	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+MCs_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+MCs/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+MCs/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack MCs/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack MCs/One Shots/Sound_02	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+MCs/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+MCs/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+MCs_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+MCs_FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+MCsFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+MCsFX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/MCs_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Ragga FX_01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Ragga_FX_01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Ragga-FX-01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Ragga.FX.01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+RaggaFX_01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+raggafx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Ragga_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXRagga	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Ragga_Dub_FX	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Ragga_01	primary=vocals.shout categories=vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Ragga/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Ragga/Sound_02	primary=vocals.shout categories=vocals.shout:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Ragga/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Ragga/One Shots/Sound_02	primary=vocals.shout categories=vocals.shout:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Ragga/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Ragga/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.shout:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Ragga_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Ragga_FX/Sound_02	primary=vocals.shout categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.shout:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+RaggaFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+RaggaFX/Sound_02	primary=vocals.shout categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.shout:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Ragga_02	primary=vocals.shout categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Hype FX_01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Hype_FX_01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Hype-FX-01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Hype.FX.01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+HypeFX_01	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+hypefx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Hype_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXHype	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Hype_Dub_FX	primary=vocals.shout categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Hype_01	primary=vocals.shout categories=vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Hype/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Hype/Sound_02	primary=vocals.shout categories=vocals.shout:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Hype/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Hype/One Shots/Sound_02	primary=vocals.shout categories=vocals.shout:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Hype/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Hype/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.shout:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Hype_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Hype_FX/Sound_02	primary=vocals.shout categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.shout:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+HypeFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.shout:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+HypeFX/Sound_02	primary=vocals.shout categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.shout:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Hype_02	primary=vocals.shout categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.shout:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Chop FX_01	primary=vocals.chop categories=fx:0.600:filename,vocals.chop:0.650:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Chop_FX_01	primary=vocals.chop categories=fx:0.600:filename,vocals.chop:0.650:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Chop-FX-01	primary=vocals.chop categories=fx:0.600:filename,vocals.chop:0.650:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Chop.FX.01	primary=vocals.chop categories=fx:0.600:filename,vocals.chop:0.650:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+ChopFX_01	primary=vocals.chop categories=fx:0.600:filename,vocals.chop:0.650:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+chopfx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Chop_01	primary=vocals.fx categories=fx:0.600:filename,vocals.chop:0.650:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXChop	primary=vocals.fx categories=fx:0.600:filename,vocals.chop:0.650:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Chop_Dub_FX	primary=vocals.chop categories=fx:0.600:filename,vocals.chop:0.650:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Chop_01	primary=vocals.chop categories=vocals.chop:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Chop/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.chop:0.488:folder,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Chop/Sound_02	primary=vocals.chop categories=vocals.chop:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Chop/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.chop:0.436:folder,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Chop/One Shots/Sound_02	primary=vocals.chop categories=vocals.chop:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Chop/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.chop:0.436:folder,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Chop/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.chop:0.436:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Chop_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.chop:0.488:folder,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Chop_FX/Sound_02	primary=vocals.chop categories=fx:0.450:folder,vocals.chop:0.488:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+ChopFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.chop:0.488:folder,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+ChopFX/Sound_02	primary=vocals.chop categories=fx:0.450:folder,vocals.chop:0.488:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Chop_02	primary=vocals.chop categories=fx:0.450:folder,vocals.chop:0.650:filename,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Phrase FX_01	primary=vocals.phrase categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.phrase:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Phrase_FX_01	primary=vocals.phrase categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.phrase:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Phrase-FX-01	primary=vocals.phrase categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.phrase:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Phrase.FX.01	primary=vocals.phrase categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.phrase:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+PhraseFX_01	primary=vocals.phrase categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.phrase:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+phrasefx_01	primary=- categories= genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Phrase_01	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.phrase:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXPhrase	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.phrase:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Phrase_Dub_FX	primary=vocals.phrase categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.phrase:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Phrase_01	primary=vocals.phrase categories=vocals.phrase:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Phrase/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.phrase:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Phrase/Sound_02	primary=vocals.phrase categories=vocals.phrase:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Phrase/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.phrase:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Phrase/One Shots/Sound_02	primary=vocals.phrase categories=vocals.phrase:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Phrase/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.phrase:0.436:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Phrase/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.phrase:0.436:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Phrase_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.phrase:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Phrase_FX/Sound_02	primary=vocals.phrase categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.phrase:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+PhraseFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.fx:0.650:filename,vocals.phrase:0.488:folder genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+PhraseFX/Sound_02	primary=vocals.phrase categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.phrase:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Phrase_02	primary=vocals.phrase categories=fx:0.450:folder,vocals.fx:0.488:folder,vocals.phrase:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vocal Chop FX_01	primary=vocals.chop categories=fx:0.600:filename,vocals.chop:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Vocal Chop_FX_01	primary=vocals.chop categories=fx:0.600:filename,vocals.chop:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Vocal Chop-FX-01	primary=vocals.chop categories=fx:0.600:filename,vocals.chop:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Vocal Chop.FX.01	primary=vocals.chop categories=fx:0.600:filename,vocals.chop:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Vocal ChopFX_01	primary=vocals.chop categories=fx:0.600:filename,vocals.chop:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+vocal chopfx_01	primary=vocals categories=vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Vocal Chop_01	primary=vocals.chop categories=fx:0.600:filename,vocals.chop:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXVocal Chop	primary=vocals.chop categories=fx:0.600:filename,vocals.chop:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Vocal Chop_Dub_FX	primary=vocals.chop categories=fx:0.600:filename,vocals.chop:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Vocal Chop_01	primary=vocals.chop categories=vocals.chop:0.700:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Vocal Chop/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.chop:0.525:folder,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vocal Chop/Sound_02	primary=vocals.chop categories=vocals.chop:0.525:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Vocal Chop/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.chop:0.469:folder,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Vocal Chop/One Shots/Sound_02	primary=vocals.chop categories=vocals.chop:0.469:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vocal Chop/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.chop:0.469:folder,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vocal Chop/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.chop:0.469:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vocal Chop_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.chop:0.525:folder,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vocal Chop_FX/Sound_02	primary=vocals.chop categories=fx:0.450:folder,vocals.chop:0.525:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vocal ChopFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.chop:0.525:folder,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vocal ChopFX/Sound_02	primary=vocals.chop categories=fx:0.450:folder,vocals.chop:0.525:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Vocal Chop_02	primary=vocals.chop categories=fx:0.450:folder,vocals.chop:0.700:filename,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vocal Loop FX_01	primary=loop.vocal categories=fx:0.600:filename,loop.vocal:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=0 variation=1
+Vocal Loop_FX_01	primary=loop.vocal categories=fx:0.600:filename,loop.vocal:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=0 variation=1
+Vocal Loop-FX-01	primary=loop.vocal categories=fx:0.600:filename,loop.vocal:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=0 variation=1
+Vocal Loop.FX.01	primary=loop.vocal categories=fx:0.600:filename,loop.vocal:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=0 variation=1
+Vocal LoopFX_01	primary=loop.vocal categories=fx:0.600:filename,loop.vocal:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=0 variation=1
+vocal loopfx_01	primary=vocals categories=vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Vocal Loop_01	primary=loop.vocal categories=fx:0.600:filename,loop.vocal:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=0 variation=1
+FXVocal Loop	primary=loop.vocal categories=fx:0.600:filename,loop.vocal:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=0 variation=-1
+Vocal Loop_Dub_FX	primary=loop.vocal categories=fx:0.600:filename,loop.vocal:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=0 variation=-1
+Vocal Loop_01	primary=loop.vocal categories=loop.vocal:0.700:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=0 variation=1
+Vocal Loop/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,loop.vocal:0.525:folder,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=0 variation=2
+Vocal Loop/Sound_02	primary=loop.vocal categories=loop.vocal:0.525:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=0 variation=2
+Pack Vocal Loop/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,loop.vocal:0.469:folder,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=0 variation=2
+Pack Vocal Loop/One Shots/Sound_02	primary=loop.vocal categories=loop.vocal:0.469:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=0 variation=2
+Vocal Loop/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,loop.vocal:0.469:folder,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=0 variation=2
+Vocal Loop/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,loop.vocal:0.469:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=0 variation=2
+Vocal Loop_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,loop.vocal:0.525:folder,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=0 variation=2
+Vocal Loop_FX/Sound_02	primary=loop.vocal categories=fx:0.450:folder,loop.vocal:0.525:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=0 variation=2
+Vocal LoopFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,loop.vocal:0.525:folder,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=0 variation=2
+Vocal LoopFX/Sound_02	primary=loop.vocal categories=fx:0.450:folder,loop.vocal:0.525:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=0 variation=2
+FX/Vocal Loop_02	primary=loop.vocal categories=fx:0.450:folder,loop.vocal:0.700:filename,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=0 variation=2
+Vox Chops FX_01	primary=vocals.chop categories=fx:0.600:filename,vocals.chop:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Vox Chops_FX_01	primary=vocals.chop categories=fx:0.600:filename,vocals.chop:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Vox Chops-FX-01	primary=vocals.chop categories=fx:0.600:filename,vocals.chop:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Vox Chops.FX.01	primary=vocals.chop categories=fx:0.600:filename,vocals.chop:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Vox ChopsFX_01	primary=vocals.chop categories=fx:0.600:filename,vocals.chop:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+vox chopsfx_01	primary=vocals categories=vocals:0.600:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FX_Vox Chops_01	primary=vocals.chop categories=fx:0.600:filename,vocals.chop:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+FXVox Chops	primary=vocals.chop categories=fx:0.600:filename,vocals.chop:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Vox Chops_Dub_FX	primary=vocals.chop categories=fx:0.600:filename,vocals.chop:0.700:filename,vocals.fx:0.650:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=-1
+Vox Chops_01	primary=vocals.chop categories=vocals.chop:0.700:filename genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=1
+Vox Chops/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.chop:0.525:folder,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vox Chops/Sound_02	primary=vocals.chop categories=vocals.chop:0.525:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Vox Chops/One Shots/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.chop:0.469:folder,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Pack Vox Chops/One Shots/Sound_02	primary=vocals.chop categories=vocals.chop:0.469:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vox Chops/FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.chop:0.469:folder,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vox Chops/FX/Sound_02	primary=vocals.fx categories=fx:0.450:folder,vocals.chop:0.469:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vox Chops_FX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.chop:0.525:folder,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vox Chops_FX/Sound_02	primary=vocals.chop categories=fx:0.450:folder,vocals.chop:0.525:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vox ChopsFX/Dark FX 02	primary=vocals.fx categories=fx:0.600:filename,vocals.chop:0.525:folder,vocals.fx:0.650:filename genres= characteristics=dark:0.600:filename bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+Vox ChopsFX/Sound_02	primary=vocals.chop categories=fx:0.450:folder,vocals.chop:0.525:folder,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
+FX/Vox Chops_02	primary=vocals.chop categories=fx:0.450:folder,vocals.chop:0.700:filename,vocals.fx:0.488:folder genres= characteristics= bpm=-1.0 note=-1/-99/-1 shot=-1 variation=2
