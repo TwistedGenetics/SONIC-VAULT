@@ -1977,7 +1977,9 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
             // Screen 07: a reference from a restored backup that matched nothing yet is listed in its place,
             // dimmed, with where it was and the coral tag; a virtual sample referenced from more than one
             // place has the sky "Linked" tag (D-09).
-            const auto* kindOfRow = manualList() ? model.manualRow (index) : nullptr;
+            // In the sorted view of a saved order too (screen 07 deviation 8, Stream B).
+            const bool savedOrderList = manualList() || (model.manualInfo().has_value() && ! model.manualViewOn() && model.currentView() == View::list && ! model.prefs.anyExtraColumn());
+            const auto* kindOfRow = savedOrderList ? model.manualRow (index) : nullptr;
             const bool pendingRow = kindOfRow && kindOfRow->kind == AppModel::ManualRow::Kind::pending;
             g.setColour (missing || pendingRow ? t.colour (C::ink3) : t.colour (C::ink));
             g.setFont (compact ? t.font (F::secondary) : t.font (F::body));
@@ -2053,7 +2055,7 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
                 g.setFont (tf);
                 if (label.isNotEmpty()) g.drawText (label, box.withTrimmedLeft (icon != nullptr ? 27 : 9), juce::Justification::centredLeft, true);
             };
-            if (manualList() && ! row->libraryOnline)
+            if (savedOrderList && ! row->libraryOnline)
                 tag (juce::String::fromUTF8 (row->libraryName.c_str()) + " offline", "Offline", "ui.missing", C::warnBg, C::warnBorder, C::warnInk, true);
             else if (kindOfRow && kindOfRow->kind == AppModel::ManualRow::Kind::virtualSample && kindOfRow->links > 1)
                 tag (juce::String::fromUTF8 ("Linked \xC2\xB7 in ") + juce::String (kindOfRow->links) + " places", "Linked", "ui.link", C::panel, C::sky, C::sky, false);

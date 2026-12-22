@@ -16,6 +16,7 @@
 #include "sv/core/Log.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
+#include "sv/virtual/SortedView.h"
 #include "sv/virtual/Organiser.h"
 #include "sv/virtual/Showcase.h"
 #include "sv/virtual/Backup.h"
@@ -3455,6 +3456,53 @@ private:
                     check (drawn && gone && snapshotState().collectionItems == beforeOrder,
                            "D-51 (screen 07 deviation 5): a row dragged in the saved order shows its chip at the pointer (" + std::to_string ((int) chip.getWidth())
                            + " x " + std::to_string ((int) chip.getHeight()) + " px, " + std::to_string (rows) + " rows); the preview moves nothing and leaves no chip");
+                    model->setView (viewBefore);
+                    browser.updateFromModel();
+                }
+                // Screen 07 deviation 8: "Order: Name" lists the same rows as the saved order (virtual samples and references not
+                // found too), by name; the catalogue samples stand as the database orders them by name; the saved order is kept.
+                {
+                    auto& browser = main.browser();
+                    const auto viewBefore = model->currentView();
+                    model->setView (View::list);
+                    auto listed = [&]
+                    {
+                        std::vector<std::pair<std::int64_t, std::string>> rows;
+                        for (int i = 0; i < (int) model->resultCount(); ++i) if (const auto* r = model->row (i)) rows.push_back ({ r->id, r->filename });
+                        return rows;
+                    };
+                    const auto saved = listed();
+                    const auto itemsBefore = snapshotState().collectionItems;
+                    model->setManualView (false);
+                    browser.updateFromModel();
+                    const auto sorted = listed();
+                    bool inNameOrder = true, kinds = true;
+                    int virtualRows = 0;
+                    std::vector<std::int64_t> catalogue, reference;
+                    for (std::size_t i = 0; i < sorted.size(); ++i)
+                    {
+                        if (i > 0 && sv::virt::compareNoCase (sorted[i - 1].second, sorted[i].second) > 0) inNameOrder = false;
+                        const auto* kind = model->manualRow ((int) i);
+                        if (sorted[i].first > 0) catalogue.push_back (sorted[i].first);
+                        else { ++virtualRows; kinds = kinds && kind != nullptr && kind->kind != AppModel::ManualRow::Kind::original; }
+                    }
+                    {
+                        auto st = model->database().prepare ("SELECT s.id FROM collection_items c JOIN sample_files s ON s.id = c.sample_id WHERE c.node_id = ?1 ORDER BY s.filename COLLATE NOCASE, s.id");
+                        st.bind (1, collection.value);
+                        while (st.step()) reference.push_back (st.int64 (0));
+                    }
+                    auto a = saved, b = sorted;
+                    std::sort (a.begin(), a.end()); std::sort (b.begin(), b.end());
+                    const bool sameRows = a == b && ! saved.empty();
+                    const bool reordered = sorted != saved;
+                    if (! sorted.empty()) snap (main, "d51-sorted-view.png");
+                    model->setManualView (true);
+                    browser.updateFromModel();
+                    const bool back = listed() == saved && snapshotState().collectionItems == itemsBefore;
+                    check (sameRows && inNameOrder && kinds && virtualRows >= 1 && catalogue == reference && reordered && back,
+                           "D-51 (screen 07 deviation 8): Order: Name lists all " + std::to_string (sorted.size()) + " rows of the saved order by name ("
+                           + std::to_string (virtualRows) + " virtual, " + std::to_string (catalogue.size()) + " from the catalogue in the database's name order); "
+                           "Order: Manual shows the saved order again, unchanged");
                     model->setView (viewBefore);
                     browser.updateFromModel();
                 }

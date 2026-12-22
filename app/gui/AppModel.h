@@ -278,10 +278,11 @@ public:
         std::optional<std::string> description, colour;
         std::optional<virt::IconRef> icon;
     };
-    /** The listed row's kind in the saved order, or nothing outside it. */
+    /** The listed row's kind in the saved order or its sorted view (screen 07 deviation 8, Stream B: the sorted
+        view lists the same rows), or nothing outside them. */
     const ManualRow* manualRow (int index) const
     {
-        if (! manual || ! manualView || index < 0 || index >= (int) manual->rows.size()) return nullptr;
+        if (! manual || index < 0 || index >= (int) manual->rows.size()) return nullptr;
         return &manual->rows[(std::size_t) index];
     }
     bool manualOrder() const { return manual.has_value() && manualView; }
