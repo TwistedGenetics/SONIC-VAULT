@@ -47,7 +47,7 @@ public:
 
     struct Hit
     {
-        enum class Kind { chip, decision, match, filter } kind = Kind::chip;
+        enum class Kind { chip, decision, match, filter, nearSwitch } kind = Kind::chip;
         juce::Rectangle<float> area;
         std::optional<svc::CompareBy> mode;
         std::int64_t sample = 0;
@@ -128,6 +128,23 @@ public:
 
         // Duplicates (D-43 wording)
         section ("Duplicates");
+        {
+            // The experimental near-duplicate suggestions switch (D-52; default: service::experimentalNearDuplicatesDefault)
+            auto* service = owner.model.similarity();
+            const bool on = service != nullptr && service->experimentalNearDuplicates();
+            const auto f = t.font (F::secondary, Weight::semibold);
+            const juce::String label = on ? "Near-duplicate suggestions: on (experimental)" : "Near-duplicate suggestions: off (experimental)";
+            const float cw = pillWidth (label, f, 11.0f), h = t.size (S::chipHeight);
+            const auto area = juce::Rectangle<float> (0, y, cw, h);
+            if (g)
+            {
+                drawPill (*g, area, label, on ? t.colour (C::sel) : t.colour (C::raised), on ? t.colour (C::selInk) : t.colour (C::ink), f);
+                if (! on) { g->setColour (t.colour (C::ink3)); g->drawRoundedRectangle (area.reduced (0.5f), h / 2, 1.0f); }
+            }
+            hits.push_back ({ Hit::Kind::nearSwitch, area, std::nullopt, 0, 0, "Switch near-duplicate suggestions on or off. Identical files, same audio and closest matches are not affected." });
+            y += h + 8;
+            paragraph (juce::String (SimilarPanel::experimentalExplanation), t.font (F::secondary), t.colour (C::ink2));
+        }
         if (! owner.dup)
         {
             text (owner.pending ? "Looking..." : "", t.font (F::body), t.colour (C::ink2), 24);
@@ -203,11 +220,12 @@ public:
             }
             if (listed == 0)
             {
-                const juce::String none = d.nearChecked ? "No identical files, same audio or near duplicates found."
+                const juce::String none = d.nearSwitchedOff ? "No identical files or same audio."
+                                        : d.nearChecked ? "No identical files, same audio or near duplicates found."
                                                         : juce::String (d.reason.empty() ? "No identical files or same audio." : "No identical files or same audio. " + d.reason);
                 paragraph (none, t.font (F::body), t.colour (C::ink2));
             }
-            else if (! d.nearChecked && ! d.reason.empty())
+            else if (! d.nearChecked && ! d.nearSwitchedOff && ! d.reason.empty())
                 paragraph (juce::String (d.reason), t.font (F::secondary), t.colour (C::ink2));
         }
 
@@ -348,6 +366,9 @@ public:
                     return;
                 case Hit::Kind::match:
                     owner.model.auditionSample (h.sample);
+                    return;
+                case Hit::Kind::nearSwitch:
+                    owner.setNearDuplicateSuggestions (! (owner.model.similarity() && owner.model.similarity()->experimentalNearDuplicates()));
                     return;
                 case Hit::Kind::filter:
                     owner.setShowOtherNotes (! owner.showOtherNotes);
@@ -495,6 +516,14 @@ const svc::PitchEntry* SimilarPanel::pitchEntry (std::int64_t id) const
     for (const auto& e : pitch->entries)
         if (e.sampleId == id) return &e;
     return nullptr;
+}
+
+void SimilarPanel::setNearDuplicateSuggestions (bool on)
+{
+    model.chooseExperimentalNearDuplicates (on);
+    refresh();
+    resized();
+    repaint();
 }
 
 void SimilarPanel::setShowOtherNotes (bool on)

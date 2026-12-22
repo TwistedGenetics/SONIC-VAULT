@@ -339,6 +339,44 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
                 for (const auto& [path, h] : before)
                     same = same && fs::exists (path) && fileHash (path) == h;
                 check (same && before.size() == 8, "no library file was changed (xxh3-128 of all eight before and after)");
+                // the experimental near-duplicate suggestions switch (D-52): off, then on again
+                matchesBefore.clear();
+                if (panel().similar()) for (const auto& m : panel().similar()->matches) matchesBefore.push_back (m.sampleId);
+                check (service->experimentalNearDuplicates() == svc::experimentalNearDuplicatesDefault,
+                       std::string ("the switch starts at its default (") + (svc::experimentalNearDuplicatesDefault ? "on" : "off") + ")");
+                seenQueries = panel().queriesMade();
+                panel().setNearDuplicateSuggestions (false);
+                step = 7;
+                return;
+            }
+            case 7:
+            {
+                if (! panelReady()) return;
+                const auto& d = panel().duplicates();
+                bool anyNear = false;
+                if (d) for (const auto& e : d->entries) anyNear = anyNear || e.kind == Classification::nearDuplicate;
+                const auto* c1 = entry (copy);
+                const auto* c2 = entry (tagged);
+                check (d && d->nearSwitchedOff && ! anyNear, "switch off: no \"Near duplicate\" is listed");
+                check (c1 && c1->kind == Classification::identicalFile && c2 && c2->kind == Classification::sameAudio,
+                       "switch off: \"Identical file\" and \"Same audio\" are still listed");
+                std::vector<std::int64_t> now;
+                bool labelled = false;
+                if (panel().similar())
+                    for (const auto& m : panel().similar()->matches) { now.push_back (m.sampleId); labelled = labelled || m.duplicate.has_value(); }
+                check (now == matchesBefore && ! now.empty() && ! labelled, "switch off: the closest matches are the same sounds in the same order, none labelled a near duplicate");
+                check (model->experimentalNearDuplicatesChosen(), "the choice is remembered for saving");
+                snap ("similar-tab-near-off.png");
+                seenQueries = panel().queriesMade();
+                panel().setNearDuplicateSuggestions (true);
+                step = 8;
+                return;
+            }
+            case 8:
+            {
+                if (! panelReady()) return;
+                const auto* e3 = entry (gain);
+                check (e3 && e3->kind == Classification::nearDuplicate, "switch on again: the near duplicates are listed again");
                 // For the owner's questions (limitation L1, not a check): two generated synth basses of the showcase
                 // on the same note, which the fingerprint may suggest as near duplicates.
                 if (model->selectBySubstring ("Reese_Wide_Detuned_G1"))
@@ -380,6 +418,7 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
     std::unique_ptr<AppModel> model;
     std::unique_ptr<Inspector> inspector;
     std::unique_ptr<juce::DocumentWindow> window;
+    std::vector<std::int64_t> matchesBefore;
     std::int64_t libraryId = 0, reeseId = 0, copy = 0, tagged = 0, gain = 0, r48 = 0, up2 = 0, note3 = 0;
     int step = 0, ticks = 0, failures = 0, seenQueries = 0;
 };

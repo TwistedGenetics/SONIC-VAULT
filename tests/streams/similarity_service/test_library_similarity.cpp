@@ -618,3 +618,106 @@ TEST_CASE ("similarity service: \"Repitched copy\" and \"Same sound, other note\
     const auto after = hashAll (L.root);
     CHECK (after == before);   // rule 1: nothing written in the library
 }
+
+TEST_CASE ("similarity service: the experimental near-duplicate suggestions switch, both states; and nothing in the library or the catalogue changes", "[similarity][integration][service][switch]")
+{
+    Library L;
+    writeLibrary (L);
+    const auto filesBefore = hashAll (L.root);
+    auto listing = [&]
+    {
+        std::map<std::string, std::pair<std::uintmax_t, fs::file_time_type>> m;
+        for (const auto& e : fs::recursive_directory_iterator (L.root))
+            m[e.path().string()] = e.is_regular_file() ? std::make_pair (e.file_size(), e.last_write_time()) : std::make_pair (std::uintmax_t { 0 }, fs::file_time_type {});
+        return m;
+    };
+    const auto listingBefore = listing();
+    {
+        auto db = sv::db::openLibraryDatabase (L.dbFile);
+        sv::library::registerLibrary (*db, L.root, "Samples");
+    }
+    scan (L.dbFile);
+    auto db = sv::db::openLibraryDatabase (L.dbFile);
+    // every catalogue table a similarity feature could be tempted to touch, row by row
+    auto catalogue = [&]
+    {
+        std::string all;
+        for (const char* table : { "sample_files", "folders", "libraries", "sample_features", "sample_attributes", "sample_labels", "collection_items", "collection_nodes" })
+        {
+            all += std::string (table) + ":" + std::to_string (db->scalarInt (std::string ("SELECT count(*) FROM ") + table)) + ";";
+        }
+        auto q = db->prepare ("SELECT id, uuid, library_id, folder_id, rel_path, filename, size_bytes, mtime_ns, hex(content_hash), hex(audio_hash), status, scan_stage,"
+                              " COALESCE(duration_ms, -1), COALESCE(sample_rate, -1), COALESCE(last_analysed_at, ''), COALESCE(content_type, '') FROM sample_files ORDER BY id");
+        while (q.step())
+            for (int c = 0; c < 16; ++c) all += q.text (c) + "\x1f";
+        auto a = db->prepare ("SELECT sample_id, attr_key, COALESCE(value_text, ''), COALESCE(value_num, ''), source, locked FROM sample_attributes ORDER BY sample_id, attr_key");
+        while (a.step())
+            for (int c = 0; c < 6; ++c) all += a.text (c) + "\x1f";
+        return sv::xxh3_128 (all.data(), all.size()).hex();
+    };
+    const auto catalogueBefore = catalogue();
+
+    svc::Options off = L.options();
+    off.experimentalNearDuplicates = false;
+    auto service = std::make_unique<svc::LibrarySimilarity> (off);
+    CHECK_FALSE (service->experimentalNearDuplicates());
+    CHECK (svc::Options {}.experimentalNearDuplicates == svc::experimentalNearDuplicatesDefault);   // the one constant
+    service->requestUpdate();
+    REQUIRE (service->waitIdle (180s));
+    const auto A = idOf (*db, "Reese_A.wav"), copy = idOf (*db, "Reese_A copy.wav"), tagged = idOf (*db, "Reese_A tagged.wav");
+    const auto gain = idOf (*db, "Reese_A -6dB.wav"), r48 = idOf (*db, "Reese_A 48k.wav");
+
+    // off: identical file and same audio as ever; no near duplicate anywhere; Find Similar the same list, unlabelled
+    const auto dOff = service->duplicatesOf (*db, A);
+    CHECK (dOff.nearSwitchedOff);
+    REQUIRE (dOff.entries.size() == 2);
+    CHECK (entryFor (dOff, copy)->kind == Classification::identicalFile);
+    CHECK (entryFor (dOff, tagged)->kind == Classification::sameAudio);
+    const auto sOff = service->findSimilar (*db, A, svc::CompareBy::spectral, 5);
+    REQUIRE (sOff.state == svc::SimilarResult::State::ok);
+    for (const auto& m : sOff.matches) CHECK_FALSE (m.duplicate.has_value());
+    const auto pitchOff = service->pitchRelationsOf (*db, A, 6);
+    CHECK (pitchOff.state == svc::PitchResult::State::ok);   // the pitch relationships do not depend on the switch
+
+    // on: the same service, the same stored data: the suggestions appear, the rest is identical
+    service->setExperimentalNearDuplicates (true);
+    const auto dOn = service->duplicatesOf (*db, A);
+    CHECK_FALSE (dOn.nearSwitchedOff);
+    REQUIRE (dOn.entries.size() == 4);
+    CHECK (entryFor (dOn, copy)->kind == Classification::identicalFile);
+    CHECK (entryFor (dOn, tagged)->kind == Classification::sameAudio);
+    CHECK (entryFor (dOn, gain)->kind == Classification::nearDuplicate);
+    CHECK (entryFor (dOn, r48)->kind == Classification::nearDuplicate);
+    const auto sOn = service->findSimilar (*db, A, svc::CompareBy::spectral, 5);
+    REQUIRE (sOn.matches.size() == sOff.matches.size());
+    bool labelled = false;
+    for (std::size_t i = 0; i < sOn.matches.size(); ++i)
+    {
+        CHECK (sOn.matches[i].sampleId == sOff.matches[i].sampleId);
+        CHECK (sOn.matches[i].score == sOff.matches[i].score);
+        labelled = labelled || sOn.matches[i].duplicate.has_value();
+    }
+    CHECK (labelled);
+    const auto pitchOn = service->pitchRelationsOf (*db, A, 6);
+    CHECK (pitchOn.entries.size() == pitchOff.entries.size());
+
+    // a decision made while on is kept while off, and shown again when on
+    REQUIRE (service->decide (*db, A, gain, PairDecision::notDuplicate, 1.0).ok());
+    REQUIRE (service->waitIdle (60s));
+    service->setExperimentalNearDuplicates (false);
+    CHECK (service->duplicatesOf (*db, A).entries.size() == 2);
+    CHECK (db->scalarInt ("SELECT count(*) FROM near_duplicate_decisions WHERE ended_at IS NULL") == 1);
+    service->setExperimentalNearDuplicates (true);
+    REQUIRE (entryFor (service->duplicatesOf (*db, A), gain) != nullptr);
+    CHECK (entryFor (service->duplicatesOf (*db, A), gain)->yours == PairDecision::notDuplicate);
+    REQUIRE (service->withdraw (*db, A, gain).ok());
+    REQUIRE (service->waitIdle (60s));
+    service.reset();
+
+    // Suggestions only (D-52): after indexing, both switch states, every query, a decision, its withdrawal and two
+    // regroupings, no library file or folder was added, removed, renamed, resized, re-dated or changed, and no
+    // catalogue row of the samples, folders, libraries, measurements, attributes, labels or collections differs.
+    CHECK (hashAll (L.root) == filesBefore);
+    CHECK (listing() == listingBefore);
+    CHECK (catalogue() == catalogueBefore);
+}

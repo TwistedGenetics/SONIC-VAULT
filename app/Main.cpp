@@ -1902,7 +1902,9 @@ const char* const buildStatusText =
     "- Duplicates of the selected sample: Identical file (the same bytes), Same audio (other bytes, the same decoded audio) "
     "and Near duplicate (the same sound after a gain change, trim, sample-rate conversion or re-encoding, checked with an "
     "audio fingerprint and shown with its score). Not a duplicate, Is a duplicate and Undo record your decision; it is kept "
-    "and wins over later analysis. Nothing is deleted, moved or merged.\n"
+    "and wins over later analysis. Nothing is deleted, moved or merged. Near-duplicate suggestions are experimental (tested on "
+    "computer-generated sounds only; they can suggest different notes of one instrument) and have their own on/off switch "
+    "in the tab; Identical file, Same audio and Closest matches do not depend on it.\n"
     "- Closest matches: the sounds nearest to the selected one, compared by Spectral or Pitch-independent features. These "
     "are DSP measurements, not an AI model; how well they find musically similar sounds has not been measured on real "
     "libraries. Click a match to hear it.\n"
@@ -2097,6 +2099,9 @@ public:
         settings.setView ((int) model.currentView());
         settings.setVolume (model.getVolume());
         settings.setMiddleC4 (model.c4IsMiddleC());
+        // Stream 2: saved only once the user has used the switch, so a later change of the default still reaches everyone else
+        if (auto* sim = model.similarity(); sim != nullptr && model.experimentalNearDuplicatesChosen())
+            settings.setExperimentalNearDuplicates (sim->experimentalNearDuplicates());
         settings.save();
 #if JUCE_MAC
         juce::MenuBarModel::setMacMainMenu (nullptr);
@@ -4350,6 +4355,8 @@ public:
             settings = std::make_unique<Settings> (data / "settings.xml");
             model->setVolume (settings->volume (model->getVolume()));
             model->setC4IsMiddleC (settings->middleC4 (model->c4IsMiddleC()));
+            if (auto* sim = model->similarity())   // Stream 2: the user's saved choice, else the default constant
+                sim->setExperimentalNearDuplicates (settings->experimentalNearDuplicates (sv::similarity::service::experimentalNearDuplicatesDefault));
             model->setView ((View) settings->view ((int) model->currentView()));
             model->prefs = settings->browserPrefs();
             model->dcThresholds = settings->dcThresholds();

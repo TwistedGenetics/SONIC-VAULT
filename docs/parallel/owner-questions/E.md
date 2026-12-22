@@ -39,6 +39,12 @@ generated showcase library plus a generated test library (generated sounds only,
   the app.
 - **It gets worse with more similar sounds (22 December, RESULTS.md section 8.1).** On 10,000 such generated one-shots
   precision was 0.071 (67,356 suggested pairs, 4,766 real variants). Generated material; your library is not measured.
+- **The switch (22 December, D-52).** The Similar tab now has "Near-duplicate suggestions: on / off (experimental)"
+  with a plain-words explanation. It starts **on** (today's behaviour) until you answer; turning it off by default is
+  a one-line change. Off hides only near-duplicate suggestions: Identical file, Same audio, Closest matches and the
+  other-notes section stay. **Recommended: off by default for the beta**, given the measured precision on generated
+  tonal sounds; your own choice in the tab is remembered either way. Previews:
+  [E/similar-tab.png](E/similar-tab.png) (on), [E/similar-tab-near-off.png](E/similar-tab-near-off.png) (off).
 - **A known error you will see (limitation L1).** Tonal synth sounds on the same note can be suggested as near
   duplicates. The beta's own generated showcase shows it: "Reese_Wide_Detuned_G1_172" and "Dread_Bass_Donk_G1_172"
   (two different generated basses, both on G1) are verified at a fingerprint score of 0.999, and the two generated F#1

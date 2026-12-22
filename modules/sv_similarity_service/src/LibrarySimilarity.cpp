@@ -284,12 +284,14 @@ struct LibrarySimilarity::Impl
 {
     explicit Impl (Options o) : opt (std::move (o)), version (featuresVersion())
     {
+        nearOn = opt.experimentalNearDuplicates;
         for (int i = 0; i < modeCount; ++i)
             idx[i].index = std::make_unique<BruteForceIndex> (modes[i].dimension);
     }
 
     Options opt;
     const std::string version;
+    std::atomic<bool> nearOn { true };   // the experimental near-duplicate suggestions switch
 
     // ---- control (m) ----------------------------------------------------------------------------------
     mutable std::mutex m;
@@ -963,6 +965,16 @@ void LibrarySimilarity::setPaused (bool p)
     impl->cv.notify_all();
 }
 
+void LibrarySimilarity::setExperimentalNearDuplicates (bool on)
+{
+    if (impl->nearOn.exchange (on) == on)
+        return;
+    std::lock_guard<std::mutex> g (impl->m);
+    ++impl->st.generation;   // what the interface shows may have changed
+}
+
+bool LibrarySimilarity::experimentalNearDuplicates() const { return impl->nearOn.load(); }
+
 Status LibrarySimilarity::status() const
 {
     std::lock_guard<std::mutex> g (impl->m);
@@ -1080,7 +1092,7 @@ SimilarResult LibrarySimilarity::findSimilar (db::Database& conn, std::int64_t s
         mt.durationMs = r->durationMs;
         mt.copies = r->copies;
         mt.score = score;
-        if (near.count (h) && ! notDuplicate.count (h))
+        if (impl->nearOn.load() && near.count (h) && ! notDuplicate.count (h))
             mt.duplicate = Classification::nearDuplicate;
         out.matches.push_back (std::move (mt));
     }
@@ -1140,6 +1152,12 @@ DuplicateResult LibrarySimilarity::duplicatesOf (db::Database& conn, std::int64_
           " AND l.enabled = 1 ORDER BY s.id",
           Classification::sameAudio);
 
+    if (! impl->nearOn.load())
+    {
+        out.nearSwitchedOff = true;
+        out.reason = "Near-duplicate suggestions are switched off (experimental).";
+        return out;
+    }
     std::vector<PairInfo> mine;
     {
         std::shared_lock<std::shared_mutex> g (impl->lock);
