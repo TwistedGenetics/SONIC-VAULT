@@ -12,6 +12,7 @@ contracts::RenderSettings renderSettingsFor (const OutputFormat& f)
     s.channels = f.channels;
     s.ditherMode = f.dither;
     s.format = f.container;
+    s.writeRecipeMetadata = true;   // SV-ENG-001: loop points and root note as the recipe asks (metadata_out)
     return s;
 }
 
@@ -78,6 +79,7 @@ Result<contracts::CacheEntry> renderToCache (const PlannedItem& p, const AudioTa
         first.floatOutput = true;
         first.bitDepth = 32;
         first.ditherMode = "none";
+        first.writeRecipeMetadata = false;   // an intermediate file; the second step writes them, mapped to its rate
     }
     // The key from the renderer (C4 1.2), never formed here. A 1.1 renderer answers unsupported_operation,
     // and that is this item's error.
@@ -104,13 +106,15 @@ Result<contracts::CacheEntry> renderToCache (const PlannedItem& p, const AudioTa
     if (! openedRender) return openedRender.error();
     const std::unique_ptr<contracts::PcmSource> firstPcm = std::move (*openedRender);
     const auto& firstInfo = firstPcm->info();
-    auto key2 = renderer.conversionKeyFor (firstInfo, settings);
+    contracts::RenderSettings second = settings;
+    second.metadata = renderer.recipeMetadata (*recipe);   // from the recipe, not the first render: that may be a cached one
+    auto key2 = renderer.conversionKeyFor (firstInfo, second);
     if (! key2) return key2.error();
     if (auto ok = checkKey (*key2, firstInfo.pcmHash, contracts::conversionOnlyRecipeHash); ! ok) return ok.error();
     auto converted = cache.acquire (*key2, contracts::CacheArea::cache, owner, [&] (const std::filesystem::path& dir) -> Result<contracts::RenderResult>
     {
         if (renders) ++*renders;
-        return renderer.convert (*firstPcm, settings, dir, cancel);
+        return renderer.convert (*firstPcm, second, dir, cancel);
     });
     if (! converted) return converted;
     remember (*key2);

@@ -37,7 +37,8 @@ Result<ResolvedSettings> resolveSettings (const RenderSettings&, int renderedRat
 Result<ResolvedSettings> resolveConversionSettings (const RenderSettings&, int sourceRate, int sourceChannels, const RenderOptions&);
 
 /** ditherSeedOf (key.sourcePcmHash, key.recipeHash, key.settingsHash): the renderer version is not part
-    of the seed, so a dithered render keeps its noise across compatible renderer versions. */
+    of the seed, so a dithered render keeps its noise across compatible renderer versions. For a key whose
+    settings carry metadata (SV-ENG-001) the renderer seeds from the same settings without it instead. */
 std::uint64_t ditherSeed (const RenderKey& key);
 
 /** A C1 source held in memory (tests, the editor's decoded buffer). contentHash is empty (no file);
@@ -87,6 +88,7 @@ public:
     /** render/1.2: the key convert() gives for this source and these settings; same errors as convert()
         apart from the output folder's. */
     Result<RenderKey> conversionKeyFor (const PcmInfo& source, const RenderSettings&) const override;
+    contracts::SampleMetadata recipeMetadata (const recipe::Recipe& r) const override { return render::recipeMetadata (r); }
     /** render() with the measurements of RenderReport. */
     Result<RenderReport> renderWithReport (const PcmSource& source, const recipe::Recipe&, const RenderSettings&,
                                            const std::filesystem::path& outputDirectory, const CancelToken&);

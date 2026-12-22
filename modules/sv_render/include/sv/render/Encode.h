@@ -21,10 +21,13 @@ struct ResolvedSettings
     int channels = 0;
     std::string ditherMode = "none";
     std::string format = "wav";      // lower case; contract render/1.2 RenderSettings.format
+    contracts::SampleMetadata metadata;   // written as a smpl chunk when not empty (SV-ENG-001); output frames in encodeWav()
 };
 
 /** SHA-256 (hex) of the canonical settings text, keys sorted:
-    sv-render-settings/1:{"bit_depth":24,"channels":2,"dither":"none","float":false,"format":"wav","sample_rate":44100} */
+    sv-render-settings/1:{"bit_depth":24,"channels":2,"dither":"none","float":false,"format":"wav","sample_rate":44100}
+    With metadata to write (SV-ENG-001) the text is sv-render-settings/2, the same object with a last member
+    "smpl":{"loop":[100,2000],"ping_pong":false,"root":36} (null where absent). Without, it is unchanged. */
 std::string settingsHash (const ResolvedSettings&);
 
 struct EncodeStats
@@ -40,9 +43,18 @@ struct EncodeStats
     (export settings, the editor) use this to choose ditherMode "none" by default for such material. */
 bool exactAtWordLength (const RenderedAudio& audio, int bitDepth);
 
+/** The chunk a WAV with metadata ends with (SV-ENG-001): RIFF `smpl`, after `data`, so everything before it is
+    what a file without metadata has. One loop at most, first and last frame included; type 0 forward, 1
+    alternating (ping-pong). MIDI unity note: the root; when only a loop is known the note field must still
+    hold something, so it is 60 and the product field is smplUnknownRootProduct (manufacturer 0), which
+    sv_audio_io reads as "root not stated" (keep equal to the constant in its Readers.cpp). */
+inline constexpr std::uint32_t smplUnknownRootProduct = 0x524E5653;   // "SVNR" in the file: Sonic Vault, no root
+inline constexpr int smplUnknownRootNote = 60;
+
 /** WAV bytes: RIFF/WAVE, "fmt " (PCM, or IEEE float with cbSize 0 and a "fact" chunk), "data".
     Integer conversion: q = round-half-even(x * 2^(bits-1)), clipped to [-2^(bits-1), 2^(bits-1) - 1],
-    so 16-bit input decoded as q / 32768 is reproduced exactly. No other chunks, no time stamps. */
+    so 16-bit input decoded as q / 32768 is reproduced exactly. Then "smpl" if ResolvedSettings.metadata
+    asks for one. No other chunks, no time stamps. */
 std::vector<std::uint8_t> encodeWav (const RenderedAudio&, const ResolvedSettings&, EncodeStats* stats = nullptr,
                                      std::uint64_t ditherSeed = 0);
 

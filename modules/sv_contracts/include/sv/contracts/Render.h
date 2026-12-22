@@ -38,6 +38,7 @@
 //
 // Header-only; depends on C1 and sv_core (Result, sha256Hex).
 #include "sv/contracts/PcmAccess.h"
+#include "sv/contracts/SampleMetadata.h"
 #include "sv/core/Hash.h"
 #include "sv/core/Result.h"
 #include <atomic>
@@ -64,6 +65,10 @@ struct RenderSettings
     int channels = 0;
     std::string ditherMode = "none";
     std::string format = "wav";        // container written; part of settingsHash
+    // SV-ENG-001. Both leave the bytes, the settingsHash and so the key as they were when there is nothing to
+    // write; when there is, it is part of the settingsHash, so a render without it is never served for it.
+    bool writeRecipeMetadata = false;  // render(): write the loop and root the recipe holds and its metadata_out asks for
+    SampleMetadata metadata;           // convert(): written into the file; loop in the source's frames
 };
 
 /** Method of the key digest (method-version register). */
@@ -136,6 +141,9 @@ public:
         (void) source; (void) recipe; (void) settings;
         return Error { "unsupported_operation", "this renderer gives no key before rendering (render/1.2)" };
     }
+    /** What render() writes for this recipe with writeRecipeMetadata, its loop in the render's output frames: a
+        caller that renders in two steps gives it to convert() (SV-ENG-001). Default: nothing. */
+    virtual SampleMetadata recipeMetadata (const recipe::Recipe& recipe) const { (void) recipe; return {}; }
     /** The key convert() would give for this source and these settings. */
     virtual Result<RenderKey> conversionKeyFor (const PcmInfo& source, const RenderSettings& settings) const
     {

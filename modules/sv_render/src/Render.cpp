@@ -75,6 +75,24 @@ std::optional<std::int64_t> outputToSourceBoundary (const Recipe& r, std::int64_
     return r.region.reverse ? r.region.endFrame - rel : r.region.startFrame + rel;
 }
 
+contracts::SampleMetadata recipeMetadata (const Recipe& r)
+{
+    contracts::SampleMetadata m;
+    if (! r.metadataOut) return m;
+    if (r.metadataOut->writeLoopPoints.value_or (false) && r.loop.enabled && r.loop.startFrame && r.loop.endFrame)
+    {
+        const auto a = sourceToOutputBoundary (r, *r.loop.startFrame), b = sourceToOutputBoundary (r, *r.loop.endFrame);
+        if (a && b)
+        {
+            m.loop = std::make_pair (std::min (*a, *b), std::max (*a, *b));
+            m.pingPong = r.loop.mode.value_or (LoopMode::forward) == LoopMode::pingPong;
+        }
+    }
+    if (r.metadataOut->writeRootNote.value_or (false) && r.pitch.rootNote.hasValue())
+        if (const auto note = r.pitch.rootNote.value->midi + r.pitch.transposeSemitones; note >= 0 && note <= 127) m.rootMidi = (int) note;
+    return m;
+}
+
 namespace {
 
 bool compatibleVersion (std::string_view v)

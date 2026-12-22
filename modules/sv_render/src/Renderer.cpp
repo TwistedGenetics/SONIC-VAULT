@@ -75,6 +75,7 @@ Result<ResolvedSettings> resolveConversionSettings (const RenderSettings& s, int
     ResolvedSettings r;
     r.sampleRate = (int) rate;
     r.channels = channels;
+    r.metadata = s.metadata;   // loop in the source's frames: convert() maps it
     return resolveWordAndFormat (s, r);
 }
 
@@ -142,6 +143,11 @@ Result<void> FileRenderer::checkOutput (const PcmSource& source, const fs::path&
 Result<RenderResult> FileRenderer::encodeAndWrite (const RenderedAudio& audio, const ResolvedSettings& settings, RenderKey key,
                                                    const fs::path& outputDirectory, const CancelToken& cancel) const
 {
+    // The dither never depends on the metadata (SV-ENG-001): its seed is taken over the settings without it, so the
+    // audio of a file with a smpl chunk is sample for sample that of the file without.
+    ResolvedSettings plain = settings;
+    plain.metadata = {};
+    const auto seed = ditherSeedOf (key.sourcePcmHash, key.recipeHash, settingsHash (plain));
     const std::uint64_t dataBytes = (std::uint64_t) audio.frames() * audio.channels.size() * (std::uint64_t) (settings.bitDepth / 8);
     if (dataBytes > 0xFFFFFF00ull) return Error { "too_large_for_wav", "the render is larger than a WAV file can hold (RF64 is not in this renderer)" };
     RenderResult result;
@@ -149,7 +155,7 @@ Result<RenderResult> FileRenderer::encodeAndWrite (const RenderedAudio& audio, c
     result.frames = audio.frames();
     result.loop = audio.loop;
     EncodeStats stats;
-    const auto bytes = encodeWav (audio, settings, &stats, ditherSeed (result.key));
+    const auto bytes = encodeWav (audio, settings, &stats, seed);
     result.clippedSamples = stats.clippedSamples;
     result.overSamples = stats.overSamples;
     result.outputSha256 = sha256Hex (std::string_view ((const char*) bytes.data(), bytes.size()));
@@ -207,6 +213,7 @@ Result<RenderKey> FileRenderer::keyFor (const PcmInfo& info, const recipe::Recip
     if (auto ok = checkSource (info, r, options); ! ok) return ok.error();
     auto resolved = resolveSettings (settings, r.source.sampleRate, (int) channelsOut (r));
     if (! resolved) return resolved.error();
+    if (settings.writeRecipeMetadata) resolved->metadata = recipeMetadata (r);
     return RenderKey { info.pcmHash, recipe::recipeHash (r), settingsHash (*resolved), std::string (rendererVersion) };
 }
 
@@ -230,6 +237,7 @@ Result<RenderReport> FileRenderer::renderWithReport (const PcmSource& source, co
     const auto& audio = *rendered;
     auto resolved = resolveSettings (settings, audio.sampleRate, (int) audio.channels.size());
     if (! resolved) return resolved.error();
+    if (settings.writeRecipeMetadata) resolved->metadata = recipeMetadata (r);
     if (settingsHash (*resolved) != key->settingsHash)   // the rendered format must be the one keyFor() assumed
         return Error { "internal_error", "the render's format (" + std::to_string (audio.sampleRate) + " Hz, " + std::to_string (audio.channels.size())
                                          + " channels) is not the one its key was computed for" };
@@ -267,6 +275,15 @@ Result<RenderResult> FileRenderer::convert (const PcmSource& source, const Rende
         auto converted = convertAudio (std::move (audio), resolved->sampleRate, resolved->channels, checkOf (cancel));
         if (! converted) return converted.error();
         audio = *std::move (converted);
+    }
+    if (auto& loop = resolved->metadata.loop)
+    {
+        if (loop->first < 0 || loop->first >= loop->second || loop->second > info.frames)
+            return Error { "unsupported_settings", "the loop to write is not inside the source" };
+        // Boundaries are rounded as the length is, so a loop to the end stays a loop to the end.
+        loop = std::make_pair (convertedFrames (loop->first, (int) info.sampleRate, resolved->sampleRate),
+                               convertedFrames (loop->second, (int) info.sampleRate, resolved->sampleRate));
+        audio.loop = loop;
     }
     return encodeAndWrite (audio, *resolved, *std::move (key), outputDirectory, cancel);
 }

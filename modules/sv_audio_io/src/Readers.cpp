@@ -177,7 +177,10 @@ public:
             if (md.type == drwav_metadata_type_smpl)
             {
                 const auto& s = md.data.smpl;
-                if (s.midiUnityNote > 0 && s.midiUnityNote <= 127 && ! i.embeddedRootMidi) i.embeddedRootMidi = (int) s.midiUnityNote;
+                // SV-ENG-001 (hook by Stream 3): Sonic Vault marks a loop written without a known root (the note field
+                // cannot be left out); equal to sv/render/Encode.h smplUnknownRootProduct and smplUnknownRootNote.
+                const bool rootNotStated = s.manufacturerId == 0 && s.productId == 0x524E5653 && s.midiUnityNote == 60;
+                if (! rootNotStated && s.midiUnityNote > 0 && s.midiUnityNote <= 127 && ! i.embeddedRootMidi) i.embeddedRootMidi = (int) s.midiUnityNote;
                 for (drwav_uint32 l = 0; l < s.sampleLoopCount; ++l)
                     loops += (loops.empty() ? "" : ",") + std::string ("{\"start\":") + std::to_string (s.pLoops[l].firstSampleOffset)
                            + ",\"end\":" + std::to_string (s.pLoops[l].lastSampleOffset) + "}";
