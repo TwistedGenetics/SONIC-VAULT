@@ -1318,8 +1318,11 @@ TEST_CASE ("export transaction in the app: an export interrupted at any stage of
             auto state = [&] { return app.lib.db->scalarText ("SELECT state FROM export_jobs ORDER BY id DESC LIMIT 1"); };
             if (stage.pastCommit)
             {
-                // Every required file was committed before the volume went: the export is complete, and says so.
-                CHECK (outcome.report.state == ex::JobState::completed);
+                // Every required file was put in place before the volume went, but the flush after the pack's rename
+                // failed: the pack is there, and the export is not reported as plainly completed.
+                CHECK (outcome.report.state == ex::JobState::completedWithErrors);
+                CHECK (outcome.report.destinationError.code == "commit_not_flushed");
+                CHECK (state() != "completed");
                 CHECK (fs::is_directory (pack));
                 CHECK (fs::is_regular_file (manifest));
             }

@@ -414,7 +414,8 @@ void ExportService::recoverInterruptedExports()
                         break;
                     case StagingRecovery::Outcome::rolledBack:
                         r.detail = "the app stopped while this export was being put in place; the destination was put back as it was"
-                                   + (found->restored ? " (the previous export was restored)" : std::string());
+                                   + (found->restored ? " (the previous export was restored)" : std::string())
+                                   + (found->detail.empty() ? std::string() : ". " + found->detail);
                         break;
                     case StagingRecovery::Outcome::committed:
                         r.detail = "the app stopped just after the pack was put in place; the pack is complete at the destination, but it was not read back "

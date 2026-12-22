@@ -132,6 +132,10 @@ TEST_CASE ("export transaction: the pack is the last thing put in place, after t
             std::vector<std::string> steps;
             Faults f;
             f.onCreateFile = [&] (const fs::path& p) { const auto n = sv::pathToUtf8 (p.filename()); if (n == stagingSealName || n == stagingCommittedName) steps.push_back ("create " + n); };
+            // The flushes of the destination folder between the steps (after lead review of D-55): the order on the
+            // medium is the order of the steps only if each is flushed before the next.
+            f.onSyncDirectory = [&] (int, const fs::path& p) { std::error_code ec; if (fs::equivalent (p, r.pack.out, ec)) steps.push_back ("flush destination"); };
+            f.onRemoveTree = [&] (const fs::path& p) { if (sv::pathToUtf8 (p.filename()) == stagingName) steps.push_back ("remove staging"); };
             f.onRename = [&] (int, const fs::path& from, const fs::path& to, bool after)
             {
                 if (after) return;
@@ -146,9 +150,14 @@ TEST_CASE ("export transaction: the pack is the last thing put in place, after t
             std::vector<std::string> expected { std::string ("create ") + stagingSealName };
             if (v.replace) expected.push_back ("previous pack aside");
             if (v.replace && v.manifest == ManifestPlacement::beside) expected.push_back ("previous manifest aside");
-            if (v.manifest == ManifestPlacement::beside) expected.push_back ("manifest beside");
+            if (v.replace) expected.push_back ("flush destination");          // the previous export is aside, durably, before anything takes its place
+            if (v.manifest == ManifestPlacement::beside) { expected.push_back ("manifest beside"); expected.push_back ("flush destination"); }   // the manifest before the pack
             expected.push_back ("pack in place");
+            expected.push_back ("flush destination");                         // the pack before "committed" and before the previous export is removed
             expected.push_back (std::string ("create ") + stagingCommittedName);
+            expected.push_back ("remove staging");
+            expected.push_back ("flush destination");
+            INFO ([&] { std::string s; for (const auto& x : steps) s += x + " | "; return s; }());
             CHECK (steps == expected);
             CHECK_FALSE (stagingLeft (r.pack.out));
             // Nothing of the previous export is left after a completed replace.
@@ -185,6 +194,62 @@ TEST_CASE ("export transaction: a rename that fails at any stage puts the destin
     }
 }
 
+TEST_CASE ("export transaction: a flush of the destination that fails at any stage: undone before the commit point; after it the pack is "
+           "kept, the staging folder is kept, and the export is not reported as plainly completed", "[export][transaction][faults][flush]")
+{
+    for (const auto& v : variants)
+    {
+        const auto ref = reference (v);
+        // Flushes of the destination up to the commit: after the moves aside (replace), after the manifest (beside), after the pack.
+        const int flushes = (v.replace ? 1 : 0) + (v.manifest == ManifestPlacement::beside ? 1 : 0) + 1;
+        for (int n = 1; n <= flushes; ++n)
+        {
+            DYNAMIC_SECTION (v.name << ": flush " << n << " of " << flushes << " of the destination fails")
+            {
+                Run r (v);
+                Faults f;
+                int seen = 0;
+                f.failSyncWhen = [&] (int, const fs::path& p) { std::error_code ec; return fs::equivalent (p, r.pack.out, ec) && ++seen == n; };
+                FaultFs fsys (f);
+                const auto rep = r.exportWith (v, fsys);
+                REQUIRE (seen >= n);
+                if (n < flushes)
+                {
+                    // Before the commit point: undone at once, exactly as a failed rename is.
+                    CHECK (rep.state == JobState::failed);
+                    CHECK (rep.destinationError.code == errc::ioError);
+                    CHECK (destination (r.pack.out) == r.before);
+                    CHECK_FALSE (stagingLeft (r.pack.out));
+                    CHECK (rep.leftover.empty());
+                    CHECK (r.recover().recovered.empty());
+                }
+                else
+                {
+                    // After the commit point: the pack is in place with everything it needs, but its flush is not
+                    // confirmed. Not "completed"; the staging folder stays, without a "committed" note, and with
+                    // the previous export still in it.
+                    CHECK (rep.state == JobState::completedWithErrors);
+                    CHECK (rep.destinationError.code == errc::commitNotFlushed);
+                    CHECK (rep.destinationError.message.find ("could not confirm") != std::string::npos);
+                    CHECK (destination (r.pack.out) == ref.complete);
+                    REQUIRE (stagingLeft (r.pack.out));
+                    CHECK (rep.leftover == r.pack.out / sv::utf8ToPath (stagingName));
+                    CHECK_FALSE (fs::exists (rep.leftover / stagingCommittedName));
+                    CHECK (fs::exists (rep.leftover / "replaced") == v.replace);
+                    if (v.replace) CHECK (rep.destinationError.message.find (stagingName) != std::string::npos);
+                    // The next start, the pack still there: tidied as committed, nothing else changed.
+                    const auto rec = r.recover();
+                    const auto* mine = recoveryOf (rec);
+                    REQUIRE (mine != nullptr);
+                    CHECK (mine->outcome == StagingRecovery::Outcome::committed);
+                    CHECK (destination (r.pack.out) == ref.complete);
+                    CHECK_FALSE (stagingLeft (r.pack.out));
+                }
+            }
+        }
+    }
+}
+
 TEST_CASE ("export transaction: the destination removed at any stage is put right by recovery at the next start, never completed silently",
            "[export][transaction][faults][recovery]")
 {
@@ -205,8 +270,10 @@ TEST_CASE ("export transaction: the destination removed at any stage is put righ
                     const bool pastCommit = afterRename && n == ref.renames;   // the pack was put in place before the volume went
                     if (pastCommit)
                     {
-                        // Every required file was committed: the export is complete. Only its staging folder could not be removed.
-                        CHECK (rep.state == JobState::completed);
+                        // Every required file was put in place, but the flush that follows the pack's rename failed on the
+                        // removed volume: the pack is there, and the export is not reported as plainly completed.
+                        CHECK (rep.state == JobState::completedWithErrors);
+                        CHECK (rep.destinationError.code == errc::commitNotFlushed);
                         CHECK (rep.leftover == r.pack.out / sv::utf8ToPath (stagingName));
                         CHECK (destination (r.pack.out) == ref.complete);
                     }
@@ -341,6 +408,31 @@ TEST_CASE ("export transaction: recovery never writes over or removes what is no
         REQUIRE (rec != nullptr);
         CHECK (rec->outcome == StagingRecovery::Outcome::rolledBack);
         CHECK (readBytes (placed) == "{\"someone\":\"else's\"}");     // not ours (another SHA-256): never removed
+        CHECK_FALSE (stagingLeft (r.pack.out));
+        CHECK (rec->detail.find ("was left in place") != std::string::npos);      // and reported
+        CHECK (rec->detail.find ("not this export's manifest") != std::string::npos);
+    }
+    SECTION ("this export's manifest at the destination that cannot be read at recovery is left, and that is reported")
+    {
+        const Variant fresh { "folder, manifest beside, fresh", TargetKind::folder, ManifestPlacement::beside, false };
+        const auto freshRef = reference (fresh);
+        Run r (fresh);
+        Faults f;
+        f.volumeGoneAtRename = freshRef.renames;   // the manifest is beside, the pack is not in place
+        FaultFs fsys (f);
+        REQUIRE (r.exportWith (fresh, fsys).state == JobState::failed);
+        const auto placed = r.pack.out / sv::utf8ToPath (besideManifestName (safetyPackName));
+        REQUIRE (fs::exists (placed));
+        const auto bytes = readBytes (placed);
+        Faults unreadable;
+        unreadable.denyReadContaining = besideManifestName (safetyPackName);
+        FaultFs later (unreadable);
+        const auto cleaned = cleanUpStaging ({ r.pack.out }, {}, { { r.pack.lib } }, later);
+        const auto* rec = recoveryOf (cleaned);
+        REQUIRE (rec != nullptr);
+        CHECK (rec->outcome == StagingRecovery::Outcome::rolledBack);
+        CHECK (readBytes (placed) == bytes);                                       // not proven ours: never removed
+        CHECK (rec->detail.find ("could not be read") != std::string::npos);      // and reported, not silent
         CHECK_FALSE (stagingLeft (r.pack.out));
     }
     SECTION ("a job that is running is never touched")

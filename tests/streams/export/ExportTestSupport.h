@@ -236,6 +236,12 @@ struct Faults
      *  volume just before or just after it. */
     std::function<void (int number, const fs::path& from, const fs::path& to, bool after)> onRename;
     std::optional<int> failRenameNumber;
+    /** Directory flushes (syncDirectory), counted from 1 as they are asked for: `onSyncDirectory` is called before
+     *  each; `failSyncWhen` makes the ones it answers true for fail (D-55: a flush between the commit's renames). */
+    std::function<void (int number, const fs::path&)> onSyncDirectory;
+    std::function<bool (int number, const fs::path&)> failSyncWhen;
+    std::function<void (const fs::path&)> onRemoveTree;
+    std::string denyReadContaining;                     // openRead on matching paths fails (a file that cannot be read)
     std::optional<int> volumeGoneAtRename;
     std::optional<int> volumeGoneAfterRename;
 };
@@ -295,7 +301,11 @@ public:
         if (! r) return r;
         return std::unique_ptr<OutputFile> (new Out (std::move (*r), *this));
     }
-    Result<std::unique_ptr<InputFile>> openRead (const fs::path& p) override { return real_->openRead (p); }
+    Result<std::unique_ptr<InputFile>> openRead (const fs::path& p) override
+    {
+        if (! f_.denyReadContaining.empty() && sv::pathToUtf8 (p).find (f_.denyReadContaining) != std::string::npos) return fail (errc::ioError, "injected: cannot be read");
+        return real_->openRead (p);
+    }
     Result<void> renameNoReplace (const fs::path& a, const fs::path& b) override
     {
         const int number = ++renames_;
@@ -341,10 +351,18 @@ public:
         if (gone_) return fail (errc::ioError, "injected: the volume is gone");
         if (f_.failRemove) return fail (errc::ioError, "injected: remove failed");
         if (auto s = sharingCheck (p, "remove"); ! s.ok()) return s;
+        if (f_.onRemoveTree) f_.onRemoveTree (p);
         return real_->removeTree (p);
     }
     Result<void> resizeFile (const fs::path& p, std::uint64_t n) override { return real_->resizeFile (p, n); }
-    Result<void> syncDirectory (const fs::path& p) override { if (gone_) return fail (errc::ioError, "injected: the volume is gone"); if (f_.failSync) return fail (errc::ioError, "injected: sync failed"); return real_->syncDirectory (p); }
+    Result<void> syncDirectory (const fs::path& p) override
+    {
+        const int number = ++dirSyncs_;
+        if (f_.onSyncDirectory) f_.onSyncDirectory (number, p);
+        if (gone_) return fail (errc::ioError, "injected: the volume is gone");
+        if (f_.failSync || (f_.failSyncWhen && f_.failSyncWhen (number, p))) return fail (errc::ioError, "injected: sync failed");
+        return real_->syncDirectory (p);
+    }
     Result<std::uint64_t> freeSpace (const fs::path& p) override { if (f_.freeSpace) return *f_.freeSpace; return real_->freeSpace (p); }
     Result<std::vector<DirEntry>> list (const fs::path& p) override { return real_->list (p); }
     Result<fs::path> resolve (const fs::path& p) override { return real_->resolve (p); }
@@ -426,6 +444,7 @@ private:
     Faults f_;
     std::uint64_t written_ = 0;
     int renames_ = 0;
+    int dirSyncs_ = 0;
     bool gone_ = false;
 };
 

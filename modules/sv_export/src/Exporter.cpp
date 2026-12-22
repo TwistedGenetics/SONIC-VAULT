@@ -994,17 +994,45 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
             if (auto s = fs.renameNoReplace (old, to); ! s.ok()) { restoreAside(); return abort (s.error()); }
             movedAside.push_back ({ old, to });
         }
+        // 2s. The moves are flushed before anything is put in their place (the order on the medium is the
+        // order here only if each step is flushed before the next: FAT and exFAT keep no journal).
+        if (! movedAside.empty())
+            if (auto s = fs.syncDirectory (parent); ! s.ok()) { restoreAside(); return abort (s.error()); }
     }
+    auto manifestBack = [&]
+    {
+        if (beside && (! fs.renameNoReplace (pf.besideManifest, besidePayload).ok() || fs.exists (pf.besideManifest))) keepStaging = true;
+    };
     if (beside)
+    {
         if (auto s = fs.renameNoReplace (besidePayload, pf.besideManifest); ! s.ok()) { restoreAside(); return abort (s.error()); }
+        // 3s. The manifest is flushed into place before the pack is: the pack's rename must never be on the
+        // medium without the manifest's.
+        if (auto s = fs.syncDirectory (parent); ! s.ok()) { manifestBack(); restoreAside(); return abort (s.error()); }
+    }
     if (auto s = fs.renameNoReplace (payload, pf.target); ! s.ok())
     {
         // The pack did not go into place: the manifest comes back, then the previous export.
-        if (beside && (! fs.renameNoReplace (pf.besideManifest, besidePayload).ok() || fs.exists (pf.besideManifest))) keepStaging = true;
+        manifestBack();
         restoreAside();
         return abort (s.error());
     }
-    // Committed: what was moved aside may now go (the user confirmed replacing it).
+    // 4s. Committed. The pack's rename is flushed BEFORE "committed" is written and before the staging folder
+    // (which holds the previous export) is removed: the previous export's removal must never be on the medium
+    // without the new pack. If this flush fails the pack is in place and complete as far as this process can
+    // see, but that is not confirmed: the staging folder is kept (no "committed" note, the previous export
+    // still in it), and the export is not reported as plainly completed.
+    if (auto s = fs.syncDirectory (parent); ! s.ok())
+    {
+        rep.leftover = staging;
+        rep.destinationError.code = errc::commitNotFlushed;
+        rep.destinationError.message = "the pack is in place, but the system could not confirm that it is written to the storage ("
+                                       + s.error().message + "). Do not remove the storage yet; check the pack there, or export again."
+                                       + (movedAside.empty() ? std::string() : " The export it replaced is kept in the hidden folder '" + pathToUtf8 (staging.filename()) + "' beside it.");
+        rep.state = JobState::completedWithErrors;
+        return rep;
+    }
+    // What was moved aside may now go (the user confirmed replacing it).
     if (auto s = writeWholeFile (fs, staging / stagingCommittedName, req.jobId + "\n"); ! s.ok()) keepStaging = true;
     if (keepStaging || ! fs.removeTree (staging).ok() || fs.exists (staging)) rep.leftover = staging;
     (void) fs.syncDirectory (parent);
@@ -1174,10 +1202,17 @@ StagingCleanupReport cleanUpStaging (const std::vector<fs::path>& destinations, 
                         const bool stagedCopy = fs::exists (here / utf8ToPath (besideName));
                         if (! stagedCopy && fs::is_regular_file (fs::symlink_status (placed, ec)))
                         {
-                            if (fileSha256 (efs, placed) == (*seal)["manifest_sha256"].asString())
+                            const std::string found = fileSha256 (efs, placed);
+                            if (found == (*seal)["manifest_sha256"].asString())
                             {
                                 if (! efs.removeFile (placed).ok() || fs::exists (placed)) { keep = true; keepWhy = "its manifest at the destination could not be removed"; }
                             }
+                            else
+                                // Not provably this export's: never removed, and said (the report and the job's record carry it).
+                                rec.detail = "'" + besideName + "' at the destination was left in place: "
+                                             + (found.empty() ? "it could not be read, so it cannot be told whether it is this export's manifest"
+                                                              : "its contents are not this export's manifest")
+                                             + "; no pack belongs to it";
                         }
                     }
                     // Then the previous export, back where it was. A place that is taken is never written over.
@@ -1202,7 +1237,7 @@ StagingCleanupReport cleanUpStaging (const std::vector<fs::path>& destinations, 
             if (keep)
             {
                 rec.outcome = StagingRecovery::Outcome::left;
-                rec.detail = keepWhy;
+                rec.detail = rec.detail.empty() ? keepWhy : keepWhy + "; " + rec.detail;
                 rep.left.push_back ({ child.path(), keepWhy });
             }
             else if (auto s = efs.removeTree (child.path()); ! s.ok() || fs::exists (child.path()))
