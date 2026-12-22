@@ -1,7 +1,7 @@
 # Your library, first open, and going back
 
 For SONIC-VAULT 0.2.0 Integrated Beta Test 1. Section 5 says what each statement was checked against (the code or a test at integration head
-`e392b525`), what was taken from other records, and what could not be checked.
+`e392b525`, and the backup check at the merge of 22 December), what was taken from other records, and what could not be checked.
 
 ## In short
 
@@ -27,6 +27,8 @@ everything in one place.
 1. The build opens `library.sqlite` and sees schema 7.
 2. It writes a backup into the `backups` folder beside the database:
    `backups/library-v7-<date>T<time>Z.sqlite`. The time is UTC, and the colons in it are written as hyphens.
+   It then opens that backup and checks it. If the backup cannot be written or does not pass the check, the
+   upgrade stops, your library stays at schema 7, and the build tells you.
 3. It applies the upgrades 8 to 14 as one step. If any part fails, none of them is kept: the database stays at
    schema 7, and the build tells you it could not open the library.
 4. **Help › About This Build** then reads "Database schema: 14".
@@ -65,6 +67,8 @@ aside, not in the one you went back to. Your audio files are the same in both.
 
 ## 4. If anything looks wrong
 
+- **The build says the backup "could not be verified", or that the backup failed.** Nothing was changed. A full
+  disk is one cause: free some space and open the build again. If it happens twice, send the message and the log.
 - **The build says it could not open its library database.** Do not delete anything. Quit, and send the
   message and the log (**Help › Show App Data Folder**, `sonic-vault.log`). Your schema 7 backup and your own
   copy are untouched.
@@ -78,6 +82,7 @@ aside, not in the one you went back to. Your audio files are the same in both.
 | Statement | Checked against |
 |---|---|
 | A backup is written before any upgrade, named `<database name>-v<old schema>-<UTC time>.sqlite` in `backups` beside the database, colons as hyphens | `modules/sv_db/src/Migrations.cpp` (the backup is made before the first upgrade statement); `tests/unit/test_upgrade.cpp` checks the `-v7-` name |
+| The backup is opened and checked (schema version and SQLite's integrity check) before anything is upgraded; a backup that fails is removed and the upgrade stops | `Migrations.cpp` (ADR-0034); "Migration safety" tests in `tests/unit/test_upgrade.cpp`: stopped inside each upgrade 8 to 14, disk full, device errors at every write, read-only. Run on Linux only when this was written |
 | The upgrades are applied as one step, and a failure keeps none of them | `Migrations.cpp`: one transaction around all pending upgrades; the upgrade tests in `tests/unit/test_upgrade.cpp` |
 | A build refuses a database newer than itself, "refusing to open it so no data is lost" | `Migrations.cpp`. That the released Phase 1 build has this same check is taken from the lead's record (`docs/parallel/BETA-0.2.0-TEST-1.md`, section 1), not re-tested by Stream 3 |
 | The database has `-wal` and `-shm` files beside it while in use | `modules/sv_db/src/Database.cpp` sets WAL mode |
