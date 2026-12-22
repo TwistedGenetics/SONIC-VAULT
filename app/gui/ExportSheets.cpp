@@ -2509,7 +2509,12 @@ void PackBuilderPanel::paint (juce::Graphics& g)
 void PackBuilderPanel::mouseUp (const juce::MouseEvent& e)
 {
     for (const auto& h : hot)
-        if (h.area.contains (e.position)) { if (h.action) h.action(); return; }
+        if (h.area.contains (e.position))
+        {
+            const auto action = h.action;   // a copy: "Choose in Browse" leaves the tab, which deletes this panel and its actions
+            if (action) action();
+            return;
+        }
 }
 
 } // namespace sv::gui

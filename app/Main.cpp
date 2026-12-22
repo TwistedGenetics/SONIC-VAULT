@@ -2163,7 +2163,15 @@ public:
             auto panel = std::make_unique<PackBuilderPanel> (*exports, [this] (sv::exp::ExportScope s) { showExport (std::move (s)); },
                                                              [this] (std::vector<sv::exp::ItemRef> items, std::string name) { showKitBuilder (std::move (items), std::move (name)); },
                                                              [this] { return exportScope (true); });
-            panel->onChooseInBrowse = [this] { content->topBar().activeTab = 0; content->selectTab (0); content->topBar().repaint(); content->browser().grabKeyboardFocus(); };
+            panel->onChooseInBrowse = [this]
+            {
+                // Leaving the tab deletes the panel, and with it this function and what it captured: only the local is used after.
+                auto& main = *content;
+                main.topBar().activeTab = 0;
+                main.selectTab (0);
+                main.topBar().repaint();
+                main.browser().grabKeyboardFocus();
+            };
             return panel;
         };
         content->browser().onExportSelection = [this] { if (auto scope = exportScope (true)) showExport (std::move (*scope)); };   // SV-BETA-022
