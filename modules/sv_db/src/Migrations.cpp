@@ -76,6 +76,22 @@ MigrationReport migrate (Database& db, const std::filesystem::path& backupFolder
         std::replace (name.begin(), name.end(), ':', '-');
         r.backup = backupFolder / name;
         db.backupTo (*r.backup);
+        // Stream 1, D-53 (for the lead's review): nothing is migrated until the backup has been read back: it opens, it
+        // passes SQLite's integrity check and it is at the version being left. Otherwise it is removed and the upgrade stops.
+        std::string problem;
+        try
+        {
+            auto copy = Database::open (*r.backup, Database::Mode::readOnly);
+            if (schemaVersion (*copy) != r.fromVersion) problem = "it is not at schema " + std::to_string (r.fromVersion);
+            else if (const auto integrity = copy->checkIntegrity (false); ! integrity.ok) problem = integrity.problems.empty() ? std::string ("integrity check failed") : integrity.problems.front();
+        }
+        catch (const std::exception& e) { problem = e.what(); }
+        if (! problem.empty())
+        {
+            std::error_code ec;
+            std::filesystem::remove (*r.backup, ec);
+            throw Error ("the backup made before upgrading could not be verified (" + problem + "); nothing was changed");
+        }
     }
 
     db.exec ("PRAGMA foreign_keys = OFF");

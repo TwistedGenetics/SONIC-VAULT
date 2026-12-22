@@ -218,7 +218,15 @@ void Database::backupTo (const std::filesystem::path& target)
     sqlite3_backup_finish (b);
     const int rc2 = sqlite3_errcode (out);
     sqlite3_close (out);
-    if (rc != SQLITE_DONE || rc2 != SQLITE_OK) throw Error ("backup failed: " + std::string (sqlite3_errstr (rc)));
+    if (rc != SQLITE_DONE || rc2 != SQLITE_OK)
+    {
+        // Stream 1, D-53 (for the lead's review: sv_db is the lead's): a backup that could not be completed is not left
+        // behind. An empty or cut-off file with a backup's name would be taken for a backup.
+        std::error_code ec;
+        std::filesystem::remove (target, ec);
+        std::filesystem::remove (std::filesystem::path (target.string() + "-journal"), ec);
+        throw Error ("backup failed: " + std::string (sqlite3_errstr (rc != SQLITE_DONE ? rc : rc2)));
+    }
 }
 
 IntegrityReport Database::checkIntegrity (bool quick)

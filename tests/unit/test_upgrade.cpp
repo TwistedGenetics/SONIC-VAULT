@@ -1158,23 +1158,26 @@ TEST_CASE ("Migration safety: the disk full or failing at any write of the libra
     }
 }
 
-TEST_CASE ("Migration safety: a library on a read-only volume is refused and not changed (D-53)", "[upgrade][migration][safety]")
+TEST_CASE ("Migration safety: a library on a read-only volume is refused and not changed: every write refused at SQLite's file layer (D-53)", "[upgrade][migration][safety]")
 {
     TempDir dir;
     const auto file = copyFixture (dir.path / "data", schema7Fixture());
     const Before before (file);
-
-    SECTION ("every write to the library and to its folder is refused by the file system (simulated at SQLite's file layer)")
     {
-        {
-            FaultVfs readOnly ([&] (const std::string& name) { return name.find (dir.path.filename().string()) != std::string::npos; }, 1, SQLITE_READONLY);
-            CHECK_THROWS (sv::db::openLibraryDatabase (file));
-        }
-        requireUntouched (file, before);
-        requireUpgrades (file, before);
+        FaultVfs readOnly ([&] (const std::string& name) { return name.find (dir.path.filename().string()) != std::string::npos; }, 1, SQLITE_READONLY);
+        CHECK_THROWS (sv::db::openLibraryDatabase (file));
+        CHECK (readOnly.failed() >= 1);
     }
+    requireUntouched (file, before);
+    requireUpgrades (file, before);
+}
+
 #if ! defined(_WIN32)
-    SECTION ("the folder and the file are read-only for this user (the system's own refusal)")
+TEST_CASE ("Migration safety: a library in a folder this user may not write to is refused and not changed: the system's own refusal (D-53)", "[upgrade][migration][safety]")
+{
+    TempDir dir;
+    const auto file = copyFixture (dir.path / "data", schema7Fixture());
+    const Before before (file);
     {
         const auto data = dir.path / "data";
         chmod (file.c_str(), 0444);
@@ -1187,8 +1190,8 @@ TEST_CASE ("Migration safety: a library on a read-only volume is refused and not
         requireUntouched (file, before);
         requireUpgrades (file, before);
     }
-#endif
 }
+#endif
 
 TEST_CASE ("Migration safety: a library whose recorded migrations are not this build's is refused and not changed (D-53)", "[upgrade][migration][safety]")
 {
