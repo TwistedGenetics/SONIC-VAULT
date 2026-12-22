@@ -581,3 +581,54 @@ the owner's system; Stream C cannot run it (CLAUDE.md rule 12). It waits for own
 
 **Consequence.** Nothing changes for S-5: stage 5b and 5a's keep-length modes stay refused, and the S-5
 test keeps failing and gating. No candidate passes.
+
+## 11. Follow-up to the fit finding, written before any code or measurement (22 December 2026, 01:55 UTC)
+
+The lead's item of 22 December. The lead has made the finding's regression test gating on the integration
+branch (e063d97a), so the tree has four intended failures. `SineFit.h` stays unchanged pending the reviewer.
+No candidate is run again for T1 to T8, and no past record is edited: corrections are dated notes.
+
+- **(L1) Where does the fit, started at the nominal frequency, stop converging?** §10.3 found it right at
+  0.60 cycles of drift and wrong at 0.96. Drift is |f − f₀| × 0.8 × T: the phase the start loses over the
+  fitted span (the middle 80 % of T seconds).
+  - Fixtures: `0.5 sin(2π f n / rate + φ)` with f = f₀ ± d / (0.8 T), for d from 0.50 to 1.00 cycles in
+    steps of 0.02 (26 values), both signs.
+  - f₀ = 440 and 880 Hz; T = 2 and 4 s; rates 44,100 and 48,000 Hz; φ = k π/4 for k = 0 to 7.
+  - That is 26 × 2 × 2 × 2 × 2 × 8 = 3,328 fixtures. A fixture is "wrong" if the fit, started at f₀, is
+    more than 0.01 cents from f.
+  - **Recorded, not a pass or fail:** for each d, how many fixtures are wrong. The limit is reported as
+    two numbers: the largest d with none wrong at any smaller d, and the smallest d with all wrong at
+    every larger d.
+  - The zero crossings must stay within 0.01 cents on all 3,328 (asserted).
+- **(L2) The second disagreement of §9.1** (48 kHz, +12 st: fit +7.130, zero crossings +1.186 cents). The
+  fixture is 880 × 2^(1.186/1200) Hz at 48 kHz for 2 s, fit started at 880 Hz, φ = k π/4 for k = 0 to 7.
+  - If the fit is wrong on these, the disagreement is explained in kind: the same start and drift fail on
+    a pure sine. The stretcher's output is not a pure sine, so the value +7.130 need not be reproduced.
+  - If the fit is right on all eight, the disagreement is recorded as unexplained.
+- **(L3) Which recorded T2 verdicts are unreliable?** `tools/s5_fit_drift.py` reads the stored verbatim
+  outputs (S5-CANDIDATES-run1.txt, S5-CANDIDATES-run2.txt, S5-PGHI-run1.txt) and nothing else.
+  - For each condition it takes the zero-crossing value z (cents) and computes the drift
+    440 p |2^(z/1200) − 1| × 0.8 × 2 r, with pitch ratio p and time ratio r.
+  - A T2 verdict is listed as **unreliable** if it was decided by the fit and either the drift is at or
+    above (L1)'s lower limit, or the fit and the zero crossings differ by more than 0.01 cents.
+  - For each, the verdict the zero crossings would give is shown beside it. It is not substituted.
+  - Limit of this check: the drift formula assumes the output is a steady sine at the zero-crossing
+    frequency. A candidate whose output is not could mislead the fit at a smaller drift. The second rule
+    (fit and zero crossings differ) is there for that.
+- **(K) Why SciPy gives no covariance for three fits** (DSP-SPECIFICATIONS §2.1).
+  - `tools/diag_curve_fit_cov.py` repeats every (Cb) fit of `check_channels.py` through
+    `scipy.optimize.leastsq` with full output. For each fit it records whether `cov_x` is returned, the
+    fitted parameters, the singular values of the analytic Jacobian at the solution, and the singular
+    values of the forward-difference Jacobian with MINPACK's step (√ε |x|; √ε when x = 0).
+  - The hypothesis to test, not to assume: one column of the finite-difference Jacobian vanishes, because a
+    parameter is so small that its step is below the resolution of the model's values. The analytic
+    Jacobian would then be well conditioned while the finite-difference one is singular, and the same fit
+    with the analytic Jacobian (`jac=`) would return a covariance.
+  - **The cause is called verified only if all three hold for the three fits and none holds for the
+    fits that did not warn.** Otherwise it is recorded as not determined, with what was seen.
+- **T9 for Signalsmith Stretch and Bungee.** Both libraries' rows are in `docs/registers/`
+  (licence-register.md lines 34 and 35; dependency-register.md lines 48 to 52), checked before building.
+  - The same tool and instrument as §10.2, built with `-DSV_S5_CANDIDATES=ON` in a separate clang build
+    (`sv_s5_stereo_candidates`), behind the adapters of §8, unchanged. One run, the 16 conditions.
+  - The clang build is deleted once the run is recorded.
+  - T1 to T8 and T10 are not run again.
