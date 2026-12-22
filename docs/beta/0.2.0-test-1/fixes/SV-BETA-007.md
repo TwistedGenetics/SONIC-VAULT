@@ -24,7 +24,10 @@ One-bar loops under 2 s, 51 files: 30 right, 12 "both offered", 9 without a temp
 wrong tempo. Files of 2 s or more: 0 results changed.
 
 ## Tests
-@TESTS@
+- `tests/streams/ai-dsp/test_ml_dsp.cpp`, "tempo/0.8.0", passes: one-bar loops at 125, 140 and 174 BPM get their tempo; noise, silence and
+  random hits of the same length get none; 16 longer loops are field for field as `tempo/0.4.0`. The older tempo tests also pass.
+- `prototypes/ai-dsp/short_parity.py`: C++ against the Python reference on 254 development files, 0 differ (90 of 2 s or more).
+- Full gui suite: @SUITE@
 
 ## Not verified
 Recorded breaks. Loosely played or badly trimmed loops do worse; section L gives the numbers.

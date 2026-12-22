@@ -30,7 +30,14 @@ callbacks under one lock, so after closing no message arrives. The audio thread 
 Commits: `468cbf84`, `1b4ebb5c`.
 
 ## Tests
-@TESTS@
+- `tests/unit/test_midi_inputs.cpp`, 5 of 5 pass: switching on and off, a port that will not open, unplugging and reconnecting, the
+  name shown, and notes arriving on two threads while inputs change.
+- The app's `--midi-selftest` (Linux, simulated ports, real windows), 0 failures. Both windows follow the change from IAC to Launchkey
+  without a restart, the notes keep velocities 100 and 40, and held notes are let go on unplugging.
+- The app's `--editor-selftest`, 0 failures, with the behaviour the owner confirmed: a two-note chord sounds as two voices, each at its
+  own velocity.
+- The five unit tests under ThreadSanitizer: @TSAN@
+- Full gui suite: @SUITE@
 
 ## Not verified
 - A real MIDI device, real unplugging and CoreMIDI. Ports here are simulated behind a seam. On a Mac,

@@ -1287,7 +1287,8 @@ From `docs/research/ai-dsp/short-loops/dev-stress.txt`. This is development mate
   small addition to the suggestion record and the Analysis tab. It is not built, pending this decision.
 
 ## L.9 The C++ version
-`ml_Tempo.cpp`, `TempoMethod::v080`. @PORT@
+`ml_Tempo.cpp`, `TempoMethod::v080`. On the 254 development files it gives the same gate, tempo and candidates as the Python
+reference (0 differ). On the 90 files of 2 s or more, every field equals `tempo/0.4.0`. `fresh12` was run with the reference, not with C++.
 
 ## L.10 Questions
 1. Is one wrong tempo in 32 cut pieces acceptable for a suggestion that is never applied by itself?
