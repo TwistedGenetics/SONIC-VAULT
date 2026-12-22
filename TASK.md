@@ -26,3 +26,9 @@ Next milestone: SONIC-VAULT 0.2.0 Integrated Beta Test 1.
 Integrated beta engineering continuation, recorded verbatim in
 [docs/parallel/owner-instructions/2026-12-22-integrated-beta-engineering-continuation.md](docs/parallel/owner-instructions/2026-12-22-integrated-beta-engineering-continuation.md).
 Milestone unchanged: SONIC-VAULT 0.2.0 Integrated Beta Test 1. Not a blanket approval of the 76 questions.
+
+## Update, 22 December 2026, 08:55 (owner direction D-53)
+
+Adaptive parallel development and beta stabilisation (three streams and a lead), recorded verbatim in
+[docs/parallel/owner-instructions/2026-12-22-adaptive-parallel-development.md](docs/parallel/owner-instructions/2026-12-22-adaptive-parallel-development.md).
+It supersedes the requirement to keep all six streams continuously active; everything else stands.
