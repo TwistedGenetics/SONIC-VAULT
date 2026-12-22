@@ -26,20 +26,26 @@ evidence (former C), then near duplicates (former E), then key and analysis (for
 |---|---|---|
 | 22 Dec 08:55 | 6 | D-52 (all six streams wherever work exists), started minutes before D-53 arrived |
 | 22 Dec 08:57 | 3 | D-53: Streams 1, 2 (one worker), 3. Former B, D and E agents told to checkpoint and stop |
+| 22 Dec 09:01 | 3 | Former B, D and E agents have stopped with pushed checkpoints, clean worktrees and no queued jobs |
 
 ## 3. Preserved checkpoints (nothing is deleted, reset or restarted; rule 11)
 
 | Former stream | Latest work branches (remote) | Phase branch | Handover branch | Worktrees | Checkpoint note |
 |---|---|---|---|---|---|
 | A | `A-beta7` `be7fde00` (merged), `A-d52` (active, Stream 1) | `phase-1/final-closeout` `14de3eed` | `handover/2026-12-13/A` `5ffe994a` | `sv-wt/A`, `sv-wt/int-A` | `docs/streams/A-core-stability.md` |
-| B | `B-d51d` `fcc909c9` (merged), `B-d52` (checkpoint being written) | `phase-2/library-organisation` `12618f55` | `handover/2026-12-13/B` `848d1046` | `sv-wt/B`, `sv-wt/int-B` | `docs/streams/B-checkpoint-2026-12-22.md` on `B-d52` |
+| B | `B-d51d` `fcc909c9` (merged), `B-d52` `318527b1` (checkpoint only; none of the four D-52 items started) | `phase-2/library-organisation` `12618f55` | `handover/2026-12-13/B` `848d1046` | `sv-wt/B`, `sv-wt/int-B` | `docs/streams/B-checkpoint-2026-12-22.md` on `B-d52` |
 | C | `C-d51d` `8a57e853` (merged), `C-d52` (active, Stream 2) | `phase-3/sample-editor` `59b394f9` | `handover/2026-12-13/C` `d6ae5228` | `sv-wt/C`, `sv-wt/int-C` | stream doc and `docs/research/editor/` |
-| D | `D-app` `0fb33142` (merged), `D-d52` (checkpoint being written) | `phase-4/ai-dsp` `f2141cab` | `handover/2026-12-13/D` `00001334` | `sv-wt/D`, `sv-wt/int-D` | `docs/streams/D-checkpoint-2026-12-22.md` on `D-d52` |
-| E | `E-app3` `d31c8201` (merged), `E-d52` (checkpoint being written) | `phase-5/similarity` `02bd9516` | `handover/2026-12-13/E` `d378bfc8` | `sv-wt/E`, `sv-wt/int-E` | `docs/streams/E-checkpoint-2026-12-22.md` on `E-d52` |
+| D | `D-app` `0fb33142` (merged), `D-d52` `07964368` (checkpoint; two key accuracy/coverage scripts, written, never run) | `phase-4/ai-dsp` `f2141cab` | `handover/2026-12-13/D` `00001334` | `sv-wt/D`, `sv-wt/int-D` | `docs/streams/D-checkpoint-2026-12-22.md` on `D-d52` |
+| E | `E-app3` `d31c8201` (merged), `E-d52` `435d0290` (checkpoint; D-52 seeds committed before any method code; root-cause script written, never run) | `phase-5/similarity` `02bd9516` | `handover/2026-12-13/E` `d378bfc8` | `sv-wt/E`, `sv-wt/int-E` | `docs/streams/E-checkpoint-2026-12-22.md` on `E-d52` |
 | F | `F-gui5` `21b79e00` (merged), `F-d52` (active, Stream 3) | `phase-6/export` `3c235eb6` | `handover/2026-12-13/F` `72978470` | `sv-wt/F`, `sv-wt/int-F` | `docs/streams/F-export.md` |
 
 Integration: `integration/2026-12-14` at `e392b525` (draft PR #15, run 26). `main` and `beta/0.1.0-phase1` at `719f527b`
 and `5676219f`, untouched. Saved agents are resumed by message, never re-created; their ids are in the session log.
+
+**Validation data (from D's checkpoint, to be verified from git history when Stream 2 reaches it):** no untouched key or tempo
+set exists now. fresh9 was declared used on 14 December; fresh10 and fresh11 have each had their single run. A new set
+(fresh12) must be committed before the next method revision (rule 13). Similarity seeds: development 701 and 20261215;
+untouched and reserved 801, 811, 812, 813; spent and never reusable as fresh 202, 302, 501, 502, 601, 602.
 
 ## 4. Remaining work by beta priority (D-53 §6)
 

@@ -5,6 +5,13 @@
 **Current session:** [docs/parallel/SESSION-2026-12-14.md](docs/parallel/SESSION-2026-12-14.md) (resumed 13 Dec 23:52; task in `TASK.md`).
 
 ## Now (15 December, 02:38 UTC)
+- **22 December 09:01 UTC: adaptive model in force (D-53; D-52 recorded the same morning).** Three streams and a lead:
+  [docs/parallel/ADAPTIVE-MODEL.md](docs/parallel/ADAPTIVE-MODEL.md) has the streams, the preserved checkpoints of all six former streams, the
+  P0 to P3 classification and the cost rules. Active: Stream 1 (former A agent, `A-d52`), Stream 2 (former C agent first, `C-d52`), Stream 3
+  (former F agent, `F-d52`). Former B, D, E: stopped with checkpoints on `B-d52`, `D-d52`, `E-d52`. **The ClipLoader regression (KI-74) is not
+  resolved** (owner and reviewer, D-52). The 76 questions are consolidated in
+  [docs/parallel/owner-package-2026-12-22/](docs/parallel/owner-package-2026-12-22/README.md) (41 owner items; none assumed approved); the
+  reviewer package is [docs/parallel/review-04/](docs/parallel/review-04/README.md) (stream sections pending).
 - **22 December 05:19 UTC. Latest fully tested integration head: `e392b525`, run 26 (50972931882): only the four intended gating failures on
   every job**; DMG SHA-256 `5fdb51042ef1a3ba1a4ebaebf4b8d0ce2d299dc03d25010dea4908138ea81a43`. It holds every stream's work to this hour. Run 25's
   macOS failure was A's regression test assuming a sleep; fixed in the test (KI-74 stays open for more macOS runs). All six agents are now idle:
