@@ -1,5 +1,6 @@
 // SONIC-VAULT application shell (JUCE 8). Also provides a headless screenshot mode used for the
 // GUI baselines (ADR-0008): SonicVault --screenshot OUTDIR --db FILE --peaks FILE [--select NAME].
+#include "gui/MeasurePanel.h"
 #include "gui/SearchCombo.h"
 #include "gui/AppModel.h"
 #include "gui/LookAndFeel.h"
@@ -3091,6 +3092,23 @@ private:
         check (scanned && stagesUnder (m->database(), "New/") == 4 && m->unmeasuredSuggestionCount() == 4,
                "D-11 option b: Rescan New and Changed Files measures the new file's suggestions (" + std::to_string (stagesUnder (m->database(), "New/"))
                    + " of 4 stages) and none of the 4 existing files' (" + std::to_string (m->unmeasuredSuggestionCount()) + " still without)");
+        // D-57 section 5: Analyse Selected Samples measures one chosen file of the four, with its progress panel.
+        {
+            const auto chosen = m->database().scalarInt ("SELECT id FROM sample_files WHERE rel_path LIKE 'Pack 1/%' ORDER BY id LIMIT 1");
+            MeasurePanel panel (*m);
+            panel.place ({ 0, 0, 900, 700 });
+            m->measureSamples ({ chosen, chosen });
+            panel.update();
+            const bool shown = panel.isVisible() && panel.button().getButtonText() == "Cancel";
+            const bool one = finished();
+            panel.update();
+            const auto result = m->measuring();
+            snap (panel, "d57-measure-selected.png");
+            check (shown && one && m->unmeasuredSuggestionCount() == 3 && panel.text() == "1 sample measured" && result.skipped.empty() && panel.button().getButtonText() == "Close",
+                   "D-57: Analyse Selected Samples measures the chosen sample only (" + std::to_string (m->unmeasuredSuggestionCount()) + " of 4 still without; \"" + panel.text().toStdString() + "\")");
+            panel.button().onClick();
+            check (! panel.isVisible(), "D-57: Close puts the progress panel away");
+        }
         m->measureSuggestions();
         const bool measured = finished();
         check (measured && m->unmeasuredSuggestionCount() == 0 && stagesUnder (m->database(), "Pack 1/") == 16,

@@ -387,7 +387,8 @@ TEST_CASE ("D-57: Analyse Selected Samples measures the chosen files only, names
     // The same again: nothing left to do.
     o.measureOnly = { id[0], id[2] };
     { lib::Scanner s (file, o); s.start(); s.wait(); CHECK (s.measureReport().alreadyMeasured == 2); CHECK (s.measureReport().measured == 0); CHECK (s.measureReport().skipped.empty()); }
-    // Cancelled before it starts work: nothing measured, nothing blamed on the files.
+    // Cancelled at once: what was measured is kept, and a file not reached is not reported as a fault.
     o.measureOnly = { id[4], id[5] };
-    { lib::Scanner s (file, o); s.pause(); s.start(); s.cancel(); s.wait(); const auto r = s.measureReport(); CHECK (r.measured + r.skipped.size() == 0); }
+    { lib::Scanner s (file, o); s.start(); s.cancel(); s.wait(); const auto r = s.measureReport();
+      CHECK (r.cancelled); CHECK (r.skipped.empty()); CHECK ((std::int64_t) lib::outdatedSuggestionSamples (*db, { id[4], id[5] }).size() == 2 - r.measured); }
 }
