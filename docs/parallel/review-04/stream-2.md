@@ -543,3 +543,255 @@ near-duplicate result is labelled generated-data, and the suggestions are labell
   scans (`test_kinds.cpp`, `test_service_invariants.cpp`).
 - Open for a later round (P2, not started): memory at one million sounds; the bench design is in
   `docs/streams/E-checkpoint-2026-12-22.md`.
+
+---
+
+# Key, tempo and analysis (former Stream D): submission for the independent reviewer (D-52, D-54)
+
+Branch `integration-work/D-d52`. **Everything here is implementation-reported; nothing is reviewer-accepted.** Every
+accuracy figure is from **generated (synthetic) material** and is never real-world accuracy. **No untouched validation set
+exists today** (K.3), so nothing in this section judges a method revision, and no method was changed for it.
+Environment of every run named here: the shared Linux x86-64 cloud VM (2 vCPU), Python 3.13, NumPy 2.5.3, SciPy 1.18.1,
+through `svrun.sh`. Cross-platform: the Python references ran on Linux only; the C++ ports of the same methods are tested
+on macOS, Windows and Linux in integration CI (run 26, 50972931882: the two tests of K.1 fail on every platform, as intended).
+
+## K.1 The two failing gating tests (they stay failing and gating)
+
+| | Catch2 `key/0.3.0: the opening bass gives natural-minor loops their key; one detuned note has none` | ctest `ai_dsp_port_validation_report` |
+|---|---|---|
+| Source | `tests/streams/ai-dsp/test_ml_dsp.cpp`, the loop over MIDI 29 and 33 (two assertions fail for MIDI 29) | `tests/streams/ai-dsp/ai_dsp_report.cpp` (`sv_ai_dsp_report`, exit 1 on any FAIL or ERROR) |
+| Criterion as written | one sustained detuned note (5 saws, ±20 cents, 3 s, 44.1 kHz) has no key: `gate == "static_harmony"` and `singleSeries == true` | every gating row PASS: "a single detuned note has no key", any gate except ok (0.4.0: or relative_ambiguous) |
+| Result | MIDI 29: `gate ok`, **F major**, `singleSeries` false. MIDI 33 passes | **463 PASS, 2 FAIL, 0 ERROR of 465** gating rows; the two: `CPP-KEY3-SINGLE-reese-29-5saws-20c` (key/0.3.0) and `CPP-KEY4-SINGLE-reese-29-5saws-20c` (key/0.4.0), both "ok: F major". Characterisation 32 PASS, 4 FAIL of 36 (not gating) |
+| Record | `docs/research/ai-dsp/PORT-VALIDATION.md`; `docs/research/ai-dsp/validation/port/cpp-analytic-report.md` lines 189 and 368 | the same |
+| Reproduce | `svtest.sh <wt> gui -R "key/0.3.0: the opening bass"` | `svtest.sh <wt> gui -R ai_dsp_port_validation_report`, or run `build/local-gui/tests/sv_ai_dsp_report` |
+
+**Why it fails (finding F-D12).** key/0.3.0's single-series rule calls the harmony static when every loud 0.5 s segment is one
+harmonic series. The note's last, partial segment (its release tail) is not one series, so the rule does not fire, and the
+profile then reads the note's partials as a key. It is the method, not the port: the Python reference `key/0.3.0-proto` gives
+F major for the same note (parity fixture `reese-29-5saws-20c`). key/0.4.0 kept the rule, so it has the same row.
+
+**What an honest pass needs.** Not a change to these tests and not a change to key/0.3.0 or 0.4.0: a frozen version is never
+edited (rule 13). Later versions already refuse this note: `key/0.5.0` (full segments only) and `key/0.6.0`; their Catch2 cases
+("key/0.5.0: full segments only, so the MIDI 29 Reese has one series ..." and "key/0.6.0: ...") pass. The two failures therefore
+end only by a **decision**, not by code: if the reviewer accepts a later version as the default (K.4, Q40), these two tests remain
+as the record of why 0.3.0 and 0.4.0 were replaced, and the reviewer decides whether a retired version's known failure still
+gates. Until then they gate.
+
+**Evidence that is missing (missing is ERROR, not PASS).**
+1. The analytic report has rows only for key/0.2.0, 0.3.0, 0.4.0, tempo/0.2.0 to 0.4.1, root-note/0.3.0, 0.4.0, octave-check/0.2.0
+   and written-compare. **It has no rows for the ports key/0.5.0, key/0.6.0, tempo/0.4.2 to 0.7.0, root-note/0.5.0 and 0.6.0.** Their
+   C++ evidence is Catch2 cases and parity with Python (1,563/1,563), and parity shows consistency, not correctness
+   (ARCHITECTURE.md section 10). An analytic-report status for those ports is ERROR today. Adding the rows is authorised work that
+   was not done; it needs a build and is proposed for after the beta checkpoint.
+2. No real-world evidence for any key version (K.6).
+3. No untouched set for key/0.5.0 (fresh9 was declared used before its run, K.3).
+
+## K.2 and K.4 Q40: accuracy against coverage of every key version, and which one the app should suggest from
+
+**The decision (Q40).** The app's key suggestions come from `key/0.3.0` today (the last accepted default, E-116). Should they come
+from a later version?
+
+**Source.** Python references `prototypes/ai-dsp/svproto/key.py` (key/0.1.0-proto to 0.6.0-proto, frozen; last method commit
+`e2fd3c5a`); C++ ports `modules/sv_analysis/src/ml_Key.cpp` (0.2.0 to 0.6.0; parity 1,563 of 1,563 over all methods,
+`PORT-VALIDATION.md`); the app's choice is `suggestionKeyMethod` in `modules/sv_analysis/include/sv/analysis/ml_SuggestionMethods.h`.
+
+**Procedure.** Stored results first: `key-accuracy-coverage/tabulate_stored.py` classifies every committed key record (21 stored
+runs) without running a method. The stored runs cover only some version and dataset pairs, and carry no raw margin, so each frozen
+version was also run on all nine used key datasets (3,070 records each; `run_key_matrix.py`, `run_all.sh`; `svrun` jobs
+"intD-keymatrix-*", 22 December 2026, 10:22 to 11:35 UTC, about 10.5 minutes per version on both cores). **Every re-run cell that has
+a stored counterpart reproduces it exactly** (fresh3 0.2.0 and 0.3.0, fresh7 0.3.0 and 0.4.0, fresh8 and fresh9 0.4.0, fresh9 and
+fresh10 0.5.0, fresh11 0.3.0 and 0.6.0). Raw records, one line each with gate, answer, raw score, raw margin and class:
+`docs/research/ai-dsp/key-accuracy-coverage/results/`; all tables: [`results.md`](../../research/ai-dsp/key-accuracy-coverage/results.md).
+
+```
+python3 -I docs/research/ai-dsp/key-accuracy-coverage/tabulate_stored.py
+docs/research/ai-dsp/key-accuracy-coverage/run_all.sh OUT key/0.6.0-proto      # per version; through svrun.sh
+python3 -I docs/research/ai-dsp/key-accuracy-coverage/aggregate.py OUT > results.md
+```
+
+**Classes (never merged).** For material that has a key: *right*; *wrong key*; *wrong pair* (a relative pair reported that does not
+hold the key); *pair holding the right key* (deliberately undetermined between a major key and its relative minor); *refused*
+(deliberately undetermined, a gate other than ok). For material with no key (single notes, single chords, drums, noise): *refused
+correctly*, or *a key given* (wrong). "Wrong" below is wrong key + wrong pair + a key given; it never includes a refusal.
+
+**What each set was to each version.** A version was developed on the sets that existed before it, so its result on those is
+in-sample. Out-of-sample results exist only where a set was committed later than the version; **none of them was an untouched
+single run except fresh10 for key/0.5.0's set and fresh11 for key/0.6.0** (K.3).
+
+| Dataset (records) | 0.2.0: right / wrong / undetermined | 0.3.0 | 0.4.0 | 0.5.0 | 0.6.0 |
+|---|---|---|---|---|---|
+| fresh7 (600) | 326 / 208 / 66 | 343 / 184 / 73 | 205 / 100 / 295 | 288 / 0 / 312 *(in-sample)* | 257 / 0 / 343 *(in-sample)* |
+| fresh8 (432) | 238 / 164 / 30 | 238 / 164 / 30 | 234 / 142 / 56 | 359 / 26 / 47 *(in-sample)* | 333 / 0 / 99 *(in-sample)* |
+| fresh9 (384), used before any run | 134 / 206 / 44 | 134 / 197 / 53 | 125 / 187 / 72 | 295 / 0 / 89 *(development run)* | 286 / 0 / 98 *(in-sample)* |
+| fresh10 (456) | 117 / 276 / 63 | 117 / 270 / 69 | 104 / 225 / 127 | **311 / 82 / 63** *(its single run)* | 178 / 0 / 278 *(in-sample)* |
+| fresh11 (532) | 239 / 221 / 72 | **214 / 243 / 75** | 201 / 226 / 105 | **252 / 252 / 28** | **134 / 0 / 398** *(its single run)* |
+| All nine (3,070), a count, not an accuracy | 1,469 / 1,192 / 348 | 1,512 / 1,116 / 381 | 1,233 / 927 / 885 | 1,921 / 360 / 764 | 1,587 / 0 / 1,458 |
+
+(The 61 remaining records of the nine sets are tuning and either-key characterisation records, listed apart in `results.md`.
+key/0.1.0: see `results.md`; its row is ERROR there if its run had not finished when this was written.)
+
+**Undetermined, split** (all nine sets): key/0.3.0: 240 refused where a key existed, 141 refused correctly, no pairs. key/0.6.0:
+840 refused where a key existed, 456 pairs holding the right key, 162 refused correctly.
+
+**What the figures say.**
+1. **key/0.3.0 answers wrong about as often as right on the later sets** (fresh11: 214 right, 243 wrong), and gives a key to 21
+   single notes or detuned chords across the sets.
+2. **key/0.5.0 is not a candidate.** Its in-sample sets show no wrong key, but on fresh11 it is wrong as often as right
+   (252 / 252) and on its own single run 82 wrong. Its good figures elsewhere are development results.
+3. **key/0.6.0 gave no wrong answer on any of the 3,070 records**, but eight of the nine sets were its development material. Its
+   one out-of-sample result is fresh11: 134 right, 0 wrong, 398 undetermined (370 refused where a key existed). Record by record
+   against 0.3.0 on fresh11 (`key060-review/README.md`): 0.6.0 refuses 120 that 0.3.0 gets right and removes 243 wrong answers.
+4. **fresh11 was built around the ambiguous families**, so 74 % refusal there is a worst case by construction, not an estimate
+   for a library. Across all nine sets 0.6.0 gives more right keys than 0.3.0 (1,587 against 1,512), which is in-sample.
+
+**The curve: can a refusal threshold on 0.3.0 do the same?** Adding, after the fact, a threshold on the raw margin (best minus
+second-best correlation) to key/0.3.0, pooled over the nine sets (records that have a key; descriptive only, since every set is
+used; no threshold is proposed):
+
+| key/0.3.0, margin at least | right | wrong | undetermined | wrong share of answers |
+|---|---|---|---|---|
+| 0.02 (the method's own gate) | 1,512 | 1,095 | 240 | 0.42 |
+| 0.05 | 1,358 | 884 | 605 | 0.39 |
+| 0.10 | 1,076 | 617 | 1,154 | 0.36 |
+| 0.15 | 827 | 360 | 1,660 | 0.30 |
+| 0.20 | 581 | 169 | 2,097 | 0.23 |
+| 0.30 | 211 | 14 | 2,622 | 0.06 |
+
+A threshold on the raw score does less (score at least 0.9: 607 right, 260 wrong). So 0.3.0 reaches a low wrong share only by
+refusing nine tenths of the material, and still answers wrong; **the raw margin and score do not separate right from wrong** on this
+material. key/0.6.0's refusals come from a different test (which scales the used pitch classes fit), not from a threshold on the
+same score; its own recorded threshold study (the "used" level 0.12 / 0.16 / 0.2: 16 / 1 / 0 fresh10 loops still wrong, 112 / 166 /
+216 right keys lost) is in `validation/session-2026-12-14/revision-0.7.0-development.md`. For 0.5.0 and 0.6.0 the margin is 1.0 for
+most answers, so a margin threshold changes nothing (`results.md`).
+
+**Original criterion and proposed change.** The harness criterion for these records ("no wrong key": right, refused, or a pair
+holding the key all pass) is unchanged, and so is the method. The proposal is a choice of default, not a corrected criterion:
+
+**Recommendation (implementation-reported, for the reviewer).** Suggest from **key/0.6.0**, and show three distinct states, never
+merged: a *suggestion* (gate ok); *"undetermined: relative major or minor"* naming the pair, or *"undetermined: several keys fit"*
+(the pair display itself is the owner's item, Q42); and *"none"* with its reason for material with no key (percussive, one chord
+or note, too short). Showing nothing at all would hide the difference between "not measured" and "measured, undetermined".
+
+**Its cost, explicit.**
+- Coverage: on fresh11, 120 of the 214 keys 0.3.0 gets right become "undetermined" (89 two-chord vamps, 24 III-i-VII-i loops).
+  Over the nine sets, right answers do not fall (in-sample).
+- Evidence: one untouched run on generated material. No real-world evidence for any version (K.7). The reviewer may reasonably
+  ask for a new set committed first and run once on 0.6.0 and 0.3.0 before the switch; none exists.
+- The switch: one constant pair (`suggestionKeyMethod`, `suggestionKeyVersion`); every analysed file's suggestions are measured
+  again once (cost per file: `validation/session-2026-12-15/suggestion-pass-cost.md`); two new reasons need plain words in the
+  Analysis tab. The analytic C++ report has no key/0.6.0 rows yet (K.1, missing evidence).
+- The two gating failures of K.1 concern 0.3.0 and 0.4.0 and would remain as records.
+
+**Limitations and risks.** Synthetic chord loops in three timbres; no drums with harmony (K.6), no vocals, no modal or chromatic
+material, no detuned or sampled instruments beyond Reese basses; expected keys come from the generator, and some loops are
+genuinely ambiguous to a musician, where "wrong" is the generator's view. In-sample results flatter 0.5.0 and 0.6.0. Python
+references measured; the C++ ports rest on parity.
+
+## K.3 Which datasets are used, and since when (from git history)
+
+Commands: `git log --reverse -S"def validate_key_<set>" -- prototypes/ai-dsp/run_validation.py` (first commit of the generator),
+`git log --diff-filter=A -- 'docs/research/ai-dsp/validation/**/<set>*'` (first record), `git log -- prototypes/ai-dsp/svproto/key.py`
+(method commits). Times are commit times, UTC.
+
+| Set | Generator committed | First run with real methods (record commit) | Judged | State now |
+|---|---|---|---|---|
+| original | `34b0ed4d` 1 Dec, with the 0.1.0 methods | same increment | nothing (development from the start) | development |
+| fresh | `8ff2648c` 2 Dec 00:10, **the same commit as the 0.2.0 methods** | `5e2c1375` 00:15 | 0.2.0 by the stream's statement only: git cannot show the set preceded the method | development |
+| dnb | `56ac4ef8` 2 Dec 00:59, after the 0.2.0 methods | `07c3da01` 01:06 | characterised 0.1.0 and 0.2.0 (Review 01); 0.3.0 was developed on it | development |
+| fresh3 | `41103a00` 2 Dec 02:25, **the same commit as the 0.3.0 methods** | `b79e7458` 2 Dec 02:46 | 0.3.0 by the stream's statement only: git cannot show the set preceded the method | development |
+| fresh4 | `ab530375` 2 Dec 03:57 | `ef7aec33` 04:26 | tempo/0.3.0 | development |
+| fresh5 | `74ce565b` 04:31 | `ffd7094a` 04:46 | tempo/0.3.1 | development |
+| fresh6 | `c33b614e` 05:25 | `2520a09f` 05:42 | tempo/0.4.0 | development |
+| fresh7 | `d8280e5b` 11:12 | `628c3e18` 12:19 | key/0.4.0 (`0b10a819` 11:40, after the set), tempo/0.4.1, root-note/0.4.0. Note `a46ff0ee` 11:52 changed key/0.4.0's bass ratio "on fresh3" before the fresh7 run | development |
+| fresh8 | `e9973d55` 13:02 | `ed371336` 13:42 | tempo/0.4.2 | development |
+| fresh9 | `92476330` 2 Dec 13:55, before key/0.5.0 (`c5a2b24c` 14:11) and tempo/0.5.0 (`0f201dd9` 14:15) | **declared used `a3c04376` 14 Dec 00:07** (real methods had processed its quick subset; `validation/session-2026-12-14/fresh9-verification.md`); run as development `b61f5c64` 00:23 | nothing | development |
+| fresh10 | `bc48eff7` 14 Dec 00:14, before tempo/0.6.0 and root-note/0.5.0 (`6fe58f74` 05:10) | frozen `24ea6385` 05:10, run once `c01ab8be` 06:28 | set 0.6.0 (key/0.5.0 unchanged in it, tempo/0.6.0, root-note/0.5.0) | used |
+| fresh11 | `4f541203` 14 Dec 09:00, before key/0.6.0, tempo/0.7.0, root-note/0.6.0 (`e2fd3c5a` 11:31) | frozen `dfc30d89` 11:32, run once `16d61287` 12:49; key records re-run 15 Dec for the 0.3.0 comparison (`241227f7`) and 22 Dec for K.4 | set 0.7.0 | used |
+
+**Conclusion: no dataset is untouched.** Only fresh10 and fresh11 have a git-provable "committed before the method, run once"
+history, and both are spent. key/0.5.0 never had an untouched run. A new set must be committed before any next method revision.
+No method or tuning commit exists after `e2fd3c5a` (14 December): the changes of 15 December (`b85ca5ee`, `a91df539`) are the
+bit-identical cost work, guarded by `test_cost_identity.cpp`.
+
+## K.5 Q48: root note when the fundamental is much weaker than its octave (finding F-D4)
+
+**The decision.** For a bass whose fundamental is far weaker than its second harmonic: (a) octave undetermined, pitch class
+given, both octaves offered as candidates; (b) the strongest partial's octave; (c) the lowest partial present.
+
+**Where it is implemented.**
+- `modules/sv_analysis/src/ml_OctaveCheck.cpp` (`checkOctave`, octave-check/0.2.0): verdict `weak_fundamental` when a partial one
+  octave below the pitch tested lies between **−30 dB** (`weakFundamentalDb`) and −10 dB (below `subRatioMin` 0.1 in energy) of that
+  pitch's strongest harmonic and the lower octave explains at least 90 % of the partial energy; no shift is proposed.
+- `modules/sv_analysis/src/ml_RootNote.cpp` (`estimateRootNote`): for `weak_fundamental` or an octave stack the gate becomes
+  `octave_ambiguous`: pitch class only, no root. root-note/0.4.0 and later add `octaveCandidates` (the note, an octave below and
+  above, each with its explained energy and partial level).
+- In the app (root-note/0.3.0 as a suggestion): "E, octave undetermined"; `app/gui/AppModel.cpp`, the suggestion rows.
+  root-note/0.3.0 stores no candidates. No resolved value is ever changed by it.
+
+**Cases on record (all synthetic, implementation-reported).**
+
+| Record | Material | Result |
+|---|---|---|
+| F-D4, original matrix, root-note/0.1.0 (`VALIDATION.md` line 71) | 41.2 Hz sub (E1, MIDI 28) whose 2nd harmonic is 20 dB louder | read an octave up, MIDI 40, octave check "consistent": **rule (b)'s answer, by accident** |
+| fresh matrix, root-note/0.2.0: ROOTF-WEAKFUND (`VALIDATION.md` lines 140 to 141, 164) | 60 weak-fundamental tones; 9 octave-check band cases | 0.1.0: 40 of 60 without a wrong octave; 0.2.0: **60 of 60 no wrong octave** (flagged, not decided); band 9 of 9 |
+| fresh7, root-note/0.3.0 and 0.4.0 (`VALIDATION.md` lines 530 to 531) | 30 weak-fundamental tones | no wrong root 30 of 30 in both; octave candidates holding the written note: 0 (0.3.0 has none), **30 of 30** (0.4.0) |
+| C++ analytic report (`validation/port/cpp-analytic-report.md` lines 242 to 247, 322, 424 to 430) | `CPP-OCT-WEAK` at 36.71, 55, 73.42 Hz, fundamental −15 and −25 dB; `CPP-ROOT-GATE-weak-fundamental` (41.2 Hz, −20 dB); `CPP-ROOT4-*-weak-33/41` at −12 and −20 dB | 6 of 6 `weak_fundamental`; `octave_ambiguous`, pitch class 4; the ROOT4 tones: gate ok at the written note (33, 41) with candidates one octave either side |
+
+**What each rule would give** on the F-D4 case (E1 at 41.2 Hz, 2nd harmonic 20 dB louder): (a) "E, octave undetermined", candidates
+E1 and E2 (today); (b) E2, an octave above the note played; (c) E1.
+
+**Limits and risks.**
+- The recorded cases disagree at −20 dB: the 41.2 Hz gate case is `octave_ambiguous`, the ROOT4 tones at −20 dB are decided
+  (gate ok at the fundamental). The stimuli differ (number of harmonics); **the boundary between "decided" and "undetermined" has
+  not been characterised**, and no record sweeps the level in fine steps. That evidence is missing.
+- Owner question D-9's wording ("within 20 dB") does not match the code's band (−30 to −10 dB for the sub-octave partial). If (a)
+  is confirmed, the wording should follow the code, or the code changes as a new method version on a set committed first.
+- Rule (c) is exposed to hum, DC-adjacent rumble and sub-bass layered under another sound (not tested). Rule (b) contradicts how a
+  sampler maps a sub played at E1. Neither has a recorded test.
+- No real basses (808s with pitch drops, distorted subs): generated tones only.
+
+**Recommendation (implementation-reported):** (a), as the code does. Engineering part for the reviewer: the band and its missing
+characterisation. Product part (how the undetermined octave is shown) is the owner's.
+
+## K.6 Q49: key for full loops with drums
+
+**The decision.** (a) No key until a validated method exists (today), or (b) a low-confidence key from the tonal part.
+
+**Where it is implemented.** `modules/sv_analysis/src/ml_Key.cpp` (`detectKey`): median-filtering HPSS (17 frames × 81 bins), chroma
+from the harmonic part only; gate `percussive` when the harmonic part holds less than **85 %** of the energy
+(`minHarmonicRatio = 0.85`, every version 0.2.0 to 0.6.0). The app shows "none: mostly percussive".
+
+**Evidence on record: one case and controls, all synthetic.**
+
+| Record | Material | Result |
+|---|---|---|
+| `VALIDATION.md` line 77 (original matrix, key/0.1.0) | a D minor progression mixed with a generated break at gains 0.25, 0.5 and 1 | gains 0.25 and 0.5: key kept (harmonic ratios 0.94 and 0.91); gain 1: refused `percussive` (ratio 0.82) |
+| every matrix's drum-loop and noise controls ("no key" records; K.4's column "a key for material with none") | drum loops, noise, hits | refused; the wrong answers in that column are single notes and detuned chords (F-D12), not drums |
+| `test_app_suggestions.cpp` | a generated 174 BPM drum loop through the app's pass | no key suggestion; the stage records the refusing gate |
+
+**What is missing (ERROR, not PASS).** No dataset of loops that mix drums with bass or chords at realistic balances; no measurement
+of how right or wrong the key from the harmonic part is when the gate is bypassed; no measurement of how often a real full loop
+falls under 0.85 (possibly most of them, so the gate may remove nearly all coverage for full loops: unknown). The single case
+shows the mechanism only.
+
+**Risks.** Option (b) without that evidence would show keys nobody measured; D-51 and D-52 forbid presenting unvalidated output
+as a result. Option (a) costs coverage on exactly the material a jungle producer has most of (breaks with bass); that cost is
+unmeasured.
+
+**Recommendation (implementation-reported):** (a) for the beta. To consider (b): a generated mix set (progressions and basses with
+breaks at stepped gains) committed before any method work, the result per gain with right / wrong / refused apart, then real loops
+from the reference set (K.7). Source separation is a model question (D-13, rule 6: licence register first).
+
+## K.7 Notes only (P2, not started): the real-world reference set and the jungle / drum & bass tempo study
+
+- **Reference set procedure.** Basis: `docs/research/ai-dsp/D-14-REFERENCE-SET-PLAN.md` (the owner's material, read-only, on the
+  owner's machine, hashes and opaque ids only; owner question D-6, permission required, nothing leaves the machine without it).
+  Still to write: licensing of any public set (register row before download, rule 6); freeze and hash before any method sees it;
+  the single-run rule; a manifest of every dataset (commit, first-use date, method versions that have seen it; K.3 is its first
+  draft); a test that fails when development code references an evaluation set (today only `run()`'s guards for fresh10 and
+  fresh11 exist, and calling a validator directly bypasses them); reporting with wrong and refused apart.
+- **Jungle and drum & bass tempo.** Not started; nothing measured. Planned per-mode generated sets: 160 to 175 full-time, above
+  the 176 BPM edge (F-D17: reported at half), half-time patterns, loops written at 80 to 87, chopped and re-sequenced breaks,
+  grain-timestretched breaks, swung ghost notes, sparse intros, pitched-up breaks; classes right / octave error / other level /
+  wrong / refused. Known findings: F-D17, F-D22, F-D28, F-D30. The tempo range is the owner's (item 33, D-2); any octave rule
+  would be a suggestion beside stored candidates and never overwrite a user value (rule 4). Follows the beta.

@@ -30,11 +30,14 @@ def detect(x, sr, *a, **k):
     last["r"] = r
     return r
 K.detect_key = detect
-_rec = R._rec
 rows = []
-def rec(rep, tid, method, stim, settings, expected, measured, unit, tol, verdict, role="self-check", reason=""):
-    r = last.get("r")
-    if str(method).startswith("key/") and r is not None:
+class Report(V.Report):
+    def add(self, rec):
+        super().add(rec)
+        r = last.get("r")
+        tid, method, expected, verdict, role = rec.test_id, rec.method, rec.expected, rec.verdict, rec.role
+        if not (str(method).startswith("key/") and r is not None):
+            return
         exp = str(expected)
         pair = [K.PITCH_CLASS_NAMES[a] + " " + b for a, b, *_ in (getattr(r, "relative_pair", None) or [])]
         answer = r.name if r.gate == "ok" else None
@@ -54,12 +57,10 @@ def rec(rep, tid, method, stim, settings, expected, measured, unit, tol, verdict
             kind, cls = "other", "not_a_key_answer"
         rows.append({"test_id": tid, "role": role, "kind": kind, "expected": exp, "gate": r.gate, "answer": answer, "pair": pair,
                      "score": r.score, "margin": r.margin, "class": cls, "harness_verdict": verdict})
-    _rec(rep, tid, method, stim, settings, expected, measured, unit, tol, verdict, role=role, reason=reason)
-R._rec = rec
 for ds in datasets:
     rows.clear(); last.clear()
     R.CFG["key"] = version
-    rep = V.Report(title=f"{ds} key records, {version}", command=" ".join(sys.argv), env={})
+    rep = Report(title=f"{ds} key records, {version}", command=" ".join(sys.argv), env={})
     t0 = time.time()
     VALIDATORS[ds](rep, False)
     with open(os.path.join(out, f"{ds}--{version.replace('/', '-')}.jsonl"), "w") as f:
