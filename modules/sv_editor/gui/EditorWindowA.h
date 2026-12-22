@@ -290,6 +290,8 @@ public:
     /** SV-BETA-006: Equal's count, as set by the presets or the Custom field (1 to 4,096). */
     int equalSliceCount() const { return equalSlices; }
     SegmentedControl& equalPresets() { return equalCount; }
+    /** The transients are the same at every sensitivity for this audio and region, and the slicer says so. */
+    bool sensitivityChangesNothing() const;
     /** As typing a number into Custom and pressing Enter. */
     void typeEqualCount (const std::string& text);
     /** SV-BETA-004: removes slice i's marker, as the right-click menu's Remove does. */
@@ -392,6 +394,7 @@ private:
     void selectSlice (int i);
     void setRegion (std::int64_t a, std::int64_t b);
     void detectSlices();
+    void checkSensitivityRange();
     void addSliceAt (std::int64_t frame);
     void layoutSlicer (float sx, float sy, float sw);
     void setEqualCount (int n, bool slice);
@@ -414,6 +417,10 @@ private:
     int pitchDrag = -1, effectDrag = -1;
     double pitchDragStart = 0;
     float zoomTextX = 0, zoomInfoX = 0, rackScroll = 0;
+    std::shared_ptr<const render::SourcePcm> rangePcm;   // what the sensitivity's range was measured on (checkSensitivityRange)
+    std::int64_t rangeStart = -1, rangeEnd = -1;
+    int rangeAsked = 0;
+    bool sameAtAnySetting = false;
     bool showLengthsNote = true, showCustomLabel = true, showKeysLabel = true;
     // clipping containers (they take no clicks themselves): the History card's lists, the rack's components
     juce::Component leftClip, rackClip;

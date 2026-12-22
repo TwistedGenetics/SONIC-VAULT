@@ -17,6 +17,7 @@
 #include "sv/recipe/RecipeIO.h"
 #include "sv/render/Render.h"
 #include <cstddef>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -70,6 +71,14 @@ struct SliceDetection
     static constexpr const char* beatGridId = "beat_grid";
     static constexpr const char* equalId = "equal";
 };
+
+/** A newly detected onset closer to the region start than the detector's own minimum gap belongs to the first slice: it starts
+    no slice of its own (a hit on the region start gave a first slice of one frame). Detections only: markers that are stored or
+    placed by hand are never judged by this. */
+inline bool onsetInFirstSlice (std::int64_t onset, std::int64_t regionStart, double sampleRate, double minGapMs)
+{
+    return onset - regionStart < (std::int64_t) std::llround (minGapMs / 1000.0 * sampleRate);
+}
 
 struct EditResult
 {

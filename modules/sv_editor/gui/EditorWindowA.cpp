@@ -2,6 +2,7 @@
 #include "sv/dsp/Fades.h"
 #include "sv/dsp/Onsets.h"
 #include "sv/dsp/ZeroCrossing.h"
+#include "sv/editor/EditSession.h"
 #include "sv/editor/ParameterRanges.h"
 #include "sv/recipe/NumberText.h"
 #include "sv/editor/KeyboardAudition.h"
@@ -201,6 +202,7 @@ const char* const timeModes[] = { "Transparent", "Percussive", "Tonal", "Classic
 
 // ---- PB: the parameter bodies' text
 // tg.fade/1's curves in editor-3a-v1's order, by schema name, title and method curve
+const char* const sameNote = "same at any setting";
 const char* const curveIds[] = { "linear", "equal_power", "s_curve", "exponential", "logarithmic" };
 const char* const curveTitles[] = { "Linear", "Equal power", "S-curve", "Exponential", "Logarithmic" };
 const dsp::FadeCurve curveMethods[] = { dsp::FadeCurve::linear, dsp::FadeCurve::equalPower, dsp::FadeCurve::sCurve, dsp::FadeCurve::exponential,
@@ -1249,7 +1251,8 @@ void EditorWindowA::detectSlices()
         dsp::OnsetParams params;
         params.sensitivity = model.sensitivity / 100.0;
         for (const auto& o : dsp::detectOnsets (v, model.pcm->sampleRate, params))
-            if (o.frame > model.regionStart && o.frame < model.regionEnd) next.push_back (o.frame);
+            if (! editor::onsetInFirstSlice (o.frame, model.regionStart, model.pcm->sampleRate, params.minGapMs) && o.frame < model.regionEnd) next.push_back (o.frame);
+        checkSensitivityRange();
     }
     else if (method == 1 && model.sourceBpm > 0)   // beat grid: eighth notes at the source tempo
     {
@@ -1267,6 +1270,53 @@ void EditorWindowA::detectSlices()
     if (model.playingSlice >= (int) model.slices.size()) model.playingSlice = -1;
     emit ({ "slices-detected", asked, method, std::to_string (model.sensitivity) });
     refresh();
+}
+
+// SV-BETA-006: on many samples the detector finds the same transients over the slider's whole range. Then the slicer says so
+// beside the count. Measured on the host's worker (the spectrogram's), once for each audio and region: lowest, middle, highest.
+void EditorWindowA::checkSensitivityRange()
+{
+    if (! model.pcm || (rangePcm == model.pcm && rangeStart == model.regionStart && rangeEnd == model.regionEnd)) return;
+    rangePcm = model.pcm;
+    rangeStart = model.regionStart;
+    rangeEnd = model.regionEnd;
+    sameAtAnySetting = false;
+    const int asked = ++rangeAsked;
+    juce::Component::SafePointer<EditorWindowA> safe (this);
+    auto deliver = [safe, asked] (bool same)
+    {
+        if (safe == nullptr || safe->rangeAsked != asked) return;
+        safe->sameAtAnySetting = same;
+        safe->resized();
+        safe->repaint();
+    };
+    auto job = [pcm = model.pcm, a = model.regionStart, b = model.regionEnd, deliver, post = wave.postToMessageThread]
+    {
+        std::vector<const float*> ptr;
+        for (const auto& c : pcm->channels) ptr.push_back (c.data());
+        const dsp::PlanarView v { ptr.data(), (int) ptr.size(), pcm->frames() };
+        std::vector<std::int64_t> first;
+        bool same = true;
+        for (const double s : { 0.0, 0.5, 1.0 })
+        {
+            dsp::OnsetParams params;
+            params.sensitivity = s;
+            std::vector<std::int64_t> at;
+            for (const auto& o : dsp::detectOnsets (v, pcm->sampleRate, params))
+                if (! editor::onsetInFirstSlice (o.frame, a, pcm->sampleRate, params.minGapMs) && o.frame < b) at.push_back (o.frame);
+            if (s == 0.0) first = std::move (at);
+            else same = same && at == first;
+        }
+        if (post) post ([deliver, same] { deliver (same); });
+        else deliver (same);
+    };
+    if (wave.runSpectrogramJob) wave.runSpectrogramJob (std::move (job));
+    else job();
+}
+
+bool EditorWindowA::sensitivityChangesNothing() const
+{
+    return sliceMethod.getSelected() == 0 && sameAtAnySetting && rangePcm == model.pcm && rangeStart == model.regionStart && rangeEnd == model.regionEnd;
 }
 
 void EditorWindowA::setEqualCount (int n, bool slice)
@@ -1530,8 +1580,9 @@ void EditorWindowA::layoutSlicer (float sx, float sy, float sw)
     equalCount.setVisible (method == 2);
     equalCustom.setVisible (method == 2);
     const float sensX = (float) sliceMethod.getRight() + 10 + measureText ("Sensitivity", 15, Weight::regular) + 10;
-    float right = sx + sw - measureText ("lengths in ms", 14, Weight::regular) - 10 - measureText (std::to_string (model.sensitivity), 15, Weight::bold) - 10;
-    showLengthsNote = right - sensX >= 60;   // the note goes first when the slicer is narrow
+    const bool same = sensitivityChangesNothing();   // that note always stays; the slider gives it the room
+    float right = sx + sw - measureText (same ? sameNote : "lengths in ms", 14, Weight::regular) - 10 - measureText (std::to_string (model.sensitivity), 15, Weight::bold) - 10;
+    showLengthsNote = same || right - sensX >= 60;   // the note goes first when the slicer is narrow
     if (! showLengthsNote) right = sx + sw - measureText (std::to_string (model.sensitivity), 15, Weight::bold) - 10;
     place (sensitivity, sensX - 12, sy + 5, juce::jmax (40.f, right - sensX) + 24, 24);
     if (method == 0) return;
@@ -1924,7 +1975,7 @@ void EditorWindowA::paintCentre (juce::Graphics& g, const Geometry& geo)
         }
         else if (method == 1) baseText (g, model.sourceBpm > 0 ? "Eighth notes at " + fixed (model.sourceBpm, 1) + " BPM" : std::string ("Needs the sample's tempo"), x, baselineIn (sy, 34, 15), 15, Weight::regular, C.ink2);
         else if (showCustomLabel) baseText (g, "Custom", equalLabelX, baselineIn (sy, 34, 15), 15, Weight::regular, C.ink2);
-        const std::string l = "lengths in ms";
+        const std::string l = sensitivityChangesNothing() ? sameNote : "lengths in ms";
         if (showLengthsNote) baseText (g, l, sx + sw - measureText (l, 14, Weight::regular), baselineIn (sy, 34, 15), 14, Weight::regular, C.ink2);
     }
     for (int i = cellPage(); i < (int) model.slices.size() && i < cellPage() + 16; ++i)

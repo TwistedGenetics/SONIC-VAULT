@@ -5,6 +5,7 @@
 #include "sv/core/Util.h"
 #include "sv/dsp/ZeroCrossing.h"
 #include "sv/db/Database.h"
+#include "sv/virtual/Slices.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -115,6 +116,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         slicing();
         markers();
         saving();
+        stored();
         larger();
         now ([this] { host.reset(); second.reset(); });
     }
@@ -344,6 +346,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             event ("undo");
             check (win().content().slices.size() == 64, "006: each count is one undo step");
             method.setSelected (0, true);
+            check (win().content().slices.size() < 2 || win().content().slices[1] - win().content().slices[0] >= 1323, "006: a hit on the region start gives no first slice of a frame or two (30 ms at least)");
             const auto at50 = win().content().slices.size();
             std::vector<std::size_t> counts;
             const auto at = [&] (double v) { find<editor::gui::SliderBar> (win())->setValue (v, true); return win().content().slices.size(); };
@@ -437,6 +440,41 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             event ("undo");
             check (win().content().slices.size() == 3, "004: and Undo brings it back");
             snapshot ("fix-slices.png");
+        });
+    }
+
+    /** 006: the slicer says when Sensitivity changes nothing for this sample; stored markers open as they were stored. */
+    void stored()
+    {
+        now ([this] { open (stereoId, host); });
+        until ("the editor for the stored markers", [this] { return host != nullptr; });
+        now ([this]
+        {
+            win().segmented ("Transients")->setSelected (0, true);
+        });
+        until ("the sensitivity's range to be measured", [this] { return win().sensitivityChangesNothing(); });
+        now ([this]
+        {
+            check (true, "006: on the showcase break, whose transients are the same at 0, 50 and 100, the slicer says \"same at any setting\"");
+            snapshot ("fix-same-at-any-setting.png");
+            const auto was = win().getBounds();
+            win().setSize (W::minimumWidth, W::minimumHeight);
+            snapshot ("fix-same-at-any-setting-smallest.png");
+            win().setSize (was.getWidth(), was.getHeight());
+            const auto id = host->document().virtualSample() ? host->document().virtualSample()->id : 0;
+            check (id != 0, "006: the sample opened is a saved one");
+            host.reset();
+            // as an earlier version could have saved it: a detected marker one frame after the region start
+            const auto r = virt::saveSliceMarkers (model->organisation(), [] { return std::optional<std::string>(); }, id,
+                                                   { { 1, "tg.onset.flux/1", 0.95, 0.04, std::nullopt }, { 40000, "tg.onset.flux/1", 0.95, 0.9, std::nullopt } });
+            check (r.ok(), "006: the markers of an earlier version are stored");
+            open (stereoId, host);
+        });
+        until ("the editor with the stored markers", [this] { return host != nullptr; });
+        now ([this]
+        {
+            const auto& c = win().content();
+            check (c.regionStart == 0 && c.slices == std::vector<std::int64_t> { 0, 1, 40000 } && ! host->unsaved(), "006: a stored edit opens with exactly its stored markers, the one a frame after the start too");
         });
     }
 
