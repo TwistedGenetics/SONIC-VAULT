@@ -26,6 +26,10 @@ one taken out; a real export of two whose files are compared byte for byte with 
 
 **Not verified.** macOS. ZIP and rate conversion of several samples were not run here.
 
+**At the size of a real library:** all 50 checks of the self-test passed at `ea7e600a` with 3,012 real files and 10,000 synthetic rows
+(`evidence/A-selection-selftest-ea7e600a-showcase-and-3012-real-files.txt`). An earlier run made only for timing, at `8d27fb33`, failed checks of this entry because the rows it clicked were synthetic, without files
+(`SV-BETA-022.md`).
+
 **Full suite** at `8d27fb33` (Linux gui build): the only failures are the four intended gating ones. `evidence/A-full-suite-8d27fb33.txt`.
 
 **Owner retest.**

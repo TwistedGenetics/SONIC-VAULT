@@ -20,6 +20,11 @@ names another sample as soon as the list is searched, sorted, rescanned or edite
 - An edit that also reaches selected samples the list hides says how many it changes and asks first.
 - A drag from a selected sample offers all the selected files.
 
+**The outlined row** (shown in the inspector, not selected: at the first launch, or when a search hides the selection). Command-E, Space and
+Return act on it, because the inspector shows it. The Pack builder, Export Selection and the right-click edits act on the
+selected samples and name or count them. Delete does nothing to it. At the first launch Command-E opens the first sample, as in
+the build the owner tested.
+
 **Kept as it was.** A click still selects and plays one sample; arrows, Return, Space, scrolling, the five views, and a drag of
 one file. Command-click and Shift-click do not play.
 
@@ -37,9 +42,18 @@ offered, not the system's drag). The inspector still edits only the one sample i
 **Known limitation: very large edits stop the window for seconds.** Measured on 10,012 rows (10,000 of them synthetic; one run, the cloud
 machine's two shared cores, `8d27fb33`), all on the interface thread: select all 70 ms, rating 312 ms, its Undo 183 ms, a tag 1.8 s,
 a category 3.4 s. That is about 0.3 ms a sample for a category, so a few hundred samples are not felt. It is against the aim of
-SV-R26 (the window never waits) for thousands. Proposal, not built: edits of more than about 300 samples on a worker with
-progress. In that measuring run 9 of the 44 checks failed, because they open, drag or export files and the synthetic
-rows have none; it was run for the times only.
+SV-R26 (the window never waits) for thousands.
+- What you see in that time: the window does not react and shows no progress; macOS may show its waiting cursor. Then the list
+  is redrawn with the change made. Clicks made meanwhile are handled afterwards.
+- Nothing is lost: the edit is one database transaction. If it fails, or the app is ended in the middle, no sample is changed.
+  When it is done, one Undo takes it all back (which takes a similar time).
+- Proposal, not built: edits of more than about 300 samples on a worker, with progress.
+
+In that measuring run 9 of the 44 checks failed. They open, drag or export files, and the run's own database shows why: of the first
+nine rows, which the test clicks, only the first was a real file; the other eight were synthetic rows in an offline library.
+The same self-test, now 50 checks, was then run at `ea7e600a` on 3,012 real files (copies of the 12 generated ones) together with
+the 10,000 synthetic rows: **50 of 50**, all 3,012 files unchanged. Times there, on 13,012 rows: select all 86 ms, rating 362 ms, tag 1.9 s,
+category 4.1 s. `evidence/A-selection-selftest-ea7e600a-showcase-and-3012-real-files.txt`.
 
 **Screens, for the owner to see.** Seven Phase 1 baselines compared: six identical, all seven within the comparison's limit. One does look
 different, `main-grid-search`: a search that hides the sample you selected. Before, the first result took over the selected

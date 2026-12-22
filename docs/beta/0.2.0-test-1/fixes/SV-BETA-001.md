@@ -33,6 +33,9 @@ row does the same without adding anything you did not ask for.
 
 **Screens.** The New row is an addition to the approved organisation sidebar (screen 01): `images/SV-BETA-001-new-row.png`.
 
+**At the size of a real library:** all 50 checks of the self-test passed at `ea7e600a` with 3,012 real files and 10,000 synthetic rows
+(`evidence/A-selection-selftest-ea7e600a-showcase-and-3012-real-files.txt`).
+
 **Full suite** at `8d27fb33` (Linux gui build): the only failures are the four intended gating ones. `evidence/A-full-suite-8d27fb33.txt`.
 
 **Owner retest.**
