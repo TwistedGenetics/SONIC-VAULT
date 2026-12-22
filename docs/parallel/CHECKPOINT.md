@@ -3,7 +3,7 @@
 Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any interruption, read this first, then act on
 "Exact next actions". History is in `SESSION-2026-12-14.md`; the model is in `ADAPTIVE-MODEL.md`.
 
-**Updated:** 22 December 2026, 12:02 UTC. **State: RUNNING** (one worker; the lead holds two merged branches locally).
+**Updated:** 22 December 2026, 12:04 UTC. **State: RUNNING** (one worker; the lead holds two merged branches locally).
 
 ## Objective
 
@@ -40,12 +40,12 @@ specification; export failure safety (44 cases), three export defects fixed, lab
 ## Outstanding before the integration checkpoint
 
 1. Done: Stream 1 reported. The lead's local integration tree (`sv-wt/int3`, not pushed) holds `e392b525` + `S2-review04` + `A-d52`; each diff was read for removed assertions (the loader tests were rewritten without sleeps and assert more, not less).
-2. Export transaction integrity with fault injection (P0); dither policy, fix and evidence (P1).
+2. Export worker: transactions (`b9c31ae4`), dither (`fe0a6738`) and the text-size preview (`f6a89909`) are pushed and reviewed by the lead. Being corrected before its final suite: directory syncs between the commit steps (storage pulled mid-commit). Then its `stream-3.md` sections, the whole suite, its report.
 3. Review 04, Stream 2's part: complete (`S2-review04` `3234080e`).
-4. Lead: merge `A-d52`, `D-d52` (which carries C and E), `F-d52` into the integration branch; add the Linux dependency
-   cache to the workflows; one local gui suite and the app self-tests on the merged tree; push; **one** CI run.
+4. Lead: merge `A-d52`, `D-d52` (which carries C and E), `F-d52` into the integration branch; the Linux dependency
+   cache is already committed locally (`88ed5b8c`); one local gui suite and the app self-tests on the merged tree; push; **one** CI run.
 5. Lead: assemble Review 04 on `develop` from the three stream files and notify the owner that it is ready.
-6. Lead: the eight essential owner decisions as one file, with the text-size comparison.
+6. Done: `owner-package-2026-12-22/ESSENTIAL-8.md`, sent to the owner with the comparison; awaiting answers (blocks nothing above).
 
 ## Pending builds and tests
 
