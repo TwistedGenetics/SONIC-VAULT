@@ -211,6 +211,16 @@ DMG `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-0d4aeed0-macOS.dmg`, SHA-256
 `98ea2ac497ee16eb652556085a73f56ac09ad6a615b4fe115bbfec1e5217f265`. The INV-01 abort of run 20 has now not recurred in two runs; that is not a
 fix (rule 5) and Stream A's investigation continues.
 
+**Run 23 (`1a58ba3b`, run 50938172830, 22 Dec 00:45 to 01:31): clean apart from the 3 intended gating failures on every job.** Run 22 plus
+F-gui2 `fce586ac`, E-app2 `2c885e5b`, C-d51b `e68045ec`, B-d51b `159d695d` and A-beta4 `11d0d10a` (the INV-01 test fix, KI-74). Linux
+ASan/UBSan 662/665, no sanitizer report; Windows 650/653; macOS 667/670, no "Subprocess aborted", export self-test 40/40 and the other app
+steps pass; macOS TSan 664/667, no warning; Linux GUI passed. C's vintage golden case is therefore identical on the three platforms in
+integration CI as well. One step failed outside our code: the macOS job's second `upload-artifact` (the `macos-results` artifact) timed out
+at GitHub (`Failed to CreateArtifact ... Request timeout`), so that artifact is missing for this run; the DMG artifact uploaded. DMG
+`SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-1a58ba3b-macOS.dmg`, SHA-256 `60bfdcc8a1ec132ed5698f05634d12ca8da7f10de3204a4d0445ceba6cf94078`. Locally at `8285673e`
+(the same tree without A's test fix and records): gui suite 661/664, only the 3 intended; editor, evidence and integration self-tests exit 0,
+0 sanitizer reports.
+
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks
 (rows "Rendering" and "Organisation and editor GUI" above), and the migration register updated.

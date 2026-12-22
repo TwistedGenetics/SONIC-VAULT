@@ -8,9 +8,9 @@ candidate (owner package Q5). Every figure here was run. "Not run" means it was 
 | Item | Value |
 |---|---|
 | Branch | `integration/2026-12-14` (PR #15, draft, CI only, not merged) |
-| Latest fully tested head | `0d4aeed0`: integration run 22 (49478790101), all six streams' D-51 work plus D's cheaper suggestion pass, only the 3 intended gating failures on every job (run 21 at `966fb2c5` likewise) |
-| DMG (CI test build) | `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-0d4aeed0-macOS.dmg`, artifact `SONIC-VAULT-macOS-test-build` of run 49478790101 |
-| SHA-256 | `98ea2ac497ee16eb652556085a73f56ac09ad6a615b4fe115bbfec1e5217f265` (printed by CI, beside the DMG as `.dmg.sha256`) |
+| Latest fully tested head | `1a58ba3b`: integration run 23 (50938172830), all six streams' D-51 work to 22 December including the INV-01 test fix (KI-74), only the 3 intended gating failures on every job (runs 21 and 22 likewise) |
+| DMG (CI test build) | `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-1a58ba3b-macOS.dmg`, artifact `SONIC-VAULT-macOS-test-build` of run 50938172830 |
+| SHA-256 | `60bfdcc8a1ec132ed5698f05634d12ca8da7f10de3204a4d0445ceba6cf94078` (printed by CI, beside the DMG as `.dmg.sha256`) |
 | Requirements | macOS 13 Ventura or later, Apple Silicon (as Phase 1) |
 | Database | migrates schema 7 → 14 on first start, after a backup (`backups/library-v7-<UTC time>.sqlite`); the Phase 1 build then refuses the library and changes nothing |
 | Protected | `beta/0.1.0-phase1` and the Phase 1 build are unchanged; source audio is read-only (rule 1) |
@@ -80,7 +80,7 @@ above:
 | D-42 | macOS SV-R26 interface wait: eight-run table recorded (A); cause not yet found |
 | Similarity gates | Recall and budget gates met on generated data only; real-world figures need Q54 |
 | Screenshot check | CI's tolerance would pass a small wording change (A's finding); texts are checked by eye |
-| INV-01 scan abort (macOS, once) | Run 20's macOS job: the library scan test aborted with "mutex lock failed: Invalid argument" (a mutex used after destruction is suspected); it passed in runs 19 and 21 and on every other platform. Stream A is investigating; **a candidate is not proposed until this is understood** |
+| INV-01 scan abort (macOS, once), KI-74 | Run 20's macOS job: the library scan test aborted with "mutex lock failed: Invalid argument". **Cause found (22 Dec): a defect in the test** (callback state destroyed before the loader that calls back), reproduced under ThreadSanitizer on the old test (1 in 168 repeats), not in the scanner or the app. Fixed in the tests with a regression test, in integration from `1a58ba3b`. Runs 21 and 22 ran the old test and passed by chance. The macOS abort itself was not reproduced; open until macOS CI has run the fixed test over several runs |
 | Vintage targets changed after measurement | (Ve) stimulus 30 kHz → 30,050 Hz; (Vg) output limited to full scale. Both results recorded (DSP-SPECIFICATIONS §12); for the independent reviewer |
 
 ## 5. Independent review evidence
