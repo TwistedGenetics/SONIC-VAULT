@@ -60,6 +60,7 @@ TEST_CASE ("SV-BETA-009: a generic FX is a sound effect; a vocal effect needs a 
     CHECK (hasEffect ("Vocal chop FX_01", {}));                 // the voice is inside a longer phrase
     CHECK (hasEffect ("Vocal Loop 02", { "FX" }));
     CHECK (cat ("FX_01", { "Vocal loop" }) == "vocals.fx");
+    CHECK (hasEffect ("chop FX_01", { "Vocal chop" }));
     CHECK_FALSE (hasEffect ("FX chop", {}));
     CHECK (cat ("Whisper_FX", {}).rfind ("vocals", 0) == 0);
     // The word alone, in the vocabulary, is sound effects only.

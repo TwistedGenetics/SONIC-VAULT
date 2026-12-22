@@ -289,19 +289,13 @@ ParsedName parseName (const Vocabulary& vocab, std::string_view stem, const std:
         auto voice = [] (const LabelHit& h)
         {
             if (h.term.slug == "vocals") return true;
-            // "vocal loop", "vox chop": the word for a voice is inside the longer phrase that was matched.
-            for (std::size_t at = 0; at < h.matched.size();)
-            {
-                const auto end = std::min (h.matched.find (' ', at), h.matched.size());
-                const auto word = std::string_view (h.matched).substr (at, end - at);
-                if (word == "vocal" || word == "vocals" || word == "vox" || word == "voice") return true;
-                at = end + 1;
-            }
             if (! startsWith (h.term.slug, "vocals.") || h.term.slug == "vocals.chop" || h.term.slug == "vocals.phrase") return false;
             return h.matched != "ragga" && h.matched != "mc" && h.matched != "hype";
         };
         const auto fx = std::find_if (out.categories.begin(), out.categories.end(), [] (const LabelHit& h) { return h.term.slug == "fx" && h.matched == "fx"; });
-        if (fx != out.categories.end() && std::any_of (out.categories.begin(), out.categories.end(), voice))
+        // "vocal loop", "vox chop": the word for a voice can be inside a longer phrase, so the words themselves are read too.
+        const bool said = std::any_of (tokens.begin(), tokens.end(), [] (const auto& t) { return t.text == "vocal" || t.text == "vocals" || t.text == "vox" || t.text == "voice"; });
+        if (fx != out.categories.end() && (said || std::any_of (out.categories.begin(), out.categories.end(), voice)))
             if (auto effect = vocab.bySlug ("category", "vocals.fx"))
             {
                 // Beside the FX it came from: of labels equally strong, the first is the primary one.
