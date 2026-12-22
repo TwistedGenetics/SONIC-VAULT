@@ -57,4 +57,41 @@ Tests, prototypes and `tools/phase0`, `tools/repro` and `tools/model-pipeline` w
 - An earlier build used afterwards on the same library does not keep ids back: it can give a removed file's id to a new file, and a file it adds and removes itself leaves no trace. This build, used again, gives out no id at or below the floor.
 - **The first start with this build** reads the stored organisation history once, before the window opens. During it the person sees what every start shows before the window: the application starting, without a window or a message. With generated steps at the history's 64 MB limit the queries took about 1.0 s together (SQLite 3.53.1 from Python in the cloud workspace, 22 December, shared machine; script `evidence/SV-ENG-005-journal_floor_bench.py`); an ordinary history is far smaller. Later starts read two values.
 
-RESULTS_PLACEHOLDER
+## Commits
+
+`7728a68a`, `303b5874` (tests, failing first), `42b9ac1c` (correction), `4638351c` (more tests, ADR-0036, this record). The two correction commits say NOT YET BUILT; the results below are of `4638351c`.
+
+## Tests
+
+Linux cloud workspace, shared machine, 22 December 2026. Logs in `evidence/SV-ENG-005-*`.
+
+| Run | Before (`303b5874` = `750bb397` plus the tests) | After (`4638351c`) |
+|---|---|---|
+| Selection self-test, small library | A and B fail (2 of 52 checks) | 0 of 57 fail |
+| Selection self-test, 3,012 real files and 10,000 rows without files | not run | 0 of 60 fail |
+| Stored history and ids (`[removed]` in `sv_tests_organisation`) | all 6 cases fail; the unrelated file appears in the collection, in the same session and after a restart | pass, with 4 cases added later (27 cases with `[undo]`, 1,199 assertions) |
+| Selection by identity; editor refusing to save | new, not run before | pass |
+| Integration self-test | not run | exit 0 |
+| Full suite | not run | 818 tests; 4 fail, the four intended gating failures (key/0.3.0, the S-5 harness, its finding H1, `ai_dsp_port_validation_report`) |
+
+Times, one run each, on the message thread, 13,012 samples; "before" is the previous correction's last run:
+
+| | Before (ms) | After (ms) |
+|---|---|---|
+| Select all | 74 | 87 |
+| Rating: edit, Undo, Redo | 49, 27, 28 | 48, 33, 33 |
+| Tag: edit, Undo, Redo | 673, 566, 631 | 652, 545, 601 |
+| Category: edit, Undo, Redo | 810, 3,496, 871 | 781, 3,393, 860 |
+| Scan of 1,000 short files after a removal | 16,474 | 16,015 |
+
+## Not verified
+
+- macOS, and a person using it. The windows left open during a removal (Library Health, Review Duplicates, Similar, an editor being brought forward) were read in the code, not tested; the editor's refusal to save is tested without its window.
+- The first-start time with a stored history made by real use.
+- The real earlier build on the same library: the test writes what it would write.
+
+## Owner retest
+
+1. Add a small folder as a second library, rate two of its samples and one from your first library, then remove the second library.
+2. Press Undo: the rating in your first library goes back; nothing else changes.
+3. Add another folder: none of its samples has a rating you did not give.
