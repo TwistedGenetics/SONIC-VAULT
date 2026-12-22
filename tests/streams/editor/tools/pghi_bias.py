@@ -22,8 +22,7 @@ def predicted_cents(f, fs):
         frame = np.sin(2 * np.pi * f * l / fs + phi) * win
         mag = np.abs(np.fft.rfft(np.roll(frame, M // 2)))
         m = int(np.argmax(mag))
-        s = np.log(mag)
-        omega = 2 * np.pi * m / M + (M / GAMMA) * (s[m + 1] - s[m - 1]) / 2
+        omega = 2 * np.pi * m / M + (M / GAMMA) * (math.log(mag[m + 1]) - math.log(mag[m - 1])) / 2
         vals.append(1200 * math.log2(omega * fs / (2 * np.pi) / f))
     return float(np.mean(vals)), float(np.min(vals)), float(np.max(vals))
 
