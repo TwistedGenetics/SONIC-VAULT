@@ -206,6 +206,10 @@ generated showcase library, at 1600 x 976 in the Linux GUI build (JUCE's softwar
 - **Recommended: (a) now, then (c).** Changing every screen just before the beta risks clipped text, and you can
   judge the sizes on your own display once you have the build.
 - **Paused until answered:** nothing. No size was changed.
+- **Pictures for this decision (owner item 43, D-55):** [S3/README.md](S3/README.md): the main window and the
+  sample editor as they are, with the whole interface at 115 % and 130 %, and with only the type sizes at 115 %
+  and 130 %, each at the same window size, with one labelled side-by-side per window and what each option
+  costs. Nothing in them is built into the app.
 
 ## S3-2. The label for SFZ and Decent Sampler files (Stream 3, 22 December)
 
