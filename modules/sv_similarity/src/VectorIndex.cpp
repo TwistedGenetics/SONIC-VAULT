@@ -1,5 +1,7 @@
 #include "sv/similarity/VectorIndex.h"
 
+#include <thread>
+
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -266,14 +268,37 @@ std::vector<Neighbour> BruteForceIndex::search (const float* query, const Search
 {
     if (params.k <= 0)
         return {};
-    TopK top ((std::size_t) params.k);
     const int dim = store.dimension();
-    for (std::size_t r = 0; r < store.rows(); ++r)
+    const std::size_t rows = store.rows();
+    auto scan = [&] (std::size_t first, std::size_t last, TopK& top)
     {
-        if (removed[r] || store.id (r) == params.exclude)
-            continue;
-        top.offer (store.id (r), dotHalf (query, store.row (r), dim));
+        for (std::size_t r = first; r < last; ++r)
+        {
+            if (removed[r] || store.id (r) == params.exclude)
+                continue;
+            top.offer (store.id (r), dotHalf (query, store.row (r), dim));
+        }
+    };
+    const std::size_t parts = rows >= parallelRows ? (std::size_t) std::clamp (params.threads, 1, 16) : 1;
+    if (parts <= 1)
+    {
+        TopK top ((std::size_t) params.k);
+        scan (0, rows, top);
+        return top.sorted();
     }
+    // Each part keeps its own best k; the best k of their union is the best k of all rows, and the order (score,
+    // then id) is total, so the result is the single-threaded one exactly.
+    std::vector<TopK> tops (parts, TopK ((std::size_t) params.k));
+    std::vector<std::thread> workers;
+    for (std::size_t p = 1; p < parts; ++p)
+        workers.emplace_back ([&, p] { scan (rows * p / parts, rows * (p + 1) / parts, tops[p]); });
+    scan (0, rows / parts, tops[0]);
+    for (auto& w : workers)
+        w.join();
+    TopK top ((std::size_t) params.k);
+    for (const auto& t : tops)
+        for (const auto& n : t.sorted())
+            top.offer (n.id, n.score);
     return top.sorted();
 }
 

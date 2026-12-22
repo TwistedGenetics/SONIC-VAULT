@@ -8,6 +8,12 @@ if(TARGET sv_similarity_service)
     ${CMAKE_CURRENT_LIST_DIR}/similarity_service/test_service_invariants.cpp
     ${CMAKE_CURRENT_LIST_DIR}/similarity_service/test_keep_preview.cpp
     ${CMAKE_CURRENT_LIST_DIR}/similarity_service/bench_service.cpp)
+  # the scale bench (hidden) seeds a catalogue with svault's synthetic rows: only where that library is built
+  if(TARGET sv_synthetic)
+    target_sources(sv_tests_similarity_service PRIVATE ${CMAKE_CURRENT_LIST_DIR}/similarity_service/bench_scale.cpp)
+    target_link_libraries(sv_tests_similarity_service PRIVATE sv_synthetic)
+    target_include_directories(sv_tests_similarity_service PRIVATE "${CMAKE_CURRENT_LIST_DIR}/similarity")
+  endif()
   target_link_libraries(sv_tests_similarity_service PRIVATE sv_similarity_service sv_similarity sv_library sv_db sv_audio_io sv_platform sv_core
                         Catch2::Catch2 sv_build_flags)
   target_compile_definitions(sv_tests_similarity_service PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

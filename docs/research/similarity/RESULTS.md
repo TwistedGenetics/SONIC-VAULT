@@ -955,3 +955,83 @@ almost no recall (F1: 1 of 1,152; F2: none). On the tonal one-shots of F2 most s
 the gate cannot separate same-length tonal sounds on neighbouring pitches (L1). **0.1 stays in the app.** Whether 0.2
 replaces it is the lead's decision, then the reviewer's.
 
+## 8. The app's similarity service at 10k, 100k and 1M (22 December 2026)
+
+**Every figure in this section: cloud workspace (2 shared vCPU, Linux x86-64, GCC 13.3, RelWithDebInfo, system SQLite
+3.45), generated data: not the reference Mac, not real-world.** One run each unless said, alone in the shared slot.
+Protocol and acceptance criteria were committed before the bench existed (`d66f4d47`,
+[SCALE-VALIDATION-PROTOCOL.md](SCALE-VALIDATION-PROTOCOL.md)). Raw output: `prototypes/similarity/results/scale-2026-12-22/`.
+
+### 8.1 Before any change (commit `ee954537`)
+
+**A. From audio, 10,000 generated WAV files** (real scanner, then the service's first pass): scan 162.6 s (1 thread);
+first pass 292.6 s: **29.3 ms per decoded sound**; 199,856 fingerprint comparisons; cache 9.2 KiB per sound; warm
+`findSimilar` p95 1.13 ms, `duplicatesOf` p95 1.63 ms. Near-duplicate suggestions on these 10,000 tonal one-shots:
+67,356 pairs, 4,766 of them real variants (**precision 0.071**, 0.092 at high confidence; recall 1.000): L1 grows with
+the density of same-timbre sounds (0.238 at 1,000 files, §6.4). Generated material; not real-world accuracy.
+
+**B. Seeded libraries** (vectors 837 bytes per decoded sound in the library database; cache 3,046 bytes per item for
+pool sounds of 0.15 to 0.4 s):
+
+| Measure | 10k | 100k | 1M |
+|---|---|---|---|
+| start-up until searchable (cold) | 55 ms | 606 ms (657 in a first run) | 7,244 ms |
+| cold first query | 2.2 ms | 6.3 ms (4.8) | 47.3 ms |
+| warm `findSimilar`, spectral, p50 / p95 | 0.95 / 1.01 ms | 4.11 / 4.85 ms (2.98 / 3.31) | 38.9 / 43.2 ms |
+| warm `findSimilar`, pitch-independent, p50 / p95 | 0.99 / 1.08 ms | 6.29 / 7.02 ms (3.81 / 4.26) | 52.8 / **54.9 ms** |
+| warm Similar-tab query, p95 | 1.16 ms | 4.98 ms (3.49) | 43.5 ms |
+| a pass with nothing new | 27 ms | 394 ms | 8,440 ms |
+| a new sound indexed at N (wall, pass and regrouping included) | 19.2 ms | 25.4 ms | 82.8 ms |
+| added resident memory after start-up | 49 MiB | 442 MiB (106 anonymous, 336 file-backed) | **1,273 MiB** (1,016 anonymous, 256 file-backed) |
+| added resident memory after a pass | n/a | 576 MiB (131 anonymous) | **1,763 MiB** (1,262 anonymous) |
+| library database without / with vectors; cache | 13 / 21 MiB; 29 MiB | 131 / 210 MiB; 290 MiB | 1,315 / 2,113 MiB; 2,905 MiB |
+
+The two 100k runs differ by up to 60 % in query latency (a shared machine): one run is not a distribution.
+
+**Against the criteria stated before the runs:**
+
+| # | Criterion | 10k | 100k | 1M |
+|---|---|---|---|---|
+| C1 | warm `findSimilar` p95 ≤ 50 ms, each mode | met | met | spectral met (43.2); **pitch-independent MISSED (54.9 ms)** |
+| C2 | Similar-tab query p95 < 100 ms | met | met | met (43.5) |
+| C3 | cold first query < 500 ms | met | met | met (47.3) |
+| C4 | start-up ≤ 2 / 10 / 60 s | met | met | met (7.2 s) |
+| C5 | added memory at 1M: < 1 GB (reviewer); ≤ 256 MiB (draft) | n/a | n/a | **both MISSED** (1,273 MiB after start-up, 1,763 after a pass) |
+| C6 | new sound ≤ 100 / 100 / 250 ms | met | met | met (82.8) |
+| C7 | idle pass ≤ 1 / 10 / 120 s | met | met | met (8.4 s) |
+| C8 | first pass from audio ≤ 60 ms per sound (10k) | met (29.3) | not measured | not measured |
+
+**Extrapolated, not measured** (from the per-sound cost of a new sound at N, which includes decoding 0.3 to 2 s
+generated sounds): a first pass over 100k sounds about 40 minutes, over 1M about 16 to 23 hours of background work on
+this machine, after the scan itself (16 ms per file here). Not measured: anything from audio above 10k; cold queries
+after a reboot (only the guest page cache was dropped); `pitchRelationsOf` at scale (it decodes; seeded sounds have no
+files); 5M; any Mac.
+
+### 8.2 After the changes (code of `8e1fac7f`; one complete run on 22 December, 02:22 to 02:28 UTC, after the workspace restart; interrupted runs were discarded)
+
+Changes, exact results unchanged: interface queries search exact indexes of 131,072 rows or more with up to 4 threads
+(here 2; the order of results is total, so the lists are the single-threaded ones: tested with ties); a regrouping
+reads only the sounds a pair or a decision names; the cache state is two bytes per item. **The answers digest of the 200
+queries (ids, float score bits, copies, duplicates) is identical before and after at every size**: `9fd1635cc61580c6`
+(10k), `4ebec6fc53a92a83` (100k), `0d5bb32916822be9` (1M); the near pairs and groups are the same counts.
+
+| Measure | 10k | 100k | 1M before | 1M after |
+|---|---|---|---|---|
+| start-up until searchable (cold) | 64 ms | 581 ms | 7,244 ms | 7,001 ms |
+| cold first query | 2.2 ms | 4.8 ms | 47.3 ms | 28.0 ms |
+| warm `findSimilar`, spectral, p95 | 1.26 ms | 4.40 ms | 43.2 ms | **20.8 ms** |
+| warm `findSimilar`, pitch-independent, p95 | 1.28 ms | 5.63 ms | 54.9 ms | **31.3 ms** |
+| warm Similar-tab query, p95 | 1.40 ms | 4.64 ms | 43.5 ms | 21.0 ms |
+| a pass with nothing new | 23 ms | 308 ms | 8,440 ms | 7,739 ms |
+| a new sound indexed at N | 21.9 ms | 25.0 ms | 82.8 ms | 72.6 ms |
+| added resident memory after start-up | 49 MiB | 438 MiB (101 anonymous) | 1,273 MiB (1,016 anonymous) | 1,120 MiB (**864 anonymous**, 256 file-backed) |
+| added resident memory after a pass | 60 MiB | 549 MiB (104 anonymous) | 1,763 MiB (1,262 anonymous) | 1,453 MiB (**952 anonymous**, 501 file-backed) |
+
+**Criteria after the changes.** C1 is now met at 1M (20.8 and 31.3 ms against 50). C2, C3, C4, C6, C7 stay met. **C5
+is still MISSED** on the measure stated beforehand (added resident memory at 1M: 1,120 MiB after start-up, 1,453 after a
+pass, against < 1 GB and ≤ 256 MiB). Of that, the service's own heap is 864 to 952 MiB (under 1 GiB); the rest is
+SQLite's memory-mapped database pages, which the system reclaims under pressure. The two exact indexes alone are
+about 675 MiB (computed from §6.2), so the draft's 256 MiB cannot be met by exact in-memory search of both vectors at
+1M: that needs the vectors searched from a memory-mapped file, or one mode loaded on demand, or the owner's choice of
+budget (E-Q4). Not done here. On a 2-vCPU machine the threaded search uses both cores for the length of a query.
+

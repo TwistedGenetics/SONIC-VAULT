@@ -1,0 +1,10 @@
+[svrun] 01:22:29 waiting for slot (E-bench-10k-audio)
+[svrun] 01:27:21 running (E-bench-10k-audio)
+ee9545379d749f5504c36d810ab9fe67d1dd8668
+generator seed 20261215, 10000 files
+near-duplicate/0.1-proto, high confidence only: 51527 pairs, precision 0.092, recall 1.000
+near-duplicate suggestions on this generated set (one-shot saws and noise; not real-world accuracy): 67356 pairs suggested, 4766 of them variants of one sound (precision 0.071); 4766 of 4766 variant pairs suggested (recall 1.000)
+service on 10000 generated files (10000 decoded audio): scan 162.6 s (1 thread); indexing 292.6 s wall, 292.5 s working, 29.3 ms per decoded audio; 199856 fingerprint comparisons; 67356 near pairs in 2055 groups; cache 9.2 KiB per item (main file only)
+queries on the worker's connection, every sample once: findSimilar (k 20, rows) p50 1.04 ms p95 1.13 ms; duplicatesOf p50 0.40 ms p95 1.63 ms
+All tests passed (10004 assertions in 1 test case)
+[svrun] rc=0 in 487s (E-bench-10k-audio)

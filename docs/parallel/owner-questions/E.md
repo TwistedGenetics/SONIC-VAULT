@@ -37,6 +37,8 @@ generated showcase library plus a generated test library (generated sounds only,
   (precision 0.238; 0.331 at high confidence): neighbouring pitches of one timbre match. Real libraries are not
   measured. A fix (a duration-consistency gate, `near-duplicate/0.2`) is proposed, to be evaluated before it changes
   the app.
+- **It gets worse with more similar sounds (22 December, RESULTS.md section 8.1).** On 10,000 such generated one-shots
+  precision was 0.071 (67,356 suggested pairs, 4,766 real variants). Generated material; your library is not measured.
 - **A known error you will see (limitation L1).** Tonal synth sounds on the same note can be suggested as near
   duplicates. The beta's own generated showcase shows it: "Reese_Wide_Detuned_G1_172" and "Dread_Bass_Donk_G1_172"
   (two different generated basses, both on G1) are verified at a fingerprint score of 0.999, and the two generated F#1
@@ -93,7 +95,9 @@ generated showcase library plus a generated test library (generated sounds only,
 - **What the beta does.** Exact search (every result scored against every item; no approximate index, so no recall
   loss) over the two DSP vectors. Measured in the cloud workspace (RESULTS.md section 6, generated data, one run):
   exact search p95 about 2 ms at 100k items for either vector (22 and 45.5 MiB); the Similar tab's whole query with
-  its rows p95 0.9 ms on a 1,000-sound library; indexing 33 ms per sound. Nothing at 1M, 5M, cold, or on a Mac.
+  its rows p95 0.9 ms on a 1,000-sound library; indexing 33 ms per sound. On 22 December (RESULTS.md section 8, cloud
+  workspace, generated data, not a Mac): at 1M sounds the Similar tab's query p95 is 21 ms warm and 28 ms cold, start-up
+  7 s, and the added memory 1.1 to 1.5 GB, which misses both sets' memory figures (under 1 GB; 256 MiB). Nothing at 5M.
 - **Options.** 1. The draft budgets. 2. The reviewer's targets. 3. The reviewer's targets as the acceptance set,
   the draft's stricter latency and memory figures kept as engineering goals for 1M.
 - **Recommended: option 3.** The reviewer's targets are end to end and cover cold search, 5M and resource limits,
