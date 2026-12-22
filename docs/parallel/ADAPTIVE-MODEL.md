@@ -35,6 +35,7 @@ evidence (former C), then near duplicates (former E), then key and analysis (for
 | 22 Dec 11:39 | 3 | Stream 2's third worker (former D) finished (`D-d52` `53868953`); the former C worker has a short documentation task for Review 04, then former E. Stream 1 and the export worker running |
 | 22 Dec 11:44 | 2 | Stream 2 suspended: its Review 04 part is complete (`S2-review04` `3234080e`). Stream 1 and the temporary export worker running |
 | 22 Dec 12:02 | 1 | Stream 1 suspended: P0-1, P0-2 and its P1 items are pushed (`A-d52` `457bc3a0`). Only the temporary export worker is running |
+| 22 Dec 12:35 | 0 | Export worker finished and suspended (`F-d52` `4633eb37`). All work merged at `36039673`; run 27 in progress |
 
 ## 3. Preserved checkpoints (nothing is deleted, reset or restarted; rule 11)
 
