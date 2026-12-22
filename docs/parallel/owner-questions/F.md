@@ -188,3 +188,29 @@ generated showcase library, at 1600 x 976 in the Linux GUI build (JUCE's softwar
   - the pack's name (the project's, the folder's or "Selection");
   - the profile's naming template (`{name}`);
   - the profile's file-system rules (chosen in the export sheet).
+
+## S3-1. Text size across the app (Stream 3, 22 December)
+
+- **Question.** You asked for larger text on the pack-builder proposals. Should the whole app's text be raised
+  too?
+- **What is there now.** The approved Modular Dark design (D-03) sets body text at 15 px, secondary text at 14 px
+  and labels at 13.5 px. The built screens follow it: most text in the organisation dialogues is 14 to 15 px
+  (smallest 12.5 px), in the main panels 13.5 to 15 px, and in the export sheets 15 to 15.5 px (smallest 14 px).
+  The two F-13 proposals use 16 px or larger.
+- **Options.**
+  - (a) Keep the approved sizes for this beta, and decide after you have used it.
+  - (b) Raise every text below 16 px to 16 px across the app. This is a change to the approved design, moves
+    layouts on every screen, and needs new screenshot baselines.
+  - (c) Add a "Larger text" setting later, leaving the approved sizes as the default.
+- **Recommended: (a) now, then (c).** Changing every screen just before the beta risks clipped text, and you can
+  judge the sizes on your own display once you have the build.
+- **Paused until answered:** nothing. No size was changed.
+
+## S3-2. The label for SFZ and Decent Sampler files (Stream 3, 22 December)
+
+- **Question.** These two formats are for software players, not hardware. They are written from the formats'
+  documentation and have not been loaded in a player. Is "Untested in a player" the label you want?
+- **Options.** (a) "Untested in a player", shown wherever the format is chosen, and written into the manifest and
+  the report; (b) no label for software formats.
+- **Recommended: (a).** It is the same honesty as "Untested on the device", and it is one word to change.
+- **Built, provisional:** (a).
