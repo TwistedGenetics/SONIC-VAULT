@@ -692,6 +692,7 @@ void EditorHost::startNote (int note, engine::ClipPtr clip)
 
 void EditorHost::pollMidi()
 {
+    ++pollCount;
     // MIDI goes to the editor active last; another editor's notes are released when it stops being that
     const bool target = midiTarget == this;
     int held = 0;

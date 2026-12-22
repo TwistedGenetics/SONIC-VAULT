@@ -1,6 +1,7 @@
 #include "EditorFixesSelfTest.h"
 #include "AppModel.h"
 #include "EditorHost.h"
+#include "Organisation.h"
 #include "sv/audio_io/PcmReader.h"
 #include "sv/core/Util.h"
 #include "sv/dsp/ZeroCrossing.h"
@@ -118,6 +119,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         saving();
         stored();
         larger();
+        closedTwice();
         now ([this] { host.reset(); second.reset(); });
     }
 
@@ -129,18 +131,20 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         now ([this]
         {
             check (shown (false, false), "019/021: on opening, Play and Repeat are off, and nothing plays");
+            clickPlay();   // the whole sample, several seconds
+        });
+        until ("the first click on Play to be heard", [this] { return host->transportPlaying() && win().transportView().isPlaying(); });
+        now ([this]
+        {
+            check (shown (true, false), "019: the first click on Play plays, and only then is Play lit");
+            clickStop();
             win().onEvent ({ "region", 0, juce::jmin<std::int64_t> (win().content().pcm->frames(), win().content().pcm->sampleRate / 5) });   // 0.2 s: it ends soon
             win().onEvent ({ "region-done" });
+            rendersBefore = host->auditionRenders();
             clickPlay();
         });
-        // judged at the moment it is first seen playing: the sound lasts 0.2 s, and a slow build can take longer for the next step
-        until ("the first click on Play to be heard", [this]
-        {
-            if (! (host->transportPlaying() && win().transportView().isPlaying())) return false;
-            check (shown (true, false), "019: the first click on Play plays, and only then is Play lit");
-            return true;
-        });
-        until ("the 0.2 s sample to end by itself", [this] { return ! host->transportPlaying() && ! win().transportView().isPlaying(); });
+        // a slow build can start and end 0.2 s of sound between two steps, so its start is counted, not looked for
+        until ("the 0.2 s sample to play and to end by itself", [this] { return host->auditionRenders() > rendersBefore && ! host->transportPlaying() && ! win().transportView().isPlaying(); });
         now ([this]
         {
             check (shown (false, false), "019: when the sample ends by itself, Play goes off");
@@ -527,6 +531,23 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         });
     }
 
+    /** A sheet that is closed twice before the message that deletes it runs is deleted once. */
+    void closedTwice()
+    {
+        now ([this]
+        {
+            sheetOwner.setSize (1200, 900);
+            sheet = SmartFolderEditor::show (sheetOwner, *model, SmartFolderEditor::forNew (*model, std::nullopt));
+            check (sheet != nullptr && sheet->onClose != nullptr, "the smart folder editor opens");
+            if (sheet == nullptr) return;
+            const auto twice = sheet->onClose;
+            twice();
+            twice();
+        });
+        until ("the smart folder editor to be deleted", [this] { return sheet == nullptr; });
+        now ([this] { check (sheetOwner.getNumChildComponents() == 0, "closed twice, the smart folder editor is deleted once"); });
+    }
+
     // ---- owner decision 43 b ------------------------------------------------------------------------------------
     static bool allInside (const juce::Component& root, const juce::Component& c, std::string& which)
     {
@@ -705,6 +726,8 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
     std::int64_t versionsBefore = 0;
     bool linked = false, hard = false;
     int rendersBefore = 0;
+    juce::Component sheetOwner;
+    juce::Component::SafePointer<SmartFolderEditor> sheet;
     std::function<void (int)> done;
     fs::path out;
     std::unique_ptr<AppModel> model;
