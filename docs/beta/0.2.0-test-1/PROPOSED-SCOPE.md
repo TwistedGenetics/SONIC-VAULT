@@ -11,7 +11,7 @@ stays on the roadmap whichever list it is in.
 |---|---|
 | Library | Everything in the Phase 1 build: libraries, scanning, search, audition, ratings, Library Health. Schema 7 libraries upgrade to 14 after a verified backup. |
 | Organisation | Groups, folders, collections, smart folders, saved searches; virtual samples in folders and collections with their Info tab; Recently deleted with Put Back; organisation backup and restore (the dialogue states what a backup does not carry); undo and redo. |
-| Sample editor | Open by ⌘E, double-click or menu; crop, reverse, normalise; fades, gain, EQ bands, stereo width; Spectrogram; breakbeat slicing into virtual samples; 16-note keyboard and MIDI audition; sample-rate conversion from 8 to 192 kHz. Originals are never modified. |
+| Sample editor | Open by ⌘E or the Edit menu (edited samples and slices also by double-click); crop, reverse, normalise; fades, gain, EQ bands, stereo width; Spectrogram; breakbeat slicing into virtual samples; 16-note keyboard and MIDI audition; sample-rate conversion from 8 to 192 kHz. Originals are never modified. |
 | Analysis | Tempo, root note, octave and key **suggestions**, stored as evidence and never as your values; new and changed files automatically, an existing library when you choose Library › Measure Suggestions. |
 | Similarity | "Identical file" and "Same audio" (exact by construction); Find Similar by measured DSP features. |
 | Export | Export of a selection, folder, collection or pack project to folders and ZIP; export previews with A/B; kit builder; pack QA; read-back verification; a failed export never leaves a pack that looks complete. |
@@ -38,8 +38,7 @@ stays on the roadmap whichever list it is in.
 
 ## 4. Known limitations
 
-The list the owner receives with the build is `KNOWN-LIMITATIONS.md` in this folder (written by Stream 3 from the beta
-record, on `integration-work/F-d52` until the checkpoint merge). Headlines: an engineering test build, ad-hoc signed; no
+The list the owner receives with the build is `KNOWN-LIMITATIONS.md` in this folder (written by Stream 3 from the beta record). Headlines: an engineering test build, ad-hoc signed; no
 hardware compatibility verified; no real-world accuracy figure exists for analysis or similarity; a backup does not carry
 virtual samples; similarity memory at one million sounds exceeds its budget; text sizes are the approved 13.5 to 15 px
 (owner item 43); nothing has been run on the owner's Mac.

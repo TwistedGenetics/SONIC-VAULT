@@ -29,7 +29,9 @@ item 2 is now to keep the repository public until the beta is out, then make it 
 
 ## Part 2. Best answered while you test the beta (none blocks it)
 
-Every item is built on the recommended answer. If you change one, it is changed after the beta.
+**Correction, 22 December 12:23:** this part first said every item was already built on the recommended answer. Checked in the
+code, that is wrong for four: 21, 22, 25 and part of 34, now marked. The others are built as recommended. If you change one, it is
+changed after the beta.
 
 | # | Decision (as built) | Recommended | If you choose otherwise |
 |---|---|---|---|
@@ -44,16 +46,16 @@ Every item is built on the recommended answer. If you change one, it is changed 
 | 18 | **Q67.** Export screens 01 to 05 and F's additions. | Approve 01 to 05. | Reworked. |
 | 19 | **Q20.** Five organisation defaults from the earlier package. | Confirm all five. | Changed individually. |
 | 20 | **Q39.** Editor appearance items A-1 to A-4, A-7. | As built. | Reworked. |
-| 21 | **Q6.** Edited samples and slices appear under an "Edited samples" sidebar entry. | (b), as built provisionally. | (a) under their original, or (c) mixed into All Samples. |
-| 22 | **Q10.** The editor opens by double-click, right-click menu and ⌘E. | All three. | Fewer ways to open it. |
+| 21 | **Q6.** Edited samples and slices appear under an "Edited samples" sidebar entry. | (b). **Not built:** today they show only in the folders and collections you put them in. | (a) under their original, or (c) mixed into All Samples. |
+| 22 | **Q10.** The editor opens by double-click, right-click menu and ⌘E. | All three. **Partly built:** ⌘E and the Edit menu for any sample; double-click only for edited samples and slices. | Fewer ways to open it. |
 | 23 | **Q11, Q13.** Names: "<name> edit", slices "<name> S01"; a marker you move becomes yours. | Yes. | Other naming. |
 | 24 | **Q12.** Keyboard velocity: square law (softer at low velocities). | Square law. | Linear. |
-| 25 | **Q33.** A Root note field for the keyboard, no zone control yet. | Yes. | Zone control added later. |
+| 25 | **Q33.** A Root note field for the keyboard, no zone control yet. | Yes. **Not built:** the root is shown, not editable there. | Zone control added later. |
 | 26 | **Q14.** Row command wording. (Dragging rows onto sidebar folders is in Part 3.) | Approve the wording. | Reworded. |
 | 27 | **Q15.** Deleted virtual samples go to "Recently deleted" and are never removed for good except by "Delete Now". | Yes. | Automatic final deletion after a period. |
 | 28 | **Q16.** An independent copy keeps name, rating, favourite, colour, notes and lineage. | Yes. | " copy" added to the name. |
 | 29 | **Q17, Q18.** Smart folders: All / Any inside the sentence; saved searches from the magnifier. | As built. | A separate switch or button. |
-| 34 | **Q42, Q43, Q72.** Relative keys shown as a pair; a "Use suggestion" button, nothing filled automatically; existing libraries are measured only when you choose Library › Measure Suggestions. | Yes to all three. | (Q72) automatic measuring means about an hour of background work per 100,000 files after installing. |
+| 34 | **Q42, Q43, Q72.** Relative keys shown as a pair; a "Use suggestion" button, nothing filled automatically; existing libraries are measured only when you choose Library › Measure Suggestions. | Yes to all three. **Partly built:** only the last; there is no "Use suggestion" button and no paired keys yet. | (Q72) automatic measuring means about an hour of background work per 100,000 files after installing. |
 | 36 | **Q62, Q69.** Pack-QA errors block an export; MPC programs are written only when you tick the box. | Yes to both. | Errors become warnings; programs written by default while unverified. |
 | 38 | **Q59, Q60.** Kept renders are deleted after a two-step confirmation; one still used by a pack project cannot be chosen. | Yes. | Moved to the Trash instead. |
 | 39, 40, 41 | **Q63 to Q66.** Manifest inside generic packs and beside device packs; kit builder as a sheet with 16 pads; preview A/B level-matched. | Yes to all. | Reworked. |

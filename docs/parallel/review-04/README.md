@@ -1,7 +1,7 @@
 # Independent engineering review package 04 (for ChatGPT)
 
-Prepared by the lead under D-52 §5 and D-53 §7. Started 22 December 2026; sections marked **pending** are being written by
-the streams and are added here as they arrive. **Everything in this package is implementation-reported** (measured and
+Prepared by the lead under D-52 §5 and D-53 §7. Completed 22 December 2026, 12:23 UTC; cross-platform results are added when the
+checkpoint's CI run finishes. **Everything in this package is implementation-reported** (measured and
 written by the people who built it) **unless the "Independently accepted" column says otherwise.** As of this version
 the only independently confirmed facts are the reviewer's own check of GitHub Actions run 50972931882.
 
@@ -16,7 +16,7 @@ the only independently confirmed facts are the reviewer's own check of GitHub Ac
 | CI run | 50972931882: macOS 710/714, Windows 693/697, Linux ASan/UBSan 705/709, macOS TSan 707/711, Linux GUI and screenshots passed |
 | DMG of that run | `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-e392b525-macOS.dmg`, SHA-256 `5fdb51042ef1a3ba1a4ebaebf4b8d0ce2d299dc03d25010dea4908138ea81a43` (CI test build, ad-hoc signed) |
 | Full run history | `docs/parallel/INTEGRATION-TESTS.md` (runs 1 to 26, every failure list) |
-| Stream sections | `stream-1.md` (loader, migrations, SQLite, ADR-0031 to 0033): **complete**. `stream-2.md` (stretch measurement, mono, vintage, isolation audit, near duplicates, key; Q13, Q23, Q24, Q36, Q40, Q48, Q49, Q53, Q56): **complete**. `stream-3.md` (export integrity; Q2 part, Q25 export side, Q61): written; **export transactions and dither pending** |
+| Stream sections | `stream-1.md` (loader, migrations, SQLite, ADR-0031 to 0033): **complete**. `stream-2.md` (stretch measurement, mono, vintage, isolation audit, near duplicates, key; Q13, Q23, Q24, Q36, Q40, Q48, Q49, Q53, Q56): **complete**. `stream-3.md` (export integrity, export transactions, dither policy; Q2 part, Q25, Q61): **complete** |
 
 ## 2. The four failing gating tests (all intended, all visible, none to be weakened)
 
@@ -37,8 +37,9 @@ the only independently confirmed facts are the reviewer's own check of GitHub Ac
 | 4 | Acceptance criteria changed after measurement (three cases) | Integrity of the acceptance record | Disclosed; original and changed values kept | §7 |
 | 5 | S-5 fit defect H1: 7 of 56 recorded T2 verdicts used the fit outside its reliable range (none would change by zero crossings) | Integrity of an acceptance instrument | Gating; correction proposal pending | §6 |
 | 6 | Similarity memory at one million sounds: 1,120 to 1,453 MiB added against 1 GB | Budget miss at a size not yet real | Recorded as a miss; options to be measured | §9 |
+| 6a | Export interrupted during its commit could leave a pack without its manifest | A pack that looks complete and is not | Fixed for a process that ends; ordered flushes for removed storage; real media and power loss untested | §13; `stream-3.md` A.6 |
 | 7 | Export to a destination that refuses the planned names (Windows; exFAT/FAT32 by reasoning) | Failed export, no data loss | Fixed with a destination probe (`8d8ce959`); Windows confirmed in run 26; real exFAT/FAT32 volume not tested | INTEGRATION-TESTS runs 24 to 26 |
-| 8 | Export dither: the planner asks for TPDF on every integer render or conversion (`Planner.cpp:36`), while the screen and `Planner.h:119` say only when the word length is reduced | Label and behaviour disagree; audible only as dither noise where none was expected | Found by Stream 3 while writing the package; whether the renderer dithers in those cases is not yet checked | `stream-3.md` Q25 |
+| 8 | Export dither: noise was added to samples that were already exact (same or longer word) | Audible only as low-level noise; the screen said otherwise | Fixed by policy, proposed and not accepted | §14; `stream-3.md` B.3 |
 | 9 | The screenshot comparison tolerance passes a two-text change (Stream A's finding) | A changed screen could pass CI | Open; checked by eye meanwhile | KI register |
 
 ## 4. SQLite 3.55.0 and database protection
@@ -153,17 +154,30 @@ to 0.7.0 and root-note/0.5.0 and 0.6.0 do not exist: ERROR.
 
 ## 13. Export transaction integrity (D-55 finding 1)
 
-The reviewer's concern, and Stream 3's own disclosed gap: a process ended between the two renames (pack moved into place,
-beside-manifest not yet) is untested, so a completed-looking device pack could exist without its separate manifest. The
-transaction and recovery design, the stage × fault table and its deterministic tests: **pending** (`stream-3.md`).
-Already reported (implementation-reported, Linux): 44 failure cases and an abort helper that ends the process at every
-file an export creates leave nothing that looks finished; an all-failed export now fails with `nothing_written`.
+Design `export-transaction/1`, full fault table and tests: `stream-3.md` A.6. The pack is the completion marker and the last
+thing put in place, by one rename: `sealed` written, previous export moved aside, flush, beside-manifest, flush, **pack
+(commit point)**, flush, `committed`, staging removed. The next start rolls back anything interrupted before the commit point
+(previous export restored; our manifest removed only if its hash matches) and tidies anything after it. An interrupted job is
+always recorded as failed. The flushes between steps were added in the lead's review: without them, storage pulled mid-commit
+could have kept the pack and lost its manifest, which is the reviewer's finding in another form.
+
+Tested on Linux with injected faults and a process ended just before and just after each rename: 8 test cases, 7,879
+assertions. **Not tested:** a real exFAT or FAT32 card, a card pulled out, power loss, macOS, Windows. On Windows the folder
+flush does nothing; on macOS it is `fsync`, not `F_FULLFSYNC`. Where a volume has no exclusive rename, a check-then-rename
+window remains.
+
+Questions for the reviewer: should an interrupted export whose pack is complete stay `failed`, or be verified and recorded
+`completed`; is `completed_with_errors` right when the final flush fails; should macOS use `F_FULLFSYNC`?
 
 ## 14. Dither behaviour (D-55 finding 2)
 
-Reported fact: `Planner.cpp:36` requests TPDF on every integer render or conversion; the export screen and `Planner.h:119`
-say "When reducing (TPDF)". Whether the renderer dithers in the extra cases, and how many times dither is applied across
-stages, has not been measured. The measurements per case (bit-perfect copy, reduction, expansion, rate conversion,
-processed audio to integer, float exports, multiple stages), the proposed policy table and its numerical tests:
-**pending** (`stream-3.md`, "Dither policy (proposed, for ChatGPT)"). Nothing about dither is accepted.
+Measurements and the proposed policy, one test per row: `stream-3.md` B.3. **Proposed, not accepted.** The renderer applies
+exactly the dither it is asked for, once. The defect was in the export planner, which asked for TPDF on every integer render,
+so 16-bit audio written again at 16 bits, or widened to 24, had noise added to samples that were already exact. It now asks for
+dither only after a real reduction, a rate or channel change, a recipe, or a float, lossy or 32-bit-integer source; never for a
+copy or float output; once, in the last step. Error variance in LSB² for float32 to 16-bit: 0.0840 undithered (1/12 expected),
+0.2493 with one TPDF stage (1/4), 0.4997 with two (1/2). A two-step export measures 0.2519: dithered once.
 
+Questions for the reviewer: dither when a recipe only trims or reverses (the samples are exact, but the planner does not
+inspect recipes, so it dithers); dither when resampling to a longer word; the expected-variance reference (Lipshitz, Wannamaker
+and Vanderkooy, JAES 1992) was **cited from memory and needs confirming**. Not measured: FLAC and AIFF decoders, stereo, other rates.
