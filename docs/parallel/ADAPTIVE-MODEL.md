@@ -30,6 +30,7 @@ evidence (former C), then near duplicates (former E), then key and analysis (for
 | 22 Dec 09:27 | 3 | Stream 2's first worker (former C) finished and stopped (`C-d52` `43e789ee`); its second (former E) started on near duplicates |
 | 22 Dec 09:57 | 3 | Stream 3 finished its P1 list (`F-d52` `5c4ba886`) and has one short follow-up; it stops after it until the checkpoint |
 | 22 Dec 09:59 | 2 to 3 | Stream 2's second worker (former E) finished (`E-d52` `9f444e98`); its third (former D) started on key and the port report. Stream 3 on a short follow-up; Stream 1 running |
+| 22 Dec 10:26 | 2 | Stream 3 suspended (D-54 §5: no meaningful authorised work left before the checkpoint; `F-d52` `fc93d7bc`; P2.6 and P3 outstanding). Streams 1 and 2 running |
 
 ## 3. Preserved checkpoints (nothing is deleted, reset or restarted; rule 11)
 

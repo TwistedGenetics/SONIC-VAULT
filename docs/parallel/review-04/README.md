@@ -16,7 +16,7 @@ the only independently confirmed facts are the reviewer's own check of GitHub Ac
 | CI run | 50972931882: macOS 710/714, Windows 693/697, Linux ASan/UBSan 705/709, macOS TSan 707/711, Linux GUI and screenshots passed |
 | DMG of that run | `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-e392b525-macOS.dmg`, SHA-256 `5fdb51042ef1a3ba1a4ebaebf4b8d0ce2d299dc03d25010dea4908138ea81a43` (CI test build, ad-hoc signed) |
 | Full run history | `docs/parallel/INTEGRATION-TESTS.md` (runs 1 to 26, every failure list) |
-| Stream sections | `stream-1.md` (core, organisation, stability), `stream-2.md` (DSP, editor, intelligence), `stream-3.md` (export, product): **pending** |
+| Stream sections | `stream-1.md` (core, organisation, stability): **pending**, on `integration-work/A-d52`. `stream-2.md` (DSP, editor, intelligence): editor, mono, vintage, stretch measurement and near duplicates written, key **pending**, on `integration-work/E-d52` then `D-d52`. `stream-3.md` (export integrity; Q2 part, Q61, Q25 export side) and its appendix: written, on `integration-work/F-d52` `fc93d7bc`. All are merged to the integration branch at the checkpoint |
 
 ## 2. The four failing gating tests (all intended, all visible, none to be weakened)
 
@@ -38,7 +38,8 @@ the only independently confirmed facts are the reviewer's own check of GitHub Ac
 | 5 | S-5 fit defect H1: 7 of 56 recorded T2 verdicts used the fit outside its reliable range (none would change by zero crossings) | Integrity of an acceptance instrument | Gating; correction proposal pending | §6 |
 | 6 | Similarity memory at one million sounds: 1,120 to 1,453 MiB added against 1 GB | Budget miss at a size not yet real | Recorded as a miss; options to be measured | §9 |
 | 7 | Export to a destination that refuses the planned names (Windows; exFAT/FAT32 by reasoning) | Failed export, no data loss | Fixed with a destination probe (`8d8ce959`); Windows confirmed in run 26; real exFAT/FAT32 volume not tested | INTEGRATION-TESTS runs 24 to 26 |
-| 8 | The screenshot comparison tolerance passes a two-text change (Stream A's finding) | A changed screen could pass CI | Open; checked by eye meanwhile | KI register |
+| 8 | Export dither: the planner asks for TPDF on every integer render or conversion (`Planner.cpp:36`), while the screen and `Planner.h:119` say only when the word length is reduced | Label and behaviour disagree; audible only as dither noise where none was expected | Found by Stream 3 while writing the package; whether the renderer dithers in those cases is not yet checked | `stream-3.md` Q25 |
+| 9 | The screenshot comparison tolerance passes a two-text change (Stream A's finding) | A changed screen could pass CI | Open; checked by eye meanwhile | KI register |
 
 ## 4. SQLite 3.55.0 and database protection
 
