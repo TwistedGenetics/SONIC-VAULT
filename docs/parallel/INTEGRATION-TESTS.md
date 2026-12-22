@@ -248,6 +248,16 @@ open). Every other macOS app step passed (export self-test 40/40). DMG SHA-256 o
 `897c7f79bb157ce9b680ab7ac4d67d7866d6f4483bd4de82fb2d0734bd3204b4`. **No head after run 23 is fully tested; run 23's `1a58ba3b` remains the
 latest clean one** (and it ran before H1 was gating and without the later fixes).
 
+**Run 26 (`e392b525`, run 50972931882, 22 Dec 04:35 to 05:19; read 05:19): clean apart from the four intended gating failures on every job.**
+Run 25 plus F-gui5 `21b79e00`, E-app3 `d31c8201` and A-beta7 `be7fde00`. Windows 693/697 (all nine profile read-back tests pass); macOS
+710/714, no abort, every app step passing, export self-test 40/40; Linux ASan/UBSan 705/709, no sanitizer report; macOS TSan 707/711, no
+warning; Linux GUI passed. DMG `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-e392b525-macOS.dmg`, SHA-256
+`5fdb51042ef1a3ba1a4ebaebf4b8d0ce2d299dc03d25010dea4908138ea81a43`. Run 25's macOS failure was the regression test's own assumption (a 60 ms
+sleep against the loader's early hand-over after about 0.1 s; A reproduced the identical message by lengthening the sleep; no double callback
+is possible from the code); the test no longer sleeps and counts callbacks per request. One macOS pass does not prove it: the old test also
+passed in runs 23 and 24. Locally at `79a28d41` (same code): gui suite 705/709, only the four intended; editor, evidence and integration
+self-tests exit 0, 0 sanitizer reports.
+
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks
 (rows "Rendering" and "Organisation and editor GUI" above), and the migration register updated.

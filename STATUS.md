@@ -5,6 +5,11 @@
 **Current session:** [docs/parallel/SESSION-2026-12-14.md](docs/parallel/SESSION-2026-12-14.md) (resumed 13 Dec 23:52; task in `TASK.md`).
 
 ## Now (15 December, 02:38 UTC)
+- **22 December 05:19 UTC. Latest fully tested integration head: `e392b525`, run 26 (50972931882): only the four intended gating failures on
+  every job**; DMG SHA-256 `5fdb51042ef1a3ba1a4ebaebf4b8d0ce2d299dc03d25010dea4908138ea81a43`. It holds every stream's work to this hour. Run 25's
+  macOS failure was A's regression test assuming a sleep; fixed in the test (KI-74 stays open for more macOS runs). All six agents are now idle:
+  the remaining work waits on owner answers (Q1 to Q76; Q5 creates the beta branch) or the independent reviewer (tg.channels/1,
+  near-duplicate/0.2, the S-5 fit and stereo instrument). The bullets below are superseded where they differ.
 - **22 December 04:10 UTC.** Runs 24 and 25 carried three more rounds from all streams. Run 25 (`9b458182`) is NOT clean: Windows had one test
   defect left (fixed in F-gui5, not yet run) and **macOS failed A's new ClipLoader regression test once (2 callbacks where 1 is expected;
   intermittent; cause not yet known, Stream A)**. Found and fixed on the way: an export defect (names the destination file system refuses)
