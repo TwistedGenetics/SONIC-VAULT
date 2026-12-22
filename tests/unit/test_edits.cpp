@@ -1,5 +1,6 @@
 // Round 5: reset, clear and set for your metadata (SV-R24), and warning acknowledgements (SV-R29).
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include "TestSupport.h"
 #include "sv/db/Database.h"
 #include "sv/library/Edits.h"
@@ -471,11 +472,11 @@ TEST_CASE ("Batch edit measurement: time per statement for a rating, a tag and a
     };
     auto batch = [&] (const char* what, const std::string& field, const std::function<void (std::int64_t)>& change)
     {
-        std::vector<lib::UserFieldState> before;
+        std::vector<lib::UserFieldState> before, after;
         timed (what, [&]
         {
             sv::db::Transaction t (*db);
-            for (auto id : ids) { before.push_back (lib::captureUserField (*db, id, field)); change (id); (void) lib::captureUserField (*db, id, field); }
+            for (auto id : ids) { before.push_back (lib::captureUserField (*db, id, field)); change (id); after.push_back (lib::captureUserField (*db, id, field)); }
             t.commit();
         });
         timed ("  its undo", [&]
@@ -484,14 +485,20 @@ TEST_CASE ("Batch edit measurement: time per statement for a rating, a tag and a
             for (std::size_t i = 0; i < ids.size(); ++i) lib::restoreUserField (*db, ids[i], before[i], false);
             t.commit();
         });
+        timed ("  its redo", [&]
+        {
+            sv::db::Transaction t (*db);
+            for (std::size_t i = 0; i < ids.size(); ++i) lib::restoreUserField (*db, ids[i], after[i], false);
+            t.commit();
+        });
     };
     auto together = [&] (const char* what, const std::string& field, const std::function<void (std::int64_t)>& change)
     {
-        std::vector<lib::UserFieldState> before;
+        std::vector<lib::UserFieldState> before, after;
         timed (what, [&]
         {
             sv::db::Batch t (*db);
-            for (auto id : ids) { before.push_back (lib::captureUserField (*db, id, field)); change (id); (void) lib::captureUserField (*db, id, field); }
+            for (auto id : ids) { before.push_back (lib::captureUserField (*db, id, field)); change (id); after.push_back (lib::captureUserField (*db, id, field)); }
             t.commit();
         });
         timed ("  its undo", [&]
@@ -499,6 +506,14 @@ TEST_CASE ("Batch edit measurement: time per statement for a rating, a tag and a
             sv::db::Batch t (*db);
             std::vector<std::pair<std::int64_t, const lib::UserFieldState*>> states;
             for (std::size_t i = 0; i < ids.size(); ++i) states.emplace_back (ids[i], &before[i]);
+            lib::restoreUserFields (*db, states, false);
+            t.commit();
+        });
+        timed ("  its redo", [&]
+        {
+            sv::db::Batch t (*db);
+            std::vector<std::pair<std::int64_t, const lib::UserFieldState*>> states;
+            for (std::size_t i = 0; i < ids.size(); ++i) states.emplace_back (ids[i], &after[i]);
             lib::restoreUserFields (*db, states, false);
             t.commit();
         });
@@ -613,6 +628,9 @@ void requireSame (sv::db::Database& a, sv::db::Database& b)
 
 TEST_CASE ("Batch edits store exactly what editing one sample after another stored: edit, undo and redo, row by row, with your, locked, rejected and cleared values (SV-R26, SV-BETA-022)", "[edits][batch]")
 {
+    // Undo reads the names again whatever state the library is in, and what it finds depends on the library's purpose.
+    const std::string libraryIs = GENERATE (as<std::string>(), "online", "offline", "disabled", "reference");
+    INFO ("the library is " << libraryIs);
     TempDir dir;
     const auto fileA = dir.path / "old.sqlite", fileB = dir.path / "new.sqlite";
     {
@@ -643,6 +661,8 @@ TEST_CASE ("Batch edits store exactly what editing one sample after another stor
                 default: break;
             }
         }
+        db->exec (libraryIs == "disabled" ? std::string ("UPDATE libraries SET enabled = 0") : libraryIs == "reference" ? std::string ("UPDATE libraries SET purpose = 'reference'")
+                                                                                             : "UPDATE libraries SET state = '" + libraryIs + "'");
         db->exec ("PRAGMA wal_checkpoint(TRUNCATE)");
     }
     fs::copy_file (fileA, fileB);
@@ -739,6 +759,12 @@ TEST_CASE ("A batch is one transaction: a part that fails takes everything back,
             t.commit();
         }());
         CHECK (everything (*db) == was);
+        CHECK_FALSE (db->inTransaction());
+        const int hadTags = (int) lib::captureUserField (*db, 2, "tags").tags.size();
+        lib::setRating (*db, 1, 4);                                                  // the next edit, and the next batch, work
+        { sv::db::Batch t (*db); lib::addTag (*db, 2, "kept"); t.commit(); }
+        CHECK (db->scalarInt ("SELECT rating FROM sample_user WHERE sample_id = 1") == 4);
+        CHECK ((int) lib::captureUserField (*db, 2, "tags").tags.size() == hadTags + 1);
     }
     SECTION ("a part that failed and was caught: the batch refuses to commit")
     {
@@ -770,6 +796,18 @@ TEST_CASE ("A batch is one transaction: a part that fails takes everything back,
         REQUIRE (two.step()); CHECK (two.int64 (0) == 10);
         two.reset();
         t.commit();
+    }
+    SECTION ("a statement still held in the middle of its rows when the batch commits holds no snapshot")
+    {
+        auto other = sv::db::openLibraryDatabase (file);
+        sv::db::Batch t (*db);
+        auto held = db->prepare ("SELECT id FROM sample_files ORDER BY id");
+        REQUIRE (held.step());
+        lib::setRating (*db, 1, 4);
+        t.commit();
+        lib::setRating (*other, 2, 3);                                               // another connection writes,
+        CHECK_NOTHROW (lib::setRating (*db, 3, 2));                                  // then this one, with `held` still alive
+        CHECK (db->scalarInt ("SELECT rating FROM sample_user WHERE sample_id = 2") == 3);
     }
     SECTION ("another connection writes at once afterwards; a batch inside a transaction is refused")
     {
