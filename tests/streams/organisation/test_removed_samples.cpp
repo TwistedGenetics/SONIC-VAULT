@@ -153,6 +153,31 @@ TEST_CASE ("SV-ENG-005: a library from an earlier build keeps back the ids its u
     CHECK (db->checkIntegrity (false).ok);
 }
 
+TEST_CASE ("SV-ENG-005: after an earlier build added and removed files, this one still gives out no id at or below the floor", "[library][removed]")
+{
+    Libraries l;
+    l.add ("First");
+    const auto second = l.add ("Second");
+    std::int64_t floor = 0;
+    {
+        auto db = sv::db::openLibraryDatabase (l.file);
+        sv::library::removeLibrary (*db, second);
+        floor = floorOf (*db);
+        // The earlier build: SQLite chooses the id, and nothing is kept back when the rows go.
+        const char* add = "INSERT INTO sample_files (uuid, library_id, folder_id, rel_path, filename, extension, size_bytes, mtime_ns, first_seen_at, last_seen_at)"
+                          " SELECT lower(hex(randomblob(16))), library_id, folder_id, hex(randomblob(8)), 'x.wav', 'wav', 1, 1, 'now', 'now' FROM sample_files LIMIT 1";
+        db->exec (add);
+        const auto reused = db->lastInsertId();
+        CHECK (reused <= floor);                                          // what that build does in between is its own (a stated limit)
+        db->exec (add);
+        db->exec ("DELETE FROM sample_files WHERE id = " + std::to_string (reused + 1));
+    }
+    const auto third = l.add ("Third");
+    auto db = sv::db::openLibraryDatabase (l.file);
+    CHECK (*samplesOf (*db, third).begin() > floor);
+    CHECK (floorOf (*db) == floor);
+}
+
 TEST_CASE ("SV-ENG-005: a scan of 1,000 files after a removal numbers them above the ids kept back", "[library][removed]")
 {
     Libraries l;

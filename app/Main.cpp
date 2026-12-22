@@ -5529,12 +5529,19 @@ private:
             r.m->undo();
             const bool second = r.rating (r.a[0]) == 0 && r.rating (r.a[1]) == 3 && r.rating (r.a[2]) == 0 && others();
             const auto said = r.m->statusText();
+            // The partly removed step again: Redo and Undo give the same for the files that remain, and say it each time.
+            auto kept = [&] { return std::vector<int> { r.rating (r.a[0]), r.rating (r.a[1]), r.rating (r.a[2]) }; };
+            r.m->redo();
+            const bool again = kept() == std::vector<int> { 5, 5, 5 } && others() && r.m->statusText().find ("Redo left out 3 of 6 samples") != std::string::npos;
+            r.m->undo();
+            check (again && kept() == std::vector<int> { 0, 3, 0 } && others() && r.m->statusText() == said,
+                   "SV-ENG-005: Undo, Redo and Undo of a partly removed step give the same for the files that remain, with the line each time");
             r.m->undo();
             const bool third = nodes() == 0;
             r.m->undo();
             const bool fourth = r.rating (r.a[1]) == 0 && ! r.m->canUndo();
             check (first && second && third && fourth, "SV-ENG-005: Undo takes back every step about files still there, in order, with organisation steps in between");
-            check (said.find ("left out 3 of 6 samples") != std::string::npos, "SV-ENG-005: one line says what Undo left out: " + said);
+            check (said.find ("Undo left out 3 of 6 samples") != std::string::npos, "SV-ENG-005: one line says what Undo left out: " + said);
             int redone = 0;
             while (r.m->canRedo() && redone < 9) { r.m->redo(); ++redone; }
             check (redone == 4 && nodes() == 2 && r.rating (r.a[0]) == 5 && r.rating (r.a[1]) == 5 && r.rating (r.a[2]) == 5 && others(),
