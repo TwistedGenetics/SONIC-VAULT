@@ -72,6 +72,9 @@ method is integrated; a clash is resolved by the lead.
 | Vector index | `ann-index/ivfflat-f16-0.1-proto` | E | `sv_similarity` (`IvfFlat.h`); `prototypes/similarity` | IVF-Flat (float16 list copy, exact scores) |
 | Exact search | `ann-index/bruteforce-f16-0.1-proto` | E | `sv_similarity` (`VectorIndex.h`); `prototypes/similarity` | exact float16 search |
 | Vector index | `ann-index/hnsw-f16-0.1-proto` | E | `sv_similarity` (`Hnsw.h`) | own HNSW written from the published algorithm, for the trade-off study only (E `fe55d24`); not a production choice; 100k sandbox comparison in E `500b3fa` (recall@10 0.938/0.969/0.983 at ef 64/128/256; insert 6.3 ms, over the 1 ms draft budget) |
+| Vector index (study only) | `ann-index/hnsw-f16-0.2-proto` | E | `sv_similarity` (`Hnsw.h`, `HnswParams::keepPrunedConnections`, off by default) | 0.1 plus the paper's keepPrunedConnections; a study option, not adopted; SVHN v1 cannot record it, so `save()` refuses it (E `2ea6ec1`); measured in RESULTS.md §3.9 (E `03ec266`) |
+| Pitch variants | `pitch-variant/0.2-proto` | E | `prototypes/similarity` (`pitch_variants.py`); `sv_similarity` (`PitchVariant.h`, `PitchVariantVersion::v02`) | 0.1 with one change, the shift must beat no shift by 0.001 (E-113 tie margin); 0.1 stays frozen and the default; thresholds per classification (D-43 to D-45) (E `50fec56`) |
+| Keep earlier decisions | `keep-decisions/0.1-proto` | E | `sv_similarity` (`KeepDecisions.h`) | "Keep my earlier decisions" after a decoder update (D-46): preview, confirmed apply, undo; keeps a pair decision only with frames_identical evidence; audit trail in migration 0011 (E `978c7d8`, fix `567fd3f`) |
 | Mock embedding (tests only) | model `sv-mock-embedding` `1.0`, preprocessing `mock-preproc-1` | E | `MockEmbedding.h`, `prototypes/similarity/mock_embedding.py` | deterministic C2 vectors for tests; never installed or shipped |
 | Embedding export (tool) | `export-embeddings/0.1-proto` | E | `prototypes/similarity/export_embeddings.py` | reads a copy of a schema-11 database; runs on the owner's library only with his permission |
 | Naming template | `naming-template/1.0` | F | `sv_export` | template grammar and filters for export names |
@@ -99,7 +102,8 @@ version than it knows.
 | IVF-PQ index file | `SVIP` v1 | E | `sv_similarity` `IndexFile.cpp` | little-endian, xxh3-128 checksum, refuses other vectors; a cache, rebuilt rather than migrated |
 | IVF-Flat index file | `SVIF` v1 | E | `sv_similarity` `IvfFlat.cpp` | the same rules; vectors stay in the vector file |
 | HNSW index file | `SVHN` v1 | E | `sv_similarity` `Hnsw.cpp` | xxh3-128 checksum, rows inside, level-generator state saved; a cache, rebuilt rather than migrated |
-| Generated vectors | `sv-e-cpp-space/1` | E | `sv_similarity_bench generate` | the clustered model of `vectors.py` ported to C++; development and the reference-Mac part A only |
+| Generated vectors | `sv-e-cpp-space/1` | E | `sv_similarity_bench generate` | **DEFECTIVE, not to be used:** its chunks repeated each other's rows (100k held 20,773 distinct rows, 1M 45,196); every result on it is INVALID (E `7d41d92`, RESULTS.md §3.9); replaced by /2 |
+| Generated vectors | `sv-e-cpp-space/2` | E | `sv_similarity_bench generate` | the same model with independent chunk streams; `generate` refuses a set whose rows are not all distinct and records `distinct_rows` (E `b5f4944`); development and the reference-Mac part A only |
 | Vector store file | `SVVS` v1 | E | `sv_similarity` `VectorStore.h/.cpp` | float16 rows and ids, xxh3-128 checksum; a cache |
 | Benchmark vectors | `sv-e-bench-vectors/1` | E | `prototypes/similarity/vectors.py` | development only |
 | Pitch-candidate pool | `sv-e-pitch-pool/2` (replaces /1; adds related recall); pairs `sv-e-pitch-pairs/1` | E | `prototypes/similarity/export_pitch_pool.py`; read by `sv_similarity_bench pitchinv` | generated data, development only |
