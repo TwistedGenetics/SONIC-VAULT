@@ -3,21 +3,20 @@
 Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any interruption, read this first, then act on
 "Exact next actions". History is in `SESSION-2026-12-14.md`; the model is in `ADAPTIVE-MODEL.md`.
 
-**Updated:** 22 December 2026, 11:59 UTC (check-in: both workers verified working; Stream 1 in its final ThreadSanitizer pass, the export worker running its tests). **State: RUNNING.**
+**Updated:** 22 December 2026, 12:02 UTC. **State: RUNNING** (one worker; the lead holds two merged branches locally).
 
 ## Objective
 
 SONIC-VAULT 0.2.0 Integrated Beta Test 1: one integration checkpoint with the essential corrections, one full CI matrix,
 a macOS Apple Silicon DMG (an engineering test build until the owner approves a beta).
 
-## Active workers (2)
+## Active workers (1)
 
 | Worker | Agent id | Branch and worktree | Doing now | Stops when |
 |---|---|---|---|---|
-| Stream 1 (former A) | `a032969479c99a351` | `integration-work/A-d52`, `sv-wt/int-A` | Full local suite on the final head; final ThreadSanitizer pass on the loader; record sections 5 and 6 | It reports; then it is suspended unless the CI run finds something in its modules |
 | Export worker (former F, temporary) | `ac3b4d4e73e99aa48` | `integration-work/F-d52`, `sv-wt/int-F` | Export transaction and recovery (finding 1), then dither (finding 2), then the item 43 text-size comparison | It reports; then suspended |
 
-Suspended: **Stream 2, complete for this checkpoint** (`integration-work/S2-review04` `3234080e` carries the former C, D and E work and all of `review-04/stream-2.md`; merged into the lead's local integration tree, not pushed). Suspended with checkpoints: former D (`a823e6527c0ebd85f`), former B (`ad80b60a42e472843`, `B-d52` `318527b1`), former C (`a4fe2ea96f8cbeb6b`, `C-d52`
+Suspended: **Stream 1, complete for this checkpoint** (`a032969479c99a351`, `integration-work/A-d52` `457bc3a0`; full local suite 719 of 727 passed with the four intended failures and four skips; loader tests 1,000/1,000 and 600/600 under ThreadSanitizer with no reports; Linux only, KI-74 open). **Stream 2, complete for this checkpoint** (`integration-work/S2-review04` `3234080e` carries the former C, D and E work and all of `review-04/stream-2.md`; merged into the lead's local integration tree, not pushed). Suspended with checkpoints: former D (`a823e6527c0ebd85f`), former B (`ad80b60a42e472843`, `B-d52` `318527b1`), former C (`a4fe2ea96f8cbeb6b`, `C-d52`
 `43e789ee`), former E (`afd7632dc62239add`, `E-d52` `9f444e98`). Resume any agent with a message to its id; never re-create.
 
 ## Latest commits
@@ -40,7 +39,7 @@ specification; export failure safety (44 cases), three export defects fixed, lab
 
 ## Outstanding before the integration checkpoint
 
-1. Stream 1's final suite, TSan pass and report.
+1. Done: Stream 1 reported. The lead's local integration tree (`sv-wt/int3`, not pushed) holds `e392b525` + `S2-review04` + `A-d52`; each diff was read for removed assertions (the loader tests were rewritten without sleeps and assert more, not less).
 2. Export transaction integrity with fault injection (P0); dither policy, fix and evidence (P1).
 3. Review 04, Stream 2's part: complete (`S2-review04` `3234080e`).
 4. Lead: merge `A-d52`, `D-d52` (which carries C and E), `F-d52` into the integration branch; add the Linux dependency

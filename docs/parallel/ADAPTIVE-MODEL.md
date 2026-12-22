@@ -34,6 +34,7 @@ evidence (former C), then near duplicates (former E), then key and analysis (for
 | 22 Dec 10:42 | 3 | D-55: the former export worker is reactivated temporarily for two reviewer findings (export transaction integrity; dither behaviour) and the item 43 text-size comparison. Justification: named by the owner, independent files (`sv_export`, export sheets), defined deliverables, needed before the checkpoint. It is suspended again when they are pushed |
 | 22 Dec 11:39 | 3 | Stream 2's third worker (former D) finished (`D-d52` `53868953`); the former C worker has a short documentation task for Review 04, then former E. Stream 1 and the export worker running |
 | 22 Dec 11:44 | 2 | Stream 2 suspended: its Review 04 part is complete (`S2-review04` `3234080e`). Stream 1 and the temporary export worker running |
+| 22 Dec 12:02 | 1 | Stream 1 suspended: P0-1, P0-2 and its P1 items are pushed (`A-d52` `457bc3a0`). Only the temporary export worker is running |
 
 ## 3. Preserved checkpoints (nothing is deleted, reset or restarted; rule 11)
 
@@ -63,8 +64,8 @@ Classification is the lead's proposal. **Deferring any approved functionality fr
 
 | # | Item | Stream | State |
 |---|---|---|---|
-| P0-1 | Intermittent macOS ClipLoader failures (KI-74): application or harness, shown with deterministic tests, accepted by the reviewer | 1 | Implementation-reported as a test defect twice (runs 20 and 25); **not resolved** until reviewed and repeated on macOS |
-| P0-2 | Migration 7 → 14 cannot damage an existing library: kill during migration, backup failure, disk full, read-only volume | 1 | Backup-first and the 3.55.0 downgrade check exist; the interrupted and failure paths are being tested |
+| P0-1 | Intermittent macOS ClipLoader failures (KI-74): application or harness, shown with deterministic tests, accepted by the reviewer | 1 | Deterministic tests written (5 cases, 11 paths, no sleeps; Linux: 1,000/1,000, ThreadSanitizer 600/600, no reports). **Not resolved:** nothing has run on macOS; awaiting the CI run and the reviewer |
+| P0-2 | Migration 7 → 14 cannot damage an existing library: kill during migration, backup failure, disk full, read-only volume | 1 | Nine test cases written and passing on Linux (59/59, one skipped as root); a 0-byte failed backup was found and fixed; the backup is now verified before migrating (ADR-0034). Not yet run on macOS, Windows or SQLite 3.55.0; the kill tests cannot run on Windows |
 | P0-3 | SQLite 3.55.0 (KI-73 WAL-reset fix) independently accepted | 1, reviewer | Evidence package exists; reviewer has not answered |
 | P0-4 | **Export transaction integrity (D-55 finding 1):** an interrupted export can leave a completed-looking pack without its beside-manifest (the two-rename window Stream 3 reported as untested) | 3 | Being fixed with fault injection at every stage |
 
@@ -72,9 +73,9 @@ Classification is the lead's proposal. **Deferring any approved functionality fr
 
 | # | Item | Stream | State |
 |---|---|---|---|
-| P1-1 | Row drag by identity, not by index (a rebuilt list could move another row) | 1 | Open |
-| P1-2 | Undo/redo property test over every organisation command | 1 | Open |
-| P1-3 | Library volume disappearing mid-scan, mid-audition, mid-migration | 1 | Open |
+| P1-1 | Row drag by identity, not by index (a rebuilt list could move another row) | 1 | Done (`d7318e38`) |
+| P1-2 | Undo/redo property test over every organisation command | 1 | Done (`ade0c891`): 11,225 commands, no defect found; not yet shown to catch a seeded fault |
+| P1-3 | Library volume disappearing mid-scan, mid-audition, mid-migration | 1 | Done for scan and audition (`fc2e5a6e`; a defect fixed: a clip read short of its header was cached as whole); mid-migration by the device-error sweep only; real drives not simulated |
 | P1-4 | Reviewer evidence: H1 (S-5 fit), tg.channels/1 target (Ca), vintage targets changed after measurement | 2 | Written (`C-d52` `43e789ee`, `review-04/stream-2.md`); awaiting the reviewer |
 | P1-5 | Isolation audit: every unvalidated editor/DSP function refused or labelled by default, proven by test | 2 | Done for the editor: 22 of 22 unvalidated functions refused by default; one gap, the vintage styles (tooltip added; owner item 42) |
 | P1-6 | Near duplicates: off by default behind an experimental switch (owner item 3), or the owner's other choice | 2 | Switch built on `E-d52` `9f444e98`, default still on in one constant until the owner answers. Root cause established on development seed 701 (the score counts only cells masked in both sounds; two notes of one patch share about 37 % and those agree); a second cause (near-unison sounds below the fingerprint's 21.5 Hz resolution) is a hypothesis. Validation specification written for the reviewer; evaluation seeds untouched |
