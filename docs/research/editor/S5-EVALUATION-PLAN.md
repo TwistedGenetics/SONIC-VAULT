@@ -632,3 +632,37 @@ No candidate is run again for T1 to T8, and no past record is edited: correction
     (`sv_s5_stereo_candidates`), behind the adapters of §8, unchanged. One run, the 16 conditions.
   - The clang build is deleted once the run is recorded.
   - T1 to T8 and T10 are not run again.
+
+### 11.1 Results (22 December 2026)
+
+Job `c-batch5` at d4b29b0a, 02:09 UTC: Linux x86-64 6.18, 2 cores, GCC 13.3.0 RelWithDebInfo (`svbuild.sh gui`),
+NumPy 2.5.3, SciPy 1.18.1, through `svrun.sh`.
+
+**(L1) The limit is between 0.76 and 0.78 cycles of drift.** 3,328 fixtures, 128 per drift value.
+- No fixture is wrong up to and including 0.76 cycles.
+- At 0.78 cycles all 128 are wrong. From 0.78 to 0.94 the count is 120 to 128 of 128.
+- Every fixture is wrong from 0.96 cycles.
+- The zero crossings are within 0.01 cents on all 3,328.
+
+**(L2) The second disagreement is explained in kind.** On a pure sine of 880 Hz +1.186 cents at 48 kHz for
+2 s (0.96 cycles of drift), the fit started at 880 Hz is wrong at 8 of 8 phases: it reads +19.4 to +28.6
+cents where the zero crossings read +1.1860. The stretcher's own output gave +7.130; that exact value is
+not reproduced, as expected for an output that is not a pure sine.
+
+**(L3) Seven recorded T2 verdicts rest on an unreliable fit; none would change.** The dated note is
+[S5-CORRECTION-2026-12-22.md](S5-CORRECTION-2026-12-22.md), beside the records, which are not edited. Of 56
+fit-decided verdicts (run 2's 40 and the PGHI run's 16), 7 are listed: five of Signalsmith Stretch's pitch
+shifts and two of `tg.eval.pghi/1`'s 48 kHz conditions. In all seven the zero crossings give the same pass
+or fail. Run 1's verdicts were decided by the zero crossings.
+
+**(K) Why SciPy gives no covariance for three fits: verified** by the rule written in §11
+(`tools/diag_curve_fit_cov.py` on the dump of job `c-batch3`; 38 fits, 3 warn and 35 do not).
+- In the 3 warning fits, `leastsq` returns no `cov_x`, the forward-difference Jacobian's column for the DC
+  term C is all zeros, and the same fit with the analytic Jacobian does not warn. The analytic Jacobian is
+  well conditioned there (smallest over largest singular value 0.444).
+- In the 35 quiet fits, none of the three holds.
+- Mechanism: the fitted C is about 1e-16, so MINPACK's step for it is about 1e-24. At 44.1 kHz with those
+  two phases, no sample of the fitted sine is small enough for that step to change the model's value in
+  double, so the column is exactly zero and the Jacobian is singular. It is not a perfect fit (residual
+  4.99e-09 RMS) and not an ill-posed model.
+- The fitted amplitudes are unaffected: the warning concerns only the unused covariance.
