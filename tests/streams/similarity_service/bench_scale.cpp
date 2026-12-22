@@ -41,18 +41,23 @@ double pct (std::vector<double> v, double p)
     return v[(std::size_t) std::min<double> ((double) v.size() - 1, std::floor (p * (double) (v.size() - 1) + 0.5))];
 }
 
-/** VmRSS and VmHWM in MiB (Linux; -1 elsewhere). */
-std::pair<double, double> memoryMiB()
+/** Resident memory in MiB from /proc/self/status (Linux; -1 elsewhere): the whole resident set, its anonymous part
+    (the heap: the service's own structures) and its file-backed part (SQLite's memory-mapped database pages, which
+    the system reclaims under pressure), and the process peak. */
+struct Memory { double rss = -1, anon = -1, file = -1, peak = -1; };
+Memory memoryMiB()
 {
     std::ifstream in ("/proc/self/status");
     std::string line;
-    double rss = -1, hwm = -1;
+    Memory m;
     while (std::getline (in, line))
     {
-        if (line.rfind ("VmRSS:", 0) == 0) rss = std::atof (line.c_str() + 6) / 1024.0;
-        if (line.rfind ("VmHWM:", 0) == 0) hwm = std::atof (line.c_str() + 6) / 1024.0;
+        if (line.rfind ("VmRSS:", 0) == 0) m.rss = std::atof (line.c_str() + 6) / 1024.0;
+        if (line.rfind ("RssAnon:", 0) == 0) m.anon = std::atof (line.c_str() + 8) / 1024.0;
+        if (line.rfind ("RssFile:", 0) == 0) m.file = std::atof (line.c_str() + 8) / 1024.0;
+        if (line.rfind ("VmHWM:", 0) == 0) m.peak = std::atof (line.c_str() + 6) / 1024.0;
     }
-    return { rss, hwm };
+    return m;
 }
 
 /** Drops a file's pages from the guest page cache (Linux); false where that is not possible. */
@@ -231,8 +236,9 @@ TEST_CASE ("scale: the similarity service on a seeded library of SV_SCALE_N samp
     const double coldQuery = ms (clk::now() - t0);
     std::printf ("start-up until searchable: %.0f ms (page cache dropped first: %s); cold first query (findSimilar + duplicatesOf): %.1f ms\n",
                  startup, dropped ? "yes" : "NO", coldQuery);
-    std::printf ("memory: resident %.0f MiB before the service, %.0f MiB after start-up (added %.0f MiB); process peak %.0f MiB\n",
-                 memBefore.first, memAfter.first, memAfter.first - memBefore.first, memAfter.second);
+    std::printf ("memory: resident %.0f MiB before the service, %.0f MiB after start-up (added %.0f MiB: %.0f MiB anonymous, the service's own structures, "
+                 "and %.0f MiB file-backed, memory-mapped database pages); process peak %.0f MiB\n",
+                 memBefore.rss, memAfter.rss, memAfter.rss - memBefore.rss, memAfter.anon - memBefore.anon, memAfter.file - memBefore.file, memAfter.peak);
 
     // ---- a pass with nothing new ------------------------------------------------------------------------------------
     t0 = clk::now();
@@ -244,6 +250,8 @@ TEST_CASE ("scale: the similarity service on a seeded library of SV_SCALE_N samp
         REQUIRE (st.done == 0);          // the seed was accepted as the service's own: nothing recomputed
         REQUIRE (st.unreadable == 0);
         std::printf ("a pass with nothing new (catalogue scan and regrouping): %.0f ms; %lld near pairs in %lld groups\n", idlePass, (long long) st.nearPairs, (long long) st.nearGroups);
+        const auto m = memoryMiB();
+        std::printf ("memory after that pass: added %.0f MiB (%.0f MiB anonymous, %.0f MiB file-backed)\n", m.rss - memBefore.rss, m.anon - memBefore.anon, m.file - memBefore.file);
     }
 
     // ---- warm queries -------------------------------------------------------------------------------------------------
