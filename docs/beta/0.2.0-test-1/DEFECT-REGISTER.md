@@ -19,7 +19,7 @@ with a regression test on a branch) · VERIFIED (passes in CI on macOS) · OWNER
 | 002 | Stereo width makes no audible difference | B | CAUSE FOUND | The formula is a correct mid/side one. Two suspects: the stage starts at 100 % (no change), and Play falls back to the **original** without saying so when a stage is refused, as width is on a mono file. **Confirmed by B:** changes made during playback were not heard until Play was pressed again, and after a refused stage was removed the window stayed on "B Original". The width calculation itself measures correctly (0 to 200 %, four known signals; SONIC-VAULT's own test, DSP-Lab still to measure) |
 | 003 | Region Start/End tabs hard to drag | B | OPEN | |
 | 004 | Slice markers cannot be moved | B | OPEN | |
-| 005 | MIDI device change needs a restart | D | CAUSE FOUND | MIDI inputs are opened once, at launch; the editor shows the first one opened |
+| 005 | MIDI device change needs a restart | D | FIXED | MIDI inputs are opened once, at launch; the editor shows the first one opened |
 | 006 | Equal slicing does nothing at first | B | CAUSE FOUND | "Equal" makes as many slices as there already are; with none there is nothing to divide, and there is no count control. Also open: Sensitivity did not change the number of transients on a clean sample (18 at 5, 30, 60 and 95) |
 | 007 | One-bar breaks refused for tempo | D | CAUSE FOUND | The tempo method refuses anything under 2.0 seconds. A bar at 172 BPM is about 1.4 s |
 | 008 | Conflicting root notes, embedded C3 shown | C | FIXED | Embedded WAV root outranks other evidence; no review or accept control |
@@ -80,12 +80,12 @@ every branch and runs one CI matrix for the consolidated build.
 How it is counted: an entry scores **half** when its correction is committed and **full** when its regression tests pass and its `fixes/<ID>.md`
 exists. Work not committed scores nothing. FIXED is not VERIFIED: that needs the consolidated CI run on macOS.
 
-| Stream | Entries | Corrections committed | Tests passed | Score at 19:40 |
+| Stream | Entries | Corrections committed | Tests passed | Score at 19:43 |
 |---|---|---|---|---|
 | A | 4 | 4 | 2 (011, 022; Linux). 014 reported passing, its saved output is awaited; 001 waits for its corrected migration test | 75 % |
 | B | 10 (with the badge) | 10 | 2 (019, 021) | 60 % |
 | C | 5 | 5 | 4 (008, 013, 017, 018; Linux). 009: rule corrected again (a voice word inside a longer phrase), not built | 90 % |
-| D | 4 (with DSP-Lab) | 4 | 1 (015: investigated, no defect shown, nothing changed) | 63 % |
+| D | 4 (005, 007, 015, DSP-Lab) | 4 | 2 (005 with simulated MIDI ports; 015 investigated). 007 waits for the reviewer; the DSP-Lab run has 7 failed rows and 1 error to explain | 75 % |
 | Second wave | 4 (010 with item 3; analyse selected; 43; 32) | 4 | 1 (analyse selected; Linux) | 63 % |
 
 ## 3. Rules specific to this round
