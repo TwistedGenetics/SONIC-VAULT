@@ -460,7 +460,7 @@ At the best offset of the 0.1 score, `union` = agreeing cells ÷ cells masked in
 | 0.1 score at 0.1 % of negatives | 1.0000 | 0.001 | 0 | n/a |
 | `union` at 0.1 % of negatives | 0.9218 | 0.566 | 5 | 0.989 |
 
-Reading: other notes never exceed `union` 0.65 (p95 0.45) while true variants have a median of 0.94, so `union`
+Reading: for other notes `union` has a 95th percentile of 0.45 (0.65 for plain tones, the worst family; the maximum was not recorded) while true variants have a median of 0.94, so `union`
 separates the class that causes the problem, and gives an operating point at 0.1 % that the 0.1 score does not have.
 It costs recall on trims, AAC and the combination (their `union` p05 is 0.56 to 0.60), and the duration gate does nothing
 for other notes (same length). Neither is sufficient alone. These thresholds were read off the development set and are
@@ -510,7 +510,7 @@ at 1k, 10k and 100k. Counts always given beside rates. Confidence bands (medium,
 | Tonal library, 10k: precision at high confidence | ≥ 0.90 | 0.092 |
 | Tonal library, 10k: precision at medium | ≥ 0.70 | 0.071 |
 | Tonal library: recall of the generated variants | ≥ 0.95 | 1.000 |
-| Tonal library: false near-duplicate pairs per 1,000 sounds, at 1k, 10k, 100k | ≤ 20 at high confidence, and not growing faster than linearly | about 1,000 at 1k; about 4,700 at 10k (high: 51,527 pairs, 4,766 true) |
+| Tonal library: false near-duplicate pairs per 1,000 sounds, at 1k, 10k, 100k | ≤ 20 at high confidence, and not growing faster than linearly | at high confidence about 1,000 at 1k (1,487 pairs, 492 true) and about 4,700 at 10k (51,527 pairs, 4,766 true) |
 
 If the candidate misses any of these on the evaluation seeds, that is the result: it is recorded, 0.1 stays, and the
 suggestions stay behind the experimental switch.
