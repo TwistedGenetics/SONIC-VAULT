@@ -74,12 +74,12 @@ const ModeInfo& modeInfo (CompareBy m);
 std::string featuresVersion();
 inline constexpr const char* nearMethod = "near-duplicate/0.1-proto";
 
-/** THE default of the "experimental near-duplicate suggestions" switch (D-52, D-53 section 8.5; owner item 3 is not
-    answered): true = today's behaviour, the suggestions are shown. The one place to change when the owner decides;
-    a saved preference of the user's wins over it. With the switch off, "Near duplicate" suggestions are not listed,
-    labelled or offered for a decision anywhere; "Identical file", "Same audio", Find Similar Sounds and the
-    pitch-relationship section (it does not depend on them) are untouched, and your recorded decisions are kept. */
-inline constexpr bool experimentalNearDuplicatesDefault = true;
+/** THE default of the one "experimental suggestions" switch: OFF (owner item 3 = b, D-58, 22 December 2026). It covers
+    "Near duplicate" and, in the interface, "Repitched copy" and "Same sound, other note". The one place that sets it; a
+    choice the user has saved wins over it. Off: none of the three is listed, labelled, looked for or offered for a
+    decision; "Identical file", "Same audio" and Find Similar Sounds are untouched, and recorded decisions are kept.
+    pitchRelationsOf() itself does not read the switch: the interface does not call it while the switch is off. */
+inline constexpr bool experimentalNearDuplicatesDefault = false;
 
 struct Options
 {

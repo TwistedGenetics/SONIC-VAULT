@@ -619,9 +619,13 @@ public:
         scan runs or analysis is paused); its queries are made with a worker's connection (startBackgroundJob),
         never on the message thread. */
     similarity::service::LibrarySimilarity* similarity() { return similar.get(); }
-    /** The "experimental near-duplicate suggestions" switch, set by the user in the Similar tab (saved on exit). */
+    /** The "experimental suggestions" switch (near duplicates, repitched copies, other notes), set by the user in the Similar tab (saved on exit). */
     void chooseExperimentalNearDuplicates (bool on) { if (similar) { similar->setExperimentalNearDuplicates (on); nearDuplicatesChosen = true; } }
     bool experimentalNearDuplicatesChosen() const { return nearDuplicatesChosen; }
+    /** SV-BETA-010: your note about which file of a duplicate group to keep (nothing: taken back). No file changes. Returns why not saved. */
+    std::optional<std::string> chooseDuplicateToKeep (similarity::Classification kind, const std::string& groupKey, std::optional<std::int64_t> sampleId);
+    /** SV-BETA-010: selects a catalogue sample by its id where the current results list it. Never plays. */
+    bool selectSample (std::int64_t id);
     /** Your decision about a near-duplicate pair (nothing: withdraw your active one), written through the
         interface's connection as other edits are; refused while an organisation job holds the library.
         Returns why it was not saved, or nothing. */

@@ -1,6 +1,8 @@
 #include "SimilaritySelfTest.h"
 #include "AppModel.h"
 #include "Inspector.h"
+#include "DuplicateReviewWindow.h"
+#include "Settings.h"
 #include "SimilarPanel.h"
 #include "Theme.h"
 #include "sv/core/Hash.h"
@@ -12,6 +14,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <map>
+#include <set>
 
 namespace sv::gui {
 
@@ -158,7 +161,7 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
         window->setVisible (true);
         startTimer (100);
     }
-    ~Impl() override { stopTimer(); window.reset(); inspector.reset(); model.reset(); }
+    ~Impl() override { stopTimer(); reviewWindow.reset(); window.reset(); inspector.reset(); model.reset(); }
 
     void check (bool ok, const std::string& what)
     {
@@ -175,6 +178,15 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
     void snap (const std::string& name)
     {
         const auto img = inspector->createComponentSnapshot (inspector->getLocalBounds(), true, 1.0f);
+        juce::File file (juce::String ((out / name).string()));
+        file.deleteFile();
+        juce::FileOutputStream f (file);
+        if (f.openedOk()) juce::PNGImageFormat().writeImageToStream (img, f);
+    }
+    void snapWindow (const std::string& name)
+    {
+        auto* c = reviewWindow->getContentComponent();
+        const auto img = c->createComponentSnapshot (c->getLocalBounds(), true, 1.0f);
         juce::File file (juce::String ((out / name).string()));
         file.deleteFile();
         juce::FileOutputStream f (file);
@@ -232,6 +244,41 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
                 check (model->selectBySubstring ("SimTest_Reese.wav") && model->selectedId() == reeseId, "selected the generated Reese bass");
                 seenQueries = panel().queriesMade();
                 inspector->setTab (2);
+                step = 20;
+                return;
+            }
+            case 20:   // as the app starts for someone who never touched the switch (D-58, owner item 3 = b)
+            {
+                if (! panelReady()) return;
+                check (! svc::experimentalNearDuplicatesDefault && ! service->experimentalNearDuplicates() && ! model->experimentalNearDuplicatesChosen(),
+                       "the experimental suggestions are off by default");
+                const auto& d = panel().duplicates();
+                const auto* c1 = entry (copy);
+                const auto* c2 = entry (tagged);
+                check (d && d->entries.size() == 2 && c1 && c1->kind == Classification::identicalFile && c2 && c2->kind == Classification::sameAudio,
+                       "by default the tab lists the identical file and the same audio, and no near duplicate");
+                check (panel().pitchQueriesMade() == 0 && ! panel().waitingForPitch() && ! panel().pitchRelations(),
+                       "by default repitched copies and other notes are neither looked for nor shown");
+                bool labelled = false;
+                if (panel().similar()) for (const auto& m : panel().similar()->matches) labelled = labelled || m.duplicate.has_value();
+                check (panel().similar() && ! panel().similar()->matches.empty() && ! labelled, "by default closest matches are listed without a duplicate label");
+                const auto answer = panel().duplicateAnswer();
+                check (answer.any && answer.headline == "1 identical file, 1 more with the same audio", "SV-BETA-010: the tab says at once: \"" + answer.headline + "\"");
+                snap ("similar-tab-default.png");
+                {
+                    // a choice made in an earlier version wins over the new default, either way
+                    const juce::File file (juce::String ((out / "settings-choice.xml").string()));
+                    for (const bool chosen : { true, false })
+                    {
+                        { Settings s { fs::path (file.getFullPathName().toStdString()) }; s.setExperimentalNearDuplicates (chosen); s.save(); }
+                        Settings again { fs::path (file.getFullPathName().toStdString()) };
+                        check (again.experimentalNearDuplicates (svc::experimentalNearDuplicatesDefault) == chosen,
+                               std::string ("a saved choice (") + (chosen ? "on" : "off") + ") is kept");
+                    }
+                }
+                // everything below tests what the switch turns on
+                seenQueries = panel().queriesMade();
+                panel().setNearDuplicateSuggestions (true);
                 step = 2;
                 return;
             }
@@ -342,8 +389,6 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
                 // the experimental near-duplicate suggestions switch (D-52): off, then on again
                 matchesBefore.clear();
                 if (panel().similar()) for (const auto& m : panel().similar()->matches) matchesBefore.push_back (m.sampleId);
-                check (service->experimentalNearDuplicates() == svc::experimentalNearDuplicatesDefault,
-                       std::string ("the switch starts at its default (") + (svc::experimentalNearDuplicatesDefault ? "on" : "off") + ")");
                 seenQueries = panel().queriesMade();
                 panel().setNearDuplicateSuggestions (false);
                 step = 7;
@@ -365,6 +410,7 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
                 if (panel().similar())
                     for (const auto& m : panel().similar()->matches) { now.push_back (m.sampleId); labelled = labelled || m.duplicate.has_value(); }
                 check (now == matchesBefore && ! now.empty() && ! labelled, "switch off: the closest matches are the same sounds in the same order, none labelled a near duplicate");
+                check (! panel().pitchRelations() && ! panel().waitingForPitch(), "switch off: repitched copies and other notes are hidden with them (one switch)");
                 check (model->experimentalNearDuplicatesChosen(), "the choice is remembered for saving");
                 snap ("similar-tab-near-off.png");
                 seenQueries = panel().queriesMade();
@@ -377,6 +423,56 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
                 if (! panelReady()) return;
                 const auto* e3 = entry (gain);
                 check (e3 && e3->kind == Classification::nearDuplicate, "switch on again: the near duplicates are listed again");
+                step = 9;
+                return;
+            }
+            case 9:    // SV-BETA-010: the library-wide review of the exact classes
+            {
+                reviewWindow = std::make_unique<DuplicateReviewWindow> (*model);
+                reviewWindow->onShowInBrowser = [this] (std::int64_t id) { shownId = id; };
+                reviewWindow->onOpenInEditor = [this] (std::int64_t id) { openedId = id; };
+                reviewWindow->setVisible (true);
+                reviewWindow->refresh (reeseId);
+                step = 10;
+                return;
+            }
+            case 10:
+            {
+                if (reviewWindow->loading() || reviewWindow->loadsMade() == 0) return;
+                const auto* g = reviewWindow->chosenGroup();
+                std::set<std::int64_t> ids;
+                if (g) for (const auto& c : g->copies) ids.insert (c.sampleId);
+                check (g && g->kind == Classification::identicalFile && ids == std::set<std::int64_t> { reeseId, copy },
+                       "Review Duplicates opens at the selected sample's identical files: it and its copy");
+                bool onlyExact = true, audioGroup = false, nearListed = false;
+                for (const auto& x : reviewWindow->review().groups)
+                {
+                    onlyExact = onlyExact && (x.kind == Classification::identicalFile || x.kind == Classification::sameAudio);
+                    std::set<std::int64_t> members;
+                    for (const auto& c : x.copies) { members.insert (c.sampleId); nearListed = nearListed || c.sampleId == gain || c.sampleId == r48 || c.sampleId == up2 || c.sampleId == note3; }
+                    audioGroup = audioGroup || (x.kind == Classification::sameAudio && members == std::set<std::int64_t> { reeseId, copy, tagged });
+                }
+                check (audioGroup, "the tagged copy is in a separate \"Same audio\" group");
+                check (onlyExact && ! nearListed, "near duplicates, repitched copies and other notes are never listed there, with the switch on");
+                const auto buttons = reviewWindow->buttonsShown();
+                check (buttons == juce::StringArray ({ "Keep this one", "Listen", "Show in Browser", "Open in Editor", "Reveal in Finder" }),
+                       "each file offers: " + buttons.joinIntoString (", ").toStdString() + "; nothing that deletes, moves or replaces a file");
+                reviewWindow->press ("Show in Browser", copy);
+                reviewWindow->press ("Open in Editor", copy);
+                check (shownId == copy && openedId == copy, "Show in Browser and Open in Editor name the file they were pressed on");
+                check (! reviewWindow->keep (copy, true), "\"Keep this one\" was saved");
+                reviewWindow->refreshNow();
+                g = reviewWindow->chosenGroup();
+                bool noted = false;
+                if (g) for (const auto& c : g->copies) noted = noted || (c.sampleId == copy && c.chosen);
+                check (noted, "the note is there after reading the library again, on the same group");
+                snapWindow ("duplicate-review.png");
+                bool same = true;
+                for (const auto& [path, h] : before) same = same && fs::exists (path) && fileHash (path) == h;
+                check (same && model->database().scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'analysed' AND library_id = " + std::to_string (libraryId)) == 8,
+                       "the review changed no file and no sample");
+                check (model->selectSample (reeseId) && model->selectedId() == reeseId, "a sample can be shown in the browser by its identity");
+                reviewWindow.reset();
                 // For the owner's questions (limitation L1, not a check): two generated synth basses of the showcase
                 // on the same note, which the fingerprint may suggest as near duplicates.
                 if (model->selectBySubstring ("Reese_Wide_Detuned_G1"))
@@ -417,6 +513,8 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
     std::map<std::string, sv::Hash128> before;
     std::unique_ptr<AppModel> model;
     std::unique_ptr<Inspector> inspector;
+    std::unique_ptr<DuplicateReviewWindow> reviewWindow;
+    std::int64_t shownId = 0, openedId = 0;
     std::unique_ptr<juce::DocumentWindow> window;
     std::vector<std::int64_t> matchesBefore;
     std::int64_t libraryId = 0, reeseId = 0, copy = 0, tagged = 0, gain = 0, r48 = 0, up2 = 0, note3 = 0;

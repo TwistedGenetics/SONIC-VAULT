@@ -216,6 +216,7 @@ TEST_CASE ("scale: the similarity service on a seeded library of SV_SCALE_N samp
     opt.database = dbFile;
     opt.cache = cacheFile;
     opt.lowerPriority = false;
+    opt.experimentalNearDuplicates = true;   // measured with the switch on, as the recorded runs were (off by default since D-58)
     t0 = clk::now();
     auto service = std::make_unique<svc::LibrarySimilarity> (opt);
     REQUIRE (service->waitIdle (std::chrono::minutes (10)));

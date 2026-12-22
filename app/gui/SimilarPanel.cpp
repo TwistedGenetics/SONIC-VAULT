@@ -2,6 +2,8 @@
 #include "Theme.h"
 #include "Widgets.h"
 #include "sv/db/Database.h"
+#include "sv/core/Util.h"
+#include "sv/library/SamplePaths.h"
 #include <cmath>
 
 namespace sv::gui {
@@ -47,7 +49,7 @@ public:
 
     struct Hit
     {
-        enum class Kind { chip, decision, match, filter, nearSwitch } kind = Kind::chip;
+        enum class Kind { chip, decision, match, filter, nearSwitch, review, listen, show, reveal } kind = Kind::chip;
         juce::Rectangle<float> area;
         std::optional<svc::CompareBy> mode;
         std::int64_t sample = 0;
@@ -96,55 +98,41 @@ public:
         y += 26;
         if (! reference.meta.isEmpty()) { text (reference.meta, t.font (F::secondary), t.colour (C::ink2), 20); y += 20; }
 
-        // Compare by
-        section ("Compare by");
+        // SV-BETA-010: the answer first, in words, before anything has to be scrolled to
         {
-            const auto f = t.font (F::secondary, Weight::semibold);
-            const float h = t.size (S::chipHeight);
-            float x = 0;
-            for (const auto& c : chips)
-            {
-                const float cw = pillWidth (c.text, f, 11.0f);
-                if (x > 0 && x + cw > w) { x = 0; y += h + 6; }
-                const auto area = juce::Rectangle<float> (x, y, cw, h);
-                const bool on = c.mode && *c.mode == owner.compareBy;
-                const bool enabled = c.mode.has_value();
-                if (g)
-                {
-                    // not available in this build: dimmed, without an outline (the reason is in the tooltip)
-                    const auto bg = on ? t.colour (C::sel) : enabled ? t.colour (C::raised) : t.colour (C::well);
-                    const auto ink = on ? t.colour (C::selInk) : enabled ? t.colour (C::ink) : t.colour (C::ink3).withMultipliedAlpha (0.7f);
-                    drawPill (*g, area, c.text, bg, ink, f);
-                    if (! on && enabled) { g->setColour (t.colour (C::ink3)); g->drawRoundedRectangle (area.reduced (0.5f), h / 2, 1.0f); }
-                }
-                hits.push_back ({ Hit::Kind::chip, area, c.mode, 0, 0, c.why ? juce::String (c.why) : juce::String (svc::modeInfo (*c.mode).explanation) });
-                x += cw + 6;
-            }
-            y += h + 10;
-        }
-        paragraph (juce::String (svc::modeInfo (owner.compareBy).explanation)
-                       + " Experimental: how well it finds similar sounds has not been measured on real libraries.",
-                   t.font (F::secondary), t.colour (C::ink2));
-
-        // Duplicates (D-43 wording)
-        section ("Duplicates");
-        {
-            // The experimental near-duplicate suggestions switch (D-52; default: service::experimentalNearDuplicatesDefault)
-            auto* service = owner.model.similarity();
-            const bool on = service != nullptr && service->experimentalNearDuplicates();
-            const auto f = t.font (F::secondary, Weight::semibold);
-            const juce::String label = on ? "Near-duplicate suggestions: on (experimental)" : "Near-duplicate suggestions: off (experimental)";
-            const float cw = pillWidth (label, f, 11.0f), h = t.size (S::chipHeight);
-            const auto area = juce::Rectangle<float> (0, y, cw, h);
+            const auto answer = owner.duplicateAnswer();
+            y += 10;
+            const float h = 92;
+            const auto box = juce::Rectangle<float> (0, y, w, h);
             if (g)
             {
-                drawPill (*g, area, label, on ? t.colour (C::sel) : t.colour (C::raised), on ? t.colour (C::selInk) : t.colour (C::ink), f);
-                if (! on) { g->setColour (t.colour (C::ink3)); g->drawRoundedRectangle (area.reduced (0.5f), h / 2, 1.0f); }
+                g->setColour (t.colour (C::raised));
+                g->fillRoundedRectangle (box, 8);
+                g->setColour (answer.any ? t.colour (C::sel) : t.colour (C::line));
+                g->drawRoundedRectangle (box.reduced (answer.any ? 1.0f : 0.5f), 8, answer.any ? 2.0f : 1.0f);
+                g->setColour (t.colour (C::ink));
+                g->setFont (t.font (F::body, Weight::bold));
+                g->drawText (juce::String (answer.headline), juce::Rectangle<float> (12, y + 8, w - 24, 22), juce::Justification::centredLeft, true);
+                g->setColour (t.colour (C::ink2));
+                g->setFont (t.font (F::secondary));
+                g->drawText (juce::String (answer.where), juce::Rectangle<float> (12, y + 30, w - 24, 20), juce::Justification::centredLeft, true);
             }
-            hits.push_back ({ Hit::Kind::nearSwitch, area, std::nullopt, 0, 0, "Switch near-duplicate suggestions on or off. Identical files, same audio and closest matches are not affected." });
-            y += h + 8;
-            paragraph (juce::String (SimilarPanel::experimentalExplanation), t.font (F::secondary), t.colour (C::ink2));
+            const auto f = t.font (F::secondary, Weight::semibold);
+            const juce::String label = "Review all duplicates...";
+            const auto area = juce::Rectangle<float> (12, y + 56, pillWidth (label, f, 11.0f), 26);
+            if (g)
+            {
+                drawPill (*g, area, label, t.colour (C::well), t.colour (C::ink), f);
+                g->setColour (t.colour (C::ink3));
+                g->drawRoundedRectangle (area.reduced (0.5f), area.getHeight() / 2, 1.0f);
+            }
+            hits.push_back ({ Hit::Kind::review, area, std::nullopt, 0, 0, "Every group of identical files and same audio in your libraries (also in the Library menu)" });
+            y += h + 4;
         }
+
+        // The six classes are kept apart (D-43, D-57): the two certain ones here; near duplicates, repitched copies and
+        // other notes under "Experimental suggestions" (one switch, off by default, D-58); similar sounds last.
+        section ("Identical files and same audio");
         if (! owner.dup)
         {
             text (owner.pending ? "Looking..." : "", t.font (F::body), t.colour (C::ink2), 24);
@@ -152,36 +140,55 @@ public:
         }
         else
         {
+            for (const auto& e : owner.dup->entries)
+                if (e.kind != Classification::nearDuplicate) exactRow (g, e, w, y);
+            if (! owner.duplicateAnswer().any)
+                paragraph (juce::String (owner.duplicateAnswer().where), t.font (F::body), t.colour (C::ink2));
+        }
+
+        section ("Experimental suggestions");
+        const bool experimental = owner.model.similarity() != nullptr && owner.model.similarity()->experimentalNearDuplicates();
+        {
+            const auto f = t.font (F::secondary, Weight::semibold);
+            const juce::String label = experimental ? "Experimental suggestions: on" : "Experimental suggestions: off";
+            const float cw = pillWidth (label, f, 11.0f), h = t.size (S::chipHeight);
+            const auto area = juce::Rectangle<float> (0, y, cw, h);
+            if (g)
+            {
+                drawPill (*g, area, label, experimental ? t.colour (C::sel) : t.colour (C::raised), experimental ? t.colour (C::selInk) : t.colour (C::ink), f);
+                if (! experimental) { g->setColour (t.colour (C::ink3)); g->drawRoundedRectangle (area.reduced (0.5f), h / 2, 1.0f); }
+            }
+            hits.push_back ({ Hit::Kind::nearSwitch, area, std::nullopt, 0, 0, "Switch near duplicates, repitched copies and other notes on or off. Identical files, same audio and similar sounds are not affected." });
+            y += h + 8;
+            paragraph (juce::String (experimental ? SimilarPanel::experimentalExplanation : SimilarPanel::hiddenExplanation), t.font (F::secondary), t.colour (C::ink2));
+        }
+        if (experimental)
+        {
+        section ("Near duplicates");
+        if (owner.dup)
+        {
             const auto& d = *owner.dup;
             int listed = 0;
             for (const auto& e : d.entries)
             {
-                if (e.kind == Classification::nearDuplicate && owner.pitchEntry (e.sampleId))
+                if (e.kind != Classification::nearDuplicate || owner.pitchEntry (e.sampleId))
                     continue;   // D-44: the shift explains the pair better; listed below as a pitch relationship
                 ++listed;
                 const auto label = juce::String (similarity::classificationLabel (e.kind));
                 const auto pf = t.font (F::label, Weight::semibold);
                 const float pw = pillWidth (label, pf, 8.0f);
-                const auto pillBg = e.kind == Classification::nearDuplicate ? t.colour (C::chipTempoBg) : t.colour (C::chipCategoryBg);
-                const auto pillInk = e.kind == Classification::nearDuplicate ? t.colour (C::chipTempoInk) : t.colour (C::chipCategoryInk);
-                if (g) drawPill (*g, { 0, y + 2, pw, 22 }, label, pillBg, pillInk, pf);
+                if (g) drawPill (*g, { 0, y + 2, pw, 22 }, label, t.colour (C::chipTempoBg), t.colour (C::chipTempoInk), pf);
                 text (juce::String (e.filename), t.font (F::body, Weight::semibold), t.colour (C::ink), 26, pw + 8);
                 y += 26;
                 juce::String detail;
-                if (e.kind == Classification::nearDuplicate)
-                {
-                    if (e.scored && e.score)
-                        detail << "score " << juce::String (*e.score, 3) << (e.confidence == similarity::Confidence::high ? ", high confidence" : ", medium confidence");
-                    else
-                        detail << "confirmed by you (no verified score)";
-                    if (! e.relation.empty()) detail << ", likely " << juce::String (e.relation);
-                }
+                if (e.scored && e.score)
+                    detail << "score " << juce::String (*e.score, 3) << (e.confidence == similarity::Confidence::high ? ", high confidence" : ", medium confidence");
                 else
-                    detail = e.kind == Classification::identicalFile ? "the same bytes" : "other bytes, the same decoded audio";
+                    detail << "confirmed by you (no verified score)";
+                if (! e.relation.empty()) detail << ", likely " << juce::String (e.relation);
                 if (! e.folder.empty()) detail << " - " << juce::String (e.folder);
                 text (detail, t.font (F::secondary), t.colour (C::ink2), 20);
                 y += 22;
-                if (e.kind == Classification::nearDuplicate)
                 {
                     const auto bf = t.font (F::secondary, Weight::semibold);
                     float x = 0;
@@ -219,18 +226,13 @@ public:
                 y += 6;
             }
             if (listed == 0)
-            {
-                const juce::String none = d.nearSwitchedOff ? "No identical files or same audio."
-                                        : d.nearChecked ? "No identical files, same audio or near duplicates found."
-                                                        : juce::String (d.reason.empty() ? "No identical files or same audio." : "No identical files or same audio. " + d.reason);
-                paragraph (none, t.font (F::body), t.colour (C::ink2));
-            }
-            else if (! d.nearChecked && ! d.nearSwitchedOff && ! d.reason.empty())
+                paragraph (d.nearChecked ? juce::String ("No near duplicates found.") : juce::String (d.reason), t.font (F::body), t.colour (C::ink2));
+            else if (! d.nearChecked && ! d.reason.empty())
                 paragraph (juce::String (d.reason), t.font (F::secondary), t.colour (C::ink2));
         }
 
         // D-44, D-45: pitch relationships of the selected sample, with D-45's own filter
-        section ("Other notes and repitched copies");
+        section ("Repitched copies and other notes");
         {
             const auto f = t.font (F::secondary, Weight::semibold);
             const juce::String label = owner.showOtherNotes ? "Showing \"Same sound, other note\"" : "Hiding \"Same sound, other note\"";
@@ -279,8 +281,41 @@ public:
             paragraph (summary, t.font (F::secondary), t.colour (C::ink2));
         }
 
-        // Closest matches (the screen's ranked list)
-        section ("Closest matches", juce::String (svc::modeInfo (owner.compareBy).label).toLowerCase() + " mode");
+        }   // experimental
+
+        // Similar sounds (the approved screen's "Closest matches"): never copies, only sounds that measure alike
+        section ("Closest matches (similar sounds, not copies)", juce::String (svc::modeInfo (owner.compareBy).label).toLowerCase() + " mode");
+        // Compare by
+        text ("Compare by", t.font (F::secondary), t.colour (C::ink3), 20);
+        y += 24;
+        {
+            const auto f = t.font (F::secondary, Weight::semibold);
+            const float h = t.size (S::chipHeight);
+            float x = 0;
+            for (const auto& c : chips)
+            {
+                const float cw = pillWidth (c.text, f, 11.0f);
+                if (x > 0 && x + cw > w) { x = 0; y += h + 6; }
+                const auto area = juce::Rectangle<float> (x, y, cw, h);
+                const bool on = c.mode && *c.mode == owner.compareBy;
+                const bool enabled = c.mode.has_value();
+                if (g)
+                {
+                    // not available in this build: dimmed, without an outline (the reason is in the tooltip)
+                    const auto bg = on ? t.colour (C::sel) : enabled ? t.colour (C::raised) : t.colour (C::well);
+                    const auto ink = on ? t.colour (C::selInk) : enabled ? t.colour (C::ink) : t.colour (C::ink3).withMultipliedAlpha (0.7f);
+                    drawPill (*g, area, c.text, bg, ink, f);
+                    if (! on && enabled) { g->setColour (t.colour (C::ink3)); g->drawRoundedRectangle (area.reduced (0.5f), h / 2, 1.0f); }
+                }
+                hits.push_back ({ Hit::Kind::chip, area, c.mode, 0, 0, c.why ? juce::String (c.why) : juce::String (svc::modeInfo (*c.mode).explanation) });
+                x += cw + 6;
+            }
+            y += h + 10;
+        }
+        paragraph (juce::String (svc::modeInfo (owner.compareBy).explanation)
+                       + " Experimental: how well it finds similar sounds has not been measured on real libraries.",
+                   t.font (F::secondary), t.colour (C::ink2));
+
         if (! owner.sim)
         {
             text (owner.pending ? "Searching..." : "", t.font (F::body), t.colour (C::ink2), 24);
@@ -339,6 +374,67 @@ public:
         return y;
     }
 
+    /** An identical file or a file with the same audio: its name, where it is, whether its drive is away, and what can be done. */
+    void exactRow (juce::Graphics* g, const svc::DuplicateEntry& e, float w, float& y)
+    {
+        const auto& t = theme();
+        const auto place = owner.places.find (e.sampleId);
+        const bool available = place == owner.places.end() || place->second.available;
+        const float top = y, height = available ? 108.0f : 128.0f;
+        const auto label = juce::String (similarity::classificationLabel (e.kind));
+        const auto pf = t.font (F::label, Weight::semibold), bf = t.font (F::secondary, Weight::semibold);
+        const float pw = pillWidth (label, pf, 8.0f);
+        const bool same = e.kind == Classification::identicalFile;
+        juce::String where = juce::String (e.library);
+        if (! e.folder.empty()) where << " > " << juce::String (e.folder).replace ("/", " > ");
+        if (g)
+        {
+            const auto box = juce::Rectangle<float> (0, top, w, height);
+            g->setColour (t.colour (C::well));
+            g->fillRoundedRectangle (box, 8);
+            g->setColour (t.colour (C::line));
+            g->drawRoundedRectangle (box.reduced (0.5f), 8, 1);
+            drawPill (*g, { 10, y + 8, pw, 20 }, label, t.colour (same ? C::chipCategoryBg : C::chipNoteBg), t.colour (same ? C::chipCategoryInk : C::chipNoteInk), pf);
+            g->setColour (t.colour (C::ink2));
+            g->setFont (t.font (F::secondary));
+            g->drawText (same ? "the same bytes" : "other bytes, the same sound", juce::Rectangle<float> (18 + pw, y + 8, w - pw - 28, 20), juce::Justification::centredLeft, true);
+            g->drawText (where, juce::Rectangle<float> (10, y + 50, w - 20, 20), juce::Justification::centredLeft, true);
+            g->setColour (t.colour (C::ink));
+            g->setFont (t.font (F::body, Weight::semibold));
+            g->drawText (juce::String (e.filename), juce::Rectangle<float> (10, y + 29, w - 20, 22), juce::Justification::centredLeft, true);
+            if (! available)
+            {
+                g->setColour (t.colour (C::amber));
+                g->setFont (bf);
+                g->drawText ("Offline: " + juce::String (place->second.reason), juce::Rectangle<float> (10, y + 70, w - 20, 20), juce::Justification::centredLeft, true);
+            }
+        }
+        const float by = top + height - 34;
+        float x = 10;
+        auto button = [&] (const char* s, Hit::Kind kind, const juce::String& tip)
+        {
+            const auto area = juce::Rectangle<float> (x, by, pillWidth (s, bf, 8.0f), 24);
+            if (g)
+            {
+                g->setColour (t.colour (C::raised));
+                g->fillRoundedRectangle (area, 6);
+                g->setColour (t.colour (C::ink3));
+                g->drawRoundedRectangle (area.reduced (0.5f), 6, 1);
+                g->setColour (t.colour (C::ink));
+                g->setFont (bf);
+                g->drawText (s, area, juce::Justification::centred);
+            }
+            hits.push_back ({ kind, area, std::nullopt, e.sampleId, 0, tip });
+            x += area.getWidth() + 6;
+        };
+        if (available) button ("Listen", Hit::Kind::listen, "Plays this file");
+        button ("Show in Browser", Hit::Kind::show, "Lists every sample and selects this one");
+        button ("Reveal", Hit::Kind::reveal, "Reveal in Finder: " + where);
+        // last, so the buttons above win a click: the whole row's tooltip is where the file is
+        hits.push_back ({ Hit::Kind::chip, { 0, top, w, height }, std::nullopt, 0, 0, juce::String (e.filename) + "\n" + where });
+        y = top + height + 8;
+    }
+
     void paint (juce::Graphics& g) override { draw (&g); }
 
     void mouseMove (const juce::MouseEvent& e) override
@@ -365,8 +461,25 @@ public:
                     if (h.mode) owner.setMode (*h.mode);
                     return;
                 case Hit::Kind::match:
+                case Hit::Kind::listen:
                     owner.model.auditionSample (h.sample);
                     return;
+                case Hit::Kind::review:
+                    if (owner.onReviewDuplicates) owner.onReviewDuplicates (owner.sampleId);
+                    return;
+                case Hit::Kind::show:
+                    if (owner.onShowInBrowser) owner.onShowInBrowser (h.sample);
+                    return;
+                case Hit::Kind::reveal:
+                {
+                    if (const auto at = owner.places.find (h.sample); at != owner.places.end())
+                    {
+                        juce::File f (juce::String::fromUTF8 (pathToUtf8 (at->second.path).c_str()));
+                        while (! f.exists() && f.getParentDirectory() != f) f = f.getParentDirectory();   // drive away: the nearest folder that exists
+                        f.revealToUser();
+                    }
+                    return;
+                }
                 case Hit::Kind::nearSwitch:
                     owner.setNearDuplicateSuggestions (! (owner.model.similarity() && owner.model.similarity()->experimentalNearDuplicates()));
                     return;
@@ -425,7 +538,8 @@ void SimilarPanel::setSample (std::optional<std::int64_t> id)
     sampleId = id;
     dup.reset();
     sim.reset();
-    pitch.reset();
+    dropPitch();
+    places.clear();
     content->reference = {};
     if (isVisible()) refresh();
     resized();
@@ -471,17 +585,37 @@ void SimilarPanel::refresh()
                 if (q.int64 (3) >= 0) meta << ", " << secondsText (q.int64 (3));
             }
         }
+        bool scanned = false;
+        {
+            auto q = ro.prepare ("SELECT content_hash IS NOT NULL FROM sample_files WHERE id = ?");
+            q.bind (1, id);
+            scanned = q.step() && q.int64 (0) != 0;
+        }
         auto d = service->duplicatesOf (ro, id);
+        std::map<std::int64_t, Place> where;   // the exact copies: where each file is, and whether it can be opened now
+        {
+            library::SamplePaths paths (ro);
+            for (const auto& e : d.entries)
+                if (e.kind != Classification::nearDuplicate)
+                {
+                    const auto p = paths.sample (e.sampleId);
+                    where[e.sampleId] = { p.available(), p.reason, p.revealPath() };
+                }
+        }
         auto s = service->findSimilar (ro, id, m, 20);
-        juce::MessageManager::callAsync ([safe, flag, mySerial, filename, meta, d = std::move (d), s = std::move (s)] () mutable
+        juce::MessageManager::callAsync ([safe, flag, mySerial, filename, meta, scanned, where = std::move (where), d = std::move (d), s = std::move (s)] () mutable
         {
             if (! flag->load() || safe == nullptr || mySerial != safe->serial) return;
             safe->content->reference = { filename, meta };
+            safe->places = std::move (where);
+            safe->hashed = scanned;
             safe->apply (mySerial, std::move (d), std::move (s));
         });
     });
     // the pitch relationships decode files: a second job, so the lists above do not wait for it
     // (not again for a change of "Compare by": they do not depend on it)
+    // One switch (D-58): with the experimental suggestions off nothing is looked for, so nothing is decoded either.
+    if (! service->experimentalNearDuplicates()) { dropPitch(); return; }
     const auto key = std::make_pair (id, shownGeneration);
     if (pitchKey != key || (! pitch && ! pitchPending))
     {
@@ -498,6 +632,33 @@ void SimilarPanel::refresh()
             });
         });
     }
+}
+
+void SimilarPanel::dropPitch()
+{
+    pitch.reset();
+    pitchKey.reset();
+    pitchPending = false;
+    ++pitchSerial;   // a query still running is no longer wanted
+}
+
+SimilarPanel::Answer SimilarPanel::duplicateAnswer() const
+{
+    if (! dup) return { false, pending ? "Looking for copies..." : "", "" };
+    int same = 0, audio = 0, away = 0;
+    for (const auto& e : dup->entries)
+    {
+        if (e.kind == Classification::nearDuplicate) continue;
+        ++(e.kind == Classification::identicalFile ? same : audio);
+        if (const auto p = places.find (e.sampleId); p != places.end() && ! p->second.available) ++away;
+    }
+    if (same + audio == 0)
+        return hashed ? Answer { false, "No duplicates of this file", "No identical file and no file with the same audio in your libraries." }
+                      : Answer { false, "Not checked yet", "This file has not been scanned, so its copies are not known yet." };
+    std::string s;
+    if (same > 0) s = std::to_string (same) + (same == 1 ? " identical file" : " identical files");
+    if (audio > 0) s += (s.empty() ? "" : ", ") + std::to_string (audio) + (same > 0 ? " more" : audio == 1 ? " file" : " files") + " with the same audio";
+    return { true, s, std::string ("Listed just below, with where ") + (same + audio == 1 ? "it is" : "they are") + (away > 0 ? " (" + std::to_string (away) + " offline)." : ".") };
 }
 
 void SimilarPanel::applyPitch (std::uint64_t mySerial, svc::PitchResult p)

@@ -161,6 +161,7 @@ TEST_CASE ("bench: the similarity service on a generated library", "[.bench][sim
     opt.database = dbFile;
     opt.cache = t.path / "cache" / "similarity-cache.sqlite";
     opt.lowerPriority = false;
+    opt.experimentalNearDuplicates = true;   // measured with the switch on, as the recorded runs were (off by default since D-58)
     auto service = std::make_unique<svc::LibrarySimilarity> (opt);
     const auto i0 = clk::now();
     service->requestUpdate();

@@ -5,7 +5,9 @@
 #include "gui/MainComponent.h"
 #include "gui/Settings.h"
 #include "gui/HealthWindow.h"
+#include "gui/DuplicateReviewWindow.h"
 #include "gui/EditorHost.h"
+#include "gui/SimilarPanel.h"
 #include "gui/SimilaritySelfTest.h"
 #include "gui/ExportSheets.h"   // Stream F (D-51)
 #include "gui/MacSystem.h"
@@ -1982,16 +1984,19 @@ const char* const buildStatusText =
     "Duplicates and similar sounds (experimental; the inspector's Similar tab)\n"
     "- After a scan, each decoded sound is analysed for similarity in the background, paused while a scan runs or analysis "
     "is paused. The files are only read.\n"
-    "- Duplicates of the selected sample: Identical file (the same bytes), Same audio (other bytes, the same decoded audio) "
-    "and Near duplicate (the same sound after a gain change, trim, sample-rate conversion or re-encoding, checked with an "
-    "audio fingerprint and shown with its score). Not a duplicate, Is a duplicate and Undo record your decision; it is kept "
-    "and wins over later analysis. Nothing is deleted, moved or merged. Near-duplicate suggestions are experimental (tested on "
-    "computer-generated sounds only; they can suggest different notes of one instrument) and have their own on/off switch "
-    "in the tab; Identical file, Same audio and Closest matches do not depend on it.\n"
+    "- Copies of the selected sample: the tab says first whether there are identical files (the same bytes) or files with the "
+    "same audio (other bytes, the same decoded audio), then lists each with its library, folder and drive state. Library > "
+    "Review Duplicates lists every such group in all your libraries; \"Keep this one\" there is a note to yourself. Nothing "
+    "is ever deleted, moved, replaced or merged.\n"
+    "- Experimental suggestions, one switch in the tab, off unless you turn it on: near duplicates, repitched copies and other "
+    "notes. They were tested on computer-generated sounds only and can suggest sounds that are not copies. Near duplicate is "
+    "the same sound after a gain change, trim, sample-rate conversion or re-encoding, checked with an audio fingerprint and "
+    "shown with its score; Not a duplicate, Is a duplicate and Undo record your decision, which is kept and wins over later "
+    "analysis. Identical files, same audio and closest matches do not depend on the switch.\n"
     "- Closest matches: the sounds nearest to the selected one, compared by Spectral or Pitch-independent features. These "
     "are DSP measurements, not an AI model; how well they find musically similar sounds has not been measured on real "
     "libraries. Click a match to hear it.\n"
-    "- Other notes and repitched copies: Repitched copy (the same sound played faster or slower, so its pitch and length "
+    "- Repitched copies and other notes (with the experimental suggestions on): Repitched copy (the same sound played faster or slower, so its pitch and length "
     "changed together) and Same sound, other note (the same sound at another pitch with its length kept, or another note "
     "of one instrument), found among the closest sounds and checked by decoding both. The note names are shown only when "
     "you set the root notes. Hide Same sound, other note with its own switch. Experimental: measured on generated audio only.\n\n"
@@ -2160,6 +2165,9 @@ public:
         content->setPanelLayout (settings.panelLayout());
         content->onLayoutChanged = [this] { settings.setPanelLayout (content->panelLayout()); menuItemsChanged(); };
         content->onOpenEditor = [this] { openEditor(); };   // E-6: Command-E on the browser
+        // SV-BETA-010: the Similar tab's way to the library-wide review, and to a copy in the browser
+        content->inspector().similarPanel().onReviewDuplicates = [this] (std::optional<std::int64_t> sample) { reviewDuplicates (sample); };
+        content->inspector().similarPanel().onShowInBrowser = [this] (std::int64_t sample) { showInBrowser (sample); };
         content->onEditorTileDropped = [this] (std::int64_t token, std::int64_t node) { editorTileDropped (token, node); };   // doc 10
         setContentNonOwned (content.get(), false);
         setResizable (true, true);
@@ -2178,6 +2186,7 @@ public:
     {
         editors.clear();
         health.reset();
+        duplicateReview.reset();
         settings.setWindowState (getWindowStateAsString());
         settings.setPanelLayout (content->panelLayout());
         settings.setView ((int) model.currentView());
@@ -2376,6 +2385,7 @@ public:
             m.addItem (10, "Retry All Failed Files");
             m.addSeparator();
             m.addItem (5, juce::String::fromUTF8 ("Library Health\xE2\x80\xA6"));
+            m.addItem (120, juce::String::fromUTF8 ("Review Duplicates\xE2\x80\xA6"));   // SV-BETA-010
             m.addItem (9, "Rename, purpose, location or removal: right-click a library in the sidebar", false);
         }
         return m;
@@ -2384,6 +2394,7 @@ public:
     {
         if (id == 90) { model.undo(); return; }
         if (id == 95) { openEditor(); return; }
+        if (id == 120) { reviewDuplicates ({}); return; }   // SV-BETA-010
         if (id == 11) { model.setSource (Source()); content->refreshAll(); return; }   // SV-R43
         if (id == 91) { model.redo(); return; }
         if (id == 12 && content) { OrganisationBackupDialog::showBackup (*content, model); return; }   // screen 08
@@ -2646,6 +2657,34 @@ private:
         o.launchAsync();
     }
 
+    /** SV-BETA-010: the library-wide duplicate review, at the sample's group when one is given and it has one. */
+    void reviewDuplicates (std::optional<std::int64_t> sample)
+    {
+        if (! duplicateReview)
+        {
+            duplicateReview = std::make_unique<DuplicateReviewWindow> (model);
+            duplicateReview->onShowInBrowser = [this] (std::int64_t id) { if (showInBrowser (id)) toFront (true); };
+            duplicateReview->onOpenInEditor = [this] (std::int64_t id) { if (showInBrowser (id)) openEditor(); };
+        }
+        duplicateReview->refresh (sample);
+        duplicateReview->setVisible (true);
+        duplicateReview->toFront (true);
+    }
+    /** SV-BETA-010: Browse, All Samples, no search words, and this sample selected. */
+    bool showInBrowser (std::int64_t id)
+    {
+        content->selectTab (0);
+        content->topBar().searchField().setText ({}, false);
+        model.setQueryText ({});
+        model.setSource (Source());
+        const bool found = model.selectSample (id);
+        content->refreshAll();
+        if (! found)
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Not in the list",
+                "This file is no longer in an enabled library. Refresh the list of duplicates.");
+        return found;
+    }
+
     /** E-6: opens the sample editor on the selected sample (decoded off the message thread); a sample
         already open is brought to the front instead. doc 10 (integration-work/A-virtual): on a virtual
         sample's row of a saved order, the editor opens that virtual sample's current version. */
@@ -2723,6 +2762,7 @@ private:
     std::unique_ptr<juce::FileChooser> restoreChooser;
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<HealthWindow> health;
+    std::unique_ptr<DuplicateReviewWindow> duplicateReview;   // SV-BETA-010
     std::vector<std::unique_ptr<EditorHost>> editors;   // E-6: open sample editors
     bool quitRequested = false;
 };
