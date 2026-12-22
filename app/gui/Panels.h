@@ -174,6 +174,8 @@ public:
         list is not a saved order or the row cannot be dragged (a reference not found). */
     bool previewReorder (int from, int to);
     void endReorderPreview();
+    /** Tests: ends a row drag as the mouse button's release does (the move, if the rows are still there). */
+    void dropReorder();
     juce::Rectangle<float> reorderChipBounds() const { return reorderChip; }
     void ensureSelectionVisible();
     /** Double-click on a virtual sample's row (doc 10): open it in the sample editor. */
@@ -195,7 +197,13 @@ private:
     // Screen 07: the saved order of a collection or folder (drag by the handle, ⌥⌘↑/↓).
     bool manualList() const;
     void mouseUp (const juce::MouseEvent&) override;
-    int reorderFrom = -1, reorderTo = -1;
+    int reorderFrom = -1, reorderTo = -1;                     // indices, valid only straight after syncReorder()
+    // A row drag holds what is dragged and where the line stands as row identities (Stream 1, D-53): the list can be made
+    // again while the button is down (a scan ending, an edit elsewhere), and an index would then name another row.
+    std::optional<AppModel::RowIdentity> reorderRow, reorderBefore;
+    bool reorderAtEnd = false;
+    void setReorderTarget (int to);
+    bool syncReorder();
     juce::Point<float> reorderPointer;                        // screen 07 deviation 5: where the dragged row's chip is drawn (Stream B)
     juce::Rectangle<float> reorderChip;                       // the chip as last drawn (empty when none)
     juce::Rectangle<float> orderBox, playBox;                 // playBox: screen 07's "Play in order" (Stream B, D-51)

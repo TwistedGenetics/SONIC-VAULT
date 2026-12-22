@@ -1755,6 +1755,7 @@ void Browser::paint (juce::Graphics& g)
     const int lastRow = (int) ((scrollY + c.getHeight()) / (itemHeight() + gap)) + 1;
     for (int i = firstRow * cols; i < std::min (n, (lastRow + 1) * cols); ++i)
         paintItem (g, i, itemBounds (i), i == model.selectedIndex());
+    syncReorder();   // the dragged row and the line, found again in the list as it is now
     if (manualList())
     {
         // Screen 07: the insert line while a row is dragged by its handle, and the note under the rows.
@@ -1790,7 +1791,8 @@ bool Browser::previewReorder (int from, int to)
     if (! manualList() || from < 0 || from >= (int) model.resultCount()) return false;
     if (auto* mr = model.manualRow (from); mr && mr->kind == AppModel::ManualRow::Kind::pending) return false;
     reorderFrom = from;
-    reorderTo = juce::jlimit (0, (int) model.resultCount(), to);
+    reorderRow = model.manualIdentity (from);
+    setReorderTarget (to);
     const auto at = itemBounds (std::min (reorderTo, (int) model.resultCount() - 1));
     const float ly = reorderTo >= (int) model.resultCount() ? at.getBottom() : at.getY();
     // itemBounds is in the component's coordinates (scrolled), as the insert line is drawn and as a mouse drag reports.
@@ -1799,19 +1801,46 @@ bool Browser::previewReorder (int from, int to)
     return true;
 }
 
-void Browser::endReorderPreview() { reorderFrom = reorderTo = -1; reorderChip = {}; repaint(); }
+void Browser::endReorderPreview() { reorderFrom = reorderTo = -1; reorderRow.reset(); reorderBefore.reset(); reorderAtEnd = false; reorderChip = {}; repaint(); }
+
+void Browser::setReorderTarget (int to)
+{
+    const int n = (int) model.resultCount();
+    reorderTo = juce::jlimit (0, n, to);
+    reorderAtEnd = reorderTo >= n;
+    reorderBefore = reorderAtEnd ? std::nullopt : model.manualIdentity (reorderTo);
+}
+
+/** The drag's indices from its identities, in the list as it is now. False, with the drag ended, when the dragged row
+    is no longer listed or the list is no longer a saved order; a line whose row is gone leaves no target (no move). */
+bool Browser::syncReorder()
+{
+    if (reorderFrom < 0) return false;
+    const int from = reorderRow && manualList() ? model.manualIndexOf (*reorderRow) : -1;
+    if (from < 0) { reorderFrom = reorderTo = -1; reorderRow.reset(); reorderBefore.reset(); reorderAtEnd = false; return false; }
+    reorderFrom = from;
+    if (reorderTo >= 0 || reorderBefore || reorderAtEnd)
+        reorderTo = reorderAtEnd ? (int) model.resultCount() : reorderBefore ? model.manualIndexOf (*reorderBefore) : -1;
+    return true;
+}
+
+void Browser::dropReorder()
+{
+    if (syncReorder())
+    {
+        const int from = reorderFrom, to = reorderTo;
+        endReorderPreview();
+        if (to >= 0 && to != from && to != from + 1) model.moveManualItem (from, to > from ? to - 1 : to);
+    }
+    else endReorderPreview();
+    repaint();
+}
 
 bool Browser::manualList() const { return model.manualOrder() && model.currentView() == View::list && ! model.prefs.anyExtraColumn(); }
 
 void Browser::mouseUp (const juce::MouseEvent&)
 {
-    if (reorderFrom >= 0)
-    {
-        const int from = reorderFrom, to = reorderTo;
-        reorderFrom = reorderTo = -1;
-        if (to >= 0 && to != from && to != from + 1) model.moveManualItem (from, to > from ? to - 1 : to);
-        repaint();
-    }
+    if (reorderFrom >= 0) dropReorder();
 }
 
 void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r, bool selected)
@@ -2104,7 +2133,7 @@ juce::String Browser::getTooltip()
 void Browser::mouseDown (const juce::MouseEvent& e)
 {
     dragStarted = false;
-    reorderFrom = reorderTo = -1;
+    reorderFrom = reorderTo = -1; reorderRow.reset(); reorderBefore.reset(); reorderAtEnd = false;
     if (! playBox.isEmpty() && playBox.contains (e.position))
     {
         // Screen 07's Play in order (Stream B, D-51).
@@ -2128,7 +2157,7 @@ void Browser::mouseDown (const juce::MouseEvent& e)
         if (i >= 0 && e.position.x < content().getX() + 28)
         {
             // A pending reference keeps the place it had in the backup: its handle does not move it.
-            if (auto* mr = model.manualRow (i); ! mr || mr->kind != AppModel::ManualRow::Kind::pending) reorderFrom = i;
+            if (auto* mr = model.manualRow (i); ! mr || mr->kind != AppModel::ManualRow::Kind::pending) { reorderFrom = i; reorderRow = model.manualIdentity (i); }
             model.select (i, false); repaint(); return;
         }
     }
@@ -2190,12 +2219,12 @@ void Browser::showItemMenu (int index)
 
 void Browser::mouseDrag (const juce::MouseEvent& e)
 {
-    if (reorderFrom >= 0)
+    if (reorderFrom >= 0 && syncReorder())
     {
         const auto c = content();
         const float rowH = itemHeight();
         const float y = e.position.y - (float) c.getY() - 30 + (float) scrollY;
-        reorderTo = juce::jlimit (0, (int) model.resultCount(), (int) std::floor (y / rowH + 0.5f));
+        setReorderTarget ((int) std::floor (y / rowH + 0.5f));
         reorderPointer = e.position;
         repaint();
         return;

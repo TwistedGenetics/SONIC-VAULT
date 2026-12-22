@@ -3595,6 +3595,79 @@ private:
                     model->setView (viewBefore);
                     browser.updateFromModel();
                 }
+                // Stream 1 (D-53): a row drag carries what the row is (its id and kind), not the row numbers it had when the
+                // button went down. The list is made again while the row is held (here: another row is removed, as a scan
+                // ending or an edit elsewhere would do it); the release then moves the row that was picked up to the place the
+                // line showed, moves nothing when the row that was picked up is gone, and nothing when the row the line stood
+                // before is gone.
+                {
+                    auto& browser = main.browser();
+                    const auto viewBefore = model->currentView();
+                    model->setView (View::list);
+                    browser.updateFromModel();
+                    using Row = AppModel::RowIdentity;
+                    auto order = [&]
+                    {
+                        std::vector<Row> v;
+                        for (int i = 0; i < (int) model->resultCount(); ++i) if (const auto r = model->manualIdentity (i)) v.push_back (*r);
+                        return v;
+                    };
+                    const auto start = order();
+                    const auto itemsBefore = snapshotState().collectionItems;
+                    // Rows that are items (not references kept from a backup): the last is dragged, one between is removed.
+                    std::vector<int> movable;
+                    if (const auto& info = model->manualInfo())
+                        for (int i = 0; i < (int) info->itemIds.size(); ++i) if (info->itemIds[(std::size_t) i] > 0) movable.push_back (i);
+                    bool ran = false, movedTheRowPickedUp = false, draggedGone = false, targetGone = false, restored = false;
+                    if (movable.size() >= 3 && start.size() == model->resultCount() && movable.front() >= 0)
+                    {
+                        ran = true;
+                        const int d = movable.back(), b = movable[movable.size() - 2];
+                        const Row dragged = start[(std::size_t) d], bystander = start[(std::size_t) b];
+                        auto without = [] (std::vector<Row> v, const Row& r) { v.erase (std::remove (v.begin(), v.end(), r), v.end()); return v; };
+                        auto removeRow = [&] (const Row& r)
+                        {
+                            const int at = model->manualIndexOf (r);
+                            const auto item = at >= 0 ? model->manualInfo()->itemIds[(std::size_t) at] : 0;
+                            const bool ok = model->organise ("Could not remove", [&] { return model->organisation().removeItems ({ item }); });
+                            browser.updateFromModel();
+                            return ok;
+                        };
+                        // 1. Row d is dragged to before the first row; another row goes meanwhile.
+                        bool ok = browser.previewReorder (d, 0) && removeRow (bystander);
+                        browser.dropReorder();
+                        browser.updateFromModel();
+                        auto expected = without (without (start, bystander), dragged);
+                        expected.insert (expected.begin(), dragged);
+                        movedTheRowPickedUp = ok && order() == expected;
+                        model->undo(); model->undo();
+                        browser.updateFromModel();
+                        restored = order() == start && snapshotState().collectionItems == itemsBefore;
+                        // 2. The row that was picked up goes while it is held.
+                        ok = browser.previewReorder (d, 0) && removeRow (dragged);
+                        browser.dropReorder();
+                        browser.updateFromModel();
+                        draggedGone = ok && order() == without (start, dragged) && browser.reorderChipBounds().isEmpty();
+                        model->undo();
+                        browser.updateFromModel();
+                        restored = restored && order() == start && snapshotState().collectionItems == itemsBefore;
+                        // 3. The row the line stood before goes while the other is held.
+                        ok = browser.previewReorder (d, b) && removeRow (bystander);
+                        browser.dropReorder();
+                        browser.updateFromModel();
+                        targetGone = ok && order() == without (start, bystander);
+                        model->undo();
+                        browser.updateFromModel();
+                        restored = restored && order() == start && snapshotState().collectionItems == itemsBefore;
+                    }
+                    check (ran && movedTheRowPickedUp && draggedGone && targetGone && restored,
+                           "Row drag by identity (" + std::to_string (start.size()) + " rows): with another row removed while a row is held, the release moves the row that "
+                           "was picked up to where the line stood" + (movedTheRowPickedUp ? "" : " [FAILED]") + "; with the held row removed nothing moves"
+                           + (draggedGone ? "" : " [FAILED]") + "; with the line's row removed nothing moves" + (targetGone ? "" : " [FAILED]")
+                           + "; Undo restores the saved order each time" + (restored ? "" : " [FAILED]") + (ran ? "" : " [not run: fewer than 3 item rows]"));
+                    model->setView (viewBefore);
+                    browser.updateFromModel();
+                }
                 // Screen 07 deviation 8: "Order: Name" lists the same rows as the saved order (virtual samples and references not
                 // found too), by name; the catalogue samples stand as the database orders them by name; the saved order is kept.
                 {

@@ -8,12 +8,16 @@
 #include "sv/engine/Audition.h"
 #include "sv/audio_io/AudioReader.h"
 #include "sv/core/Realtime.h"
+#include "sv/core/Hash.h"
+#include <sstream>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <map>
 #include <cmath>
+#include <fstream>
+#include <functional>
 #include <condition_variable>
 #include <mutex>
 #include <thread>
@@ -1138,99 +1142,344 @@ TEST_CASE ("Note voices start, play, are stolen and are released with no allocat
     else WARN ("Locks, waits and file I/O are intercepted on Linux only; this platform checks allocations and frees.");
 }
 
-// KI-74 (Stream A, 15 and 22 December 2026). Run 20's macOS job (152278893955) aborted INV-01 with "mutex lock failed:
-// Invalid argument": the test declared the mutex its loader callbacks lock after the loader, so it was destroyed first, and
-// a request still loading called back and locked it. This pins the loader's contract that the fix relies on:
+// ---- ClipLoader: lifetime and cancellation, deterministically (D-52, KI-74; docs/parallel/review-04/stream-A.md) --------
 //
-//   A request calls back at most once: when enough is loaded to start playing (the early hand-over, while the rest loads),
-//   or else when its load ends. A load the loader's destructor stops still calls back, inside the destructor, if it has
-//   not called back yet. A request not yet begun when the loader is destroyed is dropped without a callback. No callback
-//   comes after the destructor returns.
+// The contract these tests pin (Audition.h, ClipLoader.cpp):
+//   1. A request calls back at most once, on the loader's thread: at the early hand-over (enough is loaded to start
+//      playing, the rest loads on), or else when its load ends, or with an error when its file cannot be opened.
+//   2. A newer request makes the one before it obsolete: one still queued is dropped without a callback; one being
+//      loaded is stopped after the block it is reading. If that block brings its early hand-over, the obsolete request
+//      still calls back, once (the loader looks for a newer request after feeding a block, not before the hand-over);
+//      otherwise it never calls back. The receiver must therefore expect an answer to a request it has replaced
+//      (AppModel compares the clip's sample with the selection). A request served from the cache calls back with the
+//      cached clip and reads no file.
+//   3. Destroying the loader stops a load in flight; that load still calls back, inside the destructor, if it has not
+//      yet. A request not begun is dropped. No callback can come after the destructor returns (its thread is joined).
+// So what a callback uses must outlive the loader. (INV-01's abort on macOS, run 20, was a test whose callback state was
+// destroyed before its loader; test 78's failure in run 50962910116 was a test that slept 60 ms and assumed a request
+// in flight had not handed over yet.)
 //
-// So what a callback uses must be declared before the loader. The first version of this test slept 60 ms and required that
-// the second request had not called back yet; its early hand-over comes after the first block (0.1 s here), and on a loaded
-// macOS runner the sleep took longer (integration run 50962910116, job 157329454161: "2 == 1"). Nothing was called twice.
-// Now nothing depends on a sleep: the test waits until the load has begun (loadsBegunForTests), and each block read takes
-// 1.5 s, so the destructor arrives during the first block, long before the hand-over.
+// No test here sleeps or depends on how long anything takes. The loader is held at ClipLoader::TestSeams' points by
+// gates the test opens; every wait is for an event, with a 60 s bound that only a hang can reach.
+namespace {
+using sv::engine::ClipLoader;
+
+/** Holds a thread at a point until the test opens it; the test can wait until a thread has arrived. */
+class Gate
+{
+public:
+    void arrive()                           // on the held thread
+    {
+        std::unique_lock<std::mutex> l (m);
+        ++arrivals;
+        cv.notify_all();
+        cv.wait (l, [this] { return opened; });
+    }
+    bool waitForArrival (int n = 1)         // on the test's thread
+    {
+        std::unique_lock<std::mutex> l (m);
+        return cv.wait_for (l, std::chrono::seconds (60), [&] { return arrivals >= n; });
+    }
+    void open() { { std::lock_guard<std::mutex> l (m); opened = true; } cv.notify_all(); }
+private:
+    std::mutex m; std::condition_variable cv; int arrivals = 0; bool opened = false;
+};
+
+/** One callback as it happened. */
+struct Called { int request = 0; ClipPtr clip; std::string error; bool duringDestruction = false; };
+
+/** Everything a loader test shares with its callbacks and seams, declared before the loader in every test (it outlives it). */
+struct LoaderWorld
+{
+    std::mutex m; std::condition_variable cv;
+    std::vector<Called> calls;
+    std::vector<std::int64_t> begun;        // sample ids whose load began, in order
+    std::vector<std::int64_t> ended;        // sample ids whose request was finished with, in order
+    std::atomic<bool> destroying { false };
+    std::shared_ptr<ClipLoader::TestSeams> seams = std::make_shared<ClipLoader::TestSeams>();
+    LoaderWorld()
+    {
+        seams->loadBegun = [this] (std::int64_t id) { { std::lock_guard<std::mutex> l (m); begun.push_back (id); } cv.notify_all(); if (onBegun) onBegun (id); };
+        seams->blockRead = [this] (std::int64_t id, int n) { if (onBlock) onBlock (id, n); };
+        seams->loadEnded = [this] (std::int64_t id) { { std::lock_guard<std::mutex> l (m); ended.push_back (id); } cv.notify_all(); };
+        seams->destructionBegun = [this] { destroying = true; if (onDestruction) onDestruction(); };
+        ClipLoader::seamsForTests = seams;
+    }
+    ~LoaderWorld() { ClipLoader::seamsForTests.reset(); }
+    std::function<void (std::int64_t)> onBegun;
+    std::function<void (std::int64_t, int)> onBlock;
+    std::function<void()> onDestruction;
+
+    ClipLoader::Callback callback (int request)
+    {
+        return [this, request] (ClipPtr c, std::string e)
+        {
+            { std::lock_guard<std::mutex> l (m); calls.push_back ({ request, std::move (c), std::move (e), destroying.load() }); }
+            cv.notify_all();
+        };
+    }
+    bool waitForCalls (std::size_t n)
+    {
+        std::unique_lock<std::mutex> l (m);
+        return cv.wait_for (l, std::chrono::seconds (60), [&] { return calls.size() >= n; });
+    }
+    bool waitForEnded (std::size_t n)
+    {
+        std::unique_lock<std::mutex> l (m);
+        return cv.wait_for (l, std::chrono::seconds (60), [&] { return ended.size() >= n; });
+    }
+    std::vector<Called> called() { std::lock_guard<std::mutex> l (m); return calls; }
+    std::vector<std::int64_t> loadsBegun() { std::lock_guard<std::mutex> l (m); return begun; }
+    int callsOf (int request) { int n = 0; for (auto& c : called()) if (c.request == request) ++n; return n; }
+};
+
+/** The generated files: `slow` is 20 s at 44.1 kHz (its first 16,384-frame block is 0.37 s: the early hand-over comes with
+    block 1); `fine` is 20 s at 96 kHz (a block is 0.17 s, less than the 0.25 s the hand-over needs: it comes with block 2);
+    `shortOne` is 0.1 s (loaded whole in one block: no early hand-over, cached). */
+struct LoaderFiles
+{
+    TempDir t;
+    fs::path slow, fine, shortOne, other, missing, corrupt;
+    LoaderFiles()
+    {
+        slow = t.path / "slow.wav"; fine = t.path / "fine.wav"; shortOne = t.path / "short.wav"; other = t.path / "other.wav";
+        missing = t.path / "missing.wav"; corrupt = t.path / "corrupt.wav";
+        writeWav (slow, sine (110, 0.5, 20.0, 44100), 44100, 1);
+        writeWav (fine, sine (110, 0.5, 20.0, 96000), 96000, 1);
+        writeWav (shortOne, sine (440, 0.5, 0.1, 44100), 44100, 1);
+        writeWav (other, sine (330, 0.5, 0.1, 44100), 44100, 1);
+        std::ofstream (corrupt, std::ios::binary) << "RIFF\x24\0\0\0WAVEfmt nonsense";
+    }
+};
+} // namespace
+
 TEST_CASE ("ClipLoader: a request still loading when the loader is destroyed calls back inside the destructor, never after it", "[engine][lifetime]")
 {
-    TempDir t;
-    writeWav (t.path / "short.wav", sine (440, 0.5, 0.1, 44100), 44100, 1);
-    writeWav (t.path / "long.wav", sine (110, 0.5, 20.0, 44100), 44100, 1);
-    struct ResetDelay { ~ResetDelay() { sv::engine::ClipLoader::readDelayMicrosForTests = 0; } } reset;
-    std::mutex m; std::condition_variable cv;                      // declared before the loader: they outlive every callback
-    int calls[3] = { 0, 0, 0 };                                    // per request (1 and 2)
-    std::atomic<bool> destroying { false }, destroyed { false };
-    std::atomic<int> callsAfterDestructor { 0 }, secondInsideDestructor { 0 };
-    auto callback = [&] (int request)
+    LoaderFiles f;
+    SECTION ("stopped before the early hand-over was due: the load's end calls back, inside the destructor")
     {
-        return [&, request] (ClipPtr, std::string)
+        LoaderWorld w;                                    // before the loader
+        Gate firstBlock;
+        w.onBlock = [&] (std::int64_t, int n) { if (n == 1) firstBlock.arrive(); };
+        w.onDestruction = [&] { firstBlock.open(); };     // the destructor has told the loader to stop: now let the block through
         {
-            if (destroyed.load()) ++callsAfterDestructor;
-            if (request == 2 && destroying.load() && ! destroyed.load()) ++secondInsideDestructor;
-            std::lock_guard<std::mutex> l (m); ++calls[request]; cv.notify_all();
-        };
-    };
-    auto count = [&] (int request) { std::lock_guard<std::mutex> l (m); return calls[request]; };
+            ClipLoader loader;
+            loader.request (1, f.fine, 96000, w.callback (1));
+            REQUIRE (firstBlock.waitForArrival());        // in flight: block 1 read, nothing fed, nothing handed over
+            REQUIRE (w.called().empty());
+        }
+        const auto calls = w.called();
+        REQUIRE (calls.size() == 1);
+        CHECK (calls[0].request == 1);
+        CHECK (calls[0].duringDestruction);
+        REQUIRE (calls[0].clip != nullptr);               // what was loaded is handed over: it plays, and ends there
+        CHECK (calls[0].clip->frames() == 16384);
+        CHECK (calls[0].clip->available() == 16384);
+        CHECK_FALSE (calls[0].clip->fullyLoaded);
+    }
+    SECTION ("stopped as the early hand-over became due: the hand-over calls back, inside the destructor, and the load's end does not call again")
     {
-        sv::engine::ClipLoader loader;
-        loader.request (1, t.path / "short.wav", 48000, callback (1));
+        LoaderWorld w;
+        Gate firstBlock;
+        w.onBlock = [&] (std::int64_t, int n) { if (n == 1) firstBlock.arrive(); };
+        w.onDestruction = [&] { firstBlock.open(); };
         {
-            std::unique_lock<std::mutex> l (m);
-            REQUIRE (cv.wait_for (l, std::chrono::seconds (20), [&] { return calls[1] >= 1; }));
+            ClipLoader loader;
+            loader.request (1, f.slow, 44100, w.callback (1));
+            REQUIRE (firstBlock.waitForArrival());
+            REQUIRE (w.called().empty());
         }
-        const int begunBefore = sv::engine::ClipLoader::loadsBegunForTests.load();
-        sv::engine::ClipLoader::readDelayMicrosForTests = 1'500'000;   // each block read of the long file takes 1.5 s
-        loader.request (2, t.path / "long.wav", 48000, callback (2));
-        bool begun = false;
-        for (int i = 0; i < 20000 && ! begun; ++i)                    // up to 20 s for the loader thread to take the request
+        const auto calls = w.called();
+        REQUIRE (calls.size() == 1);                      // exactly once: this is the count that was "2 == 1" with a second request's
+        CHECK (calls[0].duringDestruction);
+        REQUIRE (calls[0].clip != nullptr);
+        CHECK (calls[0].clip->frames() == 16384);
+    }
+    SECTION ("stopped after the early hand-over: nothing more is called")
+    {
+        LoaderWorld w;
+        Gate secondBlock;
+        w.onBlock = [&] (std::int64_t, int n) { if (n == 2) secondBlock.arrive(); };
+        w.onDestruction = [&] { secondBlock.open(); };
         {
-            begun = sv::engine::ClipLoader::loadsBegunForTests.load() > begunBefore;
-            if (! begun) std::this_thread::sleep_for (std::chrono::milliseconds (1));
+            ClipLoader loader;
+            loader.request (1, f.slow, 44100, w.callback (1));
+            REQUIRE (secondBlock.waitForArrival());       // block 1 was fed: the hand-over has happened
+            const auto before = w.called();
+            REQUIRE (before.size() == 1);
+            CHECK_FALSE (before[0].duringDestruction);
+            REQUIRE (before[0].clip != nullptr);
+            CHECK (before[0].clip->available() == 16384); // playing may start; the rest is still loading
         }
-        REQUIRE (begun);                 // the long file's load is in flight (its first block is being read)
-        REQUIRE (count (1) == 1);        // the first request called back exactly once
-        REQUIRE (count (2) == 0);        // the second has not called back: its hand-over is at least one 1.5 s block away
-        destroying = true;
-    }   // ~ClipLoader: the load in flight stops after its block and calls back, here, inside the destructor
-    destroyed = true;
-    CHECK (count (1) == 1);
-    CHECK (count (2) == 1);                          // exactly once
-    CHECK (secondInsideDestructor.load() == 1);      // and it was inside the destructor
-    std::this_thread::sleep_for (std::chrono::milliseconds (300));
-    CHECK (callsAfterDestructor.load() == 0);
-    CHECK (count (1) == 1);
-    CHECK (count (2) == 1);
+        const auto calls = w.called();
+        REQUIRE (calls.size() == 1);
+        CHECK (calls[0].clip->frames() == 2 * 16384);     // the load stopped after block 2: the clip ends there
+    }
+    SECTION ("the INV-01 pattern, as it must be written: three requests, one answer awaited, then the loader goes")
+    {
+        LoaderWorld w;
+        {
+            ClipLoader loader;
+            loader.request (1, f.slow, 48000, w.callback (1));
+            loader.request (2, f.fine, 48000, w.callback (2));
+            loader.request (3, f.shortOne, 48000, w.callback (3));
+            REQUIRE (w.waitForCalls (1));
+        }
+        for (int r = 1; r <= 3; ++r) CHECK (w.callsOf (r) <= 1);   // whichever were served, none twice
+        CHECK (w.called().size() >= 1);                            // which of them answered depends on the scheduling, legitimately:
+    }                                                              // that is why a test must not count on it
 }
 
-// The other case of the contract: a request that handed over early (playback may start while the rest loads) is not called
-// again when the loader's destructor stops its load. (A request not yet begun at destruction is dropped without a callback;
-// that case has no deterministic test here.)
-TEST_CASE ("ClipLoader: each request calls back at most once; one handed over early is not called again at destruction", "[engine][lifetime]")
+TEST_CASE ("ClipLoader: a request not begun when the loader is destroyed is dropped: no callback, its file never opened", "[engine][lifetime]")
 {
-    TempDir t;
-    writeWav (t.path / "long.wav", sine (110, 0.5, 20.0, 44100), 44100, 1);
-    struct ResetDelay { ~ResetDelay() { sv::engine::ClipLoader::readDelayMicrosForTests = 0; } } reset;
-    std::mutex m; std::condition_variable cv; int calls = 0;       // before the loader
-    std::atomic<bool> destroyed { false };
-    std::atomic<int> callsAfterDestructor { 0 };
+    LoaderFiles f;
+    LoaderWorld w;
+    Gate prefetchBegun;
+    w.onBegun = [&] (std::int64_t id) { if (id == 7) prefetchBegun.arrive(); };
+    w.onDestruction = [&] { prefetchBegun.open(); };
     {
-        sv::engine::ClipLoader loader;
-        sv::engine::ClipLoader::readDelayMicrosForTests = 20'000;      // 20 ms a block: the hand-over comes, the load goes on for seconds
-        loader.request (1, t.path / "long.wav", 48000, [&] (ClipPtr c, std::string)
+        ClipLoader loader;
+        loader.prefetch (7, f.other, 48000);              // a background load (no callback) keeps the loader's thread busy
+        REQUIRE (prefetchBegun.waitForArrival());
+        loader.request (1, f.shortOne, 48000, w.callback (1));   // queued behind it; the loader is destroyed before it is taken
+    }
+    CHECK (w.called().empty());
+    CHECK (w.loadsBegun() == std::vector<std::int64_t> { 7 });   // request 1 was never begun
+}
+
+TEST_CASE ("ClipLoader: a newer request makes the older ones obsolete: one still queued never calls back, one stopped at most once; the newest calls back once", "[engine][lifetime]")
+{
+    LoaderFiles f;
+    SECTION ("cancel, then ask again: A in flight, B asked, A asked again")
+    {
+        LoaderWorld w;
+        Gate firstA;
+        int begunA = 0;
+        w.onBegun = [&] (std::int64_t id) { if (id == 1 && ++begunA == 1) firstA.arrive(); };   // loader thread only
+        ClipLoader loader;
+        loader.request (1, f.fine, 96000, w.callback (11));    // A, held as its load begins
+        REQUIRE (firstA.waitForArrival());
+        loader.request (2, f.other, 96000, w.callback (20));   // B: makes A obsolete
+        loader.request (1, f.fine, 96000, w.callback (12));    // A again: makes B obsolete before it was begun
+        firstA.open();
+        REQUIRE (w.waitForCalls (1));
+        loader.request (3, f.shortOne, 96000, w.callback (30));   // a marker: when it answers, everything before it is settled
+        REQUIRE (w.waitForCalls (2));
+        const auto calls = w.called();
+        REQUIRE (calls.size() == 2);
+        CHECK (calls[0].request == 12);                    // the second A, once
+        REQUIRE (calls[0].clip != nullptr);
+        CHECK (calls[0].clip->sampleId == 1);
+        CHECK (calls[1].request == 30);
+        CHECK (w.callsOf (11) == 0);                       // the first A was stopped and never answered
+        CHECK (w.callsOf (20) == 0);                       // B was never begun
+        const auto begun = w.loadsBegun();
+        CHECK (std::count (begun.begin(), begun.end(), 2) == 0);
+        CHECK (std::count (begun.begin(), begun.end(), 1) == 2);
+    }
+    SECTION ("an obsolete request whose hand-over comes with the block it was reading still calls back, once")
+    {
+        LoaderWorld w;
+        Gate firstBlock;
+        bool first = true;
+        w.onBlock = [&] (std::int64_t id, int n) { if (id == 1 && n == 1 && first) { first = false; firstBlock.arrive(); } };
+        ClipLoader loader;
+        loader.request (1, f.slow, 44100, w.callback (1));     // held with block 1 read (its hand-over comes when it is fed)
+        REQUIRE (firstBlock.waitForArrival());
+        loader.request (2, f.shortOne, 44100, w.callback (2)); // request 1 is obsolete from here
+        firstBlock.open();
+        REQUIRE (w.waitForCalls (2));
+        loader.request (3, f.other, 44100, w.callback (3));
+        REQUIRE (w.waitForCalls (3));
+        const auto calls = w.called();
+        REQUIRE (calls.size() == 3);
+        CHECK (calls[0].request == 1);                     // the obsolete request's one answer
+        REQUIRE (calls[0].clip != nullptr);
+        CHECK (calls[0].clip->sampleId == 1);              // the receiver can tell: it is not the clip it asked for last
+        CHECK (calls[0].clip->frames() == 16384);          // and it ends where its load was stopped
+        CHECK (calls[1].request == 2);
+        CHECK (calls[2].request == 3);
+    }
+    SECTION ("two requests for one clip, the first already handed over: each calls back once, with its own clip")
+    {
+        LoaderWorld w;
+        Gate secondBlock;
+        int blocksOfFirst = 0;
+        bool firstLoad = true;
+        w.onBegun = [&] (std::int64_t) { if (blocksOfFirst > 0) firstLoad = false; };
+        w.onBlock = [&] (std::int64_t, int n) { if (firstLoad) { ++blocksOfFirst; if (n == 2) secondBlock.arrive(); } };
+        ClipLoader loader;
+        loader.request (1, f.slow, 44100, w.callback (1));
+        REQUIRE (secondBlock.waitForArrival());            // handed over (block 1), held before block 2 is fed
+        REQUIRE (w.called().size() == 1);
+        loader.request (1, f.slow, 44100, w.callback (2)); // the same clip asked for again
+        secondBlock.open();
+        REQUIRE (w.waitForCalls (2));
+        loader.request (3, f.shortOne, 44100, w.callback (3));
+        REQUIRE (w.waitForCalls (3));
+        const auto calls = w.called();
+        REQUIRE (calls.size() == 3);
+        CHECK (calls[0].request == 1);
+        CHECK (calls[1].request == 2);
+        CHECK (calls[2].request == 3);
+        REQUIRE (calls[0].clip != nullptr);
+        REQUIRE (calls[1].clip != nullptr);
+        CHECK (calls[0].clip != calls[1].clip);            // the stopped load's clip is not reused
+        CHECK (calls[0].clip->frames() == 2 * 16384);      // the first plays what it had loaded, and ends there
+        CHECK_FALSE (calls[0].clip->fullyLoaded);
+    }
+}
+
+TEST_CASE ("ClipLoader: a cached clip, a missing file and a damaged file each call back exactly once", "[engine][lifetime]")
+{
+    LoaderFiles f;
+    LoaderWorld w;
+    ClipLoader loader;
+    loader.request (1, f.shortOne, 48000, w.callback (1));
+    REQUIRE (w.waitForCalls (1));
+    loader.request (1, f.shortOne, 48000, w.callback (2));     // served from the cache
+    REQUIRE (w.waitForCalls (2));
+    loader.request (5, f.missing, 48000, w.callback (3));
+    REQUIRE (w.waitForCalls (3));
+    loader.request (6, f.corrupt, 48000, w.callback (4));
+    REQUIRE (w.waitForCalls (4));
+    loader.request (9, f.other, 48000, w.callback (5));        // a marker after them
+    REQUIRE (w.waitForCalls (5));
+    const auto calls = w.called();
+    REQUIRE (calls.size() == 5);
+    for (int i = 0; i < 5; ++i) CHECK (calls[(std::size_t) i].request == i + 1);
+    REQUIRE (calls[0].clip != nullptr);
+    CHECK (calls[0].clip->fullyLoaded);
+    CHECK (calls[1].clip == calls[0].clip);                    // the cached clip itself
+    CHECK (calls[2].clip == nullptr);
+    CHECK_FALSE (calls[2].error.empty());
+    CHECK (calls[3].clip == nullptr);
+    CHECK_FALSE (calls[3].error.empty());
+    CHECK (w.loadsBegun() == std::vector<std::int64_t> { 1, 5, 6, 9 });   // the cached request read no file
+}
+
+TEST_CASE ("ClipLoader: a callback may ask for the next clip (it runs on the loader's thread, outside the loader's lock)", "[engine][lifetime]")
+{
+    LoaderFiles f;
+    LoaderWorld w;
+    ClipLoader* target = nullptr;
+    std::atomic<int> chained { 0 };
+    {
+        ClipLoader loader;
+        target = &loader;
+        loader.request (1, f.shortOne, 48000, [&] (ClipPtr c, std::string e)
         {
-            if (destroyed.load()) ++callsAfterDestructor;
-            std::lock_guard<std::mutex> l (m); ++calls; cv.notify_all();
-            (void) c;
+            ++chained;
+            target->request (2, f.other, 48000, w.callback (2));
+            w.callback (1) (std::move (c), std::move (e));
         });
-        std::unique_lock<std::mutex> l (m);
-        REQUIRE (cv.wait_for (l, std::chrono::seconds (20), [&] { return calls >= 1; }));   // handed over while the rest loads
-    }   // the load is stopped here; it has called back already
-    destroyed = true;
-    std::this_thread::sleep_for (std::chrono::milliseconds (200));
-    std::lock_guard<std::mutex> l (m);
-    CHECK (calls == 1);
-    CHECK (callsAfterDestructor.load() == 0);
+        REQUIRE (w.waitForCalls (2));
+    }
+    const auto calls = w.called();
+    REQUIRE (calls.size() == 2);
+    CHECK (chained.load() == 1);
+    CHECK (w.callsOf (1) == 1);
+    CHECK (w.callsOf (2) == 1);
 }
 
 // Stream F's hook (D-51): play() takes a start frame (the export previews' A/B switch). It is clamped on the audio thread:
@@ -1262,4 +1511,69 @@ TEST_CASE ("AuditionEngine: a start frame is clamped to the clip, and playback s
     e.stop();
     for (int i = 0; i < 20; ++i) e.process (ch, 2, 128);
     e.collectGarbage();
+}
+
+// Stream 1, D-53 (P1-5): the drive holding a file goes away while the file is auditioned. Simulated as far as a test
+// can without a drive: the file is cut short while the loader holds one block of it (a read from a drive that went
+// away returns less than the header promised in the same way; the reader does not tell an error from the end), and its
+// folder is moved away. What was read plays; the short clip is not kept as the file's audio; a request while the
+// folder is away is answered once, with an error; when the folder and the file are back the whole file loads.
+// Not simulated: a read that blocks or fails with a device error inside the decoder (that needs a real drive).
+TEST_CASE ("A drive that goes away during an audition: what was read plays, a request meanwhile fails once with a reason, and the whole file loads when it is back (D-53)", "[engine][lifetime][volume]")
+{
+#if defined(_WIN32)
+    SKIP ("Windows does not let a file that is open be cut short or its folder moved; this simulation needs both");
+#endif
+    TempDir t;
+    const auto volume = t.path / "Volume", away = t.path / "Unplugged", file = volume / "Breaks" / "half_second.wav";
+    writeWav (file, sine (220, 0.5, 0.5, 44100), 44100, 1);                // 22,050 frames: two blocks
+    std::string whole;
+    { std::ifstream in (file, std::ios::binary); std::ostringstream o; o << in.rdbuf(); whole = o.str(); }
+    const auto wholeHash = sv::sha256Hex (whole);
+
+    LoaderWorld w;
+    Gate firstBlock;
+    w.onBlock = [&] (std::int64_t id, int n) { if (id == 1 && n == 1 && w.loadsBegun().size() == 1) firstBlock.arrive(); };
+    ClipLoader loader;
+    loader.request (1, file, 44100, w.callback (1));
+    REQUIRE (firstBlock.waitForArrival());                                 // block 1 read, not fed yet
+    fs::resize_file (file, 1024);                                          // nothing more can be read
+    fs::rename (volume, away);
+    firstBlock.open();
+    REQUIRE (w.waitForEnded (1));
+    {
+        const auto calls = w.called();
+        REQUIRE (calls.size() == 1);                                       // once: the hand-over, with what was read
+        REQUIRE (calls[0].clip != nullptr);
+        CHECK (calls[0].clip->frames() >= 16384);
+        CHECK (calls[0].clip->frames() < 22050);
+        CHECK (calls[0].clip->shorterThanHeader);
+        CHECK (loader.cached (1, 44100) == nullptr);                       // not kept as the file's audio
+    }
+    loader.request (1, file, 44100, w.callback (2));                       // asked for again while the drive is away
+    REQUIRE (w.waitForEnded (2));
+    {
+        const auto calls = w.called();
+        REQUIRE (calls.size() == 2);
+        CHECK (calls[1].request == 2);
+        CHECK (calls[1].clip == nullptr);
+        CHECK_FALSE (calls[1].error.empty());
+    }
+    fs::rename (away, volume);                                             // the drive is back, the file whole again
+    { std::ofstream out (file, std::ios::binary | std::ios::trunc); out << whole; }
+    loader.request (1, file, 44100, w.callback (3));
+    REQUIRE (w.waitForEnded (3));
+    {
+        const auto calls = w.called();
+        REQUIRE (calls.size() == 3);
+        REQUIRE (calls[2].clip != nullptr);
+        CHECK (calls[2].clip->frames() == 22050);
+        CHECK (calls[2].clip->fullyLoaded);
+        CHECK_FALSE (calls[2].clip->shorterThanHeader);
+        CHECK (loader.cached (1, 44100) == calls[2].clip);
+    }
+    CHECK (w.loadsBegun() == std::vector<std::int64_t> { 1, 1, 1 });       // three reads of the file: nothing came from a cache
+    std::string now;
+    { std::ifstream in (file, std::ios::binary); std::ostringstream o; o << in.rdbuf(); now = o.str(); }
+    CHECK (sv::sha256Hex (now) == wholeHash);
 }
