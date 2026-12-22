@@ -15,10 +15,12 @@ the same sample.
 - The export of a selection takes the selected samples by identity. With nothing selected there is nothing to export.
 - The panel lists the selected samples by their real file names and folders, says how many will be exported, and has: take one out,
   Clear, and Add or change in Browse. What is listed is what is exported.
+- The panel scrolls when it is taller than its place; its list of pack projects was cut off before.
 
-**Commits.** `18a431bd` (failing test), `8e32fa32`, `977c4fde`, `276bc20b`.
+**Commits.** `18a431bd` (failing test), `8e32fa32`, `977c4fde`, `276bc20b`, `3fd0e4fe`, `1ecd0478`.
 
-**Tests.** The owner's case reproduced on the old code: REPRO-011. On the new code, `--selection-selftest`: the same case; two selected, one added,
+**Tests.** The owner's case reproduced on the old code: at `18a431bd` (Linux, 22 December 18:59 UTC) the self-test selects the last sample, opens the tab, and the export is of the first
+sample of All Samples: FAIL. On the new code, `--selection-selftest`: the same case; two selected, one added,
 one taken out; a real export of two whose files are compared byte for byte with the originals; a cleared selection. COUNTS-011
 
 **Not verified.** macOS. ZIP and rate conversion of several samples were not run here.

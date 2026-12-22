@@ -2460,6 +2460,7 @@ void PackBuilderPanel::paint (juce::Graphics& g)
     }
     text (g, "Pack projects and collections", { x, y, w, 26 }, 17, Weight::bold, col (C::ink));
     y += 36;
+    if (problem.isNotEmpty() || rows.empty()) contentHeight = y + scrollY + 42;
     if (problem.isNotEmpty()) { text (g, problem, { x, y, w, 26 }, 15.5f, Weight::regular, col (C::coral)); return; }
     if (rows.empty()) { text (g, "There are none yet: make a pack project or a collection with New in the sidebar.", { x, y, w, 26 }, 15.5f, Weight::regular, col (C::ink3)); return; }
     for (const auto& r : rows)

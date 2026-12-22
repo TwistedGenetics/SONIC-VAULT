@@ -9,12 +9,12 @@ State: RESULT-001. Branch `integration-work/fix-A`. Implementation-reported.
 migration is not at fault: the database and the organisation model always allowed the top level.
 
 **Change.**
-- A row that is always in the sidebar, above Libraries: "New group or collection..." (later just "New..."). It offers Group,
-  Collection, Folder, Song project, Sample pack project and Smart folder, and asks for the name in place.
+- A row that is always in the sidebar, above Libraries: "New group or collection...". It offers Group,
+  Collection, Folder, Song project, Sample pack project and Smart folder, and asks for the name in place. Whatever is not a group is placed before the first group: after one it would look like part of it.
 - File > New offers the same. A right-click on a sample has Add to > New Collection.
 - Nothing is made for you. Opening the app adds no group, so no launch can make a duplicate. No schema change.
 
-**Commits.** `18a431bd` (failing test), `b45439a1`, `8e32fa32`, `977c4fde`.
+**Commits.** `18a431bd` (failing test), `b45439a1`, `8e32fa32`, `977c4fde`, `1ecd0478`.
 
 **Tests.** `--selection-selftest` on a library with no groups: every kind made at the top level, 3 samples dropped on the new
 collection, a slice added, the library opened twice more with nothing added. "organisation: SV-BETA-001: ..." on the migrated library of
