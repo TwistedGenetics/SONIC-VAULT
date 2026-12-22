@@ -761,3 +761,29 @@ implementation-reported; the reviewer's package is `docs/parallel/review-04/stre
 **Results** at `8edd60a9`: the whole gui suite 717 tests, 710 passed, 4 failed (the four intended gating failures),
 3 skipped; Stream 3's tests `export:` 127 passed and 2 skipped, `integration:` 31 of 31; app self-tests export
 47/47, editor 60/60, integration 103/103. No sanitizer build (no threading changed).
+
+**Follow-up of 22 December, 10:10 UTC** (the lead's two items; `5adeae08`)
+
+Fixes outside Stream 3's own files, by former owner:
+
+| Former owner | File | What | Check |
+|---|---|---|---|
+| C (editor) | `modules/sv_editor/gui/EditorWindowA.cpp`, `.h` | The "Into collection" field's text is fitted to its box: 16 px, stepped down by half pixels to 14 px until it fits. "Not connected to collections yet" was cut at 16 px. The editor is not a screenshot baseline | the editor self-test: `collectionTextFits()` |
+
+Left for Stream 1 (its files are being edited): nothing from the list was a plain defect in `AppModel.*`,
+`Panels.*`, `MainComponent.*` or the organisation files. The two "Phase 3" sentences are owner item 32 and were
+not touched. The other items of `GUI-CONSISTENCY.md` section 2 need a choice (wording, button height, title
+style), not a fix.
+
+In Stream 3's files:
+- **The marker-less staging folder.** The start-up clean-up now removes a `.sv-export-<uuid>` folder that is
+  empty or holds only an empty marker file, unless its job is running. A folder that holds anything else is left,
+  as before. Tests: `test_staging.cpp` (six look-alikes), and the crash test now expects the folder gone when the
+  process ended at the marker.
+- **Windows device names.** `CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9` (alone or before a first
+  dot) are refused in the pre-flight by rule on a system that refuses them (Windows), never probed. Test:
+  `test_destination_names.cpp`, through the Windows-names emulation.
+
+Results at `5adeae08` (one rebuild, 258 s): Stream 3's tests 162, 160 passed, 2 skipped (the read-only case as root;
+no small volume); app self-tests export 47/47, editor 61/61 (was 60), integration 103/103. The whole suite was not
+run again. Not run on Windows.

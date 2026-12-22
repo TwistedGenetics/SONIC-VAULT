@@ -53,8 +53,8 @@ separate program that ends itself in the middle of an export (`sv_export_abort_h
   - A process ended **between** two renames (the pack moved into place, the manifest beside it not yet). The
     helper stops only when a file is created, so this window is not tested. In it, a pack with the manifest
     placed beside it would be at the destination without that manifest.
-  - A process ended while the staging marker itself is being written leaves an empty hidden folder without a
-    marker. The clean-up cannot prove it is the app's, leaves it, and says why. It holds no pack.
+  - (Closed in `5adeae08`: a process ended while the staging marker is being written left an empty hidden folder the
+    clean-up would not remove. The clean-up now removes an empty folder, or one holding only an empty marker.)
   - Power loss (data not yet flushed by the system), a real card pulled out, a real full disk on macOS, anything
     on Windows.
 
@@ -87,8 +87,8 @@ separate program that ends itself in the middle of an export (`sv_export_abort_h
   None in Stream 3's product code could carry a non-ASCII name; three were changed to the helpers anyway.
 - Not done in this branch (P2): the further Windows-name cases (combining marks, emoji, right-to-left names,
   device names such as `CON`, paths over 260 characters with non-ASCII names) and the macOS / FAT32 / exFAT
-  matrix. Known gap from the code: Windows device names are not probed (creating one opens the device), so an
-  APFS-rules plan with a file named `CON` would start and fail on Windows.
+  matrix. Windows device names (`CON`, `NUL` ...) are refused by rule
+  since `5adeae08`, tested through the emulation only.
 
 ## 7. Test results
 

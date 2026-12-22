@@ -25,7 +25,7 @@ not counted.
 |---|---|---|---|
 | 1 | Main window, module rack | "Original (never modified). Processing modules take this space in Phase 3." Phase 3's editor is in this build; the sentence is out of date | Stream 1 (app) |
 | 2 | Main window, keyboard | "Keyboard and MIDI playback arrive in Phase 3": the same | Stream 1 (app) |
-| 3 | Sample editor, left column | "Into collection" shows "Not connected to collections ye": the text is cut | former C (editor) |
+| 3 | Sample editor, left column | "Into collection" showed "Not connected to collections ye": the text was cut. **Fixed in `5adeae08`** (the text is fitted to the field) | former C (editor); fixed by Stream 3 |
 | 4 | Words for one action | Smart-folder sheet: "Put it in". Slices dialogue: "Put them in". Editor: "Into collection". Kit builder: "Add layer…" | Lead to choose one wording |
 | 5 | Button height in sheets | Organisation sheets and dialogues: about 34 px. Export sheets: 40 px. Editor top bar: about 36 px | Lead to choose; all follow their own (proposed) designs |
 | 6 | Sheet titles | Export: mark, title, then a grey subtitle. Organisation: icon, title, then "— subtitle" with a dash. | Lead to choose |
