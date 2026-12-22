@@ -9,7 +9,8 @@ open, the screens implement Stream F's recommended answer **only if it is easy t
 **provisional** here and in the code. Anything that cannot be reversed is paused.
 
 **Previews.** Every built screen is rendered by the app's own self-test (`SonicVault --export-selftest`), on the
-generated showcase library, at 1600 x 1000 in the Linux GUI build (JUCE's software renderer under Xvfb). They are in
+generated showcase library, at 1600 x 976 in the Linux GUI build (JUCE's software renderer under Xvfb), at
+`c4968baa` on the integrated tree (`origin/integration/2026-12-14` at `bcc68069` merged). They are in
 `docs/parallel/owner-questions/F/`. The approved screenshot baselines are not changed.
 
 | Preview | Screen |

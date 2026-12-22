@@ -4,8 +4,10 @@
 #include "sv/analysis/ml_Spectral.h"
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <numeric>
 #include <stdexcept>
+#include <utility>
 
 namespace sv::analysis::ml {
 
@@ -32,6 +34,25 @@ double pyMod (double a, double b)
     return m;
 }
 
+namespace {
+/** The twiddles of one FFT stage: cos and sin of ang * k computed directly per index (no recurrence, so errors do not
+    accumulate), exactly as each call used to compute them; kept per thread and per (stage length, direction), so later
+    calls reuse the same values bit for bit instead of computing them again (D-51 cost item: no result changes). */
+const std::vector<std::complex<double>>& stageTwiddles (std::size_t len, bool inverse)
+{
+    thread_local std::map<std::pair<std::size_t, bool>, std::vector<std::complex<double>>> cache;
+    auto& w = cache[{ len, inverse }];
+    if (w.empty())
+    {
+        const double ang = 2.0 * pi / (double) len * (inverse ? 1.0 : -1.0);
+        const std::size_t half = len / 2;
+        w.resize (half);
+        for (std::size_t k = 0; k < half; ++k) w[k] = { std::cos (ang * (double) k), std::sin (ang * (double) k) };
+    }
+    return w;
+}
+} // namespace
+
 void fft (std::vector<std::complex<double>>& a, bool inverse)
 {
     const std::size_t n = a.size();
@@ -45,11 +66,8 @@ void fft (std::vector<std::complex<double>>& a, bool inverse)
     }
     for (std::size_t len = 2; len <= n; len <<= 1)
     {
-        const double ang = 2.0 * pi / (double) len * (inverse ? 1.0 : -1.0);
         const std::size_t half = len / 2;
-        // Twiddles computed directly per index (no recurrence), so errors do not accumulate.
-        std::vector<std::complex<double>> w (half);
-        for (std::size_t k = 0; k < half; ++k) w[k] = { std::cos (ang * (double) k), std::sin (ang * (double) k) };
+        const auto& w = stageTwiddles (len, inverse);
         for (std::size_t i = 0; i < n; i += len)
             for (std::size_t k = 0; k < half; ++k)
             {
@@ -197,24 +215,31 @@ std::vector<double> resamplePoly (const std::vector<double>& x, int upIn, int do
     std::int64_t nOut = nIn * up;
     nOut = nOut / down + (nOut % down ? 1 : 0);
 
-    // firwin(2 * half_len + 1, 1 / max_rate, window = ('kaiser', 5.0)), scaled to unit DC gain, times up.
+    // firwin(2 * half_len + 1, 1 / max_rate, window = ('kaiser', 5.0)), scaled to unit DC gain, times up. The filter
+    // depends only on (up, down): it is designed once per thread and pair and reused, the same values bit for bit
+    // (D-51 cost item: no result changes).
     const std::int64_t maxRate = std::max (up, down);
-    const double fc = 1.0 / (double) maxRate;
     const std::int64_t halfLen = 10 * maxRate;
     const std::int64_t numTaps = 2 * halfLen + 1;
-    std::vector<double> h ((std::size_t) numTaps);
-    const double alpha = 0.5 * (double) (numTaps - 1);
-    const double beta = 5.0, i0b = besselI0 (beta);
-    double sum = 0;
-    for (std::int64_t n = 0; n < numTaps; ++n)
+    thread_local std::map<std::pair<std::int64_t, std::int64_t>, std::vector<double>> designed;
+    auto& h = designed[{ up, down }];
+    if (h.empty())
     {
-        const double m = (double) n - alpha;
-        const double r = m / alpha;
-        const double win = besselI0 (beta * std::sqrt (std::max (0.0, 1.0 - r * r))) / i0b;
-        h[(std::size_t) n] = fc * sinc (fc * m) * win;
-        sum += h[(std::size_t) n];
+        const double fc = 1.0 / (double) maxRate;
+        h.resize ((std::size_t) numTaps);
+        const double alpha = 0.5 * (double) (numTaps - 1);
+        const double beta = 5.0, i0b = besselI0 (beta);
+        double sum = 0;
+        for (std::int64_t n = 0; n < numTaps; ++n)
+        {
+            const double m = (double) n - alpha;
+            const double r = m / alpha;
+            const double win = besselI0 (beta * std::sqrt (std::max (0.0, 1.0 - r * r))) / i0b;
+            h[(std::size_t) n] = fc * sinc (fc * m) * win;
+            sum += h[(std::size_t) n];
+        }
+        for (auto& v : h) v = v / sum * (double) up;
     }
-    for (auto& v : h) v = v / sum * (double) up;
 
     // Padding and alignment as in scipy.signal.resample_poly.
     const std::int64_t nPrePad = down - halfLen % down;
@@ -260,22 +285,52 @@ void hpssMedians (const Spectrogram& s, int timeKernel, int freqKernel, std::vec
     const int ht = timeKernel / 2, hf = freqKernel / 2;
     buf.reserve ((std::size_t) std::max (timeKernel, freqKernel));
     auto clampIdx = [] (long i, long n) { return (std::size_t) std::clamp (i, 0L, n - 1); };
-    for (std::size_t t = 0; t < T; ++t)
-        for (std::size_t k = 0; k < K; ++k)
+    // Sliding-window medians (D-51 cost item). The window is kept sorted: moving one step removes the value that
+    // leaves and inserts the value that enters. The window holds exactly the values the direct computation (copy the
+    // window, nth_element) looked at, so the median, the h-th smallest of them, is the same value bit for bit.
+    // Used when every magnitude is finite (a total order); otherwise the direct computation below.
+    auto slide = [&] (std::size_t count, int h, auto&& valueAt, auto&& store)
+    {
+        if (count == 0) return;
+        buf.clear();
+        for (int d = -h; d <= h; ++d) buf.push_back (valueAt (clampIdx (d, (long) count)));
+        std::sort (buf.begin(), buf.end());
+        for (std::size_t i = 0; i < count; ++i)
         {
-            buf.clear();
-            for (int d = -ht; d <= ht; ++d) buf.push_back (s.at (clampIdx ((long) t + d, (long) T), k));
-            std::nth_element (buf.begin(), buf.begin() + ht, buf.end());
-            H[t * K + k] = buf[(std::size_t) ht];
+            store (i, buf[(std::size_t) h]);
+            if (i + 1 == count) break;
+            const double out = valueAt (clampIdx ((long) i - h, (long) count));
+            const double in = valueAt (clampIdx ((long) i + 1 + h, (long) count));
+            if (out == in) continue;
+            buf.erase (std::lower_bound (buf.begin(), buf.end(), out));
+            buf.insert (std::upper_bound (buf.begin(), buf.end(), in), in);
         }
+    };
+    if (! std::all_of (s.mag.begin(), s.mag.end(), [] (double v) { return std::isfinite (v); }))
+    {
+        // Not ordered totally: the direct computation, as before.
+        for (std::size_t t = 0; t < T; ++t)
+            for (std::size_t k = 0; k < K; ++k)
+            {
+                buf.clear();
+                for (int d = -ht; d <= ht; ++d) buf.push_back (s.at (clampIdx ((long) t + d, (long) T), k));
+                std::nth_element (buf.begin(), buf.begin() + ht, buf.end());
+                H[t * K + k] = buf[(std::size_t) ht];
+            }
+        for (std::size_t t = 0; t < T; ++t)
+            for (std::size_t k = 0; k < K; ++k)
+            {
+                buf.clear();
+                for (int d = -hf; d <= hf; ++d) buf.push_back (s.at (t, clampIdx ((long) k + d, (long) K)));
+                std::nth_element (buf.begin(), buf.begin() + hf, buf.end());
+                P[t * K + k] = buf[(std::size_t) hf];
+            }
+        return;
+    }
+    for (std::size_t k = 0; k < K; ++k)
+        slide (T, ht, [&] (std::size_t t) { return s.at (t, k); }, [&] (std::size_t t, double v) { H[t * K + k] = v; });
     for (std::size_t t = 0; t < T; ++t)
-        for (std::size_t k = 0; k < K; ++k)
-        {
-            buf.clear();
-            for (int d = -hf; d <= hf; ++d) buf.push_back (s.at (t, clampIdx ((long) k + d, (long) K)));
-            std::nth_element (buf.begin(), buf.begin() + hf, buf.end());
-            P[t * K + k] = buf[(std::size_t) hf];
-        }
+        slide (K, hf, [&] (std::size_t k) { return s.at (t, k); }, [&] (std::size_t k, double v) { P[t * K + k] = v; });
 }
 } // namespace
 
