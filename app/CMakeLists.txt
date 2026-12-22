@@ -72,7 +72,7 @@ target_link_libraries(SonicVaultApp PRIVATE
 if(APPLE)
   set_source_files_properties(Main.cpp gui/Theme.cpp gui/LookAndFeel.cpp gui/Widgets.cpp gui/AppModel.cpp gui/Panels.cpp
     gui/Inspector.cpp gui/MainComponent.cpp gui/Evidence.cpp gui/Settings.cpp gui/LibraryHealth.cpp gui/HealthWindow.cpp gui/StallMonitor.cpp
-    gui/EditorHost.cpp gui/SearchCombo.cpp gui/MeasurePanel.cpp
+    gui/EditorHost.cpp gui/EditorFixesSelfTest.cpp gui/EditorAudioExport.cpp gui/SearchCombo.cpp gui/MeasurePanel.cpp
     gui/Organisation.cpp gui/ExportSheets.cpp
     gui/SimilarPanel.cpp gui/SimilaritySelfTest.cpp gui/DuplicateReviewWindow.cpp
     PROPERTIES COMPILE_OPTIONS "-Werror=unguarded-availability-new")
