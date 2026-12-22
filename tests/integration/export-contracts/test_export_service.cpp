@@ -620,9 +620,9 @@ ProfileRun exportAndReadBack (App& app, const std::string& profileId, std::vecto
 
     const std::string python = svtest::exp::configuredPython();
     if (python.empty()) SKIP ("no Python interpreter was configured: the read-back did not run (never a pass)");
-    const auto resultFile = app.out / (profileId + ".readback.json");
+    const auto resultFile = app.out / sv::utf8ToPath (profileId + ".readback.json");
     std::vector<std::string> argv { python, "-I", sv::pathToUtf8 (sourceDir() / "tests" / "streams" / "export" / "profile_readback.py"),
-                                    sv::pathToUtf8 (sourceDir() / "schema" / "export-profiles" / (profileId + ".json")),
+                                    sv::pathToUtf8 (sourceDir() / "schema" / "export-profiles" / sv::utf8ToPath (profileId + ".json")),
                                     sv::pathToUtf8 (run.pack), sv::pathToUtf8 (resultFile) };
     if (! programNames.empty()) { argv.push_back ("--programs"); argv.push_back (programNames); }
     run.exitCode = svtest::exp::runProgram (argv);                 // its table goes to the test's output
@@ -827,7 +827,14 @@ TEST_CASE ("profile read-back, ableton-push-3 (HARDWARE COMPATIBILITY UNVERIFIED
         INFO (rule);
         CHECK (outcomeOf (run, rule) == "pass");
     }
-    CHECK (fs::exists (app.out / (sv::pathToUtf8 (run.pack.filename()) + ".sonic-vault-manifest.json")));
+    // The path is built through the UTF-8 helper: on Windows a path joined with a narrow std::string reads it in
+    // the ANSI code page, and the pack's name has an "ä" (run 50962910116: the file was there, this check looked
+    // for another name).
+    const auto besideManifest = app.out / sv::utf8ToPath (ex::besideManifestName (sv::pathToUtf8 (run.pack.filename())));
+    INFO (sv::pathToUtf8 (besideManifest));
+    CHECK (fs::exists (besideManifest));
+    CHECK (run.pack.filename() == sv::utf8ToPath (sv::pathToUtf8 (run.pack.filename())));   // the name survives the round trip
+    CHECK (sv::pathToUtf8 (run.pack.filename()).find ("N\xC3\xA4" "chte") == 0);             // and is the pack's, with its "ä"
     CHECK (mismatches (run).empty());
 }
 
