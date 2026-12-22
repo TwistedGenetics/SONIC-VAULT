@@ -48,7 +48,7 @@ place; a `committed` note is written (line 986); the staging folder is removed. 
 
 **Raw results** (`5adeae08`, Linux): all of the above pass. `svtest.sh <wt> gui -R "failure safety"`: 5 tests
 passed, 0 failed. Assertion counts are in the test log (`build/local-gui.test.log`); the crash test alone made
-576 assertions at `0d999f62`, before it was corrected.
+576 assertions in the first run on the branch, before it was corrected.
 
 **Defects found by these tests, and fixed**
 
@@ -266,8 +266,8 @@ each of these cases is the renderer's behaviour (former Stream C), not checked b
 the comment and the rule should be made to agree once Stream 2's recommendation is accepted; nothing was
 changed.
 
-**Tests:** the export tests check that the mode is passed and recorded (`test_rendering.cpp`, `test_planner.cpp`,
-the manifest checks); none measures the dither's effect. The export self-test compares a render with the
+**Tests:** the export tests check that the mode is passed and recorded (`test_rendering.cpp`, and the
+manifest checks); none measures the dither's effect. The export self-test compares a render with the
 reversed source at −6 dB sample by sample: largest difference 4.49e-05 (limit 1e-3), which is consistent with
 16-bit TPDF dither but is not a measurement of it.
 

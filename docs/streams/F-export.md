@@ -732,7 +732,7 @@ the ANSI code page, and the pack's name has an "ä", so the check looked for ano
 
 Branch `integration-work/F-d52`, from `origin/integration/2026-12-14` at `e392b525`. The owner's direction D-53
 made the former Stream F "Stream 3". The lead's list of 08:57 UTC, priority 1 first. Every result is
-implementation-reported; the reviewer's package is `docs/parallel/review-04/stream-F.md`.
+implementation-reported; the reviewer's package is `docs/parallel/review-04/stream-3.md`.
 
 **Done (P1)**
 1. **Export failure safety.** A matrix of failure points as folder and ZIP, manifest inside and beside; a separate
@@ -748,7 +748,7 @@ implementation-reported; the reviewer's package is `docs/parallel/review-04/stre
 5. **GUI and workflow consistency pass**: `docs/beta/0.2.0-test-1/GUI-CONSISTENCY.md`.
 
 **Done (P2, in part)**
-- The search for narrow-string paths across the whole tree: `docs/parallel/review-04/stream-3-narrow-paths.md`.
+- The search for narrow-string paths across the whole tree: `docs/parallel/review-04/stream-3-appendix-narrow-paths.md`.
 - The workflow review is in the stream's report to the lead (a proposal; no workflow file was changed).
 
 **Not done**
