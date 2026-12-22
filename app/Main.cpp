@@ -348,6 +348,8 @@ int runOrganisationScreenshots (const juce::StringArray& args)
             {
                 ok = save ("org-08-backup-and-restore", 1.0f) && ok;
                 ok = save ("org-08-backup-and-restore@2x", 2.0f) && ok;
+                // The capture must be the report: a backup this build has just written is never refused.
+                if (! d->reportShown()) { std::fprintf (stderr, "org-08: the backup just written was not accepted by the restore check\n"); ok = false; }
                 main.removeChildComponent (d); delete d;
             }
             if (auto* d = OrganisationBackupDialog::showBackup (main, model))
@@ -3506,6 +3508,29 @@ private:
                     model->setView (viewBefore);
                     browser.updateFromModel();
                 }
+                // The Info tab of a slice with a long name: "A recipe applied to ..., made from ..." needs more than the two
+                // lines reserved for it; all of it is drawn above the box (it ran over the box's first line before).
+                {
+                    const auto viewBefore = model->currentView();
+                    const int selectedBefore = model->selectedIndex();
+                    model->setView (View::list);
+                    int longest = -1; std::size_t length = 0;
+                    for (int i = 0; i < (int) model->resultCount(); ++i)
+                        if (const auto* r = model->row (i); r && r->id < 0 && r->filename.size() > length) { longest = i; length = r->filename.size(); }
+                    if (longest >= 0) model->select (longest, false);
+                    main.inspector().setTab (0);
+                    main.refreshAll();
+                    auto& vi = main.inspector().virtualInspector();
+                    const auto text = vi.sourceTextBounds();
+                    const int lines = vi.sourceTextLines();
+                    const bool clear = vi.hasVirtual() && lines >= 3 && text.getHeight() > 2 * 18.0f && text.getBottom() <= vi.detailsBoxTop() - 8.0f;
+                    if (vi.hasVirtual()) snap (main.inspector(), "d51-info-source-text.png");
+                    check (clear, "D-51 (Info tab): the source text of a virtual sample (" + std::to_string (lines) + " lines, to y " + std::to_string ((int) text.getBottom())
+                                  + ") ends above the box under it (at y " + std::to_string ((int) vi.detailsBoxTop()) + ")");
+                    if (selectedBefore >= 0) model->select (selectedBefore, false);
+                    model->setView (viewBefore);
+                    main.refreshAll();
+                }
                 // Screen 05 with screen 03's popover (deviation 6): a smart folder created with a colour and an icon is one undo step.
                 {
                     const auto icon = org.builtinIcon ("genre.jungle");
@@ -3571,6 +3596,47 @@ private:
                 const bool advanced = model->selectedIndex() == playNext && player->active();
                 player->stop();
                 check (advanced && ! player->active(), "D-51 (screen 07): when the Amen break has played, Play in order plays the next row (the virtual sample); Stop ends it");
+                // Screen 08 (D-51, owner question Q74 open): the backup dialogue says in words what a backup does not carry.
+                {
+                    backupFile = out / "d51-organisation.svorg.json";
+                    sv::virt::BackupOptions bo;
+                    bo.iconFolder = model->iconFolder();
+                    bo.createdBy = std::string ("Sonic Vault ") + SV_VERSION;
+                    const auto written = sv::virt::writeBackupFile (model->organisation(), backupFile, bo);
+                    auto* d = OrganisationBackupDialog::showBackup (main, *model);
+                    main.resized();
+                    const auto note = d != nullptr ? d->shownNote() : juce::String();
+                    bool names = true;
+                    for (const char* word : { "virtual samples", "recipes", "slice markers", "Recently Deleted", "undo history", "audio files", "not found" }) names = names && note.contains (word);
+                    const bool fits = d != nullptr && d->shownNoteFits();
+                    if (d != nullptr) { snap (main, "d51-backup-not-included.png"); main.removeChildComponent (d); delete d; }
+                    check (written.ok() && names && fits && note == OrganisationBackupDialog::notIncludedText(),
+                           "D-51 (screen 08): the backup dialogue names what a backup does not carry (virtual samples, recipes, slice markers, Recently Deleted, undo history), all of it shown");
+                    restoreItems = snapshotState().collectionItems;
+                    restoreDialog = written.ok() ? OrganisationBackupDialog::showRestore (main, *model, backupFile) : nullptr;
+                    if (restoreDialog == nullptr) { check (false, "D-51 (screen 08): the restore dialogue opens on the backup just made"); finish(); return; }
+                }
+                vphase = 8;
+                return;
+            }
+            case 8:
+            {
+                // The restore report, checked on the worker; then "Replace my organisation" chosen (nothing is restored here).
+                if (vWait (restoreDialog->reportShown())) return;
+                const bool shown = restoreDialog->reportShown();
+                main.resized();
+                const bool addFits = shown && restoreDialog->shownNoteFits() && restoreDialog->shownNote().contains ("never moves, copies or deletes audio files");
+                restoreDialog->chooseReplace (true);
+                const auto note = restoreDialog->shownNote();
+                const bool says = note == OrganisationBackupDialog::replaceConsequenceText() && note.contains ("not moved to Recently Deleted") && note.contains ("in no folder")
+                                  && note.contains ("backed up first");
+                const bool fits = restoreDialog->shownNoteFits() && restoreDialog->primaryButtonWhole();
+                if (shown) snap (main, "d51-restore-replace-text.png");
+                restoreDialog->chooseReplace (false);
+                main.removeChildComponent (restoreDialog); delete restoreDialog; restoreDialog = nullptr;
+                check (shown && addFits && says && fits && snapshotState().collectionItems == restoreItems,
+                       "D-51 (screen 08): choosing Replace my organisation states that the replaced folders' own virtual samples stay in the library database, in no folder, "
+                       "and are not moved to Recently Deleted; all of it is shown; nothing was restored");
                 finish();
                 return;
             }
@@ -3586,6 +3652,9 @@ private:
     }
 
     fs::path out;
+    fs::path backupFile;                                   // screen 08's texts (D-51)
+    OrganisationBackupDialog* restoreDialog = nullptr;
+    std::vector<std::string> restoreItems;
     std::unique_ptr<AppModel> model;
     std::unique_ptr<Settings> settings;
     std::unique_ptr<MainWindow> window;

@@ -2710,12 +2710,73 @@ void OrganisationBackupDialog::doRestore()
 
 juce::Rectangle<int> OrganisationBackupDialog::box() const
 {
-    if (kind == Kind::backup) return getLocalBounds().withSizeKeepingCentre (694, 242);
+    if (kind == Kind::backup) return getLocalBounds().withSizeKeepingCentre (694, 242 + 78);   // + four more lines of "Not included"
     if (kind == Kind::refusal) return getLocalBounds().withSizeKeepingCentre (694, 234);
     if (! plan) return getLocalBounds().withSizeKeepingCentre (694, 234);     // checking
     int notFound = 0;
     if (plan) for (auto& it : plan->items) if (it.how == virt::ItemMatch::How::unresolved && notFound < 3) ++notFound;
-    return getLocalBounds().withSizeKeepingCentre (820, 698 - (3 - notFound) * 30);
+    return getLocalBounds().withSizeKeepingCentre (820, 698 + 20 - (3 - notFound) * 30);        // + one more line under the choice
+}
+
+juce::String OrganisationBackupDialog::notIncludedText()
+{
+    return juce::String::fromUTF8 ("audio files and analysis; virtual samples themselves, with their recipes, saved versions and slice markers "
+                                   "(a backup keeps only where each one is used); Recently Deleted; and the undo history. "
+                                   "All of these stay in this library\xE2\x80\x99s database: restored into another one, references to virtual samples are listed as not found.");
+}
+
+juce::String OrganisationBackupDialog::replaceConsequenceText()
+{
+    return juce::String::fromUTF8 ("Replacing removes every group, folder, collection and saved search you have now (backed up first; \xE2\x8C\x98Z undoes it). "
+                                   "Virtual samples that only they used are not deleted and are not moved to Recently Deleted: they stay in the library database, in no folder.");
+}
+
+// The "Not included" value (backup) or the green box's text (restore report): where it is drawn.
+juce::Rectangle<float> OrganisationBackupDialog::noteArea() const
+{
+    const auto b = box().toFloat();
+    const float x0 = b.getX() + 18, w = b.getWidth() - 36;
+    if (kind == Kind::backup) return { x0 + 160, b.getY() + 52 + 14 + 42 + 30 + 4, w - 160, 6 * 19.0f };
+    const float top = b.getBottom() - 58 - 12 - 82;
+    return { x0 + 40, top + 10, w - 52, 82 - 20 };
+}
+
+juce::String OrganisationBackupDialog::shownNote() const
+{
+    if (kind == Kind::backup) return notIncludedText();
+    if (kind == Kind::restore && plan != nullptr && replace) return replaceConsequenceText();
+    if (kind == Kind::restore && plan != nullptr)
+        return juce::String::fromUTF8 ("Restoring changes only Sonic Vault\xE2\x80\x99s organisation: groups, folders, collections, smart folders, saved searches, colours, icons and order. It never moves, copies or deletes audio files.");
+    return {};
+}
+
+bool OrganisationBackupDialog::shownNoteFits() const
+{
+    const auto text = shownNote();
+    if (text.isEmpty()) return false;
+    juce::AttributedString s;
+    s.append (text, theme().fontPx (kind == Kind::backup ? 15.0f : 14.5f), theme().colour (C::ink));
+    s.setWordWrap (juce::AttributedString::byWord);
+    juce::TextLayout layout;
+    const auto area = noteArea();
+    layout.createLayout (s, area.getWidth());
+    return layout.getHeight() <= area.getHeight() + 0.5f && getLocalBounds().toFloat().contains (area);
+}
+
+// The button's words change with the choice, so it is laid out again (it was cut: "ace and res").
+void OrganisationBackupDialog::chooseReplace (bool on)
+{
+    replace = on;
+    primary.setButtonText (replace ? "Replace and restore" : "Restore");
+    updateButtons();
+    resized();
+    repaint();
+}
+
+bool OrganisationBackupDialog::primaryButtonWhole() const
+{
+    return primary.isVisible() && primary.getWidth() >= primary.idealWidth() && box().contains (primary.getBounds())
+        && (! cancel.isVisible() || ! primary.getBounds().intersects (cancel.getBounds()));
 }
 
 void OrganisationBackupDialog::resized()
@@ -2743,8 +2804,8 @@ bool OrganisationBackupDialog::keyPressed (const juce::KeyPress& k)
 void OrganisationBackupDialog::mouseUp (const juce::MouseEvent& e)
 {
     if (busy()) return;
-    if (replaceBox.contains (e.position)) { replace = true; repaint(); }
-    else if (addBox.contains (e.position)) { replace = false; repaint(); }
+    if (replaceBox.contains (e.position)) chooseReplace (true);
+    else if (addBox.contains (e.position)) chooseReplace (false);
     else if (iconsBox.contains (e.position)) { embedIcons = ! embedIcons; repaint(); }
 }
 
@@ -2785,7 +2846,15 @@ void OrganisationBackupDialog::paint (juce::Graphics& g)
     if (kind == Kind::backup)
     {
         float y = b.getY() + 52 + 14;
-        kv ("Includes", "groups, folders, collections, smart folders, saved searches, colours, icons and order", y, t.colour (C::ink));
+        g.setColour (t.colour (C::ink2)); g.setFont (t.fontPx (15));
+        g.drawText ("Includes", juce::Rectangle<float> (x0, y, 160, 29), juce::Justification::centredLeft);
+        {
+            // Two lines at the size of the rest (it was squeezed into one row's height and drawn small).
+            juce::AttributedString s;
+            s.append ("groups, folders, collections, smart folders, saved searches, colours, icons and order", t.fontPx (15), t.colour (C::ink));
+            s.setWordWrap (juce::AttributedString::byWord);
+            s.draw (g, { x0 + 160, y + 4, w - 160, 38 });
+        }
         y += 42;
         iconsBox = { x0 + 160, y + 5, 20, 20 };
         g.setColour (embedIcons ? t.colour (C::sel) : t.colour (C::ink3));
@@ -2801,7 +2870,15 @@ void OrganisationBackupDialog::paint (juce::Graphics& g)
         g.drawText ("Include them in the file (" + juce::String (customIcons) + (customIcons == 1 ? " icon, " : " icons, ") + juce::String ((int) std::lround ((double) customIconBytes / 1024.0)) + " kB)",
                     juce::Rectangle<float> (x0 + 190, y, w - 190, 29), juce::Justification::centredLeft);
         y += 30;
-        kv ("Not included", "audio files and analysis (they stay in your libraries and database)", y, t.colour (C::ink));
+        // Everything a backup does not carry, in words (Q74 open): wrapped in its own area, never cut.
+        g.setColour (t.colour (C::ink2)); g.setFont (t.fontPx (15));
+        g.drawText ("Not included", juce::Rectangle<float> (x0, y, 160, 29), juce::Justification::centredLeft);
+        {
+            juce::AttributedString s;
+            s.append (notIncludedText(), t.fontPx (15), t.colour (C::ink));
+            s.setWordWrap (juce::AttributedString::byWord);
+            s.draw (g, noteArea());
+        }
         g.setColour (t.colour (C::ink2)); g.setFont (t.fontPx (14.5f));
         g.drawText (notice.isNotEmpty() ? notice : juce::String ("One JSON file with a checksum."), juce::Rectangle<float> (x0, b.getBottom() - 58, 400, 58), juce::Justification::centredLeft);
         return;
@@ -2907,13 +2984,18 @@ void OrganisationBackupDialog::paint (juce::Graphics& g)
     option (addBox, ! replace, "Add as a new group", juce::String::fromUTF8 ("\xE2\x80\x9CRestored ") + juce::Time::getCurrentTime().formatted ("%e %b %Y").trim() + juce::String::fromUTF8 ("\xE2\x80\x9D, beside what you have now. Nothing you have changes."));
     option (replaceBox, replace, "Replace my organisation", juce::String::fromUTF8 ("Your current organisation is backed up first, and \xE2\x8C\x98Z undoes the restore."));
     y += 84 + 12;
-    const auto safe = juce::Rectangle<float> (x0, y, w, 62);
-    g.setColour (t.colour (C::safeBg)); g.fillRoundedRectangle (safe, 8);
-    g.setColour (t.colour (C::safeBorder)); g.drawRoundedRectangle (safe.reduced (0.5f), 8, 1);
-    t.drawIcon (g, "ui.lock", { safe.getX() + 12, safe.getY() + 12, 18, 18 }, t.colour (C::sel));
-    g.setColour (t.colour (C::safeInk)); g.setFont (t.fontPx (14.5f));
-    g.drawFittedText (juce::String::fromUTF8 ("Restoring changes only Sonic Vault\xE2\x80\x99s organisation: groups, folders, collections, smart folders, saved searches, colours, icons and order. It never moves, copies or deletes audio files."),
-                      juce::Rectangle<float> (safe.getX() + 40, safe.getY() + 10, safe.getWidth() - 52, 44).toNearestInt(), juce::Justification::topLeft, 2, 1.0f);
+    // The box under the choice: what a restore changes; with "Replace my organisation" chosen, what replacing does
+    // (amber: it removes what is there now, and leaves the replaced folders' own virtual samples in no folder).
+    const auto safe = juce::Rectangle<float> (x0, b.getBottom() - 58 - 12 - 82, w, 82);
+    g.setColour (replace ? t.colour (C::warnBg) : t.colour (C::safeBg)); g.fillRoundedRectangle (safe, 8);
+    g.setColour (replace ? t.colour (C::warnBorder) : t.colour (C::safeBorder)); g.drawRoundedRectangle (safe.reduced (0.5f), 8, 1);
+    t.drawIcon (g, replace ? "ui.missing" : "ui.lock", { safe.getX() + 12, safe.getY() + 12, 18, 18 }, replace ? t.colour (C::warnInk) : t.colour (C::sel));
+    {
+        juce::AttributedString s;
+        s.append (shownNote(), t.fontPx (14.5f), replace ? t.colour (C::warnInk) : t.colour (C::safeInk));
+        s.setWordWrap (juce::AttributedString::byWord);
+        s.draw (g, noteArea());
+    }
     if (replace) primary.setButtonText ("Replace and restore"); else primary.setButtonText ("Restore");
     // The footer while the restore runs on the worker, or after it was stopped or failed (SV-R26).
     if (restoring || notice.isNotEmpty())
@@ -3299,9 +3381,8 @@ void VirtualInspector::resized()
 {
     if (info.id <= 0) return;
     const float w = (float) getWidth();
-    // The same geometry paint() uses: title (22) + 6, the sub line(s), 14, then the box.
-    const float subH = 2 * 18.0f;                                  // up to two lines are reserved
-    const float boxY = 4 + 22 + 6 + subH + 14;
+    // The same geometry paint() uses: title (22) + 6, the source text (two lines reserved, more when it needs them), 14, then the box.
+    const float boxY = detailsBoxTop();
     const float vx = vPad + vKey + vGapX;
     float boxH = vPad + vHead + 8 + vPad - vGap;
     for (int i = 0; i < 6; ++i) boxH += rowHeight (i) + vGap;
@@ -3313,6 +3394,25 @@ void VirtualInspector::resized()
     notes.setBounds (juce::Rectangle<float> (vPad, notesTop + vPad + vHead + 8 - scrollY, w - 2 * vPad, vNotesH).toNearestInt());
     open.setBounds (0, (int) (buttonTop - scrollY), open.idealWidth(), 34);
 }
+
+juce::TextLayout VirtualInspector::sourceLayout() const
+{
+    const auto& t = theme();
+    juce::String sub = "A recipe applied to " + utf8 (info.sourceFilename.empty() ? std::string ("its original") : info.sourceFilename);
+    if (info.variationOf && ! info.variationOfName.empty()) sub += juce::String::fromUTF8 (", made from \xE2\x80\x9C") + utf8 (info.variationOfName) + "\xE2\x80\x9D";
+    sub += ".";
+    juce::AttributedString subText;
+    subText.append (sub, t.fontPx (14.5f), t.colour (C::ink2));
+    subText.setWordWrap (juce::AttributedString::byWord);
+    juce::TextLayout layout;
+    layout.createLayout (subText, (float) getWidth());
+    return layout;
+}
+
+juce::Rectangle<float> VirtualInspector::sourceTextBounds() const { return { 0, 4 + 22 + 6, (float) getWidth(), info.id > 0 ? sourceLayout().getHeight() : 0.0f }; }
+int VirtualInspector::sourceTextLines() const { return info.id > 0 ? sourceLayout().getNumLines() : 0; }
+// Two lines are reserved, as before; a longer text (a slice of a long name) moves the box down instead of running over it.
+float VirtualInspector::detailsBoxTop() const { return 4 + 22 + 6 + std::max (2 * 18.0f, std::ceil (sourceTextBounds().getHeight())) + 14; }
 
 void VirtualInspector::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
 {
@@ -3339,16 +3439,8 @@ void VirtualInspector::paint (juce::Graphics& g)
     g.setFont (t.fontPx (12.5f, Weight::semibold)); g.drawText (tag, tagBox, juce::Justification::centred);
     y += 22 + 6;
     // Where it comes from.
-    juce::String sub = "A recipe applied to " + utf8 (info.sourceFilename.empty() ? std::string ("its original") : info.sourceFilename);
-    if (info.variationOf && ! info.variationOfName.empty()) sub += juce::String::fromUTF8 (", made from \xE2\x80\x9C") + utf8 (info.variationOfName) + "\xE2\x80\x9D";
-    sub += ".";
-    juce::AttributedString subText;
-    subText.append (sub, t.fontPx (14.5f), t.colour (C::ink2));
-    subText.setWordWrap (juce::AttributedString::byWord);
-    juce::TextLayout subLayout;
-    subLayout.createLayout (subText, w);
-    subLayout.draw (g, { 0, y, w, std::min (subLayout.getHeight(), 36.0f) });
-    y += 2 * 18.0f + 14;
+    sourceLayout().draw (g, sourceTextBounds());
+    y = detailsBoxTop();
     // The box: its own data, as the Folder tab's boxes (`.box`, `.kv`).
     float boxH = vPad + vHead + 8 + vPad - vGap;
     for (int i = 0; i < 6; ++i) boxH += rowHeight (i) + vGap;
