@@ -15,7 +15,7 @@ with a regression test on a branch) · VERIFIED (passes in CI on macOS) · OWNER
 
 | ID | Defect | Work | State | Cause as far as known |
 |---|---|---|---|---|
-| 001 | No collection groups or way to make one | A | CAUSE FOUND | New items are added only with the "+" on an existing group's heading. Only the demonstration data creates groups, so a real library has none and no "+" |
+| 001 | No collection groups or way to make one | A | FIXED | New items are added only with the "+" on an existing group's heading. Only the demonstration data creates groups, so a real library has none and no "+" |
 | 002 | Stereo width makes no audible difference | B | CAUSE FOUND | The formula is a correct mid/side one. Two suspects: the stage starts at 100 % (no change), and Play falls back to the **original** without saying so when a stage is refused, as width is on a mono file. **Confirmed by B:** changes made during playback were not heard until Play was pressed again, and after a refused stage was removed the window stayed on "B Original". The width calculation itself measures correctly (0 to 200 %, four known signals; SONIC-VAULT's own test, DSP-Lab still to measure) |
 | 003 | Region Start/End tabs hard to drag | B | OPEN | |
 | 004 | Slice markers cannot be moved | B | OPEN | |
@@ -28,7 +28,7 @@ with a regression test on a branch) · VERIFIED (passes in CI on macOS) · OWNER
 | 011 | Pack builder shows the wrong sample | A | FIXED | Opening the Pack builder tab went back to All Samples and re-ran the list, which selected its first row (`MainComponent::showTab`). The same first sample therefore always appeared |
 | 012 | Save As and Export Audio in the editor | B | OPEN | Not built |
 | 013 | Search turns names into filters | C | FIXED | Names are split into tokens first: "Test123" becomes 123 → Tempo 118–128; "808_Bass_01_F" gives F → Note F |
-| 014 | Double-click does not open the editor | A | CAUSE FOUND | Double-click opens only edited samples and slices |
+| 014 | Double-click does not open the editor | A | FIXED | Double-click opens only edited samples and slices |
 | 015 | Ableton and Sonic Vault audio together | D | INVESTIGATE | Not established as a defect |
 | 016 | Drag processed audio out of the editor | B | OPEN | The drag tile is not connected to a renderer |
 | 017 | Type-to-search in long menus | C | FIXED | Not built |
@@ -86,9 +86,9 @@ every branch and runs one CI matrix for the consolidated build.
 How it is counted: an entry scores **half** when its correction is committed and **full** when its regression tests pass and its `fixes/<ID>.md`
 exists. Work not committed scores nothing. FIXED is not VERIFIED: that needs the consolidated CI run on macOS.
 
-| Stream | Entries | Corrections committed | Tests passed | Score at 19:52 |
+| Stream | Entries | Corrections committed | Tests passed | Score at 20:04 |
 |---|---|---|---|---|
-| A | 4 | 4 | 2 (011, 022; Linux). 014 reported passing, its saved output is awaited; 001 waits for its corrected migration test | 75 % |
+| A | 4 | 4 | 4 (001, 011, 014, 022; Linux). Before merging: a run on about 3,000 real files, and what the keys act on when a search hides the selection | 100 % of tests, not merged |
 | B | 10 (with the badge) | 10 | 2 (019, 021) | 60 % |
 | C | 5 | 5 | 4 (008, 013, 017, 018; Linux). 009: rule corrected again (a voice word inside a longer phrase), not built | 90 % |
 | D | 4 (005, 007, 015, DSP-Lab) | 4 | 2 (005 with simulated MIDI ports; 015 investigated). 007 waits for the reviewer; the DSP-Lab run's failed rows are explained: 4 a fixture with no single fundamental, 2 a documented refusal, 1 SV-ENG-001; the report is not written | 75 % |
