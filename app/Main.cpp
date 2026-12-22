@@ -5402,13 +5402,18 @@ private:
         for (const auto& t : model->categoryChoices()) if (t.slug == "bass") taxon = t.taxonId;
         const auto select = timed ([&] { model->selectAll(); });
         const auto ids = model->selectedSampleIds();
-        const auto rate = timed ([&] { model->setRatings (ids, 3); });
-        const auto undo = timed ([&] { model->undo(); });
-        const auto tag = timed ([&] { model->addTagTo (ids, "measured"); });
-        const auto category = timed ([&] { model->setPrimaryCategories (ids, taxon); });
-        std::fprintf (stdout, "measured on %d samples (ms, message thread): select all %.0f, rating %.0f, undo of it %.0f, tag %.0f, category %.0f\n",
-                      (int) ids.size(), select, rate, undo, tag, category);
-        model->undo(); model->undo();
+        std::fprintf (stdout, "measured on %d samples (ms, message thread, with the window's refresh): select all %.0f\n", (int) ids.size(), select);
+        auto edit = [&] (const char* what, const std::function<void()>& change)
+        {
+            const auto done1 = timed (change), undo = timed ([&] { model->undo(); }), redo = timed ([&] { model->redo(); });
+            model->undo();
+            std::fprintf (stdout, "measured: %s: edit %.0f, undo %.0f, redo %.0f\n", what, done1, undo, redo);
+        };
+        const auto was = metadata();
+        edit ("rating", [&] { model->setRatings (ids, 3); });
+        edit ("tag", [&] { model->addTagTo (ids, "measured"); });
+        edit ("category", [&] { model->setPrimaryCategories (ids, taxon); });
+        check (changedSince (was).empty(), "after each edit of all " + std::to_string (ids.size()) + " samples, its Undo, Redo and Undo: every rating, favourite, category and tag is as it was");
     }
     void panelCleared()
     {
