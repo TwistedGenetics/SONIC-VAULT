@@ -1,6 +1,6 @@
 # Owner questions: one consolidated package (D-51)
 
-**Version 1, 15 December 2026, 02:38 UTC; updated 05:35 and 22 December 01:31 (Q73 added: pack builder design, F-13; Q72 added; built-provisional notes; Q50 precision; F's screens and E's same-note preview).** It brings together every open owner question from the lead and the six streams, with a
+**Version 1, 15 December 2026, 02:38 UTC; updated 05:35 and 22 December 01:31 (Q73 added: pack builder design, F-13; Q74 added: virtual samples in backups; Q72 added; built-provisional notes; Q50 precision; F's screens and E's same-note preview).** It brings together every open owner question from the lead and the six streams, with a
 recommended answer for each. Questions already decided in the decision register (D-01 to D-51) are not asked again. Where two streams asked
 the same thing, it appears here once.
 
@@ -59,6 +59,7 @@ Previews: [option a](previews/A-aq1-option-a-sketch.png), [option b](previews/A-
 | Q20 | Confirm the five organisation defaults still open from the approval package (its questions 1, 2, 6, 9, 12)? (B-9) | **Confirm all five** (each built and tested as stated). | Nothing |
 | Q21 | **Portable collections** (`.svcollection`): approve as built; also offer them in the sidebar's right-click menu? (B-10) | **Approve; add the menu entries as a small follow-up.** | Nothing |
 | Q22 | Remember the **last eight searches** between sessions (in the app's settings, never in a library), or this session only? (B-11) | **Remember the last eight.** | Remembering them |
+| Q74 | Should an **organisation backup carry virtual samples**? Today (contract C7 1.0) it carries folders, collections, smart folders, saved searches and references; it does not carry the virtual samples themselves, their recipes and versions, slice markers, Recently deleted or undo history, so restoring into a new library shows those references as "Not found after restore". (a) Keep as is and say so in the backup dialogue, (b) also carry each referenced virtual sample's recipe, metadata, versions and slice markers and recreate missing ones on restore, (c) as (b) plus Recently deleted. (B, 22 December) | **(b).** Until you answer, the backup dialogue states plainly what is not carried. | Backup format 1.1 |
 
 Previews: [context menu](previews/B-context-menu.png), [saved searches](previews/B-saved-searches.png),
 [sidebar with Phase 1 elements](previews/B-sidebar-phase1-elements.png), [smart folder, Any](previews/B-smart-folder-any.png).
