@@ -125,3 +125,61 @@ TEST_CASE ("tg.eval.stereo/1 checks (S1, S2): correlation is cos(phi) within 0.0
     }
     std::printf ("tg.eval.stereo/1 (S1): largest correlation error %.3g; (S2): largest time-difference error %.3g ms\n", worstCorr, worstDelay);
 }
+
+// (L1), (L2) of S5-EVALUATION-PLAN.md §11 (written first in f65eb584): MEASUREMENTS of where the four-parameter
+// fit, started at the nominal frequency, stops converging. They assert only that the zero crossings stay right
+// and that the fixture count is as written; the fit's failures are counted and printed, not asserted, because the
+// gating regression test for the finding is the case above. SineFit.h is not changed.
+TEST_CASE ("S-5 harness measurement (L1, L2): the drift at which the fit started at the nominal frequency stops converging", "[editor][harness]")
+{
+    int fixtures = 0, zcWrong = 0;
+    double lastAllRight = 0, firstAllWrong = 0;
+    bool anyWrongSoFar = false;
+    std::vector<std::pair<double, int>> perDrift;
+    for (int step = 0; step <= 25; ++step)
+    {
+        const double d = 0.50 + 0.02 * step;
+        int wrong = 0, count = 0;
+        for (int rate : { 44100, 48000 })
+            for (double f0 : { 440.0, 880.0 })
+                for (double seconds : { 2.0, 4.0 })
+                    for (double sign : { 1.0, -1.0 })
+                        for (int k = 0; k < 8; ++k)
+                        {
+                            const double f = f0 + sign * d / (0.8 * seconds), phi = k * kPi / 4;
+                            const auto n = (std::size_t) std::nearbyint (seconds * rate);
+                            std::vector<double> x (n);
+                            for (std::size_t i = 0; i < n; ++i) x[i] = 0.5 * std::sin (2 * kPi * f * (double) i / rate + phi);
+                            const double err = 1200 * std::log2 (svtest::sinefit::fitMiddle (x, f0, rate).frequency / f);
+                            const double zc = 1200 * std::log2 (svtest::eval::detail::frequency (x, rate) / f);
+                            wrong += std::abs (err) <= 0.01 ? 0 : 1;   // NaN counts as wrong
+                            zcWrong += std::abs (zc) <= 0.01 ? 0 : 1;
+                            ++count;
+                            ++fixtures;
+                        }
+        perDrift.push_back ({ d, wrong });
+        std::printf ("harness (L1): drift %.2f cycles: fit wrong at %d of %d fixtures\n", d, wrong, count);
+        if (wrong > 0) anyWrongSoFar = true;
+        if (! anyWrongSoFar) lastAllRight = d;
+    }
+    for (auto it = perDrift.rbegin(); it != perDrift.rend() && it->second == 128; ++it) firstAllWrong = it->first;
+    std::printf ("harness (L1): %d fixtures; no fixture wrong up to and including %.2f cycles; every fixture wrong from %.2f cycles (0 = none)\n", fixtures, lastAllRight, firstAllWrong);
+    CHECK (fixtures == 3328);
+    CHECK (zcWrong == 0);
+
+    // (L2) the +12 st case of 48 kHz: 880 Hz +1.186 cents, 2 s, the fit started at 880 Hz
+    int wrong = 0;
+    for (int k = 0; k < 8; ++k)
+    {
+        const double f = 880.0 * std::pow (2.0, 1.186 / 1200.0), phi = k * kPi / 4;
+        std::vector<double> x (96000);
+        for (std::size_t i = 0; i < x.size(); ++i) x[i] = 0.5 * std::sin (2 * kPi * f * (double) i / 48000.0 + phi);
+        const double err = 1200 * std::log2 (svtest::sinefit::fitMiddle (x, 880.0, 48000).frequency / f);
+        const double zc = 1200 * std::log2 (svtest::eval::detail::frequency (x, 48000) / f);
+        wrong += std::abs (err) <= 0.01 ? 0 : 1;
+        CHECK (std::abs (zc) <= 0.01);
+        std::printf ("harness (L2): 48000 Hz, 880 Hz +1.186 cents, 2 s, phase %d pi/4: fit from 880 Hz reads %+.4f cents against the nominal (error %+.4f); zero crossings read %+.4f\n",
+                     k, err + 1.186, err, zc + 1.186);
+    }
+    std::printf ("harness (L2): the fit is wrong at %d of 8 phases (drift %.2f cycles)\n", wrong, 880.0 * (std::pow (2.0, 1.186 / 1200.0) - 1) * 1.6);
+}

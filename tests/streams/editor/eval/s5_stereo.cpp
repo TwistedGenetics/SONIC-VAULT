@@ -3,6 +3,9 @@
 // tg.eval.pghi/1, in the 16 conditions of §8. The instrument has NOT been seen by the independent reviewer.
 // Evaluation only: built in the test tree, never linked into the app, not a ctest test. Nothing here changes
 // the S-5 test or S-5's gate.
+#if SV_S5_HAVE_SIGNALSMITH || SV_S5_HAVE_BUNGEE
+#include "eval/CandidateAdapters.h"   // the adapters of S5-EVALUATION-PLAN.md section 8, unchanged (only with -DSV_S5_CANDIDATES=ON)
+#endif
 #include "eval/PghiStretcher.h"
 #include "eval/StereoInstrument.h"
 #include "eval/WsolaBaseline.h"
@@ -35,6 +38,12 @@ int main()
     std::vector<std::unique_ptr<sv::dsp::OfflineStretcher>> algos;
     algos.push_back (std::make_unique<WsolaBaseline>());
     algos.push_back (std::make_unique<PghiStretcher>());
+#if SV_S5_HAVE_SIGNALSMITH
+    algos.push_back (std::make_unique<SignalsmithStretcher>());
+#endif
+#if SV_S5_HAVE_BUNGEE
+    algos.push_back (std::make_unique<BungeeStretcher>());
+#endif
     std::printf ("T9 stereo coherence with tg.eval.stereo/1 (instrument not reviewed). Criterion (S5-CRITERIA.md, unchanged): correlation within +/-0.05 of the input's; time difference within +/-0.1 ms of the input's\n");
     std::printf ("| algorithm | rate | condition | correlation in | correlation out | difference | time difference in (ms) | out (ms) | difference (ms) | T9 |\n|---|---|---|---|---|---|---|---|---|---|\n");
     for (auto& a : algos)
