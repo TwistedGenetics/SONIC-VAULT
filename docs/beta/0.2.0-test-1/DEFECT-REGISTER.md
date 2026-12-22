@@ -20,7 +20,7 @@ with a regression test on a branch) · VERIFIED (passes in CI on macOS) · OWNER
 | 003 | Region Start/End tabs hard to drag | B | FIXED | |
 | 004 | Slice markers cannot be moved | B | FIXED | |
 | 005 | MIDI device change needs a restart | D | FIXED | MIDI inputs are opened once, at launch; the editor shows the first one opened |
-| 006 | Equal slicing does nothing at first | B | CAUSE FOUND | "Equal" makes as many slices as there already are; with none there is nothing to divide, and there is no count control. Also open: Sensitivity did not change the number of transients on a clean sample (18 at 5, 30, 60 and 95) |
+| 006 | Equal slicing does nothing at first | B | FIXED | "Equal" makes as many slices as there already are; with none there is nothing to divide, and there is no count control. Also open: Sensitivity did not change the number of transients on a clean sample (18 at 5, 30, 60 and 95) |
 | 007 | One-bar breaks refused for tempo | D | CAUSE FOUND | The tempo method refuses anything under 2.0 seconds. A bar at 172 BPM is about 1.4 s |
 | 008 | Conflicting root notes, embedded C3 shown | C | FIXED | Embedded WAV root outranks other evidence; no review or accept control |
 | 009 | Generic FX filed as Vocal effect | C | FIXED | The taxonomy node `vocals.fx` lets the bare word "fx" mean "Vocal effect" |
@@ -87,14 +87,14 @@ every branch and runs one CI matrix for the consolidated build.
 How it is counted: an entry scores **half** when its correction is committed and **full** when its regression tests pass and its `fixes/<ID>.md`
 exists. Work not committed scores nothing. FIXED is not VERIFIED: that needs the consolidated CI run on macOS.
 
-| Stream | Entries | Corrections committed | Tests passed | Score at 21:05 |
+| Stream | Entries | Corrections committed | Tests passed | Score at 21:12 |
 |---|---|---|---|---|
 | A | 4 | 4 | 4 (Linux; 50 of 50 checks also on 3,012 real files plus 10,000 rows without files). Next: large batch edits hold the window (4.1 s for a category on 13,012) | 100 % |
-| B | 10 (with the badge) | 10 | 9 (all but 006; Linux). 006: Equal passes; Sensitivity reaches the detector but hardly changes the result, a proposal follows | 95 % |
+| B | 10 (with the badge) | 10 | 10 (Linux). Equal slicing is corrected; a wider Sensitivity is with the reviewer. Merged | 100 % |
 | C | 5 | 5 | 5 (Linux). The lead read all 1,916 changed test names: each only loses Vocal effect, none gains a category. Full suite: only the 4 intended failures. Merged. 018: the owner's exact case was not reproduced | 100 % |
 | D | 4 (005, 007, 015, DSP-Lab) | 4 | 3 (005 with simulated MIDI ports; 015 investigated; DSP-Lab report written, 8 failed rows explained in it). 007 is built, off, and waits for the reviewer. Merged | 88 % |
 | F | 2 (SV-ENG-001; 002, added 21:05) | 1 (001, merged) | 1 (001; Linux; D's independent check is being run again) | 50 % |
-| Second wave | 4 (010 with item 3; analyse selected; 43; 32) | 4 | 3 (010 merged; analyse selected; 43). 32 waits for its before and after images | 88 % |
+| Second wave | 4 (010 with item 3; analyse selected; 43; 32) | 4 | 4 (Linux), merged. 32's new look waits for the owner's approval | 100 % |
 
 Lead decision, SV-BETA-010: "Keep this one" is stored in the existing `app_meta` table under `duplicate_choice/`. Accepted: no schema change, it is in
 every database backup, and it changes no file. The length rule for closest matches is a submission to the reviewer and is not in the application.
