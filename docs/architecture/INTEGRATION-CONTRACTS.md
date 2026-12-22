@@ -119,6 +119,12 @@ Version **`render/1.2`**. Provider: Stream C. Consumers: Stream F, audition of p
   - The defaults return `unsupported_operation`, so a 1.1 provider still compiles. The application's provider (Stream C's `FileRenderer`) must implement both.
   - Until it does, Stream F's store keeps refusing renders whose key it cannot know in advance (`render_mismatch`), rather than storing them under a stand-in key.
 
+- **Addition of 22 December 2026 (SV-ENG-001; proposed `render/1.3`, the version string is unchanged until the lead accepts it):** loop points and root note in the file.
+  - `RenderSettings.writeRecipeMetadata` (default off): `render()` writes the loop and root the recipe holds and its `metadata_out` asks for, as a `smpl` chunk after `data`.
+  - `RenderSettings.metadata` (`SampleMetadata { loop, pingPong, rootMidi }`, default empty; loop in source frames): `convert()` writes it, mapped to the output's rate.
+  - `Renderer::recipeMetadata (Recipe)`: what `render()` would write, for a caller that renders in two steps (ADR-0030). The default returns nothing, so a 1.2 provider still compiles.
+  - When there is something to write it is part of the settings hash (`sv-render-settings/2`), so the key differs. When there is nothing, the settings text, key and bytes are those of 1.2. The dither seed never depends on it.
+
 - **Interface.**
   - `Renderer::render (PcmSource, recipe::Recipe, RenderSettings, outputDirectory, CancelToken)`.
   - `Renderer::convert (PcmSource, RenderSettings, outputDirectory, CancelToken)`, the conversion-only render.
