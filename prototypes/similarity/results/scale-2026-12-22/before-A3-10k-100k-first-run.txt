@@ -1,0 +1,25 @@
+[svrun] 00:29:24 waiting for slot (E-scale-small)
+[svrun] 00:48:20 running (E-scale-small)
+c79bcd627081dc56fdb530fac5288c098f227c69
+All tests passed (120 assertions in 2 test cases)
+scale N = 10000 (cloud workspace, generated data: not the reference Mac, not real-world)
+seeded: 10000 distinct decoded audio; rows 1.1 s, vectors and cache 0.3 s (not results)
+storage: library database 13.3 MiB without the vectors, 21.2 MiB with them (836 bytes per decoded audio for both vectors); cache 29.1 MiB (3046 bytes per item; pool sounds of 0.15 to 0.4 s)
+start-up until searchable: 55 ms (page cache dropped first: yes); cold first query (findSimilar + duplicatesOf): 2.2 ms
+memory: resident 24 MiB before the service, 73 MiB after start-up (added 49 MiB); process peak 73 MiB
+a pass with nothing new (catalogue scan and regrouping): 27 ms; 100 near pairs in 100 groups
+warm, 200 random samples: findSimilar spectral p50 0.95 p95 1.01 ms; pitch-independent p50 0.99 p95 1.08 ms; duplicatesOf p50 0.11 p95 0.15 ms; Similar-tab query (findSimilar + duplicatesOf) p50 1.07 p95 1.16 ms
+answers digest (200 queries, ids, float scores, copies, duplicates): 9fd1635cc61580c6
+new sounds at N: 200 indexed in 3843 ms wall (pass and regrouping included): 19.2 ms per sound; working time 19.1 ms per sound; 4000 fingerprint comparisons
+All tests passed (76 assertions in 1 test case)
+scale N = 100000 (cloud workspace, generated data: not the reference Mac, not real-world)
+seeded: 100000 distinct decoded audio; rows 12.9 s, vectors and cache 2.5 s (not results)
+storage: library database 130.8 MiB without the vectors, 209.8 MiB with them (829 bytes per decoded audio for both vectors); cache 290.4 MiB (3046 bytes per item; pool sounds of 0.15 to 0.4 s)
+start-up until searchable: 657 ms (page cache dropped first: yes); cold first query (findSimilar + duplicatesOf): 4.8 ms
+memory: resident 129 MiB before the service, 571 MiB after start-up (added 442 MiB); process peak 571 MiB
+a pass with nothing new (catalogue scan and regrouping): 384 ms; 1000 near pairs in 1000 groups
+warm, 200 random samples: findSimilar spectral p50 2.98 p95 3.31 ms; pitch-independent p50 3.81 p95 4.26 ms; duplicatesOf p50 0.13 p95 0.18 ms; Similar-tab query (findSimilar + duplicatesOf) p50 3.12 p95 3.49 ms
+answers digest (200 queries, ids, float scores, copies, duplicates): 4ebec6fc53a92a83
+new sounds at N: 200 indexed in 4750 ms wall (pass and regrouping included): 23.7 ms per sound; working time 22.1 ms per sound; 4000 fingerprint comparisons
+All tests passed (76 assertions in 1 test case)
+[svrun] rc=0 in 37s (E-scale-small)

@@ -955,3 +955,55 @@ almost no recall (F1: 1 of 1,152; F2: none). On the tonal one-shots of F2 most s
 the gate cannot separate same-length tonal sounds on neighbouring pitches (L1). **0.1 stays in the app.** Whether 0.2
 replaces it is the lead's decision, then the reviewer's.
 
+## 8. The app's similarity service at 10k, 100k and 1M (22 December 2026)
+
+**Every figure in this section: cloud workspace (2 shared vCPU, Linux x86-64, GCC 13.3, RelWithDebInfo, system SQLite
+3.45), generated data: not the reference Mac, not real-world.** One run each unless said, alone in the shared slot.
+Protocol and acceptance criteria were committed before the bench existed (`d66f4d47`,
+[SCALE-VALIDATION-PROTOCOL.md](SCALE-VALIDATION-PROTOCOL.md)). Raw output: `prototypes/similarity/results/scale-2026-12-22/`.
+
+### 8.1 Before any change (commit `ee954537`)
+
+**A. From audio, 10,000 generated WAV files** (real scanner, then the service's first pass): scan 162.6 s (1 thread);
+first pass 292.6 s: **29.3 ms per decoded sound**; 199,856 fingerprint comparisons; cache 9.2 KiB per sound; warm
+`findSimilar` p95 1.13 ms, `duplicatesOf` p95 1.63 ms. Near-duplicate suggestions on these 10,000 tonal one-shots:
+67,356 pairs, 4,766 of them real variants (**precision 0.071**, 0.092 at high confidence; recall 1.000): L1 grows with
+the density of same-timbre sounds (0.238 at 1,000 files, §6.4). Generated material; not real-world accuracy.
+
+**B. Seeded libraries** (vectors 837 bytes per decoded sound in the library database; cache 3,046 bytes per item for
+pool sounds of 0.15 to 0.4 s):
+
+| Measure | 10k | 100k | 1M |
+|---|---|---|---|
+| start-up until searchable (cold) | 55 ms | 606 ms (657 in a first run) | 7,244 ms |
+| cold first query | 2.2 ms | 6.3 ms (4.8) | 47.3 ms |
+| warm `findSimilar`, spectral, p50 / p95 | 0.95 / 1.01 ms | 4.11 / 4.85 ms (2.98 / 3.31) | 38.9 / 43.2 ms |
+| warm `findSimilar`, pitch-independent, p50 / p95 | 0.99 / 1.08 ms | 6.29 / 7.02 ms (3.81 / 4.26) | 52.8 / **54.9 ms** |
+| warm Similar-tab query, p95 | 1.16 ms | 4.98 ms (3.49) | 43.5 ms |
+| a pass with nothing new | 27 ms | 394 ms | 8,440 ms |
+| a new sound indexed at N (wall, pass and regrouping included) | 19.2 ms | 25.4 ms | 82.8 ms |
+| added resident memory after start-up | 49 MiB | 442 MiB (106 anonymous, 336 file-backed) | **1,273 MiB** (1,016 anonymous, 256 file-backed) |
+| added resident memory after a pass | n/a | 576 MiB (131 anonymous) | **1,763 MiB** (1,262 anonymous) |
+| library database without / with vectors; cache | 13 / 21 MiB; 29 MiB | 131 / 210 MiB; 290 MiB | 1,315 / 2,113 MiB; 2,905 MiB |
+
+The two 100k runs differ by up to 60 % in query latency (a shared machine): one run is not a distribution.
+
+**Against the criteria stated before the runs:**
+
+| # | Criterion | 10k | 100k | 1M |
+|---|---|---|---|---|
+| C1 | warm `findSimilar` p95 ≤ 50 ms, each mode | met | met | spectral met (43.2); **pitch-independent MISSED (54.9 ms)** |
+| C2 | Similar-tab query p95 < 100 ms | met | met | met (43.5) |
+| C3 | cold first query < 500 ms | met | met | met (47.3) |
+| C4 | start-up ≤ 2 / 10 / 60 s | met | met | met (7.2 s) |
+| C5 | added memory at 1M: < 1 GB (reviewer); ≤ 256 MiB (draft) | n/a | n/a | **both MISSED** (1,273 MiB after start-up, 1,763 after a pass) |
+| C6 | new sound ≤ 100 / 100 / 250 ms | met | met | met (82.8) |
+| C7 | idle pass ≤ 1 / 10 / 120 s | met | met | met (8.4 s) |
+| C8 | first pass from audio ≤ 60 ms per sound (10k) | met (29.3) | not measured | not measured |
+
+**Extrapolated, not measured** (from the per-sound cost of a new sound at N, which includes decoding 0.3 to 2 s
+generated sounds): a first pass over 100k sounds about 40 minutes, over 1M about 16 to 23 hours of background work on
+this machine, after the scan itself (16 ms per file here). Not measured: anything from audio above 10k; cold queries
+after a reboot (only the guest page cache was dropped); `pitchRelationsOf` at scale (it decodes; seeded sounds have no
+files); 5M; any Mac.
+
