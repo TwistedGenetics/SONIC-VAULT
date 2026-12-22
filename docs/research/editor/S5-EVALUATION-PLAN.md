@@ -516,3 +516,69 @@ not reviewed".
   own material and system, and nothing is built or run on the owner's computers (CLAUDE.md rule 12). It
   stays **ERROR (not measured)** until the owner runs it (owner question C-4).
 - Nothing here changes S-5's gate. A T9 pass would not make any candidate pass S-5.
+
+### 10.3 Results (22 December 2026)
+
+Environment for all of it: cloud workspace, Linux x86-64 6.18, 2 cores, GCC 13.3.0 RelWithDebInfo (`svbuild.sh
+gui`), NumPy 2.5.3, through `svrun.sh`. The first run was job `c-batch3` at f4cc4c0c (01:21 UTC). The run
+with the finding split into its own test was job `c-batch4` at d5599dd4 (01:44 UTC).
+
+**(H1) The zero-crossing instrument is right at both rates.** Over the 168 fixtures its largest error is
+2.01e-05 cents at 44.1 kHz and 1.75e-05 cents at 48 kHz. This is the instrument the gating S-5 test uses
+(`pitchErrorCents`). So the +1.186 and −0.739 cent offsets of `tg.eval.pghi/1` are the stretcher's.
+
+**(H1) Finding: the four-parameter fit, started as `evaluate()` starts it, is wrong on some fixtures.**
+The target is **not met** for this instrument.
+- Started at the fixture's own frequency, the fit is exact (largest error 3.84e-13 cents, 168 fixtures).
+- `evaluate()` and `evaluateShift()` start it at the nominal frequency (440 Hz × pitch ratio). Started at
+  440 Hz on the two detuned tones, it is wrong at **6 of 48 fixtures**: the +1.186 cent tone of 4 s, at
+  every phase and both rates. The errors are +16.9, +21.3 and +18.1 cents at 44.1 kHz and +198.5, +35.8
+  and +31.0 cents at 48 kHz. The zero crossings are within 1.2e-06 cents on the same six.
+- On those six the start is 0.96 cycles out of step by the end of the fitted span. On the other 42 it is
+  at most 0.60 cycles out and the fit is within 0.01 cents. The fit's frequency step is a linearisation,
+  so a start that far out does not converge. This reading fits the numbers; the exact limit was not
+  measured.
+- This fit is the criterion's T2 instrument (`pitchFitCents`, used by `sv_s5_eval` and `sv_s5_pghi` for
+  the T2 verdict since 14 December). It is `SineFit.h`, which the resampling tests share.
+- It accounts for one of §9.1's two disagreements: 48 kHz time ×2 is this fixture's case (a 4 s output
+  +1.186 cents off), where the fit gave −4.313 against the zero crossings' +1.186. The other, 48 kHz +12 st
+  (+7.130 against +1.186), has the same 0.96 cycles of drift (880 Hz, 2 s) but was not run as a fixture.
+- **Effect on recorded verdicts.** `tg.eval.pghi/1`'s T2 count is unchanged: all eight 48 kHz conditions
+  fail by the zero crossings too (+1.186 > 1). Whether any §8 candidate's T2 verdict was affected is
+  **not checked**; a candidate would need an offset and length giving about one cycle of drift.
+- **Regression test:** `test_stretch_harness_checks.cpp`, the case "S-5 harness FINDING (H1)". It is
+  tagged `[!mayfail]`: Catch2 runs it and prints the six failures every run ("6 failed as expected"), but
+  the run does not fail, so the tree keeps exactly its three intended failures.
+- **Not changed:** `SineFit.h`, the S-5 test, its thresholds and its verdict. For the reviewer: start the
+  fit from the zero-crossing estimate, or from a spectral peak, and then make this case gating.
+
+**(H2) The preregistered method predicts the offset: met.** `tools/pghi_bias.py` gives −0.739, +1.186 and
+−0.303 cents for the three cases, against −0.739, +1.186 and −0.303 measured (differences below 0.0005
+cents; target 0.05). So §9.1's cause is now verified: the offset is the magnitude-gradient frequency
+estimate with the Hann window's Gaussian-equivalent γ. It is a property of the method as preregistered,
+not an implementation error, and not the harness. §9.1's result stands as measured.
+
+**(S1), (S2) The stereo instrument's own checks: met.** Correlation is cos φ within 1.08e-13 (target 0.001).
+The time difference is within 5.09e-06 ms of the delay (target 0.005 ms). The stereo set's own correlation
+is 0.551033 at 44.1 kHz and 0.550646 at 48 kHz. A silent channel gives no value.
+
+**T9, run 1** (verbatim in [S5-STEREO-run1.txt](S5-STEREO-run1.txt); instrument not reviewed):
+
+| candidate | conditions within T9 | failing | not measured (ERROR) |
+|---|---|---|---|
+| `tg.eval.wsola/1` | 8 of 8 time ratios | 0 | 8: it refuses pitch shifts |
+| `tg.eval.pghi/1` | 1 of 16 (48 kHz, −12 st) | 15 | 0 |
+| Signalsmith Stretch, Bungee | — | — | 16 each: not built in this item (§10.2) |
+
+- WSOLA: the correlation moves by at most +0.0198 and the time difference by at most 0.0009 ms.
+- PGHI: the correlation moves by up to −1.0083 (48 kHz, +7 st) and the time difference by up to +0.5841 ms
+  (48 kHz, time ×2). It processes each channel alone, as preregistered, so nothing ties the two channels'
+  phases together.
+- T9 is no longer ERROR for these two. It stays ERROR for Signalsmith Stretch and Bungee.
+
+**T11 stays ERROR (not measured).** It is the owner's blind listening test on owner-chosen material and
+the owner's system; Stream C cannot run it (CLAUDE.md rule 12). It waits for owner question C-4 (Q26 in the
+owner package, by the package's numbering of C-1 as Q23).
+
+**Consequence.** Nothing changes for S-5: stage 5b and 5a's keep-length modes stay refused, and the S-5
+test keeps failing and gating. No candidate passes.

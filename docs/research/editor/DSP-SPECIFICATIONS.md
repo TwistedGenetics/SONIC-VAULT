@@ -184,6 +184,22 @@ enabled by default.
 - The whole editor Catch2 suite: 113 of 114 cases pass. The only failure is the S-5 harness, which is
   intended.
 
+**The SciPy warning in (Cg), identified (22 December; `check_channels.py` at d5599dd4, job `c-batch3`).**
+The tool now catches SciPy's warnings and names the fit that raised each. There are three, all
+`OptimizeWarning: Covariance of the parameters could not be estimated`:
+- `cb-44100-1047` (44.1 kHz, φ = π/3), output `mono_sum`;
+- `cb-44100-1047`, output `mid`;
+- `cb-44100-2094` (44.1 kHz, φ = 2π/3), output `side`.
+
+Run 1 showed one because Python prints a repeated warning from the same line once.
+- **Is the result used?** The fitted amplitude of those three fits is used: they are three of the levels
+  in (Cg). The thing the warning is about, the covariance (`curve_fit`'s second return value), is not
+  used by the tool.
+- The three fits' residual is 4.99e-09 RMS on a signal of peak 0.433, and their levels are −1.249387 dB
+  against the analytic −1.249387 dB. The largest level difference over all fits stays 3.4e-06 dB.
+- Why SciPy could not estimate the covariance for these three and not the others was **not determined**.
+- The C++ projection in `test_channels.cpp` measures the same levels without SciPy (within 1.6e-08 dB).
+
 **CI at 3726b34a** (PR run 49480464423 and stream checks 49480459192, 15 December):
 - Linux x64 with sanitizers: 285 of 286 pass. macOS arm64: 293 of 294. macOS ThreadSanitizer: 290 of 291.
   Stream checks: 285 of 286. In each, the only failure is the S-5 harness (intended).
