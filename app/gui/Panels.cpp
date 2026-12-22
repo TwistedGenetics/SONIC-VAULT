@@ -13,6 +13,12 @@ namespace sv::gui {
 
 static bool candidateTexts = false;   // A-Q3: the proposed texts, for candidate screenshots only
 void setCandidateTexts (bool on) { candidateTexts = on; }
+static bool candidateScopeHiding = false;   // A-Q9: candidate renders only
+void setCandidateScopeHiding (bool on) { candidateScopeHiding = on; }
+static bool scopeHidden (AppModel& model)
+{
+    return candidateScopeHiding && model.organisationSidebar() && model.source().kind == SourceKind::collection && model.queryText().isEmpty();
+}
 
 /** Duration as shown in the browser and rack (SV-R20): a measured length, or what is known instead. */
 juce::String durationText (const search::Row& r)
@@ -96,7 +102,8 @@ void TopBar::resized()
     const float scopeLeft = tabArea (3).getRight() + t.size (S::topBarGap);
     const juce::String scopeText (model.scopeLabel());
     scopeBox = juce::Rectangle<float> (scopeLeft, ((float) getHeight() - t.size (S::searchHeight)) / 2, scopeWidth (scopeText), t.size (S::searchHeight)).toNearestInt();
-    const float left = (float) scopeBox.getRight() + 6;
+    if (scopeHidden (model)) scopeBox.setWidth (0);   // A-Q9 candidate
+    const float left = scopeBox.getWidth() > 0 ? (float) scopeBox.getRight() + 6 : scopeLeft;
     // Right-hand status block width.
     const auto mf = t.font (F::secondary);
     const auto midi = model.midiDeviceName();
@@ -131,14 +138,14 @@ void TopBar::paint (juce::Graphics& g)
     for (int i = 0; i < 4; ++i)
     {
         auto r = tabArea (i);
-        if (i == activeTab)
+        if (i == shownTab())
         {
             g.setColour (t.colour (C::raised));
             g.fillRoundedRectangle (r, t.size (S::tabRadius));
             g.setColour (t.colour (C::sel));
             g.fillRect (r.getX() + 2, r.getBottom() - 3, r.getWidth() - 4, 3.0f);
         }
-        g.setColour (i == activeTab ? t.colour (C::ink) : t.colour (C::ink2));
+        g.setColour (i == shownTab() ? t.colour (C::ink) : t.colour (C::ink2));
         g.setFont (t.font (F::body, Weight::medium));
         auto textR = r.withTrimmedLeft (t.size (S::tabPadding));
         g.drawText (tabNames[i], textR, juce::Justification::centredLeft);
@@ -152,6 +159,7 @@ void TopBar::paint (juce::Graphics& g)
     }
 
     // SV-R43: search scope selector (All libraries / This library / This folder).
+    if (scopeBox.getWidth() > 0)
     {
         auto r = scopeBox.toFloat();
         const bool all = model.source().kind == SourceKind::all;
@@ -237,7 +245,11 @@ void TopBar::mouseUp (const juce::MouseEvent& e)
 {
     if (scopeBox.contains (e.getPosition())) { showScopeMenu(); return; }
     for (int i = 0; i < 4; ++i)
-        if (tabArea (i).contains (e.position)) { activeTab = i; if (onTab) onTab (i); repaint(); return; }
+        if (tabArea (i).contains (e.position))
+        {
+            if (i == shownTab() && i != activeTab) return;   // screen 07: the highlighted Collections tab already shows this collection
+            activeTab = i; if (onTab) onTab (i); repaint(); return;
+        }
     // Screen 06: the magnifier at the left of the search field opens the saved searches.
     if (model.organisationSidebar() && searchBox.contains (e.getPosition()) && e.position.x < (float) searchBox.getX() + 36)
     {
@@ -272,7 +284,7 @@ void Rail::paint (juce::Graphics& g)
 void Rail::mouseUp (const juce::MouseEvent& e)
 {
     for (int i = 0; i < 6; ++i)
-        if (button (i).contains (e.position)) { active = i; if (onSelect) onSelect (i); repaint(); }
+        if (button (i).contains (e.position)) { if (onSelect) onSelect (i); repaint(); }   // the highlight follows what is browsed (MainComponent::syncChromeToSource)
 }
 
 // ============================================================================================ Sidebar

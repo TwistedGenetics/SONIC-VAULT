@@ -12,6 +12,9 @@ namespace sv::gui {
     approved screenshots that still say "arrive in Phase 3". Off by default, so the approved baselines are drawn as
     approved; the screenshot mode turns it on with --candidate-texts to render the candidates for the owner. */
 void setCandidateTexts (bool on);
+/** Owner question A-Q9 (organisation screen 01 deviation 8), for candidate renders only: no scope control in the top bar
+    while a folder or collection of the organisation sidebar is browsed without search words. Off by default (SV-R43). */
+void setCandidateScopeHiding (bool on);
 
 class TopBar final : public juce::Component, private juce::TextEditor::Listener
 {
@@ -24,6 +27,11 @@ public:
     std::function<void (int)> onTab;
     std::function<void()> onScopeChanged;   // SV-R43: the sidebar shows the new scope
     int activeTab = 0;
+    /** Organisation screen 07 (deviation 4): while Browse shows a collection, the Collections tab is the highlighted one.
+        -1: the highlight is activeTab's. Set by MainComponent from the source; the content shown is still Browse's. */
+    int sourceTab = -1;
+    int shownTab() const { return activeTab == 0 && sourceTab > 0 ? sourceTab : activeTab; }
+    juce::Rectangle<float> tabBounds (int i) const { return tabArea (i); }
     juce::TextEditor& searchField() { return search; }
     void showScopeMenu();
     juce::Rectangle<int> scopeArea() const { return scopeBox; }

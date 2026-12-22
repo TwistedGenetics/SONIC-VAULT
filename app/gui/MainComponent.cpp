@@ -64,7 +64,7 @@ MainComponent::MainComponent (AppModel& m)
         addAndMakeVisible (*d);
     }
     // SV-R26: the panel updates are timed so a long interface interval can be tied to them.
-    model.onResults = [this] { StallScope s ("update browser"); browserPanel.updateFromModel(); top.updateFromModel(); };
+    model.onResults = [this] { StallScope s ("update browser"); syncChromeToSource(); browserPanel.updateFromModel(); top.updateFromModel(); };
     model.onSelection = [this] { StallScope s ("update inspector (selection)"); inspectorPanel.updateFromModel(); rack.repaint(); audition.repaint(); browserPanel.repaint(); };
     model.onData = [this] { StallScope s ("update inspector (data)"); sidebar.repaint(); inspectorPanel.updateFromModel(); browserPanel.repaint(); };
     model.onStatus = [this] { StallScope s ("update top bar"); top.updateFromModel(); };
@@ -78,14 +78,15 @@ MainComponent::MainComponent (AppModel& m)
         Source s;
         switch (i)
         {
-            case 0: sidebar.scrollTo (TreeItem::Kind::heading, "Libraries"); return;
-            case 1: sidebar.scrollTo (TreeItem::Kind::heading); return;
-            case 2: sidebar.scrollTo (TreeItem::Kind::smart); return;
+            case 0: sidebar.scrollTo (TreeItem::Kind::heading, "Libraries"); syncChromeToSource(); return;
+            case 1: sidebar.scrollTo (TreeItem::Kind::heading); syncChromeToSource(); return;
+            case 2: sidebar.scrollTo (TreeItem::Kind::smart); syncChromeToSource(); return;
             case 3: s.kind = SourceKind::favourites; s.label = "Favourites"; break;
             case 4: s.kind = SourceKind::duplicates; s.label = "Duplicates (identical files)"; break;
             case 5: s.kind = SourceKind::missing; s.label = "Missing files"; break;
         }
         model.setSource (s);
+        syncChromeToSource();
         sidebar.repaint();
     };
     top.onTab = [this] (int t) { showTab (t); };
@@ -102,7 +103,28 @@ MainComponent::MainComponent (AppModel& m)
 
 MainComponent::~MainComponent() { juce::Desktop::getInstance().removeGlobalMouseListener (&inputNoter); stopTimer(); model.onResults = model.onSelection = model.onData = model.onStatus = model.onTransport = model.onWaveforms = nullptr; }
 
-void MainComponent::refreshAll() { top.updateFromModel(); browserPanel.updateFromModel(); inspectorPanel.updateFromModel(); sidebar.repaint(); rack.repaint(); audition.repaint(); }
+void MainComponent::syncChromeToSource()
+{
+    const auto& src = model.source();
+    int railIndex = 0, tab = -1;
+    switch (src.kind)
+    {
+        case SourceKind::collection:
+            railIndex = 1;
+            for (const auto& it : model.tree())
+                if (it.kind == TreeItem::Kind::collection && it.id == src.nodeId) { if (it.nodeKind == "collection") tab = 1; break; }
+            break;
+        case SourceKind::smart:      railIndex = 2; break;
+        case SourceKind::favourites: railIndex = 3; break;
+        case SourceKind::duplicates: railIndex = 4; break;
+        case SourceKind::missing:    railIndex = 5; break;
+        default: break;              // All Samples, a library or one of its folders, Review: Libraries
+    }
+    if (rail.active != railIndex) { rail.active = railIndex; rail.repaint(); }
+    if (top.sourceTab != tab) { top.sourceTab = tab; top.repaint(); }
+}
+
+void MainComponent::refreshAll() { syncChromeToSource(); top.updateFromModel(); browserPanel.updateFromModel(); inspectorPanel.updateFromModel(); sidebar.repaint(); rack.repaint(); audition.repaint(); }
 
 void MainComponent::showTab (int tab)
 {
@@ -113,6 +135,7 @@ void MainComponent::showTab (int tab)
     Source s;
     if (tab == 3) { s.kind = SourceKind::review; s.label = "Needs review (conflicting or weak evidence)"; }
     model.setSource (s);
+    syncChromeToSource();
     browserPanel.setVisible (phaseMessage.isEmpty());
     inspectorPanel.setVisible (phaseMessage.isEmpty() && ! layout.inspectorHidden);
     packBuilder.reset();   // Stream F hook (D-51): the Pack builder tab's panel covers the message area
