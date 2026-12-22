@@ -19,11 +19,14 @@ namespace sv::db {
 
 struct Error : std::runtime_error { using std::runtime_error::runtime_error; };
 
+/** Compiled statements kept for reuse while a Batch is open (see Batch). */
+struct StatementStore;
+
 class Statement
 {
 public:
     Statement() = default;
-    Statement (sqlite3* db, std::string_view sql);
+    Statement (sqlite3* db, std::string_view sql, std::shared_ptr<StatementStore> reuse = {});
     ~Statement();
     Statement (Statement&& o) noexcept;
     Statement& operator= (Statement&& o) noexcept;
@@ -56,8 +59,11 @@ public:
     std::optional<std::string> optText (int col) const { return isNull (col) ? std::nullopt : std::optional<std::string> (text (col)); }
 
 private:
+    void release() noexcept;
     sqlite3* db = nullptr;
     sqlite3_stmt* stmt = nullptr;
+    std::shared_ptr<StatementStore> home;   // where the compiled statement goes back to; none outside a Batch
+    std::string key;                        // the text it is kept under there
 };
 
 struct IntegrityReport
@@ -76,7 +82,7 @@ public:
     ~Database();
 
     void exec (std::string_view sql);
-    Statement prepare (std::string_view sql) { return Statement (db, sql); }
+    Statement prepare (std::string_view sql) { return Statement (db, sql, store); }
     std::int64_t lastInsertId() const;
     int changes() const;
     std::int64_t scalarInt (std::string_view sql, std::int64_t fallback = 0);
@@ -105,6 +111,10 @@ private:
     sqlite3* db = nullptr;
     std::filesystem::path file;
     bool interactive = false;
+    friend class Batch;
+    friend class Transaction;
+    std::shared_ptr<StatementStore> store;   // only while a Batch is open
+    bool batchFailed = false;                // a Transaction inside the open Batch was not committed
 };
 
 /** Background writers call this before starting a write transaction: if an interactive connection
@@ -127,7 +137,27 @@ public:
     void commit();
 private:
     Database& db;
-    bool done = false, nested = false;
+    bool done = false, nested = false, partOfBatch = false;
+};
+
+/** One transaction for the same small change made to many rows by functions written for one (edits of several samples,
+    SV-R26). All or nothing: rolls back unless commit() is called. While it is open, on this connection:
+     - prepare() gives back a statement compiled earlier for the same text, when that one is free, instead of compiling it
+       again;
+     - a Transaction inside it is part of it and makes no savepoint (each savepoint made the full-text index write out
+       what it held, for every sample). So a part cannot be rolled back alone: if one is not committed, commit() of the
+       batch throws and everything is rolled back. Do not use it round code that catches such a failure and goes on.
+    The SQL that runs, and what it stores, is the same. Must be the outermost transaction (throws otherwise). */
+class Batch
+{
+public:
+    explicit Batch (Database& d);
+    ~Batch();
+    void commit();
+private:
+    void end() noexcept;
+    Database& db;
+    std::unique_ptr<Transaction> whole;
 };
 
 // ---- Schema -------------------------------------------------------------------------------------

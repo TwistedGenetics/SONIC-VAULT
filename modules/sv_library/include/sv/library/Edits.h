@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace sv::db { class Database; }
@@ -33,6 +34,9 @@ struct UserFieldState
 UserFieldState captureUserField (db::Database& db, std::int64_t sampleId, const std::string& field);
 /** Puts a field back exactly as captured (re-resolving automatic values where the state is automatic). */
 void restoreUserField (db::Database& db, std::int64_t sampleId, const UserFieldState& state, bool c4IsMiddleC);
+/** The same for several samples (Undo and Redo of one edit of them): the same result as restoreUserField on each in turn.
+    Call it inside a db::Batch, which makes it one transaction. */
+void restoreUserFields (db::Database& db, const std::vector<std::pair<std::int64_t, const UserFieldState*>>& states, bool c4IsMiddleC);
 
 /** Removes your value or your "no value" for an attribute (root_note, bpm, key, ...) and resolves the
     automatic one again. */

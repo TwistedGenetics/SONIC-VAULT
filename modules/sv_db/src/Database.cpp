@@ -6,6 +6,7 @@
 #include <atomic>
 #include "sv/core/Util.h"
 #include <sqlite3.h>
+#include <unordered_map>
 #include <utility>
 
 namespace sv::db {
@@ -16,16 +17,52 @@ static void check (sqlite3* db, int rc, std::string_view what)
         throw Error (std::string (what) + ": " + (db ? sqlite3_errmsg (db) : sqlite3_errstr (rc)));
 }
 
-Statement::Statement (sqlite3* d, std::string_view sql) : db (d)
+/** Free compiled statements by their text. A statement in use is not here, so two uses of one text at a time get two. */
+struct StatementStore
 {
+    std::unordered_map<std::string, std::vector<sqlite3_stmt*>> free;
+    bool open = true;
+    ~StatementStore() { close(); }
+    void close() noexcept
+    {
+        open = false;
+        for (auto& [sql, all] : free) for (auto* s : all) sqlite3_finalize (s);
+        free.clear();
+    }
+};
+
+Statement::Statement (sqlite3* d, std::string_view sql, std::shared_ptr<StatementStore> reuse) : db (d), home (std::move (reuse))
+{
+    if (home)
+    {
+        key = std::string (sql);
+        if (auto it = home->free.find (key); it != home->free.end() && ! it->second.empty())
+        {
+            stmt = it->second.back();
+            it->second.pop_back();
+            return;
+        }
+    }
     check (db, sqlite3_prepare_v3 (db, sql.data(), (int) sql.size(), SQLITE_PREPARE_PERSISTENT, &stmt, nullptr),
            "prepare: " + std::string (sql.substr (0, 120)));
 }
-Statement::~Statement() { if (stmt) sqlite3_finalize (stmt); }
-Statement::Statement (Statement&& o) noexcept : db (o.db), stmt (std::exchange (o.stmt, nullptr)) {}
+void Statement::release() noexcept
+{
+    auto* s = std::exchange (stmt, nullptr);
+    if (! s) return;
+    if (home && home->open)
+    {
+        sqlite3_reset (s);                  // as finalising does: it no longer holds a snapshot or a lock
+        sqlite3_clear_bindings (s);
+        try { home->free[key].push_back (s); return; } catch (...) {}
+    }
+    sqlite3_finalize (s);
+}
+Statement::~Statement() { release(); }
+Statement::Statement (Statement&& o) noexcept : db (o.db), stmt (std::exchange (o.stmt, nullptr)), home (std::move (o.home)), key (std::move (o.key)) {}
 Statement& Statement::operator= (Statement&& o) noexcept
 {
-    if (this != &o) { if (stmt) sqlite3_finalize (stmt); db = o.db; stmt = std::exchange (o.stmt, nullptr); }
+    if (this != &o) { release(); db = o.db; stmt = std::exchange (o.stmt, nullptr); home = std::move (o.home); key = std::move (o.key); }
     return *this;
 }
 Statement& Statement::bind (int i, std::int64_t v) { check (db, sqlite3_bind_int64 (stmt, i, v), "bind"); return *this; }
@@ -244,6 +281,7 @@ IntegrityReport Database::checkIntegrity (bool quick)
 
 Transaction::Transaction (Database& d, bool immediate) : db (d)
 {
+    if (db.store) { partOfBatch = true; return; }
     nested = db.inTransaction();
     if (nested) { db.exec ("SAVEPOINT sv_nested"); return; }
     if (! db.isInteractive()) yieldToInteractiveWriters();
@@ -252,8 +290,34 @@ Transaction::Transaction (Database& d, bool immediate) : db (d)
 Transaction::~Transaction()
 {
     if (done) return;
+    if (partOfBatch) { db.batchFailed = true; return; }
     try { db.exec (nested ? "ROLLBACK TO sv_nested; RELEASE sv_nested" : "ROLLBACK"); } catch (...) {}
 }
-void Transaction::commit() { db.exec (nested ? "RELEASE sv_nested" : "COMMIT"); done = true; }
+void Transaction::commit()
+{
+    if (! partOfBatch) db.exec (nested ? "RELEASE sv_nested" : "COMMIT");
+    done = true;
+}
+
+Batch::Batch (Database& d) : db (d)
+{
+    if (db.store || db.inTransaction()) throw Error ("a batch must be the outermost transaction");
+    whole = std::make_unique<Transaction> (db);
+    db.batchFailed = false;
+    db.store = std::make_shared<StatementStore>();
+}
+void Batch::end() noexcept
+{
+    if (! db.store) return;
+    db.store->close();                      // a statement still in use is finalised by its owner
+    db.store.reset();
+}
+Batch::~Batch() { end(); }                  // then `whole` rolls back, unless committed
+void Batch::commit()
+{
+    end();
+    if (db.batchFailed) throw Error ("one part of the change could not be made, so none of it was");
+    whole->commit();
+}
 
 } // namespace sv::db

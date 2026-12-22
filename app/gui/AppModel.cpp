@@ -2195,8 +2195,8 @@ bool AppModel::recordBatch (const std::vector<std::int64_t>& ids, const std::str
     e.label = label;
     try
     {
-        // All or nothing: the edits' own transactions are savepoints inside this one.
-        db::Transaction t (*db);
+        // All or nothing, with each statement compiled once and the search index written once (db::Batch, SV-R26).
+        db::Batch t (*db);
         auto there = db->prepare ("SELECT 1 FROM sample_files WHERE id = ?1");
         for (const auto id : ids)
         {
@@ -2362,8 +2362,10 @@ bool AppModel::metadataUndo()
     StallScope scope ("undo");
     try
     {
-        db::Transaction t (*db);           // a batch goes back whole, or not at all
-        for (const auto& p : e.parts) library::restoreUserField (*db, p.sampleId, p.before, middleC4);
+        db::Batch t (*db);           // a batch goes back whole, or not at all
+        std::vector<std::pair<std::int64_t, const library::UserFieldState*>> states;
+        for (const auto& p : e.parts) states.emplace_back (p.sampleId, &p.before);
+        library::restoreUserFields (*db, states, middleC4);
         t.commit();
     }
     catch (const std::exception& ex) { editError = std::string ("Could not undo: ") + ex.what(); log::error (editError); notify (onStatus); return false; }
@@ -2381,8 +2383,10 @@ bool AppModel::metadataRedo()
     StallScope scope ("redo");
     try
     {
-        db::Transaction t (*db);
-        for (const auto& p : e.parts) library::restoreUserField (*db, p.sampleId, p.after, middleC4);
+        db::Batch t (*db);
+        std::vector<std::pair<std::int64_t, const library::UserFieldState*>> states;
+        for (const auto& p : e.parts) states.emplace_back (p.sampleId, &p.after);
+        library::restoreUserFields (*db, states, middleC4);
         t.commit();
     }
     catch (const std::exception& ex) { editError = std::string ("Could not redo: ") + ex.what(); log::error (editError); notify (onStatus); return false; }

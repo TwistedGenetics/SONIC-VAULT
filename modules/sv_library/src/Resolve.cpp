@@ -376,7 +376,7 @@ void setUserPrimaryCategory (db::Database& db, std::int64_t id, std::int64_t tax
     db::Transaction t (db);
     db.prepare ("DELETE FROM sample_attributes WHERE sample_id = ?1 AND attr_key = 'category'").bind (1, id).exec();   // SV-R24: not "none" any more
     db.prepare ("UPDATE sample_labels SET is_primary = 0, updated_at = ?2 WHERE sample_id = ?1 AND is_primary = 1 "
-                "AND taxon_id IN (SELECT id FROM taxonomy WHERE kind = 'category')").bind (1, id).bind (2, nowIso()).exec();
+                "AND EXISTS (SELECT 1 FROM taxonomy kt WHERE kt.id = sample_labels.taxon_id AND kt.kind = 'category')").bind (1, id).bind (2, nowIso()).exec();
     db.prepare ("INSERT INTO sample_labels (sample_id, taxon_id, state, source, confidence, is_primary, locked, updated_at)"
                 " VALUES (?1, ?2, 'active', 'user_override', 1.0, 1, 0, ?3)"
                 " ON CONFLICT (sample_id, taxon_id) DO UPDATE SET state = 'active', source = 'user_override', confidence = 1.0,"
