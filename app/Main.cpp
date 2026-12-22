@@ -2743,24 +2743,28 @@ private:
         {
             duplicateReview = std::make_unique<DuplicateReviewWindow> (model);
             duplicateReview->onShowInBrowser = [this] (std::int64_t id) { if (showInBrowser (id)) toFront (true); };
-            duplicateReview->onOpenInEditor = [this] (std::int64_t id) { if (showInBrowser (id)) openEditor(); };
+            duplicateReview->onOpenInEditor = [this] (std::int64_t id) { openEditorOn (id, std::nullopt); };   // by identity: whatever the browser lists
         }
         duplicateReview->refresh (sample);
         duplicateReview->setVisible (true);
         duplicateReview->toFront (true);
     }
-    /** SV-BETA-010: Browse, All Samples, no search words, and this sample selected. */
+    /** SV-BETA-010, SV-ENG-004: Browse with no search words, where this sample is listed (All Samples, else its own
+        library), and the sample selected. When it cannot be listed: says why, and leaves the browser as it was. */
     bool showInBrowser (std::int64_t id)
     {
+        const auto place = model.placeToShow (id);
+        if (! place.source)
+        {
+            showNotice (juce::MessageBoxIconType::InfoIcon, juce::String::fromUTF8 (place.title.c_str()), juce::String::fromUTF8 (place.problem.c_str()));
+            return false;
+        }
         content->selectTab (0);
         content->topBar().searchField().setText ({}, false);
         model.setQueryText ({});
-        model.setSource (Source());
+        model.setSource (*place.source);
         const bool found = model.selectSample (id);
         content->refreshAll();
-        if (! found)
-            showNotice (juce::MessageBoxIconType::InfoIcon, "Not in the list",
-                "This file is no longer in an enabled library. Refresh the list of duplicates.");
         return found;
     }
 
@@ -2787,14 +2791,20 @@ private:
         {
             id = model.selectedId();
             if (! id) return;
-            for (auto& e : editors)
-                if (e->sampleId() == *id && ! e->openedVirtualId()) { e->toFront (true); return; }
         }
+        openEditorOn (*id, virtualId);
+    }
+    /** Opens the editor on a catalogue sample by its id (SV-ENG-004: it need not be listed), or on a virtual sample made from it. */
+    void openEditorOn (std::int64_t id, std::optional<std::int64_t> virtualId)
+    {
+        if (! virtualId)
+            for (auto& e : editors)
+                if (e->sampleId() == id && ! e->openedVirtualId()) { e->toFront (true); return; }
         // A second request while the first is still decoding (two quick double-clicks) opens one editor, not two.
-        const auto key = std::make_pair (*id, virtualId.value_or (0));
+        const auto key = std::make_pair (id, virtualId.value_or (0));
         if (! opening.insert (key).second) return;
         juce::Component::SafePointer<MainWindow> safe (this);
-        EditorHost::openAsync (model, *id, [safe, key] (std::unique_ptr<EditorHost> host, std::string error)
+        EditorHost::openAsync (model, id, [safe, key] (std::unique_ptr<EditorHost> host, std::string error)
         {
             if (safe == nullptr) return;
             safe->opening.erase (key);

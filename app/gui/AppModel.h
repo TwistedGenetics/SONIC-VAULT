@@ -710,6 +710,11 @@ public:
     bool experimentalNearDuplicatesChosen() const { return nearDuplicatesChosen; }
     /** SV-BETA-010: your note about which file of a duplicate group to keep (nothing: taken back). No file changes. Returns why not saved. */
     std::optional<std::string> chooseDuplicateToKeep (similarity::Classification kind, const std::string& groupKey, std::optional<std::int64_t> sampleId);
+    /** SV-ENG-004: where a sample can be shown with no search words: All Samples, or its own library when All Samples
+        leaves it out (tracks, mixes, reference music). Or, with no place, why not, in words that are true for this file.
+        Changes nothing: not what is browsed, and not the person's "Hide files that are offline". */
+    struct BrowsePlace { std::optional<Source> source; std::string title, problem; };
+    BrowsePlace placeToShow (std::int64_t id);
     /** SV-BETA-010: selects a catalogue sample by its id where the current results list it. Never plays. */
     bool selectSample (std::int64_t id);
     /** Your decision about a near-duplicate pair (nothing: withdraw your active one), written through the
