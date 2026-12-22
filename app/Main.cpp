@@ -5492,7 +5492,7 @@ private:
         const auto was = value();
         const auto label = model->undoLabel();
         const auto answers = [&] { return db.scalarInt ("SELECT count(*) FROM label_feedback WHERE old_value = 'review-test/1'"); };
-        db.exec ("CREATE TEMP TRIGGER review_refuse BEFORE INSERT ON label_feedback BEGIN SELECT RAISE (ABORT, 'refused by the test'); END");
+        db.exec ("CREATE TEMP TRIGGER review_refuse BEFORE INSERT ON label_feedback WHEN NEW.subject = 'bpm_suggestion' BEGIN SELECT RAISE (ABORT, 'refused by the test'); END");
         model->acceptReview (id, row);
         const bool nothing = value() == was && answers() == 0 && model->undoLabel() == label && model->statusText().find ("Could not save") != std::string::npos;
         db.exec ("DROP TRIGGER review_refuse");
