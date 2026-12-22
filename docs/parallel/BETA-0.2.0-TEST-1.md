@@ -80,7 +80,7 @@ above:
 | D-42 | macOS SV-R26 interface wait: eight-run table recorded (A); cause not yet found |
 | Similarity gates | Recall and budget gates met on generated data only; real-world figures need Q54 |
 | Screenshot check | CI's tolerance would pass a small wording change (A's finding); texts are checked by eye |
-| INV-01 scan abort (macOS, once) | Run 20's macOS job: the library scan test aborted with "mutex lock failed: Invalid argument" (a mutex used after destruction is suspected); it passed in runs 19 and 21 and on every other platform. Stream A is investigating; **a candidate is not proposed until this is understood** |
+| INV-01 scan abort (macOS, once), KI-74 | Run 20's macOS job: the library scan test aborted with "mutex lock failed: Invalid argument". **Cause found (22 Dec): a defect in the test** (callback state destroyed before the loader that calls back), reproduced under ThreadSanitizer on the old test (1 in 168 repeats), not in the scanner or the app. Fixed in the tests with a regression test, in integration from `1a58ba3b`. Runs 21 and 22 ran the old test and passed by chance. The macOS abort itself was not reproduced; open until macOS CI has run the fixed test over several runs |
 | Vintage targets changed after measurement | (Ve) stimulus 30 kHz → 30,050 Hz; (Vg) output limited to full scale. Both results recorded (DSP-SPECIFICATIONS §12); for the independent reviewer |
 
 ## 5. Independent review evidence
