@@ -5,6 +5,7 @@
 **Current session:** [docs/parallel/SESSION-2026-12-14.md](docs/parallel/SESSION-2026-12-14.md) (resumed 13 Dec 23:52; task in `TASK.md`).
 
 ## Now (15 December, 02:38 UTC)
+- **Read [docs/parallel/CHECKPOINT.md](docs/parallel/CHECKPOINT.md) first (D-56): it is the one live recovery file** with the state word, active workers, commits, outstanding tasks and exact next actions. The proposed beta scope is [docs/beta/0.2.0-test-1/PROPOSED-SCOPE.md](docs/beta/0.2.0-test-1/PROPOSED-SCOPE.md).
 - **22 December 09:01 UTC: adaptive model in force (D-53; D-52 recorded the same morning).** Three streams and a lead:
   [docs/parallel/ADAPTIVE-MODEL.md](docs/parallel/ADAPTIVE-MODEL.md) has the streams, the preserved checkpoints of all six former streams, the
   P0 to P3 classification and the cost rules. Active: Stream 1 (former A agent, `A-d52`), Stream 2 (former C agent first, `C-d52`), Stream 3

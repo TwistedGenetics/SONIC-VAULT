@@ -44,3 +44,9 @@ Three P0 blockers first; complete Review 04 and notify the owner; one integratio
 Final beta stabilisation and Review 04, recorded verbatim in
 [docs/parallel/owner-instructions/2026-12-22-final-beta-stabilisation-and-review-04.md](docs/parallel/owner-instructions/2026-12-22-final-beta-stabilisation-and-review-04.md).
 Two new findings (export transaction integrity; dither behaviour); eight essential owner decisions; notify the owner when Review 04 is ready.
+
+## Update, 22 December 2026, 11:11 (owner direction D-56)
+
+Continuous development and beta delivery, recorded verbatim in
+[docs/parallel/owner-instructions/2026-12-22-continuous-development-and-beta-delivery.md](docs/parallel/owner-instructions/2026-12-22-continuous-development-and-beta-delivery.md).
+The live recovery file is [docs/parallel/CHECKPOINT.md](docs/parallel/CHECKPOINT.md).
