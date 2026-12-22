@@ -2,7 +2,7 @@
 set(SV_EDITOR_TEST_SOURCES
   ${PROJECT_SOURCE_DIR}/tests/unit/test_main.cpp
   ${CMAKE_CURRENT_LIST_DIR}/editor/test_recipe.cpp)
-foreach(sv_editor_optional test_dsp test_render test_editor_session test_slicing test_processing test_measure test_stretch_eval test_golden test_resampling test_convert test_loudness test_effects test_editor_controller test_render_interface test_editor_document test_editor_keyboard test_slice_detectors test_spectrogram_lanes test_editor_params test_vintage test_channels test_stretch_harness_checks test_h1_proposal_eval test_channels_more)
+foreach(sv_editor_optional test_dsp test_render test_editor_session test_slicing test_processing test_measure test_stretch_eval test_golden test_resampling test_convert test_loudness test_effects test_editor_controller test_render_interface test_editor_document test_editor_keyboard test_slice_detectors test_spectrogram_lanes test_editor_params test_vintage test_channels test_stretch_harness_checks test_h1_proposal_eval test_channels_more test_isolation_audit)
   if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/editor/${sv_editor_optional}.cpp")
     list(APPEND SV_EDITOR_TEST_SOURCES "${CMAKE_CURRENT_LIST_DIR}/editor/${sv_editor_optional}.cpp")
   endif()
@@ -38,6 +38,10 @@ target_include_directories(sv_s5_stereo PRIVATE "${CMAKE_CURRENT_LIST_DIR}/edito
 target_compile_options(sv_s5_stereo PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>)
 target_compile_definitions(sv_s5_stereo PRIVATE $<$<PLATFORM_ID:Windows>:NOMINMAX>)
 target_link_libraries(sv_s5_stereo PRIVATE sv_dsp sv_tp_r8brain)
+# Isolation audit (D-51 section 6, D-52, D-53): nothing in the product turns the renderer's proposed methods on (source check).
+add_test(NAME "editor: isolation audit: nothing under app/, modules/ or tools/ turns proposed (unreviewed) methods on"
+         COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -P ${CMAKE_CURRENT_LIST_DIR}/editor/tools/check_proposed_methods_off.cmake)
+set_tests_properties("editor: isolation audit: nothing under app/, modules/ or tools/ turns proposed (unreviewed) methods on" PROPERTIES LABELS "editor")
 # Review 03 (stream A, finding 6): the editor's host in the app starts no thread of its own (source check).
 add_test(NAME "editor: the app's sample editor starts no thread of its own (background jobs the app waits for)"
          COMMAND ${CMAKE_COMMAND} -DAPP_GUI_DIR=${PROJECT_SOURCE_DIR}/app/gui -P ${CMAKE_CURRENT_LIST_DIR}/editor/tools/check_editor_host_threads.cmake)

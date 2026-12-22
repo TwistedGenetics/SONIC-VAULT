@@ -40,7 +40,7 @@ double noise (int c, std::int64_t n)
     return ((double) (s >> 11) / 9007199254740992.0 - 0.5) * 1.9;
 }
 
-Result<RenderedAudio> render (const SourcePcm& p, rc::ChannelMode mode)
+Result<RenderedAudio> renderMode (const SourcePcm& p, rc::ChannelMode mode)
 {
     auto r = rc::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", pcmHash (p), p.sampleRate, (std::int64_t) p.channels.size(), p.frames() });
     r.channels.mode = mode;
@@ -67,7 +67,7 @@ TEST_CASE ("channels tg.channels/1, more validation (Ci, Cj, Ck, Cl, Cn): channe
     for (int channels : { 3, 5, 6, 8 })
     {
         const auto p = pcmOf (44100, 4410, channels, noise);
-        const auto out = render (p, rc::ChannelMode::monoSum);
+        const auto out = renderMode (p, rc::ChannelMode::monoSum);
         INFO (channels << " channels" << (out.ok() ? "" : ": " + out.error().message));
         REQUIRE (out.ok());
         REQUIRE (out->channels.size() == 1);
@@ -117,7 +117,7 @@ TEST_CASE ("channels tg.channels/1, more validation (Ci, Cj, Ck, Cl, Cn): channe
     // (Ck) 16-bit material: formulas bit for bit, L + R and L - R always exact, reconstruction exact at every frame
     {
         const auto p = pcmOf (44100, 8820, 2, [] (int c, std::int64_t n) { return std::floor (noise (c, n) * 32767.0 / 0.95) / 32768.0; });
-        const auto mid = render (p, rc::ChannelMode::mid), side = render (p, rc::ChannelMode::side);
+        const auto mid = renderMode (p, rc::ChannelMode::mid), side = renderMode (p, rc::ChannelMode::side);
         REQUIRE ((mid.ok() && side.ok()));
         std::size_t bad = 0;
         for (std::size_t n = 0; n < (std::size_t) p.frames(); ++n)
@@ -136,7 +136,7 @@ TEST_CASE ("channels tg.channels/1, more validation (Ci, Cj, Ck, Cl, Cn): channe
         p.sampleRate = 44100;
         p.channels.assign (2, {});
         for (float a : tiny) for (float b : tiny) { p.channels[0].push_back (a); p.channels[1].push_back (b); }
-        const auto mid = render (p, rc::ChannelMode::mid), side = render (p, rc::ChannelMode::side), mono = render (p, rc::ChannelMode::monoSum);
+        const auto mid = renderMode (p, rc::ChannelMode::mid), side = renderMode (p, rc::ChannelMode::side), mono = renderMode (p, rc::ChannelMode::monoSum);
         REQUIRE ((mid.ok() && side.ok() && mono.ok()));
         std::size_t bad = 0, notFinite = 0;
         for (std::size_t n = 0; n < p.channels[0].size(); ++n)
@@ -153,7 +153,7 @@ TEST_CASE ("channels tg.channels/1, more validation (Ci, Cj, Ck, Cl, Cn): channe
     // (Cn) bounds: |M| and |S| never exceed max(|L|, |R|); full-scale corner cases exact
     {
         const auto p = pcmOf (44100, 8820, 2, noise);
-        const auto mid = render (p, rc::ChannelMode::mid), side = render (p, rc::ChannelMode::side);
+        const auto mid = renderMode (p, rc::ChannelMode::mid), side = renderMode (p, rc::ChannelMode::side);
         REQUIRE ((mid.ok() && side.ok()));
         std::size_t over = 0;
         for (std::size_t n = 0; n < (std::size_t) p.frames(); ++n)
@@ -165,7 +165,7 @@ TEST_CASE ("channels tg.channels/1, more validation (Ci, Cj, Ck, Cl, Cn): channe
         SourcePcm fs;
         fs.sampleRate = 44100;
         fs.channels = { { 1.0f, 1.0f, -1.0f, -1.0f }, { 1.0f, -1.0f, 1.0f, -1.0f } };
-        const auto fm = render (fs, rc::ChannelMode::mid), fsd = render (fs, rc::ChannelMode::side);
+        const auto fm = renderMode (fs, rc::ChannelMode::mid), fsd = renderMode (fs, rc::ChannelMode::side);
         REQUIRE ((fm.ok() && fsd.ok()));
         const bool corners = fm->channels[0] == std::vector<double> { 1.0, 0.0, 0.0, -1.0 } && fsd->channels[0] == std::vector<double> { 0.0, 1.0, -1.0, 0.0 };
         CHECK (corners);
