@@ -3,7 +3,7 @@
 Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any interruption, read this first, then act on
 "Exact next actions". History is in `SESSION-2026-12-14.md`; the model is in `ADAPTIVE-MODEL.md`.
 
-**Updated:** 22 December 2026, 20:18 UTC. **State: RUNNING.**
+**Updated:** 22 December 2026, 21:04 UTC. **State: RUNNING.**
 
 ## Objective (D-57)
 
@@ -27,6 +27,11 @@ corrections are written and pushed; the work now is building and testing, one bu
 **State:** E, D and C merged into the integration worktree
 (`93724747`, builds on Linux; copy without CI on `integration-work/lead-d57-merge`). A is merged too and now works on batch edit time (`fix-A2`); B has one
 small build left; F (SV-ENG-001) waits for its first build. Scores: DEFECT-REGISTER.md, progress table.
+
+**Combined app checks** at `93724747` (Linux, 20:48 UTC, `/home/claude/int3-run1`): editor 61, integration 121, selection 50, MIDI 7, similarity 48,
+export 47 checks, 0 failed; evidence exit 0. Screenshots: 5 of 7 within the limit; `main-grid-search` and `main-grid-analysis` differ (search mode
+control, removable filters, selection rule, root note evidence, wrapped text). Before and after sent to the owner; baselines NOT re-captured, so the
+comparison step fails in CI on these two until the owner approves.
 
 ## Commits
 
