@@ -9,6 +9,9 @@
 #include "IntegrationLibrary.h"
 #include "ExportTestSupport.h"
 #include "RunProgram.h"
+#include "SmplReader.h"
+#include "sv/audio_io/AudioReader.h"
+#include "sv/render/Renderer.h"
 #include "sv/audio_io/PcmReader.h"
 #include "sv/core/Json.h"
 #include "sv/db/Database.h"
@@ -54,14 +57,14 @@ std::vector<SourceSpec> serviceSources()
 
 struct App
 {
-    IntegrationLibrary lib { LibraryOrigin::fresh, serviceSources() };
+    IntegrationLibrary lib;
     std::unique_ptr<ex::ExportService> service;
     /** Faults injected into every file system the service makes from now on (none by default: FaultFs then only
         refuses, as Windows does, to remove a folder that holds an open file). */
     std::shared_ptr<svtest::exp::Faults> faults = std::make_shared<svtest::exp::Faults>();
     fs::path out;
 
-    App()
+    explicit App (const std::vector<SourceSpec>& sources = serviceSources()) : lib (LibraryOrigin::fresh, sources)
     {
         out = lib.tmp.path / "Exports";
         fs::create_directories (out);
@@ -1404,4 +1407,232 @@ TEST_CASE ("export transaction in the app: an interrupted export whose destinati
     app.reopen();
     CHECK (app.service->recoveredAtOpen().empty());
     CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+}
+
+
+// ---- SV-ENG-001: loop points and root note in rendered files -------------------------------------------------
+// The expected frames are worked out by hand here (region offset, reversal, 2^(semitones/12), 160/147), never taken
+// from the renderer's mapping functions. The files are read by Python (SmplReader.h). As a second check, the source has
+// a click on the first and on the last frame of the loop, so the audio itself shows where the loop lies.
+namespace {
+
+constexpr int clickFrames = 20000, loopFirst = 3000, loopLast = 8999;   // the loop [3000, 9000)
+
+std::vector<SourceSpec> clickSources()
+{
+    std::vector<float> x ((std::size_t) clickFrames, 0.0f);
+    x[loopFirst] = 0.5f;
+    x[loopLast] = 0.25f;
+    return { { "Loops/Clicks 44k1 16 mono.wav", x, 44100, 1, WavOptions {} } };
+}
+const char* const clicks = "Loops/Clicks 44k1 16 mono.wav";
+
+void loopAt (rc::Recipe& r, std::int64_t start, std::int64_t end, rc::LoopMode mode = rc::LoopMode::forward)
+{
+    r.loop = { true, start, end, mode, 0, rc::Curve::linear };
+}
+
+/** One virtual sample exported through the service; the written file. */
+fs::path exportOne (App& app, const ex::ItemRef& item, const std::string& name, double rate, const std::string& label, int* renders = nullptr)
+{
+    ex::ExportScope scope;
+    scope.items = { item };
+    scope.label = label;
+    ex::ExportOptions o;
+    o.destination = app.out;
+    if (rate > 0)
+    {
+        o.settings.audio.mode = ex::AudioTarget::Mode::convert;
+        o.settings.audio.sampleRate = rate;
+        o.settings.audio.bitDepth = 16;
+    }
+    auto prepared = app.service->prepare (scope, o);
+    REQUIRE (prepared.ok());
+    INFO (blockers (*prepared));
+    REQUIRE (prepared->canExport());
+    c::CancelToken cancel;
+    const auto outcome = app.exportOnWorker (*prepared, cancel);
+    INFO (verifyText (outcome.verify));
+    REQUIRE (outcome.report.state == ex::JobState::completed);
+    CHECK (outcome.verify.passed());
+    if (renders) *renders = outcome.renders;
+    return outcome.report.target / sv::utf8ToPath (name + ".wav");
+}
+
+std::vector<float> samplesOf (const fs::path& file)
+{
+    auto r = sv::audio::PcmReader::open (file);
+    REQUIRE (r.ok());
+    std::vector<float> v ((std::size_t) (*r)->info().frames);
+    float* p[] = { v.data() };
+    REQUIRE ((*r)->read (0, (std::int64_t) v.size(), p).ok());
+    return v;
+}
+
+} // namespace
+
+TEST_CASE ("integration, SV-ENG-001: an exported edited sound carries its loop in a smpl chunk, in the frames of the file written",
+           "[integration][export][app][smpl]")
+{
+    if (svtest::exp::configuredPython().empty()) SKIP ("python3 was not found when configuring; the independent reader did not run");
+    struct Row { const char* name; double rate; std::function<void (rc::Recipe&)> edit; const char* expected; std::int64_t strongClick, weakClick; };
+    const Row rows[] = {
+        { "as recorded", 0, [] (rc::Recipe& r) { loopAt (r, 3000, 9000); }, "60 SVNR 0 1 0 3000 8999 frames 20000 after data", 3000, 8999 },
+        { "whole sound", 0, [] (rc::Recipe& r) { loopAt (r, 0, 20000); }, "60 SVNR 0 1 0 0 19999 frames 20000 after data", 3000, 8999 },
+        { "first frame only", 0, [] (rc::Recipe& r) { loopAt (r, 0, 1); }, "60 SVNR 0 1 0 0 0 frames 20000 after data", 3000, 8999 },
+        { "last frame only", 0, [] (rc::Recipe& r) { loopAt (r, 19999, 20000); }, "60 SVNR 0 1 0 19999 19999 frames 20000 after data", 3000, 8999 },
+        { "region one frame in", 0, [] (rc::Recipe& r) { r.region.startFrame = 1; loopAt (r, 3000, 9000); }, "60 SVNR 0 1 0 2999 8998 frames 19999 after data", 2999, 8998 },
+        { "reversed", 0, [] (rc::Recipe& r) { r.region.reverse = true; loopAt (r, 3000, 9000); }, "60 SVNR 0 1 0 11000 16999 frames 20000 after data", 16999, 11000 },
+        { "an octave up", 0, [] (rc::Recipe& r) { r.pitch.transposeSemitones = 12; loopAt (r, 3000, 9000); }, "60 SVNR 0 1 0 1500 4499 frames 10000 after data", 1500, 4499 },
+        // 2^(-5/12) = 0.7491535: 3000 -> 4004.52, 9000 -> 12013.56, 20000 -> 26696.80
+        { "five down", 0, [] (rc::Recipe& r) { r.pitch.transposeSemitones = -5; loopAt (r, 3000, 9000); }, "60 SVNR 0 1 0 4005 12013 frames 26697 after data", 4005, 12012 },
+        // 160/147: 3000 -> 3265.31, 9000 -> 9795.92, 20000 -> 21768.71
+        { "at 48 kHz", 48000, [] (rc::Recipe& r) { loopAt (r, 3000, 9000); }, "60 SVNR 0 1 0 3265 9795 frames 21769 after data", 3265, 9795 },
+        { "whole at 48 kHz", 48000, [] (rc::Recipe& r) { loopAt (r, 0, 20000); }, "60 SVNR 0 1 0 0 21768 frames 21769 after data", 3265, 9795 },
+        // region [1, 19999) reversed: [10999, 16999); an octave up: 5499.5 and 8499.5, to even 5500 and 8500; 160/147: 5986.39, 9251.70
+        { "everything at once", 48000, [] (rc::Recipe& r) { r.region = { 1, 19999, true, false }; r.pitch.transposeSemitones = 12; loopAt (r, 3000, 9000); },
+          "60 SVNR 0 1 0 5986 9251 frames 10883 after data", 9251, 5986 },
+        { "ping-pong", 0, [] (rc::Recipe& r) { loopAt (r, 3000, 9000, rc::LoopMode::pingPong); }, "60 SVNR 0 1 1 3000 8999 frames 20000 after data", 3000, 8999 },
+        { "root and loop", 0, [] (rc::Recipe& r) { r.pitch.rootNote = rc::Nullable<rc::RootNote>::of ({ 48, rc::RootSource::user }); r.pitch.transposeSemitones = 12; loopAt (r, 3000, 9000); },
+          "60 0 0 1 0 1500 4499 frames 10000 after data", 1500, 4499 },                       // a real note 60: not marked
+        { "root and loop at 48 kHz", 48000, [] (rc::Recipe& r) { r.pitch.rootNote = rc::Nullable<rc::RootNote>::of ({ 45, rc::RootSource::user }); loopAt (r, 3000, 9000); },
+          "45 0 0 1 0 3265 9795 frames 21769 after data", 3265, 9795 },
+        { "root only, three up", 0, [] (rc::Recipe& r) { r.pitch.rootNote = rc::Nullable<rc::RootNote>::of ({ 40, rc::RootSource::user }); r.pitch.transposeSemitones = 12; },
+          "52 0 0 0 frames 10000 after data", 1500, 4499 },
+        { "root above the range", 0, [] (rc::Recipe& r) { r.pitch.rootNote = rc::Nullable<rc::RootNote>::of ({ 120, rc::RootSource::user }); r.pitch.transposeSemitones = 12; }, "none", 1500, 4499 },
+        { "neither", 0, [] (rc::Recipe& r) { r.region.reverse = true; }, "none", 16999, 11000 },
+        { "not asked for", 0, [] (rc::Recipe& r) { r.pitch.rootNote = rc::Nullable<rc::RootNote>::of ({ 48, rc::RootSource::user }); loopAt (r, 3000, 9000); r.metadataOut = rc::MetadataOut { false, false, false }; },
+          "none", 3000, 8999 },
+    };
+    App app (clickSources());
+    int n = 0;
+    for (const auto& row : rows)
+    {
+        INFO (row.name);
+        const auto item = app.addVirtual (clicks, row.name, row.edit);
+        const auto file = exportOne (app, item, row.name, row.rate, "Loop " + std::to_string (++n));
+        CHECK (svtest::exp::readSmplFully (file, app.lib.tmp.path / "smpl.txt") == row.expected);
+
+        // The audio agrees: the clicks of the loop's first and last frame are where they should be, within a frame
+        // where the sound was resampled (a click there falls between frames).
+        const auto x = samplesOf (file);
+        auto peakNear = [&] (std::int64_t centre)
+        {
+            std::int64_t best = centre - 40;
+            for (auto i = centre - 40; i <= centre + 40; ++i) if (std::fabs (x[(std::size_t) i]) > std::fabs (x[(std::size_t) best])) best = i;
+            return best;
+        };
+        CHECK (std::abs (peakNear (row.strongClick) - row.strongClick) <= 1);
+        CHECK (std::abs (peakNear (row.weakClick) - row.weakClick) <= 1);
+
+        // The app's own reader: a loop without a known root does not become a root note (SV-BETA-008).
+        std::string error;
+        const auto read = sv::audio::openFile (file, &error);
+        REQUIRE (read);
+        const std::string expected = row.expected;
+        if (expected == "none") { CHECK_FALSE (read->info().embeddedRootMidi); CHECK_FALSE (read->info().embeddedLoopJson); }
+        else if (expected.find ("SVNR") != std::string::npos) { CHECK_FALSE (read->info().embeddedRootMidi); CHECK (read->info().embeddedLoopJson); }
+        else CHECK (read->info().embeddedRootMidi == std::stoi (expected));
+    }
+    CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+}
+
+TEST_CASE ("integration, SV-ENG-001: the audio is the same with and without the chunk, and a file without loop or root is byte for byte as before",
+           "[integration][export][smpl][render]")
+{
+    IntegrationLibrary lib (LibraryOrigin::fresh, { { "Tone.wav", sine (220, 0.5, 0.2, 44100, 2), 44100, 2, WavOptions {} } });
+    auto source = sv::audio::PcmReader::open (lib.root / "Tone.wav");
+    REQUIRE (source.ok());
+    const auto& info = (*source)->info();
+    const auto out = lib.tmp.path / "out";
+    fs::create_directories (out);
+    sv::render::FileRenderer renderer ({ lib.root });
+    c::CancelToken go;
+    auto recipe = rc::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", info.pcmHash, 44100, 2, info.frames });
+    recipe.level.gainDb = -3;
+    auto render = [&] (const rc::Recipe& r, c::RenderSettings s, bool metadata)
+    {
+        s.writeRecipeMetadata = metadata;
+        const auto key = renderer.keyFor (info, r, s);
+        REQUIRE (key.ok());
+        auto made = renderer.render (**source, r, s, out, go);
+        REQUIRE (made.ok());
+        CHECK (made->key == *key);
+        CHECK (made->key.recipeHash == rc::recipeHash (r));
+        CHECK (made->key.rendererVersion == "0.3.0");
+        return std::move (*made);
+    };
+    for (const auto& [bits, isFloat, dither] : { std::tuple { 16, false, "tpdf" }, std::tuple { 24, false, "tpdf" }, std::tuple { 24, false, "none" }, std::tuple { 32, true, "none" } })
+    {
+        INFO (bits << (isFloat ? " float " : " ") << dither);
+        c::RenderSettings s;
+        s.bitDepth = bits; s.floatOutput = isFloat; s.ditherMode = dither;
+        // Neither a loop nor a root: the same key and the same file as a render that never heard of metadata.
+        const auto plain = render (recipe, s, false), asked = render (recipe, s, true);
+        CHECK (asked.key == plain.key);
+        CHECK (asked.outputSha256 == plain.outputSha256);
+        CHECK (fileBytes (asked.file).find ("smpl") == std::string::npos);
+        // With a loop: another key, and the file is the one without, plus the chunk at its end (only the RIFF size differs).
+        auto looped = recipe;
+        looped.loop = { true, 100, 5000, rc::LoopMode::forward, 0, rc::Curve::linear };
+        const auto without = render (looped, s, false), with = render (looped, s, true);
+        CHECK (with.key.settingsHash != without.key.settingsHash);
+        CHECK (with.key.recipeHash == without.key.recipeHash);
+        const auto a = fileBytes (without.file), b = fileBytes (with.file);
+        REQUIRE (b.size() == a.size() + 8 + 36 + 24);
+        CHECK (b.substr (8, a.size() - 8) == a.substr (8));          // every sample, dither included
+        CHECK (b.substr (a.size(), 4) == "smpl");
+    }
+    // Two different loops, or roots, are two files.
+    auto one = recipe, two = recipe;
+    one.loop = { true, 100, 5000, rc::LoopMode::forward, 0, rc::Curve::linear };
+    two.loop = { true, 100, 5001, rc::LoopMode::forward, 0, rc::Curve::linear };
+    CHECK (render (one, {}, true).key.settingsHash != render (two, {}, true).key.settingsHash);
+    // convert(): a loop that is not inside the source is refused, not cut.
+    c::RenderSettings bad;
+    bad.metadata.loop = std::make_pair<std::int64_t, std::int64_t> (0, info.frames + 1);
+    const auto refused = renderer.convert (**source, bad, out, go);
+    REQUIRE_FALSE (refused.ok());
+    CHECK (refused.error().code == "unsupported_settings");
+}
+
+TEST_CASE ("integration, SV-ENG-001: a render cached before the change is not served for a sound with a loop; one without a loop still is",
+           "[integration][export][app][smpl][cache]")
+{
+    if (svtest::exp::configuredPython().empty()) SKIP ("python3 was not found when configuring; the independent reader did not run");
+    App app (clickSources());
+    const auto looped = app.addVirtual (clicks, "Looped", [] (rc::Recipe& r) { loopAt (r, 3000, 9000); });
+    const auto plain = app.addVirtual (clicks, "Plain", [] (rc::Recipe& r) { r.level.gainDb = -6; });
+    // The store as the earlier build left it: both sounds rendered with the settings it used (no metadata member).
+    auto store = [&] (const ex::ItemRef& item)
+    {
+        auto st = app.lib.db->prepare ("SELECT recipe_id FROM virtual_samples WHERE id = ?1");
+        st.bind (1, item.id);
+        REQUIRE (st.step());
+        const auto recipe = sv::editor::RecipeStore (*app.lib.db).recipe (st.int64 (0));
+        REQUIRE (recipe.ok());
+        auto source = sv::audio::PcmReader::open (app.lib.root / sv::utf8ToPath (clicks));
+        REQUIRE (source.ok());
+        sv::render::FileRenderer renderer ({ app.lib.root });
+        c::RenderSettings s;
+        s.sampleRate = 44100; s.bitDepth = 16; s.channels = 1; s.ditherMode = "tpdf";
+        const auto key = renderer.keyFor ((*source)->info(), *recipe, s);
+        REQUIRE (key.ok());
+        c::CancelToken go;
+        const c::PinOwner owner { c::PinOwner::Kind::exportJob, "an earlier build" };
+        auto entry = app.service->renderStore().acquire (*key, c::CacheArea::cache, owner, [&] (const fs::path& dir) { return renderer.render (**source, *recipe, s, dir, go); });
+        REQUIRE (entry.ok());
+        CHECK (svtest::exp::readSmplFully (entry->file, app.lib.tmp.path / "old.txt") == "none");
+        app.service->renderStore().releaseOwner (owner);
+    };
+    store (looped);
+    store (plain);
+    int renders = -1;
+    const auto file = exportOne (app, looped, "Looped", 0, "New", &renders);
+    CHECK (renders == 1);                                                           // made again
+    CHECK (svtest::exp::readSmplFully (file, app.lib.tmp.path / "new.txt") == "60 SVNR 0 1 0 3000 8999 frames 20000 after data");
+    (void) exportOne (app, looped, "Looped", 0, "New again", &renders);
+    CHECK (renders == 0);                                                           // and kept from then on
+    (void) exportOne (app, plain, "Plain", 0, "Plain", &renders);
+    CHECK (renders == 0);                                                           // nothing to write: the earlier render is still right
 }
