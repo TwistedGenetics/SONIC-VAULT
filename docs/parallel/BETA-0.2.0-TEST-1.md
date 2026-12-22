@@ -67,12 +67,21 @@ above:
 - The keyboard's root comes from the sample (or C3); its zone is fixed at an octave each way.
 - No saved layouts, density settings or column reordering.
 - Unsigned (ad-hoc) build: macOS asks for confirmation the first time it opens.
+- Added 22 December: **mono export is unavailable** (channel processing tg.channels/1 is held for the independent reviewer); so the
+  Polyend Tracker profile writes a stereo source in stereo although its unverified device notes list mono only (Pack QA warns).
+- An organisation backup does not carry virtual samples, their recipes, versions and slice markers, Recently Deleted or the undo history; the
+  backup dialogue now says so (Q74).
+- Near duplicates (experimental): on 10,000 generated tonal one-shots only 7 in 100 suggested pairs were real variants (precision 0.071;
+  0.238 at 1,000). Generated material, not real-world accuracy; neighbouring notes of one sound are the cause (Q50).
+- Similarity at one million sounds (cloud workspace, seeded data): searches meet their time criteria, memory does not (1,120 to 1,453 MiB
+  added against a 1 GB limit). The budget is an owner decision (E-Q4). Nothing was measured on a Mac.
+- The pack details, naming-template and variations screens are not built (Q73).
 
 ## 4. Outstanding engineering failures and open issues
 
 | Item | State |
 |---|---|
-| key/0.3.0 F-D12 case | Intended gating failure; not reclassified (D's method work; Q40) |
+| key/0.3.0 F-D12 case | Intended gating failure (one of four from run 24); not reclassified (D's method work; Q40) |
 | Editor S-5 harness | Intended gating failure: no stretcher passes yet (Q27) |
 | ai_dsp_port_validation_report | Intended gating failure (D) |
 | KI-66 | SV-R03 timing on hosted Windows CI: occasional, recorded, limit unchanged |
@@ -81,6 +90,10 @@ above:
 | Similarity gates | Recall and budget gates met on generated data only; real-world figures need Q54 |
 | Screenshot check | CI's tolerance would pass a small wording change (A's finding); texts are checked by eye |
 | INV-01 scan abort (macOS, once), KI-74 | Run 20's macOS job: the library scan test aborted with "mutex lock failed: Invalid argument". **Cause found (22 Dec): a defect in the test** (callback state destroyed before the loader that calls back), reproduced under ThreadSanitizer on the old test (1 in 168 repeats), not in the scanner or the app. Fixed in the tests with a regression test, in integration from `1a58ba3b`. Runs 21 and 22 ran the old test and passed by chance. The macOS abort itself was not reproduced; open until macOS CI has run the fixed test over several runs |
+| S-5 harness finding H1 | **Fourth intended gating failure (lead, 22 Dec).** The criterion's four-parameter pitch fit mis-converges when its start drifts 0.76 to 0.78 cycles or more; 7 of 56 recorded T2 verdicts used it unreliably, none would change by the zero crossings (dated correction note, `S5-CORRECTION-2026-12-22.md`). The instrument is not changed before the reviewer |
+| tg.channels/1 target (Ca) | Failed as written at 19 of 8,820 frames (floating-point rounding, at most 0.49 ulp); every other target met. Held (`channelsByDefault = false`); the amended wording is for the reviewer |
+| Export names the destination refuses | Run 24, Windows: four profile read-back tests failed. An export planned with APFS name rules could start and then fail on a destination that refuses `" * : < > ? \ |` or trailing dots and spaces (Windows; by reasoning also exFAT/FAT32 cards on macOS, not tested); since 1 December. Fixed in `8d8ce959` with a destination probe; confirmation by run 25 on Windows |
+| Stretch candidates, T9 | Measured with an instrument the reviewer has not seen: WSOLA 8 of 8 time ratios, Signalsmith 8 of 16, Bungee 0 of 16, PGHI 1 of 16. T11 (owner listening test) not measured: ERROR (Q26) |
 | Vintage targets changed after measurement | (Ve) stimulus 30 kHz → 30,050 Hz; (Vg) output limited to full scale. Both results recorded (DSP-SPECIFICATIONS §12); for the independent reviewer |
 
 ## 5. Independent review evidence
