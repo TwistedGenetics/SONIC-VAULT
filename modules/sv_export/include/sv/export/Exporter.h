@@ -39,6 +39,9 @@ class ItemSource
 public:
     virtual ~ItemSource() = default;
     virtual Result<std::unique_ptr<InputFile>> open (const PlannedItem&) = 0;
+    /** What a person should know about the file open() gave for this item, in plain words (SV-ENG-002). A source that
+     *  wraps another passes them on. */
+    virtual std::vector<std::string> notesFor (const PlannedItem&) const { return {}; }
 };
 
 /** Copies only; render items fail with errc::renderUnavailable until C4 is integrated. */
@@ -201,6 +204,7 @@ struct ItemOutcome
     std::string detail;
     std::string outputSha256;               // hex
     std::uint64_t outputBytes = 0;
+    std::vector<std::string> notes;         // about the written file, in plain words (e.g. a loop left out)
 };
 
 struct ExtraFileOutcome

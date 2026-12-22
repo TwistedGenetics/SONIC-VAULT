@@ -18,6 +18,7 @@
 #include "sv/export/Exporter.h"
 
 #include <atomic>
+#include <map>
 #include <functional>
 #include <memory>
 #include <string>
@@ -46,7 +47,13 @@ using RecipeLookup = std::function<const recipe::Recipe* (const ItemInfo&)>;
  *  database mirror (CacheMirror.h). */
 Result<contracts::CacheEntry> renderToCache (const PlannedItem&, const AudioTarget&, contracts::RenderCache&, contracts::Renderer&,
                                              const PcmOpener&, const RecipeLookup&, const contracts::PinOwner&,
-                                             const contracts::CancelToken&, std::atomic<int>* renders = nullptr);
+                                             const contracts::CancelToken&, std::atomic<int>* renders = nullptr,
+                                             std::vector<std::string>* notes = nullptr);
+
+/** What a conversion writes of its source file's own smpl chunk (SV-ENG-002): the note as stated and the first loop
+ *  if it lies inside the audio; nothing from the library or from analysis. What is left out is added to `notes`, in
+ *  plain words, one sentence each. */
+contracts::SampleMetadata convertedMetadata (const contracts::PcmSource&, std::vector<std::string>* notes);
 
 /** ItemSource for real exports: copies from the source, renders through C6 and C4. */
 class RenderingItemSource final : public ItemSource
@@ -60,6 +67,7 @@ public:
      *  here: source_missing, recipe_unavailable, source_changed (the source's PCM hash is not the
      *  catalogue's), render_mismatch (the renderer's key names another source or recipe). */
     Result<std::unique_ptr<InputFile>> open (const PlannedItem&) override;
+    std::vector<std::string> notesFor (const PlannedItem&) const override;
     /** Releases the job's cache pins (also done on destruction). */
     void releasePins();
     int rendersRequested() const { return renders_.load(); }
@@ -68,6 +76,7 @@ private:
     ExportFs& fs_;
     contracts::RenderCache& cache_;
     contracts::Renderer& renderer_;
+    std::map<std::size_t, std::vector<std::string>> notes_;   // by item index, from open()
     PcmOpener openPcm_;
     RecipeLookup recipes_;
     AudioTarget target_;

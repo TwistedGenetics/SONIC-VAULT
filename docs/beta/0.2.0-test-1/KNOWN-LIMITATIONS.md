@@ -47,6 +47,10 @@ it stood on 22 December 2026. Only the wording is shortened; nothing is added ex
   on Linux only: not with a card really pulled out, not with power loss, not on a real exFAT or FAT32 card, and
   not on Windows (where the app cannot ask the system to flush a folder). Wait for the export to finish and
   eject the card before removing it.
+- **Loops and root notes in converted samples (Stream 3):** when a pack export converts a sample, the first loop and
+  the root note in the original file go with it. More loops are not written, nor one that lies outside the audio; the
+  export report says so for that file. A tempo (`acid`) in the original is not carried over; nor is a root note
+  that is stated only in an `acid` or `inst` chunk. Files that are copied unchanged keep everything.
 - **Export beside other programs (Stream 3):** on exFAT, FAT32, network folders and Windows, the app checks that a
   name is free and then renames; another program creating the same name in that instant could be written over.
 - **Dither (Stream 3; proposed rule, not yet accepted by the reviewer):** with "When reducing (TPDF)" a file is

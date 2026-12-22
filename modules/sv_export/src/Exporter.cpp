@@ -680,6 +680,12 @@ std::string buildManifest (const ExportPlan& plan, const std::vector<ItemOutcome
         {
             it.set ("output_bytes", (std::int64_t) o->outputBytes);
             it.set ("output_sha256", o->outputSha256);
+            if (! o->notes.empty())
+            {
+                Value notes = Value::array();
+                for (const auto& n : o->notes) notes.push (n);
+                it.set ("notes", std::move (notes));
+            }
         }
         items.push (std::move (it));
     }
@@ -898,6 +904,7 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
         o.state = ItemState::done;
         o.outputSha256 = toHex (digest.data(), digest.size());
         o.outputBytes = bytes;
+        o.notes = source.notesFor (p);
     }
 
     // Programs (SFZ, Decent Sampler) from the items actually written.

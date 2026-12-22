@@ -264,6 +264,7 @@ public:
         progress_.renders.store (renders_());
         return r;
     }
+    std::vector<std::string> notesFor (const PlannedItem& item) const override { return inner_.notesFor (item); }
 private:
     ItemSource& inner_;
     ExportProgress& progress_;
