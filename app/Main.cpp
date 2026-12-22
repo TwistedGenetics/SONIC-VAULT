@@ -4516,6 +4516,7 @@ public:
         auto& org = model->organisation();
         if (auto top = org.children (std::nullopt)) for (auto n : *top) (void) org.remove (n);
         model->rebuildTree();
+        measureBatch = args.contains ("--measure-batch");
         window = std::make_unique<MainWindow> ("SONIC-VAULT", *model, *settings);
         startTimer (100);
     }
@@ -4700,7 +4701,7 @@ private:
                 const bool none = browser().keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)) && model->selection().empty() && model->selectedIndex() == -1 && ! window->exportScope (true);
                 click (2);
                 browser().keyPressed (juce::KeyPress (juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier, 0));
-                const bool arrows = chosenIds() == std::set<std::int64_t> { model->row (2)->id, model->row (model->selectedIndex())->id } || model->selection().size() > 1;
+                const bool arrows = model->selectedIndex() > 2 && chosenIds().count (model->row (2)->id) == 1 && (int) model->selection().size() == model->selectedIndex() - 1;
                 check (all && none && arrows, "SV-BETA-022: Command-A selects all " + std::to_string (model->resultCount()) + " results, Escape clears (nothing is left to export), Shift-arrow extends");
                 main.sidebarView().grabKeyboardFocus();
                 if (main.sidebarView().hasKeyboardFocus (true))
@@ -5062,6 +5063,24 @@ private:
         std::ifstream f (p, std::ios::binary);
         return sv::sha256Hex (std::string ((std::istreambuf_iterator<char> (f)), std::istreambuf_iterator<char>()));
     }
+    /** --measure-batch: how long the message thread takes to select everything and to edit it (figures for the record;
+        no pass mark). */
+    void measure()
+    {
+        showAll();
+        auto timed = [] (const std::function<void()>& f) { const auto t = juce::Time::getMillisecondCounterHiRes(); f(); return juce::Time::getMillisecondCounterHiRes() - t; };
+        std::int64_t taxon = 0;
+        for (const auto& t : model->categoryChoices()) if (t.slug == "bass") taxon = t.taxonId;
+        const auto select = timed ([&] { model->selectAll(); });
+        const auto ids = model->selectedSampleIds();
+        const auto rate = timed ([&] { model->setRatings (ids, 3); });
+        const auto undo = timed ([&] { model->undo(); });
+        const auto tag = timed ([&] { model->addTagTo (ids, "measured"); });
+        const auto category = timed ([&] { model->setPrimaryCategories (ids, taxon); });
+        std::fprintf (stdout, "measured on %d samples (ms, message thread): select all %.0f, rating %.0f, undo of it %.0f, tag %.0f, category %.0f\n",
+                      (int) ids.size(), select, rate, undo, tag, category);
+        model->undo(); model->undo();
+    }
     void panelCleared()
     {
         model->clearSelection();
@@ -5073,6 +5092,7 @@ private:
     void finish()
     {
         stopTimer();
+        if (measureBatch) measure();
         // The next launch: the same database opened again makes nothing of its own.
         if (nodesMade > 0)
         {
@@ -5094,6 +5114,7 @@ private:
     std::map<std::int64_t, std::string> sortedBefore;
     std::vector<int> rowsWere;
     std::int64_t rootCollection = 0, pack = 0, nodesMade = 0, hiddenListed = 0;
+    bool measureBatch = false;
     int viewTried = 0;
     ExportSheet* sheet = nullptr;
     fs::path destination;

@@ -1,0 +1,33 @@
+# SV-BETA-001: making groups and collections in a library that has none
+
+State: RESULT-001. Branch `integration-work/fix-A`. Implementation-reported.
+
+**Symptom (owner).** The migrated library showed only the physical libraries; there was no way to make a group, collection or project.
+
+**Cause.** The sidebar's only control for making one was the "+" on a group's heading (`app/gui/Panels.cpp:648` at `69787c12`), and
+`AppModel::createNode` needed a parent group. A real library starts with no group; only the demonstration data makes some. The
+migration is not at fault: the database and the organisation model always allowed the top level.
+
+**Change.**
+- A row that is always in the sidebar, above Libraries: "New group or collection..." (later just "New..."). It offers Group,
+  Collection, Folder, Song project, Sample pack project and Smart folder, and asks for the name in place.
+- File > New offers the same. A right-click on a sample has Add to > New Collection.
+- Nothing is made for you. Opening the app adds no group, so no launch can make a duplicate. No schema change.
+
+**Commits.** `18a431bd` (failing test), `b45439a1`, `8e32fa32`, `977c4fde`.
+
+**Tests.** `--selection-selftest` on a library with no groups: every kind made at the top level, 3 samples dropped on the new
+collection, a slice added, the library opened twice more with nothing added. "organisation: SV-BETA-001: ..." on the migrated library of
+five released builds (schemas 2, 4, 5, 6, 7). COUNTS-001
+
+**Not verified.** macOS. A library as large as the owner's.
+
+**Proposal, not built.** A first group named "My projects" could be made on request from an empty sidebar. Not recommended now: the
+row does the same without adding anything you did not ask for.
+
+**Screens.** The New row is an addition to the approved organisation sidebar (screen 01).
+
+**Owner retest.**
+1. In the sidebar click "New group or collection...", choose Collection, type a name.
+2. Drag two samples from the browser onto it.
+3. Quit and open the app: the collection is there once, with its two samples.
