@@ -4605,6 +4605,27 @@ private:
         for (const auto& [id, text] : metadata()) if (was.at (id) != text) out.insert (id);
         return out;
     }
+    /** Chooses `item` (or, when that text is not there, `other`) in the submenu `sub` of a menu, as a click on it does. */
+    void chooseInMenu (const juce::PopupMenu& menu, const juce::String& item, const juce::String& sub, const juce::String& other)
+    {
+        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+            if (it.getItem().text == sub && it.getItem().subMenu != nullptr)
+            {
+                std::function<void()> last;
+                for (juce::PopupMenu::MenuItemIterator k (*it.getItem().subMenu); k.next();)
+                    if (k.getItem().text == other || (! last && k.getItem().text == item)) last = k.getItem().action;
+                if (last) last();
+                return;
+            }
+    }
+    /** A rating none of the picked samples has, so an edit to it changes each of them. */
+    int unusedRating()
+    {
+        std::set<std::int64_t> used;
+        for (auto id : picked) used.insert (model->database().scalarInt ("SELECT COALESCE((SELECT rating FROM sample_user WHERE sample_id = " + std::to_string (id) + "), 0)"));
+        for (int k = 5; k >= 1; --k) if (used.count (k) == 0) return k;
+        return 0;
+    }
     PackBuilderPanel* packPanel()
     {
         for (auto* c : window->mainContent().getChildren()) if (auto* p = dynamic_cast<PackBuilderPanel*> (c)) return p;
@@ -4725,8 +4746,69 @@ private:
                 check (same && told, "SV-BETA-022: a search that lists " + std::to_string (listed) + " of the 3 selected samples keeps all 3 selected and says so: \"" + browser().selectionText().toStdString() + "\"");
                 const auto scope = window->exportScope (true);
                 check (scope && scope->items.size() == 3, "SV-BETA-022: an export during that search is still of the 3 selected samples");
+                // An edit that reaches samples the list hides says how many it changes, and waits for the answer.
+                sortedBefore = metadata();
+                chooseInMenu (browser().selectionMenu(), "No rating", "Rating", juce::String::repeatedString (juce::String::fromUTF8 ("\xE2\x98\x85"), unusedRating()));
+                hiddenListed = listed;
+                step = 30;
+                return;
+            }
+            case 30:
+            {
+                auto* modal = juce::ModalComponentManager::getInstance()->getModalComponent (0);
+                if (modal == nullptr && ++waits < 50) return;
+                waits = 0;
+                const auto warning = browser().hiddenEditWarning (3);
+                check (modal != nullptr && changedSince (sortedBefore).empty() && warning.contains ("changes 3 samples") && warning.contains (juce::String (3 - hiddenListed)),
+                       "SV-BETA-022: a rating that also reaches samples the search hides asks first: \"" + warning.toStdString() + "\"; nothing is changed yet");
+                if (modal != nullptr) modal->exitModalState (1);
+                step = 31;
+                return;
+            }
+            case 31:
+            {
+                if (changedSince (sortedBefore).size() != 3 && ++waits < 50) return;
+                waits = 0;
+                const auto changed = changedSince (sortedBefore);
+                check (changed == std::set<std::int64_t> (picked.begin(), picked.end()), "SV-BETA-022: agreed to, it changes exactly those 3");
+                model->undo();
+                check (changedSince (sortedBefore).empty() && model->selectedSampleIds() == picked, "SV-BETA-022: Undo takes it back; the 3 are still selected");
                 model->setQueryText ({});
-                ++step;
+                step = 4;
+                return;
+            }
+            case 32:
+            {
+                // The tabs: whatever is opened and left again, Browse is as it was: the same source, selection and place.
+                if (model->countsBusy() && ++waits < 100) return;
+                waits = 0;
+                Source s;                                                            // a folder of the library, not All Samples
+                for (auto& t : model->tree()) if (t.kind == TreeItem::Kind::library) { s.kind = SourceKind::folder; s.libraryId = t.libraryId; s.label = t.label; }
+                model->setSource (s);
+                model->setView (View::cards);
+                browser().updateFromModel();
+                click (1); click (3, cmd);
+                browser().setScrollPosition (40.0);
+                const auto where = browser().scrollPosition();
+                const auto items = model->selection().items();
+                std::string wrong;
+                for (int tab : { 1, 2, 3 })
+                {
+                    main.selectTab (tab);
+                    if (tab == 3) { click (0); click (1, cmd); }                     // Review has a selection of its own
+                    main.selectTab (0);
+                    if (! (model->source() == s) || ! (model->selection().items() == items) || std::abs (browser().scrollPosition() - where) > 0.5) wrong += " " + std::to_string (tab);
+                }
+                main.selectTab (3);
+                const bool review = model->source().kind == SourceKind::review;
+                main.selectTab (2); main.selectTab (0);                              // out of Review through another tab
+                if (! review || ! (model->source() == s) || ! (model->selection().items() == items)) wrong += " 3-2-0";
+                check (where > 0 && wrong.empty(), "SV-BETA-011, 022: Collections, Pack builder or Review opened and left again: Browse has the same source, the same 2 selected samples and the same scroll position ("
+                       + std::to_string ((int) where) + " px)" + (wrong.empty() ? std::string() : " [FAILED for tab" + wrong + "]"));
+                showAll();
+                model->setView (View::list);
+                browser().updateFromModel();
+                step = 7;
                 return;
             }
             case 4:
@@ -4754,7 +4836,7 @@ private:
                 const std::vector<int> rowsNow { rowOf (picked[0]), rowOf (picked[1]), rowOf (picked[2]) };
                 const bool moved = rowsNow != rowsWere;
                 check (moved && model->selectedSampleIds() == picked && model->selectedId() == picked.back(), "SV-BETA-022: the list re-sorted, the selection is the same samples on other rows");
-                const bool done1 = model->setRatings (model->selectedSampleIds(), 4);
+                const bool done1 = model->setRatings (model->selectedSampleIds(), unusedRating());
                 const std::set<std::int64_t> want (picked.begin(), picked.end());
                 check (done1 && changedSince (sortedBefore) == want, "SV-BETA-022: select, re-sort, rate: exactly the 3 selected samples got the rating (" + names (picked) + "), no other sample changed");
                 const auto label = model->undoLabel();
@@ -4795,7 +4877,7 @@ private:
                 check (items.find ("3 selected") != std::string::npos && items.find ("Rating") != std::string::npos && items.find ("Category") != std::string::npos
                            && items.find ("Add to") != std::string::npos && items.find ("Export 3 Samples") != std::string::npos,
                        "SV-BETA-022: a right-click on the selection offers: " + items);
-                ++step;
+                step = 32;
                 return;
             }
             case 7:
@@ -5011,7 +5093,7 @@ private:
     std::vector<std::int64_t> picked, exported;
     std::map<std::int64_t, std::string> sortedBefore;
     std::vector<int> rowsWere;
-    std::int64_t rootCollection = 0, pack = 0, nodesMade = 0;
+    std::int64_t rootCollection = 0, pack = 0, nodesMade = 0, hiddenListed = 0;
     int viewTried = 0;
     ExportSheet* sheet = nullptr;
     fs::path destination;

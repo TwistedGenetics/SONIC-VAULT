@@ -183,6 +183,9 @@ public:
     void dropReorder();
     juce::Rectangle<float> reorderChipBounds() const { return reorderChip; }
     void ensureSelectionVisible();
+    double scrollPosition() const { return scrollY; }
+    /** Back to a position noted earlier, once the results it belongs to are listed. */
+    void setScrollPosition (double y) { wantedScroll = y; updateFromModel(); }
     /** Tests: where row `index` is drawn, in this component's coordinates (scrolled). */
     juce::Rectangle<float> boundsOfRow (int index) const { return itemBounds (index); }
     /** Double-click on a virtual sample's row (doc 10): open it in the sample editor. */
@@ -197,6 +200,9 @@ public:
     juce::String selectionText() const;
     /** Tests: the menu a right-click on row `index` shows for a selection of several (its text and what it does). */
     juce::PopupMenu selectionMenu();
+    /** What is said before `n` samples are edited together when a search hides some of the selected ones; empty when all
+        of them are listed (then the edit is made at once). */
+    juce::String hiddenEditWarning (std::size_t n) const;
 private:
     void scrollBarMoved (juce::ScrollBar*, double) override;
     juce::Rectangle<int> content() const;
@@ -209,6 +215,10 @@ private:
     AppModel& model;
     juce::ScrollBar scrollBar { true };
     double scrollY = 0;
+    std::optional<double> wantedScroll;
+    /** Makes the edit; when some of the samples are not in the list, only after the person has been told how many samples
+        it changes and has agreed. */
+    void editSelected (std::size_t n, const juce::String& what, std::function<void()> edit);
     bool dragStarted = false;
     int pressedInSelection = -1;       // a press on one of several chosen rows: it may start a drag of them all, so the click's
                                        // own selection waits for the release

@@ -491,6 +491,16 @@ int AppModel::indexOfRow (const RowIdentity& r)
     return at ? (int) *at : -1;
 }
 
+void AppModel::returnTo (const Source& s, SelectionSet kept)
+{
+    setSource (Source (s));
+    chosen = std::move (kept);
+    ++selectionSerial;
+    placeCurrentRow();
+    notify (onResults);
+    notify (onSelection);
+}
+
 void AppModel::toggleSelected (int index)
 {
     StallScope stallScope ("select sample");

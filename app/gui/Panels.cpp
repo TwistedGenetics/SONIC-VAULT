@@ -1559,6 +1559,7 @@ void Browser::updateFromModel()
     const auto rows = ((int) model.resultCount() + cols - 1) / cols;
     const double totalH = (double) rows * (itemHeight() + gap) + (model.currentView() == View::list ? 30 : 0);
     scrollBar.setRangeLimits (0, std::max (totalH, (double) content().getHeight()));
+    if (wantedScroll && ! model.resultsPending()) scrollY = *std::exchange (wantedScroll, std::nullopt);
     scrollBar.setCurrentRange (scrollY, content().getHeight());
     scrollY = scrollBar.getCurrentRangeStart();
     repaint();
@@ -2319,16 +2320,16 @@ juce::PopupMenu Browser::selectionMenu()
     const bool some = ! ids.empty();
     AppModel* md = &model;
     juce::PopupMenu m;
-    m.addSectionHeader (juce::String (n) + " selected");
+    m.addSectionHeader (selectionText().isNotEmpty() ? selectionText() : juce::String (n) + " selected");   // with how many the list hides
     if (some && ids.size() != model.selection().size())
         m.addSectionHeader ("Rating, category and tags: the " + juce::String ((int) ids.size()) + (ids.size() == 1 ? " original sample" : " original samples"));
     juce::PopupMenu rating;
-    for (int k = 5; k >= 1; --k) rating.addItem (juce::String::repeatedString (juce::String::fromUTF8 ("\xE2\x98\x85"), k), [md, ids, k] { md->setRatings (ids, k); });
-    rating.addItem ("No rating", [md, ids] { md->setRatings (ids, 0); });
+    for (int k = 5; k >= 1; --k) rating.addItem (juce::String::repeatedString (juce::String::fromUTF8 ("\xE2\x98\x85"), k), [this, md, ids, k] { editSelected (ids.size(), "rating", [md, ids, k] { md->setRatings (ids, k); }); });
+    rating.addItem ("No rating", [this, md, ids] { editSelected (ids.size(), "rating", [md, ids] { md->setRatings (ids, 0); }); });
     m.addSubMenu ("Rating", rating, some);
     juce::PopupMenu favourite;
-    favourite.addItem ("Favourite", [md, ids] { md->setFavourites (ids, true); });
-    favourite.addItem ("Not a favourite", [md, ids] { md->setFavourites (ids, false); });
+    favourite.addItem ("Favourite", [this, md, ids] { editSelected (ids.size(), "favourite mark", [md, ids] { md->setFavourites (ids, true); }); });
+    favourite.addItem ("Not a favourite", [this, md, ids] { editSelected (ids.size(), "favourite mark", [md, ids] { md->setFavourites (ids, false); }); });
     m.addSubMenu ("Favourite", favourite, some);
     // The taxonomy as it is: a category with subcategories is a submenu that starts with the category itself.
     juce::PopupMenu category;
@@ -2340,7 +2341,7 @@ juce::PopupMenu Browser::selectionMenu()
             {
                 const auto term = terms[at];
                 const auto label = juce::String::fromUTF8 (term.name.c_str());
-                const auto pick = [md, ids, taxon = term.taxonId] { md->setPrimaryCategories (ids, taxon); };
+                const auto pick = [this, md, ids, taxon = term.taxonId] { editSelected (ids.size(), "category", [md, ids, taxon] { md->setPrimaryCategories (ids, taxon); }); };
                 if (at + 1 < terms.size() && terms[at + 1].depth > term.depth)
                 {
                     juce::PopupMenu sub;
@@ -2358,7 +2359,7 @@ juce::PopupMenu Browser::selectionMenu()
     m.addSubMenu ("Category", category, some);
     m.addItem (juce::String::fromUTF8 ("Add Tag\xE2\x80\xA6"), some, false, [this, ids] { askForTag (ids); });
     juce::PopupMenu untag;
-    for (const auto& tag : model.tagsOf (ids)) untag.addItem (juce::String::fromUTF8 (tag.c_str()), [md, ids, tag] { md->removeTagFrom (ids, tag); });
+    for (const auto& tag : model.tagsOf (ids)) untag.addItem (juce::String::fromUTF8 (tag.c_str()), [this, md, ids, tag] { editSelected (ids.size(), "tags", [md, ids, tag] { md->removeTagFrom (ids, tag); }); });
     m.addSubMenu ("Remove Tag", untag, untag.getNumItems() > 0);
     if (model.organisationSidebar())
     {
@@ -2374,10 +2375,28 @@ juce::PopupMenu Browser::selectionMenu()
     return m;
 }
 
+juce::String Browser::hiddenEditWarning (std::size_t n) const
+{
+    const auto hidden = model.selectionNotShown();
+    if (hidden == 0) return {};
+    const auto all = juce::String ((juce::int64) n) + (n == 1 ? " sample" : " samples");
+    if (hidden < 0) return "This changes " + all + ". Some of them may not be in the list you see now.";
+    return "This changes " + all + ". " + juce::String (hidden) + (hidden == 1 ? " selected sample is" : " selected samples are") + " not in the list you see now.";
+}
+
+void Browser::editSelected (std::size_t n, const juce::String& what, std::function<void()> edit)
+{
+    const auto warning = hiddenEditWarning (n);
+    if (warning.isEmpty()) { edit(); return; }
+    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, "Change the " + what + " of " + juce::String ((juce::int64) n) + (n == 1 ? " sample?" : " samples?"),
+                                        warning + " Undo takes it back.", "Change " + juce::String ((juce::int64) n), "Cancel", this,
+                                        juce::ModalCallbackFunction::create ([edit = std::move (edit)] (int r) { if (r == 1) edit(); }));
+}
+
 void Browser::askForTag (std::vector<std::int64_t> ids)
 {
     auto* w = new juce::AlertWindow ("Add a tag", "The tag is added to " + juce::String ((int) ids.size()) + (ids.size() == 1 ? " sample" : " samples")
-                                                  + ". Their other tags stay as they are.", juce::MessageBoxIconType::NoIcon, this);
+                                                  + ". Their other tags stay as they are." + (hiddenEditWarning (ids.size()).isEmpty() ? juce::String() : "\n\n" + hiddenEditWarning (ids.size())), juce::MessageBoxIconType::NoIcon, this);
     w->addTextEditor ("tag", {}, {});
     w->addButton ("Add", 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));

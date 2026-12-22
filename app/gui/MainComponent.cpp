@@ -133,16 +133,32 @@ void MainComponent::showTab (int tab)
     if (tab == 2) phaseMessage = juce::String::fromUTF8 ("Pack builder: export a collection or pack project with File \xE2\x80\xBA Export, or build a kit with File \xE2\x80\xBA Kit Builder.");
     // SV-BETA-011 (D-57): the Collections and Pack builder tabs cover the browser; they do not change what it lists. Setting
     // the source here ran the query again and put the selection on the first of All Samples, which the Pack builder then
-    // offered for export whatever had been selected. Going back to Browse from them shows what was there before.
-    const bool covers = tab == 1 || tab == 2, wasCovered = coveringTab;
-    coveringTab = covers;
+    // offered for export whatever had been selected. Browse and Review do list different things: each keeps its own source,
+    // selection and scroll position while the other is shown. A click on Browse while in Browse goes to All Samples, as before.
+    auto now = [this] { return Listed { model.source(), model.selection(), browserPanel.scrollPosition() }; };
+    auto show = [this] (const Listed& l) { model.returnTo (l.source, l.selection); browserPanel.setScrollPosition (l.scroll); };
     if (tab == 3)
     {
-        Source s;
-        s.kind = SourceKind::review; s.label = "Needs review (conflicting or weak evidence)";
-        model.setSource (s);
+        if (listing != 3)
+        {
+            browseList = now();
+            Listed review;
+            if (reviewList) review = *reviewList;
+            else { review.source.kind = SourceKind::review; review.source.label = "Needs review (conflicting or weak evidence)"; }
+            listing = 3;
+            show (review);
+        }
     }
-    else if (! covers && (! wasCovered || model.source().kind == SourceKind::review)) model.setSource (Source());
+    else if (tab == 0)
+    {
+        if (listing == 3)
+        {
+            if (model.source().kind == SourceKind::review) { reviewList = now(); show (browseList.value_or (Listed())); }
+            listing = 0;                       // something else was chosen in the sidebar meanwhile: it stays
+        }
+        else if (shownTab == 0) model.setSource (Source());
+    }
+    shownTab = tab;
     syncChromeToSource();
     browserPanel.setVisible (phaseMessage.isEmpty());
     inspectorPanel.setVisible (phaseMessage.isEmpty() && ! layout.inspectorHidden);

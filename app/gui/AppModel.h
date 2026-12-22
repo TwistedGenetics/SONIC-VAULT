@@ -343,6 +343,9 @@ public:
     /** Takes rows out of the selection (the pack builder's list). */
     void deselect (const std::vector<RowIdentity>& rows);
     const SelectionSet& selection() const { return chosen; }
+    /** Goes back to something browsed earlier with what was selected there (the tabs): as setSource, and the selection is
+        `kept` instead of nothing. */
+    void returnTo (const Source& s, SelectionSet kept);
     /** The identity of a listed row, or nothing outside the results. */
     std::optional<RowIdentity> identityAt (int index);
     bool isSelected (int index) { const auto r = identityAt (index); return r && chosen.contains (*r); }
