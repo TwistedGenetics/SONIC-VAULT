@@ -1,0 +1,121 @@
+# SONIC-VAULT 0.2.0: defect register and corrective plan (D-57)
+
+Source: the owner's acceptance test of build `36039673`, 22 December 2026
+([verbatim](../../parallel/owner-instructions/2026-12-22-owner-acceptance-testing-and-corrective-directive.md)). The lead updates this
+file as evidence arrives.
+
+**Reproduced by a failing test on the owner's build's code (A, 19:04 UTC, Linux, `18a431bd`):** 001, 011, 014.
+
+**States:** OPEN (not started) · CAUSE FOUND (read in the code, not yet reproduced by a test) · INVESTIGATE (cause not known) · FIXED (corrected
+with a regression test on a branch) · VERIFIED (passes in CI on macOS) · OWNER CONFIRMED · BLOCKED. Only the owner sets OWNER CONFIRMED.
+
+## 1. The 22 entries
+
+"Cause" was read by the lead at `36039673`. Each worker reproduces the defect with a failing test before changing anything.
+
+| ID | Defect | Work | State | Cause as far as known |
+|---|---|---|---|---|
+| 001 | No collection groups or way to make one | A | FIXED | New items are added only with the "+" on an existing group's heading. Only the demonstration data creates groups, so a real library has none and no "+" |
+| 002 | Stereo width makes no audible difference | B | FIXED | The formula is a correct mid/side one. Two suspects: the stage starts at 100 % (no change), and Play falls back to the **original** without saying so when a stage is refused, as width is on a mono file. **Confirmed by B:** changes made during playback were not heard until Play was pressed again, and after a refused stage was removed the window stayed on "B Original". The width calculation itself measures correctly (0 to 200 %, four known signals; SONIC-VAULT's own test, DSP-Lab still to measure) |
+| 003 | Region Start/End tabs hard to drag | B | FIXED | |
+| 004 | Slice markers cannot be moved | B | FIXED | |
+| 005 | MIDI device change needs a restart | D | FIXED | MIDI inputs are opened once, at launch; the editor shows the first one opened |
+| 006 | Equal slicing does nothing at first | B | FIXED | "Equal" makes as many slices as there already are; with none there is nothing to divide, and there is no count control. Also open: Sensitivity did not change the number of transients on a clean sample (18 at 5, 30, 60 and 95) |
+| 007 | One-bar breaks refused for tempo | D | CAUSE FOUND | The tempo method refuses anything under 2.0 seconds. A bar at 172 BPM is about 1.4 s |
+| 008 | Conflicting root notes, embedded C3 shown | C | FIXED | Embedded WAV root outranks other evidence; no review or accept control |
+| 009 | Generic FX filed as Vocal effect | C | FIXED | The taxonomy node `vocals.fx` lets the bare word "fx" mean "Vocal effect" |
+| 010 | Duplicates hard to find; odd high similarity | E, second wave | FIXED | |
+| 011 | Pack builder shows the wrong sample | A | FIXED | Opening the Pack builder tab went back to All Samples and re-ran the list, which selected its first row (`MainComponent::showTab`). The same first sample therefore always appeared |
+| 012 | Save As and Export Audio in the editor | B | FIXED | Not built |
+| 013 | Search turns names into filters | C | FIXED | Names are split into tokens first: "Test123" becomes 123 → Tempo 118–128; "808_Bass_01_F" gives F → Note F |
+| 014 | Double-click does not open the editor | A | FIXED | Double-click opens only edited samples and slices |
+| 015 | Ableton and Sonic Vault audio together | D | INVESTIGATE | Not established as a defect |
+| 016 | Drag processed audio out of the editor | B | FIXED | The drag tile is not connected to a renderer |
+| 017 | Type-to-search in long menus | C | FIXED | Not built |
+| 018 | Root note cannot be set when empty | C | FIXED | The commit code accepts an empty starting value, so the cause is elsewhere |
+| 019 | Play shown active before playing | B | CAUSE FOUND | The Play button's state starts as "on" |
+| 020 | Fit does not show the End marker | B | FIXED | |
+| 021 | Loop works only after off and on | B | CAUSE FOUND | The Loop button starts as "on" while the player's loop starts "off" |
+| 022 | No multiple selection | A | FIXED | Never built: the browser holds one selected row |
+
+### Found by our own testing in this round
+
+| ID | What | Work | State | Cause |
+|---|---|---|---|---|
+| SV-ENG-001 | Every rendered WAV (editor Export Audio, edited sounds in pack export) loses its loop points and root note, with no message | Export worker (`ac3b4d4e73e99aa48`), `integration-work/fix-F`; verified by D | FIXED | `Encode.cpp` writes only the audio chunks; the recipe's `metadata_out` flags are read by nobody. Found 22 December 19:41 by D's DSP-Lab fixtures; confirmed in the code by the lead |
+| SV-ENG-002 | A pack export that converts an unedited sample (rate, word length) loses the source file's own loop and root, with no message; copied files keep them | Export worker, `integration-work/fix-F2` | FIXED | `renderToCache` in `Rendering.cpp` converts the audio only. If the correction is not ready in time, it is a stated limitation |
+| SV-ENG-003 | Use after free: "Choose in Browse" in the Pack builder went on using the panel after leaving the tab had deleted it. Added in this round (`977c4fde`), never in a build the owner has | Lead (`7770825b`), found by B's ThreadSanitizer run | FIXED | The callback is owned by the panel that `showTab` deletes. The run is to be repeated |
+
+Also from D-57 §5: analyse selected samples, progress and cancel (after 022); legible inspector; visible measured BPM, pitch and key with
+accept and reject (C); clear unavailable / experimental / validated marks.
+
+### Owner decisions to build in this round (D-58)
+
+| Item | What | Work |
+|---|---|---|
+| 3 b | Near duplicates and the repitched / other-note section off by default, one switch | E, with 010 |
+| 42 b | Visible "not reviewed" badge on the vintage styles | B |
+| 43 b | "Larger interface" setting, 115 %, off by default | B |
+| 32 yes | The "Phase 3" sentences corrected (three places: two in the module area, one in the audition bar); seven baselines for the owner's eye | B |
+| 45, 46 yes | Mono export and length-preserving stretch stay out; already so | none |
+
+Rule from D-58 for every worker: a stage that cannot run is **named in the interface**, and original audio is never played, exported or
+dragged out as if it were processed.
+
+## 2. Workstreams
+
+| Work | Owns | Entries |
+|---|---|---|
+| A. Library, collections, selection, pack builder | `Panels`, `MainComponent`, `Organisation`, the pack builder panel, selection in `AppModel` | 022 first (others depend on it), 014, 001, 011 |
+| B. Sample editor | `sv_editor`, `EditorHost` | 019, 021, 006, 020, 003, 004, 002, 012, 016 |
+| C. Search, taxonomy, metadata | `sv_search`, `NameParser`, taxonomy, `Inspector`, category menus | 013, 009, 018, 017, 008 |
+| D. MIDI, tempo, audio device, DSP-Lab evidence | MIDI and audio device code, `ml_Tempo`, reference fixtures | 005, 007, 015, D-57 §6 |
+| E, second wave | similarity | 010, then analyse selected |
+
+Four workers run at first because the entries are independent by file; the count falls as each finishes. The lead owns schema changes, merges
+every branch and runs one CI matrix for the consolidated build.
+
+### Lead decisions in this round
+
+- **18:39, 009:** the name and folder rule versions are raised, so an existing library re-derives its automatic names once at the next start, in the
+  background: no decoding, no rebuild, values the owner set, cleared or rejected kept. Conditional on a full before/after list of changed outcomes
+  and tests on a populated schema-14 library.
+- **18:39, 013:** stored searches gain a version 3 with an "exact text" mark, written only when needed; existing smart folders keep the old, unchanged
+  reading. No database schema change. A build older than this one refuses such a folder as "newer" instead of misreading it. ADR-0035 (draft with C).
+
+### Progress count
+
+How it is counted: an entry scores **half** when its correction is committed and **full** when its regression tests pass and its `fixes/<ID>.md`
+exists. Work not committed scores nothing. FIXED is not VERIFIED: that needs the consolidated CI run on macOS.
+
+| Stream | Entries | Corrections committed | Tests passed | Score at 22:26 |
+|---|---|---|---|---|
+| A | 4 | 4 | 4 (Linux; 50 of 50 checks also on 3,012 real files plus 10,000 rows without files). Next: large batch edits hold the window (4.1 s for a category on 13,012) | 100 % |
+| B | 10 (with the badge) | 10 | 10 (Linux). Equal slicing is corrected; a wider Sensitivity is with the reviewer. Merged | 100 % |
+| C | 5 | 5 | 5 (Linux). The lead read all 1,916 changed test names: each only loses Vocal effect, none gains a category. Full suite: only the 4 intended failures. Merged. 018: the owner's exact case was not reproduced | 100 % |
+| D | 4 (005, 007, 015, DSP-Lab) | 4 | 3 (005 with simulated MIDI ports; 015 investigated; DSP-Lab report written, 8 failed rows explained in it). 007 is built, off, and waits for the reviewer. Merged | 88 % |
+| F | 2 (SV-ENG-001, 002) | 2, merged | 2 (Linux). 001 confirmed by D's unchanged DSP-Lab fixture. A loop that ends one frame past the audio is left out and said, not guessed | 100 % |
+| Second wave | 4 (010 with item 3; analyse selected; 43; 32) | 4 | 4 (Linux), merged. 32's new look waits for the owner's approval | 100 % |
+
+Lead decision, SV-BETA-010: "Keep this one" is stored in the existing `app_meta` table under `duplicate_choice/`. Accepted: no schema change, it is in
+every database backup, and it changes no file. The length rule for closest matches is a submission to the reviewer and is not in the application.
+
+Lead decision, SV-BETA-006: Sensitivity is connected, but its range (4 % to 0.5 % of the strongest hit) seldom changes the count. A strength limit below
+50 was proposed; it is a new threshold rule, so it goes to the reviewer and is not in this build. The control says when it changes nothing. Accepted:
+new transient slices ignore an onset within 30 ms of the region start (it made a first slice of one frame); stored edits are unchanged.
+
+## 3. Rules specific to this round
+
+1. **Protect what passed.** Before changing an area, the behaviour the owner confirmed there (D-57 §3) has a regression test.
+2. **The owner's library is now at schema 14.** Any new migration starts from 14, is the lead's, and is tested on a populated library.
+3. Automatic reclassification (009) and new analysis never touch a value the owner set.
+4. A new tempo method (007) is a new version beside the frozen ones. A new untouched test set is committed first (rule 13) and the reviewer judges
+   it. Until then it is a suggestion, labelled as such, and says "undetermined" when the evidence is thin.
+5. New controls follow the approved Modular Dark design. Screenshot baselines are not re-captured without the owner's eye: each one that would
+   change is listed.
+6. Nothing is reported as tested on the strength of a different test (D-57 §7).
+
+## 4. Not yet tested by the owner
+
+Backup and restore; collections; kit builder; multi-sample packs; ZIP; rate and bit-depth conversion of a selection; processed drag into a DAW;
+near-duplicate accuracy; any hardware; complete source-file integrity; seamless loop boundaries; manual values surviving re-analysis.
