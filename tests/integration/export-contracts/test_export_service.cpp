@@ -17,6 +17,7 @@
 #include "sv/db/Database.h"
 #include "sv/editor/RecipeStore.h"
 #include "sv/export/ExportService.h"
+#include "sv/export/Rendering.h"
 #include "sv/recipe/Recipe.h"
 #include "sv/recipe/RecipeIO.h"
 #include "sv/virtual/Organiser.h"
@@ -1560,6 +1561,7 @@ TEST_CASE ("integration, SV-ENG-001: the audio is the same with and without the 
         CHECK (made->key == *key);
         CHECK (made->key.recipeHash == rc::recipeHash (r));
         CHECK (made->key.rendererVersion == "0.3.0");
+        CHECK (made->metadataNotWritten == (! metadata && r.loop.enabled));   // a caller that did not ask can see it
         return std::move (*made);
     };
     for (const auto& [bits, isFloat, dither] : { std::tuple { 16, false, "tpdf" }, std::tuple { 24, false, "tpdf" }, std::tuple { 24, false, "none" }, std::tuple { 32, true, "none" } })
@@ -1635,4 +1637,105 @@ TEST_CASE ("integration, SV-ENG-001: a render cached before the change is not se
     CHECK (renders == 0);                                                           // and kept from then on
     (void) exportOne (app, plain, "Plain", 0, "Plain", &renders);
     CHECK (renders == 0);                                                           // nothing to write: the earlier render is still right
+}
+
+TEST_CASE ("integration, SV-ENG-001: a stored recipe that lacks metadata_out, or its fields, still exports its loop; only an explicit false does not",
+           "[integration][export][app][smpl][recipe]")
+{
+    if (svtest::exp::configuredPython().empty()) SKIP ("python3 was not found when configuring; the independent reader did not run");
+    App app (clickSources());
+    struct Form { const char* name; std::optional<rc::MetadataOut> metadata; const char* inText; const char* expected; };
+    const char* both = "48 0 0 1 0 3000 8999 frames 20000 after data";
+    const Form forms[] = {
+        { "no metadata", std::nullopt, "", both },
+        { "empty metadata", rc::MetadataOut {}, "\"metadata_out\":{}", both },
+        { "loop field missing", rc::MetadataOut { true, std::nullopt, std::nullopt }, "\"metadata_out\":{\"write_root_note\":true}", both },
+        { "both true", rc::MetadataOut { true, true, false }, "\"write_loop_points\":true", both },
+        { "loop false", rc::MetadataOut { std::nullopt, false, std::nullopt }, "\"metadata_out\":{\"write_loop_points\":false}", "48 0 0 0 frames 20000 after data" },
+        { "root false", rc::MetadataOut { false, std::nullopt, std::nullopt }, "\"metadata_out\":{\"write_root_note\":false}", "60 SVNR 0 1 0 3000 8999 frames 20000 after data" },
+    };
+    int n = 0;
+    for (const auto& f : forms)
+    {
+        INFO (f.name);
+        const auto item = app.addVirtual (clicks, f.name, [&] (rc::Recipe& r)
+        {
+            r.pitch.rootNote = rc::Nullable<rc::RootNote>::of ({ 48, rc::RootSource::user });
+            loopAt (r, 3000, 9000);
+            r.metadataOut = f.metadata;
+        });
+        auto stored = [&]
+        {
+            auto st = app.lib.db->prepare ("SELECT r.json, lower(hex(r.hash)) FROM virtual_samples v JOIN recipes r ON r.id = v.recipe_id WHERE v.id = ?1");
+            st.bind (1, item.id);
+            REQUIRE (st.step());
+            return std::pair { st.text (0), st.text (1) };
+        };
+        const auto before = stored();
+        CHECK (before.first.find (f.inText) != std::string::npos);                       // stored as it was made ...
+        if (! f.metadata) CHECK (before.first.find ("metadata_out") == std::string::npos);   // ... the absence too
+        const auto file = exportOne (app, item, f.name, 0, "Form " + std::to_string (++n));
+        CHECK (svtest::exp::readSmplFully (file, app.lib.tmp.path / "smpl.txt") == f.expected);
+        CHECK (stored() == before);
+    }
+}
+
+TEST_CASE ("integration, SV-ENG-001: every way the app writes a rendered file asks for the loop: pack export, its preview, and the editor's Export Audio settings",
+           "[integration][export][app][smpl][callers]")
+{
+    if (svtest::exp::configuredPython().empty()) SKIP ("python3 was not found when configuring; the independent reader did not run");
+    App app (clickSources());
+    const auto item = app.addVirtual (clicks, "Looped", [] (rc::Recipe& r) { loopAt (r, 3000, 9000); });
+    for (const double rate : { 0.0, 48000.0 })
+    {
+        INFO (rate);
+        const std::string expected = rate > 0 ? "60 SVNR 0 1 0 3265 9795 frames 21769 after data" : "60 SVNR 0 1 0 3000 8999 frames 20000 after data";
+        ex::ExportScope scope;
+        scope.items = { item };
+        scope.label = rate > 0 ? "Converted" : "Kept";
+        ex::ExportOptions o;
+        o.destination = app.out;
+        if (rate > 0) { o.settings.audio.mode = ex::AudioTarget::Mode::convert; o.settings.audio.sampleRate = rate; o.settings.audio.bitDepth = 16; }
+        auto prepared = app.service->prepare (scope, o);
+        REQUIRE (prepared.ok());
+        c::CancelToken cancel;
+        const auto preview = app.service->preview (*prepared, 0, ex::ExportService::sessionPreviewOwner(), cancel, false);   // ExportService::preview
+        REQUIRE (preview.ok());
+        CHECK (svtest::exp::readSmplFully (preview->preview.file, app.lib.tmp.path / "preview.txt") == expected);
+        const auto bytes = fileBytes (preview->preview.file);
+        const auto outcome = app.exportOnWorker (*prepared, cancel);                                                          // ExportService::run
+        REQUIRE (outcome.report.state == ex::JobState::completed);
+        CHECK (outcome.renders == 0);                                                                                         // the previewed file
+        CHECK (fileBytes (outcome.report.target / "Looped.wav") == bytes);
+    }
+
+    // The editor's Export Audio (app/gui/EditorAudioExport.cpp on fix-B): the same calls in the same order, on a source in
+    // memory. It takes its settings from renderSettingsFor(), which asks.
+    auto reader = sv::audio::PcmReader::open (app.lib.root / sv::utf8ToPath (clicks));
+    REQUIRE (reader.ok());
+    auto pcm = sv::render::readAll (**reader, clickFrames);
+    REQUIRE (pcm.ok());
+    const sv::render::MemoryPcmSource source (*pcm);
+    auto recipe = rc::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", source.info().pcmHash, 44100, 1, clickFrames });
+    loopAt (recipe, 3000, 9000);
+    ex::PlannedItem planned;
+    planned.method = ex::PlannedItem::Method::render;
+    planned.info.ref.kind = ex::ItemRef::Kind::virtualSample;
+    planned.info.sampleRate = 44100;
+    planned.info.channels = 1;
+    ex::AudioTarget audio;
+    audio.mode = ex::AudioTarget::Mode::convert;
+    audio.bitDepth = 24;
+    auto settings = ex::renderSettingsFor (ex::outputFormatFor (planned, audio));
+    settings.sampleRate = 0;
+    settings.channels = 0;
+    CHECK (settings.writeRecipeMetadata);
+    const auto dir = app.lib.tmp.path / "editor";
+    fs::create_directories (dir);
+    sv::render::FileRenderer renderer ({ app.lib.root });
+    c::CancelToken go;
+    const auto made = renderer.render (source, recipe, settings, dir, go);
+    REQUIRE (made.ok());
+    CHECK_FALSE (made->metadataNotWritten);
+    CHECK (svtest::exp::readSmplFully (made->file, app.lib.tmp.path / "editor.txt") == "60 SVNR 0 1 0 3000 8999 frames 20000 after data");
 }

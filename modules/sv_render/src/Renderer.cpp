@@ -243,6 +243,7 @@ Result<RenderReport> FileRenderer::renderWithReport (const PcmSource& source, co
                                          + " channels) is not the one its key was computed for" };
     auto written = encodeAndWrite (audio, *resolved, *std::move (key), outputDirectory, cancel);
     if (! written) return written.error();
+    written->metadataNotWritten = ! settings.writeRecipeMetadata && ! recipeMetadata (r).empty();
     return RenderReport { *std::move (written), audio.truePeak, audio.methods };
 }
 

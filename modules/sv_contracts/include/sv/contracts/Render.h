@@ -118,6 +118,9 @@ struct RenderResult
     std::optional<std::pair<std::int64_t, std::int64_t>> loop;   // output frames [start, end), when the recipe loops
     std::int64_t clippedSamples = 0;                             // integer output: clipped and counted, never hidden
     std::int64_t overSamples = 0;                                // float output: |x| > 1, kept and counted
+    /** render(): the recipe asks for its loop or root in the file, but the caller did not set writeRecipeMetadata,
+        so `file` states neither (SV-ENG-001). Right for an intermediate file; anywhere else a mistake. */
+    bool metadataNotWritten = false;
 };
 
 class Renderer

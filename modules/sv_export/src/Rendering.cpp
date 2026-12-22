@@ -90,8 +90,11 @@ Result<contracts::CacheEntry> renderToCache (const PlannedItem& p, const AudioTa
     auto entry = cache.acquire (*key, contracts::CacheArea::cache, owner, [&] (const std::filesystem::path& dir) -> Result<contracts::RenderResult>
     {
         if (renders) ++*renders;
-        return isVirtual ? renderer.render (*source, *recipe, first, dir, cancel)
-                         : renderer.convert (*source, first, dir, cancel);
+        if (! isVirtual) return renderer.convert (*source, first, dir, cancel);
+        auto made = renderer.render (*source, *recipe, first, dir, cancel);
+        if (made && ! twoStep && made->metadataNotWritten)   // never silently (SV-ENG-001)
+            return fail (errc::renderMismatch, "the render does not carry the loop points or root note its recipe asks for");
+        return made;
     });
     if (! entry) return entry;
     remember (*key);
