@@ -1765,7 +1765,8 @@ void Browser::paint (juce::Graphics& g)
     {
         g.setColour (t.colour (C::ink2));
         g.setFont (t.font (F::body));
-        g.drawFittedText (model.queryText().isEmpty() && model.source().kind == SourceKind::all ? "No samples yet. Add a library folder from the File menu."
+        g.drawFittedText (model.manualInfo() ? "Nothing in here yet. Drag samples from the browser onto its name in the sidebar, or right-click a sample and choose Add to."   // SV-BETA-001
+                          : model.queryText().isEmpty() && model.source().kind == SourceKind::all ? "No samples yet. Add a library folder from the File menu."
                                                                                               : "No samples match. Try fewer words or a wider tempo range.",
                           c.withTrimmedTop (24), juce::Justification::centredTop, 3);
         return;
