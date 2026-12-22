@@ -64,11 +64,11 @@ TEST_CASE ("SV-R26: checking, restoring, undoing and redoing a 50,000-item organ
 
     // 1. The backup is written on the worker.
     {
-        std::promise<Result<void>> written;
-        auto f = written.get_future();
+        auto written = std::make_shared<std::promise<Result<void>>>();   // shared: the worker's callback may outlive this scope
+        auto f = written->get_future();
         BackupOptions bo;
         const auto t0 = std::chrono::steady_clock::now();
-        worker.backup (backupFile, bo, [&] (Result<void> r) { written.set_value (std::move (r)); });
+        worker.backup (backupFile, bo, [written] (Result<void> r) { written->set_value (std::move (r)); });
         const double startMs = msSince (t0);
         CHECK (startMs < interfaceLimitMs);
         ORG_REQUIRE_OK (waitFor (f));
@@ -79,15 +79,15 @@ TEST_CASE ("SV-R26: checking, restoring, undoing and redoing a 50,000-item organ
     RestorePlan plan;
     double checkStartMs = 0, checkWorkerMs = 0;
     {
-        std::promise<Result<RestorePlan>> checked;
-        auto f = checked.get_future();
+        auto checked = std::make_shared<std::promise<Result<RestorePlan>>>();   // shared: the worker's callback may outlive this scope
+        auto f = checked->get_future();
         std::mutex m;
         std::size_t lastDone = 0, lastTotal = 0, calls = 0;
         bool monotonic = true;
         const auto t0 = std::chrono::steady_clock::now();
         worker.check (backupFile, [&] (std::size_t d, std::size_t t)
                       { std::lock_guard<std::mutex> l (m); monotonic = monotonic && d >= lastDone; lastDone = d; lastTotal = t; ++calls; },
-                      [&] (Result<RestorePlan> r) { checked.set_value (std::move (r)); });
+                      [checked] (Result<RestorePlan> r) { checked->set_value (std::move (r)); });
         checkStartMs = msSince (t0);
         auto r = waitFor (f);
         checkWorkerMs = msSince (t0);
@@ -113,14 +113,14 @@ TEST_CASE ("SV-R26: checking, restoring, undoing and redoing a 50,000-item organ
 
     // 3. Cancelled part-way through the rows: nothing changes (one transaction, rolled back).
     {
-        std::promise<Result<OrganisationWorker::Restored>> finished;
-        auto f = finished.get_future();
+        auto finished = std::make_shared<std::promise<Result<OrganisationWorker::Restored>>>();   // shared: the worker's callback may outlive this scope
+        auto f = finished->get_future();
         std::size_t seenRows = 0;
         worker.restore (sharedPlan, ro, [&] (const RestoreProgress& p)
                         {
                             if (p.stage == RestoreProgress::Stage::rows && p.done >= 10000 && seenRows == 0) { seenRows = p.done; worker.cancel(); }
                         },
-                        [&] (Result<OrganisationWorker::Restored> r) { finished.set_value (std::move (r)); });
+                        [finished] (Result<OrganisationWorker::Restored> r) { finished->set_value (std::move (r)); });
         auto r = waitFor (f);
         REQUIRE_FALSE (r.ok());
         CHECK (r.error().code == errc::cancelled);
@@ -136,8 +136,8 @@ TEST_CASE ("SV-R26: checking, restoring, undoing and redoing a 50,000-item organ
     double restoreStartMs = 0, restoreWorkerMs = 0;
     OrganisationWorker::Restored restored;
     {
-        std::promise<Result<OrganisationWorker::Restored>> finished;
-        auto f = finished.get_future();
+        auto finished = std::make_shared<std::promise<Result<OrganisationWorker::Restored>>>();   // shared: the worker's callback may outlive this scope
+        auto f = finished->get_future();
         std::vector<RestoreProgress::Stage> stages;
         std::size_t lastRows = 0;
         bool monotonic = true;
@@ -147,7 +147,7 @@ TEST_CASE ("SV-R26: checking, restoring, undoing and redoing a 50,000-item organ
                             if (stages.empty() || stages.back() != p.stage) stages.push_back (p.stage);
                             if (p.stage == RestoreProgress::Stage::rows) { monotonic = monotonic && p.done >= lastRows; lastRows = p.done; }
                         },
-                        [&] (Result<OrganisationWorker::Restored> r) { finished.set_value (std::move (r)); });
+                        [finished] (Result<OrganisationWorker::Restored> r) { finished->set_value (std::move (r)); });
         restoreStartMs = msSince (t0);
         CHECK (worker.running());
         auto r = waitFor (f);
@@ -182,10 +182,10 @@ TEST_CASE ("SV-R26: checking, restoring, undoing and redoing a 50,000-item organ
     const std::string tablesWithout = orgtest::dumpTables (*db);
     auto onWorker = [&] (bool redo, double& startMs, double& totalMs)
     {
-        std::promise<Result<void>> applied;
-        auto f = applied.get_future();
+        auto applied = std::make_shared<std::promise<Result<void>>>();   // shared: the worker's callback may outlive this scope
+        auto f = applied->get_future();
         const auto t0 = std::chrono::steady_clock::now();
-        worker.undo (*step, redo, [&] (Result<void> r) { applied.set_value (std::move (r)); });
+        worker.undo (*step, redo, [applied] (Result<void> r) { applied->set_value (std::move (r)); });
         startMs = msSince (t0);
         auto r = waitFor (f);
         totalMs = msSince (t0);
@@ -231,12 +231,12 @@ TEST_CASE ("SV-R26: checking, restoring, undoing and redoing a 50,000-item organ
 
     // 6. One job at a time: a second start meanwhile is refused at once and starts nothing.
     {
-        std::promise<Result<RestorePlan>> first;
-        auto f1 = first.get_future();
-        worker.check (backupFile, {}, [&] (Result<RestorePlan> r) { first.set_value (std::move (r)); });
-        std::promise<Result<void>> second;
-        auto f2 = second.get_future();
-        worker.backup (dir.path / "second.svorg.json", BackupOptions {}, [&] (Result<void> r) { second.set_value (std::move (r)); });
+        auto first = std::make_shared<std::promise<Result<RestorePlan>>>();   // shared: the worker's callback may outlive this scope
+        auto f1 = first->get_future();
+        worker.check (backupFile, {}, [first] (Result<RestorePlan> r) { first->set_value (std::move (r)); });
+        auto second = std::make_shared<std::promise<Result<void>>>();   // shared: the worker's callback may outlive this scope
+        auto f2 = second->get_future();
+        worker.backup (dir.path / "second.svorg.json", BackupOptions {}, [second] (Result<void> r) { second->set_value (std::move (r)); });
         auto r2 = waitFor (f2);
         auto r1 = waitFor (f1);
         CHECK (r1.ok());
