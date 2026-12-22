@@ -3,40 +3,41 @@
 Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any interruption, read this first, then act on
 "Exact next actions". History is in `SESSION-2026-12-14.md`; the model is in `ADAPTIVE-MODEL.md`.
 
-**Updated:** 22 December 2026, 14:04 UTC. **State: PAUSED**, waiting for the owner's eight answers and ChatGPT's verdict. Nothing is running.
+**Updated:** 22 December 2026, 18:28 UTC. **State: RUNNING.**
 
-## Objective
+## Objective (D-57)
 
-SONIC-VAULT 0.2.0 Integrated Beta Test 1: one integration checkpoint with the essential corrections, one full CI matrix,
-a macOS Apple Silicon DMG (an engineering test build until the owner approves a beta).
+Correct the owner's 22 acceptance-test defects and deliver **one** consolidated macOS corrective build of 0.2.0 Integrated Beta Test 1. Register,
+causes, ownership and rules: `docs/beta/0.2.0-test-1/DEFECT-REGISTER.md`. The owner tested `36039673` (run 27) on a real library.
 
-## Now
+## Active workers (4; justified by D-57 §8: separate files, 22 entries; falls as each finishes)
 
-- **Run 27** (`51058822483`, `36039673`) read in full: only the four intended failures on macOS, macOS TSan and Windows; Linux sanitizers one
-  more, a test time limit. Fixed in `69787c12` (tests only; passes under ASan locally), held on `integration-work/lead-run27-fix` and in the
-  local integration tree. **Not pushed to the integration branch**, so that it shares the next CI run with the owner's changes.
-- **Engineering test build:** `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-36039673-macOS.dmg`, SHA-256
-  `a432095e75f142eba3618e68f757b5a28938ce6447018d6dfd303a5203842a77`, artifact `SONIC-VAULT-macOS-test-build` of run 27. The workspace cannot
-  download it (network allowlist); the owner downloads it from the run page.
-- **Review 04** is with the owner for ChatGPT. **Eight decisions** (`ESSENTIAL-8.md`) are with the owner.
+| Work | Agent id | Branch (base `69787c12`) | Worktree | Order |
+|---|---|---|---|---|
+| A selection, collections, pack builder | `a032969479c99a351` | `integration-work/fix-A` | `sv-wt/int-A` | 022, 014, 001, 011 |
+| B sample editor | `a4fe2ea96f8cbeb6b` | `integration-work/fix-B` | `sv-wt/int-C` | 019/021, 006, 020/003, 004, 002, 012, 016 |
+| C search, taxonomy, metadata | `ad80b60a42e472843` | `integration-work/fix-C` | `sv-wt/int-B` | 013, 009, 018, 017, 008 |
+| D MIDI, tempo, DSP-Lab evidence | `a823e6527c0ebd85f` | `integration-work/fix-D` | `sv-wt/int-D` | 005, 007, DSP-Lab, 015 |
 
-## Active workers (0)
+Second wave: 010 and analyse-selected with `afd7632dc62239add` (`sv-wt/int-E`) once A's selection interface is pushed. Suspended: export worker
+`ac3b4d4e73e99aa48` (`sv-wt/int-F`), called if 012 or 016 needs the exporter.
 
-All suspended with pushed work; resume by message, never re-create: Stream 1 `a032969479c99a351` (`A-d52`); former C
-`a4fe2ea96f8cbeb6b`, D `a823e6527c0ebd85f`, E `afd7632dc62239add` (`S2-review04`); former B `ad80b60a42e472843` (`B-d52`);
-export worker `ac3b4d4e73e99aa48` (`F-d52`).
+## Commits
 
-## Last tested head
+`integration/2026-12-14` remote `36039673`; local `sv-wt/int3` `69787c12` (test-only, also on `integration-work/lead-run27-fix`). `main` and
+`beta/0.1.0-phase1` untouched.
 
-`36039673`, run 27 (see Now). Last run with only the intended failures on every job: `e392b525`, run 26.
+## Waiting on others (stops nothing above)
+
+Owner: the eight decisions in `owner-package-2026-12-22/ESSENTIAL-8.md`. Reviewer: Review 04.
 
 ## Exact next actions
 
-1. When the owner answers: build items 3 (constant `experimentalNearDuplicatesDefault`, pitch section under the switch), 42 (badge), 43 (interface
-   scale setting) and 32 (two texts; 7 baselines for the owner's eye) as answered.
-2. When ChatGPT answers: make only the corrections it asks for, one batch.
-3. Then one CI run on the integration branch with those changes and `69787c12`, and the beta gate package (D-52 §8).
-4. Nothing else authorised is needed for the beta. P2 and P3 items stay where ADAPTIVE-MODEL.md §4 lists them.
+1. As each worker reports: read its diff for weakened checks and for the owner-confirmed behaviours, update the register, merge into `int3`.
+2. When 022 is pushed, start the second wave. A schema request comes to the lead: the next migration is 15 and must start from a populated schema 14.
+3. When all entries are FIXED, BLOCKED or explained: full local suite and self-tests, one CI run, then the D-57 §10 delivery: register, root causes,
+   commits, results, DSP-Lab report, migration evidence, DMG with SHA-256, focused retest checklist, unresolved list.
+4. If a worker stopped without reporting, message its id: "resume from your checkpoint; check git status and the queue".
 
 ## One instruction to resume after any stop
 
