@@ -85,8 +85,8 @@ class ParameterBody : public juce::Component, public juce::TooltipClient
 public:
     struct Cell
     {
-        enum class Type { big, value, icon, button, add, label } type = Type::value;
-        std::string id, label, text;           // big: label above the value; label: the text drawn
+        enum class Type { big, value, icon, button, add, label, badge } type = Type::value;
+        std::string id, label, text;           // big: label above the value; label and badge: the text drawn
         std::string unavailable;               // non-empty: dimmed, does nothing, the reason is its tooltip
         std::string tooltip;
         juce::Rectangle<float> bounds;         // in the body
@@ -215,10 +215,11 @@ public:
         KeyboardView::Layout keys;
         std::vector<int> keysOn;
     };
-    /** Every action, for the host to apply. name: undo, redo, save, render, export, close, save-variation,
+    /** Every action, for the host to apply. name: undo, redo, save, save-as, render, export, close, save-variation,
         history (a = step), version (a = index), region (a, b; every step of a drag), region-done (the drag
-        ended), playhead (a), slice-select (a), slice-add (a), slice-remove (a = frame), slices-detected
-        (a = count, b = method; the starts are content().slices), stage (text = number, a = on), pitch
+        ended), playhead (a), slice-select (a), slice-add (a), slice-remove (a = frame), slice-move (a = the frame it
+        had when the drag began, b = its new frame; every step of a drag), slice-move-done, slices-detected
+        (a = count (Equal: the count asked for), b = method; the starts are content().slices), stage (text = number, a = on), pitch
         (a = semitones, text = cents), pitch-mode (a), time-mode (a), effect (b = index, text = name,
         a = on), effect-move (a -> b),
         slices-to-virtual (a = N), effect-add (text), fade-in and fade-out (a = output frames, text = "<curve>" or
@@ -232,6 +233,8 @@ public:
     std::function<std::optional<juce::File>()> fileToDrag;
     /** The tile's drag (WavTile::internalDrag): the host drags its virtual sample to the app's sidebar. */
     std::function<bool (juce::Component& tile)> tileDrag;
+    std::function<void()> onTilePointerOver;
+    WavTile& wavTile() { return tile; }
 
     /** The smallest size the layout is designed for (the host's window limits): the slicer keeps 620 px. */
     static constexpr int minimumWidth = 1360, minimumHeight = 860;
@@ -283,7 +286,17 @@ public:
     std::array<int, 3> panelSizes() const { return { leftW, rackW, dockH }; }
 
     /** Window hit areas painted by the window itself (for tests): cells, stage rows, modes, effects, pv boxes. */
-    juce::Rectangle<float> cellBounds (int slice) const;
+    juce::Rectangle<float> cellBounds (int slice) const;       // empty when the slice is on another page of the cells
+    /** SV-BETA-006: Equal's count, as set by the presets or the Custom field (1 to 4,096). */
+    int equalSliceCount() const { return equalSlices; }
+    SegmentedControl& equalPresets() { return equalCount; }
+    /** The transients are the same at every sensitivity for this audio and region, and the slicer says so. */
+    bool sensitivityChangesNothing() const;
+    bool sensitivityRangeMeasured() const { return rangeAsked > 0 && rangeAnswered == rangeAsked; }
+    /** As typing a number into Custom and pressing Enter. */
+    void typeEqualCount (const std::string& text);
+    /** SV-BETA-004: removes slice i's marker, as the right-click menu's Remove does. */
+    void removeSliceMarker (int i);
     juce::Rectangle<float> stageBounds (const std::string& number) const;
     juce::Rectangle<float> modeBounds (int mode) const;
     juce::Rectangle<float> effectBounds (int index) const;
@@ -342,6 +355,10 @@ public:
         changes or 10 s pass. The host connects EditorBinding::onRefused here. */
     void showRefusal (const std::vector<std::string>& reasons);
     const std::string& refusalShown() const { return refusalText; }
+    /** D-58: what the user must know as long as it is true (an edit that cannot be played, and what is heard
+        instead), in the refusal's place and colours; it does not time out. Empty: none. */
+    void setStandingNotice (std::string text) { if (notice != text) { notice = std::move (text); repaint(); } }
+    const std::string& standingNotice() const { return notice; }
     void paintOverChildren (juce::Graphics&) override;
 
     /** The MIDI line alone (device, channel: 0 = every channel, the activity dots), as the host polls it. */
@@ -378,6 +395,11 @@ private:
     void selectSlice (int i);
     void setRegion (std::int64_t a, std::int64_t b);
     void detectSlices();
+    void checkSensitivityRange();
+    void addSliceAt (std::int64_t frame);
+    void layoutSlicer (float sx, float sy, float sw);
+    void setEqualCount (int n, bool slice);
+    int cellPage() const { return model.selectedSlice > 0 ? model.selectedSlice / 16 * 16 : 0; }   // the cells show 16 slices: the selected one's page
     void applyAvailability();
     std::string renderRefusal() const;
     std::string regionBars (std::int64_t a, std::int64_t b) const;
@@ -396,14 +418,18 @@ private:
     int pitchDrag = -1, effectDrag = -1;
     double pitchDragStart = 0;
     float zoomTextX = 0, zoomInfoX = 0, rackScroll = 0;
-    bool showLengthsNote = true, showKeysLabel = true;
+    std::shared_ptr<const render::SourcePcm> rangePcm;   // what the sensitivity's range was measured on (checkSensitivityRange)
+    std::int64_t rangeStart = -1, rangeEnd = -1;
+    int rangeAsked = 0, rangeAnswered = 0;
+    bool sameAtAnySetting = false;
+    bool showLengthsNote = true, showCustomLabel = true, showKeysLabel = true;
     // clipping containers (they take no clicks themselves): the History card's lists, the rack's components
     juce::Component leftClip, rackClip;
     juce::Viewport historyView;
 
     // toolbar
     UiButton undo { "\xe2\x86\xb6 Undo", UiButton::Style::normal, "\xe2\x8c\x98Z" }, redo { "\xe2\x86\xb7 Redo", UiButton::Style::normal, "\xe2\x87\xa7\xe2\x8c\x98Z" };
-    UiButton save { "Save", UiButton::Style::primary, "\xe2\x8c\x98S" }, render { "Render to store", UiButton::Style::normal, "\xe2\x8c\x98R" };
+    UiButton save { "Save", UiButton::Style::primary, "\xe2\x8c\x98S" }, saveAs { "Save As\xe2\x80\xa6" }, render { "Render to store", UiButton::Style::normal, "\xe2\x8c\x98R" };
     UiButton exportButton { "Export\xe2\x80\xa6" }, close { "\xe2\x9c\x95 Close", UiButton::Style::ghost };
     // left
     HistoryList history;
@@ -411,7 +437,7 @@ private:
     juce::TextEditor nameField;
     SegmentedControl copyAs { { "Independent", "Linked" }, 0, Theme::colours().sel, SegmentedControl::Size::small };
     UiButton saveVariation { "Save as new variation", UiButton::Style::primary };
-    WavTile tile { "", "Drop on a sidebar collection" };
+    WavTile tile { "", "To a collection or another app" };
     // centre
     SegmentedControl viewTabs { { "Waveform", "Spectrogram" }, 0, Theme::colours().sel, SegmentedControl::Size::small };
     SegmentedControl lanes { { "Stereo", "Mid", "L", "R" }, 0, Theme::colours().sel, SegmentedControl::Size::small };
@@ -421,6 +447,10 @@ private:
     SampleInset inset;
     SegmentedControl sliceMethod { { "Transients", "Beat grid", "Equal" }, 0, Theme::colours().sel, SegmentedControl::Size::small };
     SliderBar sensitivity;
+    SegmentedControl equalCount { { "4", "8", "16", "32", "64" }, 2, Theme::colours().sel, SegmentedControl::Size::small };   // SV-BETA-006
+    juce::TextEditor equalCustom;
+    int equalSlices = 16;
+    float equalLabelX = 0;
     UiButton playSlice { "\xe2\x96\xb6 Play slice", UiButton::Style::small }, addSlice { "+ Add at cursor", UiButton::Style::small };
     UiButton removeSlice { "\xe2\x88\x92 Remove", UiButton::Style::small }, slicesToVirtual { "Slices \xe2\x86\x92 virtual samples\xe2\x80\xa6", UiButton::Style::smallAccent };
     UiButton scrollBack { "\xe2\x80\xb9", UiButton::Style::small }, scrollFwd { "\xe2\x80\xba", UiButton::Style::small }, zoomOut { "\xe2\x88\x92", UiButton::Style::small };
@@ -454,7 +484,9 @@ private:
     // PB: the parameter body open, and the refusal shown
     std::string paramsOpen;
     ParameterBody paramBody;
-    std::string refusalText, refusalRecipe;
+    std::string refusalText, refusalRecipe, notice;
+    std::string bannerText() const { return ! refusalText.empty() ? "Refused: " + refusalText : notice; }
+    bool forcedOriginal = false;         // B is selected only because the recipe does not render
     int refusalGeneration = 0;
 };
 

@@ -103,7 +103,7 @@ std::pair<std::string, std::string> describe (const Effect& e)
         return { pass ? "Filter" : "Equaliser", d.empty() ? "flat" : d };
     }
     if (const auto* w = std::get_if<StereoWidthParams> (&e.params))
-        return { "Stereo width", std::to_string ((std::int64_t) std::llround (w->width * 100)) + " %" };
+        return { "Stereo width", std::to_string ((std::int64_t) std::llround (w->width * 100)) + " %" + (w->width == 1.0 ? kDot + "no change" : std::string()) };   // SV-BETA-002: as added, it does nothing yet
     if (const auto* c = std::get_if<CompressorParams> (&e.params))
         return { "Compressor", fixed (c->thresholdDb, 0) + " dB" + kDot + fixed (c->ratio, c->ratio == std::floor (c->ratio) ? 0 : 1) + " : 1" + kDot
                                    + fixed (c->attackMs, c->attackMs == std::floor (c->attackMs) ? 0 : 1) + " ms" };
@@ -549,6 +549,14 @@ Applied EditorController::applyCommand (const Command& c)
         return x;
     }
     if (c.name == "slice-add") return applyEdit (label ("Add slice", groupedNumber (c.a)), [&] { return edit.addSlice (c.a); });
+    if (c.name == "slice-move")   // a: where the marker is (when the drag began), b: where it goes
+    {
+        const auto& sl = edit.slices();
+        const auto it = std::find (sl.begin(), sl.end(), c.a);
+        if (it == sl.end()) return refused ("no slice starts at frame " + std::to_string (c.a));
+        const auto index = (std::size_t) (it - sl.begin());
+        return applyEdit (label ("Move slice " + std::to_string (index + 2), groupedNumber (c.b)), [&] { return edit.moveSlice (index, c.b); });
+    }
     if (c.name == "slice-remove")
     {
         const auto& sl = edit.slices();
@@ -660,7 +668,7 @@ Applied EditorController::applyCommand (const Command& c)
     }
     static const char* viewOnly[] = { "view-tab", "lanes", "snap", "playhead", "slice-select", "follow", "keys-mode", "note-names" };
     for (const char* v : viewOnly) if (c.name == v) return kind (Applied::Kind::view);
-    static const char* hostOnly[] = { "save", "render", "export", "close", "version", "save-variation", "audition", "play", "stop", "loop",
+    static const char* hostOnly[] = { "save", "save-as", "render", "export", "close", "version", "save-variation", "audition", "play", "stop", "loop",
                                       "note-on", "note-off", "play-slice", "copy-as", "name", "collection", "slices-to-virtual" };
     for (const char* h : hostOnly) if (c.name == h) return kind (Applied::Kind::host);
     return a;

@@ -1,0 +1,44 @@
+[svrun] 21:04:09 waiting for slot (fixB-8)
+[svrun] 21:09:49 running (fixB-8)
+export-selftest: exit 0 in 3 s; 47 ok, 0 FAIL
+editor-selftest: exit 0 in 13 s; 145 ok, 0 FAIL
+integration-selftest: exit 0 in 8 s; 104 ok, 0 FAIL
+evidence-selftest: exit 0 in 11 s; 0 ok, 0 FAIL
+0 check(s) failed
+editor fixes: 0 check(s) failed
+| Decoded from the source (generations) / failed | 0 / 0 |
+| Tried again after the file was not available or a read failed | 0 |
+ok    the app's validation read every written file back and every check passed: 5 files read back: 5 passed, 0 checks failed, 0 errors
+ok    the kit was exported and read back (11 files read back: 11 passed, 0 checks failed, 0 errors)
+ok    an export whose destination is gone is reported as failed, with its reason: failed, destination_missing
+ok    the failed export left every file of the library unchanged (rule 1)
+ok    the job is recorded as failed in the library
+rendered export-09-failed-report.png (1600 x 976)
+0 check(s) failed
+gallery exit 0: 122 ok
+width paths: pure mid (440 Hz)            0 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+width paths: pure mid (440 Hz)           50 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+width paths: pure mid (440 Hz)          100 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+width paths: pure mid (440 Hz)          150 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+width paths: pure mid (440 Hz)          200 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+width paths: pure side (1 kHz)            0 %: mid  +0.0000 dB, side -999.0000 dB re the input's (expected -999.0000); preview and file differ by 0
+width paths: pure side (1 kHz)           50 %: mid  +0.0000 dB, side   -6.0206 dB re the input's (expected   -6.0206); preview and file differ by 0
+width paths: pure side (1 kHz)          100 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+width paths: pure side (1 kHz)          150 %: mid  +0.0000 dB, side   +3.5218 dB re the input's (expected   +3.5218); preview and file differ by 0
+width paths: pure side (1 kHz)          200 %: mid  +0.0000 dB, side   +6.0206 dB re the input's (expected   +6.0206); preview and file differ by 0
+width paths: mid 440 Hz and side 1 kHz    0 %: mid  +0.0000 dB, side -999.0000 dB re the input's (expected -999.0000); preview and file differ by 0
+width paths: mid 440 Hz and side 1 kHz   50 %: mid  +0.0000 dB, side   -6.0206 dB re the input's (expected   -6.0206); preview and file differ by 0
+width paths: mid 440 Hz and side 1 kHz  100 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+width paths: mid 440 Hz and side 1 kHz  150 %: mid  -0.0000 dB, side   +3.5218 dB re the input's (expected   +3.5218); preview and file differ by 0
+width paths: mid 440 Hz and side 1 kHz  200 %: mid  +0.0000 dB, side   +6.0206 dB re the input's (expected   +6.0206); preview and file differ by 0
+width paths: uncorrelated noise           0 %: mid  +0.0000 dB, side -999.0000 dB re the input's (expected -999.0000); preview and file differ by 0
+width paths: uncorrelated noise          50 %: mid  -0.0000 dB, side   -6.0206 dB re the input's (expected   -6.0206); preview and file differ by 0
+width paths: uncorrelated noise         100 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+width paths: uncorrelated noise         150 %: mid  +0.0000 dB, side   +3.5218 dB re the input's (expected   +3.5218); preview and file differ by 0
+width paths: uncorrelated noise         200 %: mid  -0.0000 dB, side   +6.0206 dB re the input's (expected   +6.0206); preview and file differ by 0
+width at 48 kHz: side tone 1000 Hz at width 200 %: -0.0000 dB re its level (expected +0.0000)
+--
+All tests passed (2684 assertions in 32 test cases)
+
+[svrun] rc=0 in 54s (fixB-8)
+chain-end

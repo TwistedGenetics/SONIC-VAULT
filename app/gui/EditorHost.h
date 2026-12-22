@@ -30,6 +30,7 @@
 // which the app waits for on exit; their results come back through callAsync and are dropped when the
 // app is closing (AppModel::aliveFlag) or the window has gone (SafePointer).
 #include "AppModel.h"
+#include "EditorAudioExport.h"
 #include "EditorBinding.h"
 #include "EditorWindowA.h"
 #include "sv/editor/EditorDocument.h"
@@ -58,6 +59,12 @@ public:
     EditorHost (AppModel& model, std::unique_ptr<editor::EditorDocument> doc);
     ~EditorHost() override;
 
+    /** Owner decision 43 b (D-58): the interface size chosen for the app, but never so large that this window's smallest
+        layout, with every control in it, would not fit the display. 1 at 100 %. */
+    float getDesktopScaleFactor() const override;
+    /** That size for a display whose usable area is w x h at 100 %. */
+    static float scaleFor (float chosen, float w, float h);
+    void parentSizeChanged() override;    // the interface size or the display changed: back inside the display
     /** Asks to save first when there are unsaved changes; then closes (onClosed). */
     void closeButtonPressed() override;
     std::function<void (EditorHost*)> onClosed;
@@ -106,6 +113,11 @@ public:
     /** The audio device's rate the note clips are made for: the app's engine's, unless a test replaces it.
         When it changes, the clips kept are dropped and made again at the new rate as their keys are played. */
     std::function<double()> keyDeviceRate;
+    /** True while the app's engine plays a clip this window started (not the browser's, not another editor's). */
+    /** What the clip started last holds (tests): the original as decoded, or the edit rendered. */
+    bool transportPlaysOriginal() const { return playingOriginal; }
+    int auditionRenders() const { return auditionRendersStarted; }
+    bool transportPlaying() const { return playingClipId != 0 && model.playing() && model.playingClipId() == playingClipId; }
     /** The rates of the note clips kept (one rate: the device's). */
     std::set<double> noteClipRates() const;
     static constexpr std::size_t keyClipBudget = 256u << 20;
@@ -118,6 +130,23 @@ public:
         outside the region). keepOutside: stored markers outside the region without a slice stay stored
         (true) or are removed. Returns the reason it could not, or nothing. */
     std::optional<std::string> saveNow (bool keepOutside = true);
+    // ---- SV-BETA-012: Save As and Export Audio ----------------------------------------------------------------
+    /** The current recipe and slice markers as a new virtual sample called `name`, which this window then edits; the
+        one it had open keeps its last saved state. variation: made from it (Save as new variation), else on its
+        own (Save As). Returns the reason it could not, or nothing. */
+    std::optional<std::string> saveAsNow (const std::string& name, bool variation);
+    /** The current edits, saved or not, to a new audio file, on a worker; `then` on the message thread. */
+    void exportAudio (std::filesystem::path folder, std::string name, EditorAudioFormat format, bool replace,
+                      std::function<void (Result<EditorAudioFile>)> then);
+    // ---- SV-BETA-016: the processed sample dragged to Finder or another app -----------------------------------
+    /** Makes the WAV of the current edits (24-bit) on a worker, if it is not there yet; the pointer over the tile asks. */
+    void prepareDragFile();
+    /** The WAV of the recipe as it is now, once made. Kept in dragFolder: Sonic Vault never deletes it, because the
+        app it was dropped on may go on reading it there. */
+    std::optional<std::filesystem::path> dragFile() const;
+    bool shouldDropFilesWhenDraggedExternally (const juce::DragAndDropTarget::SourceDetails&, juce::StringArray& files, bool& canMoveFiles) override;
+    /** Where those files are: the app's own data folder, unless a test sets another. */
+    std::filesystem::path dragFolder;
     /** "Slices -> N virtual samples", without asking: saves first when needed, then makes the slices that do
         not exist yet. Returns the reason it could not, or nothing; `made` is how many it made. With `into`
         (a folder or collection, doc 10), the slices made are then added there as one more organisation step. */
@@ -137,10 +166,18 @@ public:
 private:
     std::function<void (std::int64_t, std::string)> exportHook;   // Stream F hook (D-51)
     void hostEvent (const editor::gui::EditorWindowA::Event&);
+    void fitDisplay();
     void showIdentity();                 // name, title, versions: the host's part of the window's content
-    void play (int slice = -1);          // the selected audition (A processed, B original), or one slice
+    /** The selected audition (A processed, B original), or one slice of it; keepPosition: the sound that plays is
+        replaced in place, at the same moment of it (the recipe, or A/B, changed while it plays). */
+    void play (int slice = -1, bool keepPosition = false);
+    bool hearsOriginal() const { return window.content().audition == 1; }   // what the A/B control shows is what is heard
+    void showHonestly();                 // D-58: the notice while the edit cannot be played
+    void recipeChangedWhilePlaying();    // SV-BETA-002: the edit is heard while it plays
     void failed (const std::string& what, const std::string& why);
     void timerCallback() override;       // the transport's position while an editor clip plays
+    void showTransport();                // SV-BETA-019, 021: Play and Repeat as the audio engine has them
+    std::int64_t clipIdFor (bool processed) const { return -((std::int64_t (1) << 52) + keyBase + (processed ? 1 : 2)); }   // this window's own: no other sound has it
     void renderForSpectrogram();         // S-6: the processed side, rendered on a worker for the Spectrogram tab
     void activeWindowStatusChanged() override;
 
@@ -170,6 +207,14 @@ private:
     void save (std::function<void (bool saved)> then);   // asks about outside markers, then saveAsking
     void saveAsking (bool keepOutside, std::function<void (bool saved)> then);   // asks about changed slices, then saveNow
     void askMakeSlices();
+    void askSaveAs();
+    void askExport();                     // the Export menu
+    void askExportAudio (EditorAudioFormat);
+    void exportAudioTo (std::filesystem::path folder, std::string name, EditorAudioFormat, bool replace);
+    std::vector<std::filesystem::path> libraryRoots() const;
+    std::string dragReadyFor, dragRendering;
+    std::filesystem::path dragReady;
+    std::unique_ptr<juce::FileChooser> chooser;
     std::vector<virt::SliceMarker> markersToStore (bool keepOutside) const;
     std::vector<virt::SliceVersion> movedSlices (std::vector<std::string>* names = nullptr) const;
     bool storesMarkers() const;           // the sample has markers here or in the library
@@ -178,10 +223,13 @@ private:
     std::unique_ptr<editor::EditorDocument> doc;
     editor::gui::EditorWindowA window;
     std::unique_ptr<editor::gui::EditorBinding> binding;
-    int audition = 0;                    // 0 A · Processed, 1 B · Original
-    bool loopOn = false;
+    bool renderPending = false;          // Play was pressed and its clip is still being made
     std::int64_t playingClipId = 0;
     double playingSeconds = 0;
+    int playingSlice = -1;               // what the clip started last is: a slice, or -1
+    bool playingOriginal = false;        // and which side of it
+    int auditionRendersStarted = 0;
+    int replayWanted = 0;                // counts recipe changes, so that only the last of a drag is rendered
     bool startSeen = false;              // the engine has been seen playing the clip started last
     int startWaitTicks = 0;
     std::shared_ptr<std::atomic<int>> renderGeneration = std::make_shared<std::atomic<int>> (0);

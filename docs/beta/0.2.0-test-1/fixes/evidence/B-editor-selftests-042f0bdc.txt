@@ -1,0 +1,150 @@
+editor self-test: sample 2, 0 saved recipe versions before, source xxh3-128 7f466558ab8a247bafae098d98cd1457
+ok    the editor window opened from the app on the selected sample
+ok    the "Into collection" field's text fits its box: "Not connected to collections yet"
+ok    the system title bar carries the window title: Sample Editor — Amen_Break_Chopped_170 (new virtual sample, not saved)
+ok    the source is decoded and the history starts with the opened state
+ok    Reverse reverses the recipe: one undo step
+ok    Save writes the virtual sample and its version to the library database
+ok    after Save the window lists the saved version
+ok    Play renders the processed sample and the app's audio engine plays it (simulated device), at 0.963628 s
+ok    the window rendered to editor-in-app.png (1680 x 1014)
+ok    the Spectrogram tab shows the processed render (A, Reverse on) in 1 lane(s), rendered and analysed off the message thread
+ok    the keys' root is MIDI 60 (no root in the recipe: shown as the default) with the zone an octave each way
+ok    the computer keyboard's D plays E above the root's C (MIDI 64)
+ok    the key plays the processed render at +4 semitones through the app's engine: 4.4844 s (the render at 2^(4/12): 4.4844 s)
+ok    the computer key plays at velocity 100: the engine voice's gain is (100/127)^2 = 0.620001
+ok    releasing the key releases the note
+ok    a released note stops sounding
+ok    a MIDI note (67, velocity 90, polled) plays the render at +7 semitones: 3.7709 s (expected 3.7709 s)
+ok    the MIDI note plays at its velocity: the engine voice's gain is (90/127)^2 = 0.502201
+ok    the MIDI note-off stops the note
+ok    a two-note MIDI chord (64 and 67) sounds as two voices of the app's engine at once
+ok    both keys of the chord are lit; the information line names the last (67, velocity 40)
+ok    each note of the chord plays at its own velocity (127 and 40): engine gains 1.0000 and 0.0992 (20.07 dB apart)
+ok    releasing one note of the chord releases its voice only; the other plays on
+ok    the released key goes dark; the held one stays lit
+ok    releasing the chord's last note: no voice sounds
+ok    after the device's rate changed to 48 kHz the 2 clips made at 44.1 kHz are dropped; the key's clip is made again at 48 kHz (4.4844 s, the render at 2^(4/12): 4.4844 s)
+ok    a slice added a third of the way in: two slices
+ok    Keys play Slices: the W key presses the key above the root
+ok    the key above the root plays the second slice: 3.7667 s (slice 2 3.7667 s, slice 1 1.8833 s)
+ok    releasing the slice key stops it
+ok    back at the engine's rate the clips kept are that rate's only (1 clip(s); 2 were kept for the next press before the rate changed)
+ok    before slicing: one marker, the user's
+ok    Equal 4 puts markers at the nearest frames to a quarter, a half and three quarters; the user's marker stays (rule 4)
+ok    the editor's Undo restores the markers before the detection; Redo brings them back
+ok    the markers are unsaved; the recipe is not
+ok    Save stores the markers through Stream B (the region start's too, with what placed each), and no recipe version
+ok    the Fades and Gain bodies set a fade-out of 150 ms (6615 output frames) and a gain of -4.5 dB
+ok    a fade longer than the output is refused; the window shows the renderer's reason (EditorBinding::onRefused connected)
+ok    a vintage sampler added in the integrated app is set to the MPC60 style at drive 0.30 in its body, and the recipe renders
+ok    Save stores the fade and the gain as a new version
+ok    reopened, the editor reads the stored markers back (4 markers and the region start's)
+ok    reopened, the saved fade-out (150 ms) and gain (−4.5 dB) come back, in the recipe and in the window's bodies
+ok    reopened, the vintage sampler comes back as the MPC60 style at drive 0.30, available
+ok    Slices → 5 virtual samples… is available: five slices, none made yet
+ok    Slices → N asks first ("Make slices?")
+ok    Make Slices made five virtual samples
+ok    each slice's recipe region is its marker's frame to the next marker's (the last to the region end), to the frame
+ok    each slice is a variation of the sliced sample, named "Amen_Break_Chopped_170 S01" to "S05"
+ok    with every slice made, Slices → 0 is unavailable with its reason
+ok    making the slices again makes none (no duplicates)
+ok    the library's Undo ("Make slices of “Amen_Break_Chopped_170”") removes the five slices and their links; the editor offers five again
+ok    the library's Undo and Redo of the marker save ("Edit slice markers of “Amen_Break_Chopped_170”") reload the editor's markers; a Save after the Undo stores none again
+ok    quitting with an unsaved change asks "Save changes?" (answered Cancel)
+ok    Cancel in the quit prompt keeps the app open and the change unsaved
+ok    quitting with an unsaved change asks "Save changes?" (answered Don't Save)
+ok    Don't Save in the quit prompt lets the app quit and writes nothing
+ok    quitting with an unsaved change asks "Save changes?" (answered Save)
+ok    Save in the quit prompt saves the change as a new version, then lets the app quit
+ok    with nothing unsaved, quitting asks nothing
+ok    Close with nothing unsaved closes at once
+ok    the source file is unchanged after opening, editing, saving, playing and slicing (rule 1): xxh3-128 7f466558ab8a247bafae098d98cd1457, byte for byte
+0 check(s) failed
+editor fixes self-test (D-57): sample 2, a mono sample 1
+ok    019/021: on opening, Play and Repeat are off, and nothing plays
+ok    019: the first click on Play plays, and only then is Play lit
+ok    019: when the sample ends by itself, Play goes off
+ok    021: one click on Repeat turns the engine's repeat on
+ok    021: with Repeat on, a 0.2 s sample still plays a second later, without turning Repeat off and on
+ok    019: Stop turns Play off and leaves Repeat on
+ok    021: reopened, Repeat shows the setting that is in force (on), and Play is off
+ok    021: after reopening, the first Play repeats at once
+ok    019: another sample's editor shows Play off while the first one plays
+ok    019: when another editor takes the sound, only that one's Play is lit
+ok    021: Repeat changed in the main window shows in the open editors
+ok    honest: with nothing refused there is no notice, and A (Processed) is selected
+ok    honest: stereo width on a mono sample is named as refused, and the window says the original is heard: Your edit cannot be played, exported or dragged out: stereo width applies to two channels; stage 6 has 1. Play and the keys give the ORIGINAL until that stage is switched off or undone.
+ok    honest: B (Original) is what is selected; A cannot be
+ok    honest: Export is refused, not made without the stage
+ok    honest: what plays is the original, under B's name
+ok    honest: the keys play the original under the same notice
+ok    honest: with the stage undone the notice goes, and A is selected again
+ok    honest: A plays the edit
+ok    honest: an edit that becomes unplayable while it plays stops, and is named; it does not turn into the original
+2026-12-22T21:10:00.095Z [info] scan started (incremental): library added
+ok    the test's stereo sample is in the library
+ok    002: stereo width is added at 100 %, and says that it changes nothing yet
+ok    002: A plays the edit
+ok    002: choosing B while playing is heard at once
+ok    002: a width set while playing is rendered and heard in place
+ok    006: a newly opened sample has one slice, the whole region
+ok    006: Equal chosen first, with nothing sliced before, makes 16 slices
+ok    006: the presets 4, 8, 16, 32 and 64 each make that many slices of equal length
+ok    006: a custom count of 12 makes 12
+ok    006: a count that is not one is refused, and says so
+ok    006: each count is one undo step
+ok    006: a hit on the region start gives no first slice of a frame or two (30 ms at least)
+ok    006: back to Equal, the count last chosen (12) is used, not the number of transients
+ok    006: on hits from 0 to -30 dB, more sensitivity finds more; slices at 5, 30, 60 and 95: 50 62 63 64 
+ok    006: and there the slicer does not say that every setting is the same
+ok    020: Fit shows the whole sample with both tabs inside the view, and the region is unchanged
+ok    003: the End tab dragged 100 px by its corner moves End by 100 px, as one undo step
+ok    003: End goes back to the very last frame
+ok    003: with Snap on, Start lands on a zero crossing
+ok    003: zoomed in to one frame a pixel, 7 px is 7 frames
+ok    020: at every zoom and place tried, both tabs are in view and can be taken hold of
+ok    003: over a tab the pointer is the resize cursor
+ok    004: two double-clicks add two markers where they were made; the new one is selected
+ok    004: a marker dragged by its number moves alone, keeps its number, is selected, in one undo step
+ok    004: dragged by its line, it stops at its neighbour
+ok    004: Undo puts both back
+ok    004: Redo moves it again
+ok    004: Remove (the right-click menu's action) removes that marker
+ok    004: and Undo brings it back
+ok    012: Export Audio writes the unsaved edits: My edit_ v1.wav
+ok    012: the 32-bit float file is, sample for sample, what the editor plays
+ok    012: the name is cleaned by the export name rules
+ok    012: exporting saved nothing: the edits are still unsaved
+ok    012: a name that is taken is not overwritten; the file there is untouched
+ok    012: and a free name is offered
+ok    012: replaced only when confirmed; 16-bit, dithered by pack export's policy, within 2 steps of what plays
+ok    012: a folder inside a library is refused, and nothing is written there
+ok    012: a link into a library is refused too
+ok    012: the original is never replaced, under any name of it
+ok    012: Save As without a name is refused
+ok    012: Save As makes one separately named virtual sample, and the window edits it
+ok    012: it stands on its own
+ok    012: the one it came from is as it was last saved
+ok    012: the slice markers go with it
+ok    012: Save as new variation still records what it was made from
+ok    016: no file is made before the pointer comes to the tile
+ok    016: with unsaved edits, the WAV to drag is what plays, at 24 bits, under the sample's name
+ok    016: a drag that leaves the app hands that file over, as a copy
+ok    016: after another edit the earlier file is not handed over as the current one
+ok    016: the newer edit is another file; the one already dropped is unchanged
+ok    016: closing the editor deletes neither
+ok    D-58: with a refused stage the tile cannot be dragged
+ok    D-58: Export Audio with a refused stage writes nothing and names it
+ok    006: on the showcase break, whose transients are the same at 0, 50 and 100, the slicer says "same at any setting"
+ok    006: the sample opened is a saved one
+ok    006: the markers of an earlier version are stored
+ok    006: a stored edit opens with exactly its stored markers, the one a frame after the start too
+ok    43 b: at 100 % the editor's scale is 1 on any display; at 115 % it is 1.15 where that fits
+ok    43 b: on a 1512 x 944 laptop screen the editor takes the largest size at which its whole layout fits: 1.106796
+ok    43 b: at 115 % the editor window opens inside the display
+ok    43 b: at 115 % every visible control is inside the window
+ok    the source file is unchanged, byte for byte: Amen_Break_Chopped_170.wav
+ok    the source file is unchanged, byte for byte: Think_Break_Dusty_136.wav
+ok    the source file is unchanged, byte for byte: Wide Hits.wav
+editor fixes: 0 check(s) failed

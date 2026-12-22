@@ -1,0 +1,145 @@
+[svrun] 19:53:34 waiting for slot (fixB-sens2)
+[svrun] 20:01:02 running (fixB-sens2)
+snare, noise -90 dBFS: 8 hits at each of 0 -6 -12 -18 -24 -30 dB
+  now        0: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+  now       10: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+  now       25: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+  now       40: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+  now       50: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+  now       75: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+  now      100: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+  proposed   0:  1 slices points; found per level 1 0 0 0 0 0; not hits 0
+  proposed  10:  7 slices points; found per level 7 0 0 0 0 0; not hits 0
+  proposed  25: 23 slices points; found per level 8 8 7 0 0 0; not hits 0
+  proposed  40: 40 slices points; found per level 8 8 8 8 8 0; not hits 0
+  proposed  50: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+snare, noise -60 dBFS: 8 hits at each of 0 -6 -12 -18 -24 -30 dB
+  now        0: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+  now       10: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+  now       25: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+  now       40: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+  now       50: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+  now       75: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+  now      100: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+  proposed   0:  1 slices points; found per level 1 0 0 0 0 0; not hits 0
+  proposed  10:  8 slices points; found per level 7 1 0 0 0 0; not hits 0
+  proposed  25: 23 slices points; found per level 8 8 7 0 0 0; not hits 0
+  proposed  40: 40 slices points; found per level 8 8 8 8 8 0; not hits 0
+  proposed  50: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+snare, noise -45 dBFS: 8 hits at each of 0 -6 -12 -18 -24 -30 dB
+  now        0: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+  now       10: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+  now       25: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+  now       40: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+  now       50: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+  now       75: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+  now      100: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+  proposed   0:  5 slices points; found per level 5 0 0 0 0 0; not hits 0
+  proposed  10:  9 slices points; found per level 7 2 0 0 0 0; not hits 0
+  proposed  25: 23 slices points; found per level 8 8 7 0 0 0; not hits 0
+  proposed  40: 39 slices points; found per level 8 8 8 8 7 0; not hits 0
+  proposed  50: 41 slices points; found per level 8 8 8 8 8 1; not hits 0
+kick, noise -90 dBFS: 8 hits at each of 0 -6 -12 -18 -24 -30 dB
+  now        0: 58 slices points; found per level 8 8 8 8 8 4; not hits 14
+  now       10: 62 slices points; found per level 8 8 8 8 8 8; not hits 14
+  now       25: 62 slices points; found per level 8 8 8 8 8 8; not hits 14
+  now       40: 63 slices points; found per level 8 8 8 8 8 8; not hits 15
+  now       50: 63 slices points; found per level 8 8 8 8 8 8; not hits 15
+  now       75: 63 slices points; found per level 8 8 8 8 8 8; not hits 15
+  now      100: 63 slices points; found per level 8 8 8 8 8 8; not hits 15
+  proposed   0:  7 slices points; found per level 7 0 0 0 0 0; not hits 0
+  proposed  10:  8 slices points; found per level 8 0 0 0 0 0; not hits 0
+  proposed  25: 16 slices points; found per level 8 8 0 0 0 0; not hits 0
+  proposed  40: 41 slices points; found per level 8 8 8 8 1 0; not hits 8
+  proposed  50: 63 slices points; found per level 8 8 8 8 8 8; not hits 15
+kick, noise -60 dBFS: 8 hits at each of 0 -6 -12 -18 -24 -30 dB
+  now        0: 53 slices points; found per level 8 8 8 8 8 0; not hits 13
+  now       10: 54 slices points; found per level 8 8 8 8 8 0; not hits 14
+  now       25: 54 slices points; found per level 8 8 8 8 8 0; not hits 14
+  now       40: 60 slices points; found per level 8 8 8 8 8 6; not hits 14
+  now       50: 62 slices points; found per level 8 8 8 8 8 8; not hits 14
+  now       75: 62 slices points; found per level 8 8 8 8 8 8; not hits 14
+  now      100: 62 slices points; found per level 8 8 8 8 8 8; not hits 14
+  proposed   0:  7 slices points; found per level 7 0 0 0 0 0; not hits 0
+  proposed  10:  8 slices points; found per level 8 0 0 0 0 0; not hits 0
+  proposed  25: 16 slices points; found per level 8 8 0 0 0 0; not hits 0
+  proposed  40: 40 slices points; found per level 8 8 8 8 0 0; not hits 8
+  proposed  50: 62 slices points; found per level 8 8 8 8 8 8; not hits 14
+kick, noise -45 dBFS: 8 hits at each of 0 -6 -12 -18 -24 -30 dB
+  now        0: 43 slices points; found per level 8 8 8 8 3 0; not hits 8
+  now       10: 43 slices points; found per level 8 8 8 8 3 0; not hits 8
+  now       25: 43 slices points; found per level 8 8 8 8 3 0; not hits 8
+  now       40: 43 slices points; found per level 8 8 8 8 3 0; not hits 8
+  now       50: 43 slices points; found per level 8 8 8 8 3 0; not hits 8
+  now       75: 43 slices points; found per level 8 8 8 8 3 0; not hits 8
+  now      100: 43 slices points; found per level 8 8 8 8 3 0; not hits 8
+  proposed   0:  8 slices points; found per level 8 0 0 0 0 0; not hits 0
+  proposed  10:  8 slices points; found per level 8 0 0 0 0 0; not hits 0
+  proposed  25: 16 slices points; found per level 8 8 0 0 0 0; not hits 0
+  proposed  40: 39 slices points; found per level 8 8 8 7 0 0; not hits 8
+  proposed  50: 43 slices points; found per level 8 8 8 8 3 0; not hits 8
+hat, noise -90 dBFS: 8 hits at each of 0 -6 -12 -18 -24 -30 dB
+  now        0: 48 slices points; found per level 8 8 8 8 8 8; not hits 0
+  now       10: 48 slices points; found per level 8 8 8 8 8 8; not hits 0
+  now       25: 48 slices points; found per level 8 8 8 8 8 8; not hits 0
+  now       40: 48 slices points; found per level 8 8 8 8 8 8; not hits 0
+  now       50: 48 slices points; found per level 8 8 8 8 8 8; not hits 0
+  now       75: 48 slices points; found per level 8 8 8 8 8 8; not hits 0
+  now      100: 48 slices points; found per level 8 8 8 8 8 8; not hits 0
+  proposed   0:  9 slices points; found per level 8 1 0 0 0 0; not hits 0
+  proposed  10: 11 slices points; found per level 8 3 0 0 0 0; not hits 0
+  proposed  25: 18 slices points; found per level 8 8 2 0 0 0; not hits 0
+  proposed  40: 32 slices points; found per level 8 8 8 8 0 0; not hits 0
+  proposed  50: 48 slices points; found per level 8 8 8 8 8 8; not hits 0
+hat, noise -60 dBFS: 8 hits at each of 0 -6 -12 -18 -24 -30 dB
+  now        0: 50 slices points; found per level 8 8 8 8 8 8; not hits 2
+  now       10: 50 slices points; found per level 8 8 8 8 8 8; not hits 2
+  now       25: 50 slices points; found per level 8 8 8 8 8 8; not hits 2
+  now       40: 50 slices points; found per level 8 8 8 8 8 8; not hits 2
+  now       50: 50 slices points; found per level 8 8 8 8 8 8; not hits 2
+  now       75: 50 slices points; found per level 8 8 8 8 8 8; not hits 2
+  now      100: 50 slices points; found per level 8 8 8 8 8 8; not hits 2
+  proposed   0: 12 slices points; found per level 8 4 0 0 0 0; not hits 0
+  proposed  10: 16 slices points; found per level 8 7 1 0 0 0; not hits 0
+  proposed  25: 27 slices points; found per level 8 8 7 0 3 1; not hits 0
+  proposed  40: 49 slices points; found per level 8 8 8 8 8 7; not hits 2
+  proposed  50: 50 slices points; found per level 8 8 8 8 8 8; not hits 2
+hat, noise -45 dBFS: 8 hits at each of 0 -6 -12 -18 -24 -30 dB
+  now        0: 50 slices points; found per level 8 8 8 8 8 8; not hits 2
+  now       10: 50 slices points; found per level 8 8 8 8 8 8; not hits 2
+  now       25: 50 slices points; found per level 8 8 8 8 8 8; not hits 2
+  now       40: 50 slices points; found per level 8 8 8 8 8 8; not hits 2
+  now       50: 50 slices points; found per level 8 8 8 8 8 8; not hits 2
+  now       75: 50 slices points; found per level 8 8 8 8 8 8; not hits 2
+  now      100: 50 slices points; found per level 8 8 8 8 8 8; not hits 2
+  proposed   0: 12 slices points; found per level 7 4 1 0 0 0; not hits 0
+  proposed  10: 20 slices points; found per level 7 6 4 0 2 0; not hits 1
+  proposed  25: 37 slices points; found per level 8 8 8 5 4 3; not hits 1
+  proposed  40: 50 slices points; found per level 8 8 8 8 8 8; not hits 2
+  proposed  50: 50 slices points; found per level 8 8 8 8 8 8; not hits 2
+24 generated breaks, proposed rule: total points at 0 10 25 40 50
+  pattern 0, 150 BPM, seed 1000, 44100 Hz                     9  9 12 16 20
+  pattern 1, 170 BPM, seed 1001, humanised, flams, 44100 Hz   8  9 14 17 22
+  pattern 2, 180 BPM, seed 1002, humanised, room, 44100 Hz    3  6 13 15 17
+  pattern 3, 160 BPM, seed 1003, 12-bit, 44100 Hz             6  8 15 22 27
+  pattern 0, 174 BPM, seed 1004, humanised, mono, 44100 Hz    7  9 11 14 19
+  pattern 1, 136 BPM, seed 1005, humanised, flams, 48000 Hz   8  9 17 21 24
+  pattern 2, 165 BPM, seed 1006, 44100 Hz                     5  9 12 16 17
+  pattern 3, 175 BPM, seed 1007, humanised, room, 44100 Hz    4  7 10 23 27
+  pattern 0, 150 BPM, seed 1008, humanised, 44100 Hz          8  9 12 15 19
+  pattern 1, 170 BPM, seed 1009, flams, 12-bit, 44100 Hz      9  9 15 18 22
+  pattern 2, 180 BPM, seed 1010, humanised, 44100 Hz          6  9 13 15 17
+  pattern 3, 160 BPM, seed 1011, humanised, mono, 44100 Hz    7  8 15 23 27
+  pattern 0, 174 BPM, seed 1012, room, 44100 Hz               8  9 11 14 19
+  pattern 1, 136 BPM, seed 1013, humanised, flams, 48000 Hz   8  9 17 21 23
+  pattern 2, 165 BPM, seed 1014, humanised, 44100 Hz          4  7 13 16 17
+  pattern 3, 175 BPM, seed 1015, 12-bit, 44100 Hz             7  8 14 23 27
+  pattern 0, 150 BPM, seed 1016, humanised, 44100 Hz          8  9 12 15 19
+  pattern 1, 170 BPM, seed 1017, humanised, flams, room, 44100 Hz  7  9 13 18 22
+  pattern 2, 180 BPM, seed 1018, mono, 44100 Hz               5  9 13 15 17
+  pattern 3, 160 BPM, seed 1019, humanised, 44100 Hz          6  8 13 23 27
+  pattern 0, 174 BPM, seed 1020, humanised, 44100 Hz          7  9 11 14 19
+  pattern 1, 136 BPM, seed 1021, flams, 12-bit, 48000 Hz      8  9 17 20 23
+  pattern 2, 165 BPM, seed 1022, humanised, room, 44100 Hz    5  8 13 17 17
+  pattern 3, 175 BPM, seed 1023, humanised, 44100 Hz          7  7 11 23 27
+[svrun] rc=0 in 21s (fixB-sens2)

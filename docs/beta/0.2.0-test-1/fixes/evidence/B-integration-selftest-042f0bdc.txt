@@ -1,0 +1,117 @@
+2026-12-22T21:10:07.706Z [info] scan started (incremental): integration self-test: a new file (Rescan New and Changed Files)
+2026-12-22T21:10:07.726Z [info] scan finished: integration self-test: a new file (Rescan New and Changed Files)
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): no scan observed
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+2026-12-22T21:10:07.731Z [info] scan started (incremental): Measure Suggestions (Library menu)
+2026-12-22T21:10:07.892Z [info] scan finished: Measure Suggestions (Library menu)
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 20.1 ms, p95 20.3 ms, max 20.4 ms over 8 ticks; 0 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+ok    the integrated schema has collections (migration 9)
+ok    the sample sits in the collection "Integration set" and in the results of the smart folder "Amen breaks"
+ok    every menu item has its own ID (50 items in 5 menus), so each runs its own command
+ok    browsing a collection: the rail highlights Collections and the Collections tab is the highlighted one, with Browse's content shown
+ok    a smart folder highlights the rail's Smart folders, Favourites its own icon, All Samples the Libraries icon; the Browse tab is highlighted for each
+ok    a click on the highlighted Collections tab keeps the collection; a click on Browse goes to All Samples
+ok    the rail's Smart folders and Libraries icons only scroll the sidebar: the highlight stays on Collections; Favourites changes what is browsed and takes it
+ok    with the collection's group folded in the sidebar (its row not shown), browsing it still highlights the Collections tab
+ok    back on the collection with the Amen break selected, the chrome follows again
+ok    D-11: the scratch library's 4 files are analysed, without suggestions (4 without)
+ok    D-11 option b: at start-up, files that only lack suggestions give no reason to scan
+ok    D-11, the switch off (option a): start-up would scan for them (start-up update: 0 files with outdated classification, 0 with outdated measurements, 4 with outdated suggestions)
+ok    D-11 option b: opening the library starts no scan, and its 4 files stay without suggestions
+ok    D-11 option b: Rescan New and Changed Files measures the new file's suggestions (4 of 4 stages) and none of the 4 existing files' (4 still without)
+ok    D-11: Library > Measure Suggestions measures the existing library (0 files left)
+main window at the start: app active, window focused
+main window before Command-E: app active, window focused (after 0 ticks of 100 ms)
+ok    the keyboard focus is in the main window (browser)
+ok    Command-E in the main window is handled there
+ok    Command-E opened the sample editor on the selected sample (the collection's Amen break)
+ok    Save in the editor wrote a version of the virtual sample
+ok    saving a version did not move, rename or write the sample (its row and its bytes are unchanged)
+ok    saving a version did not change the collection's items or the sample's membership in any folder or collection
+ok    saving a version did not change the smart folder's results (1 samples)
+ok    the saved virtual sample was not put into any collection by the editor
+ok    an organisation step in the main window (rename the collection; Edit > Undo: Rename collection “Integration set”)
+ok    the keyboard focus is in the editor window
+ok    Command-Z in the editor window is handled there
+ok    Command-Z in the editor undid the editor's own last step (Reverse off)
+ok    Command-Z in the editor left the organisation step alone (the collection keeps its new name)
+ok    the keyboard focus is in the main window (browser)
+ok    Command-Z in the main window is handled there
+ok    Command-Z in the main window undid the organisation step (the rename)
+ok    Command-Z in the main window left the editor's history alone
+ok    the keyboard focus is in the editor window
+ok    Command-E in the editor window does nothing (no second editor, not passed to the main window)
+ok    the keyboard focus is in the main window (browser)
+ok    Command-E in the main window on a sample already open brings its editor forward (no second editor)
+ok    after the editor's undo nothing is unsaved (the saved recipe again)
+ok    Slices → 4 virtual samples saved the markers and made four slices
+ok    each slice is a variation of the sliced sample, linked to its marker, and in no collection
+ok    making slices did not move, rename or write the sample (its row, and its bytes: xxh3-128 7f466558ab8a247bafae098d98cd1457)
+ok    making slices changed no collection's items, no membership and no smart folder's results
+ok    moving the marker of slice S03 names S02 and S03 for a new version (S02's end moved with it)
+ok    Save made a new version of S02 and S03 (their regions now end and start at the moved marker, to the frame); the marker moved, still linked
+ok    the keyboard focus is in the main window (browser)
+ok    Command-Z in the main window undid the new versions (S03 starts at the marker's first frame again)
+ok    the keyboard focus is in the main window (browser)
+ok    Command-Z in the main window is handled there
+ok    Command-Z in the main window undid making the slices (they and their links are gone); the editor offers four again
+ok    the four slices made again
+ok    a marker without a slice added inside S02 ends it earlier: Save makes a new version of S02 (its end at the new marker, to the frame)
+ok    moving that marker (it has no slice, it ends S02) offers S02 again: a new version, its end at the moved marker
+ok    with the region ending at that marker, Save asks "Keep markers outside the region?" (1 without a slice; the 2 with slices stay anyway)
+ok    Keep: the marker outside the region stays stored
+ok    Remove: it is removed; the markers outside the region that have slices stay
+ok    the keyboard focus is in the main window (browser)
+ok    Command-Z in the main window undoes the removal
+ok    the editor reads the restored marker; its next Save does not remove it again
+ok    the keyboard focus is in the main window (browser)
+ok    Command-Shift-Z in the main window redoes the removal
+ok    the editor follows the redo (the marker is gone there too)
+ok    the tile dropped on a smart folder is refused by the sidebar (it fills itself from its rules): nothing asked, nothing added
+ok    the editor's tile dropped on the sidebar's collection with an unsaved change asks "Save before adding?" and adds nothing yet
+ok    Save and Add saved a version, then added the editor's virtual sample to the collection (one organisation step)
+ok    "Make slices?" offers "Put them in" (not in a folder or collection by default; the collection listed)
+ok    Make Slices made the new slice and put it in the collection (one more organisation step)
+ok    two slices added to the collection as one organisation step
+ok    a virtual sample whose recipe the renderer refuses (pitch shift keeping the length (stage 5a, mode shift) is not implemented in renderer 0.3.0) added to the collection
+ok    the browser lists the collection's five virtual samples beside its original, each with its own name, length, root and tempo
+ok    selecting the slice's row renders it on a worker and the engine plays it: 0.7062 s (its render 0.7062 s)
+ok    selected again, it plays from the render cache (1 render made, 1 kept)
+ok    the refused recipe plays nothing; the status gives the renderer's reason: Cannot play “Refused pitch shift”: pitch shift keeping the length (stage 5a, mode shift) is not implemented in renderer 0.3.0
+ok    with its source's library offline, the virtual row is marked offline and plays nothing: Cannot play “Amen_Break_Chopped_170 S02”: its source is on Samples SSD, which is offline
+ok    the keyboard focus is in the main window (browser)
+ok    Command-E on the virtual sample's row is handled
+ok    Command-E opened the editor on that virtual sample's current version (Amen_Break_Chopped_170 S02)
+ok    the keyboard focus is in the main window (browser)
+ok    Command-E on it again brings that editor forward (no second editor)
+ok    Edit > Undo ("Add 1 sample to “Integration set”") takes the additions away one step at a time, newest first
+ok    the source sample is unchanged after adding, auditioning and opening its virtual samples (xxh3-128 7f466558ab8a247bafae098d98cd1457)
+ok    D-51: the tile's virtual sample is listed in the collection
+ok    D-51 (AV-7): selecting the virtual row shows the virtual sample's own Info tab
+ok    D-51 (AV-7): the name typed in the Info tab is saved (one undo step, "Rename “Amen_Break_Chopped_170”") and the row shows it
+ok    after the rename the renamed virtual sample is still the selected row (the list is made again; the selection does not jump to the first row)
+ok    D-51 (AV-7): Edit > Undo gives the virtual sample its name back
+ok    after Edit > Undo it is still the selected row
+ok    Order: Name: a renamed virtual sample moves in the list (row 2 to 0, then 2) and stays the selected row; the next edit changes it, not another row; a move is refused; three Undos restore it
+ok    the keyboard focus is in the main window (browser)
+ok    D-51: Delete removes the row's reference from the collection, never the virtual sample ("Remove “Amen_Break_Chopped_170” from “Integration set”"); Edit > Undo puts it back
+ok    D-51 (D-09): the row menu's Copy to makes an independent virtual sample (own identity and first version, same recipe) in the other folder ("Copy “Amen_Break_Chopped_170” to “D-51 copies”"); Edit > Undo removes it
+ok    D-51 (D-09): duplicating the collection makes an independent copy of each of its 2 virtual samples; Edit > Undo removes them
+ok    D-51 (doc 10 §2): Move to Recently Deleted hides the virtual row ("Move “Amen_Break_Chopped_170” to Recently Deleted"), the sidebar's Recently deleted row and dialogue list it, Put Back restores it, and Edit > Undo steps back through both
+ok    D-51 (screen 05 deviation 4): "Put it in" shows the chosen place's icon before its name, and 14 places in its list carry their icons
+ok    D-51 (screen 07 deviation 5): a row dragged in the saved order shows its chip at the pointer (283 x 32 px, 3 rows); the preview moves nothing and leaves no chip
+ok    Row drag by identity (3 rows): with another row removed while a row is held, the release moves the row that was picked up to where the line stood; with the held row removed nothing moves; with the line's row removed nothing moves; Undo restores the saved order each time
+ok    D-51 (screen 07 deviation 8): Order: Name lists all 3 rows of the saved order by name (2 virtual, 1 from the catalogue in the database's name order); Order: Manual shows the saved order again, unchanged
+ok    D-51 (Info tab): the source text of a virtual sample (3 lines, to y 88) ends above the box under it (at y 103)
+ok    D-51 (screen 05 deviation 6): a smart folder made with a colour and an icon is one undo step; Edit > Undo removes it
+ok    D-51 (doc 10 §5): the collection exports as a portable collection; its import says what was found ("“Integration set”, made by Sonic Vault: 1 folder or collection and 3 samples..."), adds it at the top level as one step, and Edit > Undo removes it
+ok    D-51: the source sample is unchanged after the Info tab's edit, the removal, the copies, the portable collection and their undo (xxh3-128 7f466558ab8a247bafae098d98cd1457)
+ok    D-51: the collection lists the Amen break, then the virtual sample
+ok    D-51 (screen 07): Play in order starts at the selected row
+ok    D-51 (screen 07): when the Amen break has played, Play in order plays the next row (the virtual sample); Stop ends it
+ok    D-51 (screen 08): the backup dialogue names what a backup does not carry (virtual samples, recipes, slice markers, Recently Deleted, undo history), all of it shown
+ok    D-51 (screen 08): choosing Replace my organisation states that the replaced folders' own virtual samples stay in the library database, in no folder, and are not moved to Recently Deleted; all of it is shown; nothing was restored
+0 check(s) failed
