@@ -1,6 +1,6 @@
 # Owner questions: one consolidated package (D-51)
 
-**Version 1, 15 December 2026, 02:38 UTC; updated 05:00 (Q72 added; built-provisional notes; Q50 precision).** It brings together every open owner question from the lead and the six streams, with a
+**Version 1, 15 December 2026, 02:38 UTC; updated 05:35 and 22 December 01:31 (Q73 added: pack builder design, F-13; Q74 added: virtual samples in backups; Q72 added; built-provisional notes; Q50 precision; F's screens and E's same-note preview).** It brings together every open owner question from the lead and the six streams, with a
 recommended answer for each. Questions already decided in the decision register (D-01 to D-51) are not asked again. Where two streams asked
 the same thing, it appears here once.
 
@@ -14,8 +14,7 @@ everything else continues (D-51).
 **Detail and previews.** Each stream's full write-up is in this folder (`A-questions.md` to `F-questions.md`, copied from their branches with
 their preview images in `previews/`). Each table row names its source, for example "A-Q1".
 
-Sources (branch heads at the time of copying): A `afe68c80`, B `5ce6f3ba`, C `b108d656`, D `cbf6fe42`, E `a6f07408`, F `5f11b003`. F's
-screen previews will be added once F's build has produced them.
+Sources (branch heads at the time of copying): A `afe68c80`, B `5ce6f3ba`, C `b108d656`, D `cbf6fe42`, E `5e51c23b`, F `5c421d0c`.
 
 ---
 
@@ -60,6 +59,7 @@ Previews: [option a](previews/A-aq1-option-a-sketch.png), [option b](previews/A-
 | Q20 | Confirm the five organisation defaults still open from the approval package (its questions 1, 2, 6, 9, 12)? (B-9) | **Confirm all five** (each built and tested as stated). | Nothing |
 | Q21 | **Portable collections** (`.svcollection`): approve as built; also offer them in the sidebar's right-click menu? (B-10) | **Approve; add the menu entries as a small follow-up.** | Nothing |
 | Q22 | Remember the **last eight searches** between sessions (in the app's settings, never in a library), or this session only? (B-11) | **Remember the last eight.** | Remembering them |
+| Q74 | Should an **organisation backup carry virtual samples**? Today (contract C7 1.0) it carries folders, collections, smart folders, saved searches and references; it does not carry the virtual samples themselves, their recipes and versions, slice markers, Recently deleted or undo history, so restoring into a new library shows those references as "Not found after restore". (a) Keep as is and say so in the backup dialogue, (b) also carry each referenced virtual sample's recipe, metadata, versions and slice markers and recreate missing ones on restore, (c) as (b) plus Recently deleted. (B, 22 December) | **(b).** Until you answer, the backup dialogue states plainly what is not carried. | Backup format 1.1 |
 
 Previews: [context menu](previews/B-context-menu.png), [saved searches](previews/B-saved-searches.png),
 [sidebar with Phase 1 elements](previews/B-sidebar-phase1-elements.png), [smart folder, Any](previews/B-smart-folder-any.png).
@@ -121,7 +121,7 @@ Previews: [Spectrogram](previews/C-spectrogram.png), [fade body](previews/C-para
 | Q58 | May the **reference-Mac similarity benchmark** run on your Mac? (E-Q9) | **Yes, at a time you choose, outside music production.** | Reference-Mac figures |
 
 Previews: [Similar tab](previews/E-similar-tab.png), [pitch-independent](previews/E-similar-tab-pitch-independent.png),
-[decision](previews/E-similar-tab-decision.png).
+[decision](previews/E-similar-tab-decision.png), [same note, other pitch (the false pairs in Q50)](previews/E-similar-tab-same-note.png).
 
 ## 7. Export and packs (F)
 
@@ -139,8 +139,9 @@ Previews: [Similar tab](previews/E-similar-tab.png), [pitch-independent](preview
 | Q68 | Will you send **MPC reference programs (.xpm)** as in the MPC Live 3 verification plan? (F-10) | **Yes, when convenient.** The device test itself is deferred by D-51, and every MPC program is marked "hardware compatibility unverified" until then. | Any compatibility claim |
 | Q69 | Should the MPC profile **write MPC programs by default**? (F-11) | **No: you tick it per export** until the format is verified. | — |
 | Q70 | Where do **kept renders** ("Rendered Audio") live by default: `~/Music/Sonic Vault/Rendered/` (asking for another folder if a library contains it), the app's data folder, or your choice? (F-12) | **`~/Music/Sonic Vault/Rendered/`, as approved.** | The editor's Render to store and drag-out |
+| Q73 | Approve a **Modular Dark design for the rest of the pack builder**: pack details (name, short name, manufacturer, version, description, genre, artwork), the naming-template editor with live preview, and batch variations? No approved design covers these (D-03 approved the main window only). Stream F's two proposal screens (no text under 16 px) are on the integration branch: `docs/parallel/owner-questions/F/proposal-07-pack-details-names.png` and `proposal-08-variations.png`. Three points come with it: (i) cover artwork has no place in the pack manifest, so leave it out of 0.2.0; (ii) variations that keep their length are offered only once the pitch-shift method is validated (shown as unavailable); (iii) pack details are kept with the pack project, which needs a schema change (migration 15, the lead's). (F-13) | **Approve the two proposals, with (i) no artwork in 0.2.0, (ii) keep-length unavailable until validated, (iii) details kept with the pack project.** The editor and its storage are not built before you answer. The model behind it (pack details, template expansion, variations) is being built and tested with no screen. | The pack details, naming-template and variations editor |
 
-F's screen previews: to follow (see `F-questions.md`).
+F's screens as built (proposed designs, for Q67): [export settings](previews/F-export-01-settings.png), [refusals](previews/F-export-02-refusals.png), [kit builder](previews/F-export-03-kit-builder.png), [kit builder, MPC refusal](previews/F-export-03-kit-builder-mpc-refused.png), [progress](previews/F-export-04-progress.png), [pack QA](previews/F-export-05-pack-qa.png), [report](previews/F-export-06-report.png), [Pack builder tab](previews/F-export-07-pack-builder-tab.png).
 
 ## 8. Runs on your Mac (none happens before you say when)
 

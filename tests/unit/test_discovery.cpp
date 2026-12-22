@@ -549,8 +549,8 @@ TEST_CASE ("Scanning, decoding, audition loading and waveform making leave no fi
     };
     auto loadAll = [&]
     {
+        std::mutex m; std::condition_variable cv; int answered = 0;   // before the loader: it outlives its callbacks
         sv::engine::ClipLoader loader;
-        std::mutex m; std::condition_variable cv; int answered = 0;
         std::int64_t id = 100;
         for (auto& f : files)
         {
@@ -647,8 +647,8 @@ sv::search::Row searchRow (sv::db::Database& db, std::int64_t libraryId, std::in
 /** Loads each file with the audition loader; returns how many loaded. */
 int auditionLoads (const std::vector<fs::path>& files)
 {
+    std::mutex m; std::condition_variable cv; int answered = 0, loaded = 0;   // before the loader: it outlives its callbacks
     sv::engine::ClipLoader loader;
-    std::mutex m; std::condition_variable cv; int answered = 0, loaded = 0;
     std::int64_t id = 500;
     for (auto& f : files)
     {

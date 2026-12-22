@@ -187,8 +187,39 @@ union-resolved (Main.cpp What Works, Inspector, EditorHost.h, MainComponent.h, a
 `return; }` in the self-test dispatch) was caught by the local build and fixed in `36a1fd96`; one merge defect (B's and F's File-menu IDs
 14 and 15 collided) was caught by A's review and fixed in `e573a443`. Local build of `e268da00` (A to F without A's last fixes) compiled.
 
-**Run 20 (`1be11acd`, run 49467193172, started about 05:00):** run 19's head plus A's D-11 option b (provisional) and focus fix, C's vintage
+**Run 20 (`1be11acd`, run 49467193172; its macOS TSan was superseded by run 21):** the only failures beyond the 3 intended were F's
+(the export service ZIP test, and the export self-test given a relative folder on CI), both fixed in `5c421d0c`. Linux ASan/UBSan 640/644 with no
+sanitizer report; Windows 628/632 (B's Recently deleted test now runs there and passes); macOS 644/649. **Correction (05:46):** the macOS job also
+had **test 37 "Scanning a library … (INV-01)" abort** (`libc++abi: … std::system_error: mutex lock failed: Invalid argument`, after
+test_library.cpp:190; job 152278893955). The lead's summary filter did not match "(Subprocess aborted)" and missed it; Stream A found it. It
+passed in run 19 and on the other platforms; Stream A is investigating (a mutex used after destruction in the scan path is suspected). The macOS integration self-test passes
+with A's activation step ("app not active, window not focused" at the start; focused after one 100 ms tick). run 19's head plus A's D-11 option b (provisional) and focus fix, C's vintage
 peak fix, E's latest similarity work and the Windows test-name fix. F's export fixes are still to come.
+
+**Run 21 (`966fb2c5`, run 49471963021): every stream's D-51 work, clean apart from the 3 intended gating failures on every job.** Linux
+ASan/UBSan 643/646, no sanitizer report; Windows 631/634; macOS 648/651 with every app step passing (screenshots, evidence, editor, integration,
+similarity and export self-tests, SV-R26, DMG, opening existing libraries); macOS TSan 645/648, no warning; Linux GUI passed (completed 06:22).
+DMG `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-966fb2c5-macOS.dmg`, SHA-256
+`ae97eb07a383c245e1aaed06d2545711ec536fb44744f7e8791c7bfe9f6e2261`. run 20 plus F's export fixes, A's audio-hash successions with **migration 14**
+(`0014_audio_hash_successions`, byte-identical to A's proposal; ADR-0033, proposed) and C's records. **Locally at `0f3a3656` (same code; 05:33):
+gui suite 643/646, only the 3 intended failures**; `--editor-selftest` 60/60, `--integration-selftest` 88/88, evidence exit 0, 0 sanitizer reports.
+
+**Run 22 (`0d4aeed0`, run 49478790101, 15 Dec 06:23 to 07:10; read 21 Dec 23:40): clean apart from the 3 intended gating failures on every job.**
+run 21 plus D's cheaper suggestion pass and records. Linux ASan/UBSan 649/652, no sanitizer report; Windows 637/640; macOS 654/657 (no
+"Subprocess aborted"; the INV-01 scan did not abort; export self-test 31/31; the other app steps pass); macOS TSan 651/654, no warning; Linux GUI passed.
+DMG `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-0d4aeed0-macOS.dmg`, SHA-256
+`98ea2ac497ee16eb652556085a73f56ac09ad6a615b4fe115bbfec1e5217f265`. The INV-01 abort of run 20 has now not recurred in two runs; that is not a
+fix (rule 5) and Stream A's investigation continues.
+
+**Run 23 (`1a58ba3b`, run 50938172830, 22 Dec 00:45 to 01:31): clean apart from the 3 intended gating failures on every job.** Run 22 plus
+F-gui2 `fce586ac`, E-app2 `2c885e5b`, C-d51b `e68045ec`, B-d51b `159d695d` and A-beta4 `11d0d10a` (the INV-01 test fix, KI-74). Linux
+ASan/UBSan 662/665, no sanitizer report; Windows 650/653; macOS 667/670, no "Subprocess aborted", export self-test 40/40 and the other app
+steps pass; macOS TSan 664/667, no warning; Linux GUI passed. C's vintage golden case is therefore identical on the three platforms in
+integration CI as well. One step failed outside our code: the macOS job's second `upload-artifact` (the `macos-results` artifact) timed out
+at GitHub (`Failed to CreateArtifact ... Request timeout`), so that artifact is missing for this run; the DMG artifact uploaded. DMG
+`SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-1a58ba3b-macOS.dmg`, SHA-256 `60bfdcc8a1ec132ed5698f05634d12ca8da7f10de3204a4d0445ceba6cf94078`. Locally at `8285673e`
+(the same tree without A's test fix and records): gui suite 661/664, only the 3 intended; editor, evidence and integration self-tests exit 0,
+0 sanitizer reports.
 
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks

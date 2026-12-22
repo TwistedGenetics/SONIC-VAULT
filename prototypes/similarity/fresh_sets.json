@@ -1,0 +1,44 @@
+{
+  "purpose": "Untouched validation sets for near-duplicate/0.2-proto against near-duplicate/0.1-proto (rule 13). Committed before any 0.2 development; never used in development; each run once, after the 0.2 parameters are frozen. Protocol: docs/research/similarity/NEAR-DUPLICATE-0.2-PROTOCOL.md.",
+  "committed": "2026-12-15",
+  "near_duplicate_v02": {
+    "F1": {
+      "description": "eval_near_duplicates.py's generated split (12 families, gain, trim, resample, MP3, AAC, noise, EQ, combination; stress relations; same-family, other-family, noise-twin and cross-variant negatives)",
+      "generator": "prototypes/similarity/audio_gen.py (make_originals, make_variant), FFmpeg for MP3 and AAC",
+      "seed": 601,
+      "per_family": 12,
+      "cross_negatives": 10000
+    },
+    "F2": {
+      "description": "the app-style set of sv_tests_similarity_service \"[.bench]\" (\"the similarity service on a generated library\"): random detuned-saw one-shots, 30 % with noise, gain and 48 kHz variants, scanned and indexed by the app's own service",
+      "generator": "tests/streams/similarity_service/bench_service.cpp, std::mt19937 seeded with SV_BENCH_SEED",
+      "seed": 602,
+      "files": 1000
+    },
+    "frozen_gate": {
+      "min_ratio": 0.7,
+      "slack_seconds": 0.15,
+      "chosen_on": "DEV seed 201 by the protocol's rule (admissible: DEV recall >= 0.9635 - 0.005; fewest DEV false positives: 79 at the medium threshold, recall 0.9592); F2-like development seed 20261215 keeps recall 1.000",
+      "frozen": "2026-12-15, before F1 and F2 were generated or run"
+    }
+  },
+  "development_data": {
+    "F1_like": "seed 201 (DEV of eval_near_duplicates.py) and the design seeds 98 and 99; TEST seed 202 is not used for 0.2",
+    "F2_like": "seed 20261215 (the bench's default, run on 15 December)"
+  },
+  "seeds_used_before": [
+    98,
+    99,
+    201,
+    202,
+    301,
+    302,
+    398,
+    399,
+    498,
+    499,
+    501,
+    502,
+    20261215
+  ]
+}

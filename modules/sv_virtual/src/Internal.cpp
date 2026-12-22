@@ -174,17 +174,23 @@ std::vector<Candidate> candidates (db::Database& db, const std::string& where, c
     return out;
 }
 
-ItemMatch matchReference (db::Database& db, const Value& r)
+ItemMatch matchReference (db::Database& db, const Value& r, bool recentlyDeleted)
 {
     ItemMatch m;
     m.reference = r;
     if (r["kind"].asString() == "virtual")
     {
         m.description = r["name"].isString() ? r["name"].asString() : r["virtualUuid"].asString();
-        auto st = db.prepare ("SELECT id FROM virtual_samples WHERE uuid = ?1 AND trashed_at IS NULL");
+        auto st = db.prepare ("SELECT id, trashed_at FROM virtual_samples WHERE uuid = ?1");
         st.bind (1, r["virtualUuid"].asString());
-        if (st.step()) { m.how = ItemMatch::How::virtualSample; m.ref = ItemRef { ItemRef::Kind::virtualSample, st.int64 (0) }; }
-        else m.reason = "the virtual sample is not in this library database";
+        if (! st.step()) m.reason = "the virtual sample is not in this library database";
+        else if (! st.isNull (1) && ! recentlyDeleted) m.reason = "the virtual sample is in Recently deleted";
+        else
+        {
+            m.how = ItemMatch::How::virtualSample;
+            m.ref = ItemRef { ItemRef::Kind::virtualSample, st.int64 (0) };
+            if (! st.isNull (1)) m.recentlyDeletedAt = st.text (1);
+        }
         return m;
     }
     const std::string lib = r["library"].asString(), rel = r["relPath"].asString();

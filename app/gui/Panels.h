@@ -12,6 +12,9 @@ namespace sv::gui {
     approved screenshots that still say "arrive in Phase 3". Off by default, so the approved baselines are drawn as
     approved; the screenshot mode turns it on with --candidate-texts to render the candidates for the owner. */
 void setCandidateTexts (bool on);
+/** Owner question A-Q9 (organisation screen 01 deviation 8), for candidate renders only: no scope control in the top bar
+    while a folder or collection of the organisation sidebar is browsed without search words. Off by default (SV-R43). */
+void setCandidateScopeHiding (bool on);
 
 class TopBar final : public juce::Component, private juce::TextEditor::Listener
 {
@@ -24,6 +27,11 @@ public:
     std::function<void (int)> onTab;
     std::function<void()> onScopeChanged;   // SV-R43: the sidebar shows the new scope
     int activeTab = 0;
+    /** Organisation screen 07 (deviation 4): while Browse shows a collection, the Collections tab is the highlighted one.
+        -1: the highlight is activeTab's. Set by MainComponent from the source; the content shown is still Browse's. */
+    int sourceTab = -1;
+    int shownTab() const { return activeTab == 0 && sourceTab > 0 ? sourceTab : activeTab; }
+    juce::Rectangle<float> tabBounds (int i) const { return tabArea (i); }
     juce::TextEditor& searchField() { return search; }
     void showScopeMenu();
     juce::Rectangle<int> scopeArea() const { return scopeBox; }
@@ -77,6 +85,10 @@ public:
     void itemDragExit (const SourceDetails&) override;
     void itemDropped (const SourceDetails&) override;
     std::function<void (std::int64_t editorToken, std::int64_t node)> onEditorTileDropped;
+    /** Stream F hook (D-51): "Export..." in the right-click menu of a folder, collection, project or smart folder,
+        and of a library's folder. Unset: no such item. */
+    std::function<void (std::int64_t node, std::string name)> onExportNode;
+    std::function<void (std::int64_t libraryId, std::string relPath, std::string name)> onExportLibraryFolder;
     /** Screenshots: the feedback of dragging `node` (or, with nodes empty, these samples) to `at` (sidebar
         coordinates), exactly as during a real drag. */
     void previewNodeDrag (std::int64_t node, juce::Point<float> at, bool copy = false);
@@ -156,6 +168,12 @@ public:
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     bool keyPressed (const juce::KeyPress&) override;
     void updateFromModel();
+    /** Screen 07 (Stream B, captures and the self-test): shows a row of the saved order as it looks while dragged
+        to before row `to` (the insert line and the chip at the pointer), without moving anything. False when the
+        list is not a saved order or the row cannot be dragged (a reference not found). */
+    bool previewReorder (int from, int to);
+    void endReorderPreview();
+    juce::Rectangle<float> reorderChipBounds() const { return reorderChip; }
     void ensureSelectionVisible();
     /** Double-click on a virtual sample's row (doc 10): open it in the sample editor. */
     void mouseDoubleClick (const juce::MouseEvent&) override;
@@ -177,6 +195,8 @@ private:
     bool manualList() const;
     void mouseUp (const juce::MouseEvent&) override;
     int reorderFrom = -1, reorderTo = -1;
+    juce::Point<float> reorderPointer;                        // screen 07 deviation 5: where the dragged row's chip is drawn (Stream B)
+    juce::Rectangle<float> reorderChip;                       // the chip as last drawn (empty when none)
     juce::Rectangle<float> orderBox, playBox;                 // playBox: screen 07's "Play in order" (Stream B, D-51)
     std::unique_ptr<OrderPlayer> orderPlayer;
 };

@@ -1,0 +1,212 @@
+{
+ "environment": {
+  "machine": "sandbox VM (shared with other agents), NOT the reference Mac",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "logical_cpus": 2,
+  "mem_total_mib": 8023,
+  "os": "Linux-6.18.44-fc-v1782-x86_64-with-glibc2.39",
+  "python": "3.13.18",
+  "numpy": "2.5.3",
+  "scipy": "1.18.1",
+  "scikit_learn": "1.9.1",
+  "blas_threads_env": {
+   "OPENBLAS_NUM_THREADS": "1",
+   "OMP_NUM_THREADS": null,
+   "MKL_NUM_THREADS": null
+  },
+  "load_average_at_start": [
+   2.0087890625,
+   2.08154296875,
+   2.02783203125
+  ],
+  "started_utc": "2026-12-15T06:06:22Z",
+  "git_commit": "26340fffeaf349e12dd5d272ba38aeea8c1747dd",
+  "script": "eval_near_duplicates_v02.py",
+  "mode": "fresh",
+  "seed": 601,
+  "per_family": 12,
+  "cross_negatives": 10000
+ },
+ "set": "F1 (fresh)",
+ "seed": 601,
+ "originals": 144,
+ "main_positives": 1152,
+ "stress_positives": 576,
+ "negatives": 20332,
+ "negative_categories": {
+  "same_family": 792,
+  "other_family": 9504,
+  "noise_twin": 36,
+  "cross_variant": 10000
+ },
+ "v01": {
+  "method": "near-duplicate/0.1-proto",
+  "medium": {
+   "threshold": 0.8747609942638624,
+   "gate": null,
+   "tp": 1109,
+   "fn": 43,
+   "fp": 242,
+   "tn": 20090,
+   "recall": 0.9627,
+   "fpr": 0.0119,
+   "precision_in_this_set": 0.8209,
+   "recall_by_relation": {
+    "gain": 1.0,
+    "trim": 0.9583,
+    "resample": 1.0,
+    "encoding_mp3": 0.9514,
+    "encoding_aac": 0.9097,
+    "noise": 0.9653,
+    "eq": 1.0,
+    "combo": 0.9167
+   },
+   "fp_by_negative_category": {
+    "cross_variant": "120/10000",
+    "noise_twin": "0/36",
+    "other_family": "36/9504",
+    "same_family": "86/792"
+   },
+   "stress_recall": {
+    "pitch_up_1st": 0.1667,
+    "pitch_down_1st": 0.1528,
+    "noise_10db": 0.8194,
+    "lowpass_1k": 0.9097
+   },
+   "positives_lost_to_the_gate": []
+  },
+  "high": {
+   "threshold": 0.9726329876212781,
+   "gate": null,
+   "tp": 920,
+   "fn": 232,
+   "fp": 43,
+   "tn": 20289,
+   "recall": 0.7986,
+   "fpr": 0.00211,
+   "precision_in_this_set": 0.9553,
+   "recall_by_relation": {
+    "gain": 1.0,
+    "trim": 0.6528,
+    "resample": 0.9931,
+    "encoding_mp3": 0.7153,
+    "encoding_aac": 0.5278,
+    "noise": 0.9167,
+    "eq": 1.0,
+    "combo": 0.5833
+   },
+   "fp_by_negative_category": {
+    "cross_variant": "23/10000",
+    "noise_twin": "0/36",
+    "other_family": "1/9504",
+    "same_family": "19/792"
+   },
+   "stress_recall": {
+    "pitch_up_1st": 0.0417,
+    "pitch_down_1st": 0.0486,
+    "noise_10db": 0.1944,
+    "lowpass_1k": 0.8889
+   },
+   "positives_lost_to_the_gate": []
+  }
+ },
+ "v02": {
+  "method": "near-duplicate/0.2-proto",
+  "gate": {
+   "min_ratio": 0.7,
+   "slack_seconds": 0.15
+  },
+  "medium": {
+   "threshold": 0.8747609942638624,
+   "gate": {
+    "min_ratio": 0.7,
+    "slack_seconds": 0.15
+   },
+   "tp": 1108,
+   "fn": 44,
+   "fp": 103,
+   "tn": 20229,
+   "recall": 0.9618,
+   "fpr": 0.00507,
+   "precision_in_this_set": 0.9149,
+   "recall_by_relation": {
+    "gain": 1.0,
+    "trim": 0.9514,
+    "resample": 1.0,
+    "encoding_mp3": 0.9514,
+    "encoding_aac": 0.9097,
+    "noise": 0.9653,
+    "eq": 1.0,
+    "combo": 0.9167
+   },
+   "fp_by_negative_category": {
+    "cross_variant": "50/10000",
+    "noise_twin": "0/36",
+    "other_family": "6/9504",
+    "same_family": "47/792"
+   },
+   "stress_recall": {
+    "pitch_up_1st": 0.1667,
+    "pitch_down_1st": 0.1528,
+    "noise_10db": 0.8194,
+    "lowpass_1k": 0.9097
+   },
+   "positives_lost_to_the_gate": [
+    [
+     0.9943,
+     "s601-bass-006@trim",
+     "trim",
+     0.744,
+     0.518
+    ]
+   ]
+  },
+  "high": {
+   "threshold": 0.9726329876212781,
+   "gate": {
+    "min_ratio": 0.7,
+    "slack_seconds": 0.15
+   },
+   "tp": 919,
+   "fn": 233,
+   "fp": 23,
+   "tn": 20309,
+   "recall": 0.7977,
+   "fpr": 0.00113,
+   "precision_in_this_set": 0.9756,
+   "recall_by_relation": {
+    "gain": 1.0,
+    "trim": 0.6458,
+    "resample": 0.9931,
+    "encoding_mp3": 0.7153,
+    "encoding_aac": 0.5278,
+    "noise": 0.9167,
+    "eq": 1.0,
+    "combo": 0.5833
+   },
+   "fp_by_negative_category": {
+    "cross_variant": "13/10000",
+    "noise_twin": "0/36",
+    "other_family": "0/9504",
+    "same_family": "10/792"
+   },
+   "stress_recall": {
+    "pitch_up_1st": 0.0417,
+    "pitch_down_1st": 0.0486,
+    "noise_10db": 0.1944,
+    "lowpass_1k": 0.8889
+   },
+   "positives_lost_to_the_gate": [
+    [
+     0.9943,
+     "s601-bass-006@trim",
+     "trim",
+     0.744,
+     0.518
+    ]
+   ]
+  }
+ },
+ "seconds": 117.1,
+ "peak_rss_mib": 356.6
+}

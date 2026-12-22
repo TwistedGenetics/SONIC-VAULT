@@ -22,7 +22,9 @@
 #include "sv/export/CacheMirror.h"
 #include "sv/export/Exporter.h"
 #include "sv/export/Kit.h"
+#include "sv/export/PackBuilder.h"
 #include "sv/export/PackQa.h"
+#include "sv/export/Preview.h"
 #include "sv/export/Programs.h"
 #include "sv/export/RenderCache.h"
 #include "sv/export/Verify.h"
@@ -32,7 +34,9 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -99,6 +103,7 @@ struct PreparedExport
     std::map<std::int64_t, std::shared_ptr<const recipe::Recipe>> recipes;   // virtual sample id -> the recipe pinned now
     std::optional<std::int64_t> sourceNodeId;             // export_jobs.source_node_id
     std::optional<KitPlan> kit;                           // a kit's plan (pads to plan items) and its issues
+    std::string packProjectUuid;                          // the pack project's node uuid when the scope is one (previews are kept for it)
     std::size_t copies = 0, conversions = 0, renders = 0, skipped = 0;
     std::string profileName;                              // as shown
     /** Why the export cannot start, one line each (plan errors, pre-flight refusals, QA errors when they
@@ -125,6 +130,35 @@ struct ExportOutcome
     std::optional<CacheMirrorReport> mirror;
     std::string mirrorError, recordError;    // empty when the database was updated
     double seconds = 0;
+};
+
+/** Audio decoded by C1 for a preview: at most previewMaxSeconds of it (the audition's part). */
+inline constexpr double previewMaxSeconds = 120;
+struct PreviewAudio
+{
+    double sampleRate = 0;
+    std::vector<std::vector<float>> channels;
+    std::int64_t frames = 0;        // decoded
+    std::int64_t totalFrames = 0;   // in the file
+    double rms = 0;                 // over every decoded sample of every channel (0: silence)
+};
+
+/** One item heard as the export will write it (screen 04; F-22), with its source for the A/B comparison. */
+struct PreviewResult
+{
+    std::size_t item = 0;
+    Preview preview;                // the file (the source itself for a copy; the render store's file otherwise) and its format
+    bool madeNow = false;           // rendered by this call (false: a copy, or the render store had it)
+    PreviewAudio source, exported;
+    /** Level matching (owner question F-8, provisional: on by default): the gain in dB that makes "as exported"
+     *  as loud as the source by RMS, limited to +-24 dB; 0 for a copy, or when either is silent. */
+    double levelMatchDb = 0;
+};
+
+struct PreviewStats
+{
+    std::size_t entries = 0;        // render-store entries pinned for the owner
+    std::uint64_t bytes = 0;
 };
 
 struct ExportServiceConfig
@@ -156,6 +190,24 @@ public:
      *  that cannot export. Any thread; one run at a time per preparation. */
     Result<ExportOutcome> run (const PreparedExport&, const contracts::CancelToken&, ExportProgress&);
 
+    /** Previews (F-22, screen 04): renders an item into the render store as the export would (the same key,
+     *  so the export reuses it), pinned for `owner` (PinOwner::Kind::packProject: the pack project's node uuid,
+     *  or the caller's own id for a selection), and decodes it and its source through C1. A copy is its source.
+     *  Nothing is written outside the render store. Any thread. */
+    Result<PreviewResult> preview (const PreparedExport&, std::size_t item, const std::string& owner, const contracts::CancelToken&,
+                                   bool decode = true);
+    /** Releases `owner`'s preview pins; the renders stay in the store until it needs the space. */
+    std::size_t releasePreviews (const std::string& owner);
+    /** The sheet that owned `owner` closed: its pins are released, and a preview still being rendered for it on
+        a worker is refused when it arrives (cancelled) and leaves no pin behind. A pack project's uuid can be
+        ended too (its previews are then simply released); only owners made by sessionPreviewOwner() stay
+        closed, because a project's sheet can be opened again. */
+    std::size_t endPreviewSession (const std::string& owner);
+    /** A preview owner for previews that belong to no pack project (a selection, a folder): its pins are
+     *  released when the sheet closes, and by open() at the next start if the app stopped first. */
+    static std::string sessionPreviewOwner();
+    PreviewStats previewStats (const std::string& owner) const;
+
     /** The pack folder of a finished export, for pack QA after writing (checkPack). */
     static QaReport checkWritten (const PreparedExport&, const ExportOutcome&);
 
@@ -163,10 +215,18 @@ private:
     explicit ExportService (ExportServiceConfig);
     ExportServiceConfig config_;
     std::unique_ptr<RenderCache> cache_;
+    mutable std::mutex sessionsMutex_;
+    std::set<std::string> endedSessions_;      // session owners whose sheet closed
 };
 
 /** A one-line description of an item's method in the plan: "copied as it is", "converted 48 -> 44.1 kHz,
  *  24 -> 16-bit", "rendered from its recipe". */
 std::string methodText (const PlannedItem&, const AudioTarget&);
+
+/** The recipe of one pitched variation (PackBuilder.h, planVariations) of `base`: the variation's semitones are
+ *  added to the recipe's transposition (its target note follows, when it has one), and the pitch mode is
+ *  repitch, or pitch shift when the length is kept. Everything else is `base`'s. An error (invalid_argument)
+ *  when the result is not a valid recipe, for example a transposition beyond the recipe's limit. */
+Result<recipe::Recipe> variationRecipe (const recipe::Recipe& base, const Variation&, bool keepLength);
 
 } // namespace sv::exp

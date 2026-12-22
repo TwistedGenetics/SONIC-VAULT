@@ -245,6 +245,70 @@ TEST_CASE ("PNG: refusals give the reason in words", "[organisation][png]")
     CHECK (png::decode (good.substr (0, good.size() - 12)).error().code == errc::damaged);   // no IEND
 }
 
+TEST_CASE ("PNG: a refused icon is explained as screen 09 writes it, with the measured sizes and the kind of damage", "[organisation][png][screen09]")
+{
+    const auto good = fixture ("rgba8-dynamic-allfilters.png");
+    const std::string times = " \xC3\x97 ";
+    auto refused = [] (const std::string& name, const std::string& bytes, bool jpeg = false)
+    {
+        auto c = png::canonicalise (bytes);
+        REQUIRE (! c);
+        return png::refusal (name, c.error(), jpeg);
+    };
+
+    std::string huge = good;
+    put32 (huge, 16, 3000); put32 (huge, 20, 3000);
+    fixCrcs (huge);
+    auto r = refused ("logo.png", huge);
+    CHECK (r.title == "Image too large");
+    CHECK (r.reason == "logo.png is 3000" + times + "3000 px. Icons can be up to 1024" + times + "1024 px.");
+
+    std::string tiny = good;
+    put32 (tiny, 16, 8); put32 (tiny, 20, 8);
+    fixCrcs (tiny);
+    r = refused ("dot.png", tiny);
+    CHECK (r.title == "Image too small");
+    CHECK (r.reason == "dot.png is 8" + times + "8 px. Icons need at least 16" + times + "16 px.");
+
+    // Too big a file: refused before it is read (the dialogue), and by the checker itself.
+    r = png::refusalForFileSize ("artwork.png", (std::size_t) (4.6 * 1024 * 1024));
+    CHECK (r.title == "File too big");
+    CHECK (r.reason == "artwork.png is 4.6 MB. Icons can be up to 2 MB.");
+    r = refused ("artwork.png", good + std::string (2 * 1024 * 1024, '\0'));
+    CHECK (r.title == "File too big");
+    CHECK (r.reason == "artwork.png is 2.0 MB. Icons can be up to 2 MB.");
+
+    // Damage: the chunk's checksum, then (CRC repaired) the image data itself.
+    const auto idat = findChunk (good, "IDAT");
+    REQUIRE (idat != std::string::npos);
+    std::string flipped = good;
+    flipped[idat + 8 + 20] ^= 0x5A;
+    r = refused ("badge.png", flipped);
+    CHECK (r.title == "The PNG is damaged");
+    CHECK (r.reason == "badge.png: the IDAT chunk fails its checksum, so it may be incomplete.");
+    fixCrcs (flipped);
+    r = refused ("badge.png", flipped);
+    CHECK (r.title == "The PNG is damaged");
+    CHECK (r.reason.rfind ("badge.png: ", 0) == 0);
+    CHECK (r.reason.find ("The PNG is damaged") == std::string::npos);
+    CHECK (r.reason.size() > std::string ("badge.png: , so it may be incomplete.").size());
+    CHECK (r.reason.substr (r.reason.size() - 26) == ", so it may be incomplete.");
+    CHECK (r.reason.find ("..") == std::string::npos);
+
+    std::string interlaced = good;
+    interlaced[28] = 1;
+    fixCrcs (interlaced);
+    r = refused ("star.png", interlaced);
+    CHECK (r.title == "Interlaced PNG");
+    CHECK (r.reason == "star.png is interlaced, which icons don\xE2\x80\x99t support yet. Save it again without interlacing.");
+
+    r = refused ("photo.jpg", std::string ("\xFF\xD8\xFF\xE0", 4) + std::string (100, 'x'), true);
+    CHECK (r.title == "Not a PNG file");
+    CHECK (r.reason == "photo.jpg is a JPEG image. Icons must be PNG files: export it as PNG and try again.");
+    r = refused ("notes.txt", "hello, not an image");
+    CHECK (r.reason == "notes.txt is not a PNG image. Icons must be PNG files: export it as PNG and try again.");
+}
+
 TEST_CASE ("PNG: truncated and mutated files never crash the decoder; anything it accepts is internally consistent", "[organisation][png][fuzz]")
 {
     const auto good = fixture ("palette4-dynamic.png");

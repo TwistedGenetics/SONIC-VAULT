@@ -777,4 +777,55 @@ Result<Canonical> canonicalise (std::string_view bytes, const Limits& limits)
     return c;
 }
 
+// ---- screen 09: how a refusal reads ----------------------------------------------------------------
+namespace {
+/** The limit as screen 09 writes it: "up to 2 MB", not "up to 2.0 MB". */
+std::string wholeLimit (std::string s)
+{
+    const auto at = s.find ("up to ");
+    if (at == std::string::npos) return s;
+    if (const auto zero = s.find (".0 MB", at); zero != std::string::npos && s.find_first_not_of ("0123456789", at + 6) == zero) s.erase (zero, 2);
+    return s;
+}
+}
+
+Refusal refusalForFileSize (const std::string& fileName, std::size_t bytes, const Limits& limits)
+{
+    return { "File too big", wholeLimit (fileName + " is " + mb (bytes) + ". Icons can be up to " + mb (limits.maxFileBytes) + ".") };
+}
+
+Refusal refusal (const std::string& fileName, const Error& error, bool jpeg)
+{
+    const auto& m = error.message;
+    auto startsWith = [&] (const char* p) { return m.rfind (p, 0) == 0; };
+    // "The image is 3000 x 3000 px; icons can be up to ..." becomes "<file> is 3000 x 3000 px. Icons can be up to ...".
+    auto measured = [&] (const char* prefix) -> std::string
+    {
+        std::string rest = m.substr (std::string (prefix).size());
+        if (const auto semi = rest.find ("; icons"); semi != std::string::npos) rest.replace (semi, 7, ". Icons");
+        return fileName + " is " + rest;
+    };
+    if (error.code == errc::notPng)
+        return { "Not a PNG file", fileName + (jpeg ? " is a JPEG image." : " is not a PNG image.") + " Icons must be PNG files: export it as PNG and try again." };
+    if (error.code == errc::tooSmall && startsWith ("The image is "))
+        return { "Image too small", measured ("The image is ") };
+    if (error.code == errc::tooLarge && startsWith ("The image is "))
+        return { "Image too large", measured ("The image is ") };
+    if (error.code == errc::tooLarge && startsWith ("The file is "))
+        return { "File too big", wholeLimit (measured ("The file is ")) };
+    if (error.code == errc::damaged)
+    {
+        // "<file>: the image data fails its checksum, so it may be incomplete."
+        std::string why = m;
+        const std::string lead = "The PNG is damaged: ";
+        if (why.rfind (lead, 0) == 0) why.erase (0, lead.size());
+        while (! why.empty() && (why.back() == '.' || why.back() == ' ')) why.pop_back();
+        if (why.size() > 1 && why[0] >= 'A' && why[0] <= 'Z' && ! (why[1] >= 'A' && why[1] <= 'Z')) why[0] = (char) (why[0] - 'A' + 'a');
+        return { "The PNG is damaged", fileName + ": " + why + ", so it may be incomplete." };
+    }
+    if (m.find ("nterlac") != std::string::npos)
+        return { "Interlaced PNG", fileName + " is interlaced, which icons don\xE2\x80\x99t support yet. Save it again without interlacing." };
+    return { error.code == errc::tooSmall ? "Image too small" : error.code == errc::tooLarge ? "Image too large" : "This PNG cannot be used", fileName + ": " + m };
+}
+
 } // namespace sv::virt::png

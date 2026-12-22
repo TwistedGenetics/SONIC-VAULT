@@ -324,6 +324,13 @@ Result<std::unique_ptr<ExportService>> ExportService::open (ExportServiceConfig 
     auto cache = RenderCache::open (rc);
     if (! cache) return cache.error();
     s->cache_ = std::move (*cache);
+    // Previews of a selection or folder belong to the sheet that made them; a sheet that never closed (the app
+    // stopped) left its pins: they are released now, as the store drops export jobs' pins at start-up.
+    std::set<std::string> stale;
+    for (const auto& e : s->cache_->indexed())
+        for (const auto& pin : e.entry.pins)
+            if (pin.kind == contracts::PinOwner::Kind::packProject && pin.ref.rfind ("session-", 0) == 0) stale.insert (pin.ref);
+    for (const auto& ref : stale) s->cache_->releaseOwner ({ contracts::PinOwner::Kind::packProject, ref });
     return s;
 }
 
@@ -371,6 +378,7 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
                 store = organisation.get();
                 root = scope.node;
                 p.sourceNodeId = scope.node.value;
+                if (auto info = store->info (root); info && info->kind == NodeKind::packProject) p.packProjectUuid = info->uuid;
                 break;
             }
             case ExportScope::Kind::libraryFolder:
@@ -565,6 +573,127 @@ Result<ExportOutcome> ExportService::run (const PreparedExport& p, const contrac
     out.seconds = std::chrono::duration<double> (std::chrono::steady_clock::now() - started).count();
     progress.stage = ExportProgress::finished;
     return out;
+}
+
+namespace {
+
+Result<PreviewAudio> decodeForPreview (const fs::path& file)
+{
+    auto r = audio::PcmReader::open (file);
+    if (! r) return r.error();
+    const auto& info = (*r)->info();
+    PreviewAudio a;
+    a.sampleRate = info.sampleRate;
+    a.totalFrames = info.frames;
+    a.frames = std::min<std::int64_t> (info.frames, (std::int64_t) std::llround (previewMaxSeconds * info.sampleRate));
+    a.channels.assign ((std::size_t) std::max (1, info.channels), std::vector<float> ((std::size_t) a.frames));
+    std::vector<float*> ptrs;
+    for (auto& c : a.channels) ptrs.push_back (c.data());
+    if (a.frames > 0)
+        if (auto n = (*r)->read (0, a.frames, ptrs.data()); ! n) return n.error();
+    double sum = 0;
+    std::size_t count = 0;
+    for (const auto& c : a.channels) for (float v : c) { sum += (double) v * v; ++count; }
+    a.rms = count ? std::sqrt (sum / (double) count) : 0;
+    return a;
+}
+
+} // namespace
+
+std::string ExportService::sessionPreviewOwner() { return "session-" + newUuid(); }
+
+Result<PreviewResult> ExportService::preview (const PreparedExport& p, std::size_t index, const std::string& owner, const contracts::CancelToken& cancel,
+                                              bool decode)
+{
+    if (index >= p.plan.items.size()) return fail (errc::invalidArgument, "no such item in the plan");
+    if (owner.empty()) return fail (errc::invalidArgument, "previews need an owner for their pins");
+    const auto& item = p.plan.items[index];
+    if (item.skipped) return fail (errc::notFound, "'" + item.info.name + "' is not in the export: " + item.skipReason);
+    if (! item.info.online) return fail (errc::sourceMissing, "the source of '" + item.info.name + "' is offline");
+    PreviewResult out;
+    out.item = index;
+    out.preview.method = item.method;
+    out.preview.format = outputFormatFor (item, p.plan.settings.audio);
+    if (item.method == PlannedItem::Method::copy) out.preview.file = item.info.sourcePath;
+    else
+    {
+        render::FileRenderer renderer (p.libraryRoots);
+        PcmOpener opener = [] (const ItemInfo& i) -> Result<std::unique_ptr<contracts::PcmSource>>
+        {
+            auto reader = audio::PcmReader::open (i.sourcePath);
+            if (! reader) return reader.error();
+            return std::unique_ptr<contracts::PcmSource> (std::move (*reader));
+        };
+        auto recipes = p.recipes;
+        RecipeLookup lookup = [recipes] (const ItemInfo& i) -> const recipe::Recipe*
+        {
+            const auto it = recipes.find (i.ref.id);
+            return it == recipes.end() || i.ref.kind != ItemRef::Kind::virtualSample ? nullptr : it->second.get();
+        };
+        std::atomic<int> renders { 0 };
+        auto entry = renderToCache (item, p.plan.settings.audio, *cache_, renderer, opener, lookup,
+                                    contracts::PinOwner { contracts::PinOwner::Kind::packProject, owner }, cancel, &renders);
+        if (! entry) return entry.error();
+        {
+            // The sheet closed while this was rendering: its pins were released then, so this one goes too.
+            std::lock_guard lk (sessionsMutex_);
+            if (endedSessions_.count (owner))
+            {
+                cache_->releaseOwner ({ contracts::PinOwner::Kind::packProject, owner });
+                return fail (errc::cancelled, "the previews' sheet was closed");
+            }
+        }
+        out.preview.file = entry->file;
+        out.preview.cacheEntry = *entry;
+        out.madeNow = renders.load() > 0;
+    }
+    if (! decode) return out;
+    auto src = decodeForPreview (item.info.sourcePath);
+    if (! src) return src.error();
+    out.source = std::move (*src);
+    if (item.method == PlannedItem::Method::copy) out.exported = out.source;
+    else
+    {
+        auto ex = decodeForPreview (out.preview.file);
+        if (! ex) return ex.error();
+        out.exported = std::move (*ex);
+        if (out.source.rms > 0 && out.exported.rms > 0)
+            out.levelMatchDb = std::clamp (20.0 * std::log10 (out.source.rms / out.exported.rms), -24.0, 24.0);
+    }
+    return out;
+}
+
+std::size_t ExportService::releasePreviews (const std::string& owner)
+{
+    return owner.empty() ? 0 : cache_->releaseOwner ({ contracts::PinOwner::Kind::packProject, owner });
+}
+
+std::size_t ExportService::endPreviewSession (const std::string& owner)
+{
+    if (owner.empty()) return 0;
+    std::lock_guard lk (sessionsMutex_);
+    if (owner.rfind ("session-", 0) == 0) endedSessions_.insert (owner);
+    return cache_->releaseOwner ({ contracts::PinOwner::Kind::packProject, owner });
+}
+
+Result<recipe::Recipe> variationRecipe (const recipe::Recipe& base, const Variation& v, bool keepLength)
+{
+    recipe::Recipe r = base;
+    r.pitch.transposeSemitones += v.semitones;
+    if (r.pitch.targetNote.hasValue()) r.pitch.targetNote = recipe::Nullable<std::int64_t>::of (*r.pitch.targetNote.value + v.semitones);
+    r.pitch.mode = keepLength ? recipe::PitchMode::shift : recipe::PitchMode::repitch;
+    if (const auto problems = recipe::validate (r); ! problems.empty())
+        return fail (errc::invalidArgument, "the variation '" + v.name + "' is not a valid recipe: " + problems.front().path + " " + problems.front().message);
+    return r;
+}
+
+PreviewStats ExportService::previewStats (const std::string& owner) const
+{
+    PreviewStats s;
+    const contracts::PinOwner o { contracts::PinOwner::Kind::packProject, owner };
+    for (const auto& e : cache_->indexed())
+        if (std::find (e.entry.pins.begin(), e.entry.pins.end(), o) != e.entry.pins.end()) { ++s.entries; s.bytes += e.entry.bytes; }
+    return s;
 }
 
 QaReport ExportService::checkWritten (const PreparedExport& p, const ExportOutcome& o)

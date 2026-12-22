@@ -16,6 +16,7 @@
 #include "sv/core/Log.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
+#include "sv/virtual/SortedView.h"
 #include "sv/virtual/Organiser.h"
 #include "sv/virtual/Showcase.h"
 #include "sv/virtual/Backup.h"
@@ -61,6 +62,7 @@ int runOrganisationScreenshots (const juce::StringArray& args)
     fs::create_directories (out);
     Theme::setProposedRefinements (true);
     Theme::setScrollBars (Theme::ScrollBars::onHover);
+    setCandidateScopeHiding (args.contains ("--candidate-no-scope"));   // owner question A-Q9: for review only
     const fs::path dbFile = argValue (args, "--db").toStdString();
     const fs::path icons = argValue (args, "--icons").toStdString();
     if (args.contains ("--seed-organisation"))
@@ -1901,7 +1903,11 @@ const char* const buildStatusText =
     "and wins over later analysis. Nothing is deleted, moved or merged.\n"
     "- Closest matches: the sounds nearest to the selected one, compared by Spectral or Pitch-independent features. These "
     "are DSP measurements, not an AI model; how well they find musically similar sounds has not been measured on real "
-    "libraries. Click a match to hear it.\n\n"
+    "libraries. Click a match to hear it.\n"
+    "- Other notes and repitched copies: Repitched copy (the same sound played faster or slower, so its pitch and length "
+    "changed together) and Same sound, other note (the same sound at another pitch with its length kept, or another note "
+    "of one instrument), found among the closest sounds and checked by decoding both. The note names are shown only when "
+    "you set the root notes. Hide Same sound, other note with its own switch. Experimental: measured on generated audio only.\n\n"
     "Export and sample packs (Stream F; the export screens are built to the proposed designs, not yet approved)\n"
     "- File > Export exports the collection, pack project, smart folder or folder chosen in the sidebar, or the browser's library "
     "folder; File > Export Selection the selected sample or edited version; the editor's Export its saved version. The Pack builder "
@@ -1919,11 +1925,14 @@ const char* const buildStatusText =
     "afterwards every written file is read back and checked against the plan (format, length, rate, word length, checksum), "
     "and the job is recorded in your library.\n"
     "- Kit builder (File > Kit Builder): 16 pads from a collection or folder, velocity layers, round robins, issues, SFZ, Decent Sampler "
-    "or MPC program.\n\n"
+    "or MPC program. Drop samples from the browser or the Finder onto a pad to add them.\n"
+    "- Previews (the export sheet's Previews button): each file as the export will write it, rendered once into the render cache "
+    "and reused by the export; Source and As exported switch while playing, level matched.\n"
+    "- Right-click a folder, collection, project or smart folder in the sidebar, or a library's folder: Export.\n\n"
     "SHOWN BUT NOT WORKING YET (placeholders)\n\n"
     "- Collections tab (top of the window): only a message. Collections, folders and projects are made and used in the "
     "sidebar.\n"
-    "- Export: previews (A/B), mono conversion, the pack metadata editor, naming templates and batch variations, and the "
+    "- Export: mono conversion, the pack metadata editor, naming templates and batch variations, and the "
     "kept-renders cleanup are not in the window yet. In the editor, Render to store and the collection field are "
     "unavailable, with their reasons; the tile drags into the sidebar only, not out to a DAW or the Finder.\n"
     "- Edited samples and slices are shown only in the folders and collections you put them in: not under their original, "
@@ -1939,8 +1948,7 @@ const char* const buildStatusText =
     "- The module rack and the keyboard in the main window show the original only and do not play; editing and "
     "keyboard playback are in the sample editor window.\n"
     "- Find Similar Sounds: Overall and the other Compare by modes (they need an audio embedding model), the similarity "
-    "map, the threshold slider, filters and A/B compare are not available. Repitched copy and Same sound, other note are "
-    "not shown yet.\n"
+    "map, the threshold slider, filters and A/B compare are not available.\n"
     "- AI classification: not connected to the app in this build. Key, tempo and root note from the audio are "
     "suggestions only (see above); they cannot be applied with one click yet.\n"
     "- Named saved layouts, density settings and column reordering.\n";
@@ -2043,6 +2051,23 @@ public:
             return std::make_unique<PackBuilderPanel> (*exports, [this] (sv::exp::ExportScope s) { showExport (std::move (s)); },
                                                        [this] (std::vector<sv::exp::ItemRef> items, std::string name) { showKitBuilder (std::move (items), std::move (name)); },
                                                        [this] { return exportScope (true); });
+        };
+        content->sidebarView().onExportNode = [this] (std::int64_t node, std::string name)   // Stream F (D-51): right-click > Export
+        {
+            sv::exp::ExportScope scope;
+            scope.kind = sv::exp::ExportScope::Kind::node;
+            scope.node = { node };
+            scope.label = std::move (name);
+            showExport (std::move (scope));
+        };
+        content->sidebarView().onExportLibraryFolder = [this] (std::int64_t library, std::string relPath, std::string name)
+        {
+            sv::exp::ExportScope scope;
+            scope.kind = sv::exp::ExportScope::Kind::libraryFolder;
+            scope.libraryId = library;
+            scope.relPath = std::move (relPath);
+            scope.label = std::move (name);
+            showExport (std::move (scope));
         };
         content->setPanelLayout (settings.panelLayout());
         content->onLayoutChanged = [this] { settings.setPanelLayout (content->panelLayout()); menuItemsChanged(); };
@@ -2675,6 +2700,7 @@ public:
                "the sample sits in the collection \"Integration set\" and in the results of the smart folder \"Amen breaks\"");
         window = std::make_unique<MainWindow> ("SONIC-VAULT", *model, *settings);
         checkMenuIds();
+        checkChromeFollowsSource();
         checkSuggestionsOnRequest();
         startTimer (100);
     }
@@ -2714,6 +2740,44 @@ private:
     {
         std::fprintf (stdout, "%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
         if (! ok) ++failures;
+    }
+    /** Organisation screen 01 deviation 7 and screen 07 deviation 4: the rail's highlight and the highlighted tab follow
+        what is browsed. The window opens on the collection "Integration set". */
+    void checkChromeFollowsSource()
+    {
+        auto& main = window->mainContent();
+        auto& rail = main.railBar();
+        auto& top = main.topBar();
+        const Source coll = model->source();
+        main.syncChromeToSource();   // the window was made after the source was set
+        check (rail.active == 1 && top.activeTab == 0 && top.shownTab() == 1,
+               "browsing a collection: the rail highlights Collections and the Collections tab is the highlighted one, with Browse's content shown");
+        Source smart;
+        smart.kind = SourceKind::smart; smart.nodeId = smartFolder.value; smart.label = "Amen breaks";
+        model->setSource (smart);
+        const bool smartOk = rail.active == 2 && top.shownTab() == 0;
+        Source fav;
+        fav.kind = SourceKind::favourites; fav.label = "Favourites";
+        model->setSource (fav);
+        const bool favOk = rail.active == 3 && top.shownTab() == 0;
+        model->setSource (Source());
+        const bool allOk = rail.active == 0 && top.shownTab() == 0;
+        check (smartOk && favOk && allOk, "a smart folder highlights the rail's Smart folders, Favourites its own icon, All Samples the Libraries icon; the Browse tab is highlighted for each");
+        model->setSource (coll);
+        model->selectBySubstring ("Amen_Break");
+        // a click on the highlighted Collections tab changes nothing (it already shows this collection); Browse goes to All Samples
+        const auto at = [&top] (int tab) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), top.tabBounds (tab).getCentre(), juce::ModifierKeys(),
+                                                                    0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &top, &top, juce::Time::getCurrentTime(),
+                                                                    top.tabBounds (tab).getCentre(), juce::Time::getCurrentTime(), 1, false); };
+        top.mouseUp (at (1));
+        const bool stays = model->source() == coll && top.activeTab == 0 && top.shownTab() == 1 && rail.active == 1;
+        top.mouseUp (at (0));
+        const bool toAll = model->source().kind == SourceKind::all && top.shownTab() == 0 && rail.active == 0;
+        check (stays && toAll, "a click on the highlighted Collections tab keeps the collection; a click on Browse goes to All Samples");
+        model->setSource (coll);
+        model->selectBySubstring ("Amen_Break");
+        check (model->source() == coll && model->selectedId() == std::optional<std::int64_t> (amen) && rail.active == 1 && top.shownTab() == 1,
+               "back on the collection with the Amen break selected, the chrome follows again");
     }
     /** menuItemSelected is given an item's ID alone, so two items with one ID run one command. The D-51 merge gave
         Stream B's Export Collection and Import Collection the IDs of Stream F's Export and Kit Builder (14 and 15). */
@@ -3416,6 +3480,95 @@ private:
                            "D-51 (doc 10 §2): Move to Recently Deleted hides the virtual row (\"" + movedLabel + "\"), the sidebar's Recently deleted row and dialogue list it, "
                            "Put Back restores it, and Edit > Undo steps back through both");
                 }
+                // Screen 05 deviation 4: the editor's "Put it in" box shows the chosen place's icon before its name, and every
+                // place in its list carries its icon (the group the test made, its collection's parent, is chosen).
+                {
+                    const auto group = org.node (collection);
+                    auto setup = SmartFolderEditor::forNew (*model, group && group->parent ? std::optional<std::int64_t> (group->parent->value) : std::nullopt);
+                    auto* editor = SmartFolderEditor::show (main, *model, setup);
+                    main.resized();
+                    const bool shown = editor != nullptr && editor->placeIconShown();
+                    const int withIcons = editor != nullptr ? editor->placesWithIcons() : 0;
+                    if (editor != nullptr) snap (main, "d51-put-it-in.png");
+                    delete editor;
+                    check (shown && withIcons >= 1,
+                           "D-51 (screen 05 deviation 4): \"Put it in\" shows the chosen place's icon before its name, and " + std::to_string (withIcons) + " places in its list carry their icons");
+                }
+                // Screen 07 deviation 5: a row dragged by its handle in the saved order carries its chip (screen 04's: icon and
+                // name) at the pointer, with the insert line. Shown as a preview: nothing is moved.
+                {
+                    auto& browser = main.browser();
+                    const auto viewBefore = model->currentView();
+                    model->setView (View::list);                 // the saved order is a list (the test was in Grid)
+                    browser.updateFromModel();
+                    const int rows = (int) model->resultCount();
+                    const auto beforeOrder = snapshotState().collectionItems;
+                    const auto plain = browser.createComponentSnapshot (browser.getLocalBounds(), true, 1.0f);
+                    const bool previewing = rows >= 2 && browser.previewReorder (0, rows);
+                    const auto dragged = browser.createComponentSnapshot (browser.getLocalBounds(), true, 1.0f);
+                    const auto chip = browser.reorderChipBounds();
+                    // The chip's own fill (the theme's raised surface) at its left edge, where the plain list has none.
+                    const auto inside = chip.getSmallestIntegerContainer().getIntersection (browser.getLocalBounds());
+                    const bool drawn = previewing && chip.getWidth() > 60 && chip.getHeight() == 32.0f && browser.getLocalBounds().toFloat().contains (chip)
+                                       && dragged.getPixelAt (inside.getX() + 5, inside.getCentreY()) == theme().colour (C::raised).withAlpha (1.0f)
+                                       && plain.getPixelAt (inside.getX() + 5, inside.getCentreY()) != dragged.getPixelAt (inside.getX() + 5, inside.getCentreY());
+                    if (previewing) snap (main, "d51-drag-row-chip.png");
+                    browser.endReorderPreview();
+                    const auto after = browser.createComponentSnapshot (browser.getLocalBounds(), true, 1.0f);
+                    const bool gone = browser.reorderChipBounds().isEmpty() && after.getPixelAt (inside.getX() + 5, inside.getCentreY()) == plain.getPixelAt (inside.getX() + 5, inside.getCentreY());
+                    check (drawn && gone && snapshotState().collectionItems == beforeOrder,
+                           "D-51 (screen 07 deviation 5): a row dragged in the saved order shows its chip at the pointer (" + std::to_string ((int) chip.getWidth())
+                           + " x " + std::to_string ((int) chip.getHeight()) + " px, " + std::to_string (rows) + " rows); the preview moves nothing and leaves no chip");
+                    model->setView (viewBefore);
+                    browser.updateFromModel();
+                }
+                // Screen 07 deviation 8: "Order: Name" lists the same rows as the saved order (virtual samples and references not
+                // found too), by name; the catalogue samples stand as the database orders them by name; the saved order is kept.
+                {
+                    auto& browser = main.browser();
+                    const auto viewBefore = model->currentView();
+                    model->setView (View::list);
+                    auto listed = [&]
+                    {
+                        std::vector<std::pair<std::int64_t, std::string>> rows;
+                        for (int i = 0; i < (int) model->resultCount(); ++i) if (const auto* r = model->row (i)) rows.push_back ({ r->id, r->filename });
+                        return rows;
+                    };
+                    const auto saved = listed();
+                    const auto itemsBefore = snapshotState().collectionItems;
+                    model->setManualView (false);
+                    browser.updateFromModel();
+                    const auto sorted = listed();
+                    bool inNameOrder = true, kinds = true;
+                    int virtualRows = 0;
+                    std::vector<std::int64_t> catalogue, reference;
+                    for (std::size_t i = 0; i < sorted.size(); ++i)
+                    {
+                        if (i > 0 && sv::virt::compareNoCase (sorted[i - 1].second, sorted[i].second) > 0) inNameOrder = false;
+                        const auto* kind = model->manualRow ((int) i);
+                        if (sorted[i].first > 0) catalogue.push_back (sorted[i].first);
+                        else { ++virtualRows; kinds = kinds && kind != nullptr && kind->kind != AppModel::ManualRow::Kind::original; }
+                    }
+                    {
+                        auto st = model->database().prepare ("SELECT s.id FROM collection_items c JOIN sample_files s ON s.id = c.sample_id WHERE c.node_id = ?1 ORDER BY s.filename COLLATE NOCASE, s.id");
+                        st.bind (1, collection.value);
+                        while (st.step()) reference.push_back (st.int64 (0));
+                    }
+                    auto a = saved, b = sorted;
+                    std::sort (a.begin(), a.end()); std::sort (b.begin(), b.end());
+                    const bool sameRows = a == b && ! saved.empty();
+                    const bool reordered = sorted != saved;
+                    if (! sorted.empty()) snap (main, "d51-sorted-view.png");
+                    model->setManualView (true);
+                    browser.updateFromModel();
+                    const bool back = listed() == saved && snapshotState().collectionItems == itemsBefore;
+                    check (sameRows && inNameOrder && kinds && virtualRows >= 1 && catalogue == reference && reordered && back,
+                           "D-51 (screen 07 deviation 8): Order: Name lists all " + std::to_string (sorted.size()) + " rows of the saved order by name ("
+                           + std::to_string (virtualRows) + " virtual, " + std::to_string (catalogue.size()) + " from the catalogue in the database's name order); "
+                           "Order: Manual shows the saved order again, unchanged");
+                    model->setView (viewBefore);
+                    browser.updateFromModel();
+                }
                 // Screen 05 with screen 03's popover (deviation 6): a smart folder created with a colour and an icon is one undo step.
                 {
                     const auto icon = org.builtinIcon ("genre.jungle");
@@ -3640,7 +3793,7 @@ private:
         check (o.report.state == ex::JobState::completed, std::string ("the export completed (") + ex::jobStateName (o.report.state) + ")");
         check (o.verify.passed(), "the app's validation read every written file back and every check passed: " + o.verify.summary());
         check (o.verify.files.size() == 5, "five files were read back: the break, the virtual sample, two programs and the manifest");
-        check (o.renders >= 1, "the virtual sample was rendered through C4 into the render store (C6)");
+        check (o.renders == 0, "the export reused the preview's render from the render store (C6): no second render");
         const auto pack = o.report.target;
         // independent read-back: the copy is its source, byte for byte
         const auto copy = pack / amenFile.filename();
@@ -3732,7 +3885,27 @@ private:
             {
                 check (sheet->prepared()->qa.itemsChecked == 2, "pack QA checked both items of the plan");
                 snap ("export-05-pack-qa.png");
-                sheet->showPage (ExportSheet::Page::settings);
+                sheet->showPage (ExportSheet::Page::previews);   // screen 04
+                sheet->previewItem (1, true);                    // the virtual sample, played as it will be written
+                step = 20;
+                return;
+            }
+            case 20:
+            {
+                const auto* pv = sheet->selectedPreview();
+                // the engine reports playing once its (simulated) audio thread has taken the clip: wait for that too
+                if (waiting (pv != nullptr && pv->item == 1 && ! sheet->previewBusy() && model->playing(), 300, "the virtual sample's preview was made and plays")) return;
+                check (pv->madeNow && pv->preview.cacheEntry.has_value() && fs::exists (pv->preview.file),
+                       "previews: the virtual sample was rendered through C4 into the render store (C6), as the export will write it");
+                const double expected = 20.0 * std::log10 (1.0 / std::pow (10.0, -6.0 / 20.0));
+                char buf[96];
+                std::snprintf (buf, sizeof buf, "%.3f dB (expected %.3f)", pv->levelMatchDb, expected);
+                check (std::abs (pv->levelMatchDb - expected) < 0.05, std::string ("previews: level matched by RMS, the render 6 dB quieter is brought up by ") + buf);
+                check (model->playing(), "previews: the file as exported plays (B)");
+                sheet->playSide (false);                         // A/B: switch to the source while it plays
+                check (model->playing(), "previews: switching to the source (A) keeps playing");
+                snap ("export-04-previews.png");
+                sheet->showPage (ExportSheet::Page::settings);   // stops the preview
                 sheet->setDestination (roots.front());   // inside the library: refused before anything is written
                 step = 3;
                 return;
@@ -3792,7 +3965,33 @@ private:
                 if (waiting (! kit->planning() && kit->prepared() != nullptr, 300, "the kit was planned with two velocity layers")) return;
                 check (kit->prepared()->canExport() && kit->spec().pads[0].layers.size() == 2 && kit->spec().pads[0].layers[1].loVel == 64,
                        "pad 1 has two velocity layers (1-63, 64-127) and the kit can still be exported");
-                snap ("export-03-kit-builder.png");
+                snap ("export-03-kit-builder.png");   // also lays out the pads for the drops below
+                {
+                    // a library file dropped on pad 10 (empty) becomes its layer; a file outside every library is refused
+                    std::int64_t other = 0;
+                    auto st = model->database().prepare ("SELECT id FROM sample_files WHERE status = 'analysed' AND id <> ?1 ORDER BY rel_path DESC LIMIT 1");
+                    st.bind (1, amen);
+                    if (st.step()) other = st.int64 (0);
+                    const auto at = kit->padArea (9).getCentre().roundToInt();
+                    kit->filesDropped (juce::StringArray (juce::String (sv::pathToUtf8 (model->absolutePath (other)))), at.x, at.y);
+                    const auto& pad = kit->spec().pads[9];
+                    check (other != 0 && pad.layers.size() == 1 && pad.layers[0].item == ex::ItemRef { ex::ItemRef::Kind::sample, other },
+                           "a sample dropped on pad 10 of the kit builder becomes its layer");
+                    {
+                        // the preview: pad 10 with the dropped sample, and the same file dragged over pad 11
+                        const auto over = kit->padArea (10).getCentre().roundToInt();
+                        const juce::StringArray dragged (juce::String (sv::pathToUtf8 (model->absolutePath (other))));
+                        kit->fileDragEnter (dragged, over.x, over.y);
+                        snap ("export-03-kit-drop.png");
+                        kit->fileDragExit (dragged);
+                    }
+                    kit->filesDropped (juce::StringArray (juce::String (sv::pathToUtf8 (out / "settings.xml"))), at.x, at.y);
+                    check (kit->spec().pads[9].layers.size() == 1 && kit->statusLine().contains ("not in a library"),
+                           "a file outside every library is refused, and the kit builder says so");
+                    kit->removeLayer();   // the drop selected pad 10: the kit exported below stays as it was
+                    check (kit->spec().pads[9].layers.empty(), "Remove layer takes the dropped sample off pad 10 again");
+                    kit->selectPad (0);   // back to pad 1 for the round robin below
+                }
                 kit->setFormat (ex::ProgramFormat::mpcXpm);
                 kit->makeRoundRobin();
                 step = 8;
@@ -3846,6 +4045,42 @@ private:
                            "the kit's MPC drum program holds pad 1's two velocity layers");
                 }
                 sheet->close();
+                // right-click > Export... on a pack project in the sidebar opens the export sheet for it
+                {
+                    auto store = sv::virt::makeDatabaseStore (model->database(), model->vocabulary());
+                    std::function<std::optional<ex::NodeId> (std::optional<ex::NodeId>)> find = [&] (std::optional<ex::NodeId> parent) -> std::optional<ex::NodeId>
+                    {
+                        auto kids = store->children (parent);
+                        if (! kids) return std::nullopt;
+                        for (const auto& id : *kids)
+                        {
+                            if (auto i = store->info (id); i && i->kind == ex::NodeKind::packProject) return id;
+                            if (auto deeper = find (id)) return deeper;
+                        }
+                        return std::nullopt;
+                    };
+                    packNode = find (std::nullopt);
+                }
+                if (! packNode) { check (false, "the showcase library has a pack project"); finish(); return; }
+                if (auto* menu = window->mainContent().sidebarView().showNodeMenu (packNode->value))
+                {
+                    menu->setHighlighted (juce::String::fromUTF8 ("Export\xE2\x80\xA6"));
+                    snap ("export-08-sidebar-export.png");
+                    menu->keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
+                }
+                step = 13;
+                return;
+            }
+            case 13:
+            {
+                ExportSheet* opened = nullptr;
+                for (auto* c : window->mainContent().getChildren()) if (auto* e = dynamic_cast<ExportSheet*> (c); e && e->isVisible()) opened = e;
+                if (waiting (opened != nullptr && ! opened->planning() && opened->prepared() != nullptr, 300,
+                             "right-click > Export... on a pack project in the sidebar opened an export sheet, planned")) return;
+                check (true, "right-click > Export... on a pack project in the sidebar opens the export sheet");
+                check (opened->prepared()->sourceNodeId == packNode->value && ! opened->prepared()->packProjectUuid.empty(),
+                       "the sheet exports that pack project (and keeps its previews for it)");
+                opened->close();
                 window->mainContent().selectTab (2);
                 step = 12;
                 return;
@@ -3874,6 +4109,7 @@ private:
     std::int64_t amen = 0, virtualId = 0;
     ExportSheet* sheet = nullptr;
     KitBuilderSheet* kit = nullptr;
+    std::optional<sv::exp::NodeId> packNode;
     int step = 0, waits = 0, checks = 0, failures = 0;
 };
 

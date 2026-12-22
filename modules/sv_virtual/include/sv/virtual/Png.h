@@ -72,6 +72,18 @@ Result<Canonical> canonicalise (std::string_view bytes, const Limits& limits = {
 /** Raw deflate (RFC 1951) of a zlib stream (RFC 1950) into exactly expectedBytes; exposed for tests. */
 Result<std::vector<std::uint8_t>> inflateZlib (std::string_view zlib, std::size_t expectedBytes);
 
+/** How a refused icon file is explained to the person (screen 09's refusal cards): the card's title and
+    its sentence, which starts with the file's name. `error` is what canonicalise or decode returned;
+    `jpeg` says the content starts as a JPEG does. The measured sizes and the kind of damage come from
+    the error's own message. */
+struct Refusal
+{
+    std::string title, reason;
+};
+Refusal refusal (const std::string& fileName, const Error& error, bool jpeg = false);
+/** The same for a file over `limits.maxFileBytes`, which is refused before it is read. */
+Refusal refusalForFileSize (const std::string& fileName, std::size_t bytes, const Limits& limits = {});
+
 /** CRC-32 as used by PNG chunks (ISO 3309), and Adler-32 as used by zlib. */
 std::uint32_t crc32 (const std::uint8_t* data, std::size_t size, std::uint32_t crc = 0);
 std::uint32_t adler32 (const std::uint8_t* data, std::size_t size);

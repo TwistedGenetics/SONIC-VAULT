@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <map>
 #include <cmath>
+#include <condition_variable>
 #include <mutex>
 #include <thread>
 
@@ -212,6 +213,7 @@ TEST_CASE ("Device restart, stop-then-play in one block, and loading during play
     writeWav (t.path / "a.wav", sine (220, 0.5, 0.3, 44100), 44100, 1);
     sv::engine::AuditionEngine e;
     e.prepare (48000, 128);
+    std::atomic<bool> loaded { false };   // before the loader: it outlives the loader's callback
     sv::engine::ClipLoader loader;
     std::vector<float> l (128), r (128);
     float* ch[2] = { l.data(), r.data() };
@@ -225,7 +227,6 @@ TEST_CASE ("Device restart, stop-then-play in one block, and loading during play
     e.stop();
     e.play (clip, false);
     sv::rt::resetViolations();
-    std::atomic<bool> loaded { false };
     loader.request (2, t.path / "a.wav", 96000, [&] (ClipPtr c, std::string) { loaded = c != nullptr; });
     for (int i = 0; i < 400 && ! loaded; ++i) { e.process (ch, 2, 128); std::this_thread::sleep_for (std::chrono::milliseconds (1)); }
     CHECK (loaded);
@@ -270,8 +271,8 @@ TEST_CASE ("Clip loader decodes, converts and caches", "[engine]")
 {
     TempDir t;
     writeWav (t.path / "a.wav", sine (440, 0.5, 0.5, 44100), 44100, 1);
+    std::mutex m; std::condition_variable cv; ClipPtr got; bool ready = false;   // before the loader: it outlives its callbacks
     sv::engine::ClipLoader loader;
-    std::mutex m; std::condition_variable cv; ClipPtr got; bool ready = false;
     loader.request (7, t.path / "a.wav", 48000, [&] (ClipPtr c, std::string) { std::lock_guard<std::mutex> l (m); got = c; ready = true; cv.notify_one(); });
     std::unique_lock<std::mutex> l (m);
     cv.wait_for (l, std::chrono::seconds (10), [&] { return ready; });
@@ -289,8 +290,8 @@ TEST_CASE ("Long clips start playing before they finish loading, and match a who
     TempDir t;
     const auto x = sine (220, 0.5, 30.0, 44100);
     writeWav (t.path / "long.wav", x, 44100, 1);
+    std::mutex m; std::condition_variable cv; ClipPtr got; std::int64_t availableAtCallback = -1; bool ready = false;   // before the loader
     sv::engine::ClipLoader loader;
-    std::mutex m; std::condition_variable cv; ClipPtr got; std::int64_t availableAtCallback = -1; bool ready = false;
     loader.request (9, t.path / "long.wav", 48000, [&] (ClipPtr c, std::string)
     {
         std::lock_guard<std::mutex> l (m);
@@ -321,10 +322,10 @@ TEST_CASE ("A newer request abandons the current load (SV-R18)", "[engine]")
     TempDir t;
     writeWav (t.path / "long.wav", sine (110, 0.5, 120.0, 44100), 44100, 2);
     writeWav (t.path / "short.wav", sine (440, 0.5, 0.2, 44100), 44100, 1);
-    sv::engine::ClipLoader loader;
-    std::mutex m; std::condition_variable cv; ClipPtr longClip, shortClip;
+    std::mutex m; std::condition_variable cv; ClipPtr longClip, shortClip;   // before the loader: it outlives its callbacks
     const auto t0 = std::chrono::steady_clock::now();
     double shortMs = -1;
+    sv::engine::ClipLoader loader;
     loader.request (1, t.path / "long.wav", 48000, [&] (ClipPtr c, std::string) { std::lock_guard<std::mutex> l (m); longClip = c; cv.notify_all(); });
     { std::unique_lock<std::mutex> l (m); cv.wait_for (l, std::chrono::seconds (20), [&] { return longClip != nullptr; }); }
     REQUIRE (longClip);                                            // the long file started playing ...
@@ -442,9 +443,9 @@ TEST_CASE ("Audition loading across formats, rapid navigation, cold and warm cac
     writeWav (t.path / "tone.wav", sine (440, 0.5, 0.5, 44100), 44100, 1);
     writeWav (t.path / "track.wav", sine (110, 0.4, 240.0, 22050), 22050, 2);           // a 4-minute track
     files.push_back (t.path / "tone.wav");
-    sv::engine::ClipLoader loader;
-    std::mutex m; std::condition_variable cv;
+    std::mutex m; std::condition_variable cv;   // before the loader: they outlive its callbacks
     std::map<std::int64_t, ClipPtr> got;
+    sv::engine::ClipLoader loader;
     auto request = [&] (std::int64_t id, const fs::path& f)
     {
         loader.request (id, f, 48000, [&, id] (ClipPtr c, std::string) { std::lock_guard<std::mutex> l (m); got[id] = c; cv.notify_all(); });
@@ -573,8 +574,8 @@ TEST_CASE ("A long MP3 starts playing before it finishes decoding, and ends wher
     std::string stream;
     for (int i = 0; i < 1200; ++i) stream += parts.body;               // about 13 minutes, no tag: the length is unknown until decoded
     std::ofstream (t.path / "track.mp3", std::ios::binary) << stream;
+    std::mutex m; std::condition_variable cv; ClipPtr got; std::int64_t availableAtCallback = -1; bool ready = false;   // before the loader
     sv::engine::ClipLoader loader;
-    std::mutex m; std::condition_variable cv; ClipPtr got; std::int64_t availableAtCallback = -1; bool ready = false;
     loader.request (11, t.path / "track.mp3", 48000, [&] (ClipPtr c, std::string)
     {
         std::lock_guard<std::mutex> l (m);
@@ -686,8 +687,8 @@ TEST_CASE ("Repeated cancellation and loading, every source rate, and shutdown d
 
     SECTION ("rapid alternation: 60 requests, each abandoning the last")
     {
+        std::atomic<int> callbacks { 0 };   // before the loader: it outlives its callbacks
         sv::engine::ClipLoader loader;
-        std::atomic<int> callbacks { 0 };
         for (int i = 0; i < 60; ++i)
         {
             loader.request (i % 2 ? 2 : 1, t.path / (i % 2 ? "b.wav" : "a.wav"), 48000, [&] (ClipPtr, std::string) { ++callbacks; });
@@ -1135,4 +1136,50 @@ TEST_CASE ("Note voices start, play, are stolen and are released with no allocat
         CHECK (io.load() == 0);
     }
     else WARN ("Locks, waits and file I/O are intercepted on Linux only; this platform checks allocations and frees.");
+}
+
+// KI (Stream A, 15 December 2026): run 20's macOS job (152278893955) aborted INV-01 with "mutex lock failed: Invalid
+// argument". The test declared the mutex its loader callbacks lock after the loader, so it was destroyed first; a request
+// still loading when the block ended called back inside ~ClipLoader and locked it. Linux's mutex does not refuse that,
+// so only macOS showed it. This pins the loader's behaviour the fix relies on, deterministically (slow reads): a request
+// in flight when the loader is destroyed calls back inside the destructor, and none calls back after it returns. So what
+// a callback uses must be declared before the loader (INV-01 and the other loader tests now are).
+TEST_CASE ("ClipLoader: a request still loading when the loader is destroyed calls back inside the destructor, never after it", "[engine][lifetime]")
+{
+    TempDir t;
+    writeWav (t.path / "short.wav", sine (440, 0.5, 0.1, 44100), 44100, 1);
+    writeWav (t.path / "long.wav", sine (110, 0.5, 20.0, 44100), 44100, 1);
+    struct ResetDelay { ~ResetDelay() { sv::engine::ClipLoader::readDelayMicrosForTests = 0; } } reset;
+    std::mutex m; std::condition_variable cv; int calls = 0;       // declared before the loader: it outlives every callback
+    std::atomic<bool> destroyed { false };
+    std::atomic<int> callsAfterDestructor { 0 };
+    auto cb = [&] (ClipPtr, std::string)
+    {
+        if (destroyed.load()) ++callsAfterDestructor;
+        std::lock_guard<std::mutex> l (m); ++calls; cv.notify_all();
+    };
+    {
+        sv::engine::ClipLoader loader;
+        sv::engine::ClipLoader::readDelayMicrosForTests = 100'000;   // 0.1 s after each block read
+        loader.request (1, t.path / "short.wav", 48000, cb);
+        {
+            std::unique_lock<std::mutex> l (m);
+            REQUIRE (cv.wait_for (l, std::chrono::seconds (20), [&] { return calls >= 1; }));
+        }
+        loader.request (2, t.path / "long.wav", 48000, cb);
+        std::this_thread::sleep_for (std::chrono::milliseconds (60));   // the long file is being read (its first block takes 0.1 s): in flight
+        {
+            std::lock_guard<std::mutex> l (m);
+            REQUIRE (calls == 1);                                       // its first block is not read yet
+        }
+    }   // ~ClipLoader: the load in flight stops at its next block and calls back, here, inside the destructor
+    destroyed = true;
+    {
+        std::lock_guard<std::mutex> l (m);
+        CHECK (calls == 2);
+    }
+    std::this_thread::sleep_for (std::chrono::milliseconds (300));
+    CHECK (callsAfterDestructor.load() == 0);
+    std::lock_guard<std::mutex> l (m);
+    CHECK (calls == 2);
 }

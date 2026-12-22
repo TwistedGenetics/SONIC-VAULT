@@ -278,10 +278,11 @@ public:
         std::optional<std::string> description, colour;
         std::optional<virt::IconRef> icon;
     };
-    /** The listed row's kind in the saved order, or nothing outside it. */
+    /** The listed row's kind in the saved order or its sorted view (screen 07 deviation 8, Stream B: the sorted
+        view lists the same rows), or nothing outside them. */
     const ManualRow* manualRow (int index) const
     {
-        if (! manual || ! manualView || index < 0 || index >= (int) manual->rows.size()) return nullptr;
+        if (! manual || index < 0 || index >= (int) manual->rows.size()) return nullptr;
         return &manual->rows[(std::size_t) index];
     }
     bool manualOrder() const { return manual.has_value() && manualView; }
@@ -550,10 +551,10 @@ public:
     }
     std::shared_ptr<const std::atomic<bool>> aliveFlag() const { return alive; }
     bool canAudition() const { return audioAvailable(); }
-    void playEditorClip (engine::ClipPtr clip, bool loopIt)
+    void playEditorClip (engine::ClipPtr clip, bool loopIt, std::int64_t startFrame = 0)   // startFrame: Stream F hook (D-51), the previews' A/B switch
     {
         if (! clip || ! audioAvailable()) return;
-        engine.play (std::move (clip), loopIt);
+        engine.play (std::move (clip), loopIt, startFrame);
         notify (onTransport);
     }
     /** P-11 (GUI-DEVIATIONS K-1, K-2): the editor's keyboard plays on the engine's note voices, beside the

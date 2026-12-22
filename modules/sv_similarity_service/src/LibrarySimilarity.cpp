@@ -8,6 +8,7 @@
 #include "sv/db/Database.h"
 #include "sv/library/SamplePaths.h"
 #include "sv/similarity/PitchInvariant.h"
+#include "sv/similarity/PitchVariant.h"
 #include "sv/similarity/SimilarityFeatures.h"
 #include "sv/similarity/SpectralSummary.h"
 #include "sv/similarity/VectorIndex.h"
@@ -15,8 +16,10 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <condition_variable>
 #include <cstring>
+#include <list>
 #include <map>
 #include <mutex>
 #include <shared_mutex>
@@ -167,6 +170,61 @@ std::string relationOf (const Representative& a, const Representative& b, const 
                                     levelDifference (a, b));
     const char* name = relationName (rel);
     return name ? name : "";
+}
+
+/** A C1 reader for one decoded audio: the first of its samples (analysed, in an enabled library) that is available,
+    opens, and still decodes to that audio. Read-only. `why` says why not. */
+std::unique_ptr<audio::PcmReader> openReader (db::Database& conn, const Hash128& audio, double maxSeconds, std::string& why)
+{
+    library::SamplePaths paths (conn);
+    auto q = conn.prepare ("SELECT s.id FROM sample_files s JOIN libraries l ON l.id = s.library_id"
+                           " WHERE s.audio_hash = ? AND s.status = 'analysed' AND l.enabled = 1 ORDER BY s.id");
+    q.bindBlob (1, audio.bytes.data(), 16);
+    std::vector<std::int64_t> ids;
+    while (q.step())
+        ids.push_back (q.int64 (0));
+    why = "no sample with this audio could be opened";
+    const auto expected = audio.hex();
+    for (const auto id : ids)
+    {
+        const auto where = paths.sample (id);
+        if (! where.available())
+        {
+            why = where.reason.empty() ? "the file is not available" : where.reason;
+            continue;
+        }
+        audio::PcmReaderOptions ro;
+        ro.maxDurationSeconds = maxSeconds + 1.0;
+        auto reader = audio::PcmReader::open (where.path, ro);
+        if (! reader)
+        {
+            why = "the file could not be read (" + reader.error().code + ")";
+            continue;
+        }
+        if (std::string (contracts::hashHexOf ((*reader)->info().pcmHash)) != expected)
+        {
+            why = "the file has changed since it was scanned";   // the next scan records its new audio
+            continue;
+        }
+        return std::move (*reader);
+    }
+    return nullptr;
+}
+
+/** D-45: a sample's root note as evidence. Only your own root note is reliable here: Stream D's root-note results
+    are not in the app, and a note from a name, a folder or the Phase 1 pitch measurement is not one of them. */
+RootNoteEvidence rootNoteOf (db::Database& conn, std::int64_t sampleId)
+{
+    RootNoteEvidence n;
+    auto q = conn.prepare ("SELECT value_num, source FROM sample_attributes WHERE sample_id = ? AND attr_key = 'root_note' AND value_state = 'known'");
+    q.bind (1, sampleId);
+    if (q.step() && ! q.isNull (0))
+    {
+        n.rootMidi = (int) std::lround (q.real (0));
+        const auto src = q.text (1);
+        n.userConfirmed = src == "user_confirmed" || src == "user_override";
+    }
+    return n;
 }
 
 struct PairInfo
@@ -354,46 +412,49 @@ struct LibrarySimilarity::Impl
     /** Reads one decoded audio through C1 from the first of its samples that opens and still has that audio. */
     std::optional<Computed> compute (const Hash128& audio, std::string& why)
     {
-        library::SamplePaths paths (*lib);
-        auto q = lib->prepare ("SELECT s.id FROM sample_files s JOIN libraries l ON l.id = s.library_id"
-                               " WHERE s.audio_hash = ? AND s.status = 'analysed' AND l.enabled = 1 ORDER BY s.id");
-        q.bindBlob (1, audio.bytes.data(), 16);
-        std::vector<std::int64_t> ids;
-        while (q.step())
-            ids.push_back (q.int64 (0));
-        why = "no sample with this audio could be opened";
-        const auto expected = audio.hex();
-        for (const auto id : ids)
+        auto reader = openReader (*lib, audio, opt.maxDurationSeconds, why);
+        if (! reader)
+            return std::nullopt;
+        auto f = computeSimilarityFeatures (*reader);
+        if (! f)
         {
-            const auto where = paths.sample (id);
-            if (! where.available())
-            {
-                why = where.reason.empty() ? "the file is not available" : where.reason;
-                continue;
-            }
-            audio::PcmReaderOptions ro;
-            ro.maxDurationSeconds = opt.maxDurationSeconds + 1.0;
-            auto reader = audio::PcmReader::open (where.path, ro);
-            if (! reader)
-            {
-                why = "the file could not be read (" + reader.error().code + ")";
-                continue;
-            }
-            const auto& info = (*reader)->info();
-            if (std::string (contracts::hashHexOf (info.pcmHash)) != expected)
-            {
-                why = "the file has changed since it was scanned";   // the next scan records its new audio
-                continue;
-            }
-            auto f = computeSimilarityFeatures (**reader);
-            if (! f)
-            {
-                why = "the audio could not be analysed (" + f.error().code + ")";
-                continue;
-            }
-            return Computed { audio, std::move (*f), info.decoder };
+            why = "the audio could not be analysed (" + f.error().code + ")";
+            return std::nullopt;
         }
-        return std::nullopt;
+        return Computed { audio, std::move (*f), reader->info().decoder };
+    }
+
+    // ---- pitch relationships (queries; any worker thread) --------------------------------------------------
+    mutable std::mutex preparedLock;
+    mutable std::list<std::pair<Hash128, std::shared_ptr<const PitchVariantItem>>> prepared;   // most recent first
+    static constexpr std::size_t preparedCapacity = 16;
+
+    std::shared_ptr<const PitchVariantItem> preparedItem (db::Database& conn, const Hash128& audio, std::string& why) const
+    {
+        {
+            std::lock_guard<std::mutex> g (preparedLock);
+            for (auto it = prepared.begin(); it != prepared.end(); ++it)
+                if (it->first == audio)
+                {
+                    prepared.splice (prepared.begin(), prepared, it);
+                    return prepared.front().second;
+                }
+        }
+        auto reader = openReader (conn, audio, opt.maxDurationSeconds, why);
+        if (! reader)
+            return nullptr;
+        auto item = preparePitchVariantItem (*reader, Restorer::r8brain);
+        if (! item)
+        {
+            why = "the audio could not be analysed (" + item.error().code + ")";
+            return nullptr;
+        }
+        auto shared = std::make_shared<const PitchVariantItem> (std::move (*item));
+        std::lock_guard<std::mutex> g (preparedLock);
+        prepared.emplace_front (audio, shared);
+        while (prepared.size() > preparedCapacity)
+            prepared.pop_back();
+        return shared;
     }
 
     std::optional<Fingerprint> cachedFingerprint (const Hash128& audio)
@@ -1151,6 +1212,127 @@ DuplicateResult LibrarySimilarity::duplicatesOf (db::Database& conn, std::int64_
         e.yours = PairDecision::confirmedDuplicate;
         out.entries.push_back (std::move (e));
     }
+    return out;
+}
+
+PitchResult LibrarySimilarity::pitchRelationsOf (db::Database& conn, std::int64_t sampleId, int candidates) const
+{
+    const auto t0 = std::chrono::steady_clock::now();
+    PitchResult out;
+    out.method = PitchVariantParamsV02::method;
+    Hash128 audio;
+    {
+        auto q = conn.prepare ("SELECT audio_hash FROM sample_files WHERE id = ?");
+        q.bind (1, sampleId);
+        if (! q.step())
+        {
+            out.reason = "This sample is not in the library.";
+            return out;
+        }
+        if (q.isNull (0))
+        {
+            out.state = PitchResult::State::notIndexable;
+            out.reason = "This sample has not been decoded, so it cannot be compared.";
+            return out;
+        }
+        audio = hashOf (q.blob (0));
+    }
+    const auto& mi = impl->idx[1];   // the pitch-invariant summary: candidates whatever the pitch
+    ItemId self = -1;
+    {
+        std::shared_lock<std::shared_mutex> g (impl->lock);
+        if (auto it = mi.byAudio.find (audio); it != mi.byAudio.end())
+            self = it->second;
+        else
+        {
+            const auto ni = impl->notIndexable.find (audio);
+            out.state = ni != impl->notIndexable.end() ? PitchResult::State::notIndexable : PitchResult::State::notIndexedYet;
+            out.reason = ni != impl->notIndexable.end() ? "Not compared: " + ni->second + "." : "Not analysed for similarity yet.";
+            return out;
+        }
+    }
+    std::vector<float> query;
+    {
+        auto q = conn.prepare ("SELECT vector FROM feature_vectors WHERE id = ?");
+        q.bind (1, (std::int64_t) self);
+        if (q.step())
+            query = fromHalfBlob (q.blob (0), PitchInvariantSummary::dimension);
+    }
+    if (query.empty())
+    {
+        out.state = PitchResult::State::notIndexedYet;
+        out.reason = "Not analysed for similarity yet.";
+        return out;
+    }
+    std::vector<Hash128> others;
+    std::unordered_map<Hash128, double, HashKey> nearScore;
+    {
+        std::shared_lock<std::shared_mutex> g (impl->lock);
+        SearchParams sp;
+        sp.k = std::max (1, candidates);
+        sp.exclude = self;
+        for (const auto& n : mi.index->search (query.data(), sp))
+            if (auto h = mi.audioOf.find (n.id); h != mi.audioOf.end() && ! (h->second == audio))
+                others.push_back (h->second);
+        if (auto p = impl->pairs.find (audio); p != impl->pairs.end())
+            for (const auto& x : p->second)
+                nearScore[x.other] = x.score;
+    }
+    out.candidates = (int) others.size();
+    std::string why;
+    const auto selfItem = impl->preparedItem (conn, audio, why);
+    const auto selfRep = representative (conn, audio);
+    if (! selfItem || ! selfRep)
+    {
+        out.state = PitchResult::State::notIndexable;
+        out.reason = "Could not read this sample: " + why + ".";
+        return out;
+    }
+    const auto selfRoot = rootNoteOf (conn, selfRep->id);
+    for (const auto& h : others)
+    {
+        const auto rep = representative (conn, h);
+        if (! rep)
+            continue;
+        const auto item = impl->preparedItem (conn, h, why);
+        if (! item)
+        {
+            ++out.unreadable;
+            continue;
+        }
+        const auto m = verifyPitchVariant (*selfItem, *item);
+        ++out.verified;
+        ClassificationEvidence e;
+        e.pair.audioA = audio;
+        e.pair.audioB = h;
+        if (auto ns = nearScore.find (h); ns != nearScore.end())
+            e.pair.fingerprintScore = ns->second;
+        e.pitch = PitchEvidence { m.effectiveV02(), m.mode, PitchVariantParamsV02::method };
+        const auto c = classify (e, impl->opt.thresholds);
+        if (! c || (c->kind != Classification::repitchedCopy && c->kind != Classification::sameSoundOtherNote))
+            continue;
+        PitchEntry pe;
+        pe.kind = c->kind;
+        pe.confidence = c->confidence;
+        pe.sampleId = rep->id;
+        pe.filename = rep->filename;
+        pe.folder = rep->folder;
+        pe.library = rep->library;
+        pe.durationMs = rep->durationMs;
+        pe.score = c->score.value_or (m.effectiveV02());
+        pe.semitones = m.semitones;
+        pe.mode = m.mode;
+        if (pe.kind == Classification::sameSoundOtherNote)
+        {
+            const auto notes = notesToShow (selfRoot, rootNoteOf (conn, rep->id), m.semitones);
+            pe.noteSelf = notes.a;
+            pe.noteOther = notes.b;
+        }
+        out.entries.push_back (std::move (pe));
+    }
+    std::sort (out.entries.begin(), out.entries.end(), [] (const PitchEntry& a, const PitchEntry& b) { return a.score > b.score; });
+    out.state = PitchResult::State::ok;
+    out.milliseconds = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
     return out;
 }
 

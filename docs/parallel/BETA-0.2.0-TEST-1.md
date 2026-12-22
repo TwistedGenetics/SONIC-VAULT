@@ -8,11 +8,11 @@ candidate (owner package Q5). Every figure here was run. "Not run" means it was 
 | Item | Value |
 |---|---|
 | Branch | `integration/2026-12-14` (PR #15, draft, CI only, not merged) |
-| Latest fully tested head | `e1db3339`: integration run 17 (49446656675), only the 3 intended gating failures on every job |
-| DMG (CI test build) | `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-e1db3339-macOS.dmg`, artifact `SONIC-VAULT-macOS-test-build` of run 49446656675 |
-| SHA-256 | `1473a5af4f9293971643840d5dd7dd0825c31bbbf7e5a33065fe424632862744` (printed by CI, beside the DMG as `.dmg.sha256`) |
+| Latest fully tested head | `1a58ba3b`: integration run 23 (50938172830), all six streams' D-51 work to 22 December including the INV-01 test fix (KI-74), only the 3 intended gating failures on every job (runs 21 and 22 likewise) |
+| DMG (CI test build) | `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-1a58ba3b-macOS.dmg`, artifact `SONIC-VAULT-macOS-test-build` of run 50938172830 |
+| SHA-256 | `60bfdcc8a1ec132ed5698f05634d12ca8da7f10de3204a4d0445ceba6cf94078` (printed by CI, beside the DMG as `.dmg.sha256`) |
 | Requirements | macOS 13 Ventura or later, Apple Silicon (as Phase 1) |
-| Database | migrates schema 7 → 13 on first start, after a backup (`backups/library-v7-<UTC time>.sqlite`); the Phase 1 build then refuses the library and changes nothing |
+| Database | migrates schema 7 → 14 on first start, after a backup (`backups/library-v7-<UTC time>.sqlite`); the Phase 1 build then refuses the library and changes nothing |
 | Protected | `beta/0.1.0-phase1` and the Phase 1 build are unchanged; source audio is read-only (rule 1) |
 
 The final candidate will be a later head that includes the streams' D-51 work. Its commit and SHA-256 will replace the rows above.
@@ -30,28 +30,30 @@ Legend:
 |---|---|---|---|
 | Library (Phase 1) | Libraries, scanning, measurements, browser, search, audition, inspector, health, backup, settings | Works | Phase 1 acceptance; integration runs 6–17 |
 | Library | Database integrity: SQLite 3.55.0 (KI-73 WAL-reset fix) | Works; acceptance pending | ADR-0029; `SQLITE-3.55.0-ACCEPTANCE.md`; run 16 onwards (Q3) |
-| Library | Migrations 9–13, each byte-identical to its proposal, tested from every released schema | Works | Migration register; A-12 whole-chain test |
+| Library | Migrations 9–14, each byte-identical to its proposal, tested from every released schema | Works | Migration register; A-12 whole-chain test |
+| Library | Audio-hash successions recorded by the scanner (for D-46) | Works (no UI; Q55) | ADR-0033; A-beta3 tests |
 | Organisation | Groups, folders, collections, projects, smart folders (All/Any), saved searches, colours, icons, undo, backup and restore | Works | B's records; screens 01–09; integration self-test |
 | Organisation | Virtual samples in folders and collections: listed, auditioned (rendered on demand), opened in the editor, added by tile drag or "Put them in" | Works | A-virtual; integration self-test 66 checks |
-| Organisation | Virtual sample metadata in the inspector (AV-7) | Building (B) | Q8 |
+| Organisation | Virtual sample metadata in the inspector (AV-7); row commands; D-09 copies; collection export/import; Play in order | Works | B-d51; integration self-test (D-51 checks) |
 | Organisation | Virtual samples outside collections | Paused | Q6 |
-| Organisation | Deleting virtual samples and Recently deleted; portable collections in the window | Paused or Building (B) | Q15, Q21 |
+| Organisation | Recently deleted (Put Back, Delete Now) | Works, provisional on Q15's recommended answer | B-d51 tests (undo/redo exact, INV-01) |
 | Editor | Open (⌘E), crop, reverse, transpose by speed, normalise, versions, save as variation, A/B play | Works | C's records; editor self-test 58 checks |
 | Editor | Fades, gain, EQ bands, stereo width with values; refusals shown | Works; design approval pending | C-params; Q31 |
 | Editor | Spectrogram tab | Works; design approval pending | Q30 |
 | Editor | Breakbeat slicing (transients, beat grid, equal), markers stored, slices as virtual samples | Works | D-40; ADR-0031/0032; runs 8–17 |
 | Editor | Keyboard: 16-note polyphony with velocity, computer keys, MIDI | Works | A-voices; rule-3 hooks; TSan |
 | Editor | Sample-rate conversion from any source rate 8–192 kHz to 44.1/48/96 kHz | Works | C-rates; 33 measured pairs |
-| Editor | Vintage sampler styles (F-10), measured before offered | Building (C) | Q38 |
+| Editor | Mono conversion and channel changes (`tg.channels/1`) | Building (C): validation first | — |
+| Editor | Vintage sampler (SP-1200, MPC60, S1000 styles; S950 and Amiga refused) | Works; two measurement targets changed after measuring, disclosed for the independent reviewer (not accepted) | C-d51; DSP-SPECIFICATIONS §12; Q38 |
 | Editor | Time stretch, pitch shift keeping length | Paused (S-5 gating, failing as intended) | Q27 |
 | Editor | Compressor, DC removal, filter and character effects | Paused | Q35–Q37 |
-| Analysis | Tempo, root, octave and key suggestions in the app (never overwrite user values) | Building (D) | Q40–Q43 |
+| Analysis | Tempo, root, octave and key suggestions in the Analysis tab (evidence only, never values; synthetic accuracy only) | Works; new and changed files automatically, the library on request (Q72, provisional) | D-app tests; rule-4 tests; evidence self-test |
 | Analysis | Genre from audio; personal learning; model evaluation (D-13) | Paused | Q44, Q46, Q47 |
 | Analysis | Real-world accuracy (reference set D-14) | Paused | Q45 |
-| Similarity | Near duplicates and Find Similar in the app (experimental DSP methods) | Building (E) | Q50–Q52 |
+| Similarity | Identical file, Same audio, Near duplicate and Find Similar in the Similar tab, with pair decisions | Works, experimental (near-duplicate precision 0.238 on generated tonal one-shots) | E-app tests; similarity self-test; Q50 |
 | Similarity | Real embeddings; real-world precision; budget gates | Paused | Q46, Q53, Q54 |
-| Export | Export GUI, profiles, packs, manifest, pack QA, kit builder | Building (F) | Q59–Q67 |
-| Export | SFZ, Decent Sampler, MPC XPM programs | Building (F); XPM marked "hardware compatibility unverified" | Q68, Q69 |
+| Export | Export (selection, folders, collections, projects), profiles, folder or ZIP, manifest, pack QA, kit builder, Pack builder tab, read-back verification | Works; screens not yet approved (Q67) | F-gui tests; export self-test 31/31 |
+| Export | SFZ, Decent Sampler, MPC XPM programs | Works; every device profile "UNTESTED ON THE DEVICE", XPM "hardware compatibility unverified" | Q68, Q69 |
 | Hardware | Physical MPC Live 3, Polyend Tracker, M8, Push 3, Roland compatibility | Deferred (D-51) | — |
 | Release | Commercial installer, signing, distribution, illustrated manual | Deferred (D-51) | — |
 
@@ -78,6 +80,8 @@ above:
 | D-42 | macOS SV-R26 interface wait: eight-run table recorded (A); cause not yet found |
 | Similarity gates | Recall and budget gates met on generated data only; real-world figures need Q54 |
 | Screenshot check | CI's tolerance would pass a small wording change (A's finding); texts are checked by eye |
+| INV-01 scan abort (macOS, once), KI-74 | Run 20's macOS job: the library scan test aborted with "mutex lock failed: Invalid argument". **Cause found (22 Dec): a defect in the test** (callback state destroyed before the loader that calls back), reproduced under ThreadSanitizer on the old test (1 in 168 repeats), not in the scanner or the app. Fixed in the tests with a regression test, in integration from `1a58ba3b`. Runs 21 and 22 ran the old test and passed by chance. The macOS abort itself was not reproduced; open until macOS CI has run the fixed test over several runs |
+| Vintage targets changed after measurement | (Ve) stimulus 30 kHz → 30,050 Hz; (Vg) output limited to full scale. Both results recorded (DSP-SPECIFICATIONS §12); for the independent reviewer |
 
 ## 5. Independent review evidence
 

@@ -13,6 +13,12 @@ namespace sv::gui {
 
 static bool candidateTexts = false;   // A-Q3: the proposed texts, for candidate screenshots only
 void setCandidateTexts (bool on) { candidateTexts = on; }
+static bool candidateScopeHiding = false;   // A-Q9: candidate renders only
+void setCandidateScopeHiding (bool on) { candidateScopeHiding = on; }
+static bool scopeHidden (AppModel& model)
+{
+    return candidateScopeHiding && model.organisationSidebar() && model.source().kind == SourceKind::collection && model.queryText().isEmpty();
+}
 
 /** Duration as shown in the browser and rack (SV-R20): a measured length, or what is known instead. */
 juce::String durationText (const search::Row& r)
@@ -96,7 +102,8 @@ void TopBar::resized()
     const float scopeLeft = tabArea (3).getRight() + t.size (S::topBarGap);
     const juce::String scopeText (model.scopeLabel());
     scopeBox = juce::Rectangle<float> (scopeLeft, ((float) getHeight() - t.size (S::searchHeight)) / 2, scopeWidth (scopeText), t.size (S::searchHeight)).toNearestInt();
-    const float left = (float) scopeBox.getRight() + 6;
+    if (scopeHidden (model)) scopeBox.setWidth (0);   // A-Q9 candidate
+    const float left = scopeBox.getWidth() > 0 ? (float) scopeBox.getRight() + 6 : scopeLeft;
     // Right-hand status block width.
     const auto mf = t.font (F::secondary);
     const auto midi = model.midiDeviceName();
@@ -131,14 +138,14 @@ void TopBar::paint (juce::Graphics& g)
     for (int i = 0; i < 4; ++i)
     {
         auto r = tabArea (i);
-        if (i == activeTab)
+        if (i == shownTab())
         {
             g.setColour (t.colour (C::raised));
             g.fillRoundedRectangle (r, t.size (S::tabRadius));
             g.setColour (t.colour (C::sel));
             g.fillRect (r.getX() + 2, r.getBottom() - 3, r.getWidth() - 4, 3.0f);
         }
-        g.setColour (i == activeTab ? t.colour (C::ink) : t.colour (C::ink2));
+        g.setColour (i == shownTab() ? t.colour (C::ink) : t.colour (C::ink2));
         g.setFont (t.font (F::body, Weight::medium));
         auto textR = r.withTrimmedLeft (t.size (S::tabPadding));
         g.drawText (tabNames[i], textR, juce::Justification::centredLeft);
@@ -152,6 +159,7 @@ void TopBar::paint (juce::Graphics& g)
     }
 
     // SV-R43: search scope selector (All libraries / This library / This folder).
+    if (scopeBox.getWidth() > 0)
     {
         auto r = scopeBox.toFloat();
         const bool all = model.source().kind == SourceKind::all;
@@ -237,7 +245,11 @@ void TopBar::mouseUp (const juce::MouseEvent& e)
 {
     if (scopeBox.contains (e.getPosition())) { showScopeMenu(); return; }
     for (int i = 0; i < 4; ++i)
-        if (tabArea (i).contains (e.position)) { activeTab = i; if (onTab) onTab (i); repaint(); return; }
+        if (tabArea (i).contains (e.position))
+        {
+            if (i == shownTab() && i != activeTab) return;   // screen 07: the highlighted Collections tab already shows this collection
+            activeTab = i; if (onTab) onTab (i); repaint(); return;
+        }
     // Screen 06: the magnifier at the left of the search field opens the saved searches.
     if (model.organisationSidebar() && searchBox.contains (e.getPosition()) && e.position.x < (float) searchBox.getX() + 36)
     {
@@ -272,7 +284,7 @@ void Rail::paint (juce::Graphics& g)
 void Rail::mouseUp (const juce::MouseEvent& e)
 {
     for (int i = 0; i < 6; ++i)
-        if (button (i).contains (e.position)) { active = i; if (onSelect) onSelect (i); repaint(); }
+        if (button (i).contains (e.position)) { if (onSelect) onSelect (i); repaint(); }   // the highlight follows what is browsed (MainComponent::syncChromeToSource)
 }
 
 // ============================================================================================ Sidebar
@@ -621,6 +633,14 @@ void Sidebar::organisationClick (const juce::MouseEvent& e)
             if (it.kind == TreeItem::Kind::library) showLibraryMenu (it.libraryId);
             else if (it.kind == TreeItem::Kind::heading && it.id > 0) showAddMenu (it);
             else if (it.id > 0 && it.kind != TreeItem::Kind::folder) showNodeMenu (it.id, overlayOwner() != nullptr ? overlayOwner()->getLocalPoint (this, e.position.toInt()) : e.position.toInt());
+            else if (it.kind == TreeItem::Kind::folder && onExportLibraryFolder && overlayOwner() != nullptr)   // Stream F hook (D-51): a library's folder
+            {
+                OrgMenu::Item ex;
+                ex.icon = "ui.pack-project";
+                ex.text = juce::String::fromUTF8 ("Export\xE2\x80\xA6");
+                ex.action = [this, lib = it.libraryId, rel = it.relPath, name = it.label] { onExportLibraryFolder (lib, rel, name); };
+                OrgMenu::show (*overlayOwner(), { ex }, overlayOwner()->getLocalPoint (this, e.position.toInt()), 220);
+            }
             return;
         }
         if (it.kind == TreeItem::Kind::heading && ! it.subgroup)
@@ -828,6 +848,8 @@ OrgMenu* Sidebar::showNodeMenu (std::int64_t node, std::optional<juce::Point<int
         };
         items.push_back (move);
     }
+    if (onExportNode && kind != virt::NodeKind::group)   // Stream F hook (D-51)
+        action ("ui.pack-project", juce::String::fromUTF8 ("Export\xE2\x80\xA6"), {}, [this, node, name] { onExportNode (node, name); });
     action ({}, "Duplicate " + juce::String (word), juce::String::fromUTF8 ("\xE2\x8C\x98" "D"), [this, id]
     {
         model.organise ("Could not duplicate it", [&]() -> sv::Result<void> { auto r = model.organisation().duplicate (id); if (! r) return r.error(); return {}; });
@@ -1751,7 +1773,33 @@ void Browser::paint (juce::Graphics& g)
         g.setFont (t.fontPx (14.5f));
         g.drawFittedText (note, juce::Rectangle<float> (last.getX(), last.getBottom() + 8, last.getWidth(), 42).toNearestInt(), juce::Justification::topLeft, 2, 1.0f);
     }
+    // Screen 07 deviation 5 (Stream B): the dragged row's chip follows the pointer, over the rows and the
+    // note (screen 04's chip: the row's icon in its category colour, and its name).
+    reorderChip = {};
+    if (manualList() && reorderFrom >= 0 && reorderTo >= 0)
+        if (const auto* row = model.row (reorderFrom))
+        {
+            const auto top = row->categorySlug.substr (0, row->categorySlug.find ('.'));
+            reorderChip = drawDragChip (g, reorderPointer, top.empty() ? std::string ("ui.drag-handle") : "category." + top,
+                                        top.empty() ? t.colour (C::ink2) : t.categoryColour (row->categorySlug), juce::String (row->filename));
+        }
 }
+
+bool Browser::previewReorder (int from, int to)
+{
+    if (! manualList() || from < 0 || from >= (int) model.resultCount()) return false;
+    if (auto* mr = model.manualRow (from); mr && mr->kind == AppModel::ManualRow::Kind::pending) return false;
+    reorderFrom = from;
+    reorderTo = juce::jlimit (0, (int) model.resultCount(), to);
+    const auto at = itemBounds (std::min (reorderTo, (int) model.resultCount() - 1));
+    const float ly = reorderTo >= (int) model.resultCount() ? at.getBottom() : at.getY();
+    // itemBounds is in the component's coordinates (scrolled), as the insert line is drawn and as a mouse drag reports.
+    reorderPointer = { at.getX() + 150, ly + 6 };
+    repaint();
+    return true;
+}
+
+void Browser::endReorderPreview() { reorderFrom = reorderTo = -1; reorderChip = {}; repaint(); }
 
 bool Browser::manualList() const { return model.manualOrder() && model.currentView() == View::list && ! model.prefs.anyExtraColumn(); }
 
@@ -1951,7 +1999,9 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
             // Screen 07: a reference from a restored backup that matched nothing yet is listed in its place,
             // dimmed, with where it was and the coral tag; a virtual sample referenced from more than one
             // place has the sky "Linked" tag (D-09).
-            const auto* kindOfRow = manualList() ? model.manualRow (index) : nullptr;
+            // In the sorted view of a saved order too (screen 07 deviation 8, Stream B).
+            const bool savedOrderList = manualList() || (model.manualInfo().has_value() && ! model.manualViewOn() && model.currentView() == View::list && ! model.prefs.anyExtraColumn());
+            const auto* kindOfRow = savedOrderList ? model.manualRow (index) : nullptr;
             const bool pendingRow = kindOfRow && kindOfRow->kind == AppModel::ManualRow::Kind::pending;
             g.setColour (missing || pendingRow ? t.colour (C::ink3) : t.colour (C::ink));
             g.setFont (compact ? t.font (F::secondary) : t.font (F::body));
@@ -2027,7 +2077,7 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
                 g.setFont (tf);
                 if (label.isNotEmpty()) g.drawText (label, box.withTrimmedLeft (icon != nullptr ? 27 : 9), juce::Justification::centredLeft, true);
             };
-            if (manualList() && ! row->libraryOnline)
+            if (savedOrderList && ! row->libraryOnline)
                 tag (juce::String::fromUTF8 (row->libraryName.c_str()) + " offline", "Offline", "ui.missing", C::warnBg, C::warnBorder, C::warnInk, true);
             else if (kindOfRow && kindOfRow->kind == AppModel::ManualRow::Kind::virtualSample && kindOfRow->links > 1)
                 tag (juce::String::fromUTF8 ("Linked \xC2\xB7 in ") + juce::String (kindOfRow->links) + " places", "Linked", "ui.link", C::panel, C::sky, C::sky, false);
@@ -2146,6 +2196,7 @@ void Browser::mouseDrag (const juce::MouseEvent& e)
         const float rowH = itemHeight();
         const float y = e.position.y - (float) c.getY() - 30 + (float) scrollY;
         reorderTo = juce::jlimit (0, (int) model.resultCount(), (int) std::floor (y / rowH + 0.5f));
+        reorderPointer = e.position;
         repaint();
         return;
     }

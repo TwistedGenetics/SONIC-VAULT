@@ -130,3 +130,36 @@ naming code; Stream A recommends, C implements.
 **Question:** until SQLite resolves it, may that one listed third-party report stay in every Linux sanitizer
 run's log? **Recommended: yes, listed, never suppressed silently**, and re-checked with SQLite 3.55.0 (ADR-0029)
 first. **Paused:** nothing.
+
+## A-Q9. Should the top bar's scope control disappear while you browse a folder or collection? (organisation screen 01, deviation 8)
+
+The approved organisation mockups (screens 01 and 07) draw no scope control in the top bar. The approved Phase 1 design
+has one ("All libraries", "Collection: Breaks"…): it is requirement SV-R43, which you asked for so that the search scope
+is always visible and can be changed. The two approved designs disagree, so nothing was changed.
+Image: `A/aq9-screen01-rail-and-scope.png` (mockup; before; now; candidate).
+
+**Options.**
+- a. Keep the scope control everywhere (today).
+- b. Hide it while a folder or collection of the organisation is browsed with an empty search field (the breadcrumb
+  already names it); show it again as soon as you type, so a search always shows its scope. This is the candidate render
+  (`--candidate-no-scope`, off by default).
+- c. Remove it and show the scope only in the breadcrumb.
+
+**Recommended: a.** It is the one place that always says where a search looks, and it is how you leave a collection for
+"All libraries" without the sidebar. b matches the mockup's picture but makes the control come and go.
+**Paused:** only this; the control stays. No Phase 1 screenshot baseline changes under a or b (they browse All Samples).
+
+## A-Q10. The audition bar in the organisation mockups (screen 01, deviation 9)
+
+The organisation mockups draw the bar with keys labelled C2 to C7, no text over the keyboard, no tempo button and no
+volume slider. The approved Phase 1 bar (all 7 screenshot baselines) has keys C1 to C6, the text of A-Q3, the tempo button
+and the volume slider.
+- **The key labels are the same keys.** Both show MIDI notes 36 to 96. The labels follow your note-naming setting
+  (Preferences: middle C is C3, the default, or C4). With "C4" the app shows C2 to C7, as the mockup.
+- **The text** is A-Q3's.
+- **The volume slider and the tempo button** are in the approved Phase 1 design and the volume is in use; the organisation
+  mockups were drawn to show the sidebar, not to redesign the bar.
+
+**Recommended: keep the Phase 1 bar; record the organisation mockups' bar as a simplified drawing.** If you want the
+mockup's bar instead (no volume there), all 7 baselines change; say where the volume should go.
+**Paused:** nothing built; no baseline changes.

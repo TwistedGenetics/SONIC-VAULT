@@ -50,10 +50,10 @@ TEST_CASE ("S-5 harness check (H1): the T2 instruments give a known sine's frequ
 // evaluateShift() start it, the four-parameter fit (the criterion's T2 instrument, pitchFitCents) does not converge
 // when the tone is about a cent away and the record is long. The first run (f4cc4c0c) failed 6 of these fixtures by
 // 18 to 199 cents; the zero-crossing instrument, which the gating S-5 test uses, was within 2.1e-05 cents on all.
-// This is the regression test for that finding. It is tagged [!mayfail] so that the tree keeps exactly its three
-// intended failures: Catch2 still runs it and prints every failed fixture, but does not fail the run. The instrument
-// (SineFit.h) is NOT changed here: that, and making this case gating, wait for the independent reviewer.
-TEST_CASE ("S-5 harness FINDING (H1): the four-parameter fit started at the nominal 440 Hz, as evaluate() starts it, on tones detuned by +1.186 and -0.739 cents", "[editor][harness][!mayfail]")
+// This is the regression test for that finding. It is GATING (lead, 22 December 2026): a known defect in an acceptance
+// instrument fails the run until it is fixed, so the tree has four intended failures, not three. The instrument
+// (SineFit.h) is NOT changed here: its fix (start the fit from the zero-crossing estimate) waits for the independent reviewer.
+TEST_CASE ("S-5 harness FINDING (H1): the four-parameter fit started at the nominal 440 Hz, as evaluate() starts it, on tones detuned by +1.186 and -0.739 cents", "[editor][harness]")
 {
     int fixtures = 0, wrong = 0;
     double worst = 0;

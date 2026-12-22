@@ -3,10 +3,34 @@
 #include "sv/analysis/ml_Spectral.h"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace sv::analysis::ml {
 
+namespace {
+Partials computePartials (const std::vector<double>& seg, double sr);
+}
+
 Partials partialsOf (const std::vector<double>& seg, double sr)
+{
+    // root-note analyses the same settled-run audio three times (polyphony, octave check, refinement). The last
+    // result is kept per thread and returned again for an input equal bit for bit (and the same rate), so it is the
+    // same result; anything else is computed (D-51 cost item: no result changes).
+    struct Last { std::vector<double> seg; double sr = 0; Partials P; bool valid = false; };
+    thread_local Last last;
+    const bool same = last.valid && last.seg.size() == seg.size() && std::memcmp (&last.sr, &sr, sizeof sr) == 0
+                      && (seg.empty() || std::memcmp (last.seg.data(), seg.data(), seg.size() * sizeof (double)) == 0);
+    if (same) return last.P;
+    Partials P = computePartials (seg, sr);
+    last.seg = seg;
+    last.sr = sr;
+    last.P = P;
+    last.valid = true;
+    return P;
+}
+
+namespace {
+Partials computePartials (const std::vector<double>& seg, double sr)
 {
     Partials P;
     const std::size_t n = seg.size();
@@ -24,6 +48,7 @@ Partials partialsOf (const std::vector<double>& seg, double sr)
     P.resolutionHz = 2.0 * sr / (double) n;
     return P;
 }
+} // namespace
 
 double centsFactor30()
 {
