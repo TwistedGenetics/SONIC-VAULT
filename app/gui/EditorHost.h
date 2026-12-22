@@ -177,6 +177,7 @@ private:
     void play (int slice = -1, bool keepPosition = false);
     bool hearsOriginal() const { return window.content().audition == 1; }   // what the A/B control shows is what is heard
     void showHonestly();                 // D-58: the notice while the edit cannot be played
+    void stopPlaying();                  // Stop, and Play when lit: off at once
     void recipeChangedWhilePlaying();    // SV-BETA-002: the edit is heard while it plays
     void failed (const std::string& what, const std::string& why);
     void timerCallback() override;       // the transport's position while an editor clip plays

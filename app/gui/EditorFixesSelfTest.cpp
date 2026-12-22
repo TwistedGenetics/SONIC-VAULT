@@ -138,6 +138,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         {
             check (shown (true, false), "019: the first click on Play plays, and only then is Play lit");
             clickStop();
+            check (shown (false, false), "019: Stop puts Play off at once, so that a Play right after it plays");
             win().onEvent ({ "region", 0, juce::jmin<std::int64_t> (win().content().pcm->frames(), win().content().pcm->sampleRate / 5) });   // 0.2 s: it ends soon
             win().onEvent ({ "region-done" });
             rendersBefore = host->auditionRenders();
