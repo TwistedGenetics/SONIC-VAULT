@@ -29,6 +29,26 @@ namespace fs = std::filesystem;
 
 // ---- profiles --------------------------------------------------------------------------------------------
 
+std::string profileScreenLabel (const ProfileChoice& p)
+{
+    if (p.verified() || p.kind == "generic") return {};
+    return p.device() ? "Untested on the device" : "Untested in a player";
+}
+
+std::string profileUnverifiedIssueCode (const ProfileChoice& p)
+{
+    if (p.verified() || p.kind == "generic") return {};
+    return p.device() ? unverifiedIssueCode : formatUnverifiedIssueCode;
+}
+
+std::string profileUnverifiedNote (const ProfileChoice& p)
+{
+    if (p.verified() || p.kind == "generic") return {};
+    const std::string facts = std::to_string (p.factsToVerify) + " of its " + std::to_string (p.facts) + " facts are still to verify";
+    return p.device() ? p.name + " " + p.version + ": untested on the device; " + facts + ", and Sonic Vault does not claim that this export loads"
+                      : p.name + " " + p.version + ": untested in a player; " + facts + ", and Sonic Vault does not claim that a player reads this export as intended";
+}
+
 const std::vector<ProfileChoice>& builtInProfiles()
 {
     static const std::vector<ProfileChoice> all = []
@@ -101,8 +121,12 @@ std::string methodText (const PlannedItem& p, const AudioTarget& target)
 {
     if (p.skipped) return "not exported: " + p.skipReason;
     if (p.method == PlannedItem::Method::copy) return "copied as it is";
-    if (p.info.ref.kind == ItemRef::Kind::virtualSample) return "rendered from its recipe";
     const auto f = outputFormatFor (p, target);
+    // What is done about dither is said for every file written as integers (D-55): applied (once, by the
+    // last step), switched off, or not needed because the samples are exact at this word length.
+    const std::string dither = f.isFloat ? std::string() : f.dither == "tpdf" ? ", TPDF dither"
+                             : reducesWordLength (p, f) ? ", dither off" : ", no dither (exact)";
+    if (p.info.ref.kind == ItemRef::Kind::virtualSample) return "rendered from its recipe" + dither;
     std::vector<std::string> parts;
     if (std::fabs (f.sampleRate - p.info.sampleRate) > 1e-9) parts.push_back (khz (p.info.sampleRate) + " \xE2\x86\x92 " + khz (f.sampleRate) + " kHz");
     if (f.bitDepth != p.info.bitDepth || f.isFloat != p.info.isFloat)
@@ -111,7 +135,7 @@ std::string methodText (const PlannedItem& p, const AudioTarget& target)
     if (f.container != p.info.container) parts.push_back (p.info.container + " \xE2\x86\x92 " + f.container);
     std::string s = "converted";
     for (std::size_t i = 0; i < parts.size(); ++i) s += (i == 0 ? " " : ", ") + parts[i];
-    return s;
+    return s + dither;
 }
 
 // ---- scopes of the app's own ------------------------------------------------------------------------------
@@ -331,7 +355,96 @@ Result<std::unique_ptr<ExportService>> ExportService::open (ExportServiceConfig 
         for (const auto& pin : e.entry.pins)
             if (pin.kind == contracts::PinOwner::Kind::packProject && pin.ref.rfind ("session-", 0) == 0) stale.insert (pin.ref);
     for (const auto& ref : stale) s->cache_->releaseOwner ({ contracts::PinOwner::Kind::packProject, ref });
+    s->recoverInterruptedExports();
     return s;
+}
+
+std::unique_ptr<ExportFs> ExportService::newFs() const { return config_.makeFs ? config_.makeFs() : makeRealExportFs(); }
+
+// Start-up recovery (export-transaction/1; D-55). An export job still "running" in the library database was being
+// written when the app stopped. Its staging folder at its destination is put right (rolled back before the commit
+// point, tidied after it: cleanUpStaging), and the job is recorded as failed with what was found. Never completed:
+// nothing read it back. A destination that is not there now (a card not plugged in) is tried again at the next
+// start: such a job is recorded as failed with "recovery": "pending".
+void ExportService::recoverInterruptedExports()
+{
+    try
+    {
+        auto db = db::Database::open (config_.database);
+        struct Job { std::int64_t id; std::string uuid; fs::path destination; };
+        std::vector<Job> jobs;
+        {
+            auto st = db->prepare ("SELECT id, uuid, destination_path FROM export_jobs WHERE state = 'running'"
+                                   " OR (state = 'failed' AND report_json LIKE '%\"recovery\":\"pending\"%') ORDER BY id");
+            while (st.step()) jobs.push_back ({ st.int64 (0), st.text (1), utf8ToPath (st.text (2)) });
+        }
+        if (jobs.empty()) return;
+        std::vector<fs::path> destinations;
+        for (const auto& j : jobs) destinations.push_back (j.destination);
+        auto fsys = newFs();
+        LibraryGuard guard;
+        guard.libraryRoots = libraryRootsOf (*db);
+        const auto cleaned = cleanUpStaging (destinations, {}, guard, *fsys);
+        for (const auto& j : jobs)
+        {
+            RecoveredJob r;
+            r.jobUuid = j.uuid;
+            r.destination = j.destination;
+            std::error_code ec;
+            const auto found = std::find_if (cleaned.recovered.begin(), cleaned.recovered.end(), [&] (const StagingRecovery& x) { return x.jobId == j.uuid; });
+            if (! fs::is_directory (j.destination, ec))
+            {
+                r.outcome = "pending";
+                r.detail = "the app stopped while this export was being written, and its destination is not available now; "
+                           "what was half-written there is put right when the destination is seen again";
+            }
+            else if (found == cleaned.recovered.end())
+            {
+                r.outcome = "none_found";
+                r.detail = "the app stopped while this export was being written; nothing unfinished was found at its destination. "
+                           "If a pack is there, it was not read back: export again to have it checked";
+            }
+            else
+            {
+                r.outcome = stagingOutcomeName (found->outcome);
+                switch (found->outcome)
+                {
+                    case StagingRecovery::Outcome::removedIncomplete:
+                        r.detail = "the app stopped while this export was being written; nothing had been put at the destination, and what was half-written was removed";
+                        break;
+                    case StagingRecovery::Outcome::rolledBack:
+                        r.detail = "the app stopped while this export was being put in place; the destination was put back as it was"
+                                   + (found->restored ? " (the previous export was restored)" : std::string())
+                                   + (found->detail.empty() ? std::string() : ". " + found->detail);
+                        break;
+                    case StagingRecovery::Outcome::committed:
+                        r.detail = "the app stopped just after the pack was put in place; the pack is complete at the destination, but it was not read back "
+                                   "or recorded: export again to have it checked";
+                        break;
+                    case StagingRecovery::Outcome::left:
+                        r.outcome = "pending";
+                        r.detail = "the app stopped while this export was being put in place, and it could not be put right: " + found->detail
+                                   + " (" + pathToUtf8 (found->staging) + ")";
+                        break;
+                }
+            }
+            json::Value report = json::Value::object();
+            report.set ("format", "export-report/1");
+            report.set ("state", "failed");
+            json::Value e = json::Value::object();
+            e.set ("code", "interrupted");
+            e.set ("detail", r.detail);
+            report.set ("destination_error", std::move (e));
+            report.set ("recovery", r.outcome);
+            db::Transaction t (*db);
+            db->prepare ("UPDATE export_jobs SET state = 'failed', finished_at = ?2, report_json = ?3 WHERE id = ?1")
+                .bind (1, j.id).bind (2, nowIso()).bind (3, json::write (report)).exec();
+            db->prepare ("UPDATE export_items SET state = 'cancelled' WHERE job_id = ?1 AND state = 'pending'").bind (1, j.id).exec();
+            t.commit();
+            recovered_.push_back (std::move (r));
+        }
+    }
+    catch (const std::exception&) {}   // recovery is tried again at the next start; opening the service never fails for it
 }
 
 Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const ExportOptions& options) const
@@ -414,14 +527,15 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
         }
 
         // Hardware compatibility is never claimed (D-51): said in the plan, so in the manifest and the report.
-        if (profile && profile->device() && ! profile->verified())
-            p.plan.issues.push_back ({ PlanIssue::Severity::warning, unverifiedIssueCode,
-                                       profile->name + " " + profile->version + ": untested on the device; " + std::to_string (profile->factsToVerify)
-                                       + " of its " + std::to_string (profile->facts) + " facts are still to verify, and Sonic Vault does not claim that this export loads",
-                                       std::nullopt });
-        const bool kitXpm = p.kit && p.scope.kit.format == ProgramFormat::mpcXpm;
-        if (kitXpm || std::find (options.programs.begin(), options.programs.end(), ProgramFormat::mpcXpm) != options.programs.end())
-            p.plan.issues.push_back ({ PlanIssue::Severity::warning, unverifiedIssueCode, xpmUnverifiedNote, std::nullopt });
+        if (profile)
+            if (const auto code = profileUnverifiedIssueCode (*profile); ! code.empty())
+                p.plan.issues.push_back ({ PlanIssue::Severity::warning, code, profileUnverifiedNote (*profile), std::nullopt });
+        // Every program format written, once each: the kit's own, and those chosen for the pack.
+        std::vector<ProgramFormat> written = options.programs;
+        if (p.kit) written.push_back (p.scope.kit.format);
+        for (auto format : allProgramFormats())
+            if (std::find (written.begin(), written.end(), format) != written.end() && ! programFormatVerified (format))
+                p.plan.issues.push_back ({ PlanIssue::Severity::warning, programUnverifiedIssueCode (format), programUnverifiedNote (format), std::nullopt });
 
         // The recipes exported are the ones pinned now (rule 2): each must still be the virtual sample's current one.
         editor::RecipeStore recipes (*db);
@@ -448,7 +562,7 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
             for (const auto& o : programOptions (options.programs))
                 for (auto& path : programPaths (p.plan, o)) p.programPaths.push_back (std::move (path));
 
-        auto fsys = makeRealExportFs();
+        auto fsys = newFs();
         LibraryGuard guard { p.libraryRoots };
         // An export goes only where the person chose (rule 1): no destination, or a relative one (which would
         // resolve against the process's current folder), is refused here, before the pre-flight looks at it.
@@ -467,6 +581,9 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
             for (const auto& f : p.qa.findings)
                 if (f.severity == QaFinding::Severity::error) p.blockers.push_back ("pack QA: " + f.path + ": " + f.reason);
         if (p.plan.items.size() == p.skipped) p.blockers.push_back ("no item can be exported");
+        // Mono is never written until its channel method is validated (D-52): refused here, whoever asks.
+        if (! monoConversionValidated && p.plan.settings.audio.mode == AudioTarget::Mode::convert && p.plan.settings.audio.channels == 1)
+            p.blockers.push_back (monoNotAvailableReason);
         return p;
     }
     catch (const std::exception& e) { return fail (errc::ioError, std::string ("library database: ") + e.what()); }
@@ -520,7 +637,7 @@ Result<ExportOutcome> ExportService::run (const PreparedExport& p, const contrac
     try { insertJobRows (*db, jobRowAtStart (p.plan, req, p.sourceNodeId, req.createdAt), itemRowsAtStart (p.plan)); }
     catch (const std::exception& e) { out.recordError = std::string ("the job could not be recorded: ") + e.what(); }
 
-    auto fsys = makeRealExportFs();
+    auto fsys = newFs();
     render::FileRenderer renderer (p.libraryRoots);
     PcmOpener opener = [] (const ItemInfo& i) -> Result<std::unique_ptr<contracts::PcmSource>>
     {

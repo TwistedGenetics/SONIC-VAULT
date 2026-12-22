@@ -225,8 +225,25 @@ struct Faults
      *  an existing entry under another case, and only ASCII case (not Unicode case or normalisation). */
     bool caseInsensitive = false;
     /** Windows and FAT-family names, emulated: a name with " * < > ? | cannot be created; a trailing dot or
-     *  space is dropped; "a:b" is the entry "a" (an NTFS stream). Only the last component of a path is looked at. */
+     *  space is dropped; "a:b" is the entry "a" (an NTFS stream); device names (CON, NUL ...) are refused by rule. Only the last
+     *  component of a path is looked at. */
     bool windowsNames = false;
+    /** The volume is removed (a card pulled out) once this many bytes have been written: from then on every
+     *  operation through this file system fails, the clean-up included, so whatever was written stays. */
+    std::optional<std::uint64_t> volumeGoneAfterBytes;   // counted as diskFullAfterBytes is: bytes written through output files
+    /** The export transaction's renames, counted from 1 as they are asked for (D-55). `onRename` is called
+     *  before (after = false) and after (after = true) each; the others fail the N-th rename, or remove the
+     *  volume just before or just after it. */
+    std::function<void (int number, const fs::path& from, const fs::path& to, bool after)> onRename;
+    std::optional<int> failRenameNumber;
+    /** Directory flushes (syncDirectory), counted from 1 as they are asked for: `onSyncDirectory` is called before
+     *  each; `failSyncWhen` makes the ones it answers true for fail (D-55: a flush between the commit's renames). */
+    std::function<void (int number, const fs::path&)> onSyncDirectory;
+    std::function<bool (int number, const fs::path&)> failSyncWhen;
+    std::function<void (const fs::path&)> onRemoveTree;
+    std::string denyReadContaining;                     // openRead on matching paths fails (a file that cannot be read)
+    std::optional<int> volumeGoneAtRename;
+    std::optional<int> volumeGoneAfterRename;
 };
 
 /** Whether `dir`'s file system tells names apart by case: a probe file is created and looked up under
@@ -250,6 +267,7 @@ public:
     Faults& faults() { return f_; }
     std::uint64_t written() const { return written_; }
 
+    bool refusesDeviceNames() const override { return f_.windowsNames || real_->refusesDeviceNames(); }
     bool exists (const fs::path& q) override { bool bad = false; const auto p = win (q, bad); return ! bad && (real_->exists (p) || caseTwin (p).has_value()); }
     bool isDirectory (const fs::path& q) override
     {
@@ -262,6 +280,7 @@ public:
     }
     Result<void> createDirectory (const fs::path& q) override
     {
+        if (gone_) return fail (errc::ioError, "injected: the volume is gone");
         bool bad = false;
         const auto p = win (q, bad);
         if (bad) return fail (errc::ioError, "emulated Windows: the name is not allowed: " + sv::pathToUtf8 (q));
@@ -271,6 +290,7 @@ public:
     }
     Result<std::unique_ptr<OutputFile>> createFile (const fs::path& q) override
     {
+        if (gone_) return Error { errc::ioError, "injected: the volume is gone" };
         bool bad = false;
         const auto p = win (q, bad);
         if (bad) return Error { errc::ioError, "emulated Windows: the name is not allowed: " + sv::pathToUtf8 (q) };
@@ -281,8 +301,30 @@ public:
         if (! r) return r;
         return std::unique_ptr<OutputFile> (new Out (std::move (*r), *this));
     }
-    Result<std::unique_ptr<InputFile>> openRead (const fs::path& p) override { return real_->openRead (p); }
+    Result<std::unique_ptr<InputFile>> openRead (const fs::path& p) override
+    {
+        if (! f_.denyReadContaining.empty() && sv::pathToUtf8 (p).find (f_.denyReadContaining) != std::string::npos) return fail (errc::ioError, "injected: cannot be read");
+        return real_->openRead (p);
+    }
     Result<void> renameNoReplace (const fs::path& a, const fs::path& b) override
+    {
+        const int number = ++renames_;
+        if (f_.onRename) f_.onRename (number, a, b, false);
+        if (f_.volumeGoneAtRename && number == *f_.volumeGoneAtRename) gone_ = true;
+        if (gone_) return fail (errc::ioError, "injected: the volume is gone");
+        if (f_.failRenameNumber && number == *f_.failRenameNumber) return fail (errc::ioError, "injected: rename " + std::to_string (number) + " failed");
+        auto done = renameChecked (a, b);
+        if (done.ok())
+        {
+            if (f_.volumeGoneAfterRename && number == *f_.volumeGoneAfterRename) gone_ = true;
+            if (f_.onRename) f_.onRename (number, a, b, true);
+        }
+        return done;
+    }
+    int renames() const { return renames_; }
+
+private:
+    Result<void> renameChecked (const fs::path& a, const fs::path& b)
     {
         if (auto s = sharingCheck (a, "rename"); ! s.ok()) return s;
         const auto parentName = sv::pathToUtf8 (a.parent_path().filename());
@@ -293,8 +335,11 @@ public:
         if (caseTwin (b)) return fail (errc::destinationExists, "exists: " + sv::pathToUtf8 (b));
         return real_->renameNoReplace (a, b);
     }
+
+public:
     Result<void> removeFile (const fs::path& q) override
     {
+        if (gone_) return fail (errc::ioError, "injected: the volume is gone");
         bool bad = false;
         const auto p = win (q, bad);
         if (f_.failRemove) return fail (errc::ioError, "injected: remove failed");
@@ -303,12 +348,21 @@ public:
     }
     Result<void> removeTree (const fs::path& p) override
     {
+        if (gone_) return fail (errc::ioError, "injected: the volume is gone");
         if (f_.failRemove) return fail (errc::ioError, "injected: remove failed");
         if (auto s = sharingCheck (p, "remove"); ! s.ok()) return s;
+        if (f_.onRemoveTree) f_.onRemoveTree (p);
         return real_->removeTree (p);
     }
     Result<void> resizeFile (const fs::path& p, std::uint64_t n) override { return real_->resizeFile (p, n); }
-    Result<void> syncDirectory (const fs::path& p) override { if (f_.failSync) return fail (errc::ioError, "injected: sync failed"); return real_->syncDirectory (p); }
+    Result<void> syncDirectory (const fs::path& p) override
+    {
+        const int number = ++dirSyncs_;
+        if (f_.onSyncDirectory) f_.onSyncDirectory (number, p);
+        if (gone_) return fail (errc::ioError, "injected: the volume is gone");
+        if (f_.failSync || (f_.failSyncWhen && f_.failSyncWhen (number, p))) return fail (errc::ioError, "injected: sync failed");
+        return real_->syncDirectory (p);
+    }
     Result<std::uint64_t> freeSpace (const fs::path& p) override { if (f_.freeSpace) return *f_.freeSpace; return real_->freeSpace (p); }
     Result<std::vector<DirEntry>> list (const fs::path& p) override { return real_->list (p); }
     Result<fs::path> resolve (const fs::path& p) override { return real_->resolve (p); }
@@ -362,6 +416,8 @@ private:
         Out (std::unique_ptr<OutputFile> o, FaultFs& owner) : o_ (std::move (o)), fs_ (owner) {}
         Result<void> write (const void* d, std::size_t n) override
         {
+            if (fs_.f_.volumeGoneAfterBytes && fs_.written_ + n > *fs_.f_.volumeGoneAfterBytes) fs_.gone_ = true;
+            if (fs_.gone_) return fail (errc::ioError, "injected: the volume is gone");
             if (fs_.f_.diskFullAfterBytes)
             {
                 const auto budget = *fs_.f_.diskFullAfterBytes;
@@ -377,7 +433,7 @@ private:
         }
         Result<std::uint64_t> position() override { return o_->position(); }
         Result<void> seek (std::uint64_t off) override { return o_->seek (off); }
-        Result<void> sync() override { if (fs_.f_.failSync) return fail (errc::ioError, "injected: sync failed"); return o_->sync(); }
+        Result<void> sync() override { if (fs_.gone_) return fail (errc::ioError, "injected: the volume is gone"); if (fs_.f_.failSync) return fail (errc::ioError, "injected: sync failed"); return o_->sync(); }
         Result<void> close() override { return o_->close(); }
     private:
         std::unique_ptr<OutputFile> o_;
@@ -387,6 +443,9 @@ private:
     std::unique_ptr<ExportFs> real_;
     Faults f_;
     std::uint64_t written_ = 0;
+    int renames_ = 0;
+    int dirSyncs_ = 0;
+    bool gone_ = false;
 };
 
 /** In-memory output file (for ZipWriter unit tests). */

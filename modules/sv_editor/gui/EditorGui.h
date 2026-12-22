@@ -65,6 +65,9 @@ public:
     static const Colours& colours();
     /** A font whose em size is `px` CSS pixels (P-1 sizes are given in px). */
     static juce::Font font (float px, Weight w = Weight::regular);
+    /** Owner item 43 (D-55), PREVIEW ONLY (added by Stream 3): every type size multiplied by this (1 = the
+        approved sizes). Set only by the app's hidden --larger-text-preview rendering. */
+    static void setTextScaleForPreview (float scale);
 };
 
 /** Text in a box, vertically centred as CSS centres a line box. */

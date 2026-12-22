@@ -2,6 +2,7 @@
 // written here (independent of the writer); Decent Sampler output by Python's xml.etree. Both formats are
 // written from the author's knowledge of their documentation (profiles: to verify).
 #include "ExportTestSupport.h"
+#include "SourceGuard.h"
 #include "sv/export/Programs.h"
 
 #include "sv/core/Json.h"
@@ -160,6 +161,7 @@ struct ProgramFixture
     MockCatalogue cat;
     NodeId root, drums, bass;
     std::map<std::string, std::string> before;
+    std::optional<SourceGuard> sources;   // rule 1: hashed again when the fixture goes
     ProgramFixture()
     {
         lib = tmp.path / "library";
@@ -180,7 +182,7 @@ struct ProgramFixture
             tree.addItem (bass, cat.add (info));
             ++id;
         }
-        before = snapshot (lib);
+        before = snapshot (lib); sources.emplace (lib);
     }
     ExportRequest request()
     {

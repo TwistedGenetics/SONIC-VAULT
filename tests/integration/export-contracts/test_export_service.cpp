@@ -7,6 +7,7 @@
 // nothing may be written inside it (rule 1, INV-01). The export runs on a worker thread while this thread
 // reads its progress, as the app does (TSan runs this test).
 #include "IntegrationLibrary.h"
+#include "ExportTestSupport.h"
 #include "RunProgram.h"
 #include "sv/audio_io/PcmReader.h"
 #include "sv/core/Json.h"
@@ -55,6 +56,9 @@ struct App
 {
     IntegrationLibrary lib { LibraryOrigin::fresh, serviceSources() };
     std::unique_ptr<ex::ExportService> service;
+    /** Faults injected into every file system the service makes from now on (none by default: FaultFs then only
+        refuses, as Windows does, to remove a folder that holds an open file). */
+    std::shared_ptr<svtest::exp::Faults> faults = std::make_shared<svtest::exp::Faults>();
     fs::path out;
 
     App()
@@ -73,6 +77,12 @@ struct App
         cfg.keptRoot = lib.tmp.path / "Rendered";
         cfg.indexDir = lib.tmp.path / "AppData";
         cfg.appVersion = "integration-test";
+        cfg.makeFs = [faults = faults]
+        {
+            auto f = *faults;
+            f.refuseWhileOpen = false;   // only the faults a test asks for: otherwise exactly the real file system
+            return std::unique_ptr<ex::ExportFs> (new svtest::exp::FaultFs (f));
+        };
         auto s = ex::ExportService::open (cfg);
         INFO ((s.ok() ? std::string ("ok") : s.error().code + ": " + s.error().message));
         REQUIRE (s.ok());
@@ -164,7 +174,7 @@ TEST_CASE ("integration, export in the app: a selection of an original and a vir
     CHECK (prepared->renders == 1);
     CHECK (prepared->plan.rootName == "Selection");
     CHECK (ex::methodText (prepared->plan.items[0], prepared->plan.settings.audio) == "copied as it is");
-    CHECK (ex::methodText (prepared->plan.items[1], prepared->plan.settings.audio) == "rendered from its recipe");
+    CHECK (ex::methodText (prepared->plan.items[1], prepared->plan.settings.audio) == "rendered from its recipe, TPDF dither");   // D-55: each integer file says what is done about dither
 
     c::CancelToken cancel;
     const auto outcome = app.exportOnWorker (*prepared, cancel);
@@ -1007,5 +1017,391 @@ TEST_CASE ("integration, export in the app: the previews sheet's calls on its wo
     REQUIRE (outcome.report.state == ex::JobState::completed);
     CHECK (outcome.verify.passed());
     CHECK (outcome.renders == 0);
+    CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+}
+
+// ---- labels (D-52): everything not tested on a device, or in a player, says so; nothing claims mono -----------------
+
+namespace {
+
+bool hasIssue (const sv::json::Value& issues, const std::string& code, const std::string& detail)
+{
+    for (const auto& i : issues.items())
+        if (i["code"].asString() == code && i["detail"].asString() == detail) return true;
+    return false;
+}
+
+} // namespace
+
+TEST_CASE ("labels: every profile and every program format that is not verified is labelled in the plan, the manifest, the job report "
+           "and the screens' label text; a missing label fails", "[integration][export][app][labels]")
+{
+    // Every program format has its label, its code and its note; the list is the whole enumeration.
+    std::set<std::string> formatNames;
+    for (auto f : ex::allProgramFormats())
+    {
+        INFO (ex::programFormatName (f));
+        formatNames.insert (ex::programFormatName (f));
+        REQUIRE_FALSE (ex::programFormatVerified (f));              // none is verified: when one is, its evidence comes with the change
+        CHECK_FALSE (std::string (ex::programScreenLabel (f)).empty());
+        CHECK_FALSE (std::string (ex::programUnverifiedNote (f)).empty());
+        CHECK_FALSE (std::string (ex::programUnverifiedIssueCode (f)).empty());
+        CHECK (std::string (ex::programUnverifiedNote (f)).find ("unverified") != std::string::npos);
+        const std::string label = ex::programScreenLabel (f);
+        CHECK ((label.find ("unverified") != std::string::npos || label.find ("untested") != std::string::npos));
+    }
+    CHECK (formatNames == std::set<std::string> { "sfz", "dspreset", "xpm" });
+    for (const char* name : { "sfz", "dspreset", "xpm" })
+    {
+        const auto f = ex::programFormatFromName (name);
+        REQUIRE (f.has_value());
+        const auto all = ex::allProgramFormats();
+        CHECK (std::find (all.begin(), all.end(), *f) != all.end());   // nothing can be written that the list leaves out
+    }
+
+    REQUIRE (ex::builtInProfiles().size() == 9);
+    for (const auto& profile : ex::builtInProfiles())
+    {
+        DYNAMIC_SECTION (profile.id)
+        {
+            const bool plainFolder = profile.kind == "generic";
+            REQUIRE_FALSE (profile.verified());
+            const auto label = ex::profileScreenLabel (profile);
+            const auto code = ex::profileUnverifiedIssueCode (profile);
+            const auto note = ex::profileUnverifiedNote (profile);
+            if (plainFolder)
+            {
+                CHECK (label.empty());                              // WAV files in a folder, for a computer: no device, no player format
+                CHECK (code.empty());
+            }
+            else
+            {
+                CHECK (label == (profile.device() ? "Untested on the device" : "Untested in a player"));
+                CHECK (code == (profile.device() ? ex::unverifiedIssueCode : ex::formatUnverifiedIssueCode));
+                CHECK (note.find (profile.name) != std::string::npos);
+                CHECK (note.find ("untested") != std::string::npos);
+                CHECK (note.find ("does not claim") != std::string::npos);
+            }
+
+            App app;
+            ex::ExportScope scope;
+            scope.items = { app.sample ("Drums/Kick 44k1 16 mono.wav"), app.sample ("Drums/Snare 48k 24 mono.wav") };
+            scope.label = "Label Pack";
+            ex::ExportOptions o;
+            o.profileId = profile.id;
+            auto s = ex::settingsForProfile (profile.id, {});
+            REQUIRE (s.ok());
+            o.settings = *s;
+            o.destination = app.out;
+            o.programs = ex::allProgramFormats();
+            auto prepared = app.service->prepare (scope, o);
+            REQUIRE (prepared.ok());
+            INFO (blockers (*prepared));
+            REQUIRE (prepared->canExport());
+            auto inPlan = [&] (const std::string& c, const std::string& d)
+            {
+                return std::any_of (prepared->plan.issues.begin(), prepared->plan.issues.end(), [&] (const ex::PlanIssue& i) { return i.code == c && i.detail == d; });
+            };
+            if (! plainFolder) CHECK (inPlan (code, note));
+            for (auto f : ex::allProgramFormats()) { INFO (ex::programFormatName (f)); CHECK (inPlan (ex::programUnverifiedIssueCode (f), ex::programUnverifiedNote (f))); }
+
+            c::CancelToken cancel;
+            const auto outcome = app.exportOnWorker (*prepared, cancel);
+            INFO (verifyText (outcome.verify));
+            REQUIRE (outcome.report.state == ex::JobState::completed);
+            const auto manifest = sv::json::parse (outcome.report.manifestJson);
+            REQUIRE (manifest.has_value());
+            const auto reportText = app.lib.db->scalarText ("SELECT report_json FROM export_jobs ORDER BY id DESC LIMIT 1");
+            const auto report = sv::json::parse (reportText);
+            REQUIRE (report.has_value());
+            if (! plainFolder)
+            {
+                CHECK (hasIssue ((*manifest)["issues"], code, note));          // the manifest says it
+                CHECK (hasIssue ((*report)["plan_issues"], code, note));            // the job report says it
+            }
+            std::set<std::string> written;
+            for (const auto& prog : (*manifest)["programs"].items()) written.insert (prog["kind"].asString());
+            CHECK (written == formatNames);                                    // every format was really written here
+            for (auto f : ex::allProgramFormats())
+            {
+                INFO (ex::programFormatName (f));
+                CHECK (hasIssue ((*manifest)["issues"], ex::programUnverifiedIssueCode (f), ex::programUnverifiedNote (f)));
+                CHECK (hasIssue ((*report)["plan_issues"], ex::programUnverifiedIssueCode (f), ex::programUnverifiedNote (f)));
+            }
+            CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+        }
+    }
+}
+
+TEST_CASE ("labels: a kit's program format is labelled too, whichever it is", "[integration][export][app][labels]")
+{
+    for (auto f : ex::allProgramFormats())
+    {
+        DYNAMIC_SECTION (ex::programFormatName (f))
+        {
+            App app;
+            ex::ExportScope scope;
+            scope.kind = ex::ExportScope::Kind::kit;
+            scope.kit.name = "Label Kit";
+            scope.kit.format = f;
+            ex::KitPad pad;
+            pad.note = 36;
+            pad.layers.push_back ({ app.sample ("Drums/Kick 44k1 16 mono.wav"), 1, 127, 0 });
+            scope.kit.pads.push_back (pad);
+            scope.label = scope.kit.name;
+            ex::ExportOptions o;
+            o.destination = app.out;
+            auto prepared = app.service->prepare (scope, o);
+            REQUIRE (prepared.ok());
+            INFO (blockers (*prepared));
+            CHECK (std::any_of (prepared->plan.issues.begin(), prepared->plan.issues.end(), [&] (const ex::PlanIssue& i)
+                                { return i.code == ex::programUnverifiedIssueCode (f) && i.detail == ex::programUnverifiedNote (f); }));
+            CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+        }
+    }
+}
+
+TEST_CASE ("labels: nothing writes or claims mono until its channel method is validated", "[integration][export][app][labels][mono]")
+{
+    // When Stream C's tg.channels/1 is accepted by the reviewer, this flag changes with its evidence, and this test with it.
+    REQUIRE_FALSE (ex::monoConversionValidated);
+
+    // No shipped profile asks for mono.
+    for (const auto& profile : ex::builtInProfiles())
+    {
+        INFO (profile.id);
+        auto s = ex::settingsForProfile (profile.id, {});
+        REQUIRE (s.ok());
+        CHECK (s->audio.channels != 1);
+    }
+    // An export that asks for mono is refused, with the reason, whoever asks.
+    {
+        App app;
+        ex::ExportScope scope;
+        scope.items = { app.sample ("Tones/Pad 96k 24 stereo.wav") };
+        scope.label = "Mono Pack";
+        ex::ExportOptions o;
+        o.destination = app.out;
+        o.settings.audio.mode = ex::AudioTarget::Mode::convert;
+        o.settings.audio.sampleRate = 44100;
+        o.settings.audio.bitDepth = 16;
+        o.settings.audio.channels = 1;
+        auto prepared = app.service->prepare (scope, o);
+        REQUIRE (prepared.ok());
+        CHECK_FALSE (prepared->canExport());
+        CHECK (std::find (prepared->blockers.begin(), prepared->blockers.end(), std::string (ex::monoNotAvailableReason)) != prepared->blockers.end());
+        c::CancelToken cancel;
+        ex::ExportProgress progress;
+        CHECK_FALSE (app.service->run (*prepared, cancel, progress).ok());
+        CHECK (fs::is_empty (app.out));
+        CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+    }
+    // The words on the screens, in the app's "What works" text, in the profiles and in the format rules: a line that
+    // speaks of mono together with converting, summing, supporting or compatibility must say that it is not so yet.
+    const std::vector<fs::path> files {
+        sourceDir() / "app" / "gui" / "ExportSheets.cpp", sourceDir() / "app" / "Main.cpp",
+        sourceDir() / "docs" / "research" / "export" / "FORMAT-RULES.md",
+        sourceDir() / "schema" / "export-profiles" / "polyend-tracker.json", sourceDir() / "schema" / "export-profiles" / "roland-p-6.json",
+        sourceDir() / "schema" / "export-profiles" / "akai-mpc-standalone.json", sourceDir() / "schema" / "export-profiles" / "dirtywave-m8.json",
+        sourceDir() / "schema" / "export-profiles" / "ableton-push-3.json", sourceDir() / "schema" / "export-profiles" / "roland-mc-707-mc-101.json",
+    };
+    auto lower = [] (std::string t) { for (auto& ch : t) ch = (char) std::tolower ((unsigned char) ch); return t; };
+    auto has = [] (const std::string& text, std::initializer_list<const char*> words)
+    {
+        for (const char* w : words) if (text.find (w) != std::string::npos) return true;
+        return false;
+    };
+    std::size_t monoLines = 0;
+    for (const auto& file : files)
+    {
+        const auto text = fileBytes (file);
+        REQUIRE_FALSE (text.empty());
+        std::size_t start = 0, number = 0;
+        while (start < text.size())
+        {
+            auto end = text.find ('\n', start);
+            if (end == std::string::npos) end = text.size();
+            const auto line = lower (text.substr (start, end - start));
+            start = end + 1;
+            ++number;
+            if (line.find ("mono") == std::string::npos || line.find ("monospace") != std::string::npos) continue;
+            if (! has (line, { "convert", "conversion", "sum", "compatib", "support", "available", "offered" })) continue;
+            ++monoLines;
+            INFO (sv::pathToUtf8 (file.filename()) << ":" << number << ": " << line);
+            CHECK (has (line, { "not ", "unavailable", "until", "waits", "needs", "unknown", "to verify", "to-verify", "decision", "expected", "never" }));
+        }
+    }
+    CHECK (monoLines >= 3);                                          // the scan really found the lines it is about
+}
+
+TEST_CASE ("failure safety in the app: an export that fails is recorded as failed, with its reason, and leaves no pack",
+           "[integration][export][app][safety]")
+{
+    App app;
+    ex::ExportScope scope;
+    scope.items = { app.sample ("Drums/Kick 44k1 16 mono.wav"), app.sample ("Drums/Snare 48k 24 mono.wav") };
+    scope.label = "Failing Pack";
+    ex::ExportOptions o;
+    o.destination = app.out / "card";
+    fs::create_directories (o.destination);
+    o.programs = { ex::ProgramFormat::sfz };
+    auto prepared = app.service->prepare (scope, o);
+    REQUIRE (prepared.ok());
+    REQUIRE (prepared->canExport());
+
+    SECTION ("the destination is gone when the export starts (a card pulled out after planning)")
+    {
+        fs::remove_all (o.destination);
+        c::CancelToken cancel;
+        const auto outcome = app.exportOnWorker (*prepared, cancel);
+        CHECK (outcome.report.state == ex::JobState::failed);
+        CHECK (outcome.report.destinationError.code == ex::errc::destinationMissing);
+        CHECK (outcome.report.manifestJson.empty());
+        CHECK_FALSE (outcome.verify.passed());                      // nothing to read back is never a pass
+        CHECK_FALSE (fs::exists (o.destination));
+        CHECK (app.lib.db->scalarText ("SELECT state FROM export_jobs ORDER BY id DESC LIMIT 1") == "failed");
+        const auto report = sv::json::parse (app.lib.db->scalarText ("SELECT report_json FROM export_jobs ORDER BY id DESC LIMIT 1"));
+        REQUIRE (report.has_value());
+        CHECK ((*report)["state"].asString() == "failed");
+        CHECK ((*report)["destination_error"]["code"].asString() == ex::errc::destinationMissing);
+        CHECK (app.lib.db->scalarInt ("SELECT count(*) FROM export_items WHERE state = 'done'") == 0);
+    }
+    SECTION ("stopped by the person before it starts")
+    {
+        c::CancelToken cancel;
+        const auto outcome = app.exportOnWorker (*prepared, cancel, true);
+        CHECK (outcome.report.state == ex::JobState::cancelled);
+        CHECK (outcome.report.manifestJson.empty());
+        CHECK (fs::is_empty (o.destination));                       // no pack, no staging folder
+        CHECK (app.lib.db->scalarText ("SELECT state FROM export_jobs ORDER BY id DESC LIMIT 1") == "cancelled");
+        CHECK (app.lib.db->scalarInt ("SELECT count(*) FROM export_items WHERE state = 'done'") == 0);
+    }
+    CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+}
+
+// ---- the export transaction in the app (export-transaction/1; D-55): what the library database says ---------------
+
+TEST_CASE ("export transaction in the app: an export interrupted at any stage of its commit is recorded as failed; at the next start the "
+           "destination is put right and the job is never recorded as completed", "[integration][export][app][transaction]")
+{
+    struct Stage { const char* name; int rename; bool after; bool pastCommit; };
+    // Manifest beside the pack: rename 1 puts the manifest beside, rename 2 puts the pack in place (the commit point).
+    const Stage stages[] = {
+        { "the volume removed as the manifest is put beside", 1, false, false },
+        { "the volume removed after the manifest is beside, before the pack", 1, true, false },
+        { "the volume removed as the pack is put in place", 2, false, false },
+        { "the volume removed just after the pack is in place", 2, true, true },
+    };
+    for (const auto& stage : stages)
+    {
+        DYNAMIC_SECTION (stage.name)
+        {
+            App app;
+            const fs::path card = app.out / "card";
+            fs::create_directories (card);
+            ex::ExportScope scope;
+            scope.items = { app.sample ("Drums/Kick 44k1 16 mono.wav"), app.sample ("Drums/Snare 48k 24 mono.wav") };
+            scope.label = "Card Pack";
+            ex::ExportOptions o;
+            o.destination = card;
+            o.settings.manifest = ex::ManifestPlacement::beside;
+            auto prepared = app.service->prepare (scope, o);
+            REQUIRE (prepared.ok());
+            INFO (blockers (*prepared));
+            REQUIRE (prepared->canExport());
+
+            if (stage.after) app.faults->volumeGoneAfterRename = stage.rename; else app.faults->volumeGoneAtRename = stage.rename;
+            c::CancelToken cancel;
+            const auto outcome = app.exportOnWorker (*prepared, cancel);
+            *app.faults = {};
+            const fs::path pack = card / "Card Pack", manifest = card / "Card Pack.sonic-vault-manifest.json";
+            auto state = [&] { return app.lib.db->scalarText ("SELECT state FROM export_jobs ORDER BY id DESC LIMIT 1"); };
+            if (stage.pastCommit)
+            {
+                // Every required file was put in place before the volume went, but the flush after the pack's rename
+                // failed: the pack is there, and the export is not reported as plainly completed.
+                CHECK (outcome.report.state == ex::JobState::completedWithErrors);
+                CHECK (outcome.report.destinationError.code == "commit_not_flushed");
+                CHECK (state() != "completed");
+                CHECK (fs::is_directory (pack));
+                CHECK (fs::is_regular_file (manifest));
+            }
+            else
+            {
+                CHECK (outcome.report.state == ex::JobState::failed);
+                CHECK (state() == "failed");
+                CHECK_FALSE (fs::exists (pack));                   // no pack is in place at any stage before the commit point
+                CHECK_FALSE (outcome.verify.passed());
+            }
+            REQUIRE_FALSE (outcome.report.leftover.empty());        // the staging folder could not be removed: the volume was gone
+
+            // As if the app had stopped at that moment instead: the job is still "running" in the library database.
+            app.lib.db->exec ("UPDATE export_jobs SET state = 'running', finished_at = NULL, report_json = NULL WHERE id = (SELECT max(id) FROM export_jobs)");
+            app.lib.db->exec ("UPDATE export_items SET state = 'pending' WHERE job_id = (SELECT max(id) FROM export_jobs)");
+            app.reopen();                                           // the next start
+            REQUIRE (app.service->recoveredAtOpen().size() == 1);
+            const auto& rec = app.service->recoveredAtOpen().front();
+            INFO (rec.outcome << ": " << rec.detail);
+            CHECK (rec.outcome == (stage.pastCommit ? "committed" : "rolled_back"));
+            CHECK (state() == "failed");                            // never "completed": nothing read it back
+            const auto report = sv::json::parse (app.lib.db->scalarText ("SELECT report_json FROM export_jobs ORDER BY id DESC LIMIT 1"));
+            REQUIRE (report.has_value());
+            CHECK ((*report)["state"].asString() == "failed");
+            CHECK ((*report)["destination_error"]["code"].asString() == "interrupted");
+            CHECK ((*report)["recovery"].asString() == rec.outcome);
+            CHECK (app.lib.db->scalarInt ("SELECT count(*) FROM export_items WHERE state IN ('pending', 'done')") == 0);
+            CHECK (app.lib.db->scalarInt ("SELECT count(*) FROM export_jobs WHERE state = 'running'") == 0);
+            std::vector<std::string> left;
+            for (const auto& e : fs::directory_iterator (card)) left.push_back (sv::pathToUtf8 (e.path().filename()));
+            std::sort (left.begin(), left.end());
+            if (stage.pastCommit) CHECK (left == std::vector<std::string> { "Card Pack", "Card Pack.sonic-vault-manifest.json" });
+            else CHECK (left.empty());                              // the destination is as it was before the export
+
+            // A second start finds nothing more to do.
+            app.reopen();
+            CHECK (app.service->recoveredAtOpen().empty());
+            CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+        }
+    }
+}
+
+TEST_CASE ("export transaction in the app: an interrupted export whose destination is not there at the next start stays pending, and is put "
+           "right when the destination is seen again", "[integration][export][app][transaction]")
+{
+    App app;
+    const fs::path card = app.out / "card", away = app.out / "card (unplugged)";
+    fs::create_directories (card);
+    ex::ExportScope scope;
+    scope.items = { app.sample ("Drums/Kick 44k1 16 mono.wav") };
+    scope.label = "Card Pack";
+    ex::ExportOptions o;
+    o.destination = card;
+    o.settings.manifest = ex::ManifestPlacement::beside;
+    auto prepared = app.service->prepare (scope, o);
+    REQUIRE (prepared.ok());
+    REQUIRE (prepared->canExport());
+    app.faults->volumeGoneAtRename = 2;                             // the manifest is beside; the pack is not in place
+    c::CancelToken cancel;
+    REQUIRE (app.exportOnWorker (*prepared, cancel).report.state == ex::JobState::failed);
+    *app.faults = {};
+    REQUIRE (fs::exists (card / "Card Pack.sonic-vault-manifest.json"));   // the state the reviewer asked about, mirrored: a manifest, no pack
+    REQUIRE_FALSE (fs::exists (card / "Card Pack"));
+    app.lib.db->exec ("UPDATE export_jobs SET state = 'running', finished_at = NULL, report_json = NULL");
+
+    fs::rename (card, away);                                        // the card is not plugged in at the next start
+    app.reopen();
+    REQUIRE (app.service->recoveredAtOpen().size() == 1);
+    CHECK (app.service->recoveredAtOpen().front().outcome == "pending");
+    CHECK (app.lib.db->scalarText ("SELECT state FROM export_jobs") == "failed");
+    CHECK (fs::exists (away / "Card Pack.sonic-vault-manifest.json"));   // untouched while away
+
+    fs::rename (away, card);                                        // plugged in again
+    app.reopen();
+    REQUIRE (app.service->recoveredAtOpen().size() == 1);
+    CHECK (app.service->recoveredAtOpen().front().outcome == "rolled_back");
+    CHECK (fs::is_empty (card));
+    CHECK (app.lib.db->scalarText ("SELECT state FROM export_jobs") == "failed");
+    app.reopen();
+    CHECK (app.service->recoveredAtOpen().empty());
     CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
 }

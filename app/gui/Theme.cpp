@@ -32,6 +32,7 @@ static_assert (std::size (fontNames) == (size_t) F::count);
 static_assert (std::size (sizeNames) == (size_t) S::count);
 
 std::unique_ptr<Theme> current;
+float previewTextScale = 1.0f;   // owner item 43 preview only (Theme::setTextScaleForPreview)
 std::mutex iconMutex;
 std::map<std::string, std::unique_ptr<juce::Drawable>> iconCache;
 
@@ -99,8 +100,11 @@ juce::Font Theme::fontPx (float px, Weight w) const
 {
     auto tf = typefaces[(size_t) w];
     auto opts = tf != nullptr ? juce::FontOptions().withTypeface (tf) : juce::FontOptions();
-    return juce::Font (opts.withPointHeight (px));
+    return juce::Font (opts.withPointHeight (px * previewTextScale));
 }
+
+void Theme::setTextScaleForPreview (float scale) { previewTextScale = scale > 0 ? scale : 1.0f; }
+float Theme::textScaleForPreview() { return previewTextScale; }
 
 juce::Font Theme::font (F f, Weight w) const { return fontPx (fontSizes[(size_t) f], w); }
 

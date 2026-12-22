@@ -3,6 +3,7 @@
 // independent of the exporter; the WAV headers are read by verifyExport's own reader. Each test also shows
 // that a change to a written file is caught (a check that cannot fail would prove nothing).
 #include "ExportTestSupport.h"
+#include "SourceGuard.h"
 #include "sv/audio_io/PcmReader.h"
 #include "sv/core/Json.h"
 #include "sv/core/Util.h"
@@ -24,6 +25,7 @@ struct Pack
     MockCatalogue cat;
     NodeId root;
     std::map<std::string, std::string> before;
+    std::optional<SourceGuard> sources;   // rule 1: hashed again when the fixture goes
     Pack()
     {
         lib = tmp.path / "library";
@@ -35,7 +37,7 @@ struct Pack
         tree.addItem (drums, cat.add (makeOriginal (1, lib / "Kick.wav", svtest::sine (55, 0.8, 0.25, 44100), 44100, 1)));
         tree.addItem (drums, cat.add (makeOriginal (2, lib / "Snare 24.wav", svtest::noise (0.5, 0.2, 48000, 7), 48000, 1, 24)));
         tree.addItem (tones, cat.add (makeOriginal (3, lib / "Pad stereo.wav", svtest::sine (220, 0.5, 0.3, 96000, 2), 96000, 2, 24)));
-        before = snapshot (lib);
+        before = snapshot (lib); sources.emplace (lib);
     }
     ExportReport run (TargetKind kind, ExportPlan& plan, bool programs = false)
     {

@@ -131,6 +131,40 @@ const char* programFormatName (ProgramFormat f)
     return "sfz";
 }
 
+std::vector<ProgramFormat> allProgramFormats() { return { ProgramFormat::sfz, ProgramFormat::decentSampler, ProgramFormat::mpcXpm }; }
+
+bool programFormatVerified (ProgramFormat) { return false; }
+
+const char* programUnverifiedIssueCode (ProgramFormat f)
+{
+    if (programFormatVerified (f)) return "";
+    return f == ProgramFormat::mpcXpm ? unverifiedIssueCode : formatUnverifiedIssueCode;
+}
+
+const char* programUnverifiedNote (ProgramFormat f)
+{
+    if (programFormatVerified (f)) return "";
+    switch (f)
+    {
+        case ProgramFormat::sfz: return sfzUnverifiedNote;
+        case ProgramFormat::decentSampler: return dspresetUnverifiedNote;
+        case ProgramFormat::mpcXpm: return xpmUnverifiedNote;
+    }
+    return xpmUnverifiedNote;
+}
+
+const char* programScreenLabel (ProgramFormat f)
+{
+    if (programFormatVerified (f)) return "";
+    switch (f)
+    {
+        case ProgramFormat::sfz: return "SFZ: untested in a player";
+        case ProgramFormat::decentSampler: return "Decent Sampler: untested in a player";
+        case ProgramFormat::mpcXpm: return "MPC programs: hardware compatibility unverified";
+    }
+    return "MPC programs: hardware compatibility unverified";
+}
+
 std::optional<ProgramFormat> programFormatFromName (const std::string& name)
 {
     if (name == "sfz") return ProgramFormat::sfz;

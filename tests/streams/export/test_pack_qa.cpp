@@ -3,6 +3,7 @@
 // compared byte for byte before and after). Second part: metadata checks, and content checks from the
 // catalogue's Phase 1 measurements (planted as catalogue values here; nothing is measured by QA).
 #include "ExportTestSupport.h"
+#include "SourceGuard.h"
 #include "sv/export/PackQa.h"
 
 #include "sv/core/Json.h"
@@ -45,6 +46,7 @@ struct Fixture
     MockCatalogue cat;
     NodeId root;
     std::int64_t nextId = 1;
+    std::optional<SourceGuard> sources;   // rule 1: hashed again when the fixture goes; add() is the fixture writing its own sources
 
     Fixture()
     {
@@ -52,11 +54,14 @@ struct Fixture
         out = tmp.path / "out";
         fs::create_directories (out);
         root = tree.add ("QA Pack", {}, NodeKind::packProject);
+        fs::create_directories (lib);
+        sources.emplace (lib);
     }
     ItemRef add (NodeId node, const std::string& file, const std::vector<float>& data, int rate = 44100, int channels = 1, svtest::WavOptions o = {})
     {
         const auto path = lib / sv::utf8ToPath (file);
         svtest::writeWav (path, data, rate, channels, o);
+        sources->accept();
         ItemInfo i;
         i.ref = { ItemRef::Kind::sample, nextId++ };
         i.name = sv::pathToUtf8 (path.stem());
@@ -265,6 +270,7 @@ TEST_CASE ("pack QA: missing and changed sources", "[export][qa][sources]")
         bytes[bytes.size() - 1] ^= 1;   // same size, other content
         std::ofstream (f.lib / "edited.wav", std::ios::binary | std::ios::trunc) << bytes;
     }
+    f.sources->accept();   // the person moved and changed these files; from here on the export must not touch them
     ExportSettings s;
     auto p = planExport (f.tree, f.cat, f.root, s);   // has warnings (offline, unavailable), no errors
     REQUIRE (p.ok());

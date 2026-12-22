@@ -2,6 +2,7 @@
 // destination failures, replace only with a fresh confirmation, the library guard. Every test compares
 // the fixture library byte for byte before and after (sources are read-only).
 #include "ExportTestSupport.h"
+#include "SourceGuard.h"
 
 #include "sv/core/Json.h"
 
@@ -23,6 +24,7 @@ struct Library
     MockCatalogue cat;
     NodeId root, drums, bass;
     std::map<std::string, std::string> before;
+    std::optional<SourceGuard> sources;   // rule 1: hashed again when the fixture goes
 
     Library()
     {
@@ -35,7 +37,7 @@ struct Library
         tree.addItem (drums, cat.add (makeOriginal (1, lib / "drums" / "kick.wav", svtest::sine (55, 0.8, 0.25, 44100), 44100, 1)));
         tree.addItem (drums, cat.add (makeOriginal (2, lib / "drums" / "snare.wav", svtest::noise (0.5, 0.2, 44100, 7), 44100, 1, 24)));
         tree.addItem (bass, cat.add (makeOriginal (3, lib / "bass" / "sub.wav", svtest::sine (41.2, 0.7, 0.5, 48000, 2), 48000, 2)));
-        before = snapshot (lib);
+        before = snapshot (lib); sources.emplace (lib);
     }
 
     ExportPlan plan (ExportSettings s = {})

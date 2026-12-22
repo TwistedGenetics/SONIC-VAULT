@@ -278,8 +278,10 @@ Result<std::vector<UnacceptedName>> unacceptedNamesAt (const ExportPlan& plan, T
 {
     struct Seen { std::string path; std::size_t names = 0; };
     std::map<std::string, Seen> features;
+    Seen deviceNames;
     auto note = [&] (const std::string& component, const std::string& path)
     {
+        if (isWindowsDeviceName (component) && deviceNames.names++ == 0) deviceNames.path = path;
         for (const auto& f : riskyNameFeatures (component))
         {
             auto& s = features[f];
@@ -298,6 +300,11 @@ Result<std::vector<UnacceptedName>> unacceptedNamesAt (const ExportPlan& plan, T
         for (const auto& extra : extraFiles) noteParts (extra);
     }
     std::vector<UnacceptedName> out;
+    // Windows device names (CON, NUL, COM1 ...), by rule and never by probing: creating one opens the device.
+    if (fs.refusesDeviceNames() && deviceNames.names > 0)
+        out.push_back ({ deviceNames.path, "a Windows device name", deviceNames.names,
+                         "'" + deviceNames.path + "' is a Windows device name, which this system does not write as a file or folder"
+                         + (deviceNames.names > 1 ? " (" + std::to_string (deviceNames.names) + " names are)" : std::string()) });
     if (features.empty()) return out;
     {
         // A control first: when even a plain name cannot be made here (a read-only or missing folder), that is not
@@ -757,6 +764,7 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
                 o.outputBytes = 0;
             }
         rep.extraFiles.clear();
+        rep.manifestJson.clear();   // a job that did not finish has no manifest, in the report either
         return rep;
     };
 
@@ -893,6 +901,17 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
     }
 
     // Programs (SFZ, Decent Sampler) from the items actually written.
+    // A pack none of whose files could be written is not written at all (D-52): a folder or archive holding
+    // only a manifest would look like an export. The job fails, and each item keeps its own reason.
+    if (rep.count (ItemState::done) == 0 && rep.count (ItemState::failed) > 0)
+    {
+        const auto first = std::find_if (rep.items.begin(), rep.items.end(), [] (const ItemOutcome& o) { return o.state == ItemState::failed; });
+        const auto failed = rep.count (ItemState::failed);
+        return abort (fail (errc::nothingWritten, "none of the " + std::to_string (failed) + (failed == 1 ? " file" : " files")
+                                                  + " could be written; the first: '" + plan.items[first->index].info.name + "': " + first->code + ": "
+                                                  + first->detail + ". No pack was written."));
+    }
+
     if (req.extraFiles)
         for (auto& x : req.extraFiles (plan, rep.items))
         {
@@ -932,8 +951,18 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
     if (auto s = fs.syncDirectory (staging); ! s.ok()) return abort (s.error());
     if (cancelled()) return abort (fail (errc::cancelled, "cancelled"), JobState::cancelled);
 
-    // Commit. The previous export (if confirmed for replacing) is moved aside into the staging folder,
-    // the new payload is renamed into place, the manifest beside it last; any failure puts things back.
+    // ---- The commit (export-transaction/1; D-55) -------------------------------------------------------------
+    // Everything the export writes is in the staging folder and flushed. From here the destination changes, in
+    // this order, and the PACK IS THE LAST THING PUT IN PLACE:
+    //   1. "sealed" is written in the staging folder: what is about to be put where, and the manifest's SHA-256.
+    //   2. A previous export the person confirmed for replacing is moved aside, into the staging folder.
+    //   3. The manifest that goes beside the pack is put in place (if the manifest goes beside).
+    //   4. The pack (folder or archive) is put in place. THIS IS THE COMMIT POINT: one rename.
+    //   5. "committed" is written, and the staging folder (with what was moved aside) is removed.
+    // So a pack at the destination means every required file is there. Before step 4 there is no pack: at most a
+    // manifest without its pack, which nothing takes for an export, and which recovery removes. Any failure
+    // before step 4 puts back what was moved; a process that ends anywhere is put right by recoverStaging at the
+    // next start (cleanUpStaging): rolled back before the commit point, tidied after it. Never completed silently.
     const fs::path aside = staging / "replaced";
     std::vector<std::pair<fs::path, fs::path>> movedAside;   // original place, place in staging
     auto restoreAside = [&]
@@ -944,6 +973,17 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
         if (! allBack) keepStaging = true;   // the user's previous export is still in the staging folder
         movedAside.clear();
     };
+    {
+        json::Value sealed = json::Value::object();
+        sealed.set ("format", stagingSealFormat);
+        sealed.set ("job_id", req.jobId);
+        sealed.set ("target", pathToUtf8 (pf.target.filename()));
+        sealed.set ("beside_manifest", beside ? pathToUtf8 (pf.besideManifest.filename()) : std::string());
+        sealed.set ("manifest_sha256", sha256Hex (rep.manifestJson));
+        sealed.set ("replacing", replacing);
+        if (auto s = writeWholeFile (fs, staging / stagingSealName, json::write (sealed) + "\n"); ! s.ok()) return abort (s.error());
+        if (auto s = fs.syncDirectory (staging); ! s.ok()) return abort (s.error());
+    }
     if (replacing)
     {
         if (auto s = fs.createDirectory (aside); ! s.ok()) return abort (s.error());
@@ -954,17 +994,46 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
             if (auto s = fs.renameNoReplace (old, to); ! s.ok()) { restoreAside(); return abort (s.error()); }
             movedAside.push_back ({ old, to });
         }
+        // 2s. The moves are flushed before anything is put in their place (the order on the medium is the
+        // order here only if each step is flushed before the next: FAT and exFAT keep no journal).
+        if (! movedAside.empty())
+            if (auto s = fs.syncDirectory (parent); ! s.ok()) { restoreAside(); return abort (s.error()); }
     }
-    if (auto s = fs.renameNoReplace (payload, pf.target); ! s.ok()) { restoreAside(); return abort (s.error()); }
+    auto manifestBack = [&]
+    {
+        if (beside && (! fs.renameNoReplace (pf.besideManifest, besidePayload).ok() || fs.exists (pf.besideManifest))) keepStaging = true;
+    };
     if (beside)
-        if (auto s = fs.renameNoReplace (besidePayload, pf.besideManifest); ! s.ok())
-        {
-            (void) fs.renameNoReplace (pf.target, payload);
-            restoreAside();
-            return abort (s.error());
-        }
-    // Committed: what was moved aside may now go (the user confirmed replacing it).
-    if (auto s = writeWholeFile (fs, staging / "committed", req.jobId + "\n"); ! s.ok()) keepStaging = true;
+    {
+        if (auto s = fs.renameNoReplace (besidePayload, pf.besideManifest); ! s.ok()) { restoreAside(); return abort (s.error()); }
+        // 3s. The manifest is flushed into place before the pack is: the pack's rename must never be on the
+        // medium without the manifest's.
+        if (auto s = fs.syncDirectory (parent); ! s.ok()) { manifestBack(); restoreAside(); return abort (s.error()); }
+    }
+    if (auto s = fs.renameNoReplace (payload, pf.target); ! s.ok())
+    {
+        // The pack did not go into place: the manifest comes back, then the previous export.
+        manifestBack();
+        restoreAside();
+        return abort (s.error());
+    }
+    // 4s. Committed. The pack's rename is flushed BEFORE "committed" is written and before the staging folder
+    // (which holds the previous export) is removed: the previous export's removal must never be on the medium
+    // without the new pack. If this flush fails the pack is in place and complete as far as this process can
+    // see, but that is not confirmed: the staging folder is kept (no "committed" note, the previous export
+    // still in it), and the export is not reported as plainly completed.
+    if (auto s = fs.syncDirectory (parent); ! s.ok())
+    {
+        rep.leftover = staging;
+        rep.destinationError.code = errc::commitNotFlushed;
+        rep.destinationError.message = "the pack is in place, but the system could not confirm that it is written to the storage ("
+                                       + s.error().message + "). Do not remove the storage yet; check the pack there, or export again."
+                                       + (movedAside.empty() ? std::string() : " The export it replaced is kept in the hidden folder '" + pathToUtf8 (staging.filename()) + "' beside it.");
+        rep.state = JobState::completedWithErrors;
+        return rep;
+    }
+    // What was moved aside may now go (the user confirmed replacing it).
+    if (auto s = writeWholeFile (fs, staging / stagingCommittedName, req.jobId + "\n"); ! s.ok()) keepStaging = true;
     if (keepStaging || ! fs.removeTree (staging).ok() || fs.exists (staging)) rep.leftover = staging;
     (void) fs.syncDirectory (parent);
 
@@ -975,6 +1044,24 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
 namespace {
 /** The whole marker file, read through the port; the file is closed when this returns, before anything
  *  in its folder is removed (Windows cannot remove a folder that holds an open file). */
+/** SHA-256 (hex) of a whole file, read through the port; empty when it cannot be read. */
+std::string fileSha256 (ExportFs& efs, const fs::path& file)
+{
+    auto in = efs.openRead (file);
+    if (! in) return {};
+    Sha256 sha;
+    std::vector<char> buf (1 << 16);
+    while (true)
+    {
+        auto n = (*in)->read (buf.data(), buf.size());
+        if (! n) return {};
+        if (*n == 0) break;
+        sha.update (buf.data(), *n);
+    }
+    const auto digest = sha.digest();
+    return toHex (digest.data(), digest.size());
+}
+
 std::optional<std::string> readMarker (ExportFs& efs, const fs::path& file)
 {
     auto in = efs.openRead (file);
@@ -992,6 +1079,18 @@ std::optional<std::string> readMarker (ExportFs& efs, const fs::path& file)
     return text;
 }
 } // namespace
+
+const char* stagingOutcomeName (StagingRecovery::Outcome o)
+{
+    switch (o)
+    {
+        case StagingRecovery::Outcome::removedIncomplete: return "removed_incomplete";
+        case StagingRecovery::Outcome::rolledBack: return "rolled_back";
+        case StagingRecovery::Outcome::committed: return "committed";
+        case StagingRecovery::Outcome::left: return "left";
+    }
+    return "left";
+}
 
 StagingCleanupReport cleanUpStaging (const std::vector<fs::path>& destinations, const std::set<std::string>& running,
                                      const LibraryGuard& guard, ExportFs& efs)
@@ -1024,6 +1123,33 @@ StagingCleanupReport cleanUpStaging (const std::vector<fs::path>& destinations, 
             if (fs::is_symlink (st)) { rep.left.push_back ({ child.path(), "a link, not a staging folder" }); continue; }
             if (! fs::is_directory (st) || ! isUuid (id)) { rep.left.push_back ({ child.path(), "not a staging folder of this app" }); continue; }
             const auto markerPath = child.path() / stagingMarkerName;
+            // An export that was ended while its marker was being written left the folder with nothing in it, or
+            // with only an empty marker (D-52). Such a folder holds nothing of anyone's: it is removed, unless the
+            // job is running. Anything else without a marker is left, as before.
+            {
+                std::size_t entries = 0;
+                bool onlyEmptyMarker = true;
+                for (auto& inside : fs::directory_iterator (child.path(), ec))
+                {
+                    ++entries;
+                    std::error_code sizeEc;
+                    if (inside.path().filename() != fs::path (stagingMarkerName) || ! fs::is_regular_file (inside.symlink_status (sizeEc))
+                        || fs::file_size (inside.path(), sizeEc) != 0 || sizeEc)
+                        onlyEmptyMarker = false;
+                }
+                if (! ec && (entries == 0 || (entries == 1 && onlyEmptyMarker)))
+                {
+                    if (running.count (id)) { rep.left.push_back ({ child.path(), "the job is running" }); continue; }
+                    if (auto s = efs.removeTree (child.path()); ! s.ok() || fs::exists (child.path()))
+                        rep.left.push_back ({ child.path(), "could not be removed: " + errorOf (s).message });
+                    else
+                    {
+                        rep.removed.push_back (child.path());
+                        rep.recovered.push_back ({ id, child.path(), StagingRecovery::Outcome::removedIncomplete, 0, {} });
+                    }
+                    continue;
+                }
+            }
             if (! fs::is_regular_file (fs::symlink_status (markerPath, ec))) { rep.left.push_back ({ child.path(), "no marker file" }); continue; }
             const auto text = readMarker (efs, markerPath);
             auto marker = text ? json::parse (*text) : std::nullopt;
@@ -1033,15 +1159,96 @@ StagingCleanupReport cleanUpStaging (const std::vector<fs::path>& destinations, 
                 continue;
             }
             if (running.count (id)) { rep.left.push_back ({ child.path(), "the job is running" }); continue; }
-            if (fs::exists (child.path() / "replaced") && ! fs::exists (child.path() / "committed"))
+            // Recovery (export-transaction/1). Where did the export stop?
+            StagingRecovery rec;
+            rec.jobId = id;
+            rec.staging = child.path();
+            const fs::path here = child.path();
+            const fs::path dest = given;
+            const std::string targetName = (*marker)["target"].asString();
+            const auto sealText = readMarker (efs, here / stagingSealName);
+            auto seal = sealText ? json::parse (*sealText) : std::nullopt;
+            const bool sealed = seal && (*seal)["format"].asString() == stagingSealFormat && (*seal)["job_id"].asString() == id
+                                && (*seal)["target"].asString() == targetName && ! targetName.empty();
+            bool keep = false;
+            std::string keepWhy;
+            if (! sealed)
             {
-                rep.left.push_back ({ child.path(), "holds a previous export moved aside by an interrupted replace; restore it by hand" });
-                continue;
+                // Never sealed: nothing was put at the destination, so there is nothing to undo. (A folder of
+                // an older build that holds a previous export moved aside is not touched.)
+                if (fs::exists (here / "replaced")) { keep = true; keepWhy = "holds a previous export moved aside by an interrupted replace; restore it by hand"; }
+                rec.outcome = StagingRecovery::Outcome::removedIncomplete;
             }
-            if (auto s = efs.removeTree (child.path()); ! s.ok() || fs::exists (child.path()))
-                rep.left.push_back ({ child.path(), "could not be removed: " + errorOf (s).message });
+            else
+            {
+                const fs::path target = dest / utf8ToPath (targetName);
+                const bool payloadStaged = fs::exists (here / utf8ToPath (targetName));
+                const bool committedNote = fs::exists (here / stagingCommittedName);
+                const std::string besideName = (*seal)["beside_manifest"].asString();
+                if (committedNote || (! payloadStaged && fs::exists (target)))
+                {
+                    // Past the commit point: the pack is in place, so every required file is. Only tidy up.
+                    rec.outcome = StagingRecovery::Outcome::committed;
+                }
+                else
+                {
+                    // Before the commit point: put the destination back as it was. First our manifest, if it
+                    // was put beside the place the pack never reached: it is ours only if its bytes are the
+                    // manifest this export sealed.
+                    rec.outcome = StagingRecovery::Outcome::rolledBack;
+                    if (! besideName.empty())
+                    {
+                        const fs::path placed = dest / utf8ToPath (besideName);
+                        const bool stagedCopy = fs::exists (here / utf8ToPath (besideName));
+                        if (! stagedCopy && fs::is_regular_file (fs::symlink_status (placed, ec)))
+                        {
+                            const std::string found = fileSha256 (efs, placed);
+                            if (found == (*seal)["manifest_sha256"].asString())
+                            {
+                                if (! efs.removeFile (placed).ok() || fs::exists (placed)) { keep = true; keepWhy = "its manifest at the destination could not be removed"; }
+                            }
+                            else
+                                // Not provably this export's: never removed, and said (the report and the job's record carry it).
+                                rec.detail = "'" + besideName + "' at the destination was left in place: "
+                                             + (found.empty() ? "it could not be read, so it cannot be told whether it is this export's manifest"
+                                                              : "its contents are not this export's manifest")
+                                             + "; no pack belongs to it";
+                        }
+                    }
+                    // Then the previous export, back where it was. A place that is taken is never written over.
+                    const fs::path replaced = here / "replaced";
+                    if (fs::is_directory (fs::symlink_status (replaced, ec)))
+                    {
+                        std::vector<fs::path> entries;
+                        for (auto& e : fs::directory_iterator (replaced, ec)) entries.push_back (e.path());
+                        for (const auto& e : entries)
+                        {
+                            const fs::path back = dest / e.filename();
+                            if (fs::exists (back) || ! efs.renameNoReplace (e, back).ok())
+                            {
+                                keep = true;
+                                keepWhy = "the previous export could not be put back (its place is taken); it is in this folder, under 'replaced'";
+                            }
+                            else ++rec.restored;
+                        }
+                    }
+                }
+            }
+            if (keep)
+            {
+                rec.outcome = StagingRecovery::Outcome::left;
+                rec.detail = rec.detail.empty() ? keepWhy : keepWhy + "; " + rec.detail;
+                rep.left.push_back ({ child.path(), keepWhy });
+            }
+            else if (auto s = efs.removeTree (child.path()); ! s.ok() || fs::exists (child.path()))
+            {
+                rec.outcome = StagingRecovery::Outcome::left;
+                rec.detail = "could not be removed: " + errorOf (s).message;
+                rep.left.push_back ({ child.path(), rec.detail });
+            }
             else
                 rep.removed.push_back (child.path());
+            rep.recovered.push_back (std::move (rec));
         }
     }
     return rep;

@@ -60,6 +60,10 @@ bool componentFits (std::string_view name, const NameRules&);
  *  is case-insensitive (conservative: architecture §5.3). */
 std::string collisionKey (std::string_view name, const NameRules&);
 
+/** True if Windows reads `component` (a file or folder name) as a device: CON, PRN, AUX, NUL, COM1 to COM9, LPT1 to
+ *  LPT9, in any case, alone or before a first dot ("con.wav", "NUL.tar.gz"), with trailing spaces ignored. */
+bool isWindowsDeviceName (std::string_view component);
+
 /** Length of a relative path in UTF-16 units (the unit of Windows and FAT path limits). */
 std::size_t pathUtf16Units (std::string_view relativePath);
 

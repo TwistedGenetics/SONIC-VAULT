@@ -452,6 +452,63 @@ int runOrganisationScreenshots (const juce::StringArray& args)
     return ok ? 0 : 1;
 }
 
+/** Owner item 43 (D-55): a PREVIEW for the owner's decision, not a feature. Renders the main window at the
+    approved size (1600 x 1000) as it is, and with "Larger text" done two ways, into images of the same pixel
+    size so what no longer fits can be seen:
+      interface-115 / interface-130   the whole interface scaled (what JUCE's global scale factor does to a
+                                      window of the same size on screen: laid out at 1600/s x 1000/s, drawn at s)
+      text-115 / text-130             only the type sizes scaled, the layout as approved
+    Hidden: reached only by this command-line flag; no menu or preference. No baseline is read or written.
+    SonicVault --larger-text-preview OUTDIR --db FILE --peaks FILE [--select NAME] */
+bool writePreviewPng (const juce::Image& image, const fs::path& file)
+{
+    juce::File f (juce::String (file.string()));
+    f.deleteFile();
+    juce::FileOutputStream stream (f);
+    juce::PNGImageFormat png;
+    const bool ok = stream.openedOk() && png.writeImageToStream (image, stream);
+    if (ok) std::printf ("wrote %s (%d x %d px)\n", f.getFullPathName().toRawUTF8(), image.getWidth(), image.getHeight());
+    return ok;
+}
+
+int runLargerTextPreview (const juce::StringArray& args)
+{
+    const fs::path out = argValue (args, "--larger-text-preview").toStdString();
+    fs::create_directories (out);
+    Theme::setProposedRefinements (true);
+    Theme::setScrollBars (Theme::ScrollBars::onHover);
+    AppModel::Options o;
+    o.database = argValue (args, "--db").toStdString();
+    o.peaks = argValue (args, "--peaks").toStdString();
+    o.audio = false;
+    o.watchFolders = false;
+    o.autoUpdate = false;
+    AppModel model (o);
+    model.setCountsOnCallingThread (true);
+    const auto select = argValue (args, "--select").toStdString();
+    if (! select.empty()) model.selectBySubstring (select);
+    struct Variant { const char* name; float interfaceScale, textScale; };
+    bool ok = true;
+    for (const auto& v : { Variant { "current", 1.0f, 1.0f }, Variant { "interface-115", 1.15f, 1.0f }, Variant { "interface-130", 1.30f, 1.0f },
+                           Variant { "text-115", 1.0f, 1.15f }, Variant { "text-130", 1.0f, 1.30f } })
+    {
+        Theme::setTextScaleForPreview (v.textScale);
+        {
+            MainComponent main (model);   // a new one each time: nothing keeps a font of another size
+            main.setSize (juce::roundToInt (1600.0f / v.interfaceScale), juce::roundToInt (1000.0f / v.interfaceScale));
+            main.refreshAll();
+            main.createComponentSnapshot (main.getLocalBounds(), true, v.interfaceScale);
+            if (! model.waitForWaveforms (60000)) std::fprintf (stderr, "waveforms still being made after 60 s\n");
+            const auto image = main.createComponentSnapshot (main.getLocalBounds(), true, v.interfaceScale);
+            std::printf ("main window, %s: laid out at %d x %d, body text %.2f px on screen\n", v.name, main.getWidth(), main.getHeight(),
+                         (double) (theme().font (F::body).getHeightInPoints() * v.interfaceScale));
+            ok = writePreviewPng (image, out / (std::string ("main-") + v.name + ".png")) && ok;
+        }
+        Theme::setTextScaleForPreview (1.0f);
+    }
+    return ok ? 0 : 1;
+}
+
 /** Renders the main window offscreen at the mockup's reference size, in each browser view. */
 int runScreenshots (const juce::StringArray& args)
 {
@@ -649,6 +706,7 @@ public:
     EditorSelfTest (const juce::StringArray& args, std::function<void (int)> finish) : done (std::move (finish))
     {
         out = argValue (args, "--editor-selftest").toStdString();
+        if (args.contains ("--larger-text-preview")) largerTextOut = argValue (args, "--larger-text-preview").toStdString();   // owner item 43, hidden
         AppModel::Options o;
         o.database = argValue (args, "--db").toStdString();
         o.peaks = argValue (args, "--peaks").toStdString();
@@ -694,6 +752,29 @@ private:
     {
         if (quitAnswer != -1 || ++answerWaits > 100) { answerWaits = 0; return false; }
         return true;
+    }
+    /** Owner item 43 (D-55), preview only, with the hidden --larger-text-preview flag: the editor window as it is,
+        with the whole interface scaled and with only the type sizes scaled, in images of the window's own pixel
+        size. The window is put back exactly as it was before the self-test goes on. */
+    fs::path largerTextOut;
+    void writeLargerTextPreview (sv::editor::gui::EditorWindowA& w)
+    {
+        fs::create_directories (largerTextOut);
+        const auto bounds = w.getBounds();
+        struct Variant { const char* name; float interfaceScale, textScale; };
+        for (const auto& v : { Variant { "current", 1.0f, 1.0f }, Variant { "interface-115", 1.15f, 1.0f }, Variant { "interface-130", 1.30f, 1.0f },
+                               Variant { "text-115", 1.0f, 1.15f }, Variant { "text-130", 1.0f, 1.30f } })
+        {
+            sv::editor::gui::Theme::setTextScaleForPreview (v.textScale);
+            w.setSize (juce::roundToInt ((float) bounds.getWidth() / v.interfaceScale), juce::roundToInt ((float) bounds.getHeight() / v.interfaceScale));
+            w.resized();
+            const auto image = w.createComponentSnapshot (w.getLocalBounds(), true, v.interfaceScale);
+            std::printf ("editor window, %s: laid out at %d x %d\n", v.name, w.getWidth(), w.getHeight());
+            writePreviewPng (image, largerTextOut / (std::string ("editor-") + v.name + ".png"));
+        }
+        sv::editor::gui::Theme::setTextScaleForPreview (1.0f);
+        w.setBounds (bounds);
+        w.resized();
     }
     std::int64_t savedVersions() { return model->database().scalarInt ("SELECT count(*) FROM virtual_recipe_history"); }
     /** True while `ready` is false, for up to 10 s (100 ticks); the step's checks then fail. */
@@ -749,6 +830,7 @@ private:
         {
             case 0:
                 check (host->isVisible() && w.isShowing(), "the editor window opened from the app on the selected sample");
+                check (w.collectionTextFits(), "the \"Into collection\" field's text fits its box: \"" + c.collection + "\"");
                 check (! w.drawsTitleBar() && host->getName().startsWith ("Sample Editor"), "the system title bar carries the window title: " + host->getName().toStdString());
                 check (c.pcm != nullptr && c.pcm->frames() > 0 && c.history.size() == 1, "the source is decoded and the history starts with the opened state");
                 event ({ "stage", 1, 0, "4" });   // Reverse, as a click on its row does
@@ -802,6 +884,7 @@ private:
                 if (f.openedOk()) { f.setPosition (0); f.truncate(); juce::PNGImageFormat().writeImageToStream (img, f); }
                 check (img.getWidth() == w.getWidth() && img.getHeight() == w.getHeight(), "the window rendered to editor-in-app.png ("
                                                                                        + std::to_string (img.getWidth()) + " x " + std::to_string (img.getHeight()) + ")");
+                if (! largerTextOut.empty()) writeLargerTextPreview (w);
                 w.segmented ("Waveform")->setSelected (1, true);   // S-6: the Spectrogram tab, checked at the next ticks
                 spectroPhase = 1;
                 --step;
@@ -1936,7 +2019,8 @@ const char* const buildStatusText =
     "SHOWN BUT NOT WORKING YET (placeholders)\n\n"
     "- Collections tab (top of the window): only a message. Collections, folders and projects are made and used in the "
     "sidebar.\n"
-    "- Export: mono conversion, the pack metadata editor, naming templates and batch variations, and the "
+    "- Export: mono conversion is not offered yet (its method is not validated).\n"
+    "- Export: the pack metadata editor, naming templates and batch variations, and the "
     "kept-renders cleanup are not in the window yet. In the editor, Render to store and the collection field are "
     "unavailable, with their reasons; the tile drags into the sidebar only, not out to a DAW or the Finder.\n"
     "- Edited samples and slices are shown only in the folders and collections you put them in: not under their original, "
@@ -4041,7 +4125,7 @@ private:
                                                        + ", within the word length's dither; limit 1e-3)");
             }
         }
-        const auto xpm = fileBytes (pack / (pack.filename().string() + ".xpm"));
+        const auto xpm = fileBytes (pack / sv::utf8ToPath (sv::pathToUtf8 (pack.filename()) + ".xpm"));
         check (xpm.find ("HARDWARE COMPATIBILITY UNVERIFIED") != std::string::npos, "the MPC program says in the file that its hardware compatibility is unverified");
         const auto manifest = sv::json::parse (fileBytes (pack / sv::exp::manifestFileName));
         bool marked = false;
@@ -4117,6 +4201,7 @@ private:
                 check (model->playing(), "previews: the file as exported plays (B)");
                 sheet->playSide (false);                         // A/B: switch to the source while it plays
                 check (model->playing(), "previews: switching to the source (A) keeps playing");
+                check (hashLibraries() == before, "previews: every file of the library is unchanged after the preview and the A/B switch (rule 1)");
                 snap ("export-04-previews.png");
                 sheet->showPage (ExportSheet::Page::settings);   // stops the preview
                 sheet->setDestination (roots.front());   // inside the library: refused before anything is written
@@ -4203,6 +4288,7 @@ private:
                            "a file outside every library is refused, and the kit builder says so");
                     kit->removeLayer();   // the drop selected pad 10: the kit exported below stays as it was
                     check (kit->spec().pads[9].layers.empty(), "Remove layer takes the dropped sample off pad 10 again");
+                    check (hashLibraries() == before, "kit pads: every file of the library is unchanged after the drops (rule 1)");
                     kit->selectPad (0);   // back to pad 1 for the round robin below
                 }
                 kit->setFormat (ex::ProgramFormat::mpcXpm);
@@ -4294,6 +4380,42 @@ private:
                 check (opened->prepared()->sourceNodeId == packNode->value && ! opened->prepared()->packProjectUuid.empty(),
                        "the sheet exports that pack project (and keeps its previews for it)");
                 opened->close();
+                // A failed export is shown as failed (D-52): the destination folder is removed after planning.
+                {
+                    goneDestination = out / "removed-destination";
+                    fs::create_directories (goneDestination);
+                    ex::ExportScope scope;
+                    scope.items = { { ex::ItemRef::Kind::sample, amen } };
+                    scope.label = "Failing Pack";
+                    sheet = window->showExport (scope);
+                    sheet->setDestination (goneDestination);
+                }
+                step = 14;
+                return;
+            }
+            case 14:
+            {
+                if (waiting (! sheet->planning() && sheet->prepared() != nullptr && sheet->prepared()->canExport(), 300, "the export that will fail was planned")) return;
+                std::error_code ec;
+                fs::remove_all (goneDestination, ec);            // the self-test's own folder, outside every library
+                sheet->pressExport();
+                step = 15;
+                return;
+            }
+            case 15:
+            {
+                if (waiting (sheet->page() == ExportSheet::Page::report, 300, "the failed export reached its report")) return;
+                const auto& o = sheet->outcome();
+                check (o.has_value() && o->report.state == ex::JobState::failed && ! o->report.destinationError.code.empty(),
+                       "an export whose destination is gone is reported as failed, with its reason"
+                       + (o ? std::string (": ") + ex::jobStateName (o->report.state) + ", " + o->report.destinationError.code : std::string (": no outcome")));
+                check (sheet->reportHeadline().startsWith ("Export ended") && sheet->reportStateWord() == "Failed",
+                       "the sheet says so: \"" + sheet->reportHeadline().toStdString() + "\", state \"" + sheet->reportStateWord().toStdString() + "\"");
+                check (hashLibraries() == before, "the failed export left every file of the library unchanged (rule 1)");
+                check (! fs::exists (goneDestination) && o.has_value() && (o->report.target.empty() || ! fs::exists (o->report.target)), "and no pack was written");
+                check (model->database().scalarText ("SELECT state FROM export_jobs ORDER BY id DESC LIMIT 1") == "failed", "the job is recorded as failed in the library");
+                snap ("export-09-failed-report.png");
+                sheet->close();
                 window->mainContent().selectTab (2);
                 step = 12;
                 return;
@@ -4323,6 +4445,7 @@ private:
     ExportSheet* sheet = nullptr;
     KitBuilderSheet* kit = nullptr;
     std::optional<sv::exp::NodeId> packNode;
+    fs::path goneDestination;
     int step = 0, waits = 0, checks = 0, failures = 0;
 };
 
@@ -4404,6 +4527,15 @@ public:
         {
             try { measurement = std::make_unique<InterfaceMeasurement> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); }); }
             catch (const std::exception& e) { std::fprintf (stderr, "measurement failed: %s\n", e.what()); setApplicationReturnValue (1); quit(); }
+            return;
+        }
+        if (args.contains ("--larger-text-preview") && ! args.contains ("--editor-selftest"))   // owner item 43: hidden, preview only
+        {
+            int rc = 1;
+            try { rc = runLargerTextPreview (args); }
+            catch (const std::exception& e) { std::fprintf (stderr, "larger-text preview failed: %s\n", e.what()); }
+            setApplicationReturnValue (rc);
+            quit();
             return;
         }
         if (args.contains ("--screenshot"))

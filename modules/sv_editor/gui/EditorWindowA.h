@@ -251,6 +251,10 @@ public:
         gallery and the comparisons keep it (default). */
     void setDrawsTitleBar (bool draws);
     bool drawsTitleBar() const { return drawTitleBar; }
+    /** The "Into collection" field: its text size for a given width (16 px, stepped down to 14 px until it fits), and
+        whether the text fits the field as laid out now (for the app's self-test). Stream 3, 22 December 2026. */
+    float collectionTextPx (float width) const;
+    bool collectionTextFits() const;
     /** "Sample Editor — <name> <detail>", the title bar's text (for the system title bar). */
     std::string windowTitle() const;
     static constexpr int titleBarHeight = 36;

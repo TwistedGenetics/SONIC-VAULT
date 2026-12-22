@@ -1,10 +1,12 @@
 // Staging folders with markers, start-up cleanup of leftovers, the manifest beside the pack, and the
 // replace path's safety when the commit fails (architecture §7.2, §7.3, §7.5).
 #include "ExportTestSupport.h"
+#include "SourceGuard.h"
 
 #include "sv/core/Json.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <set>
 
 using namespace svtest::exp;
 
@@ -21,6 +23,7 @@ struct Fixture
     MockCatalogue cat;
     NodeId root;
     std::map<std::string, std::string> before;
+    std::optional<SourceGuard> sources;   // rule 1: hashed again when the fixture goes
     Fixture()
     {
         lib = tmp.path / "library";
@@ -29,7 +32,7 @@ struct Fixture
         root = tree.add ("Stage Pack", {}, NodeKind::packProject);
         tree.addItem (root, cat.add (makeOriginal (1, lib / "a.wav", svtest::sine (100, 0.5, 0.2, 44100), 44100, 1)));
         tree.addItem (root, cat.add (makeOriginal (2, lib / "b.wav", svtest::sine (200, 0.5, 0.2, 44100), 44100, 1)));
-        before = snapshot (lib);
+        before = snapshot (lib); sources.emplace (lib);
     }
     ExportPlan plan (ManifestPlacement m = ManifestPlacement::inside)
     {
@@ -148,6 +151,46 @@ TEST_CASE ("staging: cleanup removes only folders it can prove are its own", "[e
     CHECK (snapshot (f.lib) == f.before);
 }
 
+TEST_CASE ("staging: a folder left before its marker was written (empty, or holding only an empty marker) is removed; one that holds anything is left",
+           "[export][staging][safety]")
+{
+    Fixture f;
+    auto fsys = makeRealExportFs();
+    const std::string c1 = "0190c2a1-7e00-7000-8000-0000000000d1", c2 = "0190c2a1-7e00-7000-8000-0000000000d2",
+                      c3 = "0190c2a1-7e00-7000-8000-0000000000d3", c4 = "0190c2a1-7e00-7000-8000-0000000000d4",
+                      c5 = "0190c2a1-7e00-7000-8000-0000000000d5", c6 = "0190c2a1-7e00-7000-8000-0000000000d6";
+    auto dir = [&] (const std::string& id) { const auto p = f.out / (".sv-export-" + id); fs::create_directories (p); return p; };
+    const auto empty = dir (c1);                                   // ended before the marker existed
+    const auto emptyMarker = dir (c2);                             // ended after the marker was created, before it was written
+    { std::ofstream touch (emptyMarker / stagingMarkerName); }
+    const auto running = dir (c3);                                 // empty, but its job is running: left alone
+    const auto holdsFile = dir (c4);                               // no marker, and something inside: never removed
+    std::ofstream (holdsFile / "user.wav") << "keep";
+    const auto markerAndMore = dir (c5);                           // an empty marker and something else: never removed
+    { std::ofstream touch (markerAndMore / stagingMarkerName); }
+    std::ofstream (markerAndMore / "user.wav") << "keep";
+    const auto emptyFolderInside = dir (c6);                       // a folder inside is not "nothing": left
+    fs::create_directories (emptyFolderInside / "Pack");
+
+    const auto rep = cleanUpStaging ({ f.out }, { c3 }, { { f.lib } }, *fsys);
+    std::set<std::string> removed;
+    for (const auto& p : rep.removed) removed.insert (sv::pathToUtf8 (p.filename()));
+    CHECK (removed == std::set<std::string> { ".sv-export-" + c1, ".sv-export-" + c2 });
+    CHECK_FALSE (fs::exists (empty));
+    CHECK_FALSE (fs::exists (emptyMarker));
+    std::map<std::string, std::string> reasons;
+    for (const auto& [path, why] : rep.left) reasons[sv::pathToUtf8 (path.filename())] = why;
+    CHECK (reasons[".sv-export-" + c3] == "the job is running");
+    CHECK (reasons[".sv-export-" + c4] == "no marker file");
+    CHECK (reasons[".sv-export-" + c5] == "the marker does not name this job");
+    CHECK (reasons[".sv-export-" + c6] == "no marker file");
+    CHECK (fs::exists (running));
+    CHECK (readBytes (holdsFile / "user.wav") == "keep");
+    CHECK (readBytes (markerAndMore / "user.wav") == "keep");
+    CHECK (fs::is_directory (emptyFolderInside / "Pack"));
+    CHECK (snapshot (f.lib) == f.before);
+}
+
 TEST_CASE ("manifest beside the pack", "[export][staging][manifest]")
 {
     Fixture f;
@@ -219,7 +262,10 @@ TEST_CASE ("replace: a failed commit puts the previous export back", "[export][s
         CHECK (listNames (f.out) == std::vector<std::string> { "Stage Pack" });
         CHECK (rep.leftover.empty());
     }
-    SECTION ("restoring also fails: the staging folder is kept, and cleanup will not delete it")
+    // D-55 (export-transaction/1): until recovery, the previous export is kept in the staging folder and nothing
+    // deletes it; recovery at the next start then puts it back in its place (before D-55 clean-up only left
+    // the folder with a message, and the user had to move it back by hand).
+    SECTION ("restoring also fails: the staging folder is kept with the previous export in it, and recovery puts it back")
     {
         fsys.faults().failFinalRename = true;
         fsys.faults().failRestore = true;
@@ -227,12 +273,15 @@ TEST_CASE ("replace: a failed commit puts the previous export back", "[export][s
         CHECK (rep.state == JobState::failed);
         REQUIRE_FALSE (rep.leftover.empty());
         CHECK (snapshot (rep.leftover / "replaced" / "Stage Pack") == previous);   // nothing lost
+        CHECK_FALSE (fs::exists (target));                                            // and nothing looks like an export
         auto real = makeRealExportFs();
         const auto clean = cleanUpStaging ({ f.out }, {}, { { f.lib } }, *real);
-        CHECK (clean.removed.empty());
-        REQUIRE (clean.left.size() == 1);
-        CHECK (clean.left[0].second.find ("previous export") != std::string::npos);
-        CHECK (snapshot (rep.leftover / "replaced" / "Stage Pack") == previous);
+        REQUIRE (clean.recovered.size() == 1);
+        CHECK (clean.recovered[0].outcome == StagingRecovery::Outcome::rolledBack);
+        CHECK (clean.recovered[0].restored == 1);
+        CHECK (clean.left.empty());
+        CHECK (snapshot (target) == previous);                                        // the user's previous export, byte for byte
+        CHECK (listNames (f.out) == std::vector<std::string> { "Stage Pack" });
     }
     SECTION ("committed, but the replaced copy cannot be removed: cleanup finishes it later")
     {

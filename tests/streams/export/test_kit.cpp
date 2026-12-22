@@ -2,6 +2,7 @@
 // program; every structural problem is an issue; a layer whose item failed is left out and named. The
 // written kit is checked by prototypes/export/validate_export.py (independent readers) as well.
 #include "ExportTestSupport.h"
+#include "SourceGuard.h"
 #include "sv/export/Kit.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -16,6 +17,7 @@ struct Fixture
     fs::path lib, out;
     MockCatalogue cat;
     std::map<std::string, std::string> before;
+    std::optional<SourceGuard> sources;   // rule 1: hashed again when the fixture goes
     Fixture()
     {
         lib = tmp.path / "library";
@@ -26,7 +28,7 @@ struct Fixture
         for (int i = 3; i <= 5; ++i)
             cat.add (makeOriginal (i, lib / ("Snare " + std::to_string (i - 2) + ".wav"), svtest::noise (0.5, 0.15, 44100, (std::uint32_t) i), 44100, 1, 24));
         cat.add (makeOriginal (6, lib / "Hat.wav", svtest::sine (8000, 0.3, 0.05, 44100, 2), 44100, 2));   // stereo
-        before = snapshot (lib);
+        before = snapshot (lib); sources.emplace (lib);
     }
     static KitLayer layer (std::int64_t id, int lo = 1, int hi = 127, int rr = 0) { return { { ItemRef::Kind::sample, id }, lo, hi, rr }; }
     static KitSpec kit()

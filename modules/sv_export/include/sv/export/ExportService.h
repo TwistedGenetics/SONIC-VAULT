@@ -32,6 +32,7 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -68,6 +69,19 @@ struct ProfileChoice
     bool verified() const { return compatibility == "verified"; }
 };
 /** The profiles, "generic-folder" first, then the others by name. */
+/** What a profile is labelled with until the owner's test says it works (D-51, D-52): empty only for a verified
+ *  profile and for the generic folder (plain WAV files for a computer; no device, no player format).
+ *  The screen label is the badge; the issue is the plan warning that reaches the manifest and the job report. */
+std::string profileScreenLabel (const ProfileChoice&);
+std::string profileUnverifiedIssueCode (const ProfileChoice&);
+std::string profileUnverifiedNote (const ProfileChoice&);
+
+/** Mono conversion needs the renderer's channel method (tg.channels/1), which is proposed and not validated.
+ *  Until the reviewer accepts it, an export that asks for mono is refused, and nothing claims mono output. */
+inline constexpr bool monoConversionValidated = false;
+inline constexpr const char* monoNotAvailableReason =
+    "mono conversion is not available: its channel method (tg.channels/1) is not validated yet";
+
 const std::vector<ProfileChoice>& builtInProfiles();
 const ProfileChoice* findProfile (const std::string& id);
 
@@ -169,6 +183,19 @@ struct ExportServiceConfig
     std::filesystem::path indexDir;           // C6 index (app data)
     std::string appVersion;
     std::uint64_t cacheBudgetBytes = 2ull << 30;
+    /** The file system exports are written through. Unset: the real one. Tests set it to inject faults at a
+     *  chosen stage of the export transaction. */
+    std::function<std::unique_ptr<ExportFs>()> makeFs;
+};
+
+/** An export the app was writing when it stopped, as start-up recovery left it (export-transaction/1). The job is
+ *  recorded as failed, never as completed: nothing had read it back. */
+struct RecoveredJob
+{
+    std::string jobUuid;
+    std::filesystem::path destination;
+    std::string outcome;             // removed_incomplete, rolled_back, committed, left, none_found, pending
+    std::string detail;              // for people
 };
 
 class ExportService
@@ -206,6 +233,9 @@ public:
     /** A preview owner for previews that belong to no pack project (a selection, a folder): its pins are
      *  released when the sheet closes, and by open() at the next start if the app stopped first. */
     static std::string sessionPreviewOwner();
+    /** The exports that were still "running" in the library database when this service opened, and what
+        recovery did for each. Empty when none was. */
+    const std::vector<RecoveredJob>& recoveredAtOpen() const { return recovered_; }
     PreviewStats previewStats (const std::string& owner) const;
 
     /** The pack folder of a finished export, for pack QA after writing (checkPack). */
@@ -215,6 +245,9 @@ private:
     explicit ExportService (ExportServiceConfig);
     ExportServiceConfig config_;
     std::unique_ptr<RenderCache> cache_;
+    std::vector<RecoveredJob> recovered_;
+    std::unique_ptr<ExportFs> newFs() const;
+    void recoverInterruptedExports();
     mutable std::mutex sessionsMutex_;
     std::set<std::string> endedSessions_;      // session owners whose sheet closed
 };

@@ -3,6 +3,7 @@
 // conform. Every export here is checked by prototypes/export/validate_export.py (Python wave, zipfile,
 // its own RIFF reader, and ffprobe when installed), not only by sv_export's own code.
 #include "ExportTestSupport.h"
+#include "SourceGuard.h"
 #include "RenderKeyConformance.h"
 #include "sv/export/RenderCache.h"
 #include "sv/export/Rendering.h"
@@ -190,6 +191,7 @@ struct Fixture
     MockCatalogue cat;
     NodeId root;
     std::map<std::string, std::string> before;
+    std::optional<SourceGuard> sources;   // rule 1: hashed again when the fixture goes
     std::unique_ptr<RenderCache> cache;
     fs::path sourceMap;
     std::map<std::int64_t, sv::recipe::Recipe> recipes;   // virtual sample id -> recipe (test stand-in)
@@ -235,7 +237,7 @@ struct Fixture
         add (tones, 6, "sub 88k2 32 mono.wav", svtest::sine (40, 0.5, 0.2, 88200), 88200, 1, b32);
         tree.addItem (tones, cat.add (makeVirtual (10, "Kick variation", cat.at ({ ItemRef::Kind::sample, 1 }))));
         recipes[10] = { cat.at ({ ItemRef::Kind::virtualSample, 10 }).recipeHash, cat.at ({ ItemRef::Kind::virtualSample, 10 }).sourcePcmHash };
-        before = snapshot (lib);
+        before = snapshot (lib); sources.emplace (lib);
 
         sv::json::Value m = sv::json::Value::object();
         for (int id = 1; id <= 6; ++id) m.set (std::to_string (id), sv::pathToUtf8 (cat.at ({ ItemRef::Kind::sample, id }).sourcePath));
@@ -358,7 +360,13 @@ TEST_CASE ("convert: an explicit target converts only what does not conform", "[
         CHECK (it["output_format"]["sample_rate"].asNumber() == 44100);
         CHECK (it["output_format"]["bit_depth"].asNumber() == 16);
         CHECK (it["output_format"]["channels"].asNumber() == it["source_format"]["channels"].asNumber());   // channels kept (0)
-        CHECK (it["output_format"]["dither"].asString() == (it["method"].asString() == "render" ? "tpdf" : "none"));
+        // Dither policy (D-55, proposed): a render is dithered only where the word length is really reduced:
+        // a recipe's result, a float or longer source, or a resampled one; never a copy.
+        const auto& sf = it["source_format"];
+        const bool reduces = it["method"].asString() == "render"
+                             && (! it["recipe_hash"].asString().empty() || sf["float"].asBool() || sf["bit_depth"].asNumber() > 16 || sf["sample_rate"].asNumber() != 44100);
+        INFO (it["source_format"]["sample_rate"].asNumber() << " Hz, " << sf["bit_depth"].asNumber() << " bit, method " << it["method"].asString());
+        CHECK (it["output_format"]["dither"].asString() == (reduces ? "tpdf" : "none"));
     }
     const int rc = validate (rep.target, f.sourceMap);
     if (rc == -1) SKIP ("python3 was not found when configuring; the independent readers did not run");
@@ -405,7 +413,13 @@ TEST_CASE ("rendering failures are per item; a changed source is caught before r
         auto src2 = f.source (*fsys, renderer, other, job2);
         const auto rep2 = runExport (plan2, f.request (f.out / "again", TargetKind::folder, job2), *fsys, *src2);
         INFO (itemErrors (rep2));
-        REQUIRE (rep2.state == JobState::completedWithErrors);
+        // Every item of this plan failed, so no pack is written at all and the job failed (D-52, 22 December: before,
+        // a folder holding only a manifest was written and the job was "completed with errors"). Each item still
+        // carries the renderer's own error, which is what this section is about.
+        REQUIRE (rep2.state == JobState::failed);
+        CHECK (rep2.destinationError.code == errc::nothingWritten);
+        CHECK (rep2.count (ItemState::done) == 0);
+        CHECK (listNames (f.out / "again").empty());
         for (const auto& p : plan2.items)
             if (p.method == PlannedItem::Method::render && p.info.ref.id != 3 && p.info.ref.id != 10)
                 CHECK (rep2.items[p.index].code == "unsupported_settings");

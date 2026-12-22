@@ -4,6 +4,7 @@
 // case-insensitive emulation on every platform, on the real file system whichever kind it is, and with a
 // probe that cannot be created or removed (case_probe_failed: an error, never a pass).
 #include "ExportTestSupport.h"
+#include "SourceGuard.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <set>
@@ -26,6 +27,7 @@ struct Fixture
     NodeId root;
     std::int64_t nextId = 1;
     std::map<std::string, std::string> before;
+    std::optional<SourceGuard> sources;   // rule 1: hashed again when the fixture goes
 
     Fixture()
     {
@@ -42,7 +44,7 @@ struct Fixture
         add (root, echoUpper + ".wav", 60);
         add (root, "fr/" + echoLower + ".wav", 61);
         add (root, "Snare.wav", 200);
-        before = snapshot (lib);
+        before = snapshot (lib); sources.emplace (lib);
     }
     void add (NodeId node, const std::string& file, double hz)
     {

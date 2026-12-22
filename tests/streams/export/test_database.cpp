@@ -4,6 +4,7 @@
 // mirror is checked without cache_pins (the schema on a stream branch) and with it (the proposal applied
 // here, or migration 12 when it is built in, as on the integration branch).
 #include "ExportTestSupport.h"
+#include "SourceGuard.h"
 #include "sv/core/Hash.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
@@ -32,6 +33,7 @@ struct Library
     std::int64_t kick = 0, pad = 0, virt = 0;
     std::string recipeHash;
     std::map<std::string, std::string> before;
+    std::optional<SourceGuard> sources;   // rule 1: hashed again when the fixture goes
 
     Library()
     {
@@ -40,7 +42,7 @@ struct Library
         svtest::WavOptions b24;   b24.bits = 24;
         svtest::writeWav (root / "Drums" / "Kick.wav", svtest::sine (55, 0.8, 0.2, 44100), 44100, 1, smpl);
         svtest::writeWav (root / "Pads" / "Pad 48k.wav", svtest::sine (220, 0.5, 0.3, 48000, 2), 48000, 2, b24);
-        before = snapshot (root);
+        before = snapshot (root); sources.emplace (root);
         dbFile = tmp.path / "library.sqlite";
         {
             auto d = sv::db::openLibraryDatabase (dbFile);

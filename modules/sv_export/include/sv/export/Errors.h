@@ -46,6 +46,8 @@ inline constexpr const char* renderMismatch = "render_mismatch";                
 inline constexpr const char* insideLibrary = "inside_library";                  // C6: an area folder inside a library
 inline constexpr const char* recipeUnavailable = "recipe_unavailable";          // no recipe for a virtual sample
 inline constexpr const char* nameNotAccepted = "name_not_accepted";                // the destination's file system does not take a name as planned
+inline constexpr const char* commitNotFlushed = "commit_not_flushed";            // the pack is in place; its flush to the storage failed (D-55)
+inline constexpr const char* nothingWritten = "nothing_written";                    // every file of the export failed: no pack is written
 inline constexpr const char* caseProbeFailed = "case_probe_failed";            // the destination's case behaviour is unknown
 } // namespace errc
 

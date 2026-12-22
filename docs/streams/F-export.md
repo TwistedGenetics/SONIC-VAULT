@@ -727,3 +727,63 @@ the ANSI code page, and the pack's name has an "ä", so the check looked for ano
   (`manifestFileName`, `stagingMarkerName`, the render store's hexadecimal ids).
 - At `6329a85a` (Linux): F's tests, 152: 150 passed, 2 skipped (the read-only case as root; no small volume);
   `--export-selftest` 40/40. **Not verified:** Windows.
+
+### Session of 22 December 2026, D-52 and D-53: Stream 3 (Product, Export and Beta Integration)
+
+Branch `integration-work/F-d52`, from `origin/integration/2026-12-14` at `e392b525`. The owner's direction D-53
+made the former Stream F "Stream 3". The lead's list of 08:57 UTC, priority 1 first. Every result is
+implementation-reported; the reviewer's package is `docs/parallel/review-04/stream-3.md`.
+
+**Done (P1)**
+1. **Export failure safety.** A matrix of failure points as folder and ZIP, manifest inside and beside; a separate
+   program ends itself at every file an export creates; the app's service records a failed and a stopped job.
+   Fixed: an export none of whose files could be written wrote a manifest-only pack and was reported completed
+   with errors; the report page told a failed export "Read back: 0 problems".
+2. **Source files unchanged.** A guard on every library fixture and on the integration library; the self-test
+   checks the hashes after previews, kit drops and a failed export.
+3. **Labels.** One source for every label; SFZ and Decent Sampler are now labelled too ("untested in a player");
+   the service refuses mono; tests fail when a label is missing or a text claims mono.
+4. **Beta documents** in `docs/beta/0.2.0-test-1/`: migration and recovery, the owner's checklist, known
+   limitations.
+5. **GUI and workflow consistency pass**: `docs/beta/0.2.0-test-1/GUI-CONSISTENCY.md`.
+
+**Done (P2, in part)**
+- The search for narrow-string paths across the whole tree: `docs/parallel/review-04/stream-3-appendix-narrow-paths.md`.
+- The workflow review is in the stream's report to the lead (a proposal; no workflow file was changed).
+
+**Not done**
+- P2: the macOS / FAT32 / exFAT matrix, and the further Windows-name cases (combining marks, emoji, right-to-left
+  names, device names, long non-ASCII paths).
+- P3 (deferred by the lead): hardware acceptance procedures for MPC Live 3, Polyend Tracker, Ableton Push 3 and
+  Dirtywave M8.
+- The pack builder's screens (F-13) and storing pack details (a schema change).
+
+**Results** at `8edd60a9`: the whole gui suite 717 tests, 710 passed, 4 failed (the four intended gating failures),
+3 skipped; Stream 3's tests `export:` 127 passed and 2 skipped, `integration:` 31 of 31; app self-tests export
+47/47, editor 60/60, integration 103/103. No sanitizer build (no threading changed).
+
+**Follow-up of 22 December, 10:10 UTC** (the lead's two items; `5adeae08`)
+
+Fixes outside Stream 3's own files, by former owner:
+
+| Former owner | File | What | Check |
+|---|---|---|---|
+| C (editor) | `modules/sv_editor/gui/EditorWindowA.cpp`, `.h` | The "Into collection" field's text is fitted to its box: 16 px, stepped down by half pixels to 14 px until it fits. "Not connected to collections yet" was cut at 16 px. The editor is not a screenshot baseline | the editor self-test: `collectionTextFits()` |
+
+Left for Stream 1 (its files are being edited): nothing from the list was a plain defect in `AppModel.*`,
+`Panels.*`, `MainComponent.*` or the organisation files. The two "Phase 3" sentences are owner item 32 and were
+not touched. The other items of `GUI-CONSISTENCY.md` section 2 need a choice (wording, button height, title
+style), not a fix.
+
+In Stream 3's files:
+- **The marker-less staging folder.** The start-up clean-up now removes a `.sv-export-<uuid>` folder that is
+  empty or holds only an empty marker file, unless its job is running. A folder that holds anything else is left,
+  as before. Tests: `test_staging.cpp` (six look-alikes), and the crash test now expects the folder gone when the
+  process ended at the marker.
+- **Windows device names.** `CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9` (alone or before a first
+  dot) are refused in the pre-flight by rule on a system that refuses them (Windows), never probed. Test:
+  `test_destination_names.cpp`, through the Windows-names emulation.
+
+Results at `5adeae08` (one rebuild, 258 s): Stream 3's tests 162, 160 passed, 2 skipped (the read-only case as root;
+no small volume); app self-tests export 47/47, editor 61/61 (was 60), integration 103/103. The whole suite was not
+run again. Not run on Windows.

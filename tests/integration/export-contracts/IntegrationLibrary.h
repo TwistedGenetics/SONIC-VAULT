@@ -11,6 +11,7 @@
 #include "sv/library/Library.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <exception>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -58,6 +59,13 @@ struct IntegrationLibrary
     int migrationsApplied = 0;
     int initialSchema = 0;                              // the released fixture's, before sv_db migrated it (0: fresh)
 
+    /** Rule 1 in every test that uses this library (D-52): every source file is hashed again when the library goes. */
+    ~IntegrationLibrary()
+    {
+        if (std::uncaught_exceptions() != 0 || sourcesBefore.empty()) return;
+        INFO ("source files under " << sv::pathToUtf8 (root) << " (rule 1: only read, never changed)");
+        CHECK (hashTree (root) == sourcesBefore);
+    }
     IntegrationLibrary (LibraryOrigin origin, const std::vector<SourceSpec>& sources)
     {
         root = tmp.path / "Library";

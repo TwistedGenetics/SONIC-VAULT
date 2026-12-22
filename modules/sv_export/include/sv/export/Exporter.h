@@ -59,6 +59,12 @@ struct LibraryGuard
 inline constexpr const char* stagingPrefix = ".sv-export-";
 inline constexpr const char* stagingMarkerName = "sv-export-staging.json";
 inline constexpr const char* stagingMarkerFormat = "sv-export-staging/1";
+/** Written in the staging folder when everything is staged and flushed, before anything is put at the
+ *  destination (export-transaction/1): {format, job_id, target, beside_manifest, manifest_sha256, replacing}. */
+inline constexpr const char* stagingSealName = "sealed";
+inline constexpr const char* stagingSealFormat = "sv-export-sealed/1";
+/** Written in the staging folder after the pack was put in place (the commit point). */
+inline constexpr const char* stagingCommittedName = "committed";
 
 /** Name of the manifest written beside a pack (ManifestPlacement::beside). */
 std::string besideManifestName (const std::string& rootName);
@@ -227,10 +233,29 @@ std::string buildManifest (const ExportPlan&, const std::vector<ItemOutcome>&, c
  *  the given destination folders (those recorded in export_jobs), and removes a child only if it is a real
  *  folder named `.sv-export-<uuid>`, holds a regular-file marker of this format naming the same job id,
  *  and that job is not running. Everything else is left and listed with the reason. */
+/** What start-up recovery found and did for one interrupted export (export-transaction/1). */
+struct StagingRecovery
+{
+    enum class Outcome
+    {
+        removedIncomplete,   // never sealed: nothing had been put at the destination; the staging folder is gone
+        rolledBack,          // sealed, the pack not in place: our manifest removed, the previous export put back
+        committed,           // the pack was in place (past the commit point): only the staging folder was tidied
+        left                 // something could not be undone or removed: the staging folder stays, with the reason
+    };
+    std::string jobId;
+    std::filesystem::path staging;
+    Outcome outcome = Outcome::left;
+    std::size_t restored = 0;        // entries of a previous export put back
+    std::string detail;              // why it was left
+};
+const char* stagingOutcomeName (StagingRecovery::Outcome);
+
 struct StagingCleanupReport
 {
     std::vector<std::filesystem::path> removed;
     std::vector<std::pair<std::filesystem::path, std::string>> left;
+    std::vector<StagingRecovery> recovered;   // one per staging folder of this app that was not running
 };
 StagingCleanupReport cleanUpStaging (const std::vector<std::filesystem::path>& destinationFolders,
                                      const std::set<std::string>& runningJobIds, const LibraryGuard&, ExportFs&);
