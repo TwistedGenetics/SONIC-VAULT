@@ -86,12 +86,12 @@ every branch and runs one CI matrix for the consolidated build.
 How it is counted: an entry scores **half** when its correction is committed and **full** when its regression tests pass and its `fixes/<ID>.md`
 exists. Work not committed scores nothing. FIXED is not VERIFIED: that needs the consolidated CI run on macOS.
 
-| Stream | Entries | Corrections committed | Tests passed | Score at 20:16 |
+| Stream | Entries | Corrections committed | Tests passed | Score at 20:18 |
 |---|---|---|---|---|
 | A | 4 | 4 | 4 (001, 011, 014, 022; Linux). Before merging: a run on about 3,000 real files, and what the keys act on when a search hides the selection | 100 % of tests, not merged |
 | B | 10 (with the badge) | 10 | 9 (all but 006; Linux). 006: Equal passes; Sensitivity reaches the detector but hardly changes the result, a proposal follows | 95 % |
 | C | 5 | 5 | 5 (Linux). The lead read all 1,916 changed test names: each only loses Vocal effect, none gains a category. Full suite queued | 100 % of tests, not merged |
-| D | 4 (005, 007, 015, DSP-Lab) | 4 | 2 (005 with simulated MIDI ports; 015 investigated). 007 waits for the reviewer; the DSP-Lab run's failed rows are explained: 4 a fixture with no single fundamental, 2 a documented refusal, 1 SV-ENG-001; the report is not written | 75 % |
+| D | 4 (005, 007, 015, DSP-Lab) | 4 | 3 (005 with simulated MIDI ports; 015 investigated; DSP-Lab report written, 8 failed rows explained in it). 007 is built, off, and waits for the reviewer. Merged | 88 % |
 | F | 1 (SV-ENG-001, added 19:46) | 1 (not built) | 0 | 50 % |
 | Second wave | 4 (010 with item 3; analyse selected; 43; 32) | 4 | 3 (010 merged; analyse selected; 43). 32 waits for its before and after images | 88 % |
 

@@ -3,7 +3,7 @@
 Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any interruption, read this first, then act on
 "Exact next actions". History is in `SESSION-2026-12-14.md`; the model is in `ADAPTIVE-MODEL.md`.
 
-**Updated:** 22 December 2026, 20:16 UTC. **State: RUNNING.**
+**Updated:** 22 December 2026, 20:18 UTC. **State: RUNNING.**
 
 ## Objective (D-57)
 
@@ -24,8 +24,9 @@ written by B, analyse-selected by C. A also uses the worktree `sv-wt/int-A-edit`
 (loop points lost in rendered WAVs; `sv-wt/int-F`, `integration-work/fix-F`). All first-wave
 corrections are written and pushed; the work now is building and testing, one build at a time.
 
-**State:** E merged into the local integration branch (`d6d41aea`, not pushed). A and C pass their tests and wait for one last run each; B has one
-small build left; D writes the DSP-Lab report; F (SV-ENG-001) waits for its first build. Scores: DEFECT-REGISTER.md, progress table.
+**State:** E and D merged into the local integration branch (`5127f052`, then CI steps for the
+selection and MIDI self-tests; not pushed). A and C pass their tests and wait for one last run each; B has one
+small build left; F (SV-ENG-001) waits for its first build. Scores: DEFECT-REGISTER.md, progress table.
 
 ## Commits
 
