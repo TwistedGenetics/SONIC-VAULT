@@ -221,6 +221,20 @@ at GitHub (`Failed to CreateArtifact ... Request timeout`), so that artifact is 
 (the same tree without A's test fix and records): gui suite 661/664, only the 3 intended; editor, evidence and integration self-tests exit 0,
 0 sanitizer reports.
 
+**Run 24 (`b04b31bd`, run 50951330923, 22 Dec 02:06 to about 03:00): one platform has failures beyond the intended ones.** Run 23 plus
+F-gui3, B-d51c, C-d51c, A-beta5 and the lead's `e063d97a` (C's harness finding H1 gating: **four intended failures from this run on**:
+key/0.3.0, the S-5 harness, H1, `ai_dsp_port_validation_report`). macOS 697/701, Linux ASan/UBSan 692/696 with no sanitizer report, macOS
+TSan 694/698 with no warning, Linux GUI passed: only the four intended. **Windows 676/684: four more failures**, F's new profile read-back
+tests for generic-folder, sfz, decent-sampler and ableton-push-3 (`test_export_service.cpp(597)`: the export job did not complete, 0 files
+read back). Cause as inferred by F (the log held no error text; not verified on Windows): these four profiles plan names with APFS rules
+and the test's names carry `?`, `*` and a trailing dot, which Windows refuses; nothing checked a plan's names against the destination's
+file system, so such an export started and then failed. A defect in the export since `0548a374` (1 December), on Windows and by the same
+reasoning on macOS writing to an exFAT or FAT32 card (not tested). Fix `8d8ce959` (F-gui4): the pre-flight probes the destination and
+refuses with `name_not_accepted` before anything is written. macOS DMG of this run: SHA-256
+`eb01f66fe25168d351e31bc81fa8765465e8cc47dd104d43c39ed8bb839415b2`; every job linked SQLite 3.55.0 where printed (A's record).
+**Locally at `f4b48ef9`** (run 24's tree plus B-d51d, E-app3, A-beta6, F-gui4; 03:24): gui suite 702/706, only the four intended; editor,
+evidence and integration self-tests exit 0, 0 sanitizer reports.
+
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks
 (rows "Rendering" and "Organisation and editor GUI" above), and the migration register updated.
