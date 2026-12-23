@@ -1570,7 +1570,15 @@ void Browser::paint (juce::Graphics& g)
             g.drawText (playText, playBox, juce::Justification::centred);
         }
         float x = pad;
-        if (m->collection)
+        if (model.groupsBelow())
+        {
+            // D-61: the path stands above the list (ListPath), so the toolbar says how many there are.
+            const auto n = m->originals + m->virtualItems;
+            g.setColour (t.colour (C::ink));
+            g.setFont (bf);
+            g.drawText (juce::String (n) + (n == 1 ? " sample" : " samples"), juce::Rectangle<float> (x, 0, std::max (0.0f, orderBox.getX() - x - 10), th), juce::Justification::centredLeft, true);
+        }
+        else if (m->collection)
         {
             // The collection's own icon in its colour (screen 07: the gold crate), the collection icon otherwise.
             const auto accent = m->colour ? juce::Colour::fromString ("ff" + juce::String (m->colour->substr (1))) : t.colour (C::amber);

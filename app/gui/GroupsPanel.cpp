@@ -865,7 +865,7 @@ struct GroupsPanel::Impl
         }
     }
     int drawn = 0;
-    void addMenu()
+    juce::PopupMenu newMenu()
     {
         juce::PopupMenu m;
         juce::Component::SafePointer<GroupsPanel> safe (&self);
@@ -873,7 +873,7 @@ struct GroupsPanel::Impl
         const auto info = chosen > 0 ? model.organisation().node (virt::NodeId { chosen }) : sv::Result<virt::NodeInfo> (sv::Error { "none", {} });
         if (info && virt::childAllowed (info->kind, virt::NodeKind::folder))
             m.addItem (juce::String::fromUTF8 (("New folder in \xE2\x80\x9C" + info->name + "\xE2\x80\x9D").c_str()), [safe, id = chosen] { if (safe != nullptr) safe->create (id, virt::NodeKind::folder); });
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&self).withTargetScreenArea (self.localAreaToGlobal (plusButton())));
+        return m;
     }
     void foldAll (bool closed)
     {
@@ -1022,7 +1022,7 @@ void GroupsPanel::mouseUp (const juce::MouseEvent& e)
     impl->pressed = 0;
     if (impl->dragging()) { impl->copying = e.mods.isAltDown(); impl->at = e.position; impl->replan(); impl->drop(); return; }
     if (e.mods.isPopupMenu() || e.mouseWasDraggedSinceMouseDown()) return;
-    if (impl->plusButton().contains (e.getPosition())) { impl->addMenu(); return; }
+    if (impl->plusButton().contains (e.getPosition())) { newMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (impl->plusButton()))); return; }
     if (impl->moreButton().contains (e.getPosition())) { impl->moreMenu(); return; }
     if (e.y < headingHeight()) { setOpen (! impl->open); return; }
     const auto h = impl->hit (e.position);
@@ -1170,6 +1170,7 @@ juce::Point<int> GroupsPanel::chevronOf (std::int64_t node)
     return i < 0 ? juce::Point<int>() : juce::Point<int> ((int) (impl->padOf (impl->rowOf (i)) + slot / 2), r.getCentreY());
 }
 int GroupsPanel::rowCount() { impl->sync(); return (int) impl->lines.size(); }
+juce::PopupMenu GroupsPanel::newMenu() { return impl->newMenu(); }
 juce::String GroupsPanel::foundText() const { return impl->found; }
 juce::TextEditor* GroupsPanel::renameField() const { return impl->rename.get(); }
 juce::TextEditor& GroupsPanel::findField() { return impl->find; }

@@ -29,7 +29,7 @@ run () {        # name, then the app's arguments; logs in $R/name
   local D=$R/$name; rm -rf "$D"; mkdir -p "$D/LOG"
   local opts; opts=$(env | grep -E '^(ASAN|UBSAN|TSAN)_OPTIONS=' | sed "s#$R/LOG#$D/LOG#g")
   local start=$(date +%s)
-  env $opts xvfb-run -a -s "-screen 0 1920x1200x24" "$APP" "$@" > "$D/out.txt" 2>&1
+  env $opts xvfb-run -a -s "-screen 0 1920x1200x24" "$APP" "$@" ${SV_APP_ARGS:-} > "$D/out.txt" 2>&1   # SV_APP_ARGS: for all of them, such as --groups-area (D-61)
   echo "$name: exit $? in $(( $(date +%s) - start )) s" | tee -a "$R/summary.txt"
 }
 for t in editor evidence integration selection midi similarity export; do

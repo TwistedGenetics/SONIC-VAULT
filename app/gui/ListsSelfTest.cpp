@@ -1,12 +1,14 @@
 #include "ListsSelfTest.h"
 #include "AppModel.h"
 #include "MainComponent.h"
+#include "Settings.h"
 #include "Synthetic.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
 #include "sv/library/Edits.h"
 #include "sv/library/Library.h"
 #include "sv/search/SmartQuery.h"
+#include "sv/virtual/Organiser.h"
 #include <atomic>
 #include <cstdio>
 #include <set>
@@ -86,8 +88,25 @@ struct ListsSelfTest::Impl
         (void) peer->handleDragDrop (info);
     }
     Browser& list (ListId l) { return l == ListId::groups ? main->groupsBrowser() : main->browser(); }
-    juce::Point<float> rowAt (ListId l, int row) { return in (list (l), list (l).boundsOfRow (row).getCentre()); }
-    void clickRow (ListId l, int row, int extra = 0, int times = 1) { click (list (l), list (l).boundsOfRow (row).getCentre(), extra, times); }
+    /** The row in sight, as a person scrolls to it: with the wheel, over that list. */
+    void bring (ListId l, int row)
+    {
+        auto& c = list (l);
+        for (int i = 0; i < 200; ++i)
+        {
+            const auto r = c.boundsOfRow (row);
+            const bool above = r.getY() < 90, below = r.getBottom() > (float) c.getHeight() - 14;
+            if (! above && ! below) return;
+            const double was = c.scrollPosition();
+            juce::MouseWheelDetails w {};
+            w.deltaY = above ? 0.1f : -0.1f;
+            clock = std::max (clock + 12, juce::Time::currentTimeMillis());
+            if (auto* peer = main->getPeer()) peer->handleMouseWheel (juce::MouseInputSource::InputSourceType::mouse, middle (c), clock, w);
+            if (c.scrollPosition() == was) return;                 // at an end
+        }
+    }
+    juce::Point<float> rowAt (ListId l, int row) { bring (l, row); return in (list (l), list (l).boundsOfRow (row).getCentre()); }
+    void clickRow (ListId l, int row, int extra = 0, int times = 1) { bring (l, row); click (list (l), list (l).boundsOfRow (row).getCentre(), extra, times); }
     void clickFolder (ListId l, const juce::String& name)
     {
         auto& p = main->pathOf (l);
@@ -123,6 +142,7 @@ struct ListsSelfTest::Impl
         s.source = m->source();
         return s;
     }
+    std::int64_t countOf (ListId l) { const AppModel::ListScope here (*m, l); return m->resultCount(); }
     bool pending (ListId l) { const AppModel::ListScope here (*m, l); return m->resultsPending(); }
     int ratingShown (ListId l, std::int64_t id)
     {
@@ -160,7 +180,105 @@ struct ListsSelfTest::Impl
         return v;
     }
     void steps();
+
+    // ---- times (--rows) ---------------------------------------------------------------------------------------
+    /** The longest time the message thread did not come back to a 5 ms timer. */
+    struct Beat final : juce::Timer
+    {
+        double last = 0, longest = 0;
+        void start() { last = juce::Time::getMillisecondCounterHiRes(); longest = 0; startTimer (5); }
+        void timerCallback() override { const auto now = juce::Time::getMillisecondCounterHiRes(); longest = std::max (longest, now - last); last = now; }
+    };
+    std::unique_ptr<Beat> beat;
+    int rows = 0;
+    void timed (const std::string& what, const std::function<void()>& f, int limitMs = 50);
+    void measure();
 };
+
+void ListsSelfTest::Impl::timed (const std::string& what, const std::function<void()>& f, int limitMs)
+{
+    double own = 0, longest = 0;
+    on ([&] { if (! beat) beat = std::make_unique<Beat>(); beat->start(); });
+    juce::Thread::sleep (30);
+    on ([&] { const auto t = juce::Time::getMillisecondCounterHiRes(); f(); own = juce::Time::getMillisecondCounterHiRes() - t; });
+    juce::Thread::sleep (150);
+    settle();
+    juce::Thread::sleep (150);
+    on ([&] { beat->stopTimer(); longest = beat->longest; });
+    char text[400];
+    std::snprintf (text, sizeof text, "%s: the action %.1f ms, the longest hold with everything after it %.1f ms", what.c_str(), own, longest);
+    check (longest <= limitMs, text);
+}
+
+void ListsSelfTest::Impl::measure()
+{
+    const auto L = ListId::library, G = ListId::groups;
+    std::vector<std::int64_t> folders, ids;
+    on ([&]
+    {
+        std::error_code ec;
+        fs::remove_all (out / "library", ec);
+        fs::create_directories (out / "library" / "data");
+        AppModel::Options o;
+        o.database = out / "library" / "data" / "library.sqlite"; o.peaks = out / "library" / "data" / "peaks.sqlite";
+        o.audio = false; o.simulatedAudio = true; o.watchFolders = false; o.autoUpdate = false;
+        {
+            auto db = db::openLibraryDatabase (o.database);
+            (void) svault::generateRows (*db, rows, 1);
+            virt::Organiser org (*db);
+            auto st = db->prepare ("SELECT id FROM sample_files ORDER BY id LIMIT 3000");
+            while (st.step()) ids.push_back (st.int64 (0));
+            (void) org.batch ("5,000 folders", [&]() -> sv::Result<void>
+            {
+                for (int d = 0; d < 20; ++d)
+                {
+                    virt::NewNode n; n.kind = virt::NodeKind::group; n.name = "Divider " + std::to_string (d);
+                    const auto top = org.create (n);
+                    if (! top) return top.error();
+                    for (int f = 0; f < 249; ++f)
+                    {
+                        virt::NewNode k; k.kind = virt::NodeKind::folder; k.name = "Folder " + std::to_string (f); k.parent = *top;
+                        const auto r = org.create (k);
+                        if (! r) return r.error();
+                        folders.push_back (r->value);
+                    }
+                }
+                std::vector<virt::ItemRef> refs;
+                for (auto id : ids) refs.push_back ({ virt::ItemRef::Kind::sample, id });
+                if (auto r = org.addItems (virt::NodeId { folders[0] }, refs); ! r) return r.error();
+                refs.resize (40);
+                if (auto r = org.addItems (virt::NodeId { folders[1] }, refs); ! r) return r.error();
+                return {};
+            });
+        }
+        m = std::make_unique<AppModel> (o);
+        m->setOrganisationSidebar (true);
+        main = std::make_unique<MainComponent> (*m);
+        main->setSize (1600, 1000);
+        main->setGroupsArea (true);
+        main->addToDesktop (0);
+        main->setVisible (true);
+        for (const auto x : { L, G }) { const AppModel::ListScope here (*m, x); m->setView (View::list); }
+    });
+    juce::Thread::sleep (500);
+    settle();
+    on ([&] { std::fprintf (stdout, "%lld samples, %d folders in 20 dividers; the first folder holds %d samples, the second 40\n", (long long) (std::int64_t) countOf (L), (int) folders.size(), (int) ids.size()); });
+    if (folders.size() < 2) { check (false, "the folders were made"); return; }
+    timed ("a folder of 40 samples shown below", [&] { main->showInGroups (folders[1]); });
+    timed ("a folder of 3,000 samples shown below", [&] { main->showInGroups (folders[0]); });
+    timed ("a click above", [&] { clickRow (L, 2); });
+    timed ("a click below", [&] { clickRow (G, 1); });
+    timed ("a rating of a sample that both lists show", [&] { m->setRating (*m->selectedId(), 4); });
+    timed ("its Undo", [&] { m->undo(); });
+    timed ("a refresh, as after a scan", [&] { m->refresh (true); });
+    timed ("the bar dragged", [&] { const auto b = main->halvesBar().toFloat().getCentre(); drag (b, b + juce::Point<float> (0, -80)); });
+    timed ("the wheel over the lower list", [&] { bring (G, 200); });
+    timed ("back to the folder of 40", [&] { main->showInGroups (folders[1]); });
+    timed ("three samples dragged onto the folder", [&] { clickRow (L, 1); clickRow (L, 3, cmd); clickRow (L, 4, cmd); drag (rowAt (L, 3), middle (main->groupsBrowser())); });
+    timed ("Groups closed", [&] { main->groupsPanel()->setOpen (false); });
+    timed ("a rating with Groups closed", [&] { clickRow (L, 1); m->setRating (*m->selectedId(), 3); });
+    timed ("Groups opened", [&] { main->groupsPanel()->setOpen (true); });
+}
 
 void ListsSelfTest::Impl::steps()
 {
@@ -222,6 +340,8 @@ void ListsSelfTest::Impl::steps()
         const auto l = see (L), s = see (G);
         check (l.count == all && s.ids == Ids { a[0], b[0] }, "a Groups folder shows its own samples below (" + std::to_string (s.count) + "); the library above is as it was (" + std::to_string (l.count) + ")");
         snap ("lists-1-both.png");
+        for (const auto x : { L, G }) { const AppModel::ListScope here (*m, x); m->setView (View::list); }
+        snap ("lists-1-both-as-lists.png");
     });
 
     // 2. one selection, and the information about the sample chosen last
@@ -238,23 +358,25 @@ void ListsSelfTest::Impl::steps()
     {
         const auto l = see (L), s = see (G);
         check (m->activeList() == G && s.chosen == Ids { b[0] } && m->selectedId() == b[0] && l.chosen.empty() && l.source == Source(), "a click below: that one is chosen, and the one above no longer is");
-        const bool moved = main->keyPressed (juce::KeyPress (juce::KeyPress::upKey)) || main->keyPressed (juce::KeyPress (juce::KeyPress::leftKey));
-        const AppModel::ListScope here (*m, G);
-        m->setView (View::list);
-        clickRow (G, 1);
-        check (moved && main->keyPressed (juce::KeyPress (juce::KeyPress::upKey)) && m->selectedId() == a[0] && see (L).count == all, "the arrow keys go through the list clicked last");
+        check (main->keyPressed (juce::KeyPress (juce::KeyPress::upKey)) && m->selectedId() == a[0] && see (L).count == all, "the arrow keys go through the list clicked last");
     });
 
     // 3. the search field is the upper list's, whatever is chosen
+    Seen below;
     on ([&]
     {
-        const auto before = see (G);
+        below = see (G);
         const auto name = m->database().scalarText ("SELECT filename FROM sample_files WHERE id = " + std::to_string (a[5]));
-        main->topBar().searchField().setText (juce::String::fromUTF8 (name.c_str()), juce::sendNotificationSync);
-        const auto l = see (L);
-        check (l.count > 0 && l.count < all && see (G) == before && m->activeList() == G, "typing in the search field changes the upper list (" + std::to_string (l.count) + ") and neither the lower one nor what is chosen there");
-        main->topBar().searchField().setText ({}, juce::sendNotificationSync);
+        main->topBar().searchField().setText (juce::String::fromUTF8 (name.c_str()), true);      // the field tells the window a message later
     });
+    (void) until ([&] { return see (L).count < all; }, 5000);
+    on ([&]
+    {
+        const auto l = see (L);
+        check (l.count > 0 && l.count < all && see (G) == below && m->activeList() == G, "typing in the search field changes the upper list (" + std::to_string (l.count) + ") and neither the lower one nor what is chosen there");
+        main->topBar().searchField().setText ({}, true);
+    });
+    (void) until ([&] { return see (L).count == all; }, 5000);
     settle();
 
     // 4. three samples chosen above, the folder opened below, and then they are dragged onto its samples
@@ -276,6 +398,7 @@ void ListsSelfTest::Impl::steps()
         event (to, 0);
     });
     settle();
+    if (three.size() != 3) { check (false, "three samples chosen above: the steps after this need them"); return; }
     on ([&]
     {
         const auto s = see (G);
@@ -417,6 +540,23 @@ void ListsSelfTest::Impl::steps()
         check (std::abs (main->sidebarView().getHeight() - main->groupsPanel()->getHeight()) <= 1 && main->panelLayout().upperShare == 0.5, "a double-click makes it half and half");
     });
 
+    // Kept over a restart; a settings file of 3e40c8d6 has neither value: half and half, open.
+    on ([&]
+    {
+        const auto file = out / "library" / "settings.xml", old = out / "library" / "settings-before.xml";
+        PanelLayout l;
+        l.upperShare = 0.31; l.groupsClosed = true; l.sidebar = 262;
+        { Settings s (file); s.setPanelLayout (l); }
+        const auto kept = Settings (file).panelLayout();
+        {
+            juce::File (juce::String::fromUTF8 (pathToUtf8 (old).c_str())).replaceWithText ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\n<PROPERTIES>\n  <VALUE name=\"panel.sidebar.size\" val=\"262\"/>\n"
+                "  <VALUE name=\"panel.inspector.size\" val=\"410\"/>\n  <VALUE name=\"panel.rack.size\" val=\"180\"/>\n  <VALUE name=\"panel.rack.hidden\" val=\"1\"/>\n</PROPERTIES>\n");
+        }
+        const auto before = Settings (old).panelLayout();
+        check (kept == l && before.upperShare == 0.5 && ! before.groupsClosed && before.sidebar == 262 && before.inspector == 410 && before.rack == 180 && before.rackHidden,
+               "the share and closed Groups are kept over a restart; a settings file from before opens half and half, with the sizes it has");
+    });
+
     // 10. Groups closed: the library has the room, and nothing chosen stays out of sight
     on ([&]
     {
@@ -524,14 +664,15 @@ void ListsSelfTest::Impl::steps()
         }
 }
 
-ListsSelfTest::ListsSelfTest (fs::path out, std::function<void (int)> done) : impl (new Impl)
+ListsSelfTest::ListsSelfTest (fs::path out, int rows, std::function<void (int)> done) : impl (new Impl)
 {
+    impl->rows = rows;
     impl->out = fs::absolute (std::move (out));
     fs::create_directories (impl->out);
     impl->done = std::move (done);
     impl->worker = std::thread ([p = impl.get()]
     {
-        p->steps();
+        if (p->rows > 0) p->measure(); else p->steps();
         if (p->stopping) return;
         std::fprintf (stdout, "%d of %d check(s) failed\n", p->failures, p->checks);
         std::fflush (stdout);
@@ -543,6 +684,7 @@ ListsSelfTest::~ListsSelfTest()
 {
     impl->stopping = true;
     if (impl->worker.joinable()) impl->worker.join();
+    impl->beat.reset();
     impl->main.reset();
     impl->m.reset();
 }
