@@ -3,7 +3,13 @@
 Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any interruption, read this first, then act on
 "Exact next actions". History is in `SESSION-2026-12-14.md`; the model is in `ADAPTIVE-MODEL.md`.
 
-**Updated:** 22 December 2026, 23:43 UTC. **State: RUNNING.**
+**Updated:** 23 December 2026, 01:52 UTC. **State: RUNNING.**
+
+**Newest facts (they replace older lines below):** the combined branch is `integration-work/lead-next` (`c0235df9`, worktree
+`sv-wt/m`; built in `sv-wt/int3`). The earlier candidate `2c4c5923` is **withdrawn**: its first-start name update stopped on a library with a
+frozen derived note (SV-ENG-010). Corrected in `138c4aa8`, merged, combined build to come. Open: SV-ENG-011 (one bad file must not end that
+update; C, `integration-work/fix-C2`, worktree `sv-wt/int-B`). A, B, D, E and the export worker have finished. Next: merge C, run
+`/home/claude/lead/int3-c3.sh`, then one push of `integration/2026-12-14` and one CI run.
 
 ## Objective (D-57)
 
