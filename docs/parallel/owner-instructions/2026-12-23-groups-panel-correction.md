@@ -15,3 +15,6 @@ No i think i like the libraries table visible all the time as i need to go in an
 No not drag
 
 wait
+
+<!-- 17:17 UTC, with a screenshot of the first page's Browse view -->
+currently when i click on groups it opens a new page and closes the library page. I want the library page to stay in view and the groups page to fill some of the  grey space. this means that if the groups page is large  library page will have to shrink and have scroll bars (same with groups) the divider between the two can change the amount of view you see of each by moving up/down. There will also be a divider on the samples screen to the right that corresponds to the other bar. this will allow for any folders highlighted in the groups section to show their samples the same as the library page - The info panel wont change, and will update if i click a sample in eiter the library or the groups. The samples in the groups pane will act as the do in the main sample library wind (ie click to edit) please do another mock up

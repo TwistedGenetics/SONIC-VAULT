@@ -80,16 +80,17 @@ Result<std::vector<DestinationRow>> destinations (std::string_view search, std::
 - Program layout "automatic" (drum kit or multisample) is decided by the roots **before** the repitch, so that repitched drum hits stay a drum kit; zones, file and name
   use the moved root. The export window shows neither the layout nor a choice today: a visible line is proposed to the owner with the pack name.
 
-## 8. Groups is a panel (D-60, 23 December 2026)
+## 8. Two halves, one bar (owner, 23 December 2026, 17:17 UTC; replaces the panel of version 2)
 
-- Not a tab and not a workspace. Opening it, or choosing a folder in it, never changes the browser; a folder's samples are listed in the panel, and
-  "Show in browser" is a separate, explicit step.
-- Own state, kept across restarts: width, pinned, open or hidden, edge (left or right), height of its sample list, scroll position, open dividers and folders.
-  Pinned: beside the browser and the editor. Not pinned: over the window, hides on a click elsewhere. Hidden: a narrow strip at the edge.
-- The sample editor is a window of its own in the app: it gets the same panel, one model and one state, so that both windows always show the same.
-- While anything is dragged: the strip opens after 0.3 s, a closed divider or folder after 0.65 s, the list scrolls at its edges and has the panel's whole
-  height. What opened only on the way closes again; the way to the target stays open; a panel opened by the drag hides again and never moves the window's
-  contents. Escape cancels and restores all.
-- Made for large trees: the list scrolls by itself, the divider in view stays at the top, "Find in Groups" filters. Only visible rows are drawn. To be measured with
-  5,000 folders.
-
+- **Upper half:** Libraries (left) and its samples (right). **Lower half:** Groups (left) and the samples of the folder chosen there (right). All four are in view at once;
+  Groups is no longer a tab, and nothing in Groups closes or replaces Libraries or its samples.
+- **One horizontal bar across both sides** shares the height between the halves; moving it on either side moves both. What does not fit scrolls, each of the
+  four areas by itself. The width of the two folder lists is shared too. Sizes are kept across restarts.
+- The samples of the lower half are the same component as the library's: selection, menu, double-click to edit, dragging, columns, export.
+- **The info panel does not change** and follows the sample chosen last in either half. One selection at a time across the halves.
+- Library folders are gone into and out of in the tree, by the folder buttons, the path and Up.
+- Collections and Pack builder change only the upper samples; Libraries and Groups stay.
+- Groups can be closed to its heading; it opens by itself while something is dragged onto it, as closed dividers and folders do, and closes again.
+- Dropping on the lower samples adds to the folder shown there.
+- Large trees: only visible rows are drawn, the divider in view stays at the top, "Find in Groups". To be measured with 5,000 folders.
+- Proposal to be confirmed: in the editor window the two folder lists stay beside the editor.
