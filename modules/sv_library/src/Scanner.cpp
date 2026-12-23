@@ -109,6 +109,7 @@ struct Result
     WorkItem item;
     bool ok = false;
     std::string errorCode, errorDetail, attempts;   // attempts: decoders tried (SV-R14)
+    std::string unexpected;                 // an exception while it was analysed: nothing is stored (SV-ENG-012)
     audio::AudioInfo info;
     Hash128 contentHash, audioHash;
     bool haveContentHash = false;
@@ -404,7 +405,7 @@ void Scanner::start (std::int64_t libraryId)
     wait();
     cancelFlag = false; pauseFlag = false;
     prog.discovered = 0; prog.queued = 0; prog.analysed = 0; prog.skipped = 0; prog.failed = 0; prog.missing = 0; prog.bytes = 0; prog.finishedAt = 0;
-    prog.metadataTotal = 0; prog.metadataDone = 0; prog.remeasured = 0; prog.failedUnchanged = 0;
+    prog.metadataTotal = 0; prog.metadataDone = 0; prog.metadataFailed = 0; prog.remeasured = 0; prog.failedUnchanged = 0;
     prog.analysisSeconds = 0; prog.discoverySeconds = 0; prog.metadataSeconds = 0; prog.workerLimitReductions = 0;
     prog.directoriesVisited = 0; prog.directoriesUnreadable = 0; prog.filesSeen = 0; prog.excludedFiles = 0; prog.recognisedByContent = 0;
     prog.suggesting = false; prog.suggestionTotal = 0; prog.suggestionDone = 0; prog.suggestionSeconds = 0;
@@ -489,6 +490,7 @@ void Scanner::run (std::int64_t onlyLibrary)
             return;
         }
 
+        std::unordered_set<std::int64_t> notStored;       // files this scan could not write; they keep what they had (SV-ENG-011, 012)
         // ---- metadata pass (SV-R13, SV-R22): names, folders, content types and labels for every
         // file whose classification is older than this build's, without decoding. Interrupted
         // passes resume: each file's stage versions are written with its labels.
@@ -500,7 +502,8 @@ void Scanner::run (std::int64_t onlyLibrary)
             std::vector<FailedMetadata> notUpdated;
             mf.failed = &notUpdated;
             updateMetadata (*db, mf, opts.c4IsMiddleC, &cancelFlag, &prog.metadataDone, &prog.metadataTotal);
-            prog.metadataFailed = (std::int64_t) notUpdated.size();
+            for (const auto& f : notUpdated) notStored.insert (f.sampleId);
+            prog.metadataFailed = (std::int64_t) notStored.size();
             for (const auto& f : notUpdated) log::warning ("names not updated for sample " + std::to_string (f.sampleId) + " (" + f.path + "): " + f.reason);
             prog.metadataSeconds = monotonicSeconds() - t0;
             prog.state = 1;
@@ -721,27 +724,34 @@ void Scanner::run (std::int64_t onlyLibrary)
                 ThreadPool pool (opts.threads ? opts.threads : ThreadPool::defaultThreadCount());
                 workerMax = (int) pool.size();
                 if (workerLimit.load() <= 0 || workerLimit.load() > workerMax) workerLimit = workerMax.load();
+                std::atomic<bool> stop { false };             // set when this block is left by an exception (SV-ENG-012)
+                auto ended = [&] { return cancelFlag || stop; };
                 std::thread feeder ([&]
                 {
                     for (auto& w : work)
                     {
-                        if (cancelFlag) break;
+                        if (ended()) break;
                         { std::lock_guard<std::mutex> l (rm); ++submitted; }
                         pool.submit ([&, w]
                         {
-                            while (pauseFlag && ! cancelFlag) std::this_thread::sleep_for (std::chrono::milliseconds (50));
+                            while (pauseFlag && ! ended()) std::this_thread::sleep_for (std::chrono::milliseconds (50));
                             // SV-R26: at most workerLimit files are decoded at once; the app lowers it
                             // for a while when the interface misses frames, and raises it again after.
                             bool entered = false;
-                            while (! cancelFlag)
+                            while (! ended())
                             {
                                 int n = activeWorkers.load();
                                 if (n < std::max (1, workerLimit.load()) && activeWorkers.compare_exchange_weak (n, n + 1)) { entered = true; break; }
                                 std::this_thread::sleep_for (std::chrono::milliseconds (5));
                             }
                             Result r;
-                            if (cancelFlag) { r.item = w; r.errorCode = "cancelled"; }
-                            else r = analyseOne (w, vocab, opts);
+                            if (ended()) { r.item = w; r.errorCode = "cancelled"; }
+                            else
+                            {
+                                // Nothing may leave a job of the pool: that would end the whole program.
+                                try { r = analyseOne (w, vocab, opts); }
+                                catch (const std::exception& e) { r = Result(); r.item = w; r.unexpected = std::string ("while it was analysed: ") + e.what(); }
+                            }
                             if (entered) activeWorkers.fetch_sub (1);
                             std::lock_guard<std::mutex> l (rm);
                             results.push_back (std::move (r));
@@ -753,6 +763,7 @@ void Scanner::run (std::int64_t onlyLibrary)
                     feederDone = true;
                     rcv.notify_one();
                 });
+                const FeederGuard guard (feeder, pool, stop);
                 auto insPeaks = peaksDb ? peaksDb->prepare ("INSERT OR REPLACE INTO peaks (audio_hash, version, data) VALUES (?1, ?2, ?3)") : db::Statement();
                 std::size_t written = 0;
                 for (;;)
@@ -776,7 +787,26 @@ void Scanner::run (std::int64_t onlyLibrary)
                                 auto& r = batch[i];
                                 ++written;
                                 if (r.errorCode == "cancelled") continue;
-                                writeResult (*db, r, jobId, opts.c4IsMiddleC, peaksDb != nullptr, successions);
+                                // SV-ENG-012: this file whole, or nothing of it. Refused for a reason of its own, it is counted, named
+                                // in the log and left as it was, so a later scan takes it up again; the others go on.
+                                std::string why = r.unexpected;
+                                if (why.empty())
+                                {
+                                    db::Transaction one (*db);
+                                    try { writeResult (*db, r, jobId, opts.c4IsMiddleC, peaksDb != nullptr, successions); one.commit(); }
+                                    catch (const std::exception& e)
+                                    {
+                                        if (! db::belongsToOneRow (e) || ! db->inTransaction()) throw;
+                                        why = *e.what() != 0 ? e.what() : "unknown error";
+                                    }
+                                }
+                                if (! why.empty())
+                                {
+                                    r.ok = false;                                 // no waveform overview is kept for it
+                                    notStored.insert (r.item.sampleId);
+                                    prog.metadataFailed = (std::int64_t) notStored.size();
+                                    log::warning ("not stored: sample " + std::to_string (r.item.sampleId) + " (" + r.item.relPath + "): " + why);
+                                }
                                 if (r.ok) ++prog.analysed; else ++prog.failed;
                                 prog.bytes += r.fileBytes;
                             }
@@ -845,6 +875,7 @@ void Scanner::run (std::int64_t onlyLibrary)
                     .bind (1, jobId.load()).bind (2, nowIso()).exec();
         }
         catch (...) {}
+        prog.suggesting = false;
         prog.state = 6;
     }
 }
