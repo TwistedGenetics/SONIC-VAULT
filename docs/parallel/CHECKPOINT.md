@@ -3,13 +3,14 @@
 Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any interruption, read this first, then act on
 "Exact next actions". History is in `SESSION-2026-12-14.md`; the model is in `ADAPTIVE-MODEL.md`.
 
-**Updated:** 23 December 2026, 03:40 UTC. **State: RUNNING.**
+**Updated:** 23 December 2026, 04:29 UTC. **State: RUNNING.**
 
-**Newest facts (they replace older lines below):** the consolidated candidate is `b8bbeeae` on `integration/2026-12-14` (also
-`integration-work/lead-next`), pushed at 03:39 UTC; "Build and test" run 279 (id 51239648426). Run 278 (`06294e4a`) gave no DMG: a test file did not compile with the Mac's C++ library, and a check asked for 115 % on a small screen; both were faults of our tests, corrected and checked here with libc++ and at four screen sizes. Its code equals `b38a2244`, which
-passed on Linux: existing library of the owner's build, DSP-Lab (6 explained rows), 490 app checks, 827 tests with only the 4 intended failures.
-Two reference screens wait for the owner's approval, so the comparison step fails on them. Earlier candidates `2c4c5923` and `7dd0096f` are
-withdrawn (SV-ENG-010 to 012). All workers have finished. Next: read every job of the run in full, then the D-57 section 10 delivery.
+**Newest facts (they replace older lines below):** run 279 (id 51239648426, `b8bbeeae` on `integration/2026-12-14`) made a DMG and passed the
+packaged-app check, but it is not delivered: on macOS three SV-ENG-012 tests and one check of SV-BETA-013 failed beyond the four intended ones. Both
+are believed faults of the tests (a forked child that decodes audio is ended by macOS; a window on a 1024-point display). Corrected on
+`integration-work/lead-next` (worktree `sv-wt/m`, built in `sv-wt/int3`), 0 failed here. The Mac ThreadSanitizer job of run 279 runs those scan tests
+in their own process and decides whether the first explanation holds. Then one more push and run. Windows and Linux GUI: only the intended failures
+and the two screens that wait for the owner. Tested product code: `b38a2244` (all checks on Linux). All workers have finished.
 
 ## Objective (D-57)
 
