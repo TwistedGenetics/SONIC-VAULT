@@ -53,7 +53,7 @@ public:
     Browser& activeBrowser() { return model.activeList() == ListId::groups ? lowerBrowser : browserPanel; }
     GroupsPanel* groupsPanel() { return groups.get(); }
     /** What the Collections tab offers, above the upper samples; nullptr while it is not shown. */
-    CollectionsBar* collectionsBar() { return collections && shownTab == 1 ? collections.get() : nullptr; }
+    CollectionsBar* collectionsBar() { return collections && top.shownTab() == 1 ? collections.get() : nullptr; }
     ListPath& pathOf (ListId l) { return l == ListId::groups ? lowerPath : upperPath; }
     /** Shows a folder of Groups in the lower half, as a click on it in the tree does. */
     void showInGroups (std::int64_t node);

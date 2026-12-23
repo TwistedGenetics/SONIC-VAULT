@@ -94,7 +94,7 @@ MainComponent::MainComponent (AppModel& m)
     // SV-R26: the panel updates are timed so a long interface interval can be tied to them.
     model.onResults = [this] { StallScope s ("update browser"); syncChromeToSource(); browserPanel.updateFromModel(); if (groups) { lowerBrowser.updateFromModel(); upperPath.updateFromModel(); lowerPath.updateFromModel(); } top.updateFromModel(); if (packBuilder) packBuilder->repaint(); };
     model.onSelection = [this] { StallScope s ("update inspector (selection)"); if (packBuilder) packBuilder->repaint(); inspectorPanel.updateFromModel(); rack.repaint(); audition.repaint(); browserPanel.repaint(); lowerBrowser.repaint(); };
-    model.onData = [this] { StallScope s ("update inspector (data)"); sidebar.repaint(); if (groups) { groups->refresh(); if (shownTab == 1) collections->refresh(); upperPath.updateFromModel (true); lowerPath.updateFromModel (true); } inspectorPanel.updateFromModel(); browserPanel.repaint(); lowerBrowser.repaint(); };
+    model.onData = [this] { StallScope s ("update inspector (data)"); sidebar.repaint(); if (groups) { groups->refresh(); if (collectionsBar() != nullptr) collections->refresh(); upperPath.updateFromModel (true); lowerPath.updateFromModel (true); } inspectorPanel.updateFromModel(); browserPanel.repaint(); lowerBrowser.repaint(); };
     model.onStatus = [this] { StallScope s ("update top bar"); top.updateFromModel(); };
     // Stream B, component 9: the inspector's Collection tab opens the sidebar's colour and icon popover (screen 03).
     inspectorPanel.nodeInspector().onColourAndIcon = [this] (std::int64_t node) { sidebar.showColourIcon (node); };
@@ -159,6 +159,9 @@ void MainComponent::setGroupsArea (bool on)
             else { resized(); repaint(); }                 // open only for the time of a drag: not in the settings
         };
         addAndMakeVisible (*groups);
+        // Tab goes as one reads: the folders and their samples above, then those below, then the information.
+        int order = 1;
+        for (auto* c : std::initializer_list<juce::Component*> { &sidebar, &browserPanel, groups.get(), &lowerBrowser, &inspectorPanel }) c->setExplicitFocusOrder (order++);
         collections = std::make_unique<CollectionsBar> (model);
         collections->onChoose = [this] (std::int64_t node) { goTo (ListId::library, sourceOfNode (model, node)); };
         collections->onEditorTileDropped = groups->onEditorTileDropped;
@@ -168,7 +171,7 @@ void MainComponent::setGroupsArea (bool on)
         groups->setOpen (! layout.groupsClosed);
         model.setGroupsListOpen (! layout.groupsClosed);
     }
-    else { model.setGroupsListOpen (false); groups.reset(); collections.reset(); }
+    else { model.setGroupsListOpen (false); groups.reset(); collections.reset(); for (auto* c : std::initializer_list<juce::Component*> { &sidebar, &browserPanel, &lowerBrowser, &inspectorPanel }) c->setExplicitFocusOrder (0); }
     upperPath.updateFromModel (true);
     lowerPath.updateFromModel (true);
     resized();
@@ -237,7 +240,9 @@ void MainComponent::syncChromeToSource()
     if (rail.active != railIndex) { rail.active = railIndex; rail.repaint(); }
     if (groups)
     {
-        tab = -1;                                                 // each tab has a list of its own then
+        // Each tab has a list of its own then. A collection that something else shows in Browse lights the Collections tab, as
+        // before, and has the bar of that tab above it.
+        if (listing != 0) tab = -1;
         // A library, a folder on disk or the favourites chosen beside Collections or Review: that is Browse.
         if ((listing == 3 && src.kind != SourceKind::review) || (listing == 1 && src.kind != SourceKind::collection && src.kind != SourceKind::smart))
         {
@@ -248,7 +253,12 @@ void MainComponent::syncChromeToSource()
         }
     }
     if (collections) collections->setChosen (src.kind == SourceKind::collection || src.kind == SourceKind::smart ? src.nodeId : 0);
-    if (top.sourceTab != tab) { top.sourceTab = tab; top.repaint(); }
+    if (top.sourceTab != tab)
+    {
+        top.sourceTab = tab;
+        top.repaint();
+        if (collections) resized();                                // the bar comes or goes with it
+    }
 }
 
 void MainComponent::refreshAll() { syncChromeToSource(); top.updateFromModel(); browserPanel.updateFromModel(); if (groups) { groups->refresh(); lowerBrowser.updateFromModel(); upperPath.updateFromModel (true); lowerPath.updateFromModel (true); } inspectorPanel.updateFromModel(); sidebar.repaint(); rack.repaint(); audition.repaint(); }
@@ -460,7 +470,8 @@ void MainComponent::resized()
     browserPanel.setVisible (editor == nullptr && phaseMessage.isEmpty());
     if (collections)
     {
-        const bool shown = shownTab == 1 && editor == nullptr;
+        const bool shown = collectionsBar() != nullptr && editor == nullptr;
+        if (shown && ! collections->isVisible()) collections->refresh();
         collections->setVisible (shown);
         if (shown) collections->setBounds (r.removeFromTop (std::min (collections->idealHeight (r.getWidth()), r.getHeight() * 2 / 5)));
     }

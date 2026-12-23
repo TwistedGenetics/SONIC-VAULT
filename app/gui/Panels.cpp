@@ -1509,8 +1509,9 @@ juce::String contentTypeLabel (const std::string& t)
 
 void Browser::paintOverChildren (juce::Graphics& g)
 {
-    if (dropNote.isEmpty()) return;
     const auto& t = theme();
+    if (model.groupsBelow() && hasKeyboardFocus (false)) { g.setColour (t.colour (C::focus)); g.fillRect (0, 0, getWidth(), 2); }
+    if (dropNote.isEmpty()) return;
     const auto edge = t.colour (dropRefused ? C::coral : C::sel);
     g.setColour (edge);
     g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (2), 8, 2);
