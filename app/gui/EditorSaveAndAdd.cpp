@@ -278,7 +278,9 @@ std::string EditorHost::freeName (const std::string& given) const
     auto lower = [] (const std::string& s) { return juce::String::fromUTF8 (s.c_str()).trim().toLowerCase(); };
     auto taken = [&] (const std::string& n) { return std::any_of (variations.begin(), variations.end(), [&] (const auto& v) { return lower (v.name) == lower (n); }); };
     if (! taken (given)) return given;
-    const auto base = withoutNumber (given);
+    // "Amen 2" becomes "Amen 3" when there is an "Amen"; the 3 of "Amen up 3" is part of the name: "Amen up 3 2"
+    const auto shorter = withoutNumber (given);
+    const auto base = taken (shorter) ? shorter : given;
     for (int i = 2;; ++i)
         if (const auto n = base + " " + std::to_string (i); ! taken (n)) return n;
 }

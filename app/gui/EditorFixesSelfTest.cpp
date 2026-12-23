@@ -125,6 +125,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         live();
         slicing();
         markers();
+        pitchBox();
         saving();
         stored();
         larger();
@@ -503,6 +504,38 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             event ("undo");
             check (win().content().slices.size() == 3, "004: and Undo brings it back");
             snapshot ("fix-slices.png");
+        });
+    }
+
+    /** D-59, asked by the lead for D-61: the Semitones box dragged on the real window, now that each value of a drag is an edit of its own
+        while it lasts: still one undo step; a drag back to where it began changes neither Undo nor Redo; Save's mark as before. */
+    void pitchBox()
+    {
+        now ([this] { open (wideId, host); });
+        until ("the editor for the Semitones box", [this] { return host != nullptr; });
+        now ([this]
+        {
+            auto& s = host->document().controller().session();
+            auto drag = [this] (std::initializer_list<float> dys)
+            {
+                const auto p = win().pitchBoxBounds (0).getCentre();
+                win().mouseDown (mouse (win(), p, p, false));
+                float last = 0;
+                for (const float dy : dys) win().mouseDrag (mouse (win(), p.translated (0, last = dy), p, true));
+                win().mouseUp (mouse (win(), p.translated (0, last), p, true));
+            };
+            const auto state = [&] { return std::to_string (win().content().semitones) + " st, undo " + std::to_string (s.undoDepth()) + ", redo " + (s.canRedo() ? "\"" + s.redoLabel() + "\"" : std::string ("none")) + (host->unsaved() ? ", changed" : ", not changed"); };
+            const int start = win().content().semitones;
+            const auto depth = s.undoDepth();
+            check (! host->unsaved(), "pitch: before the drag nothing is changed: " + state());
+            drag ({ -8, -16, 0 });
+            check (win().content().semitones == start && s.undoDepth() == depth && ! s.canRedo() && ! host->unsaved(), "pitch: a drag that ends where it began is no step, and Save's mark says nothing changed: " + state());
+            drag ({ -8, -16, -24 });
+            check (win().content().semitones == start + 3 && s.undoDepth() == depth + 1 && host->unsaved(), "pitch: a drag over three values is one undo step, and changed: " + state());
+            event ("undo");
+            check (win().content().semitones == start && s.undoDepth() == depth && s.canRedo() && ! host->unsaved(), "pitch: one Undo takes the whole drag back, and nothing is changed any more: " + state());
+            drag ({ -8, -16, 0 });
+            check (win().content().semitones == start && s.undoDepth() == depth && s.canRedo(), "pitch: a drag that ends where it began leaves Redo as it was: " + state());
         });
     }
 

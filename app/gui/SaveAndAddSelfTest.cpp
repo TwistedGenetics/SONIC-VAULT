@@ -266,6 +266,7 @@ void SaveAndAddSelfTest::Impl::steps()
         check (s.done && ! s.done->error && s.done->undo && s.done->show && itemsIn ("Breaks") == 1 && number ("SELECT count(*) FROM virtual_samples WHERE name = 'Amen 2 bars up 3' AND trashed_at IS NULL") == 1,
                "Save & Add: the edited sample is in Next Track / Breaks: " + (s.done ? s.done->text : std::string ("no result")));
         check (ew().content().variations.size() == 1 && ! editor()->unsaved(), "the editor names the version above the waveform, and nothing is unsaved");
+        check (ew().saveAndAdd().name() == "Amen 2 bars up 3 2", "the next name is free, and a number that belongs to the name stays: " + ew().saveAndAdd().name());
         snap ("save-add-4-saved.png");
         click (ew().saveAndAdd().undoButton());
     });
@@ -404,6 +405,34 @@ void SaveAndAddSelfTest::Impl::steps()
     on ([&] { if (auto* b = ew().button ("Main window")) click (*b); });
     juce::Thread::sleep (100);
 
+    // ---- 7c. the size of the display and of the interface; going elsewhere behind the editor ------------------------------------------
+    on ([&] { if (! editor()->docked()) check (false, "docked again"); w.window->setTopLeftPosition (0, 0); w.window->setSize (1920, 1170); });
+    juce::Thread::sleep (300);
+    on ([&]
+    {
+        check (editor()->docked() && w.main->sidebarView().getWidth() == 248, "at 1920 x 1170 the editor is docked beside folder lists of their own width");
+        snap ("save-add-size-1920.png");
+        w.main->showInGroups (nodeId ("Next Track"));
+        check (ew().refusalShown().find ("close the sample editor") != std::string::npos, "a folder chosen behind the editor: it says that the lists show it when the editor is closed");
+        juce::Desktop::getInstance().setGlobalScaleFactor (1.5f);
+        w.window->setBounds (w.window->getBounds().constrainedWithin (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userBounds.toNearestInt()));   // as MainWindow::applyInterfaceScale
+    });
+    juce::Thread::sleep (600);
+    on ([&]
+    {
+        const auto r = editor()->getScreenBounds();
+        std::printf ("at 150 %%: main window %d x %d, editor %s %d x %d at %d,%d, scale %.3f\n", w.window->getWidth(), w.window->getHeight(), editor()->docked() ? "docked" : "in its own window", r.getWidth(), r.getHeight(), r.getX(), r.getY(), editor()->getDesktopScaleFactor());
+        check (w.main->editorArea().getWidth() >= W::dockedMinimumWidth || ! editor()->docked(), "at an interface size of 150 % it is docked only where it fits");
+        check (ew().isShowing() && ew().getWidth() >= W::dockedMinimumWidth && ew().getHeight() >= W::dockedMinimumHeight, "and has its whole layout wherever it is");
+        snap ("save-add-size-1920-at-150.png");
+        juce::Desktop::getInstance().setGlobalScaleFactor (1.0f);
+    });
+    juce::Thread::sleep (600);
+    on ([&] { w.window->setSize (1720, 1040); });
+    juce::Thread::sleep (300);
+    on ([&] { if (! editor()->docked()) if (auto* b = ew().button ("Main window")) click (*b); });
+    juce::Thread::sleep (100);
+
     // ---- 8. closing and quitting with something unsaved ask ----------------------------------------------------------------------------
     int quitAnswer = -1;
     on ([&]
@@ -420,7 +449,7 @@ void SaveAndAddSelfTest::Impl::steps()
     // ---- 9. "Show it there" --------------------------------------------------------------------------------------------------------------
     on ([&] { ew().saveAndAdd().setName ("Amen third"); click (ew().saveAndAdd().saveButton()); });
     on ([&] { check (itemsIn ("Breaks") == 3 && ew().saveAndAdd().showButton().isVisible(), "saved into the folder used last, which was offered"); click (ew().saveAndAdd().showButton()); });
-    if (until ([&] { return w.editors().empty() && rowNamed (G, "Amen third", true) >= 0; }, "the folder's list"))
+    if (until ([&] { const AppModel::ListScope here (*m, G); return w.editors().empty() && rowNamed (G, "Amen third", true) >= 0 && ! m->selection().empty(); }, "the folder's list with a sample chosen"))
         on ([&]
         {
             const AppModel::ListScope here (*m, G);

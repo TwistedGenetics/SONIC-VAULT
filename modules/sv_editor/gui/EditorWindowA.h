@@ -461,7 +461,7 @@ private:
     // left
     HistoryList history;
     VersionList versions;
-    WavTile tile { "", "To a folder or another app" };
+    WavTile tile { "", "Into a folder or app" };
     SaveAndAddSection addSection { tile };
     DestinationPicker picker;
     // centre

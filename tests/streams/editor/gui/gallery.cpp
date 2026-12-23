@@ -746,7 +746,8 @@ int main (int argc, char** argv)
                                    juce::Time::getCurrentTime(), b, juce::Time::getCurrentTime(), 1, false);
             win.mouseDrag (drag);
             win.mouseUp (drag);
-            // the drag is one undo step (D-59): the value's event, then value-drag 0 at its end
+            // two events, since D-59: every value of a drag is an edit, so that the sound playing follows the mouse, and value-drag 0 at
+            // the end tells the host that the values between were one drag, one undo step. (EditorFixesSelfTest, "pitch:", checks that.)
             check (win.content().semitones == 5 && events.size() >= 2 && events[events.size() - 2].name == "pitch" && events.back().name == "value-drag" && events.back().a == 0, "window: dragging the Semitones box up changes the transpose (+2 st per 16 px)");
         }
         // collapse a module: the next module moves up by the body height
