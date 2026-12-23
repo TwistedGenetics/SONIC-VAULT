@@ -3,6 +3,7 @@
 #include "sv/contracts/PcmAccess.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
+#include "sv/library/Edits.h"
 #include "sv/library/Library.h"
 
 #include <cmath>
@@ -46,6 +47,7 @@ Result<ItemInfo> DatabaseCatalogue::describe (const ItemRef& ref) const
         // The source's root note, tempo, key, type and Phase 1 measurements describe the source's audio, not
         // the render's (a recipe can repitch, trim or reverse it): a virtual sample carries none of them.
         info->rootMidi.reset();
+        if (const auto root = library::establishedRootNote (db_, sourceId)) info->sourceRoot = root->midi;   // for the file's own chunk only
         info->tempo.reset();
         info->key.reset();
         info->type.reset();

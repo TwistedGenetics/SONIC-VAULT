@@ -102,6 +102,7 @@ Result<contracts::CacheEntry> renderToCache (const PlannedItem& p, const AudioTa
     // SV-ENG-002: an original that is only converted keeps what its own smpl chunk states (an edited sound states
     // what its recipe holds). Read before the lookup, so the notes are the same when the conversion is a cached one.
     if (! isVirtual) first.metadata = convertedMetadata (*source, notes);
+    else if (! twoStep) first.sourceRoot = p.info.sourceRoot;   // D-59: the source's root, where the recipe holds none
     if (twoStep)
     {
         first.sampleRate = 0;          // as rendered: the source's rate (C4)
@@ -140,7 +141,7 @@ Result<contracts::CacheEntry> renderToCache (const PlannedItem& p, const AudioTa
     const std::unique_ptr<contracts::PcmSource> firstPcm = std::move (*openedRender);
     const auto& firstInfo = firstPcm->info();
     contracts::RenderSettings second = settings;
-    second.metadata = renderer.recipeMetadata (*recipe);   // from the recipe, not the first render: that may be a cached one
+    second.metadata = renderer.recipeMetadata (*recipe, p.info.sourceRoot);   // from the recipe, not the first render: that may be a cached one
     auto key2 = renderer.conversionKeyFor (firstInfo, second);
     if (! key2) return key2.error();
     if (auto ok = checkKey (*key2, firstInfo.pcmHash, contracts::conversionOnlyRecipeHash); ! ok) return ok.error();
