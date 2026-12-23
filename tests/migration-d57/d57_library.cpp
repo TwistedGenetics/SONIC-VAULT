@@ -3,6 +3,7 @@
 //   make ROOT DATA CACHE      registers, scans and edits a library as a person would (old build only)
 //   lists DB                  what every smart folder and saved search lists, in order
 //   export DB DATA CACHE OUT  exports every edited sample and three originals through ExportService, as the app does
+//   note DB                   what becomes of the note of a file after: root note set by the person, names updated, root note reset
 //   newer DB                  saves one search with an exact text (query version 3; new build only)
 #include "sv/contracts/Render.h"
 #include "sv/db/Database.h"
@@ -11,12 +12,14 @@
 #include "sv/library/Edits.h"
 #include "sv/library/Library.h"
 #include "sv/library/NameParser.h"
+#include "sv/library/Stages.h"
 #include "sv/recipe/Recipe.h"
 #include "sv/search/SmartQuery.h"
 #include "sv/virtual/Organiser.h"
 #include "sv/virtual/RecipeStoreAdapters.h"
 #include "sv/virtual/Slices.h"
 #include "sv/virtual/VirtualSamples.h"
+#include <algorithm>
 #include <cstdio>
 #include <functional>
 #include <stdexcept>
@@ -145,7 +148,7 @@ int make (const fs::path& root, const fs::path& data, const fs::path& cache)
     const auto group = node (virt::NodeKind::group, "My projects");
     const auto set = node (virt::NodeKind::collection, "Dark set", group);
     (void) must (o.addItems (set, { orig ("Think 168 BPM.wav"), orig ("Amun Re FX_01.wav"), made (looped), orig ("Offline FX_03.wav"), made (binned), made (offline) }), "items");
-    must (o.setColour (set, "#33B9A9"), "colour"); must (o.setDescription (set, std::string ("for the rollers mix")), "description");
+    must (o.setColour (set, "#33B9A9"), "colour"); { auto icon = o.builtinIcon ("category.drums"); if (! icon) throw std::runtime_error ("icon"); must (o.setIcon (set, *icon), "icon"); } must (o.setDescription (set, std::string ("for the rollers mix")), "description");
     const auto pack = node (virt::NodeKind::packProject, "TG Pack 1", group);
     const auto folder = node (virt::NodeKind::folder, "Bass", pack);
     (void) must (o.addItems (folder, { orig ("808_Bass_01_F.wav"), made (rooted), made (wide), made (reversed) }), "items");
@@ -221,6 +224,35 @@ int exportAll (const fs::path& file, const fs::path& data, const fs::path& cache
     return 0;
 }
 
+int note (const fs::path& file)
+{
+    auto db = db::openLibraryDatabase (file);
+    Made m { *db };
+    const auto id = m.id ("808_Bass_0002_F.wav");      // its name says F (5); no root note is established
+    const auto vocab = library::Vocabulary::load (*db);
+    auto show = [&] (const char* when)
+    {
+        auto st = db->prepare ("SELECT attr_key, value_num, source FROM sample_attributes WHERE sample_id = ?1 AND attr_key IN ('pitch_class', 'root_note') ORDER BY 1"); st.bind (1, id);
+        std::printf ("%s:", when);
+        while (st.step()) std::printf (" %s=%g (%s)", st.text (0).c_str(), st.real (1), st.text (2).c_str());
+        search::Engine engine (*db, vocab);
+        for (int pc : { 5, 7 })
+        {
+            search::SmartQuery q; q.pitchClass = pc;
+            const auto ids = search::resultIds (engine, search::compile (q, *db, vocab));
+            std::printf ("; found under note %s: %s", pc == 5 ? "F" : "G", std::find (ids.begin(), ids.end(), id) != ids.end() ? "yes" : "no");
+        }
+        std::printf ("\n");
+    };
+    library::MetadataFilter one; one.sampleId = id; one.force = true;
+    show ("as found");
+    library::setUserAttribute (*db, id, "root_note", 31.0, std::nullopt, false); show ("root note set to G1");
+    (void) library::updateMetadata (*db, one, false); show ("names updated");
+    library::resetUserAttribute (*db, id, "root_note", false); show ("root note reset to automatic");
+    (void) library::updateMetadata (*db, one, false); show ("names updated again");
+    return 0;
+}
+
 int newer ([[maybe_unused]] const fs::path& file)
 {
 #ifdef D57_NEW
@@ -244,6 +276,7 @@ int main (int argc, char** argv)
         if (c == "make" && argc == 5) return make (argv[2], argv[3], argv[4]);
         if (c == "lists" && argc == 3) return lists (argv[2]);
         if (c == "export" && argc == 6) return exportAll (argv[2], argv[3], argv[4], argv[5]);
+        if (c == "note" && argc == 3) return note (argv[2]);
         if (c == "newer" && argc == 3) return newer (argv[2]);
     }
     catch (const std::exception& e) { std::fprintf (stderr, "%s: %s\n", c.c_str(), e.what()); return 1; }

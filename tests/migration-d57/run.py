@@ -2,8 +2,8 @@
 """D-57 section 9: does an existing library survive the corrective build? Runs the owner's build and the new one, as they start for a user
 (no test switch), on a library that d57_library.cpp made with the owner's build. Reads the database with Python's own SQLite.
 
-  run.py old | new | kill | back     (in this order; WORK holds everything; OLD, NEW: d57_library; OLDAPP, NEWAPP: SonicVault)"""
-import hashlib, json, os, shutil, signal, sqlite3, struct, subprocess, sys, time
+  run.py old | new | kill | back | note     (in this order; WORK holds everything; OLD, NEW: d57_library; OLDAPP, NEWAPP: SonicVault)"""
+import hashlib, json, os, re, shutil, signal, sqlite3, struct, subprocess, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -79,18 +79,47 @@ def diff(a, b):
     return out
 def summary(d): return {t: {k: len(v) for k, v in x.items() if v} for t, x in d.items()}
 
+# Expectation changed on 23 December 2026, after the first run (its output is kept): 'pitch_class' is left out here and checked by notes() below. A
+# person never sets it; the app derives it from the root note, and gives the row the root note's source ('user_override'). The first run
+# therefore counted two re-derived rows as changes to the person's own values. Their value was the same.
 # What a person set. Everything here must be identical, row for row and column for column.
 USER = {
  "sample_user": "SELECT * FROM sample_user ORDER BY 1", "sample_tags": "SELECT * FROM sample_tags ORDER BY 1,2", "tags": "SELECT * FROM tags ORDER BY 1",
- "sample_attributes (yours, cleared or locked)": "SELECT * FROM sample_attributes WHERE source LIKE 'user_%' OR locked=1 ORDER BY 1,2",
+ "sample_attributes (yours, cleared or locked)": "SELECT * FROM sample_attributes WHERE (source LIKE 'user_%' OR locked=1) AND attr_key<>'pitch_class' ORDER BY 1,2",
  "sample_labels (yours, rejected or locked)": "SELECT * FROM sample_labels WHERE source LIKE 'user_%' OR state='rejected' OR locked=1 ORDER BY 1,2",
  "assertions (yours)": "SELECT * FROM assertions WHERE source LIKE 'user_%' ORDER BY 1", "label_feedback": "SELECT * FROM label_feedback ORDER BY 1",
  "sample_files.content_type_user": "SELECT id, content_type_user FROM sample_files ORDER BY 1", "libraries (name, purpose, on or off, colour)": "SELECT id, uuid, name, purpose, enabled, colour FROM libraries ORDER BY 1",
  **{t: f"SELECT * FROM {t} ORDER BY 1,2" for t in ("warning_acknowledgements", "near_duplicate_decisions", "collection_nodes", "collection_items", "collection_pending_items", "saved_queries", "icons",
   "pack_projects", "virtual_samples", "virtual_slices", "virtual_recipe_history", "recipes", "virtual_labels", "virtual_tags", "command_journal", "export_jobs", "export_items")}}
+def notes(a, b, when):
+    q = "SELECT a.sample_id, a.value_num, a.source, (SELECT r.value_num FROM sample_attributes r WHERE r.sample_id=a.sample_id AND r.attr_key='root_note' AND r.source LIKE 'user_%') FROM sample_attributes a WHERE a.attr_key='pitch_class'"
+    x, y = ({r[0]: r[1:] for r in con(p).execute(q)} for p in (a, b)); moved = {k: (x.get(k), y.get(k)) for k in x.keys() | y.keys() if x.get(k) != y.get(k)}
+    say("derived notes that changed:", moved); check(all(o and n and o[0] == n[0] and n[2] is not None and n[0] == n[2] % 12 for o, n in moved.values()), f"{when}: {len(moved)} derived notes took the person's root note as their source; no value changed")
+VOICE = "vocal voc vox voxes voice choir acapella acappella accapella capella cappella shout chant spoken speech dialogue singer singing sung whisper mc ragga".split()
+def vocal_fx(p):
+    return {r[0]: r[1:] for r in con(p).execute("SELECT b.name||'/'||s.rel_path, l.source, l.state, l.locked FROM sample_labels l JOIN taxonomy t ON t.id=l.taxon_id JOIN sample_files s ON s.id=l.sample_id JOIN libraries b ON b.id=s.library_id WHERE t.slug='vocals.fx'")}
+def listed(f):
+    out = {}
+    for l in Path(f).read_text().splitlines():
+        n, k, v = l.split("\t"); out.setdefault(n, [])
+        if k == "ROW": out[n].append(v)
+        elif k != "COUNT": out[n].append(f"{k} {v}")
+    return out
+def check_lists(a, b):
+    """Expectation changed on 23 December 2026: the owner asked for FX without a voice word to leave Vocal effect (SV-BETA-009), so that one smart
+    folder must lose exactly those files and no other. Every other list must be the same, as docs/beta/0.2.0-test-1/fixes/SV-BETA-013.md says."""
+    x, y = vocal_fx(a), vocal_fx(b); lost = set(x) - set(y); o, m, n = (listed(WORK / f) for f in ("lists-old.txt", "lists-new-code-old-names.txt", "lists-new.txt"))
+    check(all(x[k] == ("filename", "active", 0) or x[k] == ("folder", "active", 0) for k in lost) and set(y) <= set(x) and all(y[k] == v for k, v in x.items() if v[0].startswith("user_")), f"{len(lost)} files left Vocal effect; none was set, rejected or locked by the person, and none joined")
+    check(not [k for k in lost if any(re.search(rf"(?<![a-z]){w}s?(?![a-z])", k.lower()) for w in VOICE)], "none of them has a voice word in its name or folders")
+    k = "folder: Vocal effects"; check([i for i in o[k] if i not in lost] == n[k], f"the smart folder Vocal effects lost exactly those: {len(o[k])} to {len(n[k])}, the rest in the same order")
+    for k in o:
+        if k == "folder: Vocal effects": continue
+        t = "" if o[k] == n[k] else f"; new search code on the old names +{len(set(m[k]) - set(o[k]))} -{len(set(o[k]) - set(m[k]))}; then the new names +{len(set(n[k]) - set(m[k]))} -{len(set(m[k]) - set(n[k]))}"
+        check(o[k] == n[k], f"{k}: {len(o[k])} before, {len(n[k])} now, same files in the same order{t}")
 def user(p): c = con(p); return {k: c.execute(q).fetchall() for k, q in USER.items()}
 def check_user(a, b, when):
     x, y = user(a), user(b)
+    notes(a, b, when)
     for k in x: check(x[k] == y[k], f"{when}: {k}: {len(x[k])} rows identical" + ("" if x[k] == y[k] else f"; {len(set(map(repr, x[k])) ^ set(map(repr, y[k])))} differ"))
 
 def meaning(p):
@@ -128,14 +157,18 @@ def old():
     sh(E["OLD"], "lists", DB, out=WORK / "lists-old.txt"); snapshot(WORK / "base")
 def new():
     restore(WORK / "base"); r = sh(E["NEWAPP"], "--check-database", DB, ok=(0, 3)); say(r.stdout.strip()); check("schema 14 -> 14" in r.stdout and "backup" not in r.stdout, "the new build opens the library as schema 14, no migration, no backup needed")
-    check(not diff(WORK / "base/.local/share/SONIC-VAULT/library.sqlite", DB), "opening alone changes no row")
+    d = diff(WORK / "base/.local/share/SONIC-VAULT/library.sqlite", DB); say("rows changed by opening:", {t: x for t, x in d.items()})
+    # Since SV-ENG-005 opening records the highest row ids once, in app_meta; nothing else may be written.
+    check(set(d) <= {"app_meta"} and not any(d.get("app_meta", {}).get(k) for k in ("changed", "gone")) and all("id_floor" in k[0] for k in d.get("app_meta", {}).get("new", {})), "opening alone changes no row, but for the id floors of SV-ENG-005")
+    shutil.copy(WORK / "base/.local/share/SONIC-VAULT/library.sqlite", WORK / "probe.sqlite"); sh(E["NEW"], "lists", WORK / "probe.sqlite", out=WORK / "lists-new-code-old-names.txt")
     say("names to update:", outdated("new")); b = WORK / "base/.local/share/SONIC-VAULT/library.sqlite"
     session(E["NEWAPP"], "new"); snapshot(WORK / "after1"); a1 = WORK / "after1/.local/share/SONIC-VAULT/library.sqlite"
     health(a1, "after the first start"); check_user(b, a1, "after the first start")
     d = diff(b, a1); say("rows changed by the first start:", json.dumps(summary(d))); (WORK / "diff-first-start.json").write_text(json.dumps({t: {k: {str(i): repr(v) for i, v in x.items()} for k, x in y.items()} for t, y in d.items()}, indent=1))
-    sh(E["NEW"], "lists", DB, out=WORK / "lists-new.txt"); one, two = (set((WORK / f).read_text().splitlines()) for f in ("lists-old.txt", "lists-new.txt"))
-    check((WORK / "lists-old.txt").read_text() == (WORK / "lists-new.txt").read_text(), f"smart folders and saved searches list the same, in the same order ({len(one - two)} lines gone, {len(two - one)} new)")
-    session(E["NEWAPP"], "new"); d = diff(a1, DB); say("rows changed by the second start:", json.dumps(summary(d)), {t: list(x["changed"].items())[:3] for t, x in d.items()}); check(not {t for t in d if t not in ("volumes",)}, "a second start adds and changes nothing"); check(not d, "a second start changes no row at all")
+    sh(E["NEW"], "lists", DB, out=WORK / "lists-new.txt"); check_lists(b, a1)
+    session(E["NEWAPP"], "new"); d = diff(a1, DB); say("rows changed by the second start:", json.dumps(summary(d)), {t: list(x["changed"].items())[:3] for t, x in d.items()}); 
+    # Expectation changed on 23 December 2026: the similarity service makes its duplicate groups again at each start, so their time moves (the owner's build does the same).
+    check(set(d) <= {"duplicate_groups"} and all(set(c) == {"created_at"} for c in d.get("duplicate_groups", {}).get("changed", {}).values()) and not any(d.get("duplicate_groups", {}).get(k) for k in ("new", "gone")), "a second start changes nothing but the time of the duplicate groups")
     export("new build", E["NEW"], WORK / "exports-new")
     def files(x): return {p.relative_to(x): p for p in Path(x).rglob("*.wav")}
     o, n = files(WORK / "exports-old"), files(WORK / "exports-new"); check(o.keys() == n.keys() and len(o) > 5, f"the same {len(o)} files exported")
@@ -150,7 +183,7 @@ def kill():
         while time.time() - t0 < 200 and outdated("new") > total * (1 - share) - (share == 0): time.sleep(0.01)
         p.kill(); p.wait(); left = outdated("new"); say(f"kill -9 with {total - left} of {total} names updated"); check(0 < left < total, "stopped in the middle")
         health(DB, "after kill"); session(E["NEWAPP"], "new"); got = meaning(DB); bad = [t for t in want if want[t] != got.get(t)]
-        check(not bad, f"killed at {total - left} of {total}, started again: the same state as an uninterrupted run" + (f"; differs: {[(t, len(set(want[t]) - set(got[t])), len(set(got[t]) - set(want[t]))) for t in bad]}" if bad else "")); check(user(b) == user(DB), "every value a person set is identical")
+        check(not bad, f"killed at {total - left} of {total}, started again: the same state as an uninterrupted run" + (f"; differs: {[(t, len(set(want[t]) - set(got[t])), len(set(got[t]) - set(want[t]))) for t in bad]}" if bad else "")); x, y = user(b), user(DB); check(x == y, "every value a person set is identical" + ("" if x == y else f"; not: {[k for k in x if x[k] != y[k]]}"))
         for t in bad: (WORK / f"kill-{share}-{t}.txt").write_text("\n".join(["- " + x for x in sorted(set(want[t]) - set(got[t]))] + ["+ " + x for x in sorted(set(got[t]) - set(want[t]))]))
         say("scan jobs:", con().execute("SELECT state, count(*) FROM scan_jobs GROUP BY 1").fetchall())
 def back():
@@ -163,8 +196,13 @@ def back():
     r = sh(E["OLD"], "lists", DB); check([l for l in r.stdout.splitlines() if "Exact Test123" not in l] == (WORK / "lists-old.txt").read_text().splitlines(), "after going back, smart folders and saved searches list as they did before the new build")
     session(E["NEWAPP"], "new"); w, g = meaning(three), meaning(DB); bad = [(t, len(set(w[t]) - set(g[t])), len(set(g[t]) - set(w[t]))) for t in w if w[t] != g[t]]; check(not bad, f"and forward again: the same state as before going back {bad or ''}")
 
+def note():
+    for which, exe, src in (("owner's build", E["OLD"], "base"), ("new build", E["NEW"], "after1")):
+        shutil.copy(WORK / src / ".local/share/SONIC-VAULT/library.sqlite", WORK / "note.sqlite"); r = sh(exe, "note", WORK / "note.sqlite", out=WORK / f"note-{src}.txt"); say(which + ":\n" + r.stdout)
+        l = r.stdout.splitlines(); check("note F: yes; found under note G: no" in l[-1], f"{which}: after a reset the file has the note its name gives")
+
 if __name__ == "__main__":
     x = subprocess.Popen(["Xvfb", ":97", "-screen", "0", "1600x1000x24"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)
-    try: {"old": old, "new": new, "kill": kill, "back": back}[sys.argv[1]]()
+    try: {"old": old, "new": new, "kill": kill, "back": back, "note": note}[sys.argv[1]]()
     finally: x.terminate()
     say(f"{sys.argv[1]}: {len(fails)} failed"); [print("  FAILED", f) for f in fails]; sys.exit(1 if fails else 0)
