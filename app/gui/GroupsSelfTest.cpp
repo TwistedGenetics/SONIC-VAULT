@@ -455,6 +455,30 @@ void GroupsSelfTest::Impl::steps()
     rest();
     on ([&] { if (auto* d = open<OrgDialog>()) (void) press (*d, "Cancel"); check (kids (next).size() == 1, "Cancel makes nothing"); });
 
+    // ---- the editor's tile, let go on a divider
+    on ([&]
+    {
+        auto* tile = new juce::DynamicObject();
+        tile->setProperty ("sonicVaultEditorTile", 7); tile->setProperty ("virtualId", (juce::int64) 0); tile->setProperty ("name", "Amen up 3"); tile->setProperty ("unsaved", true);
+        const juce::var d (tile);
+        std::int64_t token = 0, where = 0;
+        const auto was = tree().onEditorTileDropped;
+        tree().onEditorTileDropped = [&] (std::int64_t a, std::int64_t b) { token = a; where = b; };
+        const juce::DragAndDropTarget::SourceDetails details (d, main.get(), tree().rowBounds (next).getCentre());
+        const bool wanted = tree().isInterestedInDragSource (details);
+        tree().itemDragMove (details);
+        const auto said = tree().dropText();
+        tree().itemDropped (details);
+        auto* ask = open<OrgDialog>();
+        const bool pressed = ask != nullptr && press (*ask, "Create and add");
+        const auto k = kids (next);
+        check (wanted && said.startsWith ("Make a new folder in Next Track") && pressed && token == 7 && k.size() == 2 && where == k[1] && nameOf (where) == "New folder",
+               "the editor's tile on a divider: a folder is asked for and made, and the editor is told that folder");
+        tree().onEditorTileDropped = was;
+        m->undo();
+    });
+    rest();
+
     // ---- the closed panel
     int low = 0;
     on ([&] { click (in (tree(), { 80, 12 })); low = tree().getHeight(); check (! tree().isOpen() && low == tree().headingHeight(), "a click on the heading closes Groups to the heading"); over (file (s[7]), in (tree(), { 80, 14 })); });
