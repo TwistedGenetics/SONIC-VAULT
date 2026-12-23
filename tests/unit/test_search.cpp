@@ -2,6 +2,8 @@
 #include "TestSupport.h"
 #include "sv/search/InterfaceCounts.h"
 #include "sv/search/Search.h"
+#include "sv/search/SmartQuery.h"
+#include "Synthetic.h"
 #include "sv/library/Library.h"
 #include "sv/db/Database.h"
 #include <algorithm>
