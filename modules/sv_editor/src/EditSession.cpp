@@ -367,6 +367,17 @@ bool EditSession::redo()
     return true;
 }
 
+std::shared_ptr<const EditSession::RedoSteps> EditSession::redoSteps() const
+{
+    if (redoStack.empty()) return nullptr;
+    return std::make_shared<const RedoSteps> (RedoSteps { redoStack });
+}
+
+void EditSession::restoreRedo (const std::shared_ptr<const RedoSteps>& steps)
+{
+    redoStack = steps != nullptr ? steps->steps : std::vector<Entry>();
+}
+
 void EditSession::beginGesture (std::string label)
 {
     if (gesture) endGesture();

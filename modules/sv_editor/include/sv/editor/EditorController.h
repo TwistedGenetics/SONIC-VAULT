@@ -200,6 +200,7 @@ private:
     bool pitchBypassed = false;
     std::string gestureName;                  // the command a continuing Command must repeat
     std::optional<std::size_t> gestureDepth;  // the undo depth before that gesture began
+    std::shared_ptr<const EditSession::RedoSteps> gestureRedo;   // and the redo steps
 };
 
 /** "62,264": a frame count with thousands separators (the window's number style). */

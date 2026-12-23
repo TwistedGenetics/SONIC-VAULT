@@ -727,6 +727,13 @@ public:
         engine.play (std::move (clip), loopIt, startFrame);
         notify (onTransport);
     }
+    /** ADR-0038: another render of the sound that plays, from the same place of it (AuditionEngine::exchange). */
+    void exchangeEditorClip (engine::ClipPtr clip, bool loopIt, std::int64_t startFrame)
+    {
+        if (! clip || ! audioAvailable()) return;
+        engine.exchange (std::move (clip), loopIt, startFrame);
+        notify (onTransport);
+    }
     /** P-11 (GUI-DEVIATIONS K-1, K-2): the editor's keyboard plays on the engine's note voices, beside the
         single sound above (which these never stop or replace): `key` is the caller's (one voice per key),
         `gain` linear (AuditionEngine::velocityGain). False when there is no output or the clip is refused. */

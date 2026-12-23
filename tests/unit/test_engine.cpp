@@ -108,6 +108,121 @@ TEST_CASE ("Switching samples mid-waveform is click-free (equal-power 5 ms fade-
     e.collectGarbage();
 }
 
+// ADR-0038. The same sound rendered again takes over in place: what both share must not swell.
+TEST_CASE ("exchange(): the same sound taken over in place keeps its level; play() swells it by 3 dB; from frame 0 too", "[engine][adr38]")
+{
+    const auto tone = sine (441, 0.3, 1.0, 48000);
+    const auto clip = [&] { return makeClip (1, tone, 48000); };
+    auto worst = [&] (bool same, std::int64_t at)
+    {
+        sv::engine::AuditionEngine e;
+        e.prepare (48000, 256);
+        e.play (clip(), false);
+        if (at > 0) render (e, (int) at);
+        if (same) e.exchange (clip(), false, at); else e.play (clip(), false, at);
+        const auto out = render (e, 2048);
+        double d = 0;
+        for (std::size_t i = 0; i < out.l.size(); ++i) d = std::max (d, (double) std::abs (out.l[i] - tone[(std::size_t) at + i]));
+        e.collectGarbage();
+        return d;
+    };
+    CHECK (worst (true, 5120) < 2e-6);
+    CHECK (worst (false, 5120) > 0.1);       // the 41 % that made the exchange audible: the measurement can see it
+    // in one block with the play it follows, and from the first frame
+    CHECK (worst (true, 0) < 2e-6);
+    // blocks played between the caller's look at the position and the exchange (seen once in about 100 exchanges in the app): nothing is repeated,
+    // on the way, at a loop's seam, and at the very end of the loop
+    const auto small = sine (441, 0.3, 0.1, 48000);           // 4,800 frames
+    for (const int late : { 256, 512, 2048 })
+        for (const int at : { 1024, 4608, 4800, 9728 })
+        {
+            INFO ("late by " << late << ", at " << at);
+            sv::engine::AuditionEngine x, plain;
+            for (auto* e : { &x, &plain }) { e->prepare (48000, 256); e->play (makeClip (1, small, 48000), true); }
+            render (plain, at + late, 64); render (x, at, 64);
+            const auto seen = x.positionFrames();
+            render (x, late, 64);
+            x.exchange (makeClip (1, small, 48000), true, seen);
+            const auto p = render (x, 6000, 64), q = render (plain, 6000, 64);
+            double d = 0;
+            for (std::size_t i = 0; i < p.l.size(); ++i) d = std::max (d, (double) std::abs (p.l[i] - q.l[i]));
+            CHECK (d < 2e-6);
+        }
+    // nothing plays: it is play()
+    sv::engine::AuditionEngine a, b;
+    for (auto* e : { &a, &b }) e->prepare (48000, 256);
+    a.exchange (clip(), false, 1000); b.play (clip(), false, 1000);
+    CHECK (render (a, 1024).l == render (b, 1024).l);
+}
+
+TEST_CASE ("exchange(): a tone exchanged every 100 ms, every block, and in the middle of play()'s fade never exceeds its own peak or jumps", "[engine][adr38]")
+{
+    const auto tone = sine (441, 0.3, 3.0, 48000);
+    const double own = maxStep (tone);
+    for (const int every : { 4800, 256, 128 })
+    {
+        INFO ("every " << every << " frames");
+        sv::engine::AuditionEngine e;
+        e.prepare (48000, 128);
+        e.play (makeClip (1, tone, 48000), false);
+        std::vector<float> out;
+        for (int at = 0; at + every < 96000; at += every)
+        {
+            if (at > 0) e.exchange (makeClip (1, tone, 48000), false, at);
+            const auto x = render (e, every, 128);
+            out.insert (out.end(), x.l.begin(), x.l.end());
+            e.collectGarbage();
+        }
+        double peak = 0;
+        for (const float v : out) peak = std::max (peak, (double) std::abs (v));
+        CHECK (peak <= 0.3 + 2e-6);
+        if (every >= 256) CHECK (maxStep (out) < own * 1.35);   // 256 > the fade of 240 frames: never more than one pair
+    }
+    // play() is still fading in from a cursor when the exchange comes: no curve changes on the way
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 128);
+    e.play (makeClip (1, tone, 48000), false, 1000);
+    auto a = render (e, 128, 128).l;
+    e.exchange (makeClip (1, tone, 48000), false, 1128);
+    const auto b = render (e, 1024, 128).l;
+    a.insert (a.end(), b.begin(), b.end());
+    CHECK (maxStep (a) < own * 1.5);
+    CHECK (b[900] == tone[1128 + 900]);
+}
+
+TEST_CASE ("exchange() from another thread: nothing is allocated, freed, locked or waited for on the audio thread (rule 3)", "[engine][rt][adr38]")
+{
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 128);
+    std::vector<ClipPtr> clips;
+    for (int i = 0; i < 8; ++i) clips.push_back (makeClip (1, sine (441, 0.05 * (i + 1), 0.5, 48000), 48000));
+    std::atomic<bool> done { false };
+    std::thread control ([&]
+    {
+        e.play (clips[0], true);
+        for (int k = 0; k < 400; ++k)
+        {
+            e.exchange (makeClip (1, std::vector<float> (clips[(std::size_t) k % clips.size()]->samples.begin(), clips[(std::size_t) k % clips.size()]->samples.end()), 48000), true, e.positionFrames());
+            if (k % 50 == 49) e.play (clips[1], true);
+            e.collectGarbage();
+            std::this_thread::sleep_for (std::chrono::microseconds (200));
+        }
+        done = true;
+    });
+    std::vector<float> l (128), r (128);
+    float* ch[2] = { l.data(), r.data() };
+    sv::rt::resetViolations();
+    while (! done) e.process (ch, 2, 128);
+    for (int i = 0; i < 200; ++i) e.process (ch, 2, 128);
+    const auto allocations = sv::rt::violations().allocations.load(), frees = sv::rt::violations().frees.load(), locks = sv::rt::violations().locks.load(),
+               blocking = sv::rt::violations().blocking.load(), io = sv::rt::violations().io.load();
+    control.join();
+    e.collectGarbage();
+    CHECK (allocations == 0);
+    CHECK (frees == 0);
+    if (sv::rt::blockingInstrumented()) { CHECK (locks == 0); CHECK (blocking == 0); CHECK (io == 0); }
+}
+
 TEST_CASE ("Stop fades out over 5 ms and then outputs exact silence", "[engine]")
 {
     sv::engine::AuditionEngine e;

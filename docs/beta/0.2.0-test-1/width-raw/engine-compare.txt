@@ -1,0 +1,8 @@
+[svrun] 17:53:35 waiting for slot (intD-engine-compare)
+[svrun] 17:57:28 running (intD-engine-compare)
+867 plays, 694 from a place, 268 stops, 300 repeat changes, 1520 notes, 246 still loading; 49896000 bytes
+591e4d239ec01aeed0293b4c4225ba36a94b9c7e3748f910d529672fd4531f29  /home/claude/dwork/engine-compare/old.bin
+867 plays, 694 from a place, 268 stops, 300 repeat changes, 1520 notes, 246 still loading; 49896000 bytes
+591e4d239ec01aeed0293b4c4225ba36a94b9c7e3748f910d529672fd4531f29  /home/claude/dwork/engine-compare/new.bin
+the same, bit for bit
+[svrun] rc=0 in 5s (intD-engine-compare)

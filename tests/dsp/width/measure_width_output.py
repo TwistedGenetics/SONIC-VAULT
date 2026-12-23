@@ -28,7 +28,9 @@ def fingerprint(x):
         out_ += [max(-60.0, 10 * np.log10(np.sum(p[(f >= lo) & (f < 2 * lo)]) + 1e-12)) for lo in (125, 250, 500, 1000, 2000, 4000)]
     return np.array(out_)
 for l in (out / "captures.tsv").read_text().splitlines():
-    name, file, kind, w = l.split("\t"); w = float(w); cap = np.fromfile(out / "cap" / f"{name}.f32", "<f4").reshape(-1, 2).astype(np.float64); f = figures(cap[:, 0], cap[:, 1]); over = int(np.sum(np.abs(cap) > 1))
+    name, file, kind, w = l.split("\t")
+    if kind == "sweep": continue      # measure_sweep.py
+    w = float(w); cap = np.fromfile(out / "cap" / f"{name}.f32", "<f4").reshape(-1, 2).astype(np.float64); f = figures(cap[:, 0], cap[:, 1]); over = int(np.sum(np.abs(cap) > 1))
     if kind in ("width", "original"):
         ref = expected(file, w); k = line_up(cap, ref); a = cap[max(0, k):k + len(ref)] if k >= 0 else cap; b = ref[max(0, -k):][: len(a)]; a = a[: len(b)]; skip = 441       # the engine's own 5 ms fade at a start
         d = float(np.max(np.abs(a[skip:-skip] - b[skip:-skip]))) if len(a) > 4 * skip else np.inf; got[name] = a

@@ -121,6 +121,10 @@ public:
     bool auditionPending() const { return replayWanted != replayHeard; }
     int playRenders() const { return playRendersAsked; }              // renders asked for, those cancelled before they ended included
     int spectrogramRenders() const { return spectrogramRendersAsked; }
+    int exchanges() const { return exchangesMade; }                  // clips replaced by the same sound rendered again (ADR-0038)
+    int mostRendersAtOnce() const { return renderLoad->most; }       // of the transport's renders, since the window opened
+    /** How often the sound follows a rack box that is being dragged, at most. */
+    static constexpr int replayRhythmMs = 100;
     /** How often the 10 ms poll has run (the buttons and the MIDI line follow it), for tests. */
     int polls() const { return pollCount; }
     /** The clip given to the engine last has ended or was taken off it, and the window has noticed. */
@@ -183,6 +187,7 @@ private:
     void showHonestly();                 // D-58: the notice while the edit cannot be played
     void stopPlaying();                  // Stop, and Play when lit: off at once
     void recipeChangedWhilePlaying();    // SV-BETA-002: the edit is heard while it plays
+    void replayInRhythm();               // D-59: and while a rack box is dragged, on its way
     void failed (const std::string& what, const std::string& why);
     void timerCallback() override;       // the transport's position while an editor clip plays
     void showTransport();                // SV-BETA-019, 021: Play and Repeat as the audio engine has them
@@ -242,7 +247,14 @@ private:
     int auditionRendersStarted = 0, pollCount = 0;
     int playRendersAsked = 0, spectrogramRendersAsked = 0, replayHeard = 0;
     bool valueDragging = false;   // a rack box is being dragged: the sound follows, the spectrogram waits for the end
-    int replayWanted = 0;                // counts recipe changes, so that only the last of a drag is rendered
+    int replayWanted = 0;                // counts recipe changes: more than replayHeard means that the newest is not heard yet
+    int exchangesMade = 0;
+    std::optional<recipe::Recipe> playingRecipe;   // what the clip started last was rendered from; nothing: the original as decoded
+    int replayRunning = 0;               // the generation of the transport's render that runs, or 0
+    bool replayArmed = false, replayRhythmic = false;
+    juce::uint32 replayAt = 0;           // when that render, or the last one, began
+    struct RenderLoad { std::atomic<int> now { 0 }, most { 0 }; };
+    std::shared_ptr<RenderLoad> renderLoad = std::make_shared<RenderLoad>();
     bool startSeen = false;              // the engine has been seen playing the clip started last
     int startWaitTicks = 0;
     std::shared_ptr<std::atomic<int>> renderGeneration = std::make_shared<std::atomic<int>> (0);
