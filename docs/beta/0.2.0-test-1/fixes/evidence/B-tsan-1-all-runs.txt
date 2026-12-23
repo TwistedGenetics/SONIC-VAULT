@@ -1,0 +1,26 @@
+[svrun] 21:43:41 waiting for slot (fixB-tsan)
+[svrun] 21:51:40 running (fixB-tsan)
+editor-selftest: exit 1 in 114 s
+evidence-selftest: exit 0 in 23 s
+integration-selftest: exit 0 in 48 s
+selection-selftest: exit 66 in 42 s
+similarity-selftest: exit 0 in 26 s
+export-selftest: exit 0 in 49 s
+midi-selftest: exit 5 in 3 s
+organisation-screenshots: exit 0 in 121 s
+screenshots: exit 0 in 47 s
+== editor-selftest: 0 report(s) with our frames, 0 third-party only
+== evidence-selftest: 0 report(s) with our frames, 0 third-party only
+== export-selftest: 0 report(s) with our frames, 0 third-party only
+== integration-selftest: 0 report(s) with our frames, 0 third-party only
+== midi-selftest: 0 report(s) with our frames, 0 third-party only
+== organisation-screenshots: 0 report(s) with our frames, 0 third-party only
+== screenshots: 0 report(s) with our frames, 0 third-party only
+== selection-selftest: 1 report(s) with our frames, 0 third-party only
+   OURS  tsan.23625: WARNING: ThreadSanitizer: heap-use-after-free (pid=23625)
+         #0 operator() /home/claude/sv-wt/int-C/app/Main.cpp:2166 (SonicVault+0x231741) (BuildId: 2d95c481675733adbda5f53c633e0cd277960ddf)
+         #5 timerCallback /home/claude/sv-wt/int-C/app/Main.cpp:5337 (SonicVault+0x202306) (BuildId: 2d95c481675733adbda5f53c633e0cd277960ddf)
+         #23 main /home/claude/sv-wt/int-C/app/Main.cpp:5659 (SonicVault+0x1a9aec) (BuildId: 2d95c481675733adbda5f53c633e0cd277960ddf)
+         #1 sv::gui::PackBuilderPanel::~PackBuilderPanel() /home/claude/sv-wt/int-C/app/gui/ExportSheets.h:235 (SonicVault+0x5a7d44) (BuildId: 2d95c481675733adbda5f53c633e0cd277960ddf)
+== similarity-selftest: 0 report(s) with our frames, 0 third-party only
+[svrun] rc=0 in 497s (fixB-tsan)
