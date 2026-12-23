@@ -387,7 +387,7 @@ TEST_CASE ("Portable collection: damaged, edited, newer and malformed archives a
     ORG_REQUIRE_OK (plan);
     const auto crate = make (o, NodeKind::collection, "Crate");
     std::optional<NodeId> deep;
-    for (int d = 0; d < 14; ++d) deep = make (o, NodeKind::folder, "L" + std::to_string (d), deep);
+    for (int d = 0; d < maxDepth - 2; ++d) deep = make (o, NodeKind::folder, "L" + std::to_string (d), deep);
     const auto tables = orgtest::dumpTables (*t.db);
     CollectionImportOptions io; io.parent = crate;
     CHECK (importCollection (o, *plan, io).error().code == errc::notAllowed);
