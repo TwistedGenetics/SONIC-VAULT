@@ -1,0 +1,9 @@
+[svrun] 02:34:26 waiting for slot (fixC2-tsan)
+[svrun] 02:36:53 running (fixC2-tsan)
+6f1e1c64 SV-ENG-012: an exception while a scan or Analyse Selected Samples stores its results stops and joins the feeding thread and the pool before their data goes; one file that cannot be stored is rolled back whole, counted, named in the log and taken up by a later scan. Tests run each scan in a child process. Syntax checked, NOT YET BUILT
+*SV-ENG-01*: rc=0
+All tests passed (198 assertions in 8 test cases)
+[scan]: rc=0
+All tests passed (613 assertions in 34 test cases)
+[svrun] rc=0 in 478s (fixC2-tsan)
+job rc=0

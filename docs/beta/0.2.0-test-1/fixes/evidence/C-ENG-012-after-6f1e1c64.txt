@@ -1,0 +1,99 @@
+[svrun] 02:18:16 waiting for slot (fixC2-eng12)
+[svrun] 02:22:30 running (fixC2-eng12)
+== without the correction (Scanner.cpp and ml_Suggestions.cpp of 7dd0096f)
+rc=42
+test cases: 1 | 1 failed
+assertions: 1 | 1 failed
+test cases: 1 | 1 failed
+assertions: 8 | 4 passed | 4 failed
+test cases:  2 | 2 failed
+assertions: 14 | 9 passed | 5 failed
+test cases:  2 |  0 passed | 2 failed
+assertions: 18 | 12 passed | 6 failed
+test cases:  2 |  0 passed | 2 failed
+assertions: 22 | 15 passed | 7 failed
+test cases:  2 |  0 passed | 2 failed
+assertions: 26 | 18 passed | 8 failed
+test cases:  2 |  0 passed | 2 failed
+assertions: 34 | 25 passed | 9 failed
+test cases:  3 |  0 passed |  3 failed
+assertions: 43 | 33 passed | 10 failed
+test cases:  3 |  0 passed |  3 failed
+assertions: 45 | 35 passed | 10 failed
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:774: FAILED:
+due to a fatal error condition:
+  SIGABRT - Abort (abnormal termination) signal
+
+===============================================================================
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:781: FAILED:
+  CHECK( inChild ([&] { return scanTo (4, file, {}, 1); }) == scanEnded )
+  1006 (0x3ee) == 0
+
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:785: FAILED:
+  CHECK( count ("SELECT count(*) FROM sample_files WHERE status = 'analysed'") == 39 )
+  0 == 39
+
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:788: FAILED:
+  CHECK( count ("SELECT count(*) FROM scan_jobs WHERE state = 'completed' AND files_analysed = 39 AND files_failed = 1") == 1 )
+  0 == 1
+
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:788: FAILED:
+  {Unknown expression after the reported line}
+due to a fatal error condition:
+  SIGABRT - Abort (abnormal termination) signal
+
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:796: FAILED:
+  CHECK( inChild ([&] { return scanTo (4, file, {}, 1); }) == scanEnded )
+  1006 (0x3ee) == 0
+
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:803: FAILED:
+  {Unknown expression after the reported line}
+due to a fatal error condition:
+  code := 13
+  run := 0
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:821: FAILED:
+  CHECK( inChild ([&] { svtest::FaultVfs faults (isTest, writes * 6 / 10, code); lib::ScanOptions o; o.threads = 2; lib::Scanner s (file, o); s.start(); if (run >= 3) { w
+  1006 (0x3ee) == 0
+with messages:
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:821: FAILED:
+  {Unknown expression after the reported line}
+due to a fatal error condition:
+  code := 778 (0x30a)
+  run := 1
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:821: FAILED:
+  CHECK( inChild ([&] { svtest::FaultVfs faults (isTest, writes * 6 / 10, code); lib::ScanOptions o; o.threads = 2; lib::Scanner s (file, o); s.start(); if (run >= 3) { w
+  1006 (0x3ee) == 0
+with messages:
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:821: FAILED:
+  {Unknown expression after the reported line}
+due to a fatal error condition:
+  code := 8
+  run := 2
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:821: FAILED:
+      8 terminate called without an active exception
+== with it
+rc=0
+All tests passed (198 assertions in 8 test cases)
+rc=0
+All tests passed (198 assertions in 8 test cases)
+rc=0
+All tests passed (198 assertions in 8 test cases)
+== all unit tests
+rc=0
+test cases:   221 |   219 passed | 2 skipped
+assertions: 86508 | 86508 passed
+[svrun] rc=0 in 273s (fixC2-eng12)
+job rc=0
+
+[svrun] 02:45:09 waiting for slot (fixC2-last)
+[svrun] 02:45:09 running (fixC2-last)
+27
+                 U __tsan_init
+1
+selection: exit 0
+0 of 69 check(s) failed
+69
+integration: exit 0
+0 check(s) failed
+121
+[svrun] rc=0 in 15s (fixC2-last)

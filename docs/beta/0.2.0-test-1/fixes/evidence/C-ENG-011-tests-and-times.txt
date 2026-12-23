@@ -1,0 +1,47 @@
+[svrun] 01:52:35 waiting for slot (fixC2-eng4)
+[svrun] 01:52:35 running (fixC2-eng4)
+== without the correction (Stages.cpp of 138c4aa8)
+test cases:   5 |   4 passed |  1 failed
+assertions: 153 | 140 passed | 13 failed
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:672: FAILED:
+  CHECK( s.progress().state == 4 )
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:673: FAILED:
+  CHECK( s.lastError() == "" )
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:674: FAILED:
+  CHECK( s.progress().metadataFailed == 1 )
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:676: FAILED:
+  CHECK( s.progress().metadataDone == s.progress().metadataTotal )
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:678: FAILED:
+  CHECK( db->scalarInt ("SELECT count(*) FROM sample_files WHERE filename = 'New_C.wav' AND status = 'analysed'") == 1 )
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:679: FAILED:
+  CHECK( lib::outdatedMetadataCount (*db, 0) == 1 )
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:672: FAILED:
+  CHECK( s.progress().state == 4 )
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:673: FAILED:
+  CHECK( s.lastError() == "" )
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:674: FAILED:
+  CHECK( s.progress().metadataFailed == 1 )
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:675: FAILED:
+  CHECK( s.progress().metadataTotal == (start == 0 ? 40 : 1) )
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:676: FAILED:
+  CHECK( s.progress().metadataDone == s.progress().metadataTotal )
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:678: FAILED:
+  CHECK( db->scalarInt ("SELECT count(*) FROM sample_files WHERE filename = 'New_C.wav' AND status = 'analysed'") == 1 )
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:679: FAILED:
+  CHECK( lib::outdatedMetadataCount (*db, 0) == 1 )
+== with it
+rc=0
+All tests passed (184 assertions in 7 test cases)
+== all unit tests
+rc=0
+test cases:   218 |   216 passed | 2 skipped
+assertions: 86463 | 86463 passed
+== time, 13,012 files
+without savepoints: 13012 files in 12.70 s, 0 not updated
+savepoint for each file: 13012 files in 13.20 s, 0 not updated
+without savepoints: 13012 files in 12.46 s, 0 not updated
+savepoint for each file: 13012 files in 13.32 s, 0 not updated
+without savepoints: 13012 files in 12.71 s, 0 not updated
+savepoint for each file: 13012 files in 12.80 s, 0 not updated
+[svrun] rc=0 in 327s (fixC2-eng4)
+job rc=0
