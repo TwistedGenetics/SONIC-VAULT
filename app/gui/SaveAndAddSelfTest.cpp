@@ -348,7 +348,7 @@ void SaveAndAddSelfTest::Impl::steps()
     if (until ([&] { return folderQuestion() != nullptr; }, "the question for the folder's name"))
     {
         on ([&] { check (rows() == rowsBefore, "the tile on a divider: the folder's name is asked for, and nothing is made or saved yet"); check (press (*folderQuestion(), "Cancel"), "(Cancel)"); });
-        juce::Thread::sleep (150);
+        juce::Thread::sleep (700);      // JUCE keeps the last drag's picture for its fade, and starts no drag from the same place until it is gone
         on ([&] { check (folderQuestion() == nullptr && rows() == rowsBefore, "Cancel leaves nothing behind: no folder, no saved version, no step to undo"); tileOntoDivider(); });
         if (until ([&] { return folderQuestion() != nullptr; }, "the question again"))
         {
@@ -385,6 +385,18 @@ void SaveAndAddSelfTest::Impl::steps()
         check (! editor()->soundingNotes().empty() || editor()->noteClipCount() > 0, "docked: a computer key plays");
         key (ew(), juce::KeyPress ('e', juce::ModifierKeys::commandModifier, 0));
         check (w.editors().size() == was, "docked: Command-E does not open what is selected behind the editor");
+    });
+
+    // ---- 6b. Command-Z in the docked editor is the editor's; Edit > Undo is the main window's ----------------------------------------------
+    on ([&]
+    {
+        const auto step = m->organisation().undoTopId();
+        const auto was = editor()->document().controller().recipe().pitch.transposeSemitones;
+        const auto p = ew().pitchBoxBounds (0).getCentre();
+        drag (ew(), p, p.translated (0, -8));
+        ew().grabKeyboardFocus();
+        key (ew(), juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 0));
+        check (editor()->document().controller().recipe().pitch.transposeSemitones == was && m->organisation().undoTopId() == step, "docked: Command-Z takes back the editor's last edit and nothing in the folders");
     });
 
     // ---- 7. a window of its own, and back; too small a main window -------------------------------------------------------------------
