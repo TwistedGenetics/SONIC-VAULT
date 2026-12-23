@@ -2,7 +2,11 @@
 
 Branch `integration-work/d59-gui-save-add`. Implementation-reported, Linux under a virtual display, generated audio. Not tried on a Mac.
 
-RESULTS
+**Results on 23 December 2026**
+- App self-tests at `242ea69c`: Save & Add 65 checks, editor 160 and its fixes, integration 122, export 58, similarity 98, gallery: none failed.
+- Full suite at `bb30123f` (only app and self-test files changed after it): 891 of 895 pass. The four that fail are the four that fail on purpose.
+- With 5,000 folders the list of places opens in 19 ms and answers a letter in 9 ms (Linux build machine).
+- No Mac build and no sanitizer run on these commits.
 
 ## What a person sees
 
@@ -38,7 +42,7 @@ All in `--save-add-selftest` (mouse and keys through the windows' peers) unless 
 |---|---|
 | 8 Edit a break; Libraries and Groups stay | docked by a double-click; repitched and cropped with the mouse |
 | 9 Choose the place, press Save & Add | new divider and folder, saved, Undo, Redo |
-| 10 Drag the edit to a folder | the tile onto Groups, docked and from a window of its own |
+| 10 Drag the edit to a folder | the tile onto Groups, docked and from a window of its own; on a divider: Cancel leaves nothing, one Undo, one Redo |
 | 11 The folder with the edit and an original | "Show it there"; an original dragged beside them |
 | 12, 13 Name and export the pack | exported by the pack sheet: one copied, three rendered. The pack's name is stream X's |
 | Restart | the app's window and database closed and opened again; the same recipe |
@@ -54,6 +58,9 @@ quitting and starting the installed app.
   "Save as new sample".
 - `test_save_and_add.cpp`: the opening rule in force is the new one.
 - Three expectations of the fade refusal: "longer than the sound", in seconds (gallery, editor self-test, `test_editor_params.cpp`).
+- `test_editor_document.cpp`, `test_fades_fit.cpp`: saved edits are opened by their id; the fade refusal in plain words.
+- Integration self-test: it is about two windows, so its settings ask for the editor in a window of its own. Its 122 assertions are as before. With the
+  editor docked 30 of them failed, because the keys no longer went to two windows.
 - Gallery: "Copy as" is gone with its section; the Semitones drag expects the two events it has had since D-59.
 
 ## Pictures that change

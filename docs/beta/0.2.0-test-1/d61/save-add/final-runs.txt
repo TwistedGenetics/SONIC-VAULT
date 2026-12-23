@@ -1,0 +1,30 @@
+[svbuild] 21:14:06 waiting for build slot (/home/claude/sv-wt/int-C gui)
+[svbuild] 21:27:39 building /home/claude/sv-wt/int-C gui
+[svbuild] OK in 40s (/home/claude/sv-wt/int-C gui)
+[svrun] 21:28:19 waiting for slot (sgui3)
+[svrun] 21:32:46 running (sgui3)
+gallery exit 0
+save-add exit 0
+editor-selftest: passed; exit 0 in 16 s; 160 ok, 0 FAIL
+integration-selftest: passed; exit 0 in 9 s; 122 ok, 0 FAIL
+export-selftest: passed; exit 0 in 4 s; 58 ok, 0 FAIL
+similarity-selftest: passed; exit 0 in 7 s; 98 ok, 0 FAIL
+[svrun] rc=0 in 65s (sgui3)
+0 check(s) failed
+0 check(s) failed of 65
+0 check(s) failed
+editor fixes: 0 check(s) failed
+0 check(s) failed
+0 check(s) failed
+
+[svtest] rc=8 in 373s (/home/claude/sv-wt/int-C libs)
+99% tests passed, 4 tests failed out of 895
+Label Time Summary:
+--
+The following tests FAILED:
+	275 - key/0.3.0: the opening bass gives natural-minor loops their key; one detuned note has none (Failed)
+	361 - editor: S-5 harness: length, pitch, transients and spectrum measured for a stretcher (Failed)
+	431 - editor: S-5 harness FINDING (H1): the four-parameter fit started at the nominal 440 Hz, as evaluate() starts it, on tones detuned by +1.186 and -0.739 cents (Failed)
+	887 - ai_dsp_port_validation_report (Failed)
+Errors while running CTest
+ALLDONE
