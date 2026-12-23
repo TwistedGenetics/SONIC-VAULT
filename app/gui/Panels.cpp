@@ -1405,6 +1405,20 @@ juce::Rectangle<int> Browser::content() const
     return getLocalBounds().withTrimmedTop (t.px (S::browserToolbarHeight)).reduced (t.px (S::browserPadding), 0).withTrimmedBottom (t.px (S::browserPadding));
 }
 
+bool Browser::drawsWaveforms() const
+{
+    const AppModel::ListScope here (model, which);
+    const auto v = model.currentView();
+    return v == View::grid || v == View::cards || v == View::waveforms;
+}
+
+void Browser::visibilityChanged()
+{
+    if (isVisible()) return;
+    const AppModel::ListScope here (model, which);
+    model.editedInView ({});
+}
+
 int Browser::columns() const
 {
     const AppModel::ListScope here (model, which);
@@ -1823,6 +1837,15 @@ void Browser::paint (juce::Graphics& g)
     const float header = model.currentView() == View::list ? 30.0f : 0.0f;
     const int firstRow = std::max (0, (int) ((scrollY - header) / (itemHeight() + gap)));
     const int lastRow = (int) ((scrollY + c.getHeight()) / (itemHeight() + gap)) + 1;
+    {
+        // D-61: the edited samples whose waveforms this list shows now; what scrolled away is not rendered any more
+        std::vector<std::int64_t> edited;
+        if (drawsWaveforms())
+            for (int i = firstRow * cols; i < std::min (n, (lastRow + 1) * cols); ++i)
+                if (itemBounds (i).intersects (c.toFloat()))
+                    if (const auto* r = model.row (i); r != nullptr && r->status == "virtual") edited.push_back (-r->id);
+        model.editedInView (edited);
+    }
     for (int i = firstRow * cols; i < std::min (n, (lastRow + 1) * cols); ++i)
     {
         const bool chosen = model.isSelected (i);
@@ -1960,7 +1983,11 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
     const bool virtualSample = row->status == "virtual";
     const bool review = ! virtualSample && ! row->categoryName.empty() && row->categoryConfidence < 0.5;
     // SV-R32, SV-R37: levels from memory only; generated off this thread when missing.
-    const auto levels = model.waveform (*row, 1);
+    // D-61: an edited sample's are of its rendered sound, and are asked for only where they are drawn and in view.
+    AppModel::EditedWave edit;
+    if (virtualSample && drawsWaveforms() && r.intersects (content().toFloat())) edit = model.editedWaveform (*row, 1);
+    const auto levels = virtualSample ? edit.levels : model.waveform (*row, 1);
+    const juce::String waveNote = juce::String::fromUTF8 (edit.note.c_str());
     const auto pf = t.font (F::label, Weight::semibold);
     const bool missing = row->status == "missing" || ! row->libraryOnline || ! row->linkAvailable;
 
@@ -1982,7 +2009,7 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
             {
                 const auto wa = in.removeFromTop (waveH);
                 drawWaveform (g, wa, levels.get(), wa.getHeight() < 48.0f ? WaveDetail::thumbnail : WaveDetail::browser,
-                              selected ? t.colour (C::sel) : t.colour (C::waveTile), t.colour (C::waveMid));
+                              selected ? t.colour (C::sel) : t.colour (C::waveTile), t.colour (C::waveMid), -1.0f, {}, waveNote, t.colour (C::ink2));
             }
             in.removeFromTop (6);
             auto info = in.removeFromTop (22);
@@ -2065,7 +2092,7 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
                 {
                     const auto wa = in.reduced (8, 6);
                     drawWaveform (g, wa, levels.get(), wa.getHeight() < 48.0f ? WaveDetail::thumbnail : WaveDetail::browser,
-                                  selected ? t.colour (C::sel) : t.colour (C::waveTile), t.colour (C::waveMid));
+                                  selected ? t.colour (C::sel) : t.colour (C::waveTile), t.colour (C::waveMid), -1.0f, {}, waveNote, t.colour (C::ink2));
                 }
                 break;
             }
@@ -2735,6 +2762,20 @@ bool Browser::keyPressed (const juce::KeyPress& k)
 }
 
 // =============================================================================================== Rack
+juce::String Rack::lineBelow (AppModel& model, const search::Row& row, bool wide)
+{
+    if (row.status == "virtual")      // D-61: it is not the original, and says whose sound it was made from
+    {
+        const auto from = juce::String::fromUTF8 (model.editedFrom (-row.id).c_str());
+        return "Edited from " + (from.isEmpty() ? juce::String ("a sample that is no longer in the library") : from)
+               + (wide ? juce::String::fromUTF8 (". The original is never changed. Edit it in the sample editor (\xE2\x8C\x98" "E).") : juce::String());
+    }
+    return ! wide ? juce::String ("Original (never modified)")
+                  : juce::String::fromUTF8 ("Original (never modified). Edit it in the sample editor (\xE2\x8C\x98" "E).");   // owner decision 32 (D-58)
+}
+
+void Rack::visibilityChanged() { if (! isVisible()) model.editedInStrip (std::nullopt); }
+
 void Rack::paint (juce::Graphics& g)
 {
     StallScope drawing ("draw the rack");
@@ -2762,9 +2803,12 @@ void Rack::paint (juce::Graphics& g)
     {
         // SV-R32: the large display, one lane per channel, at device-pixel resolution; asked for ahead
         // of the browser rows.
-        const auto levels = row ? model.waveform (*row, 10) : nullptr;
-        juce::String note;
-        if (row && ! levels)
+        const bool edited = row != nullptr && row->status == "virtual";      // D-61: its own rendered sound
+        const auto edit = edited ? model.editedWaveform (*row, 10) : AppModel::EditedWave();
+        model.editedInStrip (edited ? std::optional<std::int64_t> (-row->id) : std::nullopt);
+        const auto levels = edited ? edit.levels : row ? model.waveform (*row, 10) : nullptr;
+        juce::String note = juce::String::fromUTF8 (edit.note.c_str());
+        if (row && ! levels && ! edited)
         {
             const auto why = model.waveformFailure (*row);
             note = row->status == "missing" || ! row->libraryOnline || ! row->linkAvailable ? juce::String ("The file is not available")
@@ -2777,8 +2821,7 @@ void Rack::paint (juce::Graphics& g)
     {
         g.setColour (t.colour (C::ink2));
         g.setFont (t.font (F::secondary));
-        g.drawText (! wide ? juce::String ("Original (never modified)")
-                    : juce::String::fromUTF8 ("Original (never modified). Edit it in the sample editor (\xE2\x8C\x98" "E)."),   // owner decision 32 (D-58)
+        g.drawText (lineBelow (model, *row, wide),
                     foot, juce::Justification::centredLeft);
         g.drawText (durationText (*row), foot, juce::Justification::centredRight);
     }

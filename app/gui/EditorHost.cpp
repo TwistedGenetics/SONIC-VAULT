@@ -107,7 +107,7 @@ void EditorHost::openAsync (AppModel& model, std::int64_t sampleId, std::functio
     auto info = editor::EditorDocument::sourceInfo (model.database(), sampleId, model.absolutePath (sampleId));
     if (! info) { done (nullptr, openProblem (model, sampleId, {}, true, info.error())); return; }
     const auto alive = model.aliveFlag();
-    model.startWorker ([&model, alive, source = *info, ready = std::move (done), virtualId, dock = std::move (dock)]
+    model.startUrgent ([&model, alive, source = *info, ready = std::move (done), virtualId, dock = std::move (dock)]
     {
         // the whole source decoded, its PCM hash and its waveform levels made: off the message thread
         auto decoded = editor::EditorDocument::decode (source);
@@ -172,7 +172,7 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d, 
     showIdentity();
     // S-6: the spectrogram's lanes are computed as the model's background jobs, their results posted back here
     // (dropped when the app is closing); the processed side is rendered on a worker when the tab asks for it
-    window.setSpectrogramJobs ([this] (std::function<void()> job) { model.startWorker (std::move (job)); },
+    window.setSpectrogramJobs ([this] (std::function<void()> job) { model.startUrgent (std::move (job)); },
                                [alive = model.aliveFlag()] (std::function<void()> f) { juce::MessageManager::callAsync ([alive, f] { if (alive->load()) f(); }); });
     window.onProcessedAudioWanted = [this] { renderForSpectrogram(); };
 
@@ -428,7 +428,7 @@ void EditorHost::play (int slice, bool keepPosition)
     replayAt = juce::Time::getMillisecondCounter();
     auto gen = renderGeneration;
     juce::Component::SafePointer<EditorHost> safe (this);
-    model.startWorker ([safe, gen, generation, processed, slice, keepPosition, editsBefore, rhythmic, load = renderLoad, rec = r, pcm = doc->pcm(), rate, clipId]
+    model.startUrgent ([safe, gen, generation, processed, slice, keepPosition, editsBefore, rhythmic, load = renderLoad, rec = r, pcm = doc->pcm(), rate, clipId]
     {
         engine::ClipPtr clip;
         std::string error;
@@ -494,7 +494,7 @@ void EditorHost::renderForSpectrogram()
     const auto& r = doc->controller().recipe();
     juce::Component::SafePointer<EditorHost> safe (this);
     const auto alive = model.aliveFlag();
-    model.startWorker ([safe, alive, hash, rec = r, pcm = doc->pcm(), closing = closing]
+    model.startUrgent ([safe, alive, hash, rec = r, pcm = doc->pcm(), closing = closing]
     {
         const render::CancelCheck stop { closing.get(), [] (const void* f) { return static_cast<const std::atomic<bool>*> (f)->load(); } };
         auto made = render::renderAudio (*pcm, rec, {}, stop);
@@ -656,7 +656,7 @@ void EditorHost::requestClip (const KeySound& s)
     {
         // the audio is made: only this note's resampling
         clipsInFlight.insert (s.clipKey);
-        model.startWorker ([safe, s, audio = keyAudio, rate, clipId]
+        model.startUrgent ([safe, s, audio = keyAudio, rate, clipId]
         {
             auto clip = editor::noteClip (*audio, s.ratio, rate, clipId);
             juce::MessageManager::callAsync ([safe, s, clip]
@@ -673,7 +673,7 @@ void EditorHost::requestClip (const KeySound& s)
     if (audioInFlight == s.audioKey) return;   // the audio is being made: the waiting notes' clips follow it
     audioInFlight = s.audioKey;
     clipsInFlight.insert (s.clipKey);
-    model.startWorker ([safe, s, pcm = doc->pcm(), rate, clipId, closing = closing]
+    model.startUrgent ([safe, s, pcm = doc->pcm(), rate, clipId, closing = closing]
     {
         std::shared_ptr<render::RenderedAudio> audio;
         std::string error;
@@ -1062,7 +1062,10 @@ std::optional<std::string> EditorHost::saveNow (bool keepOutside)
     if (auto why = model.writesBlocked()) return *why;   // SV-R26
     const auto versions = movedSlices();
     if (doc->modified() || ! doc->virtualSample())
+    {
         if (auto r = doc->save(); ! r) return r.error().message;
+        model.editedSamplesChanged();                       // D-61: the lists show the new version's length and waveform
+    }
     auto& session = doc->controller().session();
     if (storesMarkers() || ! versions.empty())
     {
@@ -1260,6 +1263,7 @@ std::optional<std::string> EditorHost::saveAsNow (const std::string& given, bool
     auto& session = doc->controller().session();
     auto plain = markersToStore (false);
     if (auto r = variation ? doc->saveAsVariation (name) : doc->saveAs (name); ! r) return r.error().message;
+    model.editedSamplesChanged();
     // the markers go with it, without the links: the slices made before stay the other sample's
     session.setSliceIds (std::vector<std::optional<std::int64_t>> (session.sliceMarkers().size() + 1));
     storedStart.reset();

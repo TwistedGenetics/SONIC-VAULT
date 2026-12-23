@@ -24,12 +24,14 @@
 #include "sv/virtual/Organiser.h"
 #include "sv/virtual/OrganisationWorker.h"
 #include "sv/virtual/UndoSession.h"
+#include "sv/recipe/Recipe.h"
 #include "sv/waveform/Service.h"
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <set>
 #include <algorithm>
 #include <array>
+#include <unordered_map>
 #include <atomic>
 #include <filesystem>
 #include <functional>
@@ -554,6 +556,19 @@ public:
     /** Renderings and self-tests: waits until every queued waveform is made (or the timeout). */
     bool waitForWaveforms (int timeoutMs) { return ! waveforms || waveforms->waitIdle (std::chrono::milliseconds (timeoutMs)); }
     std::string waveformFailure (const search::Row& row);
+    // ---- the waveform of an edited sample (D-61): of its rendered sound, never of its original ------------------------
+    /** From memory only; when it is not there, the render is asked for (waveform::Service: one at a time, below everything heard)
+        and `note` says so, or says in plain words why there is none. */
+    struct EditedWave { std::shared_ptr<const waveform::Levels> levels; std::string note; };
+    EditedWave editedWaveform (const search::Row& row, int priority);
+    /** The edited samples whose waveforms are in view in the list in scope, asked for or not; renders for others are dropped.
+        Said at every paint, and with nothing when the list goes out of view. */
+    void editedInView (const std::vector<std::int64_t>& virtualIds);
+    void editedInStrip (std::optional<std::int64_t> virtualId);
+    /** The original's file name, for "Edited from ...". */
+    std::string editedFrom (std::int64_t virtualId);
+    /** A sample editor saved a version, which is no organisation step: the lists read their rows again. */
+    void editedSamplesChanged() { afterOrganisationChange(); }
     void setRating (std::int64_t id, int stars);
     void toggleFavourite (std::int64_t id);
     void setUserNumber (std::int64_t id, const std::string& key, std::optional<double> value);
@@ -712,13 +727,24 @@ public:
     /** E-6 (the sample editor's decoding and audition renders): runs `job` on a worker thread, as the
         other background jobs; the app waits for it on exit, so a job should stop early when asked.
         What it posts back to the message thread checks aliveFlag() before using the model. */
-    void startWorker (std::function<void()> job)
+    void startWorker (std::function<void()> job, bool urgent = false)      // urgent: something to be heard or edited; the waveforms of edited samples wait for it
     {
+        if (urgent)
+        {
+            struct Held
+            {
+                std::shared_ptr<std::atomic<int>> n;
+                explicit Held (std::shared_ptr<std::atomic<int>> c) : n (std::move (c)) { ++*n; }
+                ~Held() { --*n; }
+            };
+            job = [held = std::make_shared<Held> (urgentJobs), run = std::move (job)]() mutable { run(); run = nullptr; held.reset(); };
+        }
         // jobs that have ended are dropped first (a virtual sample's audition starts one per render)
         background.erase (std::remove_if (background.begin(), background.end(), [] (const std::future<void>& f)
                           { return f.valid() && f.wait_for (std::chrono::seconds (0)) == std::future_status::ready; }), background.end());
         background.push_back (std::async (std::launch::async, std::move (job)));
     }
+    void startUrgent (std::function<void()> job) { startWorker (std::move (job), true); }
     std::shared_ptr<const std::atomic<bool>> aliveFlag() const { return alive; }
     bool canAudition() const { return audioAvailable(); }
     void playEditorClip (engine::ClipPtr clip, bool loopIt, std::int64_t startFrame = 0)   // startFrame: Stream F hook (D-51), the previews' A/B switch
@@ -892,6 +918,24 @@ private:
     std::string editError;            // last failed edit, shown in the status line until the next edit
     // virtual samples in a saved order (integration-work/A-virtual): audition renders, most recently used first
     void auditionVirtual (std::int64_t virtualId);
+    /** A virtual sample as the renderer needs it, from the database only; `problem`: why it cannot be heard or drawn, in plain words. */
+    struct EditedSound
+    {
+        std::int64_t recipeId = 0, sourceId = 0;
+        std::string name, sourceName, problem, renderKey;      // renderKey: the C4 key's digest
+        bool sourceAway = false;                               // the problem is the source's, not the edit's
+        std::shared_ptr<const sv::recipe::Recipe> edit;
+        std::filesystem::path file;
+    };
+    EditedSound editedSound (std::int64_t virtualId);
+    std::unordered_map<std::int64_t, EditedSound> editedSounds;             // by virtual sample, of the version it was read with; cleared with waveformPaths
+    const EditedSound& knownEditedSound (std::int64_t virtualId);
+    std::array<std::vector<std::int64_t>, 3> editedWanted;                  // in view: the two lists and the strip
+    void dropUnseenRenders();
+    std::shared_ptr<std::atomic<int>> urgentJobs = std::make_shared<std::atomic<int>> (0);
+    struct RenderSource;                                                     // the source decoded last, for the waveforms' renders
+    std::shared_ptr<RenderSource> renderSource;
+    void forgetPaths() { waveformPaths.clear(); editedSounds.clear(); }
     void keepVirtualRender (const std::string& key, engine::ClipPtr clip);
     struct VirtualRender { std::string key; engine::ClipPtr clip; std::size_t bytes = 0; };
     std::list<VirtualRender> virtualRenders;

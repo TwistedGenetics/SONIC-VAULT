@@ -14,6 +14,9 @@
 #include <atomic>
 #include <cstring>
 #include <limits>
+#include <mutex>
+#include <set>
+#include <thread>
 
 using namespace svtest;
 namespace wf = sv::waveform;
@@ -384,6 +387,118 @@ TEST_CASE ("The waveform service makes levels off the interface thread, caches t
     }
     // The source files were never written (CLAUDE.md rule 1).
     for (size_t i = 0; i < files.size(); ++i) CHECK (sha (files[i]) == before[i]);
+}
+
+TEST_CASE ("Rendered sounds: one at a time, dropped when nobody looks, held back for what is urgent, cached by their key (D-61)", "[waveform][threads][render]")
+{
+    TempDir dir;
+    const auto cache = dir.path / "cache" / "waveforms.sqlite";
+    std::atomic<int> atOnce { 0 }, most { 0 }, started { 0 }, ready { 0 };
+    std::atomic<bool> urgent { false };
+    std::mutex order;
+    std::vector<std::string> madeInOrder;
+    // `ms` of work in steps, asking between them whether it is still wanted, as the renderer does
+    auto sound = [&] (const std::string& key, int ms, int priority = 1, std::string fails = {})
+    {
+        wf::Request r;
+        r.key = key;
+        r.priority = priority;
+        r.make = [&, key, ms, fails] (const wf::Request::Unwanted& unwanted, std::string& error) -> std::shared_ptr<const wf::Levels>
+        {
+            ++started;
+            const int now = ++atOnce;
+            for (int seen = most; now > seen && ! most.compare_exchange_weak (seen, now);) {}
+            struct End { std::atomic<int>& n; ~End() { --n; } } end { atOnce };
+            for (int i = 0; i < ms; i += 2) { if (unwanted()) return nullptr; std::this_thread::sleep_for (std::chrono::milliseconds (2)); }
+            if (! fails.empty()) { error = fails; return nullptr; }
+            { std::lock_guard<std::mutex> g (order); madeInOrder.push_back (key); }
+            wf::LevelBuilder b (1, 44100);
+            const std::vector<float> x { 0.25f, -0.5f, 0.125f };
+            b.add (x.data(), 3);
+            return std::make_shared<const wf::Levels> (b.finish());
+        };
+        return r;
+    };
+    wf::Options o;
+    o.diskCache = cache;
+    o.interfaceThread = std::this_thread::get_id();
+    o.holdRenders = [&] { return urgent.load(); };
+    o.retryTransientAfter = std::chrono::milliseconds (50);
+    {
+        wf::Service s (o, [&] (const std::string&) { ++ready; });
+        for (int i = 0; i < 8; ++i) s.request (sound ("row " + std::to_string (i), 10));
+        s.request (sound ("strip", 10, 10));
+        REQUIRE (s.waitIdle (std::chrono::seconds (30)));
+        CHECK (most == 1);                                                  // never two at once
+        CHECK (ready == 9);
+        CHECK (s.counters().renders == 9);
+        CHECK (s.counters().generations == 0);
+        REQUIRE (s.find ("row 3"));
+        CHECK (s.find ("row 3")->frames == 3);
+        CHECK (madeInOrder.back() == "row 7");                              // from the top of what is in view
+        // 3,000 asked for while scrolling: only what is still in view is made
+        const int before = started;
+        for (int i = 0; i < 3000; ++i)
+        {
+            s.request (sound ("far " + std::to_string (i), 20));
+            if (i % 20 == 19) { std::set<std::string> view; for (int k = i - 19; k <= i; ++k) view.insert ("far " + std::to_string (k)); s.keepRenders (view); }
+        }
+        REQUIRE (s.waitIdle (std::chrono::seconds (60)));
+        CHECK (started - before <= 60);
+        CHECK (s.counters().rendersDropped >= 2900);
+        for (int k = 2980; k < 3000; ++k) CHECK (s.find ("far " + std::to_string (k)));
+        CHECK_FALSE (s.find ("far 1500"));
+        // a running one that is no longer wanted stops; wanted again, it is made
+        s.request (sound ("long", 2000));
+        while (atOnce == 0) std::this_thread::sleep_for (std::chrono::milliseconds (1));
+        const auto t0 = std::chrono::steady_clock::now();
+        s.keepRenders ({});
+        REQUIRE (s.waitIdle (std::chrono::seconds (5)));
+        CHECK (std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds (1000));
+        CHECK_FALSE (s.find ("long"));
+        CHECK (s.failure ("long").empty());
+        s.request (sound ("long", 4));
+        REQUIRE (s.waitIdle (std::chrono::seconds (5)));
+        CHECK (s.find ("long"));
+        // something urgent: nothing is rendered meanwhile, also not the rest of one that has begun
+        urgent = true;
+        const auto had = s.counters().renders;
+        s.request (sound ("patient", 4));
+        std::this_thread::sleep_for (std::chrono::milliseconds (150));
+        CHECK (s.counters().renders == had);
+        urgent = false;
+        REQUIRE (s.waitIdle (std::chrono::seconds (5)));
+        CHECK (s.find ("patient"));
+        // one that cannot be made says why, and tells the interface; it is not tried again at every paint
+        const int told = ready;
+        s.request (sound ("impossible", 2, 1, "The fade out (5.65 s) is longer than the sound (2.83 s)."));
+        REQUIRE (s.waitIdle (std::chrono::seconds (5)));
+        CHECK (s.failure ("impossible") == "The fade out (5.65 s) is longer than the sound (2.83 s).");
+        CHECK (ready == told + 1);
+        const int tried = started;
+        s.request (sound ("impossible", 2));
+        REQUIRE (s.waitIdle (std::chrono::seconds (5)));
+        CHECK (started == tried);
+        s.request (sound ("away", 2, 1, "the file is not available"));     // that may pass: tried again after a while
+        REQUIRE (s.waitIdle (std::chrono::seconds (5)));
+        std::this_thread::sleep_for (std::chrono::milliseconds (80));
+        s.request (sound ("away", 2));
+        REQUIRE (s.waitIdle (std::chrono::seconds (5)));
+        CHECK (s.find ("away"));
+        CHECK (s.counters().interfaceThreadDiskOrDecode == 0);
+    }
+    // the next session finds them in the same cache file: nothing is rendered again
+    {
+        const int before = started;
+        wf::Service s (o, {});
+        s.request (sound ("row 3", 10));
+        REQUIRE (s.waitIdle (std::chrono::seconds (5)));
+        CHECK (s.find ("row 3"));
+        CHECK (started == before);
+        CHECK (s.counters().diskHits == 1);
+        s.request (sound ("stopped at the end", 5000));                     // closing does not wait for it
+        std::this_thread::sleep_for (std::chrono::milliseconds (20));
+    }
 }
 
 TEST_CASE ("Waveform caches are bounded on disk, invalidated by algorithm version and by a changed file (SV-R37)", "[waveform]")

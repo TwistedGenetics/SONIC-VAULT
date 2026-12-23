@@ -232,6 +232,7 @@ public:
     /** Back to a position noted earlier, once the results it belongs to are listed. */
     void setScrollPosition (double y) { wantedScroll = y; updateFromModel(); }
     /** Tests: where row `index` is drawn, in this component's coordinates (scrolled). */
+    void visibilityChanged() override;
     juce::Rectangle<float> boundsOfRow (int index) const { return itemBounds (index); }
     /** Double-click on a virtual sample's row (doc 10): open it in the sample editor. */
     void mouseDoubleClick (const juce::MouseEvent&) override;
@@ -254,6 +255,7 @@ private:
     void scrollBarMoved (juce::ScrollBar*, double) override;
     juce::Rectangle<int> content() const;
     int columns() const;
+    bool drawsWaveforms() const;
     float itemHeight() const;
     juce::Rectangle<float> itemBounds (int index) const;
     int indexAt (juce::Point<int> p) const;
@@ -306,6 +308,9 @@ class Rack final : public juce::Component
 {
 public:
     explicit Rack (AppModel& m) : model (m) {}
+    /** The line under the waveform: what the sound is, and where it is edited. */
+    static juce::String lineBelow (AppModel& model, const search::Row& row, bool wide);
+    void visibilityChanged() override;
     void paint (juce::Graphics&) override;
 private:
     AppModel& model;
