@@ -79,6 +79,12 @@ class Sidebar final : public juce::Component, public juce::TooltipClient, public
 public:
     explicit Sidebar (AppModel& m);                // D-51: Return renames the pressed row
     void resized() override { placeLibraryDrop(); }
+    /** D-61, with Groups below: "Libraries" as a heading like the one of Groups, with "+" and a menu. 0 without Groups. */
+    int headingHeight() const { return model.organisationSidebar() && model.groupsBelow() ? 42 : 0; }
+    juce::Rectangle<int> addButton() const { return { getWidth() - 74, 6, 32, 30 }; }
+    juce::Rectangle<int> moreButton() const { return { getWidth() - 40, 6, 32, 30 }; }
+    std::function<void()> onAddLibrary;            // as File > Add Library Folder...
+    juce::PopupMenu librariesMenu();
     LibraryDrop& folderDrop() { return libraryDrop; }   // D-61: folders from Finder on Libraries (stream X)
     ~Sidebar() override;
     // Screen 04: drag and drop. Rows are dragged inside the sidebar; samples arrive as files (from the
@@ -156,7 +162,7 @@ private:
     std::unique_ptr<juce::TextEditor> renameEditor;
     std::int64_t renaming = 0;
     void finishRename (bool commit);
-    int hoverRow = -1;
+    int hoverRow = -1, hoverButton = 0;
     const TreeItem* itemAt (float y) const;
     void showLibraryMenu (std::int64_t libraryId);
     AppModel& model;

@@ -1343,10 +1343,10 @@ void AppModel::buildOrganisationTree()
     }
     TreeItem heading; heading.kind = TreeItem::Kind::heading; heading.label = "Libraries"; heading.id = -1;
     heading.collapsed = librariesHeadingCollapsed;
-    treeItems.push_back (heading);
+    if (! groupsApart) treeItems.push_back (heading);          // with Groups apart it is the Sidebar's own heading, and always open
     libraryCheckWanted = true;                 // SV-R26 (stream A): the roots checked on disk again, on the worker
     checkLibrariesLater();
-    if (librariesHeadingCollapsed) return;
+    if (librariesHeadingCollapsed && ! groupsApart) return;
     for (auto& l : libraries())
     {
         TreeItem li;
