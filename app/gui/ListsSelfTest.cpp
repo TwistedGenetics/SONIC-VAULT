@@ -783,6 +783,34 @@ void ListsSelfTest::Impl::steps()
                          "a refresh of a long folder: its rows stay in sight until the new ones are there; the chosen row and the scroll place stay"); });
     }
     {
+        // D-61: rows read again that are exactly those shown are not made and drawn again; one changed field and they are.
+        int same = 0, taken = 0;
+        std::int64_t id = 0;
+        on ([&] { same = m->longFolderReadsUnchanged(); taken = m->longFolderReadsTaken(); id = see (G).ids[2]; m->refresh (true); });
+        (void) until ([&] { return m->longFolderReadsTaken() > taken; }, 5000);
+        settle();
+        bool skipped = false;
+        on ([&]
+        {
+            skipped = m->longFolderReadsUnchanged() == same + 1;
+            same = m->longFolderReadsUnchanged(); taken = m->longFolderReadsTaken();
+            auto elsewhere = db::Database::open (out / "library" / "data" / "library.sqlite");     // as the scan's worker writes: by another connection
+            auto st = elsewhere->prepare ("UPDATE sample_files SET duration_ms = 4321 WHERE id = ?1");
+            st.bind (1, id);
+            st.step();
+            m->refresh (true);
+        });
+        (void) until ([&] { return m->longFolderReadsTaken() > taken; }, 5000);
+        settle();
+        on ([&]
+        {
+            const AppModel::ListScope here (*m, G);
+            const auto* r = m->row (2);
+            check (skipped && m->longFolderReadsUnchanged() == same && r != nullptr && r->id == id && r->durationMs == 4321,
+                   "a folder read again unchanged is left as it is; one value changed by a scan and the list shows it");
+        });
+    }
+    {
         std::int64_t id = 0;
         bool during = false, seenAtOnce = false;
         on ([&]

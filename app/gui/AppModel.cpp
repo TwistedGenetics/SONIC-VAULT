@@ -799,6 +799,7 @@ void AppModel::refresh (bool keepSelection)
                 StallScope scope ("refresh the Groups list");
                 const ListScope here (*this, ListId::groups);
                 refreshList (true);
+                if (list().manualRowsRunning) return;   // the rows as they are stay on screen until the new ones are read
                 startResultCount();
                 notify (onResults);            // as refresh(): the chosen row stays, so the information is not made again for this
             });
@@ -1535,19 +1536,21 @@ void AppModel::readManualRowsLater()
                                                            generation = list().queryGeneration, serial = editSerial, file = opts.database]
     {
         std::vector<search::Row> rows;
+        std::vector<virt::ItemInfo> items;
         bool ok = true;
         try
         {
             auto conn = db::Database::open (file, db::Database::Mode::readOnly);
             const auto vocabulary = library::Vocabulary::load (*conn);
             if (flag->load()) rows = search::Engine (*conn, vocabulary).run (query);
+            if (flag->load()) if (auto read = virt::Organiser (*conn).items (virt::NodeId { node })) items = std::move (*read);
         }
         catch (const std::exception& e)
         {
             ok = false;
             if (flag->load()) log::warning (std::string ("the rows of a folder could not be read: ") + e.what());
         }
-        juce::MessageManager::callAsync ([this, flag, which, ok, node, generation, serial, rows = std::move (rows)]() mutable
+        juce::MessageManager::callAsync ([this, flag, which, ok, node, generation, serial, rows = std::move (rows), items = std::move (items)]() mutable
         {
             if (! flag->load()) return;
             StallScope scope ("rows of a long folder arrived");
@@ -1558,14 +1561,18 @@ void AppModel::readManualRowsLater()
             if (shown && ok && ! old)
             {
                 ++longFolderReads;
-                const auto key = selectedManualKey();
-                if (! buildManualOrder (&rows)) { runQuery(); return; }
-                list().pages.clear();
-                list().total = (std::int64_t) list().manualRows.size();
-                reselectManual (key);
-                if (list().selected >= list().total) list().selected = (int) list().total - 1;
-                notify (onResults);
-                if (! key || ! (identityAt (list().selected) == std::optional<RowIdentity> (RowIdentity { key->id, key->kind }))) selectionShown();   // another row stands there now
+                if (manualRowsAsRead (rows, items)) ++longFolderSame;
+                else
+                {
+                    const auto key = selectedManualKey();
+                    if (! buildManualOrder (&rows)) { runQuery(); return; }
+                    list().pages.clear();
+                    list().total = (std::int64_t) list().manualRows.size();
+                    reselectManual (key);
+                    if (list().selected >= list().total) list().selected = (int) list().total - 1;
+                    notify (onResults);
+                    if (! key || ! (identityAt (list().selected) == std::optional<RowIdentity> (RowIdentity { key->id, key->kind }))) selectionShown();   // another row stands there now
+                }
             }
             const bool again = list().manual && (list().manualRowsWanted || (shown && ok && old));
             list().manualRowsWanted = false;
@@ -1581,6 +1588,27 @@ search::Query AppModel::manualQuery (std::int64_t node)
     q.music = search::Query::Music::include;
     q.limit = 1 << 20;
     return q;
+}
+
+/** The saved order this list shows is exactly what was read: the same samples, every field, in the same places, and no
+    organisation change since it was made. Most refreshes of a scan change nothing in the folder below; making 3,000 rows and
+    drawing them again held the window for nothing. In doubt (edited samples, references not found, Order: Name) it says no. */
+bool AppModel::manualRowsAsRead (const std::vector<search::Row>& read, const std::vector<virt::ItemInfo>& items)
+{
+    if (! list().manual || ! list().manualView || list().manualVersion != organisationVersion()) return false;
+    const auto& shown = list().manualRows;
+    const auto& m = *list().manual;
+    if (m.virtualItems != 0 || m.pendingItems != 0 || shown.size() != read.size() || shown.size() != items.size()) return false;
+    std::unordered_map<std::int64_t, const search::Row*> byId;
+    byId.reserve (read.size());
+    for (const auto& r : read) byId.emplace (r.id, &r);
+    for (std::size_t i = 0; i < shown.size(); ++i)
+    {
+        if (items[i].itemId != m.itemIds[i] || items[i].ref.kind != virt::ItemRef::Kind::sample || items[i].ref.id != shown[i].id) return false;
+        const auto f = byId.find (shown[i].id);
+        if (f == byId.end() || ! (*f->second == shown[i])) return false;
+    }
+    return true;
 }
 
 bool AppModel::buildManualOrder (std::vector<search::Row>* read)
@@ -1724,6 +1752,7 @@ bool AppModel::buildManualOrder (std::vector<search::Row>* read)
     }
     list().lastManualRows = std::move (now);
     list().lastManualNode = list().src.nodeId;
+    list().manualVersion = organisationVersion();
     return true;
 }
 

@@ -84,6 +84,8 @@ struct Row
         available now (its drive is not connected, or it was not found): shown as not available, never
         as missing. The reason comes from library::SamplePaths. */
     bool linkAvailable = true;
+
+    bool operator== (const Row&) const = default;   // every field: whether a list has to be made and drawn again (D-61)
 };
 
 class Engine

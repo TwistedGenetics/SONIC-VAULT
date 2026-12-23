@@ -286,6 +286,7 @@ public:
         whether one is running. */
     void setLongFolderForTests (int rows) { longFolder = rows; }
     int longFolderReadsTaken() const { return longFolderReads; }
+    int longFolderReadsUnchanged() const { return longFolderSame; }     // of those: nothing was made or drawn again
     bool longFolderReading() const { return lists[1].manualRowsRunning; }
 
     // ---- browsing ------------------------------------------------------------------------------
@@ -856,6 +857,7 @@ private:
         /** SV-R26: see startResultCount. */
         bool resultCountWanted = false, resultCountRunning = false, resultKeepSelection = false;
         bool manualRowsWanted = false, manualRowsRunning = false;     // readManualRowsLater
+        std::uint64_t manualVersion = 0;                              // organisationVersion when the manual rows were made
         int lastPage = 0;                          // the page a row was asked from last: what is on screen
         std::uint64_t queryGeneration = 0, selectionSerial = 0;
     };
@@ -949,13 +951,14 @@ private:
     std::map<virt::Area, AreaRows> areasRead;        // areaRows
     bool organisationUi = true;
     /** `read`: the catalogue rows, when a worker has read them; else they are read here. */
+    bool manualRowsAsRead (const std::vector<search::Row>& read, const std::vector<virt::ItemInfo>& items);
     bool buildManualOrder (std::vector<search::Row>* read = nullptr);
     static search::Query manualQuery (std::int64_t node);
     void readManualRowsLater();
     bool rereadManualRows (const std::vector<std::int64_t>& edited, bool labelsChanged);
     std::uint64_t editSerial = 0;                    // goes up with every edit and organisation change: rows read before it are old
     std::optional<std::pair<int, std::vector<search::Row>>> pageInView;   // only while a result count is taken in
-    int longFolder = 300, longFolderReads = 0;
+    int longFolder = 300, longFolderReads = 0, longFolderSame = 0;
     /** A listed row of a saved order or its sorted view: its id and kind together (a virtual sample and a reference
         not found can have the same negative row id). Used to keep the selection on the same row when the list is
         made again (an edit, an undo, a move, a rename that moves it in the sorted view). */
