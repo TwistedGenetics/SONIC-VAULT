@@ -4848,7 +4848,7 @@ private:
                     auto r = plain;
                     r.pitch.transposeSemitones = i < 30 ? 3 : 12;
                     if (i < 30) r.pitch.mode = sv::recipe::PitchMode::shift;
-                    else r.envelope.fadeOut.frames = plain.source.frames - i;   // longer than the sound an octave up
+                    else r.envelope.fadeOut.frames = plain.source.frames - i * 600;   // longer than the sound an octave up; each its own length
                     if (auto v = sv::editor::RecipeStore (db).create (amen, "Refused " + std::to_string (100 + i), r)) scope.items.push_back ({ ex::ItemRef::Kind::virtualSample, v->id });
                 }
                 scope.label = "Refused Pack";

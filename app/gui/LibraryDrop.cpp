@@ -322,7 +322,7 @@ LibraryDrop::Line LibraryDrop::lineOf (const Row& r)
             if (r.reading) l.text = r.waiting ? "Added. Its files are read after the scan that runs now."
                                   : r.found == 0 ? std::string ("Added. Reading subfolders too.")
                                   : r.read == 0 ? "Reading: " + counted (r.found, "file", "files") + " found"
-                                                : "Reading: " + counted (r.read, "file", "files") + " of " + counted (r.found, "file", "files");
+                                                : "Reading: " + counted (r.read, "", "").substr (0, counted (r.read, "", "").size() - 1) + " of " + counted (r.found, "file", "files");
             else if (r.stopped) l.text = "Scan stopped after " + counted (r.read, "file", "files") + ". The folder is registered; scan it again when you like.";
             else if (r.failed) { l.text = "The folder is registered, but its scan ended with a problem. Library Health says which."; l.bad = true; }
             else l.text = r.found == 0 ? std::string ("Added. No audio files were found in it.") : "Added, " + counted (r.found, "file", "files") + ".";
