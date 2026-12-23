@@ -116,6 +116,9 @@ Result<RenderedAudio> renderSource (const contracts::PcmSource& source, const re
 
 /** Problems that stop this renderer from rendering the recipe (empty = renderable), without audio. */
 std::vector<Error> checkRenderable (const recipe::Recipe& recipe, const RenderOptions& = {});
+/** One of those problems as a person reads it (D-59): "The fade out (5.65 s) is longer than the sound (2.83 s)." The
+    error's own message stays the technical text, for logs and files; it is returned where there is no plainer one yet. */
+std::string inPlainWords (const Error& problem, const recipe::Recipe& recipe);
 
 /** Everything renderSource() checks before it reads a frame: checkRenderable (its errors combined into
     one, as the render returns them), then stage 1 by the source's info (source_mismatch for rate,
