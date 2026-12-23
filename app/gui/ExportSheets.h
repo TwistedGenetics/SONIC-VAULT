@@ -100,6 +100,9 @@ public:
         job that did not complete (D-52). */
     juce::String reportHeadline() const;
     juce::String reportStateWord() const;
+    /** What the report says about reading the files back, and the names in its list as last painted, in order. */
+    juce::String readBackWord() const;
+    const juce::StringArray& reportRowsPainted() const { return reportRows; }
 
     // ---- previews (screen 04) ----
     /** Makes (or takes from the render store) item `index`'s preview on a worker and selects it; with
@@ -147,6 +150,7 @@ private:
     bool keepAudio = true;
     std::shared_ptr<contracts::CancelToken> cancel;
     std::shared_ptr<exp::ExportProgress> progress;
+    juce::StringArray reportRows;          // reportRowsPainted
     std::optional<exp::ExportOutcome> result;
     std::optional<exp::QaReport> writtenQa;
     juce::String status, runError;
