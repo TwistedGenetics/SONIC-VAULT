@@ -85,6 +85,12 @@ private:
         now ([this, file, virtualId] { host.reset(); opened = false; EditorHost::openAsync (*model, idOf (file), [this, file] (std::unique_ptr<EditorHost> h, std::string e) { opened = true; if (! h) check (false, file + " opens: " + e); host = std::move (h); }, virtualId); });
         step (file + " to open", [this] { return opened; });
     }
+    std::int64_t storedId = 0;
+    void openStored (const std::string& file)
+    {
+        now ([this, file] { host.reset(); opened = false; EditorHost::openAsync (*model, idOf (file), [this, file] (std::unique_ptr<EditorHost> h, std::string e) { opened = true; if (! h) check (false, file + ", the saved edit, opens: " + e); host = std::move (h); }, storedId); });
+        step (file + ", the saved edit, to open", [this] { return opened; });
+    }
     /** As a person types a width into the box of effect fx and presses Return. */
     void type (int fx, const std::string& percent)
     {
@@ -509,8 +515,8 @@ private:
         open (file);
         now ([this] { event ("effect-add", 0, 0, "Stereo width"); });
         type (0, "0");
-        now ([this] { const auto why = host->saveNow(); check (! why, "the width is saved" + (why ? ": " + *why : std::string())); });
-        open (file);
+        now ([this] { const auto why = host->saveNow(); check (! why, "the width is saved" + (why ? ": " + *why : std::string())); storedId = (std::int64_t) (juce::int64) host->tileDragDescription()["virtualId"]; check (storedId > 0, "the saved edit has an id"); });
+        openStored (file);      // an original opens as a new edit (the owner's rule, D-61): the saved one is opened by its id
         now ([this] { const auto& e = win().content().effects; check (e.size() == 1 && e[0].width == 0.0, "opened again, the width is what was saved"); });
         playAll ("stored-0", file, "width", 0);
     }

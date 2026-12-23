@@ -19,9 +19,16 @@ def line_up(cap, ref):
 def windows(x, n=882): return [x[i:i + n] for i in range(0, len(x) - n, n)]
 level = lambda x: float(np.sqrt(np.mean(x ** 2)))
 got, box = {}, {}
+def whole_loops(x, shortest=4000):
+    """The capture cut to whole turns of its loop, so that what is measured does not depend on where in the loop it began: the shortest shift at which
+    the sound repeats itself (correlation over 0.99). Everything, when it does not repeat within the capture."""
+    y = x[:, 0] * 1.1 + x[:, 1]; n = len(y); c = np.fft.irfft(np.abs(np.fft.rfft(y, 2 * n)) ** 2)[:n]; e = np.concatenate([[0], np.cumsum(y ** 2)])
+    k = np.arange(shortest, n - shortest); r = c[k] / np.sqrt(np.maximum(e[n - k] * (e[n] - e[k]), 1e-18)); same = np.flatnonzero(r > 0.99)
+    if len(same) == 0: return x
+    first = same[same < same[0] + 200]; turn = int(k[first[np.argmax(r[first])]]); return x[: n // turn * turn]
 def fingerprint(x):
     """What a loop sounds like, wherever in it the capture began: the level's spread over time and the power in octave bands, of middle and side, in dB."""
-    out_ = []
+    x = whole_loops(x); out_ = []
     for y in ((x[:, 0] + x[:, 1]) / 2, (x[:, 0] - x[:, 1]) / 2):
         q = np.sort([level(c) for c in windows(y, 441)]); out_ += [max(-60.0, db(v)) for v in np.percentile(q, (10, 30, 50, 70, 90))]
         p = np.mean([np.abs(np.fft.rfft(c * np.hanning(4096))) ** 2 for c in (y[i:i + 4096] for i in range(0, len(y) - 4096, 512))], 0) / 4096 ** 2 * 5.33; f = np.fft.rfftfreq(4096, 1 / 44100)
