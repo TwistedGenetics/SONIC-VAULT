@@ -487,12 +487,12 @@ PackNameCheck checkPackName (const std::string& typed, const NameRules& rules, T
 {
     PackNameCheck c;
     c.typed = typed;
-    if (typed.find_first_not_of (" \t\r\n") == std::string::npos) { c.problem = "Give the pack a name."; return c; }
+    if (typed.find_first_not_of (" \t\r\n") == std::string::npos) { c.problem = "Type a name for the pack."; return c; }
     auto safe = packRootName (typed, rules);
     // Only replacement characters left ("///", or a script a device's ASCII names cannot hold): no name either.
     const bool onlyReplaced = ! safe.notes.empty() && safe.text.find_first_not_of (std::string (" _") + rules.replacement) == std::string::npos;
-    if (safe.nothingLeft || onlyReplaced) { c.problem = "No character of this name can be used in a file name on the target. Choose another name."; return c; }
-    if (! safe.fits) { c.problem = "The target's limit on names leaves no room for a pack name."; return c; }
+    if (safe.nothingLeft || onlyReplaced) { c.problem = "This name has no characters a file name can use."; return c; }
+    if (! safe.fits) { c.problem = "The target's limit on names leaves no room for a pack name. Choose other name rules."; return c; }
     c.outputName = safe.text + (kind == TargetKind::zip ? ".zip" : "");
     c.notes = std::move (safe.notes);
     return c;
@@ -645,7 +645,8 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
             {
                 auto code = e.code;
                 std::replace (code.begin(), code.end(), '_', '-');
-                refusals.push_back ({ PlanIssue::Severity::error, code, e.message, item.index });
+                const auto plain = render::inPlainWords (e, *r);
+                refusals.push_back ({ PlanIssue::Severity::error, code, plain, item.index, plain == e.message ? std::string() : e.message });
             }
             if (refused.empty() && ! item.info.sourcePcmHash.empty() && item.info.sourcePcmHash != r->source.audioHash)
                 refusals.push_back ({ PlanIssue::Severity::error, "source-changed",

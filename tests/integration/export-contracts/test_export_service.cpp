@@ -2470,5 +2470,9 @@ TEST_CASE ("integration, D-59: a stored edit whose fade is longer than its sound
     REQUIRE (p.ok());
     CHECK_FALSE (p->canExport());
     REQUIRE (p->blockers.size() == 1);
-    CHECK (p->blockers[0] == "'Fade too long': " + refusals[0].message);      // the check says what the editor says
+    // The check says it as the editor does, in seconds; the technical text is kept beside it, for the log.
+    CHECK (p->blockers[0] == "'Fade too long': The fade out (0.34 s) is longer than the sound (0.23 s).");
+    CHECK (p->blockers[0] == "'Fade too long': " + sv::render::inPlainWords (refusals[0], stored));
+    REQUIRE (p->plan.issues[0].code == "fade-too-long");
+    CHECK (p->plan.issues[0].technical == refusals[0].message);
 }

@@ -2298,12 +2298,9 @@ public:
             else if (r.kind == RowKind::virtualSample) scope.items.push_back ({ sv::exp::ItemRef::Kind::virtualSample, -r.id });
         }
         if (scope.items.empty()) return std::nullopt;
-        if (scope.items.size() == 1)
-        {
-            const auto names = itemNames (model, scope.items);
-            scope.label = names.empty() ? std::string ("Sample") : names.begin()->second;
-        }
-        else scope.label = std::to_string (scope.items.size()) + " samples";
+        // D-59: where they were picked, for the pack's name; without a collection or folder there the export window asks for one.
+        if (src.nodeId != 0) scope.node = { src.nodeId };
+        else if (src.kind == SourceKind::folder && src.libraryId != 0) { scope.libraryId = src.libraryId; scope.relPath = src.relPath; }
         return scope;
     }
     /** The items of a scope, for the kit builder (a library folder's samples, at most 64). */
@@ -2489,7 +2486,16 @@ public:
             if (items.empty())
                 juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Nothing to build a kit from",
                                                         "Choose a collection or folder of samples in the sidebar, then choose Kit Builder again.");
-            else showKitBuilder (items, scope->label.empty() ? std::string ("Kit") : scope->label + " Kit");
+            else
+            {
+                std::string from = scope->label;             // a collection's or folder's name; a selection: its one sample's, or their number
+                if (scope->kind == sv::exp::ExportScope::Kind::items)
+                {
+                    const auto names = itemNames (model, items);
+                    from = items.size() == 1 && ! names.empty() ? names.begin()->second : std::to_string (items.size()) + " samples";
+                }
+                showKitBuilder (items, from.empty() ? std::string ("Kit") : from + " Kit");
+            }
             return;
         }
         if (id == 13 && content)
@@ -5598,6 +5604,7 @@ private:
                 fs::create_directories (destination);
                 sheet = window->showExport (*scope);
                 sheet->setDestination (destination);
+                sheet->packNameField().setText ("Selected Samples", juce::sendNotificationSync);   // D-59: a selection has no name of its own; it is asked for
                 ++step;
                 return;
             }
@@ -6083,6 +6090,11 @@ public:
             exportTest = std::make_unique<ExportSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
             return;
         }
+        if (args.contains ("--pack-drop-selftest"))   // D-59, D-61: the pack's name, and folders dropped from Finder
+        {
+            packDropTest = std::make_unique<PackDropSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
         if (args.contains ("--selection-selftest"))   // D-57 (SV-BETA-022, 014, 001, 011)
         {
             selectionTest = std::make_unique<SelectionSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
@@ -6200,6 +6212,7 @@ private:
     std::unique_ptr<Settings> similaritySettings;   // outlives the test's main window
     std::unique_ptr<SimilaritySelfTest> similarityTest;
     std::unique_ptr<ExportSelfTest> exportTest;   // D-51, Stream F
+    std::unique_ptr<PackDropSelfTest> packDropTest;   // D-59, stream X
     std::unique_ptr<SelectionSelfTest> selectionTest;   // D-57
     std::unique_ptr<InterfaceMeasurement> measurement;
 };

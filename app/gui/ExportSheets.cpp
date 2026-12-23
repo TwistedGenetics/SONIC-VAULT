@@ -5,7 +5,10 @@
 #include "sv/core/Json.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
+#include "sv/core/Log.h"
 #include "sv/editor/Audition.h"
+#include "sv/editor/SaveAndAdd.h"
+#include "sv/render/Render.h"
 #include "sv/platform/Platform.h"
 #include "sv/virtual/CollectionStore.h"
 
@@ -384,6 +387,24 @@ ExportSheet::ExportSheet (ExportHost& h, exp::ExportScope sc) : host (h), scope 
     stopButton.onClick = [this] { pressStop(); };
     revealButton.onClick = [this] { if (result && ! result->report.target.empty()) juce::File (u8 (pathToUtf8 (result->report.target))).revealToUser(); };
     doneButton.onClick = [this] { close(); };
+    nameField.setTitle ("Pack name");
+    nameField.setFont (fnt (21, Weight::bold));
+    nameField.setIndents (14, 0);
+    nameField.setJustification (juce::Justification::centredLeft);
+    nameField.setSelectAllWhenFocused (true);
+    nameField.setTextToShowWhenEmpty ("Type a name for the pack", col (C::ink3));
+    nameField.setColour (juce::TextEditor::backgroundColourId, col (C::well));
+    nameField.setColour (juce::TextEditor::textColourId, col (C::ink));
+    nameField.setColour (juce::TextEditor::highlightColourId, col (C::sel));
+    nameField.setColour (juce::TextEditor::highlightedTextColourId, col (C::selInk));
+    nameField.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);        // its frame is drawn by the sheet
+    nameField.setColour (juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
+    nameField.setColour (juce::CaretComponent::caretColourId, col (C::ink));
+    nameField.onTextChange = [this] { nameTyped(); };
+    nameField.onEscapeKey = [this] { close(); };
+    nameField.onReturnKey = [this] { grabKeyboardFocus(); };     // the name is taken as it is typed; Return never exports
+    nameField.onFocusLost = [this] { repaint(); };
+    addChildComponent (nameField);
     setProfile ("generic-folder");
     startTimerHz (10);
 }
@@ -439,23 +460,77 @@ void ExportSheet::replan()
     planningNow = true;
     auto svc = host.service();
     if (! svc) { planningNow = false; status = "Export is unavailable: " + u8 (host.openError()); repaint(); return; }
+    replanAtMs = 0;
+    updateNameNote();
     const auto gen = generation;
     juce::Component::SafePointer<ExportSheet> safe (this);
     auto alive = host.appModel().aliveFlag();
-    host.appModel().startWorker ([svc, sc = scope, opt = options, gen, safe, alive]
+    host.appModel().startWorker ([svc, sc = scope, opt = options, known = nameKnown, gen, safe, alive] () mutable
     {
+        if (! known)     // the field starts with the pack project's, collection's or folder's name; a caller's own label else; else empty
+        {
+            const auto own = svc->suggestedPackName (sc);
+            opt.packName = own && ! own->empty() ? *own : sc.label;
+        }
         auto r = std::make_shared<Result<exp::PreparedExport>> (svc->prepare (sc, opt));
-        juce::MessageManager::callAsync ([r, gen, safe, alive]
+        juce::MessageManager::callAsync ([r, gen, safe, alive, name = opt.packName.value_or (std::string())]
         {
             if (! alive->load() || safe == nullptr || safe->generation != gen) return;
             safe->planningNow = false;
+            if (! safe->nameKnown)
+            {
+                safe->nameKnown = true;
+                safe->options.packName = name;
+                safe->nameField.setText (u8 (name), juce::dontSendNotification);
+                if (name.empty() && safe->current == Page::settings && safe->isShowing()) safe->nameField.grabKeyboardFocus();   // it is asked for
+            }
             if (*r) { safe->plan = std::make_shared<const exp::PreparedExport> (std::move (**r)); safe->status.clear(); }
             else { safe->plan.reset(); safe->status = "Cannot plan the export: " + u8 (r->error().message); }
+            safe->updateNameNote();
             safe->resized();
             safe->repaint();
         });
     });
     repaint();
+}
+
+void ExportSheet::nameTyped()
+{
+    nameKnown = true;
+    options.packName = nameField.getText().toStdString();
+    options.replace.reset();
+    ++generation;                       // a check under way is of another name
+    planningNow = true;                 // Export waits for the checks of this one
+    replanAtMs = juce::Time::getMillisecondCounterHiRes() + 250;
+    updateNameNote();
+    resized();
+    repaint();
+}
+
+/** What the name becomes, at once while it is typed; whether a pack of that name is there is known after the checks. */
+void ExportSheet::updateNameNote()
+{
+    if (! nameKnown) { shownOutput = juce::String::fromUTF8 ("\xE2\x80\x94"); shownNote.clear(); shownBad = false; return; }
+    const auto c = exp::checkPackName (options.packName.value_or (std::string()), options.settings.rules, options.kind);
+    shownBad = ! c.ok();
+    shownOutput = c.ok() ? u8 (c.outputName) + (options.kind == exp::TargetKind::folder ? "/" : "") : juce::String::fromUTF8 ("\xE2\x80\x94");
+    if (! c.ok()) { shownNote = u8 (c.problem); return; }
+    if (plan && ! planningNow && plan->preflight.status.code == exp::errc::destinationExists)
+    {
+        shownBad = true;
+        shownNote = "A pack with this name is already there. Choose another name.";
+        return;
+    }
+    const bool noManifest = options.settings.manifest == exp::ManifestPlacement::none;
+    if (c.notes.empty()) shownNote = noManifest ? "" : "The same name goes into the manifest.";
+    else
+    {
+        const bool shorter = std::any_of (c.notes.begin(), c.notes.end(), [] (const std::string& n) { return n.find ("shortened") != std::string::npos; });
+        const bool changed = c.notes.size() > (shorter ? 1u : 0u);
+        shownNote = changed && shorter ? "Characters a file name cannot have were changed, and it was shortened."
+                    : shorter ? "It was shortened to what the target allows." : "Characters a file name cannot have were changed.";
+        if (! noManifest) shownNote << " The manifest keeps the name as typed.";
+    }
 }
 
 void ExportSheet::showPage (Page p)
@@ -470,7 +545,13 @@ void ExportSheet::showPage (Page p)
 void ExportSheet::pressExport()
 {
     if (! plan || planningNow) { status = "Still checking; try again in a moment."; repaint(); return; }
-    if (! plan->canExport()) { showPage (Page::refusals); return; }
+    if (! plan->canExport())
+    {
+        for (const auto& i : plan->plan.issues)      // the technical text of what the page says in plain words
+            if (! i.technical.empty()) log::info ("export refused: " + i.code + ": " + i.technical);
+        showPage (Page::refusals);
+        return;
+    }
     startExport();
 }
 
@@ -516,6 +597,7 @@ void ExportSheet::pressStop()
 
 void ExportSheet::timerCallback()
 {
+    if (replanAtMs > 0 && juce::Time::getMillisecondCounterHiRes() >= replanAtMs) replan();
     if (current == Page::running || (current == Page::previews && (previewJobs > 0 || (playingSide && host.appModel().playing())))) repaint();
     if (current == Page::previews && playingSide && ! host.appModel().playing()) { playingSide = false; repaint(); }
 }
@@ -791,7 +873,14 @@ void ExportSheet::saveQaReport()
 
 // ---- layout ------------------------------------------------------------------------------------------------
 
-void ExportSheet::resized() { layoutFooter(); }
+void ExportSheet::resized()
+{
+    layoutFooter();
+    const bool on = current == Page::settings;
+    if (nameField.isVisible() != on) nameField.setVisible (on);
+    const auto left = settingsColumns (settingsBody()).left;
+    nameField.setBounds (juce::Rectangle<float> (left.getX() + 30, left.getY() + 48, left.getWidth() - 60, 52).reduced (3).toNearestInt());
+}
 
 void ExportSheet::layoutFooter()
 {
@@ -810,11 +899,12 @@ void ExportSheet::layoutFooter()
         x -= 14;
     };
     const std::size_t writes = plan ? plan->plan.items.size() - plan->skipped : 0;
+    const bool nameOk = nameKnown && ! shownBad;      // what is wrong with it stands under the field
     switch (current)
     {
         case Page::settings:
             exportButton.setButtonText ("Export " + plural (writes, "file", "files"));
-            exportButton.setEnabled (plan != nullptr && ! planningNow && writes > 0);
+            exportButton.setEnabled (plan != nullptr && ! planningNow && writes > 0 && nameOk);
             place (exportButton); place (qaButton); place (previewsButton); place (cancelButton);
             qaButton.setEnabled (plan != nullptr);
             previewsButton.setEnabled (plan != nullptr && writes > 0);
@@ -889,7 +979,7 @@ void ExportSheet::paint (juce::Graphics& g)
     g.fillRect (b.getX(), b.getBottom() - 72, b.getWidth(), 1.0f);
     const auto body = juce::Rectangle<float> (b.getX(), b.getY() + 69, b.getWidth(), b.getHeight() - 69 - 72);
 
-    const std::string pack = plan ? plan->plan.rootName : scope.label;
+    const std::string pack = nameKnown && ! options.packName.value_or (std::string()).empty() ? *options.packName : std::string ("as pack");
     std::size_t originals = 0, virtuals = 0;
     if (plan) for (const auto& i : plan->plan.items) (i.info.ref.kind == exp::ItemRef::Kind::sample ? originals : virtuals)++;
     const juce::String what = plan ? plural (plan->plan.items.size(), "item", "items") + ": " + plural (originals, "original", "originals") + ", "
@@ -946,18 +1036,200 @@ void ExportSheet::paint (juce::Graphics& g)
           16, Weight::regular, status.isNotEmpty() ? col (C::warnInk) : col (C::ink2));
 }
 
+juce::Rectangle<float> ExportSheet::settingsBody() const
+{
+    const auto b = box().toFloat();
+    return { b.getX(), b.getY() + 69, b.getWidth(), b.getHeight() - 69 - 72 };
+}
+
+/** Three columns; two when the window (or a larger interface size) leaves no room for three: the choices and the checks
+    then share one that scrolls. */
+ExportSheet::SettingsColumns ExportSheet::settingsColumns (juce::Rectangle<float> body) const
+{
+    SettingsColumns c;
+    c.two = body.getWidth() < 1080;
+    if (c.two)
+    {
+        c.left = body.withWidth (std::max (330.0f, body.getWidth() * 0.45f));
+        c.middle = c.right = body.withLeft (c.left.getRight() + 1);
+        return c;
+    }
+    c.left = body.withWidth (440 * body.getWidth() / 1400);
+    c.right = body.withLeft (body.getRight() - 420 * body.getWidth() / 1400);
+    c.middle = body.withLeft (c.left.getRight() + 1).withRight (c.right.getX() - 1);
+    return c;
+}
+
+void ExportSheet::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    if (current != Page::settings) return;
+    for (int k = 0; k < 3; ++k)
+        if (columnView[k].contains (e.position) && contentHeight[k] > columnView[k].getHeight())
+        {
+            scrolled[k] = juce::jlimit (0.0f, contentHeight[k] - columnView[k].getHeight(), scrolled[k] - wheel.deltaY * 480.0f);
+            repaint();
+            return;
+        }
+}
+
+namespace {
+constexpr float writtenLine = 29;
+constexpr std::size_t writtenRowsMost = 2000;      // of a larger pack the last line gives the number left
+}
+
+float ExportSheet::writtenHeight() const
+{
+    if (! plan) return 0;
+    const auto& p = plan->plan;
+    const auto n = std::min (writtenRowsMost, p.items.size()) + (p.items.size() > writtenRowsMost ? 1 : 0) + p.folders.size() + plan->programPaths.size() + 2;
+    return (float) n * writtenLine + 24;
+}
+
+/** What will be written: the pack, its folders, every file with what it is (an original or an edited sample) and how it is
+    made, the programs and the manifest. Only the rows in view are drawn. */
+void ExportSheet::paintWritten (juce::Graphics& g, juce::Rectangle<float> tree, float clipTop, float clipBottom)
+{
+    written.clear();
+    const auto& p = plan->plan;
+    float ty = tree.getY() + 12;
+    const float tx = tree.getX() + 16, right = tree.getRight() - 12;
+    auto row = [&] (int indent, const char* kind, const juce::String& name, const juce::String& note, bool bold)
+    {
+        if (ty + writtenLine > clipTop && ty < clipBottom)
+        {
+            float x = tx + (float) indent * 20;
+            if (*kind != 0)
+            {
+                const bool edited = juce::String (kind) == "Edited";
+                const float bw = std::max (textWidth (fnt (13, Weight::bold), "Original"), textWidth (fnt (13, Weight::bold), "Edited")) + 16;
+                const juce::Rectangle<float> r (x, ty + 4, bw, 21);
+                g.setColour (edited ? col (C::chipGenreBg) : col (C::raised));
+                g.fillRoundedRectangle (r, 10.5f);
+                text (g, kind, r, 13, Weight::bold, edited ? col (C::chipGenreInk) : col (C::ink2), juce::Justification::centred);
+                x += bw + 10;
+            }
+            const auto f = fnt (15.5f, bold ? Weight::bold : Weight::regular);
+            const float nw = std::min (textWidth (f, name) + 4, note.isEmpty() ? right - x : std::max (90.0f, (right - x) * 0.6f));
+            text (g, name, { x, ty, nw, writtenLine }, 15.5f, bold ? Weight::bold : Weight::regular, col (C::ink));
+            if (note.isNotEmpty() && right - x - nw > 30) text (g, note, { x + nw + 8, ty, right - x - nw - 8, writtenLine }, 15, Weight::regular, col (C::ink3));
+        }
+        written.push_back ({ kind, name, note });
+        ty += writtenLine;
+    };
+    const bool zip = options.kind == exp::TargetKind::zip;
+    row (0, "", nameKnown && ! shownBad ? shownOutput : u8 (p.rootName) + (zip ? ".zip" : "/"), zip ? "a ZIP archive" : "a folder", true);
+    std::map<std::string, std::vector<const PlannedItem*>> byFolder;
+    for (const auto& i : p.items) byFolder[i.folder].push_back (&i);
+    std::vector<std::string> folders { std::string() };
+    for (const auto& f : p.folders) folders.push_back (f);
+    std::size_t shown = 0;
+    for (const auto& f : folders)
+    {
+        const auto it = byFolder.find (f);
+        const auto n = it == byFolder.end() ? 0 : it->second.size();
+        const int depth = f.empty() ? 1 : 1 + (int) std::count (f.begin(), f.end(), '/');
+        if (! f.empty()) row (depth, "", u8 (f.substr (f.rfind ('/') == std::string::npos ? 0 : f.rfind ('/') + 1)) + "/", plural (n, "file", "files"), true);
+        if (it == byFolder.end()) continue;
+        for (const auto* item : it->second)
+        {
+            if (shown >= writtenRowsMost) break;
+            const bool edited = item->info.ref.kind == exp::ItemRef::Kind::virtualSample;
+            juce::String how = u8 (exp::methodText (*item, p.settings.audio));
+            if (const auto r = plan->recipes.find (item->info.ref.id); edited && r != plan->recipes.end() && ! item->skipped)
+            {
+                // "rendered: repitched +2 st, 2.52 s", then what methodText says of the word length and dither
+                auto what = u8 (editor::recipeSummary (*r->second));
+                what = what.substring (0, 1).toLowerCase() + what.substring (1);
+                const double seconds = r->second->source.sampleRate > 0 ? (double) render::outputFrames (*r->second) / (double) r->second->source.sampleRate : 0;
+                how = "rendered: " + what + ", " + juce::String (seconds, 2) + " s" + how.fromFirstOccurrenceOf ("rendered from its recipe", false, false);
+            }
+            row (depth + (f.empty() ? 0 : 1), edited ? "Edited" : "Original", u8 (item->skipped ? item->info.name : item->fileName), how, false);
+            ++shown;
+        }
+    }
+    if (shown < p.items.size()) row (1, "", "and " + plural (p.items.size() - shown, "more file", "more files"), {}, true);
+    for (const auto& prog : plan->programPaths) row (1, "", u8 (prog), "program", false);
+    if (p.settings.manifest == exp::ManifestPlacement::inside) row (1, "", u8 (exp::manifestFileName), "manifest", false);
+    if (p.settings.manifest == exp::ManifestPlacement::beside) row (0, "", u8 (exp::besideManifestName (p.rootName)), "beside the pack", true);
+}
+
 void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
 {
-    const float leftW = 440 * body.getWidth() / 1400, rightW = 420 * body.getWidth() / 1400;
-    auto left = body.withWidth (leftW), right = body.withLeft (body.getRight() - rightW), mid = body.withLeft (left.getRight() + 1).withRight (right.getX() - 1);
+    const auto cols = settingsColumns (body);
+    const auto left = cols.left, right = cols.right, mid = cols.middle;
+    const float leftW = left.getWidth(), rightW = right.getWidth();
     g.setColour (col (C::line));
     g.fillRect (left.getRight(), body.getY(), 1.0f, body.getHeight());
-    g.fillRect (right.getX() - 1, body.getY(), 1.0f, body.getHeight());
+    if (! cols.two) g.fillRect (right.getX() - 1, body.getY(), 1.0f, body.getHeight());
+    // A column taller than its place scrolls by itself: drawn shifted, cut at its place, with a thumb at its right.
+    std::size_t hotBefore = 0;
+    auto open = [&] (int k, juce::Rectangle<float> view)
+    {
+        columnView[k] = view;
+        scrolled[k] = juce::jlimit (0.0f, std::max (0.0f, contentHeight[k] - view.getHeight()), scrolled[k]);
+        hotBefore = hot.size();
+        g.saveState();
+        g.reduceClipRegion (view.toNearestInt());
+        return view.getY() - scrolled[k];                     // where the column's content begins
+    };
+    auto close = [&] (int k, float bottom)
+    {
+        const auto view = columnView[k];
+        contentHeight[k] = bottom - (view.getY() - scrolled[k]);
+        for (std::size_t n = hotBefore; n < hot.size(); ++n) hot[n].area = hot[n].area.getIntersection (view);     // nothing is clicked where it is not seen
+        if (contentHeight[k] > view.getHeight() + 1)
+        {
+            const float h = std::max (30.0f, view.getHeight() * view.getHeight() / contentHeight[k]);
+            const float at = scrolled[k] / (contentHeight[k] - view.getHeight()) * (view.getHeight() - h);
+            g.setColour (col (C::scrollThumb));
+            g.fillRoundedRectangle (view.getRight() - 9, view.getY() + at, 6, h, 3);
+        }
+        g.restoreState();
+    };
     const auto* profile = exp::findProfile (options.profileId);
     const bool device = profile && profile->device();
 
-    // ---- left: target, destination, package, names, clashes, manifest, programs
-    float x = left.getX() + 30, y = body.getY() + 22, w = leftW - 60;
+    // ---- left: the pack's name and what it becomes (always in view), then package, destination, target, names, clashes, manifest, programs
+    float x = left.getX() + 30, y = body.getY() + 18, w = leftW - 60;
+    text (g, "Pack name", { x, y, w, 24 }, 17, Weight::bold, col (C::ink));
+    {
+        const juce::Rectangle<float> f (x, body.getY() + 48, w, 52);
+        boxFill (g, f, col (C::well), shownBad ? col (C::coral) : col (C::sel));
+        g.setColour (shownBad ? col (C::coral) : nameField.hasKeyboardFocus (true) ? col (C::focus) : col (C::sel));
+        g.drawRoundedRectangle (f.reduced (1), 8, nameField.hasKeyboardFocus (true) ? 3.0f : 2.0f);
+    }
+    y = body.getY() + 110;
+    {
+        const float nh = shownNote.isEmpty() ? 0 : paraHeight (shownNote, w - 28, 15);
+        const float oh = paraHeight (shownOutput, w - 28, 17, Weight::bold);
+        const juce::Rectangle<float> f (x, y, w, 30 + oh + nh + 14);
+        boxFill (g, f, col (C::well), col (C::line));
+        text (g, "Will be written as", { x + 14, y + 6, w - 28, 22 }, 15, Weight::semibold, col (C::ink2));
+        para (g, shownOutput, x + 14, y + 30, w - 28, 17, col (C::ink), Weight::bold);
+        if (nh > 0) para (g, shownNote, x + 14, y + 32 + oh, w - 28, 15, shownBad ? col (C::dangerInk) : col (C::ink2));
+        y = f.getBottom() + 14;
+    }
+    y = open (0, juce::Rectangle<float> (left.getX(), y, leftW, body.getBottom() - y));
+    text (g, "Package as", { x, y, w, 20 }, 15, Weight::bold, col (C::ink2));
+    y += 26;
+    segs (g, x, y, { { "Folder", options.kind == exp::TargetKind::folder, true, [this] { setPackage (exp::TargetKind::folder); } },
+                     { "ZIP archive", options.kind == exp::TargetKind::zip, true, [this] { setPackage (exp::TargetKind::zip); } } }, hot);
+    y += 50;
+    text (g, "Destination", { x, y, w, 20 }, 15, Weight::bold, col (C::ink2));
+    y += 26;
+    const float chooseW = 120;
+    {
+        // the end of the path is what tells folders apart: a long path keeps its end
+        juce::String dest = options.destination.empty() ? juce::String ("Choose a folder") : u8 (pathToUtf8 (options.destination));
+        const float room = w - chooseW - 12 - 28;
+        while (dest.length() > 4 && textWidth (fnt (15.5f, Weight::semibold), dest) > room) dest = juce::String::fromUTF8 ("\xE2\x80\xA6") + dest.substring (2);
+        field (g, { x, y, w - chooseW - 12, 42 }, dest, {}, false);
+    }
+    const juce::Rectangle<float> chooseR (x + w - chooseW, y, chooseW, 42);
+    boxFill (g, chooseR, col (C::raised), col (C::line));
+    text (g, juce::String::fromUTF8 ("Choose\xE2\x80\xA6"), chooseR, 15.5f, Weight::semibold, col (C::ink), juce::Justification::centred);
+    hot.push_back ({ chooseR, [this] { chooseDestination(); }, true, {} });
+    y += 56;
     text (g, "Target", { x, y, w, 20 }, 15, Weight::bold, col (C::ink2));
     y += 26;
     const juce::Rectangle<float> profileField (x, y, w, 42);
@@ -983,26 +1255,6 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
         para (g, rest, x + 13, y + 11, w - 26, 15, col (C::warnInk), Weight::regular, lead, col (C::ink));
         y += h + 18;
     }
-    text (g, "Destination", { x, y, w, 20 }, 15, Weight::bold, col (C::ink2));
-    y += 26;
-    const float chooseW = 120;
-    {
-        // the end of the path is what tells folders apart: a long path keeps its end
-        juce::String dest = options.destination.empty() ? juce::String ("Choose a folder") : u8 (pathToUtf8 (options.destination));
-        const float room = w - chooseW - 12 - 28;
-        while (dest.length() > 4 && textWidth (fnt (15.5f, Weight::semibold), dest) > room) dest = juce::String::fromUTF8 ("\xE2\x80\xA6") + dest.substring (2);
-        field (g, { x, y, w - chooseW - 12, 42 }, dest, {}, false);
-    }
-    const juce::Rectangle<float> chooseR (x + w - chooseW, y, chooseW, 42);
-    boxFill (g, chooseR, col (C::raised), col (C::line));
-    text (g, juce::String::fromUTF8 ("Choose\xE2\x80\xA6"), chooseR, 15.5f, Weight::semibold, col (C::ink), juce::Justification::centred);
-    hot.push_back ({ chooseR, [this] { chooseDestination(); }, true, {} });
-    y += 56;
-    text (g, "Package as", { x, y, w, 20 }, 15, Weight::bold, col (C::ink2));
-    y += 26;
-    segs (g, x, y, { { "Folder", options.kind == exp::TargetKind::folder, true, [this] { setPackage (exp::TargetKind::folder); } },
-                     { "ZIP archive", options.kind == exp::TargetKind::zip, true, [this] { setPackage (exp::TargetKind::zip); } } }, hot);
-    y += 50;
     text (g, "Names", { x, y, w, 20 }, 15, Weight::bold, col (C::ink2));
     y += 26;
     const juce::Rectangle<float> namesField (x, y, w, 42);
@@ -1046,8 +1298,12 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
             badge (g, x, y, label, Tone::warn);
         }
 
+    close (0, y + 44);
+
     // ---- middle: audio, then what will be written
-    x = mid.getX() + 30; y = body.getY() + 22; w = mid.getWidth() - 60;
+    x = mid.getX() + 30; w = mid.getWidth() - 60;
+    y = open (1, mid) + 22;
+    const bool narrow = w < 440;        // the two rows of choices one under the other
     text (g, "Audio", { x, y, w, 20 }, 15, Weight::bold, col (C::ink2));
     y += 28;
     radio (g, x, y, "Keep every file exactly as it is", keepAudio, true, [this] { setConvert (false, 0, 0); }, hot);
@@ -1064,79 +1320,46 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
     const bool conv = ! keepAudio;
     const juce::String needConvert = "Choose \"Convert what the target does not take\" first.";
     text (g, "Sample rate", { x, y, 240, 20 }, 15, Weight::bold, col (C::ink2));
-    text (g, "Bit depth", { x + w * 0.5f + 10, y, 200, 20 }, 15, Weight::bold, col (C::ink2));
+    const float x2 = narrow ? x : x + w * 0.5f + 10, y2 = narrow ? 76.0f : 0.0f;
+    text (g, "Bit depth", { x2, y + y2, 200, 20 }, 15, Weight::bold, col (C::ink2));
     y += 26;
     segs (g, x, y, { { "Keep", ! conv || a.sampleRate == 0, conv, [this] { options.settings.audio.sampleRate = 0; replan(); }, needConvert },
                      { "44.1 kHz", conv && a.sampleRate == 44100, conv, [this] { options.settings.audio.sampleRate = 44100; replan(); }, needConvert },
                      { "48 kHz", conv && a.sampleRate == 48000, conv, [this] { options.settings.audio.sampleRate = 48000; replan(); }, needConvert } }, hot);
-    segs (g, x + w * 0.5f + 10, y, { { "Keep", ! conv || a.bitDepth == 0, conv, [this] { options.settings.audio.bitDepth = 0; replan(); }, needConvert },
+    segs (g, x2, y + y2, { { "Keep", ! conv || a.bitDepth == 0, conv, [this] { options.settings.audio.bitDepth = 0; replan(); }, needConvert },
                                      { "16-bit", conv && a.bitDepth == 16, conv, [this] { options.settings.audio.bitDepth = 16; options.settings.audio.floatOutput = false; replan(); }, needConvert },
                                      { "24-bit", conv && a.bitDepth == 24, conv, [this] { options.settings.audio.bitDepth = 24; options.settings.audio.floatOutput = false; replan(); }, needConvert } }, hot);
-    y += 50;
+    y += 50 + y2;
     text (g, "Channels", { x, y, 240, 20 }, 15, Weight::bold, col (C::ink2));
-    text (g, "Dither", { x + w * 0.5f + 10, y, 200, 20 }, 15, Weight::bold, col (C::ink2));
+    text (g, "Dither", { x2, y + y2, 200, 20 }, 15, Weight::bold, col (C::ink2));
     y += 26;
     segs (g, x, y, { { "Keep", true, true, {} },
                      { "Mono", false, false, {}, "Mono needs the renderer's channel conversion (tg.channels/1), a proposed method that is not validated, so it is not offered." } }, hot);
     const bool tpdf = a.ditherMode == "tpdf";
-    segs (g, x + w * 0.5f + 10, y, { { "When reducing (TPDF)", tpdf, true, [this] { options.settings.audio.ditherMode = "tpdf"; replan(); } },
+    segs (g, x2, y + y2, { { "When reducing (TPDF)", tpdf, true, [this] { options.settings.audio.ditherMode = "tpdf"; replan(); } },
                                      { "Off", ! tpdf, true, [this] { options.settings.audio.ditherMode = "none"; replan(); } } }, hot);
-    y += 42;
-    const float h1 = para (g, "Kept by default. Mono is not offered yet: its conversion is not validated.", x, y, w * 0.5f - 10, 15, col (C::ink3));
-    const float h2 = para (g, "Never added to unchanged copies.", x + w * 0.5f + 10, y, w * 0.5f - 10, 15, col (C::ink3));
-    y += std::max (h1, h2) + 22;
+    y += 42 + y2;
+    if (narrow)
+        y += para (g, "Mono is not offered yet: its conversion is not validated. Dither is never added to unchanged copies.", x, y, w, 15, col (C::ink3)) + 22;
+    else
+    {
+        const float h1 = para (g, "Kept by default. Mono is not offered yet: its conversion is not validated.", x, y, w * 0.5f - 10, 15, col (C::ink3));
+        const float h2 = para (g, "Never added to unchanged copies.", x + w * 0.5f + 10, y, w * 0.5f - 10, 15, col (C::ink3));
+        y += std::max (h1, h2) + 22;
+    }
     text (g, "What will be written", { x, y, w, 20 }, 15, Weight::bold, col (C::ink2));
     y += 28;
-    const juce::Rectangle<float> tree (x, y, w, body.getBottom() - y - 24);
+    // As high as its rows need (the column scrolls), and at least down to the end of its place.
+    const juce::Rectangle<float> tree (x, y, w, std::max (writtenHeight(), cols.two ? 120.0f : mid.getBottom() - scrolled[1] - y - 24));
     boxFill (g, tree, col (C::well), col (C::line));
-    if (plan)
-    {
-        const float line = 27;
-        float ty = tree.getY() + 12;
-        const float tx = tree.getX() + 16, tw = tree.getWidth() - 32;
-        const int maxLines = (int) ((tree.getHeight() - 24) / line);
-        int used = 0;
-        auto row = [&] (int indent, const juce::String& name, const juce::String& note, bool bold)
-        {
-            if (used >= maxLines) return false;
-            const float ix = tx + indent * 22;
-            const float nw = textWidth (fnt (15.5f, bold ? Weight::bold : Weight::regular), name);
-            text (g, name, { ix, ty, std::min (nw + 4, tw - (ix - tx)), line }, 15.5f, bold ? Weight::bold : Weight::regular, bold ? col (C::ink) : col (C::ink));
-            if (note.isNotEmpty()) text (g, note, { ix + nw + 10, ty, tw - (ix - tx) - nw - 10, line }, 15, Weight::regular, col (C::ink3));
-            ty += line;
-            ++used;
-            return true;
-        };
-        const auto& p = plan->plan;
-        row (0, u8 (p.rootName) + (options.kind == exp::TargetKind::zip ? ".zip" : "/"), options.kind == exp::TargetKind::zip ? "a ZIP archive" : "a folder", true);
-        std::map<std::string, std::vector<const PlannedItem*>> byFolder;
-        for (const auto& i : p.items) byFolder[i.folder].push_back (&i);
-        std::vector<std::string> folders { std::string() };
-        for (const auto& f : p.folders) folders.push_back (f);
-        std::size_t shown = 0;
-        for (const auto& f : folders)
-        {
-            const auto it = byFolder.find (f);
-            const auto n = it == byFolder.end() ? 0 : it->second.size();
-            const int depth = f.empty() ? 1 : 1 + (int) std::count (f.begin(), f.end(), '/');
-            if (! f.empty()) row (depth, u8 (f.substr (f.rfind ('/') == std::string::npos ? 0 : f.rfind ('/') + 1)) + "/", plural (n, "file", "files"), true);
-            if (it == byFolder.end()) continue;
-            for (const auto* item : it->second)
-            {
-                if (! row (depth + (f.empty() ? 0 : 1), u8 (item->skipped ? item->info.name : item->fileName), u8 (exp::methodText (*item, p.settings.audio)), false)) break;
-                ++shown;
-            }
-        }
-        for (const auto& prog : plan->programPaths) row (1, u8 (prog), "program", false);
-        if (p.settings.manifest == exp::ManifestPlacement::beside) row (0, u8 (exp::besideManifestName (p.rootName)), "beside the pack", true);
-        if (shown < p.items.size() && used >= maxLines)
-            text (g, juce::String::fromUTF8 ("\xE2\x80\xA6 and ") + juce::String ((int) (p.items.size() - shown)) + " more", { tx, tree.getBottom() - 30, tw, 24 }, 15,
-                  Weight::regular, col (C::ink3));
-    }
+    if (plan) paintWritten (g, tree, mid.getY(), mid.getBottom());
     else text (g, planningNow ? "Planning..." : status, tree.reduced (16, 12).withHeight (24), 15.5f, Weight::regular, col (C::ink3));
+    y = tree.getBottom() + 24;
+    if (! cols.two) close (1, y);
 
     // ---- right: the checks, then the summary
-    x = right.getX() + 30; y = body.getY() + 22; w = rightW - 60;
+    x = right.getX() + 30; w = rightW - 60;
+    y = cols.two ? y + 6 : open (2, right) + 22;
     text (g, "Checks before anything is written", { x, y, w, 24 }, 18, Weight::bold, col (C::ink));
     y += 44;
     auto check = [&] (int state, const juce::String& title, const juce::String& sub)   // 1 ok, 0 warn, -1 refused, 2 not run
@@ -1157,10 +1380,27 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
         const auto code = pf.status.code;
         namespace e = exp::errc;
         const bool destOk = code != e::destinationMissing && code != e::destinationInsideLibrary && code != e::libraryInsideDestination && code != e::permissionDenied;
-        check (destOk ? (code == e::destinationExists ? 0 : 1) : -1,
-               destOk ? (code == e::destinationExists ? "The pack is already there" : "Destination can be used") : refusalTitle (code),
-               destOk ? (code == e::destinationExists ? "replacing it needs your confirmation" : "a folder you chose, not inside a library")
+        if (nameKnown)
+        {
+            const auto named = exp::checkPackName (options.packName.value_or (std::string()), options.settings.rules, options.kind);
+            check (named.ok() ? 1 : -1, named.ok() ? "The name can be used" : "The pack needs a name", named.ok() ? juce::String() : u8 (named.problem));
+        }
+        check (destOk ? (code == e::destinationExists ? -1 : 1) : -1,
+               destOk ? (code == e::destinationExists ? "A pack with this name is already there" : "Nothing with this name is there yet") : refusalTitle (code),
+               destOk ? (code == e::destinationExists ? "choose another name or destination; nothing is replaced" : "the destination is a folder you chose, not inside a library")
                       : u8 (pf.status.message));
+        {
+            std::size_t gone = 0, edited = 0;
+            for (const auto& i : plan->plan.items)
+            {
+                if (i.info.ref.kind == exp::ItemRef::Kind::virtualSample) ++edited;
+                if (! i.info.online || i.skipped) ++gone;
+            }
+            const auto n = plan->plan.items.size();
+            check (gone == 0 ? 1 : -1, gone == 0 ? (n == 1 ? juce::String ("The source is available") : "All " + juce::String ((int) n) + " sources are available")
+                                                 : plural (gone, "source is", "sources are") + " not available",
+                   edited == 0 ? juce::String ("originals only") : plural (edited, "edited sample is", "edited samples are") + " rendered with " + (edited == 1 ? "its" : "their") + " processing");
+        }
         const bool checked = code != e::destinationMissing;   // the pre-flight stops before the destination's checks
         const bool spaceOk = code != e::notEnoughSpace;
         if (checked) check (spaceOk ? 1 : -1, "Space: " + bytesText (pf.requiredBytes) + " needed, " + bytesText (pf.availableBytes) + " free", "the estimate plus 10 %");
@@ -1193,7 +1433,7 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
     }
     // the summary box
     const float sh = 170;
-    const juce::Rectangle<float> sum (x, body.getBottom() - sh - 26, w, sh);
+    const juce::Rectangle<float> sum (x, cols.two ? y + 10 : std::max (y + 10, right.getBottom() - scrolled[2] - sh - 26), w, sh);
     boxFill (g, sum, col (C::well), col (C::line));
     auto sumRow = [&] (int i, const juce::String& k, std::size_t v)
     {
@@ -1208,6 +1448,7 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
         sumRow (2, "Converted", plan->conversions);
         sumRow (3, "Rendered from recipes", plan->renders);
     }
+    close (cols.two ? 1 : 2, sum.getBottom() + 26);
 }
 
 void ExportSheet::paintRefusals (juce::Graphics& g, juce::Rectangle<float> body)
