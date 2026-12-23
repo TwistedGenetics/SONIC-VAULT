@@ -1,6 +1,7 @@
 #include "GroupsSelfTest.h"
 #include "AppModel.h"
 #include "GroupsPanel.h"
+#include "CollectionsBar.h"
 #include "MainComponent.h"
 #include "Synthetic.h"
 #include "sv/contracts/PcmAccess.h"
@@ -175,6 +176,7 @@ struct GroupsSelfTest::Impl
     /** The whole tree and the rows of one list are drawn: how long, in ms. */
     double drawn (juce::Component& c) { juce::Image img (juce::Image::ARGB, c.getWidth(), c.getHeight(), true); juce::Graphics g (img); const auto a = nowMs(); c.paintEntireComponent (g, true); return nowMs() - a; }
     void steps();
+    void collections (std::int64_t jungle, std::int64_t sample, std::int64_t variation);
     void large();
 };
 
@@ -535,6 +537,7 @@ void GroupsSelfTest::Impl::steps()
         for (auto id : s) if (fs::exists (m->absolutePath (id))) ++there;
         check (there == 24, "every audio file is where it was");
     });
+    collections (jungle, s[8], variation);
     for (const auto& [w, h] : { std::pair { 1280, 800 }, { 1440, 900 }, { 1920, 1200 } })
         for (const int percent : { 100, 150 })
         {
@@ -547,6 +550,90 @@ void GroupsSelfTest::Impl::steps()
                 check (tree().treeArea().getHeight() >= 60 && tree().getWidth() >= 180, "at " + name + " %: the tree has room (" + std::to_string (tree().getWidth()) + " x " + std::to_string (tree().treeArea().getHeight()) + ")");
             });
         }
+}
+
+/** The Collections tab: everything that is not a divider's folder, also what is inside dividers. */
+void GroupsSelfTest::Impl::collections (std::int64_t jungle, std::int64_t sample, std::int64_t variation)
+{
+    using K = virt::NodeKind;
+    std::int64_t best = 0, rainy = 0, song = 0, pack = 0, loose = 0, smart = 0, made = 0;
+    auto bar = [&]() -> CollectionsBar& { return *main->collectionsBar(); };
+    auto tileAt = [&] (std::int64_t n) { (void) bar().scrollToRow (n); return in (bar(), bar().rowBounds (n).toFloat().getCentre()); };
+    on ([&]
+    {
+        best = node (K::collection, "Best of June", jungle);
+        rainy = node (K::collection, "Rainy pads", {});
+        song = node (K::songProject, "Dub plate", jungle);
+        pack = node (K::packProject, "TG Jungle Vol. 1", {});
+        loose = node (K::folder, "Loose ends", {});
+        search::SmartQuery q; q.text = "break";
+        std::string error;
+        if (const auto id = m->createSmartFolder ("All breaks", std::nullopt, q, std::nullopt, error)) smart = *id;
+        main->selectTab (1);
+    });
+    settle();
+    on ([&]
+    {
+        check (main->collectionsBar() != nullptr, "the Collections tab has its bar");
+        if (main->collectionsBar() == nullptr) return;
+        bool all = true;
+        for (auto n : { best, rainy, song, pack, loose, smart }) { all = all && bar().scrollToRow (n) && ! bar().rowBounds (n).isEmpty(); }
+        check (all && bar().rowCount() == 6, "it offers collections, smart folders, song and pack projects and loose folders, those inside a divider too, and no divider or its folders (" + std::to_string (bar().rowCount()) + ")");
+        check (tree().isVisible() && main->sidebarView().isVisible(), "Libraries and Groups stay in view");
+        click (tileAt (rainy));
+        const AppModel::ListScope l (*m, ListId::library);
+        check (bar().chosen() == rainy && m->source().nodeId == rainy, "a click shows it in the upper list");
+        snap ("groups-10-collections.png");
+        const juce::StringArray f { juce::String::fromUTF8 (pathToUtf8 (m->absolutePath (sample)).c_str()) };
+        juce::ComponentPeer::DragInfo i; i.files = f; i.position = tileAt (rainy).toInt();
+        (void) main->getPeer()->handleDragMove (i); (void) main->getPeer()->handleDragDrop (i);
+    });
+    rest();
+    if (! ask ([&] { return main->collectionsBar() != nullptr; })) return;
+    on ([&]
+    {
+        check (refs (rainy) == std::vector<virt::ItemRef> { { virt::ItemRef::Kind::sample, sample } }, "a sample dropped on a collection is in it");
+        put (rainy, { { virt::ItemRef::Kind::virtualSample, variation } });
+        click (tileAt (rainy), right);
+        check (pick ("Rename") && bar().renameField() != nullptr, "the row menu, Rename in place");
+        key ('A', cmd, 'a'); type ("Rainy days"); key (juce::KeyPress::returnKey);
+        check (nameOf (rainy) == "Rainy days", "renamed");
+        const auto before = kids ({});
+        event (tileAt (loose), 0); event (hand, left);
+        const auto r = bar().rowBounds (rainy).toFloat();
+        glide (in (bar(), { r.getX() + 6, r.getCentreY() }), left); event (hand, 0);
+        const auto after = kids ({});
+        check (after != before && std::find (after.begin(), after.end(), loose) < std::find (after.begin(), after.end(), rainy), "dragged before another one, it is there");
+        m->undo();
+        check (kids ({}) == before, "and Undo puts it back");
+        if (const auto id = bar().create (std::nullopt, K::collection)) made = *id;
+        type ("Set opener"); key (juce::KeyPress::returnKey);
+        check (made > 0 && nameOf (made) == "Set opener" && bar().chosen() == made && refs (made).empty(), "a new collection, named where it is");
+        m->undo(); m->undo();
+        click (tileAt (rainy));
+    });
+    settle();
+    // From a collection onto a Groups folder: added, not moved.
+    on ([&]
+    {
+        { const AppModel::ListScope l (*m, ListId::library); m->setView (View::list); }
+        main->browser().updateFromModel();
+        auto& b = main->browser();
+        const auto from = in (b, b.boundsOfRow (1).getCentre());
+        std::int64_t target = kids (jungle).front();
+        for (auto n : kids (jungle)) if (nameOf (n) == "Pads") target = n;
+        event (from, 0); event (from, left); glide (rowAt (target), left);
+        const auto said = tree().dropText();
+        event (hand, 0);
+        check (said.startsWith ("Add 1 sample to Pads") && refs (rainy).size() == 2,
+               "from a collection outside Groups the words say Add, and nothing leaves the collection (" + said.toStdString() + ")");
+        bool there = false;
+        for (const auto& ref : refs (target)) there = there || ref == virt::ItemRef { virt::ItemRef::Kind::virtualSample, variation };
+        check (there, "the edited sample is in the Groups folder as well");
+        main->selectTab (0);
+    });
+    settle();
+    on ([&] { check (main->collectionsBar() == nullptr, "Browse has no bar"); });
 }
 
 void GroupsSelfTest::Impl::large()
