@@ -496,7 +496,7 @@ void GroupsSelfTest::Impl::steps()
     auto drawPng = [] (const fs::path& p, int w, int h)
     {
         juce::Image img (juce::Image::ARGB, w, h, true);
-        { juce::Graphics g (img); g.setGradientFill (juce::ColourGradient (juce::Colours::orange, 0, 0, juce::Colours::teal, (float) w, (float) h, false)); g.fillEllipse (img.getBounds().toFloat()); }
+        { juce::Graphics g (img); g.setGradientFill (juce::ColourGradient (col (C::amber), 0, 0, col (C::sel), (float) w, (float) h, false)); g.fillEllipse (img.getBounds().toFloat()); }
         juce::File f (juce::String::fromUTF8 (pathToUtf8 (p).c_str()));
         juce::FileOutputStream o (f);
         juce::PNGImageFormat().writeImageToStream (img, o);
