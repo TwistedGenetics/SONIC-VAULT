@@ -353,7 +353,7 @@ std::vector<LibraryDrop::Line> LibraryDrop::lines() const
 int LibraryDrop::resultsHeight() const
 {
     if (rows.empty() || getWidth() < 40) return 0;
-    return std::min (results->wantedHeight (getWidth()), std::max (190, getHeight() / 2));
+    return std::min (results->wantedHeight (getWidth()), std::max (std::min (getHeight(), 250), getHeight() * 3 / 5));
 }
 
 void LibraryDrop::changed()

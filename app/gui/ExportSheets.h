@@ -88,7 +88,7 @@ public:
     juce::String nameNote() const { return shownNote; }
     bool nameRefused() const { return shownBad; }
     /** The rows of "What will be written" as last laid out: "Original" or "Edited", the file's name, how it is made. */
-    struct WrittenRow { juce::String kind, name, how; int indent = 0; bool bold = false, twoLines = false; };
+    struct WrittenRow { juce::String kind, name, how; int indent = 0; bool bold = false; float below = 0; };   // below: the height of `how` under the name; 0: beside it
     const std::vector<WrittenRow>& writtenRows() const { return written; }
     juce::Button& exportButtonForTests() { return exportButton; }
     juce::Button& cancelButtonForTests() { return cancelButton; }

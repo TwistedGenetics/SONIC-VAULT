@@ -988,11 +988,11 @@ void ExportSheet::paint (juce::Graphics& g)
     g.fillRect (b.getX(), b.getBottom() - 72, b.getWidth(), 1.0f);
     const auto body = juce::Rectangle<float> (b.getX(), b.getY() + 69, b.getWidth(), b.getHeight() - 69 - 72);
 
-    const std::string pack = nameKnown && ! options.packName.value_or (std::string()).empty() ? *options.packName : std::string ("as pack");
+    const std::string pack = nameKnown && exp::checkPackName (options.packName.value_or (std::string()), options.settings.rules, options.kind).ok() ? *options.packName : std::string ("as pack");
     std::size_t originals = 0, virtuals = 0;
     if (plan) for (const auto& i : plan->plan.items) (i.info.ref.kind == exp::ItemRef::Kind::sample ? originals : virtuals)++;
     const juce::String what = plan ? plural (plan->plan.items.size(), "item", "items") + ": " + plural (originals, "original", "originals") + ", "
-                                     + plural (virtuals, "virtual sample", "virtual samples")
+                                     + plural (virtuals, "edited sample", "edited samples")
                                    : juce::String ("checking...");
     juce::String footer;
     switch (current)
@@ -1100,7 +1100,7 @@ float ExportSheet::layoutWritten (float width)
     if (! plan) { written.clear(); writtenFor.clear(); return 0; }
     const auto& p = plan->plan;
     const bool zip = options.kind == exp::TargetKind::zip;
-    const juce::String top = nameKnown && ! shownBad ? shownOutput : u8 (p.rootName) + (zip ? ".zip" : "/");
+    const juce::String top = nameKnown ? shownOutput : u8 (p.rootName) + (zip ? ".zip" : "/");
     const auto key = juce::String::toHexString ((juce::pointer_sized_int) plan.get()) + "|" + juce::String (width, 1) + "|" + top;
     if (key != writtenFor)
     {
@@ -1109,9 +1109,10 @@ float ExportSheet::layoutWritten (float width)
         const float badgeW = std::max (textWidth (fnt (13, Weight::bold), "Original"), textWidth (fnt (13, Weight::bold), "Edited")) + 26;
         auto row = [&] (int indent, const char* kind, const juce::String& name, const juce::String& note, bool bold)
         {
-            WrittenRow r { kind, name, note, indent, bold, false };
-            const float room = width - 28 - (float) indent * 20 - (*kind != 0 ? badgeW : 0.0f);
-            r.twoLines = note.isNotEmpty() && textWidth (fnt (15.5f, bold ? Weight::bold : Weight::regular), name) + 12 + textWidth (fnt (15), note) > room;
+            WrittenRow r { kind, name, note, indent, bold, 0 };
+            const float room = width - 30 - (float) indent * 20 - (*kind != 0 ? badgeW : 0.0f);
+            if (note.isNotEmpty() && textWidth (fnt (15.5f, bold ? Weight::bold : Weight::regular), name) + 12 + textWidth (fnt (15), note) > room)
+                r.below = paraHeight (note, room, 15) + 4;           // all of it is read: as many lines as it needs
             written.push_back (std::move (r));
         };
         row (0, "", top, zip ? "a ZIP archive" : "a folder", true);
@@ -1150,7 +1151,7 @@ float ExportSheet::layoutWritten (float width)
         if (p.settings.manifest == exp::ManifestPlacement::beside) row (0, "", u8 (exp::besideManifestName (p.rootName)), "beside the pack", true);
     }
     float h = 24;
-    for (const auto& r : written) h += r.twoLines ? writtenLine + 21 : writtenLine;
+    for (const auto& r : written) h += writtenLine + r.below;
     return h;
 }
 
@@ -1161,7 +1162,7 @@ void ExportSheet::paintWritten (juce::Graphics& g, juce::Rectangle<float> tree, 
     const float right = tree.getRight() - 12;
     for (const auto& r : written)
     {
-        const float h = r.twoLines ? writtenLine + 21 : writtenLine;
+        const float h = writtenLine + r.below;
         if (ty > clipBottom) break;
         if (ty + h > clipTop)
         {
@@ -1178,7 +1179,7 @@ void ExportSheet::paintWritten (juce::Graphics& g, juce::Rectangle<float> tree, 
             }
             const float nw = std::min (textWidth (fnt (15.5f, r.bold ? Weight::bold : Weight::regular), r.name) + 4, right - x);
             text (g, r.name, { x, ty, nw, writtenLine }, 15.5f, r.bold ? Weight::bold : Weight::regular, col (C::ink));
-            if (r.twoLines) text (g, r.how, { x, ty + writtenLine - 4, right - x, 22 }, 15, Weight::regular, col (C::ink3));
+            if (r.below > 0) para (g, r.how, x, ty + writtenLine - 3, right - x, 15, col (C::ink3));
             else if (r.how.isNotEmpty()) text (g, r.how, { x + nw + 8, ty, right - x - nw - 8, writtenLine }, 15, Weight::regular, col (C::ink3));
         }
         ty += h;
@@ -1431,13 +1432,15 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
         const auto code = pf.status.code;
         namespace e = exp::errc;
         const bool destOk = code != e::destinationMissing && code != e::destinationInsideLibrary && code != e::libraryInsideDestination && code != e::permissionDenied;
+        bool usable = true;
         if (nameKnown)
         {
             const auto named = exp::checkPackName (options.packName.value_or (std::string()), options.settings.rules, options.kind);
             check (named.ok() ? 1 : -1, named.ok() ? "The name can be used" : "The pack needs a name", named.ok() ? juce::String() : u8 (named.problem));
+            usable = named.ok();
         }
         check (destOk ? (code == e::destinationExists ? -1 : 1) : -1,
-               destOk ? (code == e::destinationExists ? "A pack with this name is already there" : "Nothing with this name is there yet") : refusalTitle (code),
+               destOk ? (code == e::destinationExists ? "A pack with this name is already there" : usable ? "Nothing with this name is there yet" : "Destination can be used") : refusalTitle (code),
                destOk ? (code == e::destinationExists ? "choose another name or destination; nothing is replaced" : "the destination is a folder you chose, not inside a library")
                       : u8 (pf.status.message));
         {
