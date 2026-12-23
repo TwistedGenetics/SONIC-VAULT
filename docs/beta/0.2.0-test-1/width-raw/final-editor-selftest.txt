@@ -6,7 +6,7 @@ ok    the source is decoded and the history starts with the opened state
 ok    Reverse reverses the recipe: one undo step
 ok    Save writes the virtual sample and its version to the library database
 ok    after Save the window lists the saved version
-ok    Play renders the processed sample and the app's audio engine plays it (simulated device), at 0.963628 s
+ok    Play renders the processed sample and the app's audio engine plays it (simulated device), at 0.952018 s
 ok    the window rendered to editor-in-app.png (1680 x 1014)
 ok    the Spectrogram tab shows the processed render (A, Reverse on) in 1 lane(s), rendered and analysed off the message thread
 ok    the keys' root is MIDI 60 (no root in the recipe: shown as the default) with the zone an octave each way
@@ -83,7 +83,7 @@ ok    honest: the keys play the original under the same notice
 ok    honest: with the stage undone the notice goes, and A is selected again
 ok    honest: A plays the edit
 ok    honest: an edit that becomes unplayable while it plays stops, and is named; it does not turn into the original
-2026-12-23T16:35:29.455Z [info] scan started (incremental): library added
+2026-12-23T18:37:03.654Z [info] scan started (incremental): library added
 ok    the test's stereo sample is in the library
 ok    002: stereo width is added at 100 %, and says that it changes nothing yet
 ok    002: A plays the edit

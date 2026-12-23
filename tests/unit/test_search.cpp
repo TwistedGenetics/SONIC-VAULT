@@ -2,6 +2,8 @@
 #include "TestSupport.h"
 #include "sv/search/InterfaceCounts.h"
 #include "sv/search/Search.h"
+#include "sv/search/SmartQuery.h"
+#include "Synthetic.h"
 #include "sv/library/Library.h"
 #include "sv/db/Database.h"
 #include <algorithm>
@@ -346,4 +348,50 @@ TEST_CASE ("Interface counts (the Review badge and the sidebar's numbers) are ma
     CHECK_FALSE (stopped.sidebarCounted);
     CHECK (stopped.folders.empty());
     CHECK (checks == 2);
+}
+
+TEST_CASE ("Engine::rows gives these samples as run() gives them, in the order asked (D-61)", "[search][rows]")
+{
+    auto db = sv::db::Database::openInMemory();
+    sv::db::migrate (*db, std::filesystem::temp_directory_path());
+    sv::db::seedTaxonomy (*db);
+    (void) svault::generateRows (*db, 400, 3);
+    db->exec ("UPDATE sample_files SET status = 'missing' WHERE id % 17 = 0");
+    const auto vocabulary = sv::library::Vocabulary::load (*db);
+    sv::search::Engine engine (*db, vocabulary);
+    auto same = [] (const sv::search::Row& a, const sv::search::Row& b)
+    {
+        return a.id == b.id && a.libraryId == b.libraryId && a.filename == b.filename && a.extension == b.extension && a.folder == b.folder && a.libraryName == b.libraryName
+            && a.status == b.status && a.durationMs == b.durationMs && a.sampleRate == b.sampleRate && a.bitDepth == b.bitDepth && a.channels == b.channels
+            && a.categoryName == b.categoryName && a.categorySlug == b.categorySlug && a.categorySource == b.categorySource && a.categoryConfidence == b.categoryConfidence
+            && a.categoryCleared == b.categoryCleared && a.bpm == b.bpm && a.rootMidi == b.rootMidi && a.pitchClassOnly == b.pitchClassOnly && a.key == b.key
+            && a.rating == b.rating && a.favourite == b.favourite && a.audioHash == b.audioHash && a.libraryOnline == b.libraryOnline && a.contentType == b.contentType
+            && a.contentTypeConfidence == b.contentTypeConfidence && a.isMusic == b.isMusic && a.sizeBytes == b.sizeBytes && a.mtimeNs == b.mtimeNs && a.linkAvailable == b.linkAvailable;
+    };
+    sv::search::SmartQuery smart;
+    smart.minRating = 1;
+    const auto compiled = sv::search::compile (smart, *db, vocabulary);
+    REQUIRE (compiled.ok());
+    sv::search::Query missing;
+    missing.statuses = { "missing" };
+    std::size_t rowsSeen = 0;
+    for (const auto& q : { sv::search::parseQueryText (vocabulary, "bass").query, compiled.query, missing, sv::search::Query() })
+    {
+        const auto listed = engine.run (q);
+        REQUIRE_FALSE (listed.empty());
+        rowsSeen += listed.size();
+        std::vector<std::int64_t> ids;
+        for (const auto& r : listed) ids.push_back (r.id);
+        const auto again = engine.rows (ids);
+        REQUIRE (again.size() == listed.size());
+        for (std::size_t i = 0; i < listed.size(); ++i) { INFO ("row " << i << ": " << listed[i].filename); CHECK (same (listed[i], again[i])); }
+        // The order is the one asked for, and an id that is not in the catalogue is left out.
+        const auto two = engine.rows ({ ids.back(), 999999, ids.front() });
+        REQUIRE (two.size() == (ids.size() > 1 ? 2u : 1u));
+        CHECK (two.front().id == ids.back());
+        CHECK (two.back().id == ids.front());
+    }
+    CHECK (rowsSeen > 100);
+    CHECK (engine.rows ({}).empty());
+    CHECK (engine.rows ({ 999999 }).empty());
 }

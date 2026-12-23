@@ -22,6 +22,7 @@
 #include "sv/core/Json.h"
 #include "sv/core/Log.h"
 #include "sv/core/Util.h"
+#include <unordered_map>
 #include <cstdio>
 #include <cstdlib>
 #include <algorithm>
@@ -449,6 +450,7 @@ const search::Row* AppModel::row (int index)
     if (index < 0 || index >= list().total) return nullptr;
     const int page = index / pageSize;
     if (! list().pages.count (page)) loadPage (page);
+    list().lastPage = page;
     const auto& p = list().pages[page];
     const auto i = (std::size_t) (index % pageSize);
     return i < p.size() ? &p[i] : nullptr;
@@ -815,6 +817,7 @@ void AppModel::refreshList (bool keepSelection)
 {
     if (list().manual)
     {
+        if (currentList() == ListId::groups && (int) list().manualRows.size() > longFolder && ! synchronousCounts) { readManualRowsLater(); return; }
         const auto key = selectedManualKey();
         list().pages.clear();
         if (! buildManualOrder()) { runQuery(); return; }   // the node no longer lists its own items (gone, or it has sub-folders now)
@@ -979,11 +982,12 @@ void AppModel::startResultCount()
     list().resultCountRunning = true;
     const auto flag = alive;
     const auto which = currentList();          // the result goes to the list it was made for, whichever is active then
-    background.push_back (std::async (std::launch::async, [this, flag, which, wanted = std::move (wanted), query = list().parsed.query, generation = list().queryGeneration,
-                                                           serial = list().selectionSerial, file = opts.database]() mutable
+    background.push_back (std::async (std::launch::async, [this, flag, which, page = list().lastPage, wanted = std::move (wanted), query = list().parsed.query, generation = list().queryGeneration,
+                                                           serial = list().selectionSerial, edits = editSerial, file = opts.database]() mutable
     {
         std::int64_t n = -1;
         Found found;
+        std::vector<search::Row> inView;                  // the rows on screen: read here, so that painting them asks no database
         bool ok = true;
         try
         {
@@ -993,13 +997,14 @@ void AppModel::startResultCount()
             n = engine.count (query);
             query.expectedMatches = n;
             if (flag->load()) found = findRows (engine, query, wanted, [flag] { return ! flag->load(); });
+            if (flag->load() && n > 0) { auto q = query; q.offset = page * pageSize; q.limit = pageSize; inView = engine.run (q); }
         }
         catch (const std::exception& e)
         {
             ok = false;
             if (flag->load()) log::warning (std::string ("result count failed: ") + e.what());
         }
-        juce::MessageManager::callAsync ([this, flag, which, ok, n, found, generation, serial]
+        juce::MessageManager::callAsync ([this, flag, which, ok, n, found, generation, serial, page, edits, inView = std::move (inView)]() mutable
         {
             if (! flag->load()) return;
             const ListScope here (*this, which);
@@ -1008,7 +1013,10 @@ void AppModel::startResultCount()
             if (ok && generation == list().queryGeneration)
             {
                 ++resultCountRuns;
-                applyResultCount (n, found.at, serial == list().selectionSerial, found.hidden);
+                const bool unchanged = serial == list().selectionSerial;
+                if (unchanged && edits == editSerial && ! inView.empty()) pageInView = std::pair { page, std::move (inView) };
+                applyResultCount (n, found.at, unchanged, found.hidden);
+                pageInView.reset();
             }
             startResultCount();                // a refresh came meanwhile: count once more
         });
@@ -1023,6 +1031,7 @@ void AppModel::applyResultCount (std::int64_t count, std::optional<std::int64_t>
     if (selectionUnchanged)
     {
         list().pages.clear();                         // the rows as they are now
+        if (pageInView) list().pages[pageInView->first] = std::move (pageInView->second);
         if (selectedAt) list().selected = (int) *selectedAt;
         list().notShown = list().chosen.empty() ? 0 : hidden;
     }
@@ -1513,7 +1522,69 @@ bool AppModel::organise (const std::string& what, const std::function<sv::Result
     return true;
 }
 
-bool AppModel::buildManualOrder()
+// D-61: a refresh (a scan, every 1.5 s) of a long folder below. Its samples' rows are read on a worker with a connection of its
+// own; the list keeps its rows until they arrive. One at a time; a refresh meanwhile asks for one more. Rows read before an
+// edit or an organisation change are not used but read again; those of a folder no longer shown are dropped.
+void AppModel::readManualRowsLater()
+{
+    if (list().manualRowsRunning) { list().manualRowsWanted = true; return; }
+    list().manualRowsRunning = true;
+    list().manualRowsWanted = false;
+    const auto which = currentList();
+    const auto flag = alive;
+    background.push_back (std::async (std::launch::async, [this, flag, which, query = manualQuery (list().src.nodeId), node = list().src.nodeId,
+                                                           generation = list().queryGeneration, serial = editSerial, file = opts.database]
+    {
+        std::vector<search::Row> rows;
+        bool ok = true;
+        try
+        {
+            auto conn = db::Database::open (file, db::Database::Mode::readOnly);
+            const auto vocabulary = library::Vocabulary::load (*conn);
+            if (flag->load()) rows = search::Engine (*conn, vocabulary).run (query);
+        }
+        catch (const std::exception& e)
+        {
+            ok = false;
+            if (flag->load()) log::warning (std::string ("the rows of a folder could not be read: ") + e.what());
+        }
+        juce::MessageManager::callAsync ([this, flag, which, ok, node, generation, serial, rows = std::move (rows)]() mutable
+        {
+            if (! flag->load()) return;
+            StallScope scope ("rows of a long folder arrived");
+            const ListScope here (*this, which);
+            list().manualRowsRunning = false;
+            const bool shown = list().manual && list().manual->node == node && list().queryGeneration == generation;
+            const bool old = serial != editSerial;
+            if (shown && ok && ! old)
+            {
+                ++longFolderReads;
+                const auto key = selectedManualKey();
+                if (! buildManualOrder (&rows)) { runQuery(); return; }
+                list().pages.clear();
+                list().total = (std::int64_t) list().manualRows.size();
+                reselectManual (key);
+                if (list().selected >= list().total) list().selected = (int) list().total - 1;
+                notify (onResults);
+                selectionShown();
+            }
+            const bool again = list().manual && (list().manualRowsWanted || (shown && ok && old));
+            list().manualRowsWanted = false;
+            if (again) readManualRowsLater();
+        });
+    }));
+}
+
+search::Query AppModel::manualQuery (std::int64_t node)
+{
+    search::Query q;
+    q.collectionNodeId = node;
+    q.music = search::Query::Music::include;
+    q.limit = 1 << 20;
+    return q;
+}
+
+bool AppModel::buildManualOrder (std::vector<search::Row>* read)
 {
     // Only a node whose own items are what it shows: a collection, or a folder or project without
     // sub-folders (one with sub-folders lists everything inside it, as before).
@@ -1537,13 +1608,10 @@ bool AppModel::buildManualOrder()
     std::vector<virt::PendingItem> pending;
     if (auto p = organiser->pendingItems (node)) pending = std::move (*p);
     // The catalogue rows as the search engine gives them (every column the browser shows).
-    search::Query q;
-    q.collectionNodeId = list().src.nodeId;
-    q.music = search::Query::Music::include;
-    q.limit = 1 << 20;
-    std::map<std::int64_t, search::Row> byId;
-    std::map<std::int64_t, std::size_t> engineRank;     // the engine's own order (by name), kept for the sorted view
-    for (auto& r : engineSearch->run (q)) { engineRank.emplace (r.id, engineRank.size()); byId.emplace (r.id, std::move (r)); }
+    std::unordered_map<std::int64_t, search::Row> byId;
+    std::unordered_map<std::int64_t, std::size_t> engineRank;     // the engine's own order (by name), kept for the sorted view
+    auto rows = read != nullptr ? std::move (*read) : engineSearch->run (manualQuery (list().src.nodeId));
+    for (auto& r : rows) { const auto id = r.id; engineRank.emplace (id, engineRank.size()); byId.emplace (id, std::move (r)); }
     // A virtual sample (screen 07): its own name, rating and derived length and note, with the category and
     // library of the sample it is made from. Not a catalogue sample: a negative row id.
     auto virtualRow = [&] (std::int64_t virtualId) -> std::optional<search::Row>
@@ -1620,7 +1688,7 @@ bool AppModel::buildManualOrder()
             extra.links = it.links;
             if (row) { ++m.virtualItems; if (it.links > 1) ++m.linkedItems; }
         }
-        else if (auto f = byId.find (it.ref.id); f != byId.end()) { row = f->second; ++m.originals; }
+        else if (auto f = byId.find (it.ref.id); f != byId.end()) { row = std::move (f->second); byId.erase (f); ++m.originals; }   // a folder holds a sample once
         if (! row) continue;
         if (! row->libraryOnline) { ++m.offlineItems; offline.insert (row->libraryName); }
         list().manualRows.push_back (std::move (*row));
@@ -2399,7 +2467,7 @@ bool AppModel::recordBatch (const std::vector<std::int64_t>& ids, const std::str
         redoStack.clear();
         undoSession->otherStepRecorded();
     }
-    afterEdit (0, field == "category");
+    afterEdit (ids, field == "category");
     return true;
 }
 
@@ -2436,17 +2504,31 @@ std::vector<std::string> AppModel::tagsOf (const std::vector<std::int64_t>& ids)
     return { all.begin(), all.end() };
 }
 
-void AppModel::afterEdit (std::int64_t, bool labelsChanged)
+/** The edited samples' rows in a saved order, read again where they stand: an edit moves no row of it. False when the whole list
+    must be made again: many were edited, or a virtual sample shows the category of the one it is made from. */
+bool AppModel::rereadManualRows (const std::vector<std::int64_t>& edited, bool labelsChanged)
 {
+    if (edited.empty() || edited.size() > 200 || (labelsChanged && list().manual->virtualItems > 0)) return false;
+    std::unordered_map<std::int64_t, search::Row> now;
+    for (auto& r : engineSearch->rows (edited)) { const auto id = r.id; now.emplace (id, std::move (r)); }
+    for (auto& r : list().manualRows)
+        if (r.id > 0)
+            if (const auto it = now.find (r.id); it != now.end()) r = it->second;
+    return true;
+}
+
+void AppModel::afterEdit (const std::vector<std::int64_t>& edited, bool labelsChanged)
+{
+    ++editSerial;
     // A rating, favourite or category can change what a smart folder holds: recount, and list an Any
     // folder again (its rows are kept in memory). Both lists: the same sample can be in each.
     clearSmartCounts();
     treeDirty = true;
-    forEachList ([this]
+    forEachList ([&]
     {
         list().pages.clear();
         if (list().smartAny) evaluateSmartAny (selectedId(), false);
-        if (! list().manual) return;
+        if (! list().manual || rereadManualRows (edited, labelsChanged)) return;
         const auto key = selectedManualKey();
         if (! buildManualOrder()) { runQuery(); return; }
         list().total = (std::int64_t) list().manualRows.size();
@@ -2458,27 +2540,27 @@ void AppModel::afterEdit (std::int64_t, bool labelsChanged)
     notify (onSelection);
 }
 
-void AppModel::setRating (std::int64_t id, int stars) { recordEdit (id, "rating", "Rating", [&] { library::setRating (*db, id, stars); }); afterEdit (id, false); }
+void AppModel::setRating (std::int64_t id, int stars) { recordEdit (id, "rating", "Rating", [&] { library::setRating (*db, id, stars); }); afterEdit ({ id }, false); }
 void AppModel::toggleFavourite (std::int64_t id)
 {
     const bool fav = db->prepare ("SELECT favourite FROM sample_user WHERE sample_id = ?1 AND favourite = 1").bind (1, id).step();
     recordEdit (id, "favourite", "Favourite", [&] { library::setFavourite (*db, id, ! fav); });
-    afterEdit (id, false);
+    afterEdit ({ id }, false);
 }
 void AppModel::setUserNumber (std::int64_t id, const std::string& key, std::optional<double> v)
 {
     recordEdit (id, key, v ? fieldLabel (key) : "Clear " + fieldLabel (key), [&] { library::setUserAttribute (*db, id, key, v, std::nullopt, false); });
-    afterEdit (id, false);
+    afterEdit ({ id }, false);
 }
 void AppModel::setUserText (std::int64_t id, const std::string& key, std::optional<std::string> v)
 {
     recordEdit (id, key, v ? fieldLabel (key) : "Clear " + fieldLabel (key), [&] { library::setUserAttribute (*db, id, key, std::nullopt, v, false); });
-    afterEdit (id, false);
+    afterEdit ({ id }, false);
 }
 void AppModel::setPrimaryCategory (std::int64_t id, std::int64_t taxon)
 {
     recordEdit (id, "category", "Category", [&] { library::setUserPrimaryCategory (*db, id, taxon); });
-    afterEdit (id, true);
+    afterEdit ({ id }, true);
 }
 void AppModel::setTags (std::int64_t id, const std::vector<std::string>& tags)
 {
@@ -2500,7 +2582,7 @@ void AppModel::resetField (std::int64_t id, const std::string& field)
         else if (field == "content_type") library::setUserContentType (*db, id, std::nullopt, middleC4);
         else library::resetUserAttribute (*db, id, field, middleC4);
     });
-    afterEdit (id, true);
+    afterEdit ({ id }, true);
 }
 
 void AppModel::acceptReview (std::int64_t id, const Detail::ReviewRow& r)
@@ -2513,7 +2595,7 @@ void AppModel::acceptReview (std::int64_t id, const Detail::ReviewRow& r)
         if (r.suggestion) library::answerSuggestion (*db, id, r.field, r.method, r.value, true);
         t.commit();
     });
-    afterEdit (id, false);
+    afterEdit ({ id }, false);
 }
 void AppModel::rejectReview (std::int64_t id, const Detail::ReviewRow& r)
 {
@@ -2531,7 +2613,7 @@ void AppModel::clearField (std::int64_t id, const std::string& field)
         else if (field == "content_type") library::setUserContentType (*db, id, std::string ("unknown"), middleC4);
         else library::clearUserAttribute (*db, id, field);
     });
-    afterEdit (id, true);
+    afterEdit ({ id }, true);
 }
 
 virt::UndoSession::StepResult AppModel::restoreStep (bool redo)
@@ -2571,7 +2653,9 @@ virt::UndoSession::StepResult AppModel::restoreStep (bool redo)
         editError = dropped ? "Nothing to " + what + " for \u201c" + e.label + "\u201d: " + (gone == 1 ? "its file is" : "its files are") + " no longer in the library."
                             : (redo ? "Redo" : "Undo") + std::string (" left out ") + std::to_string (gone) + " of " + std::to_string (e.parts.size())
                                   + " samples of \u201c" + e.label + "\u201d: " + (gone == 1 ? "its file is" : "their files are") + " no longer in the library.";
-    afterEdit (0, true);
+    std::vector<std::int64_t> changed;
+    for (const auto& p : e.parts) changed.push_back (p.sampleId);
+    afterEdit (changed, true);
     if (gone > 0) notify (onStatus);
     return dropped ? Kind::gone : Kind::done;
 }
@@ -2767,6 +2851,7 @@ void AppModel::applyLargeStepLater (std::int64_t journalId, bool redo)
 void AppModel::afterOrganisationChange()
 {
     editError.clear();
+    ++editSerial;
     treeDirty = nodesDirty = true;
     sidebarCountsWanted = true;      // SV-R26: the Phase 1 sidebar's numbers (a collection, an undone fold) on the worker
     clearSmartCounts();

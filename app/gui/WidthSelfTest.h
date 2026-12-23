@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
 #include <deque>
 #include <fstream>
 
@@ -21,7 +22,7 @@ namespace sv::gui {
 class WidthSelfTest final : private juce::Timer
 {
     using W = editor::gui::EditorWindowA;
-    static constexpr int seconds = 6;   // more than any one sound here
+    static constexpr int seconds = 20;   // more than any one sound here
     struct Tap { std::vector<float> data = std::vector<float> ((std::size_t) (seconds * 44100 * 2)); std::atomic<std::size_t> used { 0 }; std::atomic<bool> on { false }; std::atomic<int> blocks { 0 }; };
 public:
     WidthSelfTest (AppModel::Options o, std::filesystem::path outFolder, std::function<void (int)> finish) : out (std::filesystem::absolute (outFolder)), done (std::move (finish))
@@ -55,6 +56,9 @@ private:
     void finding (const std::string& what) { std::printf ("FINDING  %s\n", what.c_str()); std::fflush (stdout); }
     void timerCallback() override
     {
+        const double tick = juce::Time::getMillisecondCounterHiRes();
+        if (tickBefore > 0) longestTick = std::max (longestTick, tick - tickBefore);
+        tickBefore = tick;
         if (steps.empty()) { stopTimer(); list.close(); std::printf ("width self-test: %d failure(s)\n", failures); done (failures == 0 ? 0 : 1); return; }
         auto s = std::move (steps.front());      // taken out first: a step may put others in front of the rest
         steps.pop_front();
@@ -107,6 +111,7 @@ private:
         const std::size_t n = tap.used / 2;
         auto l = [this] (std::size_t i) { return (double) tap.data[i * 2]; };
         auto r = [this] (std::size_t i) { return (double) tap.data[i * 2 + 1]; };
+        if (kind == "sweep") return;             // measured outside: the width moves in it
         if (kind == "identical" || width == 0)
         {
             bool same = n > 0; double most = 0;
@@ -195,6 +200,12 @@ private:
         }
         controls();
         boxes();
+        sweep ("sweep-short-loop", "W1 Tones.wav", true);
+        sweep ("sweep-break", "W3 Narrow Break.wav", true);
+        sweep ("sweep-tone", "W8 Long Tone.wav", true);
+        sweep ("sweep-5min", "W9 Five Minutes.wav", false);
+        sweep ("jump-tone", "W8 Long Tone.wav", false, true);
+        sweep ("jump-break", "W3 Narrow Break.wav", false, true);
         longFile();
         markers();
         chain();
@@ -228,11 +239,12 @@ private:
         listen ("live-released-0", file, "steady", 0);
         now ([this] { event ("undo"); });
         wait (800);
-        now ([this] { check (*win().content().effects[0].width == 2.0, "one undo takes the whole drag back"); renders = host->auditionRenders(); win().segmented ("A \xc2\xb7 Processed")->setSelected (1, true); });
+        now ([this] { check (*win().content().effects[0].width == 2.0, "one undo takes the whole drag back"); renders = host->auditionRenders(); swaps = host->exchanges(); win().segmented ("A \xc2\xb7 Processed")->setSelected (1, true); });
         rendered ("B");
         listen ("live-B", file, "steady", 100);
         now ([this] { renders = host->auditionRenders(); win().segmented ("A \xc2\xb7 Processed")->setSelected (0, true); });
         rendered ("A");
+        now ([this] { check (host->exchanges() == swaps, "A to B and B to A are exchanged with equal power, as before"); });
         listen ("live-A-200", file, "steady", 200);
         now ([this] { renders = host->auditionRenders(); event ("effect", 0, 0, "Stereo width"); });
         rendered ("the stage switched off");
@@ -261,9 +273,9 @@ private:
             check (dy != 0, b.name + ": the box can be dragged");
         });
         listen (b.name + "-before", file, "box-before", 0, 1500);
-        now ([this, b] { renders = host->auditionRenders(); auto& c = b.where(); press (c, b.bounds().getCentre()); for (int i = 1; i <= 12; ++i) moveTo (c, from.translated (0, dy * (float) i / 12)); });
+        now ([this, b] { renders = host->auditionRenders(); swaps = host->exchanges(); auto& c = b.where(); press (c, b.bounds().getCentre()); for (int i = 1; i <= 12; ++i) moveTo (c, from.translated (0, dy * (float) i / 12)); });
         wait (700);
-        now ([this, b] { check (host->auditionRenders() > renders, b.name + ": heard while the mouse is still down"); });
+        now ([this, b] { check (host->auditionRenders() > renders, b.name + ": heard while the mouse is still down"); const bool moves = b.name.rfind ("pitch", 0) == 0; check ((host->exchanges() > swaps) != moves, b.name + (moves ? ": another signal, exchanged with equal power as before" : ": exchanged as the same sound, with equal gain (ADR-0038)")); });
         listen (b.name + "-held", file, "box-held", 0, 1500);
         now ([this, b] { letGo (b.where(), from.translated (0, dy)); });
         wait (700);
@@ -276,6 +288,8 @@ private:
             check (steps_() == depth + 1 && std::abs (b.value() - v) < 1e-6, b.name + ": a drag that ends where it began is no step and changes nothing");
             event ("undo");
             check (steps_() == depth && std::abs (b.value() - value0) < 1e-6, b.name + ": one undo takes the whole drag back");
+            press (c, b.bounds().getCentre()); moveTo (c, from.translated (0, -dy / 2)); moveTo (c, from); letGo (c, from);
+            check (host->document().controller().session().canRedo() && steps_() == depth, b.name + ": a drag that ends where it began leaves Redo as it was");
         });
         wait (500);
     }
@@ -317,7 +331,53 @@ private:
                        [k] (double v, float d) { return k == 0 ? (double) juce::jlimit (-48, 48, (int) std::lround (v - d / 8.0)) : juce::jlimit (-100.0, 100.0, std::round (v - d / 2.0)); } }, file);
         now ([this] { clickStop(); });
     }
-    /** A long file: a drag asks for a sound only where it pauses, the last value is what is heard, and the spectrogram waits for the end. */
+    /** The movement of the owner's report: from 200 % to 0 % in 2 s with the mouse, without a stop. What the device got is measured outside
+        (measure_sweep.py: the steps, the longest gap, clicks); here the steps, the renders, the processor time and the interface's longest wait. */
+    void sweep (const std::string& name, const std::string& file, bool isShort, bool jump = false)   // jump: 200 to 0 % in one movement
+    {
+        open (file);
+        now ([this] { event ("effect-add", 0, 0, "Stereo width"); });
+        type (0, "200");
+        playLooping();
+        wait (300);
+        now ([this] { longestTick = 0; cpu = std::clock(); at = juce::Time::getMillisecondCounterHiRes(); });
+        wait (2000);
+        now ([this, name] { load ("playing, before " + name); });
+        now ([this] { win().openParameters ("fx0"); start(); });
+        wait (300);
+        now ([this] { asked = host->playRenders(); renders = host->auditionRenders(); auto& b = win().parameterBody(); press (b, b.cell ("width")->bounds.getCentre()); longestTick = 0; cpu = std::clock(); at = juce::Time::getMillisecondCounterHiRes(); });
+        step (name, [this, jump]
+        {
+            const double d = jump ? 200.0 : std::min (200.0, (juce::Time::getMillisecondCounterHiRes() - at) / 10.0);   // 1 % for each point: 200 points in 2 s
+            moveTo (win().parameterBody(), from.translated (0, (float) std::floor (d)));
+            return d >= 200.0;
+        });
+        now ([this, name, isShort, jump]
+        {
+            const double interface = longestTick;
+            if (! jump) load (name);
+            check (*win().content().effects[0].width == 0.0, name + ": the box is at 0 %, the mouse still down");
+            const int heard = host->auditionRenders() - renders;
+            std::printf ("ok    %s: %d renders asked for, %d heard before the mouse stopped, at most %d at once\n", name.c_str(), host->playRenders() - asked, heard, host->mostRendersAtOnce());
+            check (host->mostRendersAtOnce() <= 1, name + ": never more than one render at once");
+            if (isShort) check (heard >= 10, name + ": at least 10 steps are heard on the way");
+            check (interface < 250, name + ": the interface never waits 250 ms");
+            at = juce::Time::getMillisecondCounterHiRes();
+        });
+        step (name + ", its last value to be heard", [this] { return ! host->auditionPending(); });
+        now ([this, name] { std::printf ("ok    %s: the last value is heard %.0f ms after the mouse stopped\n", name.c_str(), juce::Time::getMillisecondCounterHiRes() - at); });
+        wait (400);
+        keep (name, file, "sweep", 0);
+        now ([this] { auto& b = win().parameterBody(); letGo (b, from.translated (0, 200)); clickStop(); });
+        wait (200);
+    }
+    void load (const std::string& what)
+    {
+        const double wall = juce::Time::getMillisecondCounterHiRes() - at;
+        std::printf ("ok    %s: %.0f %% of one processor core, the interface's longest wait %.0f ms\n", what.c_str(), 100.0 * (1000.0 * (double) (std::clock() - cpu) / CLOCKS_PER_SEC) / wall, longestTick);
+    }
+
+    /** A long file: a drag asks for a sound in a rhythm, one at a time, the last value is what is heard, and the spectrogram waits for the end. */
     void longFile()
     {
         const std::string file = "W7 Long Pad.wav";
@@ -327,7 +387,7 @@ private:
         now ([this] { win().segmented ("Waveform")->setSelected (1, true); check (win().showsSpectrogram(), "the spectrogram is shown"); });
         playLooping();
         wait (4000);
-        now ([this] { asked = host->playRenders(); drawn = host->spectrogramRenders(); win().openParameters ("fx0"); auto& b = win().parameterBody(); press (b, b.cell ("width")->bounds.getCentre()); });
+        now ([this] { at = juce::Time::getMillisecondCounterHiRes(); asked = host->playRenders(); drawn = host->spectrogramRenders(); win().openParameters ("fx0"); auto& b = win().parameterBody(); press (b, b.cell ("width")->bounds.getCentre()); });
         for (int i = 1; i <= 60; ++i)      // 60 values in about 1.5 s, with one pause of 0.3 s in the middle
         {
             now ([this, i] { moveTo (win().parameterBody(), from.translated (0, (float) i * 2)); });
@@ -336,7 +396,8 @@ private:
         now ([this]
         {
             const int n = host->playRenders() - asked;
-            check (n >= 1 && n <= 4, "a long file, 60 values in one drag with one pause: " + std::to_string (n) + " renders asked for");
+            const double ms = juce::Time::getMillisecondCounterHiRes() - at;
+            check (n >= 2 && n <= (int) (ms / EditorHost::replayRhythmMs) + 1 && host->mostRendersAtOnce() <= 1, "a long file, 60 values in one drag of " + std::to_string ((int) ms) + " ms: " + std::to_string (n) + " renders asked for, one at a time");
             check (host->spectrogramRenders() == drawn, "the spectrogram is not rendered while the box is dragged");
             letGo (win().parameterBody(), from.translated (0, 120));
             check (*win().content().effects[0].width == 0.8, "the last value of the drag is set");
@@ -477,8 +538,9 @@ private:
     std::deque<Step> steps;
     juce::Point<float> from;
     juce::uint32 since = 0;
-    int ticks = 0, failures = 0, renders = 0, blocksAt = 0, root = 60, depth = 0, asked = 0, drawn = 0;
-    double value0 = 0;
+    int ticks = 0, failures = 0, renders = 0, blocksAt = 0, root = 60, depth = 0, asked = 0, drawn = 0, swaps = 0;
+    double value0 = 0, tickBefore = 0, longestTick = 0, at = 0;
+    std::clock_t cpu = 0;
     float dy = 0;
     bool opened = false, writing = false;
 };

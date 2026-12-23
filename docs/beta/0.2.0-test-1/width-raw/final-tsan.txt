@@ -1,0 +1,20 @@
+[svtest] 19:01:28 waiting for slot (/home/claude/sv-wt/int-D tsan)
+[svtest] rc=0 in 9s (/home/claude/sv-wt/int-D tsan)
+100% tests passed, 0 tests failed out of 25
+Label Time Summary:
+adr38           =   8.61 sec*proc (4 tests)
+audition        =   0.54 sec*proc (2 tests)
+core            =   0.71 sec*proc (2 tests)
+d59             =   0.88 sec*proc (1 test)
+editor          =   5.83 sec*proc (4 tests)
+engine          =   5.50 sec*proc (17 tests)
+formats         =   0.74 sec*proc (1 test)
+keyboard        =   0.45 sec*proc (1 test)
+notes           =   0.24 sec*proc (7 tests)
+organisation    =   0.41 sec*proc (2 tests)
+rt              =   1.72 sec*proc (8 tests)
+search          =   0.39 sec*proc (1 test)
+session         =   0.09 sec*proc (1 test)
+sortedview      =   0.41 sec*proc (2 tests)
+width           =   5.29 sec*proc (2 tests)
+Total Test time (real) =   8.92 sec

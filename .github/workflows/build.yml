@@ -128,6 +128,18 @@ jobs:
           APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
           cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/export-data"
           "$APP" --export-selftest build/macos-arm64/export-selftest --db "$RUNNER_TEMP/export-data/library.sqlite" --peaks "$RUNNER_TEMP/export-data/peaks.sqlite"
+      - uses: actions/setup-python@v5
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('app/gui/WidthSelfTest.h') != '') }}
+        with:
+          python-version: '3.13'
+          update-environment: false
+        id: width-python
+      - name: Width self-test in the app (D-59, SV-BETA-002; boxes dragged with the mouse, measured at the device's two channels)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('app/gui/WidthSelfTest.h') != '') }}
+        run: |
+          "${{ steps.width-python.outputs.python-path }}" -m venv "$RUNNER_TEMP/width-venv" && "$RUNNER_TEMP/width-venv/bin/pip" install --quiet -r tests/dsp/width/requirements.txt
+          tests/dsp/width/run_selftest.sh "$RUNNER_TEMP/width-venv/bin/python" build/macos-arm64/tools/svault/svault \
+            build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault "$RUNNER_TEMP/width" "$RUNNER_TEMP/width-out"
       - name: Interface during a scan with scripted use (SV-R26; GitHub VM, reported, not a pass/fail threshold)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
@@ -403,7 +415,20 @@ jobs:
           cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/export-data"
           xvfb-run -a build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault --export-selftest build/linux-gui/export-selftest \
             --db "$RUNNER_TEMP/export-data/library.sqlite" --peaks "$RUNNER_TEMP/export-data/peaks.sqlite"
+      - uses: actions/setup-python@v5
+        if: ${{ !cancelled() && hashFiles('app/gui/WidthSelfTest.h') != '' }}
+        with:
+          python-version: '3.13'
+          update-environment: false
+        id: width-python
+      - name: Width self-test in the app (D-59, SV-BETA-002)
+        if: ${{ !cancelled() && hashFiles('app/gui/WidthSelfTest.h') != '' }}
+        run: |
+          "${{ steps.width-python.outputs.python-path }}" -m venv "$RUNNER_TEMP/width-venv" && "$RUNNER_TEMP/width-venv/bin/pip" install --quiet -r tests/dsp/width/requirements.txt
+          xvfb-run -a tests/dsp/width/run_selftest.sh "$RUNNER_TEMP/width-venv/bin/python" build/linux-gui/tools/svault/svault \
+            build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault "$RUNNER_TEMP/width" "$RUNNER_TEMP/width-out"
       - name: Compare with baselines
+        if: ${{ !cancelled() }}
         run: python3 tools/gui/compare_screenshots.py tests/gui/baselines/linux build/linux-gui/screenshots --report build/linux-gui/screenshots/compare.json
       - name: Print renderings that differ from the baselines (for review; baselines change only with approval)
         if: failure() && hashFiles('build/linux-gui/screenshots/compare.json') != ''
