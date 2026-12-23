@@ -64,6 +64,7 @@ TEST_CASE ("error words: the words come first, then the path or the detail; an u
 {
     CHECK (errorText ("source_missing", "missing: /Volumes/Samples/Kick.wav") == "the source file is missing: /Volumes/Samples/Kick.wav");
     CHECK (errorText ("disk_full", "") == "the disk is full");
+    CHECK (errorText ("fade_too_long", "fade_out.frames (249135) is longer than the output (124582 frames)") == "a fade is longer than the sound");
     CHECK (errorText ("something_new", "why it failed") == "why it failed");
     CHECK (errorText ("something_new", "") == "something_new");
     for (const auto& c : codesWithWords()) CHECK_FALSE (errorText (c, "x").empty());

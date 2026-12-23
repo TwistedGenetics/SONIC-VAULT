@@ -98,6 +98,7 @@ std::string errorText (const std::string& code, const std::string& detail)
 {
     const auto words = errorInWords (code);
     if (words.empty()) return detail.empty() ? code : detail;      // never without a reason
+    if (code == "fade_too_long") return words;                      // the rest is frames: in the manifest and the report
     std::string d = detail;
     if (d.rfind ("missing: ", 0) == 0) d.erase (0, 9);              // the words say it
     return d.empty() ? words : words + ": " + d;

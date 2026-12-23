@@ -3893,7 +3893,7 @@ void AppModel::auditionVirtual (std::int64_t virtualId)
     auto recipe = store.recipe (v->recipeId);
     if (! recipe) { refuse (v->name, recipe.error().message); return; }
     // a recipe this renderer refuses plays nothing, with the renderer's own reason
-    if (const auto problems = render::checkRenderable (*recipe); ! problems.empty()) { refuse (v->name, problems.front().message); return; }
+    if (const auto problems = render::checkRenderable (*recipe); ! problems.empty()) { refuse (v->name, render::inPlainWords (problems.front(), *recipe)); return; }
     // the source: its library online, its file there, and still the PCM the recipe was made from (the
     // catalogue's PCM hash; the render verifies the decoded PCM again)
     std::string libraryName, libraryState, status, audioHash;

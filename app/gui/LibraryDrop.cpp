@@ -1,5 +1,6 @@
 #include "LibraryDrop.h"
 #include "MainComponent.h"
+#include "StallMonitor.h"
 #include "Theme.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
@@ -221,6 +222,7 @@ void LibraryDrop::checked (std::vector<library::FolderResult> found)
     if (! add.empty())
     {
         std::vector<library::FolderResult> made;
+        StallScope scope ("add dropped folders");
         try { made = model.addLibraries (add); }
         catch (const std::exception& e)
         {
@@ -320,7 +322,7 @@ LibraryDrop::Line LibraryDrop::lineOf (const Row& r)
             if (r.reading) l.text = r.waiting ? "Added. Its files are read after the scan that runs now."
                                   : r.found == 0 ? std::string ("Added. Reading subfolders too.")
                                   : r.read == 0 ? "Reading: " + counted (r.found, "file", "files") + " found"
-                                                : "Reading: " + counted (r.read, "file", "files") + " of " + counted (r.found, "file", "files");
+                                                : "Reading: " + counted (r.read, "", "").substr (0, counted (r.read, "", "").size() - 1) + " of " + counted (r.found, "file", "files");
             else if (r.stopped) l.text = "Scan stopped after " + counted (r.read, "file", "files") + ". The folder is registered; scan it again when you like.";
             else if (r.failed) { l.text = "The folder is registered, but its scan ended with a problem. Library Health says which."; l.bad = true; }
             else l.text = r.found == 0 ? std::string ("Added. No audio files were found in it.") : "Added, " + counted (r.found, "file", "files") + ".";
@@ -351,7 +353,7 @@ std::vector<LibraryDrop::Line> LibraryDrop::lines() const
 int LibraryDrop::resultsHeight() const
 {
     if (rows.empty() || getWidth() < 40) return 0;
-    return std::min (results->wantedHeight (getWidth()), std::max (190, getHeight() / 2));
+    return std::min (results->wantedHeight (getWidth()), std::max (std::min (getHeight(), 250), getHeight() * 3 / 5));
 }
 
 void LibraryDrop::changed()
