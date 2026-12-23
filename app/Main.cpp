@@ -4756,14 +4756,30 @@ private:
                     for (int k = 0; k < frames; ++k) m.writeShort ((short) std::lround (12000 * std::sin (2 * 3.141592653589793 * (110 + 7 * i) * k / 44100)));
                     file.replaceWithData (m.getData(), m.getDataSize());
                 }
-                manyLibrary = model->addLibrary (manyFiles);
+                // The same through AppModel::addLibraries: two folders, one inside the other, and a file; then a second
+                // drop while the first one's scan runs, which must be scanned too.
+                using Outcome = sv::library::FolderOutcome;
+                const auto later = out / "later-files";
+                fs::remove_all (later);
+                fs::create_directories (later);
+                fs::create_directories (manyFiles / "Inside");
+                fs::copy_file (manyFiles / "Tone 101.wav", later / "Later.wav");
+                const auto first = model->addLibraries ({ manyFiles / "Inside", manyFiles, manyFiles / "Tone 101.wav" });
+                const bool scanning = model->scanRunning();
+                const auto second = model->addLibraries ({ later, manyFiles });
+                check (first.size() == 3 && first[0].outcome == Outcome::insideLibrary && first[1].outcome == Outcome::added && first[2].outcome == Outcome::refused
+                           && second.size() == 2 && second[0].outcome == Outcome::added && second[1].outcome == Outcome::alreadyThere,
+                       "several folders added at once: each has its result, a second drop too (a scan was running: " + std::string (scanning ? "yes" : "no") + ")");
+                manyLibrary = first.size() == 3 ? first[1].libraryId : 0;
+                laterLibrary = second.empty() ? 0 : second[0].libraryId;
                 step = 17;
                 return;
             }
             case 17:
             {
-                const auto analysed = model->database().scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'analysed' AND library_id = " + std::to_string (manyLibrary));
-                if (waiting (analysed == manyCount && ! model->scanRunning(), 600, "the self-test's own library was scanned")) return;
+                const auto analysed = model->database().scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'analysed' AND library_id IN (" + std::to_string (manyLibrary) + ", " + std::to_string (laterLibrary) + ")");
+                if (waiting (analysed == manyCount + 1 && ! model->scanRunning(), 600, "the folders of both drops were scanned")) return;
+                check (true, "the folders of both drops were scanned (" + std::to_string (analysed) + " files)");
                 ex::ExportScope scope;
                 scope.kind = ex::ExportScope::Kind::libraryFolder;
                 scope.libraryId = manyLibrary;
@@ -4825,7 +4841,7 @@ private:
     KitBuilderSheet* kit = nullptr;
     std::optional<sv::exp::NodeId> packNode;
     fs::path goneDestination, manyFiles;
-    std::int64_t manyLibrary = 0;
+    std::int64_t manyLibrary = 0, laterLibrary = 0;
     static constexpr int manyCount = 40;
     int step = 0, waits = 0, checks = 0, failures = 0;
 };
