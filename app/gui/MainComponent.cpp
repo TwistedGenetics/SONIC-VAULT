@@ -117,7 +117,7 @@ MainComponent::MainComponent (AppModel& m)
         syncChromeToSource();
         sidebar.repaint();
     };
-    top.onTab = [this] (int t) { showTab (t); };
+    top.onTab = [this] (int t) { showTab (t); if (editor != nullptr && onChosenBehindEditor) onChosenBehindEditor(); };
     // doc 10 (integration-work/A-virtual): a virtual sample opens in the editor on double-click, as with Command-E;
     // the editor's tile dropped on the sidebar goes back to that editor (MainWindow)
     browserPanel.onOpenVirtual = [this] { if (onOpenEditor) onOpenEditor(); };

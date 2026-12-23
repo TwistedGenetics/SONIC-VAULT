@@ -2524,7 +2524,7 @@ void AppModel::afterEdit (const std::vector<std::int64_t>& edited, bool labelsCh
     // folder again (its rows are kept in memory). Both lists: the same sample can be in each.
     clearSmartCounts();
     treeDirty = true;
-    forEachList ([this]
+    forEachList ([&]
     {
         list().pages.clear();
         if (list().smartAny) evaluateSmartAny (selectedId(), false);
