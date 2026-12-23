@@ -43,6 +43,8 @@ Source sourceOfNode (AppModel& model, std::int64_t node)
     return s;
 }
 
+static const char* const nothingChosen = "Choose a folder in Groups to see its samples here.";
+
 ListPath::ListPath (AppModel& m, ListId l) : model (m), which (l) {}
 
 void ListPath::updateFromModel (bool always)
@@ -124,9 +126,46 @@ bool ListPath::goUp()
     return true;
 }
 
+void ListPath::setCompact (bool on)
+{
+    if (compact == on) return;
+    compact = on;
+    place();
+    repaint();
+}
+
+float ListPath::compactWidth() const
+{
+    const auto& t = theme();
+    const auto f = t.font (F::body, Weight::semibold);
+    float w = t.size (S::browserPadding) + 32;
+    if (steps.empty()) return w + textWidth (f, nothingChosen) + 12;
+    for (const auto& s : steps) w += textWidth (f, s.text) + 20;
+    return w + (inside.empty() ? 0.0f : 14.0f);
+}
+
 void ListPath::place()
 {
     const auto& t = theme();
+    if (compact)
+    {
+        stepBoxes.assign (steps.size(), {});
+        folderBoxes.assign (inside.size(), {});
+        moreBox = {};
+        hidden = 0;
+        const float h = 28, y = ((float) getHeight() - h) / 2;
+        float x = t.size (S::browserPadding);
+        upBox = { x, y, 28, h };
+        x += 32;
+        const auto f = t.font (F::body, Weight::semibold);
+        for (std::size_t i = 0; i < steps.size(); ++i)
+        {
+            const float w = textWidth (f, steps[i].text) + 20 + (i + 1 == steps.size() && ! inside.empty() ? 14.0f : 0.0f);
+            stepBoxes[i] = { x, y, w, h };
+            x += w;
+        }
+        return;
+    }
     stepBoxes.assign (steps.size(), {});
     folderBoxes.assign (inside.size(), {});
     moreBox = {};
@@ -142,14 +181,14 @@ void ListPath::place()
     std::size_t first = steps.size();
     while (first > 0)
     {
-        const float w = textWidth (f, steps[first - 1].text) + 14;
+        const float w = textWidth (f, steps[first - 1].text) + 20;
         if (used + w > roomForPath && first < steps.size()) break;
         used += std::min (w, roomForPath);
         --first;
     }
     for (std::size_t i = first; i < steps.size(); ++i)
     {
-        const float w = std::min (textWidth (f, steps[i].text) + 14, roomForPath);
+        const float w = std::min (textWidth (f, steps[i].text) + 20, roomForPath);
         stepBoxes[i] = { x, y, w, h };
         x += w;
     }
@@ -194,7 +233,7 @@ void ListPath::paint (juce::Graphics& g)
     {
         g.setColour (t.colour (C::ink2));
         g.setFont (t.font (F::body));
-        g.drawText ("Choose a folder in Groups to see its samples here.", getLocalBounds().toFloat().withTrimmedLeft (upBox.getRight() + 8), juce::Justification::centredLeft, true);
+        g.drawText (nothingChosen, getLocalBounds().toFloat().withTrimmedLeft (upBox.getRight() + 8), juce::Justification::centredLeft, true);
         return;
     }
     const auto f = t.font (F::body, Weight::semibold);
@@ -205,9 +244,16 @@ void ListPath::paint (juce::Graphics& g)
         const bool here = i + 1 == steps.size();
         g.setFont (f);
         g.setColour (t.colour (here || stepBoxes[i].contains (mouse) ? C::ink : C::ink2));
-        g.drawText (steps[i].text, stepBoxes[i].withTrimmedRight (10), juce::Justification::centredLeft, true);
+        g.drawText (steps[i].text, stepBoxes[i].withTrimmedRight (16), juce::Justification::centredLeft, true);
         if (cut) { cut = false; g.setColour (t.colour (C::ink3)); g.drawText (juce::String::fromUTF8 ("\xE2\x80\xA6"), stepBoxes[i].withX (stepBoxes[i].getX() - 12).withWidth (12), juce::Justification::centredLeft); }
-        if (! here) { g.setColour (t.colour (C::ink3)); g.drawText ("/", stepBoxes[i].withLeft (stepBoxes[i].getRight() - 9), juce::Justification::centredLeft); }
+        if (here && compact && ! inside.empty())
+        {
+            juce::Path down;
+            const float x = stepBoxes[i].getRight() - 12, y = stepBoxes[i].getCentreY();
+            down.startNewSubPath (x - 4, y - 2); down.lineTo (x, y + 2); down.lineTo (x + 4, y - 2);
+            g.strokePath (down, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+        if (! here) { g.setColour (t.colour (C::ink3)); g.drawText ("/", stepBoxes[i].withLeft (stepBoxes[i].getRight() - 12), juce::Justification::centredLeft); }
     }
     const auto bf = t.font (F::secondary, Weight::semibold);
     auto button = [&] (juce::Rectangle<float> r, const juce::String& text, const std::string& icon)
@@ -230,24 +276,25 @@ void ListPath::mouseUp (const juce::MouseEvent& e)
 {
     if (e.mods.isPopupMenu() || ! getLocalBounds().toFloat().contains (e.position)) return;
     if (upBox.contains (e.position)) { goUp(); return; }
-    if (moreBox.contains (e.position))
-    {
-        juce::PopupMenu m;
-        const auto first = inside.size() - (std::size_t) hidden;
-        std::vector<Source> to;
-        for (std::size_t i = first; i < inside.size(); ++i) { to.push_back (inside[i].to); m.addItem ((int) to.size(), inside[i].text); }
-        juce::Component::SafePointer<ListPath> safe (this);
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (moreBox.toNearestInt())), [safe, to] (int r)
-        {
-            if (safe != nullptr && r > 0 && safe->onGo) safe->onGo (to[(std::size_t) (r - 1)]);
-        });
-        return;
-    }
+    if (compact && ! inside.empty() && ! stepBoxes.empty() && stepBoxes.back().contains (e.position)) { showFolders (stepBoxes.back(), 0); return; }
+    if (moreBox.contains (e.position)) { showFolders (moreBox, inside.size() - (std::size_t) hidden); return; }
     if (const auto* s = at (e.position); s && onGo)
     {
         const auto to = s->to;                              // going there makes the steps again
         onGo (to);
     }
+}
+
+void ListPath::showFolders (juce::Rectangle<float> under, std::size_t first)
+{
+    juce::PopupMenu m;
+    std::vector<Source> to;
+    for (std::size_t i = first; i < inside.size(); ++i) { to.push_back (inside[i].to); m.addItem ((int) to.size(), inside[i].text); }
+    juce::Component::SafePointer<ListPath> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (under.toNearestInt())), [safe, to] (int r)
+    {
+        if (safe != nullptr && r > 0 && safe->onGo) safe->onGo (to[(std::size_t) (r - 1)]);
+    });
 }
 
 juce::String ListPath::getTooltip()

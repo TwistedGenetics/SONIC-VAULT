@@ -1,5 +1,6 @@
 #include "Panels.h"
 #include "MainComponent.h"
+#include "StallMonitor.h"
 #include "Widgets.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
@@ -134,6 +135,7 @@ void TopBar::resized()
 
 void TopBar::paint (juce::Graphics& g)
 {
+    StallScope drawing ("draw the top bar");
     const AppModel::ListScope here (model, ListId::library);
     const auto& t = theme();
     g.fillAll (t.colour (C::panel));
@@ -409,10 +411,13 @@ juce::Rectangle<int> Sidebar::libraryDropArea() const
     float y = organisationTop();
     for (const auto& it : const_cast<AppModel&> (model).tree())
     {
+        if (headingHeight() > 0) { y = (float) headingHeight(); break; }          // the heading stands still
         y += (float) rowHeight (it);
         if (it.kind == TreeItem::Kind::heading && it.id == -1) break;
     }
-    return getLocalBounds().withTop (juce::jlimit (0, getHeight(), juce::roundToInt (y)));
+    // Never less than what the outline and the results need: with many groups above it, Libraries can be out of view, and
+    // a drop's results would be too.
+    return getLocalBounds().withTop (juce::jlimit (headingHeight(), std::max (headingHeight(), getHeight() - 260), juce::roundToInt (y)));
 }
 
 void Sidebar::placeLibraryDrop() { if (const auto r = libraryDropArea(); r != libraryDrop.getBounds()) libraryDrop.setBounds (r); }
@@ -427,6 +432,7 @@ int Sidebar::rowHeight (const TreeItem& t) const
 
 void Sidebar::paint (juce::Graphics& g)
 {
+    StallScope drawing ("draw the sidebar");
     if (libraryDrop.getBounds() != libraryDropArea())          // the rows above it changed
         juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<Sidebar> (this)] { if (safe != nullptr) safe->placeLibraryDrop(); });
     if (model.organisationSidebar()) { paintOrganisation (g); return; }
@@ -609,7 +615,7 @@ juce::String withThousands (std::int64_t n)
 
 // The first row of the organisation sidebar: 2 px above the Phase 1 tree top, measured against screen 01
 // (the "All Samples" text at y 76-89 in the mockup).
-float Sidebar::organisationTop() const { return theme().size (S::treeTop) - 2.0f - scroll; }
+float Sidebar::organisationTop() const { return (headingHeight() > 0 ? (float) headingHeight() + 4.0f : theme().size (S::treeTop) - 2.0f) - scroll; }
 
 void Sidebar::paintOrganisation (juce::Graphics& g)
 {
@@ -726,10 +732,52 @@ void Sidebar::paintOrganisation (juce::Graphics& g)
         g.setColour (t.colour (C::sel));
         g.drawEllipse (ring.reduced (1), 2);
     }
+    if (const int hh = headingHeight(); hh > 0)
+    {
+        // Drawn last: the rows scroll under it. The same heading as Groups has.
+        const auto head = getLocalBounds().removeFromTop (hh).toFloat();
+        g.setColour (t.colour (C::panel));
+        g.fillRect (head);
+        g.setColour (t.colour (C::ink));
+        g.setFont (t.font (F::heading, Weight::semibold));
+        g.drawText ("Libraries", head.withTrimmedLeft (14).withTrimmedRight (67), juce::Justification::centredLeft, true);
+        if (hoverButton > 0) { g.setColour (t.colour (C::raised)); g.fillRoundedRectangle ((hoverButton == 1 ? addButton() : moreButton()).toFloat(), 6); }
+        t.drawIcon (g, "ui.plus", addButton().toFloat().withSizeKeepingCentre (18, 18), t.colour (C::ink2));
+        g.setColour (t.colour (C::ink2));
+        for (int i = -1; i <= 1; ++i) g.fillEllipse (juce::Rectangle<float> (3.4f, 3.4f).withCentre ({ (float) moreButton().getCentreX() + (float) i * 6.0f, (float) moreButton().getCentreY() }));
+        g.setColour (t.colour (C::line));
+        g.fillRect (head.withTop (head.getBottom() - 1));
+    }
+}
+
+juce::PopupMenu Sidebar::librariesMenu()
+{
+    juce::PopupMenu m;
+    juce::Component::SafePointer<Sidebar> safe (this);
+    const auto all = model.libraries();
+    if (onAddLibrary) { m.addItem (juce::String::fromUTF8 ("Add Library Folder\xE2\x80\xA6"), [safe] { if (safe != nullptr && safe->onAddLibrary) safe->onAddLibrary(); }); m.addSeparator(); }
+    auto fold = [safe] (bool closed)
+    {
+        if (safe == nullptr) return;
+        for (const auto& l : safe->model.libraries()) (void) safe->model.organisation().setLibraryCollapsed (l.id, closed);      // not an undo step (D-39)
+        safe->model.rebuildTree();
+        safe->scroll = 0;
+        safe->repaint();
+    };
+    m.addItem ("Open all libraries", ! all.empty(), false, [fold] { fold (false); });
+    m.addItem ("Close all libraries", ! all.empty(), false, [fold] { fold (true); });
+    return m;
 }
 
 void Sidebar::organisationClick (const juce::MouseEvent& e)
 {
+    if (e.y < headingHeight())
+    {
+        if (addButton().contains (e.getPosition()) && onAddLibrary) onAddLibrary();
+        else if (moreButton().contains (e.getPosition()) || e.mods.isPopupMenu())
+            librariesMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (moreButton())));
+        return;
+    }
     const auto& t = theme();
     const auto& items = model.tree();
     float y = organisationTop();
@@ -969,15 +1017,16 @@ void Sidebar::mouseMove (const juce::MouseEvent& e)
     for (int i = 0; i < (int) items.size(); ++i)
     {
         const float h = (float) rowHeight (items[(size_t) i]);
-        if (e.position.y >= y && e.position.y < y + h) { row = i; break; }
+        if (e.position.y >= y && e.position.y < y + h && (headingHeight() == 0 || e.y >= headingHeight())) { row = i; break; }
         y += h;
     }
-    if (row != hoverRow) { hoverRow = row; repaint(); }
+    const int button = headingHeight() == 0 ? 0 : addButton().contains (e.getPosition()) ? 1 : moreButton().contains (e.getPosition()) ? 2 : 0;
+    if (row != hoverRow || button != hoverButton) { hoverRow = row; hoverButton = button; repaint(); }
 }
 
 void Sidebar::mouseExit (const juce::MouseEvent&)
 {
-    if (hoverRow != -1) { hoverRow = -1; repaint(); }
+    if (hoverRow != -1 || hoverButton != 0) { hoverRow = -1; hoverButton = 0; repaint(); }
 }
 
 void Sidebar::setHoverLabel (const std::string& label)
@@ -999,6 +1048,7 @@ Sidebar::~Sidebar()
 
 std::optional<NodeRow> Sidebar::nodeRowAt (float py, bool wholeRow) const
 {
+    if (headingHeight() > 0 && py < (float) headingHeight()) return std::nullopt;
     float y = organisationTop();
     for (const auto& it : const_cast<AppModel&> (model).tree())
     {
@@ -1199,6 +1249,7 @@ void Sidebar::itemDropped (const SourceDetails& d)
 
 const TreeItem* Sidebar::itemAt (float py) const
 {
+    if (headingHeight() > 0 && py < (float) headingHeight()) return nullptr;
     const auto& t = theme();
     float y = model.organisationSidebar() ? organisationTop() : t.size (S::treeTop) - scroll;
     for (const auto& it : const_cast<AppModel&> (model).tree())
@@ -1212,6 +1263,8 @@ const TreeItem* Sidebar::itemAt (float py) const
 
 juce::String Sidebar::getTooltip()
 {
+    if (headingHeight() > 0 && addButton().contains (getMouseXYRelative())) return "Add a library folder";
+    if (headingHeight() > 0 && moreButton().contains (getMouseXYRelative())) return "Open or close all libraries";
     const auto* it = itemAt ((float) getMouseXYRelative().y);
     if (! it) return {};
     if (it->kind == TreeItem::Kind::all)
@@ -1316,7 +1369,7 @@ void Sidebar::showLibraryMenu (std::int64_t id)
 
 void Sidebar::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
 {
-    float total = theme().size (S::treeTop);
+    float total = theme().size (S::treeTop) + (float) headingHeight();
     for (auto& it : model.tree()) total += (float) rowHeight (it);
     total += (float) libraryDrop.resultsHeight();                 // its results never hide the last rows
     scroll = juce::jlimit (0.0f, std::max (0.0f, total - (float) getHeight() + 40), scroll - w.deltaY * 120.0f);
@@ -1403,9 +1456,46 @@ int Browser::indexAt (juce::Point<int> p) const
     return -1;
 }
 
+bool Browser::narrow() const { return model.groupsBelow() && (pathRoom > 0 || getWidth() < 700); }
+
+int Browser::rowsIn (int height)
+{
+    const auto& t = theme();
+    return std::max (0, (height - t.px (S::browserToolbarHeight) - 30 - t.px (S::browserPadding)) / std::max (1, t.px (S::listRowHeight)));
+}
+
+static juce::String countText (AppModel& model)
+{
+    const auto n = model.resultCount();
+    juce::String c (n);
+    for (int k = c.length() - 3; k > 0; k -= 3) c = c.substring (0, k) + "," + c.substring (k);
+    return c + (model.currentList() == ListId::groups ? (n == 1 ? " sample" : " samples") : (n == 1 ? " result" : " results"));
+}
+
+float Browser::headingWidth() const
+{
+    const AppModel::ListScope here (model, which);
+    const auto& t = theme();
+    const auto chosen = selectionText();
+    const float text = chosen.isNotEmpty() ? textWidth (t.fontPx (14, Weight::semibold), chosen) + 20 : textWidth (t.font (F::body, Weight::semibold), countText (model));
+    return text + 16 + 116 + t.size (S::browserPadding) + 8;
+}
+
+Browser::Columns Browser::columnWidths (float w) const
+{
+    const float shift = manualList() ? 46.0f : 0.0f;
+    if (! model.groupsBelow() || w >= (208 + shift) / 0.30f) return { w * 0.40f, w * 0.18f, w * 0.12f, w * 0.10f };
+    const float room = std::max (80.0f, w - 34 - shift - 122);     // up to the rating
+    Columns c { 0, std::min (112.0f, room * 0.32f), room > 330 ? 68.0f : 0.0f, room > 270 ? 60.0f : 0.0f };
+    c.name = room - c.category - c.pitch - c.length;
+    return c;
+}
+
 juce::Rectangle<float> Browser::viewButton (int i) const
 {
     const auto& t = theme();
+    if (narrow())
+        return i == 0 ? juce::Rectangle<float> ((float) getWidth() - t.size (S::browserPadding) - 116, (t.size (S::browserToolbarHeight) - 26) / 2 + 3, 113, 22) : juce::Rectangle<float>();
     const auto f = t.font (F::secondary);
     float total = 6;
     for (auto* n : viewNames) total += textWidth (f, n) + 20 + 2;
@@ -1525,6 +1615,7 @@ void Browser::paintOverChildren (juce::Graphics& g)
 
 void Browser::paint (juce::Graphics& g)
 {
+    StallScope drawing ("draw the samples");
     const AppModel::ListScope here (model, which);
     const auto& t = theme();
     g.fillAll (t.colour (C::base));
@@ -1549,7 +1640,17 @@ void Browser::paint (juce::Graphics& g)
         viewsLeft = pill.getX() + 4;
     }
     orderBox = {};
-    if (const auto& m = model.manualInfo(); m && model.organisationSidebar())
+    playBox = {};
+    if (pathRoom > 0)
+    {
+        if (selectionText().isEmpty())                       // else the number chosen stands there
+        {
+            g.setColour (t.colour (C::ink));
+            g.setFont (bf);
+            g.drawText (model.resultsPending() ? count : countText (model), juce::Rectangle<float> ((float) pathRoom + 4, 0, viewsLeft - 8 - (float) pathRoom, th), juce::Justification::centredRight);
+        }
+    }
+    else if (const auto& m = model.manualInfo(); m && model.organisationSidebar())
     {
         // Screen 01 (a folder): the breadcrumb, the folder in bold; screen 07 (a collection): its icon, name and
         // where it is. Then "Order: Manual" (or the sorted view), as drawn.
@@ -1560,7 +1661,7 @@ void Browser::paint (juce::Graphics& g)
         // Screen 07: "▶ Play in order" beside the order (Stream B, D-51), in the saved order only.
         const bool playing = orderPlayer && orderPlayer->active();
         const auto playText = juce::String::fromUTF8 (playing ? "\xE2\x96\xA0 Stop" : "\xE2\x96\xB6 Play in order");
-        const float pw = model.manualViewOn() ? textWidth (t.fontPx (14, Weight::semibold), playText) + 24 : 0.0f;
+        const float pw = model.manualViewOn() && ! narrow() ? textWidth (t.fontPx (14, Weight::semibold), playText) + 24 : 0.0f;
         playBox = pw > 0 ? juce::Rectangle<float> (viewsLeft - 12 - pw, th / 2 - 15, pw, 30) : juce::Rectangle<float>();
         orderBox = { viewsLeft - 12 - (pw > 0 ? pw + 8 : 0.0f) - ow, th / 2 - 15, ow, 30 };
         if (! playBox.isEmpty())
@@ -1571,7 +1672,7 @@ void Browser::paint (juce::Graphics& g)
             g.drawText (playText, playBox, juce::Justification::centred);
         }
         float x = pad;
-        if (model.groupsBelow())
+        if (model.groupsBelow() && which == ListId::groups)
         {
             // D-61: the path stands above the list (ListPath), so the toolbar says how many there are.
             const auto n = m->originals + m->virtualItems;
@@ -1645,10 +1746,21 @@ void Browser::paint (juce::Graphics& g)
     }
     {
         auto first = viewButton (0), last = viewButton (4);
-        auto group = first.getUnion (last).expanded (3, 3);
+        auto group = (narrow() ? first : first.getUnion (last)).expanded (3, 3);
         g.setColour (t.colour (C::panel));
         g.fillRoundedRectangle (group, 7);
-        for (int i = 0; i < 5; ++i)
+        if (narrow())
+        {
+            g.setColour (t.colour (C::ink));
+            g.setFont (t.font (F::secondary));
+            g.drawText (viewNames[(int) model.currentView()], first.withTrimmedLeft (10), juce::Justification::centredLeft);
+            juce::Path down;
+            const float x = first.getRight() - 14, y = first.getCentreY();
+            down.startNewSubPath (x - 4, y - 2); down.lineTo (x, y + 2); down.lineTo (x + 4, y - 2);
+            g.setColour (t.colour (C::ink2));
+            g.strokePath (down, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+        else for (int i = 0; i < 5; ++i)
         {
             const bool on = (int) model.currentView() == i;
             auto r = viewButton (i);
@@ -1669,7 +1781,7 @@ void Browser::paint (juce::Graphics& g)
         g.setFont (t.font (F::body));
         g.drawFittedText (which == ListId::groups ? (model.source().nodeId > 0 ? "No samples in here. Drop samples here, or choose a folder in it." : "")
                           : model.source().kind == SourceKind::collection && model.source().nodeId <= 0 ? "Choose a collection above to see its samples."
-                          : model.manualInfo() ? "Nothing in here yet. Drag samples from the browser onto its name in the sidebar, or right-click a sample and choose Add to."   // SV-BETA-001
+                          : model.manualInfo() ? juce::String ("Nothing in here yet. Drag samples from the browser onto its name in ") + (model.groupsBelow() ? "Groups or in the Collections tab" : "the sidebar") + ", or right-click a sample and choose Add to."   // SV-BETA-001
                           : model.queryText().isEmpty() && model.source().kind == SourceKind::all ? "No samples yet. Add a library folder from the File menu."
                                                                                               : "No samples match. Try fewer words or a wider tempo range.",
                           c.withTrimmedTop (24), juce::Justification::centredTop, 3);
@@ -1692,13 +1804,15 @@ void Browser::paint (juce::Graphics& g)
         g.setColour (t.colour (C::ink3));
         g.setFont (t.font (F::secondary, Weight::semibold));
         const float w = (float) c.getWidth();
+        const auto cw = columnWidths (w);
+        const bool narrowColumns = cw.name != w * 0.40f;
         const float y = (float) c.getY();
         const float shift = manualList() ? 46.0f : 0.0f;       // screen 07: the handle and # column come first
         if (shift > 0) g.drawText ("#", juce::Rectangle<float> ((float) c.getX() + 28, y, 20, 28), juce::Justification::centredRight);
-        g.drawText ("Name", juce::Rectangle<float> ((float) c.getX() + 34 + shift, y, w * 0.4f, 28), juce::Justification::centredLeft);
-        g.drawText ("Category", juce::Rectangle<float> ((float) c.getX() + 34 + shift + w * 0.40f, y, 120, 28), juce::Justification::centredLeft);
-        g.drawText ("Key / BPM", juce::Rectangle<float> ((float) c.getX() + 34 + shift + w * 0.58f, y, 90, 28), juce::Justification::centredLeft);
-        g.drawText ("Length", juce::Rectangle<float> ((float) c.getX() + 34 + shift + w * 0.70f, y, 70, 28), juce::Justification::centredLeft);
+        g.drawText ("Name", juce::Rectangle<float> ((float) c.getX() + 34 + shift, y, cw.name, 28), juce::Justification::centredLeft);
+        g.drawText ("Category", juce::Rectangle<float> ((float) c.getX() + 34 + shift + cw.name, y, 120, 28), juce::Justification::centredLeft);
+        if (cw.pitch > 0) g.drawText (cw.pitch < 80 && narrowColumns ? "Key" : "Key / BPM", juce::Rectangle<float> ((float) c.getX() + 34 + shift + cw.name + cw.category, y, 90, 28), juce::Justification::centredLeft);
+        if (cw.length > 0) g.drawText ("Length", juce::Rectangle<float> ((float) c.getX() + 34 + shift + cw.name + cw.category + cw.pitch, y, 70, 28), juce::Justification::centredLeft);
         g.drawText ("Rating", juce::Rectangle<float> ((float) c.getRight() - 96, y, 90, 28), juce::Justification::centredLeft);
         g.setColour (t.colour (C::line));
         g.fillRect ((float) c.getX(), y + 29, w, 1.0f);
@@ -1733,7 +1847,7 @@ void Browser::paint (juce::Graphics& g)
         }
         const auto& m = model.manualInfo();
         juce::String note = m->collection ? juce::String::fromUTF8 ("Order is yours: drag rows, or press \xE2\x8C\xA5\xE2\x8C\x98\xE2\x86\x91 / \xE2\x86\x93. Sorting by a column shows a sorted view without changing the saved order.")
-                                          : juce::String ("Drag rows to change the order. Drag from here or from any library into a folder in the sidebar to add a reference.");
+                                          : juce::String (model.groupsBelow() ? "Drag rows to change the order. Drag from here or from any library into a folder in Groups to add a reference." : "Drag rows to change the order. Drag from here or from any library into a folder in the sidebar to add a reference.");
         const auto last = itemBounds (n - 1);
         g.setColour (t.colour (C::ink2));
         g.setFont (t.fontPx (14.5f));
@@ -2007,7 +2121,8 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
             const bool pendingRow = kindOfRow && kindOfRow->kind == AppModel::ManualRow::Kind::pending;
             g.setColour (missing || pendingRow ? t.colour (C::ink3) : t.colour (C::ink));
             g.setFont (compact ? t.font (F::secondary) : t.font (F::body));
-            g.drawText (name, in.removeFromLeft (w * 0.40f - 38), juce::Justification::centredLeft, true);
+            const auto cw = columnWidths (w);
+            g.drawText (name, in.removeFromLeft (cw.name - 38), juce::Justification::centredLeft, true);
             if (compact)
             {
                 g.setColour (t.colour (C::ink2));
@@ -2036,14 +2151,14 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
             }
             else
             {
-                auto catArea = in.removeFromLeft (w * 0.18f);
-                const float pw = pillWidth (cat, pf, 8);
+                auto catArea = in.removeFromLeft (cw.category);
+                const float pw = cw.name != w * 0.40f ? std::min (pillWidth (cat, pf, 8), std::max (20.0f, cw.category - 6)) : pillWidth (cat, pf, 8);
                 drawPill (g, catArea.removeFromLeft (pw).withSizeKeepingCentre (pw, 20), cat, row->categoryName.empty() ? t.colour (C::raised) : catColour,
                           row->categoryName.empty() ? t.colour (C::ink2) : t.colour (C::categoryInk), pf);
                 g.setColour (t.colour (C::ink2));
                 g.setFont (t.font (F::secondary));
-                g.drawText (pitchOrTempo, in.removeFromLeft (w * 0.12f), juce::Justification::centredLeft, true);
-                g.drawText (dur, in.removeFromLeft (w * 0.10f), juce::Justification::centredLeft, true);
+                if (cw.pitch > 0) g.drawText (pitchOrTempo, in.removeFromLeft (cw.pitch), juce::Justification::centredLeft, true);
+                if (cw.length > 0) g.drawText (dur, in.removeFromLeft (cw.length), juce::Justification::centredLeft, true);
             }
             auto fav = in.removeFromRight (22);
             if (! pendingRow) drawHeart (g, fav.withSizeKeepingCentre (14, 13), row->favourite, row->favourite ? t.colour (C::coral) : t.colour (C::ink3));
@@ -2148,6 +2263,28 @@ void Browser::mouseDown (const juce::MouseEvent& e)
             if (auto* mr = model.manualRow (i); ! mr || mr->kind != AppModel::ManualRow::Kind::pending) { reorderFrom = i; reorderRow = model.manualIdentity (i); }
             model.select (i, false); repaint(); return;
         }
+    }
+    if (narrow() && viewButton (0).contains (e.position))
+    {
+        juce::PopupMenu m;
+        for (int i = 0; i < 5; ++i) m.addItem (i + 1, viewNames[i], true, (int) model.currentView() == i);
+        if (pathRoom > 0 && model.manualInfo())               // the order's own button has no room on this line
+        {
+            m.addSeparator();
+            m.addItem (11, "Order: Manual (the saved order)", true, model.manualViewOn());
+            m.addItem (12, "Order: Name (the saved order is kept)", true, ! model.manualViewOn());
+        }
+        juce::Component::SafePointer<Browser> safe (this);
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (viewButton (0).toNearestInt())), [safe] (int r)
+        {
+            if (safe == nullptr || r <= 0) return;
+            const AppModel::ListScope here (safe->model, safe->which);
+            if (r > 10) { safe->model.setManualView (r == 11); safe->repaint(); return; }
+            safe->model.setView ((View) (r - 1));
+            safe->scrollY = 0;
+            safe->updateFromModel();
+        });
+        return;
     }
     for (int i = 0; i < 5; ++i)
         if (viewButton (i).contains (e.position)) { model.setView ((View) i); scrollY = 0; updateFromModel(); return; }
@@ -2600,6 +2737,7 @@ bool Browser::keyPressed (const juce::KeyPress& k)
 // =============================================================================================== Rack
 void Rack::paint (juce::Graphics& g)
 {
+    StallScope drawing ("draw the rack");
     const auto& t = theme();
     g.fillAll (t.colour (C::panel));
     const float pad = t.size (S::rackPadding);
@@ -2704,6 +2842,7 @@ void AuditionBar::resized()
 
 void AuditionBar::paint (juce::Graphics& g)
 {
+    StallScope drawing ("draw the audition strip");
     const auto& t = theme();
     g.fillAll (t.colour (C::panel));
     // Transport: play, stop, loop, tempo sync (Phase 3), position.

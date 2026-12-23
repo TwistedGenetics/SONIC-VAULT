@@ -24,6 +24,11 @@ public:
     /** Reads the path again when the list goes somewhere else; `always` when the folders may have changed. */
     void updateFromModel (bool always = false);
     static constexpr int height = 40;
+    /** On one line with the list's own heading, where the height is short: the folder buttons are then the menu of the last part
+        of the path (it has an arrow). Nothing is cut: the window uses it only when compactWidth() fits. */
+    void setCompact (bool on);
+    bool isCompact() const { return compact; }
+    float compactWidth() const;
 
     struct Step { juce::String text; Source to; std::string icon; };
     const std::vector<Step>& path() const { return steps; }                    // the top first; the last is where the list is
@@ -50,6 +55,8 @@ private:
     std::vector<juce::Rectangle<float>> stepBoxes, folderBoxes;
     juce::Rectangle<float> upBox, moreBox;
     int hidden = 0;
+    bool compact = false;
+    void showFolders (juce::Rectangle<float> under, std::size_t first);
     juce::Point<float> mouse { -1, -1 };
 };
 

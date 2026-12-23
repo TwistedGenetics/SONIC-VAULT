@@ -92,8 +92,8 @@ MainComponent::MainComponent (AppModel& m)
     lowerBrowser.onEditorTileDropped = [this] (std::int64_t token, std::int64_t node) { if (onEditorTileDropped) onEditorTileDropped (token, node); };
     lowerBrowser.onOpenVirtual = [this] { if (onOpenEditor) onOpenEditor(); };
     // SV-R26: the panel updates are timed so a long interface interval can be tied to them.
-    model.onResults = [this] { StallScope s ("update browser"); syncChromeToSource(); browserPanel.updateFromModel(); if (groups) { lowerBrowser.updateFromModel(); upperPath.updateFromModel(); lowerPath.updateFromModel(); } top.updateFromModel(); if (packBuilder) packBuilder->repaint(); };
-    model.onSelection = [this] { StallScope s ("update inspector (selection)"); if (packBuilder) packBuilder->repaint(); inspectorPanel.updateFromModel(); rack.repaint(); audition.repaint(); browserPanel.repaint(); lowerBrowser.repaint(); };
+    model.onResults = [this] { StallScope s ("update browser"); syncChromeToSource(); browserPanel.updateFromModel(); if (groups) { lowerBrowser.updateFromModel(); upperPath.updateFromModel(); lowerPath.updateFromModel(); headingsFit(); } top.updateFromModel(); if (packBuilder) packBuilder->repaint(); };
+    model.onSelection = [this] { StallScope s ("update inspector (selection)"); if (packBuilder) packBuilder->repaint(); inspectorPanel.updateFromModel(); rack.repaint(); audition.repaint(); headingsFit(); browserPanel.repaint(); lowerBrowser.repaint(); };
     model.onData = [this] { StallScope s ("update inspector (data)"); sidebar.repaint(); if (groups) { groups->refresh(); if (collectionsBar() != nullptr) collections->refresh(); upperPath.updateFromModel (true); lowerPath.updateFromModel (true); } inspectorPanel.updateFromModel(); browserPanel.repaint(); lowerBrowser.repaint(); };
     model.onStatus = [this] { StallScope s ("update top bar"); top.updateFromModel(); };
     // Stream B, component 9: the inspector's Collection tab opens the sidebar's colour and icon popover (screen 03).
@@ -117,7 +117,7 @@ MainComponent::MainComponent (AppModel& m)
         syncChromeToSource();
         sidebar.repaint();
     };
-    top.onTab = [this] (int t) { showTab (t); };
+    top.onTab = [this] (int t) { showTab (t); if (editor != nullptr && onChosenBehindEditor) onChosenBehindEditor(); };
     // doc 10 (integration-work/A-virtual): a virtual sample opens in the editor on double-click, as with Command-E;
     // the editor's tile dropped on the sidebar goes back to that editor (MainWindow)
     browserPanel.onOpenVirtual = [this] { if (onOpenEditor) onOpenEditor(); };
@@ -362,12 +362,14 @@ int MainComponent::sizeOf (Panel p) const
 
 bool MainComponent::panelHidden (Panel p) const
 {
-    return p == Panel::sidebar ? layout.sidebarHidden : p == Panel::inspector ? layout.inspectorHidden : layout.rackHidden;
+    return p == Panel::sidebar ? layout.sidebarHidden : p == Panel::inspector ? layout.inspectorHidden : layout.rackHidden || rackMakesRoom;
 }
 
 void MainComponent::setPanelHidden (Panel p, bool hidden)
 {
     (p == Panel::sidebar ? layout.sidebarHidden : p == Panel::inspector ? layout.inspectorHidden : layout.rackHidden) = hidden;
+    // The person asks for the rack that the start arrangement had left out: from now on it has a size of theirs.
+    if (p == Panel::rack && ! hidden && rackMakesRoom) layout.rack = juce::roundToInt ((float) theme().px (S::rackHeight) * minFactor ((int) Panel::rack));
     layoutChanged();
 }
 
@@ -416,7 +418,9 @@ void MainComponent::resized()
     if (sideW + inspW > spare)
     {
         const int over = sideW + inspW - std::max (0, spare);
-        const int fromInspector = std::min (inspW, over / 2 + over % 2);
+        int fromInspector = std::min (inspW, over / 2 + over % 2);
+        // D-61: the folder lists are where samples are dropped: the information gives way first, down to nothing if it must.
+        if (groups) fromInspector = std::min (inspW, std::max (fromInspector, over - std::max (0, sideW - juce::roundToInt ((float) t.px (S::sidebarWidth) * minFactor (0)))));
         inspW -= fromInspector;
         sideW = std::max (0, sideW - (over - fromInspector));
     }
@@ -430,6 +434,16 @@ void MainComponent::resized()
     // While both halves are open and the person has not sized the rack, it starts at its smallest size: four lists need the room.
     if (lowerOpen && layout.rack < 0) rackH = std::min (rackH, juce::roundToInt ((float) t.px (S::rackHeight) * minFactor ((int) Panel::rack)));
     rackH = std::max (0, std::min (rackH, r.getHeight() - gap - (lowerOpen ? 2 * minHalfHeight + halvesGap : minBrowserHeight)));
+    if (lowerOpen && rackH < 90) rackH = 0;                        // a strip that shows nothing: the lists have it
+    // The start arrangement (nothing set by the person): four rows in each list come before the rack. View > Show Module Rack
+    // and its bar bring it back, and from then on it is the person's.
+    rackMakesRoom = false;
+    if (lowerOpen && layout.rack < 0 && rackH > 0)
+    {
+        const int room = r.getHeight() - gap - rackH - halvesGap;
+        const int upper = juce::roundToInt (layout.upperShare * room);
+        if (std::min (Browser::rowsIn (upper - ListPath::height), Browser::rowsIn (room - upper - ListPath::height)) < 4) { rackMakesRoom = true; rackH = 0; }
+    }
     rack.setVisible (rackH > 0);
     rack.setBounds (r.removeFromBottom (rackH));
     const auto rackGap = editor != nullptr ? juce::Rectangle<int>() : r.removeFromBottom (gap);
@@ -473,20 +487,66 @@ void MainComponent::resized()
         const bool shown = collectionsBar() != nullptr && editor == nullptr;
         if (shown && ! collections->isVisible()) collections->refresh();
         collections->setVisible (shown);
-        if (shown) collections->setBounds (r.removeFromTop (std::min (collections->idealHeight (r.getWidth()), r.getHeight() * 2 / 5)));
+        if (shown) collections->setBounds (r.removeFromTop (std::min (collections->idealHeight (r.getWidth()), std::max (72, r.getHeight() * 3 / 10))));
     }
     if (halves)
     {
-        upperPath.setBounds (r.removeFromTop (ListPath::height));
-        lowerPath.setBounds (lower.removeFromTop (std::min (ListPath::height, lower.getHeight())));
+        // While the bar of the Collections tab is there, it says where one is: the path would only take room from the samples.
+        if (collections->isVisible()) upperPath.setVisible (false);
+        else if (onOneLine (ListId::library, r.getHeight(), r.getWidth()))
+            upperPath.setBounds (r.withHeight (t.px (S::browserToolbarHeight)).withWidth (juce::roundToInt (std::ceil (upperPath.compactWidth()))));
+        else upperPath.setBounds (r.removeFromTop (ListPath::height));
+        if (onOneLine (ListId::groups, lower.getHeight(), lower.getWidth()))
+            lowerPath.setBounds (lower.withHeight (t.px (S::browserToolbarHeight)).withWidth (juce::roundToInt (std::ceil (lowerPath.compactWidth()))));
+        else lowerPath.setBounds (lower.removeFromTop (std::min (ListPath::height, lower.getHeight())));
+        for (const auto l : { ListId::library, ListId::groups })
+        {
+            auto& p = pathOf (l);
+            auto& b = l == ListId::groups ? lowerBrowser : browserPanel;
+            b.setPathRoom (p.isVisible() && p.isCompact() ? p.getWidth() : 0);
+            if (p.isCompact()) p.toFront (false);
+        }
         lowerBrowser.setBounds (lower);
     }
     browserPanel.setBounds (r);
     if (packBuilder) { packBuilder->setVisible (editor == nullptr); packBuilder->setBounds (phaseArea); }   // Stream F hook (D-51)
     if (measure) measure->place (browserPanel.getBounds());
-    for (auto* d : { sidebarDivider.get(), inspectorDivider.get(), rackDivider.get(), halvesDivider.get() }) d->toFront (false);
+    for (auto* d : { sidebarDivider.get(), inspectorDivider.get(), rackDivider.get(), halvesDivider.get() })
+    {
+        // Over the panels, and under a dialogue or menu that covers the window.
+        juce::Component* overlay = nullptr;
+        for (auto* c : getChildren())
+            if (c != packBuilder.get() && c != measure.get() && c != editor && c != groups.get() && c != collections.get() && dynamic_cast<Divider*> (c) == nullptr
+                && c != &top && c != &rail && c != &sidebar && c != &browserPanel && c != &lowerBrowser && c != &upperPath && c != &lowerPath && c != &inspectorPanel
+                && c != &rack && c != &audition) { overlay = c; break; }
+        if (overlay != nullptr) d->toBehind (overlay); else d->toFront (false);
+    }
     if (editor != nullptr) editor->setBounds (editorRoom);
     if (editorRoom != roomBefore && onEditorAreaChanged) onEditorAreaChanged();
+}
+
+/** The path and the heading of a list stand on one line where the list would show fewer than four rows and both fit whole. */
+bool MainComponent::onOneLine (ListId list, int halfHeight, int width)
+{
+    auto& p = pathOf (list);
+    auto& b = list == ListId::groups ? lowerBrowser : browserPanel;
+    const bool wanted = Browser::rowsIn (halfHeight - ListPath::height) < 4 && p.compactWidth() + b.headingWidth() <= (float) width;
+    p.setCompact (wanted);
+    return wanted;
+}
+
+void MainComponent::headingsFit()
+{
+    if (! groups || editor != nullptr) return;
+    for (const auto l : { ListId::library, ListId::groups })
+    {
+        auto& p = pathOf (l);
+        auto& b = l == ListId::groups ? lowerBrowser : browserPanel;
+        if (! p.isVisible()) continue;
+        const int half = b.getHeight() + (p.isCompact() ? 0 : p.getHeight());
+        const bool wanted = Browser::rowsIn (half - ListPath::height) < 4 && p.compactWidth() + b.headingWidth() <= (float) b.getWidth();
+        if (wanted != p.isCompact() || (wanted && p.getWidth() != juce::roundToInt (std::ceil (p.compactWidth())))) { resized(); return; }
+    }
 }
 
 bool MainComponent::keyPressed (const juce::KeyPress& k)

@@ -91,6 +91,8 @@ class Engine
 public:
     Engine (db::Database& database, const library::Vocabulary& vocabulary) : db (database), vocab (vocabulary) {}
     std::vector<Row> run (const Query& q);
+    /** These samples as run() gives them, in this order; ids that are not in the catalogue are left out. */
+    std::vector<Row> rows (const std::vector<std::int64_t>& ids);
     std::int64_t count (const Query& q);
     /** q with exactIds filled in: the files whose name (with or without its extension, separators and case
         aside) is q.exactText; also for the queries in q.also. One indexed look-up by the name's first word. */

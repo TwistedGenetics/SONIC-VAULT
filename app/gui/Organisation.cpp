@@ -1335,9 +1335,10 @@ void SmartFolderEditor::paint (juce::Graphics& g)
     }
     g.setFont (t.fontPx (14.5f));
     g.setColour (t.colour (C::ink2));
+    const juce::String place = model.groupsBelow() ? "Collections tab" : "sidebar";
     const juce::String note = q.match == search::SmartQuery::Match::any
-        ? "A smart folder is a saved search shown in the sidebar. With \"any\", it holds every sample that matches at least one rule, and updates as your libraries change."
-        : "A smart folder is a saved search shown in the sidebar. It always gives the same results as this search, and updates as your libraries change.";
+        ? "A smart folder is a saved search shown in the " + place + ". With \"any\", it holds every sample that matches at least one rule, and updates as your libraries change."
+        : "A smart folder is a saved search shown in the " + place + ". It always gives the same results as this search, and updates as your libraries change.";
     g.drawFittedText (note, juce::Rectangle<float> (lx, eq.getBottom() + 10, width, 44).toNearestInt(), juce::Justification::topLeft, 2, 1.0f);
 
     // The preview column: the live count, offline matches, the first results.
@@ -3910,7 +3911,7 @@ void exportPortableCollection (juce::Component& owner, AppModel& model, std::uni
 {
     if (! canExportPortableCollection (model))
     {
-        notice (owner, "Export Collection", "Choose a folder, collection or project in the sidebar first. Smart folders fill themselves from their rules and are not exported.");
+        notice (owner, "Export Collection", (model.groupsBelow() ? juce::String ("Choose a folder in Groups, or a collection or project in the Collections tab first.") : juce::String ("Choose a folder, collection or project in the sidebar first.")) + " Smart folders fill themselves from their rules and are not exported.");
         return;
     }
     const virt::NodeId node { model.source().nodeId };

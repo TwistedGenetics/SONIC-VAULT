@@ -41,7 +41,7 @@ struct CollectionsBar::Impl
 
     void sync()
     {
-        const auto version = model.treeVersion();
+        const auto version = model.organisationVersion();
         if (version == built) return;
         built = version;
         tiles.clear();

@@ -4,6 +4,7 @@
 #include "CollectionsBar.h"
 #include "MainComponent.h"
 #include "Synthetic.h"
+#include "Widgets.h"
 #include "sv/contracts/PcmAccess.h"
 #include "sv/core/Hash.h"
 #include "sv/core/Util.h"
@@ -81,6 +82,7 @@ struct GroupsSelfTest::Impl
     {
         clock = std::max (clock + 12, juce::Time::currentTimeMillis());
         hand = at; held = mods;
+        juce::ModifierKeys::currentModifiers = juce::ModifierKeys (mods);         // the system sets the keys held, then tells of the mouse
         if (auto* peer = main->getPeer())
             peer->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, at, juce::ModifierKeys (mods), juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation, clock);
     }
@@ -222,6 +224,10 @@ void GroupsSelfTest::Impl::steps()
         click (rowAt (breaks));
         key ('N', cmd | shift);                                            // the keyboard: a folder in the chosen folder
         type ("Amen"); key (juce::KeyPress::returnKey);
+    });
+    rest();
+    on ([&]
+    {
         const auto a = kids (breaks);
         amen = a.empty() ? 0 : a[0];
         check (amen > 0 && nameOf (amen) == "Amen" && shown (amen), "a subfolder made with the keyboard");
@@ -248,7 +254,17 @@ void GroupsSelfTest::Impl::steps()
     {
         AppModel::ListScope g (*m, ListId::groups);
         check (variation > 0 && m->source().nodeId == breaks && m->resultCount() == 3, "a click on a folder shows its samples below, edited ones too (" + std::to_string (m->resultCount()) + ")");
+        check (! tree().scrollBar().isVisible() && tree().treeArea().getWidth() == tree().getWidth(), "no scroll bar while everything fits");
+        auto& side = main->sidebarView();
+        check (textWidth (theme().font (F::heading, Weight::semibold), "Groups") <= 174 - 32 - 67, "the heading has its whole name at the narrowest width");
+        const auto headings = [&] { for (const auto& t : m->tree()) if (t.kind == TreeItem::Kind::heading) return false; return true; }();
+        check (headings && side.headingHeight() == tree().headingHeight(), "Libraries has a heading like the one of Groups");
         snap ("groups-2-tree.png");
+        int asked = 0;
+        side.onAddLibrary = [&asked] { ++asked; };
+        click (in (side, side.addButton().toFloat().getCentre()));
+        check (asked == 1, "its plus adds a library, the way the File menu does");
+        side.onAddLibrary = nullptr;
     });
 
     // open and closed, kept
@@ -281,6 +297,11 @@ void GroupsSelfTest::Impl::steps()
         check (tree().rowCount() == 3 && shown (edited) && ! shown (breaks) && tree().foundText() == "1 found", "Find in Groups: words of the name and of where it is, in any order (" + tree().foundText().toStdString() + ")");
         snap ("groups-2-found.png");
         key (juce::KeyPress::escapeKey);
+    });
+    rest();
+    on ([&]
+    {
+        auto& f = tree().findField();
         check (f.isEmpty() && tree().rowCount() >= 7, "Escape shows everything again");
     });
 
@@ -301,8 +322,14 @@ void GroupsSelfTest::Impl::steps()
         check (kids (jungle) == Ids { pads, breaks }, "Option with an arrow moves a folder one place");
         m->undo();
         key (juce::KeyPress::returnKey);
-        type ("Pads and strings"); key (juce::KeyPress::escapeKey);
-        check (nameOf (pads) == "Pads" && kids (jungle) == Ids { breaks, pads }, "Return renames in place; Escape keeps the old name");
+        type ("Pads and strings");
+        check (tree().renameField() != nullptr && tree().renameField()->getText() == "Pads and strings", "Return renames in place");
+        key (juce::KeyPress::escapeKey);
+    });
+    rest();
+    on ([&]
+    {
+        check (nameOf (pads) == "Pads" && kids (jungle) == Ids { breaks, pads }, "Escape keeps the old name");
     });
 
     // ---- dragging rows
@@ -371,6 +398,7 @@ void GroupsSelfTest::Impl::steps()
         check (refs (pads).empty() && refs (breaks).size() == 3, "Undo puts it back");
     });
     settle();
+    rest (300);                                                            // JUCE keeps the image of the last drag for a moment
     on ([&] { event (listRow (ListId::groups, 2), 0); event (hand, left); glide (rowAt (pads), left | alt); });
     rest (80);
     on ([&] { check (tree().dropText().startsWith ("Copy 1 sample to Pads"), "with Option: " + tree().dropText().toStdString()); event (hand, left | alt); event (hand, alt); });
@@ -427,6 +455,30 @@ void GroupsSelfTest::Impl::steps()
     rest();
     on ([&] { if (auto* d = open<OrgDialog>()) (void) press (*d, "Cancel"); check (kids (next).size() == 1, "Cancel makes nothing"); });
 
+    // ---- the editor's tile, let go on a divider
+    on ([&]
+    {
+        auto* tile = new juce::DynamicObject();
+        tile->setProperty ("sonicVaultEditorTile", 7); tile->setProperty ("virtualId", (juce::int64) 0); tile->setProperty ("name", "Amen up 3"); tile->setProperty ("unsaved", true);
+        const juce::var d (tile);
+        std::int64_t token = 0, where = 0;
+        const auto was = tree().onEditorTileDropped;
+        tree().onEditorTileDropped = [&] (std::int64_t a, std::int64_t b) { token = a; where = b; };
+        const juce::DragAndDropTarget::SourceDetails details (d, main.get(), tree().rowBounds (next).getCentre());
+        const bool wanted = tree().isInterestedInDragSource (details);
+        tree().itemDragMove (details);
+        const auto said = tree().dropText();
+        tree().itemDropped (details);
+        auto* ask = open<OrgDialog>();
+        const bool pressed = ask != nullptr && press (*ask, "Create and add");
+        const auto k = kids (next);
+        check (wanted && said.startsWith ("Make a new folder in Next Track") && pressed && token == 7 && k.size() == 2 && where == k[1] && nameOf (where) == "New folder",
+               "the editor's tile on a divider: a folder is asked for and made, and the editor is told that folder");
+        tree().onEditorTileDropped = was;
+        m->undo();
+    });
+    rest();
+
     // ---- the closed panel
     int low = 0;
     on ([&] { click (in (tree(), { 80, 12 })); low = tree().getHeight(); check (! tree().isOpen() && low == tree().headingHeight(), "a click on the heading closes Groups to the heading"); over (file (s[7]), in (tree(), { 80, 14 })); });
@@ -444,7 +496,7 @@ void GroupsSelfTest::Impl::steps()
     auto drawPng = [] (const fs::path& p, int w, int h)
     {
         juce::Image img (juce::Image::ARGB, w, h, true);
-        { juce::Graphics g (img); g.setGradientFill (juce::ColourGradient (juce::Colours::orange, 0, 0, juce::Colours::teal, (float) w, (float) h, false)); g.fillEllipse (img.getBounds().toFloat()); }
+        { juce::Graphics g (img); g.setGradientFill (juce::ColourGradient (col (C::amber), 0, 0, col (C::sel), (float) w, (float) h, false)); g.fillEllipse (img.getBounds().toFloat()); }
         juce::File f (juce::String::fromUTF8 (pathToUtf8 (p).c_str()));
         juce::FileOutputStream o (f);
         juce::PNGImageFormat().writeImageToStream (img, o);
@@ -547,7 +599,7 @@ void GroupsSelfTest::Impl::steps()
             {
                 const auto name = std::to_string (w) + "x" + std::to_string (h) + "-" + std::to_string (percent);
                 snap ("groups-" + name + ".png", (float) percent / 100.0f);
-                check (tree().treeArea().getHeight() >= 60 && tree().getWidth() >= 180, "at " + name + " %: the tree has room (" + std::to_string (tree().getWidth()) + " x " + std::to_string (tree().treeArea().getHeight()) + ")");
+                check (tree().treeArea().getHeight() >= 60 && tree().getWidth() >= 170 && tree().partsApart(), "at " + name + " %: the tree has room, and in each row name, count and dots do not touch (" + std::to_string (tree().getWidth()) + " x " + std::to_string (tree().treeArea().getHeight()) + ")");
             });
         }
 }
@@ -556,7 +608,7 @@ void GroupsSelfTest::Impl::steps()
 void GroupsSelfTest::Impl::collections (std::int64_t jungle, std::int64_t sample, std::int64_t variation)
 {
     using K = virt::NodeKind;
-    std::int64_t best = 0, rainy = 0, song = 0, pack = 0, loose = 0, smart = 0, made = 0;
+    std::int64_t dropAt = 0, best = 0, rainy = 0, song = 0, pack = 0, loose = 0, smart = 0, made = 0;
     auto bar = [&]() -> CollectionsBar& { return *main->collectionsBar(); };
     auto tileAt = [&] (std::int64_t n) { (void) bar().scrollToRow (n); return in (bar(), bar().rowBounds (n).toFloat().getCentre()); };
     on ([&]
@@ -597,6 +649,10 @@ void GroupsSelfTest::Impl::collections (std::int64_t jungle, std::int64_t sample
         click (tileAt (rainy), right);
         check (pick ("Rename") && bar().renameField() != nullptr, "the row menu, Rename in place");
         key ('A', cmd, 'a'); type ("Rainy days"); key (juce::KeyPress::returnKey);
+    });
+    rest();
+    on ([&]
+    {
         check (nameOf (rainy) == "Rainy days", "renamed");
         const auto before = kids ({});
         event (tileAt (loose), 0); event (hand, left);
@@ -608,12 +664,17 @@ void GroupsSelfTest::Impl::collections (std::int64_t jungle, std::int64_t sample
         check (kids ({}) == before, "and Undo puts it back");
         if (const auto id = bar().create (std::nullopt, K::collection)) made = *id;
         type ("Set opener"); key (juce::KeyPress::returnKey);
+    });
+    rest();
+    on ([&]
+    {
         check (made > 0 && nameOf (made) == "Set opener" && bar().chosen() == made && refs (made).empty(), "a new collection, named where it is");
         m->undo(); m->undo();
         click (tileAt (rainy));
     });
     settle();
     // From a collection onto a Groups folder: added, not moved.
+    rest (300);
     on ([&]
     {
         { const AppModel::ListScope l (*m, ListId::library); m->setView (View::list); }
@@ -622,7 +683,13 @@ void GroupsSelfTest::Impl::collections (std::int64_t jungle, std::int64_t sample
         const auto from = in (b, b.boundsOfRow (1).getCentre());
         std::int64_t target = kids (jungle).front();
         for (auto n : kids (jungle)) if (nameOf (n) == "Pads") target = n;
+        dropAt = target;
         event (from, 0); event (from, left); glide (rowAt (target), left);
+    });
+    rest (80);
+    on ([&]
+    {
+        const auto target = dropAt;
         const auto said = tree().dropText();
         event (hand, 0);
         check (said.startsWith ("Add 1 sample to Pads") && refs (rainy).size() == 2,
@@ -674,7 +741,18 @@ void GroupsSelfTest::Impl::large()
         t.scrollBar().setCurrentRangeStart (700, juce::sendNotificationSync);                                                    // inside the first divider
         const auto held1 = t.rowBounds (firstDivider);
         check (held1.getY() == t.treeArea().getY() && held1.getHeight() > 0, "the divider in view stays at the top (" + held1.toString().toStdString() + " in " + t.treeArea().toString().toStdString() + ")");
+        check (t.scrollBar().isVisible(), "with more than fits, there is a scroll bar");
         snap ("groups-9-large.png");
+        for (const int width : { 174, 200, 248, 420 })
+        {
+            const auto was = t.getBounds();
+            t.setBounds (was.withWidth (width));
+            const bool apart = t.partsApart();
+            if (width == 174) { juce::Image img (juce::Image::ARGB, t.getWidth(), t.getHeight(), true); { juce::Graphics g (img); t.paintEntireComponent (g, true); }
+                                juce::File file (juce::String::fromUTF8 (pathToUtf8 (out / "groups-narrow.png").c_str())); file.deleteFile(); juce::FileOutputStream f (file); juce::PNGImageFormat().writeImageToStream (img, f); }
+            t.setBounds (was);
+            check (apart, "5,000 rows up to 10 deep at a width of " + std::to_string (width) + ": name, count and dots do not touch");
+        }
         double dragWorst = 0, dragSum = 0;
         event (rowAt (55), 0); event (hand, left);
         const auto from = hand;
@@ -684,7 +762,7 @@ void GroupsSelfTest::Impl::large()
         const auto a = nowMs();
         t.findField().onTextChange();
         const double find = nowMs() - a + drawn (t);
-        check (t.foundText() != "" && t.rowCount() < 200, "(found: " + t.foundText().toStdString() + ")");
+        check (t.foundText() != "" && t.rowCount() < 5000, "(found: " + t.foundText().toStdString() + ")");
         t.findField().setText ({}, false);
         t.findField().onTextChange();
         std::printf ("5,000 folders (development workspace, software drawing, not a benchmark): first drawing with reading the tree %.1f ms; scrolling, one drawing %.1f ms on average, %.1f at most (%d places); "

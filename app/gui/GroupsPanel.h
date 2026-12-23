@@ -69,6 +69,8 @@ public:
     juce::Point<int> chevronOf (std::int64_t node);
     /** How many rows the list has as it is open now, and the text beside the search field. */
     int rowCount();
+    /** Whether in every row icon, name, count and dots are beside each other without touching, at the width there is now. */
+    bool partsApart();
     juce::String foundText();
     /** What the words at the pointer say a drop will do now; empty when nothing is dragged over the tree or it goes between rows. */
     juce::String dropText() const;

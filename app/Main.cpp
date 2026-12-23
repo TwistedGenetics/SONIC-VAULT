@@ -2192,6 +2192,7 @@ public:
             return panel;
         };
         content->browser().onExportSelection = [this] { if (auto scope = exportScope (true)) showExport (std::move (*scope)); };   // SV-BETA-022
+        content->sidebarView().onAddLibrary = [this] { menuItemSelected (1, 0); };   // D-61: the plus of the Libraries heading
         content->sidebarView().onExportNode = [this] (std::int64_t node, std::string name)   // Stream F (D-51): right-click > Export
         {
             sv::exp::ExportScope scope;
@@ -4104,6 +4105,8 @@ private:
                 {
                     auto& browser = main.browser();
                     const auto viewBefore = model->currentView();
+                    const auto sizesBefore = main.panelLayout();
+                    if (main.groupsArea()) { auto l = sizesBefore; l.upperShare = 0.9; main.setPanelLayout (l); }   // D-61: the rows and the pointer under them in view
                     model->setView (View::list);                 // the saved order is a list (the test was in Grid)
                     browser.updateFromModel();
                     const int rows = (int) model->resultCount();
@@ -4124,6 +4127,7 @@ private:
                     check (drawn && gone && snapshotState().collectionItems == beforeOrder,
                            "D-51 (screen 07 deviation 5): a row dragged in the saved order shows its chip at the pointer (" + std::to_string ((int) chip.getWidth())
                            + " x " + std::to_string ((int) chip.getHeight()) + " px, " + std::to_string (rows) + " rows); the preview moves nothing and leaves no chip");
+                    main.setPanelLayout (sizesBefore);
                     model->setView (viewBefore);
                     browser.updateFromModel();
                 }
@@ -4809,7 +4813,7 @@ private:
                     packNode = find (std::nullopt);
                 }
                 if (! packNode) { check (false, "the showcase library has a pack project"); finish(); return; }
-                if (auto* menu = window->mainContent().sidebarView().showNodeMenu (packNode->value))
+                if (auto* menu = NodeRows { window->mainContent(), *model }.showNodeMenu (packNode->value))
                 {
                     menu->setHighlighted (juce::String::fromUTF8 ("Export\xE2\x80\xA6"));
                     snap ("export-08-sidebar-export.png");

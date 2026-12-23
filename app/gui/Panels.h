@@ -79,6 +79,12 @@ class Sidebar final : public juce::Component, public juce::TooltipClient, public
 public:
     explicit Sidebar (AppModel& m);                // D-51: Return renames the pressed row
     void resized() override { placeLibraryDrop(); }
+    /** D-61, with Groups below: "Libraries" as a heading like the one of Groups, with "+" and a menu. 0 without Groups. */
+    int headingHeight() const { return model.organisationSidebar() && model.groupsBelow() ? 42 : 0; }
+    juce::Rectangle<int> addButton() const { return { getWidth() - 66, 6, 28, 30 }; }
+    juce::Rectangle<int> moreButton() const { return { getWidth() - 36, 6, 28, 30 }; }
+    std::function<void()> onAddLibrary;            // as File > Add Library Folder...
+    juce::PopupMenu librariesMenu();
     LibraryDrop& folderDrop() { return libraryDrop; }   // D-61: folders from Finder on Libraries (stream X)
     ~Sidebar() override;
     // Screen 04: drag and drop. Rows are dragged inside the sidebar; samples arrive as files (from the
@@ -156,7 +162,7 @@ private:
     std::unique_ptr<juce::TextEditor> renameEditor;
     std::int64_t renaming = 0;
     void finishRename (bool commit);
-    int hoverRow = -1;
+    int hoverRow = -1, hoverButton = 0;
     const TreeItem* itemAt (float y) const;
     void showLibraryMenu (std::int64_t libraryId);
     AppModel& model;
@@ -174,6 +180,14 @@ public:
         that list's scope first, and so does every callback that needs rows or the selection. */
     explicit Browser (AppModel& m, ListId list = ListId::library);
     ListId listShown() const { return which; }
+    /** D-61, where the height is short: the left `width` of this list's heading belongs to its path (ListPath), so both stand on
+        one line; the views and the order are then one menu. 0: a heading of its own, as always. */
+    void setPathRoom (int width) { if (pathRoom != width) { pathRoom = width; repaint(); } }
+    /** What the heading needs beside the path: how many samples there are or are chosen, and the menu. */
+    float headingWidth() const;
+    /** How many whole rows of the List view a list of this height shows. */
+    static int rowsIn (int height);
+    int rowsInView() const { return rowsIn (getHeight()); }
     // D-61: samples dropped on the Groups list go to the folder it shows (planned and done as a drop on that folder in the
     // tree is: OrgNodes.h). The library's list takes no drops. Files stay where they are.
     bool isInterestedInFileDrag (const juce::StringArray&) override { return which == ListId::groups; }
@@ -245,6 +259,12 @@ private:
     int indexAt (juce::Point<int> p) const;
     void paintItem (juce::Graphics&, int index, juce::Rectangle<float> r, bool selected);
     juce::Rectangle<float> viewButton (int i) const;
+    // D-61: with four lists in the window this one can be narrow. The columns then take what there is, the least needed ones
+    // go first, and the five views become one button with a menu. Wide lists, and the window without Groups, are as approved.
+    bool narrow() const;
+    int pathRoom = 0;
+    struct Columns { float name, category, pitch, length; };       // widths, from the start of the name
+    Columns columnWidths (float width) const;
     AppModel& model;
     const ListId which;
     juce::String dropNote;
