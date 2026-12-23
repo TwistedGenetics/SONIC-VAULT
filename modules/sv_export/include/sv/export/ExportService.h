@@ -51,8 +51,10 @@ struct ExportScope
     enum class Kind { items, node, libraryFolder, kit };
     Kind kind = Kind::items;
     std::vector<ItemRef> items;          // items: originals and virtual samples, in this order, as one folder
-    NodeId node;                          // node: a pack project, collection, folder, group or smart folder (C3)
-    std::int64_t libraryId = 0;          // libraryFolder: a folder of a registered library, with its sub-folders
+    NodeId node;                          // node: a pack project, collection, folder, group or smart folder (C3);
+                                          // items: the one they were picked in, if any (only for suggestedPackName)
+    std::int64_t libraryId = 0;          // libraryFolder: a folder of a registered library, with its sub-folders;
+                                          // items: the one they were picked in, if any (only for suggestedPackName)
     std::string relPath;                 // libraryFolder: '/'-separated, relative to the library; empty: all of it
     std::string label;                   // the pack's default name ("Selection", the node's or the folder's name)
     KitSpec kit;                         // kit: pads, layers and the program format (F-20); the kit's name is the pack's
@@ -89,6 +91,10 @@ struct ExportOptions
 {
     std::string profileId = "generic-folder";
     ExportSettings settings;                 // the profile's, with the person's changes
+    /** The pack's name as the person typed it in the export window (D-59): names the folder or ZIP (made safe for the
+     *  target, checkPackName) and goes unchanged into the manifest. Set and unusable (empty, or nothing of it can be
+     *  used): the export is refused, never given another name. Unset: settings.pack.name, else the scope's label. */
+    std::optional<std::string> packName;
     TargetKind kind = TargetKind::folder;
     std::filesystem::path destination;       // the folder the pack goes into (chosen by the person)
     std::vector<ProgramFormat> programs;     // written beside the samples
@@ -100,6 +106,19 @@ struct ExportOptions
      *  probe); the kit builder plans this way while the kit is edited. Such a preparation cannot be run. */
     bool preflightChecks = true;
 };
+
+/** What a typed pack name becomes on the target: shown while it is typed, before anything is planned or written. The
+ *  name an export with ExportOptions::packName gets is this one. Whether something of that name is already at the
+ *  destination is the pre-flight's question (PreparedExport::preflight). */
+struct PackNameCheck
+{
+    std::string typed;
+    std::string outputName;                  // "Jungle Vol 01.zip", or the folder's name; empty when refused
+    std::vector<std::string> notes;          // what was changed to make it safe
+    std::string problem;                     // why it is refused; empty when it can be used
+    bool ok() const { return problem.empty(); }
+};
+PackNameCheck checkPackName (const std::string& typed, const NameRules&, TargetKind);
 
 /** Settings for a profile: its export block applied to `base` (the pack metadata is kept). */
 Result<ExportSettings> settingsForProfile (const std::string& profileId, const ExportSettings& base);
@@ -208,6 +227,11 @@ public:
     /** The application's render store (C6). For the app's audition and the editor (render, drag-out). */
     RenderCache& renderStore() { return *cache_; }
     const ExportServiceConfig& config() const { return config_; }
+
+    /** The name to put into the pack-name field when the export window opens (D-59): the pack project's, else the
+     *  collection's or the library folder's (for a selection: of the one it was picked in), a kit's own; empty when
+     *  there is none, and the person is asked. Reads the database only. */
+    Result<std::string> suggestedPackName (const ExportScope&) const;
 
     /** Plans the scope with the options, then the pre-flight and pack QA (F-21, plan checks). Any thread. */
     Result<PreparedExport> prepare (const ExportScope&, const ExportOptions&) const;

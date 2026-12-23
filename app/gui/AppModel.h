@@ -7,6 +7,7 @@
 #include "sv/core/Json.h"
 #include "sv/audio_io/Peaks.h"
 #include "sv/engine/Audition.h"
+#include "sv/library/AddFolders.h"
 #include "sv/library/Changes.h"
 #include "sv/library/Edits.h"
 #include "sv/library/Library.h"
@@ -536,6 +537,9 @@ public:
     // ---- libraries and scanning --------------------------------------------------------------
     BrowserPrefs prefs;
     std::int64_t addLibrary (const std::filesystem::path& folder, const std::string& purpose = "samples");
+    /** D-59: several folders at once (library::addFolders): one result per folder, in order, and one scan for all that
+        were added, after the scan that runs now, if one does. addLibrary above is unchanged. */
+    std::vector<library::FolderResult> addLibraries (const std::vector<std::filesystem::path>& folders, const std::string& purpose = "samples");
     /** Starts a scan unless one is running. `reason` is recorded with the scan (SV-R25). */
     void rescan (bool full, std::int64_t libraryId = 0, const std::string& reason = "requested");
     /** D-11 (Library > Measure Suggestions): a scan of every library whose suggestion pass measures every file whose

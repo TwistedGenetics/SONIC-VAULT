@@ -104,6 +104,17 @@ struct ExportPlan
     bool hasErrors() const;
 };
 
+/** A pack's name made safe for the target: the name rules, then shortened so that the folder and the archive
+ *  (name + ".zip") can share it. The planner and the preview of the name both use this, so they cannot differ. */
+struct PackRootName
+{
+    std::string text;                       // the folder's name, and the archive's without ".zip"
+    std::vector<std::string> notes;         // what was changed, for people
+    bool nothingLeft = false;               // no character of the name could be used (text is then "untitled")
+    bool fits = true;                       // false: the target's limits leave no room for a name
+};
+PackRootName packRootName (std::string_view name, const NameRules&);
+
 Result<ExportPlan> planExport (const CollectionStore&, const ItemCatalogue&, NodeId root, const ExportSettings&);
 
 /** The format an item is written in. Copies keep the source's container, rate, depth, channels and
@@ -119,6 +130,15 @@ struct OutputFormat
     std::string dither;   // what is applied to this file: the target's mode where reducesWordLength(), "none" otherwise
 };
 OutputFormat outputFormatFor (const PlannedItem&, const AudioTarget&);
+
+/** The word length a new file gets when it keeps its source's and that cannot be written (D-59, lead 23 December): the
+ *  next longer one that can, so nothing of the source is lost: 16 for up to 16 bits (8-bit sampler sounds), 24 for up
+ *  to 24. A source without a word length of its own (MP3, OGG, ADPCM: 0) gives 24. What can be written stays. Never
+ *  used for a copy, nor where the target states a word length. */
+int writableWordLength (int sourceBits, bool isFloat);
+/** "8-bit source, written as 16-bit", "MP3 source, written as 24-bit"; empty when the rule above changed nothing. */
+std::string wordLengthNote (const PlannedItem&, const AudioTarget&);
+inline constexpr const char* wordLengthIssueCode = "word-length-chosen";   // the manifest's issue of such an item
 
 /** True when writing this item in `f` quantises sample values that are not already on `f`'s integer steps
  *  (dither policy, D-55, proposed): never for a copy or float output; always for a virtual sample (its

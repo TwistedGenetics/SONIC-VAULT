@@ -4738,6 +4738,79 @@ private:
                 check (model->database().scalarText ("SELECT state FROM export_jobs ORDER BY id DESC LIMIT 1") == "failed", "the job is recorded as failed in the library");
                 snap ("export-09-failed-report.png");
                 sheet->close();
+                step = 16;
+                return;
+            }
+            case 16:                                             // D-59: a pack that ends with errors, longer than the report's list
+            {
+                manyFiles = out / "many-files";                  // the self-test's own library: one of its files goes away below
+                fs::remove_all (manyFiles);
+                fs::create_directories (manyFiles);
+                for (int i = 1; i <= manyCount; ++i)
+                {
+                    const juce::File file (juce::String::fromUTF8 (sv::pathToUtf8 (manyFiles / ("Tone " + std::to_string (100 + i) + ".wav")).c_str()));
+                    juce::MemoryOutputStream m;
+                    const int frames = 4410;
+                    m.write ("RIFF", 4); m.writeInt (36 + frames * 2); m.write ("WAVEfmt ", 8); m.writeInt (16); m.writeShort (1); m.writeShort (1);
+                    m.writeInt (44100); m.writeInt (88200); m.writeShort (2); m.writeShort (16); m.write ("data", 4); m.writeInt (frames * 2);
+                    for (int k = 0; k < frames; ++k) m.writeShort ((short) std::lround (12000 * std::sin (2 * 3.141592653589793 * (110 + 7 * i) * k / 44100)));
+                    file.replaceWithData (m.getData(), m.getDataSize());
+                }
+                // The same through AppModel::addLibraries: two folders, one inside the other, and a file; then a second
+                // drop while the first one's scan runs, which must be scanned too.
+                using Outcome = sv::library::FolderOutcome;
+                const auto later = out / "later-files";
+                fs::remove_all (later);
+                fs::create_directories (later);
+                fs::create_directories (manyFiles / "Inside");
+                fs::copy_file (manyFiles / "Tone 101.wav", later / "Later.wav");
+                const auto first = model->addLibraries ({ manyFiles / "Inside", manyFiles, manyFiles / "Tone 101.wav" });
+                const bool scanning = model->scanRunning();
+                const auto second = model->addLibraries ({ later, manyFiles });
+                check (first.size() == 3 && first[0].outcome == Outcome::insideLibrary && first[1].outcome == Outcome::added && first[2].outcome == Outcome::refused
+                           && second.size() == 2 && second[0].outcome == Outcome::added && second[1].outcome == Outcome::alreadyThere,
+                       "several folders added at once: each has its result, a second drop too (a scan was running: " + std::string (scanning ? "yes" : "no") + ")");
+                manyLibrary = first.size() == 3 ? first[1].libraryId : 0;
+                laterLibrary = second.empty() ? 0 : second[0].libraryId;
+                step = 17;
+                return;
+            }
+            case 17:
+            {
+                const auto analysed = model->database().scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'analysed' AND library_id IN (" + std::to_string (manyLibrary) + ", " + std::to_string (laterLibrary) + ")");
+                if (waiting (analysed == manyCount + 1 && ! model->scanRunning(), 600, "the folders of both drops were scanned")) return;
+                check (true, "the folders of both drops were scanned (" + std::to_string (analysed) + " files)");
+                ex::ExportScope scope;
+                scope.kind = ex::ExportScope::Kind::libraryFolder;
+                scope.libraryId = manyLibrary;
+                scope.label = "Pack With Errors";
+                sheet = window->showExport (scope);
+                sheet->setDestination (destination);
+                step = 18;
+                return;
+            }
+            case 18:
+            {
+                if (waiting (! sheet->planning() && sheet->prepared() != nullptr && sheet->prepared()->canExport(), 300, "the pack that will end with errors was planned")) return;
+                std::error_code ec;
+                fs::remove (manyFiles / ("Tone " + std::to_string (100 + manyCount) + ".wav"), ec);   // the last file of the list
+                sheet->pressExport();
+                step = 19;
+                return;
+            }
+            case 19:
+            {
+                if (waiting (sheet->page() == ExportSheet::Page::report, 300, "the export with errors reached its report")) return;
+                const auto& o = sheet->outcome();
+                check (o && o->report.state == ex::JobState::completedWithErrors && o->verify.passed() && o->report.count (ex::ItemState::failed) == 1,
+                       "a file that is gone when the export reaches it: the export ends with errors, the others are written and read back");
+                snap ("export-10-report-with-errors.png");
+                const auto& rows = sheet->reportRowsPainted();
+                check (rows.size() > 0 && rows[0] == "Tone " + juce::String (100 + manyCount),
+                       "the file that failed is the first row of the report's list (first: \"" + (rows.isEmpty() ? std::string ("none") : rows[0].toStdString()) + "\", "
+                       + std::to_string (rows.size()) + " rows shown)");
+                check (! sheet->readBackWord().contains ("every check passed"), "the report does not say that every check passed: \"" + sheet->readBackWord().toStdString() + "\"");
+                sheet->close();
                 window->mainContent().selectTab (2);
                 step = 12;
                 return;
@@ -4767,7 +4840,9 @@ private:
     ExportSheet* sheet = nullptr;
     KitBuilderSheet* kit = nullptr;
     std::optional<sv::exp::NodeId> packNode;
-    fs::path goneDestination;
+    fs::path goneDestination, manyFiles;
+    std::int64_t manyLibrary = 0, laterLibrary = 0;
+    static constexpr int manyCount = 40;
     int step = 0, waits = 0, checks = 0, failures = 0;
 };
 

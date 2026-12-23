@@ -1480,13 +1480,14 @@ juce::String formatText (double rate, int bits, bool isFloat, int channels)
          + (channels == 1 ? juce::String ("mono") : channels == 2 ? juce::String ("stereo") : juce::String (channels) + " ch");
 }
 
-juce::String stepsText (const PlannedItem& i, const exp::OutputFormat& f)
+juce::String stepsText (const PlannedItem& i, const exp::OutputFormat& f, const std::string& wordNote)
 {
     if (i.method == PlannedItem::Method::copy) return "none: the file is copied byte for byte, with its metadata";
     juce::StringArray parts;
     if (i.info.ref.kind == exp::ItemRef::Kind::virtualSample) parts.add ("rendered from its recipe");
     if (std::fabs (f.sampleRate - i.info.sampleRate) > 1e-9) parts.add ("resampled to " + kHzText (f.sampleRate) + " kHz");
-    if (f.bitDepth != i.info.bitDepth || f.isFloat != i.info.isFloat)
+    if (! wordNote.empty()) parts.add (u8 (wordNote));
+    else if (f.bitDepth != i.info.bitDepth || f.isFloat != i.info.isFloat)
         parts.add (juce::String (i.info.bitDepth) + juce::String::fromUTF8 (" \xE2\x86\x92 ") + juce::String (f.bitDepth) + (f.isFloat ? "-bit float" : "-bit"));
     if (f.container != i.info.container) parts.add (u8 (i.info.container) + juce::String::fromUTF8 (" \xE2\x86\x92 ") + u8 (f.container));
     if (parts.isEmpty()) parts.add ("written again in the same format");
@@ -1667,7 +1668,7 @@ void ExportSheet::paintPreviews (juce::Graphics& g, juce::Rectangle<float> body)
         };
         row ("Source", formatText (sel->info.sampleRate, sel->info.bitDepth, sel->info.isFloat, sel->info.channels) + ", " + juce::String (secs, 2) + " s");
         row ("As exported", formatText (f.sampleRate, f.bitDepth, f.isFloat, f.channels));
-        row ("Steps", stepsText (*sel, f));
+        row ("Steps", stepsText (*sel, f, exp::wordLengthNote (*sel, plan->plan.settings.audio)));
         row ("Channels", f.channels == sel->info.channels ? "kept (" + juce::String (f.channels == 1 ? "mono" : f.channels == 2 ? "stereo" : juce::String (f.channels) + " ch") + ")"
                                                          : juce::String (sel->info.channels) + juce::String::fromUTF8 (" \xE2\x86\x92 ") + juce::String (f.channels));
     }
@@ -1719,6 +1720,14 @@ juce::String ExportSheet::reportStateWord() const
     return "Failed";
 }
 
+juce::String ExportSheet::readBackWord() const
+{
+    if (! result || result->report.count (exp::ItemState::done) == 0) return "Nothing was written";   // a failed or stopped job
+    const auto& v = result->verify;
+    if (v.passed() && result->report.state == exp::JobState::completedWithErrors) return "The files that were written read back correctly";
+    return v.passed() ? juce::String ("Read back: every check passed") : "Read back: " + juce::String ((int) (v.failed + v.errors)) + " problems";
+}
+
 void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
 {
     const float rightW = 460 * body.getWidth() / 1400;
@@ -1740,10 +1749,7 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
     float bx = x;
     bx += badge (g, bx, y, stateWord, ok ? Tone::ok : Tone::err) + 10;
     const bool nothingWritten = rep.count (exp::ItemState::done) == 0;   // a failed or stopped job: there is nothing to read back
-    bx += badge (g, bx, y, nothingWritten ? juce::String ("Nothing was written")
-                           : r.verify.passed() ? juce::String ("Read back: every check passed")
-                                               : "Read back: " + juce::String ((int) (r.verify.failed + r.verify.errors)) + " problems",
-                 ! nothingWritten && r.verify.passed() ? Tone::ok : Tone::err) + 10;
+    bx += badge (g, bx, y, readBackWord(), nothingWritten || ! r.verify.passed() ? Tone::err : ok ? Tone::ok : Tone::copy) + 10;
     y += 44;
     text (g, "Written to", { x, y, w, 22 }, 15, Weight::bold, col (C::ink2));
     y += 26;
@@ -1762,8 +1768,33 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
     const juce::Rectangle<float> list (x, y, w, body.getBottom() - y - 24);
     boxFill (g, list, col (C::well), col (C::line));
     float ly = list.getY() + 10;
+    reportRows.clear();
+    // What was not written comes first, so that it is never cut off by the files that were (D-59).
+    const auto notWritten = rep.items.size() - rep.count (exp::ItemState::done);
+    std::size_t said = 0;
+    for (const auto& o : rep.items)
+    {
+        if (o.state == exp::ItemState::done) continue;
+        if (ly + 28 * 2 > list.getBottom() - 6 && said + 1 < notWritten)
+        {
+            text (g, "and " + plural (notWritten - said, "more file", "more files") + " not written",
+                  { list.getX() + 46, ly, list.getWidth() - 62, 26 }, 15.5f, Weight::bold, col (C::coral));
+            ly = list.getBottom();
+            break;
+        }
+        ++said;
+        cross (g, { list.getX() + 14, ly + 3, 20, 20 }, col (C::coral));
+        const auto& item = plan->plan.items[o.index];
+        const juce::String why = o.code.empty() ? juce::String (o.state == exp::ItemState::cancelled ? "not written: the export did not complete" : "not written")
+                                                : juce::String (exp::itemStateName (o.state)) + ": " + u8 (o.code) + " " + u8 (o.detail);
+        reportRows.add (u8 (item.info.name));
+        text (g, u8 (item.info.name) + juce::String::fromUTF8 (" \xE2\x80\x94 ") + why,
+              { list.getX() + 46, ly, list.getWidth() - 62, 26 }, 15.5f, Weight::regular, col (C::coral));
+        ly += 28;
+    }
     for (const auto& f : r.verify.files)
     {
+        if (ly >= list.getBottom()) break;
         if (ly + 28 > list.getBottom() - 6) { text (g, juce::String::fromUTF8 ("\xE2\x80\xA6"), { list.getX() + 16, ly, 40, 24 }, 15, Weight::regular, col (C::ink3)); break; }
         const bool pass = f.passed();
         if (pass) tick (g, { list.getX() + 14, ly + 3, 20, 20 }, col (C::sel)); else cross (g, { list.getX() + 14, ly + 3, 20, 20 }, col (C::coral));
@@ -1776,6 +1807,7 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
         }
         if (pass && ! f.item) note = f.kind == "program" ? "program" : f.kind == "manifest" ? "manifest" : "";
         const float pw = std::min (textWidth (fnt (15.5f), u8 (f.path)) + 4, list.getWidth() * 0.55f);
+        reportRows.add (u8 (f.path));
         text (g, u8 (f.path), { list.getX() + 46, ly, pw, 26 }, 15.5f, Weight::regular, col (C::ink));
         text (g, note, { list.getX() + 56 + pw, ly, list.getWidth() - pw - 72, 26 }, 15, Weight::regular, pass ? col (C::ink3) : col (C::coral));
         ly += 28;
@@ -1786,17 +1818,6 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
                 text (g, u8 (n), { list.getX() + 46, ly - 4, list.getWidth() - 62, 26 }, 15, Weight::regular, col (C::ink));
                 ly += 28;
             }
-    }
-    for (const auto& o : rep.items)
-    {
-        if (o.state == exp::ItemState::done || ly + 28 > list.getBottom() - 6) continue;
-        cross (g, { list.getX() + 14, ly + 3, 20, 20 }, col (C::coral));
-        const auto& item = plan->plan.items[o.index];
-        const juce::String why = o.code.empty() ? juce::String (o.state == exp::ItemState::cancelled ? "not written: the export did not complete" : "not written")
-                                                : juce::String (exp::itemStateName (o.state)) + ": " + u8 (o.code) + " " + u8 (o.detail);
-        text (g, u8 (item.info.name) + juce::String::fromUTF8 (" \xE2\x80\x94 ") + why,
-              { list.getX() + 46, ly, list.getWidth() - 62, 26 }, 15.5f, Weight::regular, col (C::coral));
-        ly += 28;
     }
 
     x = right.getX() + 30; y = body.getY() + 22; w = rightW - 60;

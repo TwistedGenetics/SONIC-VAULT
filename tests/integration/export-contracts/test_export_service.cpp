@@ -11,6 +11,7 @@
 #include "RunProgram.h"
 #include "SmplReader.h"
 #include "sv/audio_io/AudioReader.h"
+#include "sv/render/Render.h"
 #include "sv/render/Renderer.h"
 #include "sv/audio_io/PcmReader.h"
 #include "sv/core/Json.h"
@@ -23,6 +24,7 @@
 #include "sv/virtual/Organiser.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <fstream>
 #include <iterator>
 #include <atomic>
@@ -1888,9 +1890,25 @@ TEST_CASE ("integration, SV-ENG-002: other rates; a copied file is untouched; th
         const auto down = exportTo (app, { app.sample ("High 96k.wav") }, 48000, 16, "Down");
         CHECK (smplOf (down.report.target / "High 96k.wav") == "48 0 0 1 0 1500 4499 frames 10000 after data");
     }
-    SECTION ("to 22.05 kHz: the converter does not offer it, so the file is refused with the reason, as before")
+    SECTION ("to 22.05 kHz: the converter does not offer it: refused before the export (D-59), and by the renderer for a caller that skips the check")
     {
-        const auto o = exportTo (app, { app.sample ("With.wav") }, 22050, 16, "Low");
+        ex::ExportScope scope;
+        scope.items = { app.sample ("With.wav") };
+        scope.label = "Low";
+        ex::ExportOptions opts;
+        opts.destination = app.out;
+        opts.settings.audio.mode = ex::AudioTarget::Mode::convert;
+        opts.settings.audio.sampleRate = 22050;
+        opts.settings.audio.bitDepth = 16;
+        auto p = app.service->prepare (scope, opts);
+        REQUIRE (p.ok());
+        CHECK_FALSE (p->canExport());
+        REQUIRE (p->blockers.size() == 1);
+        CHECK (p->blockers[0] == "'With': it is 44.1 kHz and cannot be converted to 22.05 kHz; choose 44.1, 48 or 96 kHz, or keep its sample rate");
+        p->blockers.clear();                                        // a caller that skips the check
+        p->plan.issues.clear();
+        c::CancelToken cancel;
+        const auto o = app.exportOnWorker (*p, cancel);
         CHECK (o.report.state == ex::JobState::failed);
         REQUIRE (o.report.items.size() == 1);
         CHECK (o.report.items[0].code == "unsupported_settings");
@@ -1935,4 +1953,518 @@ TEST_CASE ("integration, SV-ENG-002: other rates; a copied file is untouched; th
         CHECK (again.report.items[0].notes.size() == 1);                              // ... and still said
     }
     CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+}
+
+// ---- D-59, sections 5.6 and 6: mixed packs, what cannot be rendered is said before the export --------------------
+
+namespace {
+bool anyBlocker (const ex::PreparedExport& p, const std::string& name, const std::string& what)
+{
+    return std::any_of (p.blockers.begin(), p.blockers.end(), [&] (const std::string& b) { return b.find (name) != std::string::npos && b.find (what) != std::string::npos; });
+}
+bool emptyFolder (const fs::path& p) { return fs::directory_iterator (p) == fs::directory_iterator(); }
+} // namespace
+
+TEST_CASE ("integration, D-59 mixed pack: one source as the original and as two variations: names, length, pitch, crop, effect, loop and root in the files",
+           "[integration][export][app][mixed]")
+{
+    if (svtest::exp::configuredPython().empty()) SKIP ("python3 was not found when configuring; the independent reader did not run");
+    App app (clickSources());
+    // The recipe of the owner's scenario: cropped to its first half, an octave up, with a loop and a root note.
+    const auto cropped = app.addVirtual (clicks, "Break, two bars", [] (rc::Recipe& r)
+    {
+        r.region.endFrame = 10000;
+        r.pitch.transposeSemitones = 12;
+        r.pitch.rootNote = rc::Nullable<rc::RootNote>::of ({ 50, rc::RootSource::user });
+        loopAt (r, 3000, 9000);
+    });
+    // A second-order low-pass: its gain at 0 Hz is 1, so a click keeps its sum and loses its peak.
+    const auto dark = app.addVirtual (clicks, "Break, dark", [] (rc::Recipe& r)
+    {
+        rc::Effect e;
+        e.id = "0f5b0c8e-1d0b-4b4e-9a53-1b7d2c3e4f50";
+        e.algorithm = "tg.eq.biquad/1";
+        e.params = rc::EqParams { std::nullopt, { { rc::EqBandKind::lowpass, 1000, 0, 0.7071 } } };
+        r.effects = { e };
+    });
+    ex::ExportScope scope;
+    scope.items = { app.sample (clicks), cropped, dark };
+    scope.label = "Mixed";
+    ex::ExportOptions o;
+    o.destination = app.out;
+    const bool convert = GENERATE (false, true);
+    INFO ((convert ? "converted to 48 kHz" : "kept as recorded"));
+    if (convert)
+    {
+        o.settings.audio.mode = ex::AudioTarget::Mode::convert;
+        o.settings.audio.sampleRate = 48000;
+        o.settings.audio.bitDepth = 16;
+    }
+    const auto prepared = app.service->prepare (scope, o);
+    REQUIRE (prepared.ok());
+    INFO (blockers (*prepared));
+    REQUIRE (prepared->canExport());
+    CHECK (prepared->copies == (convert ? 0u : 1u));
+    CHECK (prepared->conversions == (convert ? 1u : 0u));
+    CHECK (prepared->renders == 2);
+    c::CancelToken cancel;
+    const auto outcome = app.exportOnWorker (*prepared, cancel);
+    INFO (verifyText (outcome.verify));
+    REQUIRE (outcome.report.state == ex::JobState::completed);
+    CHECK (outcome.verify.passed());
+    const auto dir = outcome.report.target;
+    const auto original = dir / "Clicks 44k1 16 mono.wav", first = dir / "Break, two bars.wav", second = dir / "Break, dark.wav";
+    const auto smpl = [&] (const fs::path& f) { return svtest::exp::readSmplFully (f, app.lib.tmp.path / "smpl.txt"); };
+    if (! convert) CHECK (fileBytes (original) == fileBytes (app.lib.root / sv::utf8ToPath (clicks)));
+    else CHECK (samplesOf (original).size() == 21769);            // 20000 x 160/147 = 21768.71
+    // 10000 frames an octave up are 5000; the loop [3000, 9000) is [1500, 4500); the root 50 sounds as 62.
+    // At 48 kHz, x 160/147: 5442.18, 1632.65 and 4897.96.
+    CHECK (smpl (first) == (convert ? "62 0 0 1 0 1633 4897 frames 5442 after data" : "62 0 0 1 0 1500 4499 frames 5000 after data"));
+    CHECK (smpl (second) == "none");
+    const auto x = samplesOf (second);
+    CHECK (x.size() == (convert ? 21769u : 20000u));
+    const std::size_t middle = convert ? 6500 : 6000;              // between the clicks at 3000 and 8999
+    double sum = 0, peak = 0;
+    for (std::size_t i = 0; i < middle; ++i) { sum += x[i]; peak = std::max (peak, (double) std::abs (x[i])); }
+    // The click's 0.5 is one frame of 1/44100 s; at 48 kHz the same area is spread over 160/147 as many frames.
+    CHECK (std::abs (sum - 0.5 * (convert ? 160.0 / 147.0 : 1.0)) < 0.01);
+    CHECK (peak < 0.1);                                             // not the unprocessed click (0.5)
+    // The manifest tells the original from the variations.
+    const auto manifest = sv::json::parse (fileBytes (dir / "sonic-vault-manifest.json"));
+    REQUIRE (manifest.has_value());
+    std::vector<std::string> kinds;
+    for (const auto& i : (*manifest)["items"].items()) kinds.push_back (i["kind"].asString() + "/" + i["method"].asString());
+    REQUIRE (kinds.size() == 3);
+    CHECK (kinds[0] != kinds[1]);
+    CHECK (kinds[1] == kinds[2]);
+    CHECK (validate (dir) == 0);
+    CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+}
+
+TEST_CASE ("integration, D-59: a variation that cannot be rendered, or whose source is gone or was replaced, is named by the check before the export",
+           "[integration][export][app][mixed][refused]")
+{
+    App app (clickSources());
+    ex::ExportScope scope;
+    scope.label = "Refused";
+    ex::ExportOptions o;
+    o.destination = app.out;
+    const auto fine = app.addVirtual (clicks, "Fine", [] (rc::Recipe& r) { r.level.gainDb = -6; });
+    const auto source = app.lib.root / sv::utf8ToPath (clicks);
+
+    SECTION ("two stages this renderer does not have: each is named, with the variation's name; nothing is written")
+    {
+        const auto keepsLength = app.addVirtual (clicks, "Keeps its length", [] (rc::Recipe& r)
+        {
+            r.pitch.transposeSemitones = 3;
+            r.pitch.mode = rc::PitchMode::shift;
+            r.region.dcRemove = true;
+        });
+        scope.items = { app.sample (clicks), fine, keepsLength };
+        const auto p = app.service->prepare (scope, o);
+        REQUIRE (p.ok());
+        INFO (blockers (*p));
+        CHECK_FALSE (p->canExport());
+        CHECK (anyBlocker (*p, "Keeps its length", "pitch shift"));
+        CHECK (anyBlocker (*p, "Keeps its length", "DC removal"));
+        CHECK_FALSE (anyBlocker (*p, "Fine", ""));
+        std::size_t rows = 0;
+        for (const auto& i : p->plan.issues) if (i.item && *i.item == 2 && i.severity == ex::PlanIssue::Severity::error) ++rows;
+        CHECK (rows == 2);                                          // rows of the item, for a window to show
+        ex::ExportProgress progress;
+        c::CancelToken cancel;
+        CHECK_FALSE (app.service->run (*p, cancel, progress).ok());
+    }
+    SECTION ("the source is gone")
+    {
+        fs::remove (source);
+        app.lib.sourcesBefore = hashTree (app.lib.root);
+        scope.items = { fine };
+        const auto p = app.service->prepare (scope, o);
+        REQUIRE (p.ok());
+        INFO (blockers (*p));
+        CHECK_FALSE (p->canExport());
+        CHECK (anyBlocker (*p, "Fine", "source"));
+    }
+    SECTION ("the source was replaced by other audio of the same length and scanned again")
+    {
+        writeWav (source, sine (440, 0.5, 20000.0 / 44100, 44100), 44100, 1, WavOptions {});
+        fs::last_write_time (source, fs::last_write_time (source) + std::chrono::seconds (5));
+        app.lib.sourcesBefore = hashTree (app.lib.root);
+        { sv::library::Scanner s (app.lib.dbFile, {}); s.start(); s.wait(); }
+        scope.items = { app.sample (clicks), fine };
+        const auto p = app.service->prepare (scope, o);
+        REQUIRE (p.ok());
+        INFO (blockers (*p));
+        CHECK_FALSE (p->canExport());
+        CHECK (anyBlocker (*p, "Fine", "made on another version of \"Clicks 44k1 16 mono.wav\""));
+    }
+    CHECK (emptyFolder (app.out));
+}
+
+TEST_CASE ("integration, D-59 pack name: the name shown while it is typed: what it becomes on each target, and when it is refused", "[integration][export][app][packname]")
+{
+    const auto apfs = ex::NameRules::forFs (ex::TargetFs::apfs), exfat = ex::NameRules::forFs (ex::TargetFs::exfat);
+    auto ascii = exfat;
+    ascii.charset = ex::Charset::ascii;
+    const auto folder = ex::TargetKind::folder, zip = ex::TargetKind::zip;
+    auto name = [] (const std::string& typed, const ex::NameRules& r, ex::TargetKind k) { const auto c = ex::checkPackName (typed, r, k); CHECK (c.typed == typed); return c.outputName; };
+    CHECK (name ("Twisted Genetics Jungle Vol 01", apfs, zip) == "Twisted Genetics Jungle Vol 01.zip");     // the owner's example
+    CHECK (name ("Twisted Genetics Jungle Vol 01", apfs, folder) == "Twisted Genetics Jungle Vol 01");
+    CHECK (ex::checkPackName ("Jungle Vol 01", apfs, zip).notes.empty());
+    CHECK (name ("Jungle: 90/91?", apfs, folder) == "Jungle_ 90_91?");
+    CHECK (name ("Jungle: 90/91?", exfat, folder) == "Jungle_ 90_91_");
+    CHECK_FALSE (ex::checkPackName ("Jungle: 90/91?", exfat, folder).notes.empty());
+    CHECK (name ("Vol. 1...", exfat, zip) == "Vol. 1.zip");
+    CHECK (name ("CON", exfat, folder) == "CON_");
+    CHECK (name ("untitled", apfs, folder) == "untitled");           // a name like any other when it is typed
+    CHECK (name ("___", apfs, folder) == "___");
+    // Longer than the target allows: shortened, with room for ".zip" in both kinds, and said.
+    const auto longest = ex::checkPackName (std::string (300, 'a'), apfs, zip);
+    CHECK (longest.outputName == std::string (251, 'a') + ".zip");
+    REQUIRE (longest.notes.size() == 1);
+    CHECK (longest.notes[0].find ("shortened") != std::string::npos);
+
+    for (const char* impossible : { "", "   ", "\t\n", "///", "...", ". .", "\x01\x02" })
+    {
+        INFO ("typed: '" << impossible << "'");
+        const auto c = ex::checkPackName (impossible, apfs, zip);
+        CHECK_FALSE (c.ok());
+        CHECK_FALSE (c.problem.empty());
+        CHECK (c.outputName.empty());
+    }
+    CHECK_FALSE (ex::checkPackName ("\xE3\x82\xB8\xE3\x83\xA3", ascii, zip).ok());        // Japanese, on a target with ASCII names only
+    CHECK (ex::checkPackName ("\xE3\x82\xB8\xE3\x83\xA3", apfs, zip).ok());
+    auto tiny = apfs;
+    tiny.maxNameChars = 4;
+    CHECK_FALSE (ex::checkPackName ("Jungle", tiny, zip).ok());
+}
+
+TEST_CASE ("integration, D-59 pack name: the typed name names the folder and the ZIP, is in the manifest as typed, and never replaces a pack or changes a sample's name",
+           "[integration][export][app][packname]")
+{
+    App app;
+    ex::ExportScope scope;
+    scope.items = { app.sample ("Drums/Kick 44k1 16 mono.wav"), app.addVirtual ("Drums/Kick 44k1 16 mono.wav", "Kick quieter", [] (rc::Recipe& r) { r.level.gainDb = -6; }) };
+    scope.label = "2 samples";
+    ex::ExportOptions o;
+    o.destination = app.out;
+    o.kind = GENERATE (ex::TargetKind::folder, ex::TargetKind::zip);
+    const bool zip = o.kind == ex::TargetKind::zip;
+    const std::string typed = "Jungle: Vol 01/02";                  // two characters a file name cannot hold
+    o.packName = typed;
+    const std::string shown = ex::checkPackName (typed, o.settings.rules, o.kind).outputName;
+    CHECK (shown == (zip ? "Jungle_ Vol 01_02.zip" : "Jungle_ Vol 01_02"));
+
+    SECTION ("written under the name that was shown; the same name again is refused until the replacement is confirmed")
+    {
+        const auto p = app.service->prepare (scope, o);
+        REQUIRE (p.ok());
+        INFO (blockers (*p));
+        REQUIRE (p->canExport());
+        CHECK (sv::pathToUtf8 (p->preflight.target.filename()) == shown);
+        CHECK (emptyFolder (app.out));                              // shown and checked: nothing written yet
+        c::CancelToken cancel;
+        const auto outcome = app.exportOnWorker (*p, cancel);
+        INFO (verifyText (outcome.verify));
+        REQUIRE (outcome.report.state == ex::JobState::completed);
+        CHECK (outcome.verify.passed());
+        CHECK (sv::pathToUtf8 (outcome.report.target.filename()) == shown);
+        const auto manifest = ex::buildManifest (p->plan, outcome.report.items, {}, {});
+        const auto m = sv::json::parse (manifest);
+        REQUIRE (m.has_value());
+        CHECK ((*m)["pack"]["name"].asString() == typed);
+        CHECK ((*m)["root"].asString() == "Jungle_ Vol 01_02");
+        if (! zip)
+        {
+            const auto written = sv::json::parse (fileBytes (outcome.report.target / "sonic-vault-manifest.json"));
+            REQUIRE (written.has_value());
+            CHECK ((*written)["pack"]["name"].asString() == typed);
+        }
+        CHECK (p->plan.items[0].fileName == "Kick 44k1 16 mono.wav");
+        CHECK (p->plan.items[1].fileName == "Kick quieter.wav");
+        if (const int rc = validate (outcome.report.target); rc != -1) CHECK (rc == 0);
+        const auto before = hashTree (app.out);
+        const auto again = app.service->prepare (scope, o);
+        REQUIRE (again.ok());
+        CHECK_FALSE (again->canExport());
+        CHECK (again->preflight.status.code == ex::errc::destinationExists);
+        CHECK (hashTree (app.out) == before);
+    }
+    SECTION ("cancelled before the start: nothing is left, not even a folder of that name")
+    {
+        const auto p = app.service->prepare (scope, o);
+        REQUIRE (p.ok());
+        REQUIRE (p->canExport());
+        c::CancelToken cancel;
+        CHECK (app.exportOnWorker (*p, cancel, true).report.state == ex::JobState::cancelled);
+        CHECK (emptyFolder (app.out));
+    }
+    SECTION ("an empty or impossible name is refused with the reason, never replaced by another name")
+    {
+        for (const char* bad : { "", "  ", "///" })
+        {
+            INFO ("typed: '" << bad << "'");
+            o.packName = bad;
+            const auto p = app.service->prepare (scope, o);
+            REQUIRE (p.ok());
+            CHECK_FALSE (p->canExport());
+            CHECK (p->blockers.front() == ex::checkPackName (bad, o.settings.rules, o.kind).problem);
+            ex::ExportProgress progress;
+            c::CancelToken cancel;
+            CHECK_FALSE (app.service->run (*p, cancel, progress).ok());
+        }
+        CHECK (emptyFolder (app.out));
+    }
+    CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+}
+
+TEST_CASE ("integration, D-59 pack name: the field starts with the pack project's, collection's or folder's name, else empty", "[integration][export][app][packname]")
+{
+    App app;
+    sv::virt::Organiser organiser (*app.lib.db);
+    sv::virt::NewNode n;
+    n.kind = ex::NodeKind::packProject;
+    n.name = "Night Drive: Breaks";
+    const auto project = organiser.create (n);
+    REQUIRE (project.ok());
+    n.kind = ex::NodeKind::collection;
+    n.name = "Rollers";
+    n.parent = *project;
+    const auto collection = organiser.create (n);
+    REQUIRE (collection.ok());
+    auto suggested = [&] (const ex::ExportScope& s) { const auto r = app.service->suggestedPackName (s); REQUIRE (r.ok()); return *r; };
+    ex::ExportScope node;
+    node.kind = ex::ExportScope::Kind::node;
+    node.node = *project;
+    CHECK (suggested (node) == "Night Drive: Breaks");              // as it is named, not as a file name
+    node.node = *collection;
+    CHECK (suggested (node) == "Rollers");
+    ex::ExportScope folder;
+    folder.kind = ex::ExportScope::Kind::libraryFolder;
+    folder.libraryId = app.lib.libraryId;
+    CHECK (suggested (folder) == "Integration Samples");
+    {   // the folder's own subfolders are folders of the pack (the generic profile's layout, as before D-59)
+        ex::ExportOptions o;
+        o.destination = app.out;
+        const auto p = app.service->prepare (folder, o);
+        REQUIRE (p.ok());
+        std::set<std::string> paths;
+        for (const auto& i : p->plan.items) paths.insert (i.relativePath);
+        CHECK (paths == std::set<std::string> { "Breaks/Amen 32k 16 mono.wav", "Drums/Kick 44k1 16 mono.wav", "Drums/Snare 48k 24 mono.wav", "Tones/Pad 96k 24 stereo.wav" });
+    }
+    folder.relPath = "Drums/";
+    CHECK (suggested (folder) == "Drums");
+    ex::ExportScope items;
+    items.items = { app.sample ("Drums/Kick 44k1 16 mono.wav") };
+    items.label = "1 sample";
+    CHECK (suggested (items).empty());                              // a count is not a name: the person is asked
+    items.node = *collection;                                       // picked in a collection
+    CHECK (suggested (items) == "Rollers");
+    items.node = {};
+    items.libraryId = app.lib.libraryId;
+    items.relPath = "Tones";
+    CHECK (suggested (items) == "Tones");
+    ex::ExportScope gone;
+    gone.kind = ex::ExportScope::Kind::node;
+    gone.node = { 9999 };
+    CHECK_FALSE (app.service->suggestedPackName (gone).ok());
+}
+
+TEST_CASE ("integration, D-59: what the converter does not take is said before the export, with what would work; the same files are copied when every file is kept",
+           "[integration][export][app][refused][formats]")
+{
+    WavOptions b8;  b8.bits = 8;
+    // Old sampler sounds: 22.05 kHz and 8 bits are common; 4 kHz is outside what the converter takes.
+    App app ({ { "Low 22k05.wav", sine (110, 0.5, 0.3, 22050), 22050, 1, WavOptions {} }, { "Old 8 bit.wav", sine (110, 0.5, 0.3, 22050), 22050, 1, b8 },
+               { "Very low.wav", sine (110, 0.5, 0.5, 4000), 4000, 1, WavOptions {} }, { "CD.wav", sine (110, 0.5, 0.3, 44100), 44100, 1, WavOptions {} } });
+    ex::ExportScope scope;
+    scope.items = { app.sample ("Low 22k05.wav"), app.sample ("Old 8 bit.wav"), app.sample ("Very low.wav"), app.sample ("CD.wav") };
+    scope.label = "Old";
+    ex::ExportOptions o;
+    o.destination = app.out;
+    auto prepared = [&] (double rate, int bits)
+    {
+        o.settings.audio.mode = ex::AudioTarget::Mode::convert;
+        o.settings.audio.sampleRate = rate;
+        o.settings.audio.bitDepth = bits;
+        auto p = app.service->prepare (scope, o);
+        REQUIRE (p.ok());
+        return std::move (*p);
+    };
+    SECTION ("kept exactly as they are: every one is copied byte for byte")
+    {
+        const auto p = app.service->prepare (scope, o);
+        REQUIRE (p.ok());
+        INFO (blockers (*p));
+        REQUIRE (p->canExport());
+        CHECK (p->copies == 4);
+        c::CancelToken cancel;
+        const auto outcome = app.exportOnWorker (*p, cancel);
+        REQUIRE (outcome.report.state == ex::JobState::completed);
+        for (const char* f : { "Low 22k05.wav", "Old 8 bit.wav", "Very low.wav", "CD.wav" }) CHECK (fileBytes (outcome.report.target / f) == fileBytes (app.lib.root / f));
+    }
+    SECTION ("to 44.1 kHz, 16 bit: 22.05 kHz and 8 bits are converted; only the 4 kHz file is refused")
+    {
+        const auto p = prepared (44100, 16);
+        REQUIRE (p.blockers.size() == 1);
+        CHECK (p.blockers[0] == "'Very low': it is 4 kHz, and only files of 8 to 192 kHz can be converted to another rate; keep its sample rate, or keep every file exactly as it is");
+        scope.items.erase (scope.items.begin() + 2);
+        const auto rest = prepared (44100, 16);
+        INFO (blockers (rest));
+        REQUIRE (rest.canExport());
+        c::CancelToken cancel;
+        const auto outcome = app.exportOnWorker (rest, cancel);
+        CHECK (outcome.report.state == ex::JobState::completed);    // the check and the converter agree
+        CHECK (outcome.verify.passed());
+    }
+    SECTION ("another rate at the file's own word length (the M8 profile): 8 bits are written as 16, and it is said")
+    {
+        scope.items = { app.sample ("Old 8 bit.wav"), app.sample ("Low 22k05.wav") };
+        const auto p = prepared (44100, 0);
+        INFO (blockers (p));
+        REQUIRE (p.canExport());
+        CHECK (ex::methodText (p.plan.items[0], p.plan.settings.audio) == "converted 22.05 \xE2\x86\x92 44.1 kHz, 8-bit source, written as 16-bit, TPDF dither");
+        CHECK (ex::methodText (p.plan.items[1], p.plan.settings.audio) == "converted 22.05 \xE2\x86\x92 44.1 kHz, TPDF dither");
+    }
+}
+
+namespace {
+/** `x` (mono) as an IMA ADPCM WAV (format 0x11), 256-byte blocks of 505 frames: a source without a word length. */
+void writeImaAdpcm (const fs::path& file, const std::vector<float>& x, int rate)
+{
+    static const int steps[89] = { 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209,
+        230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428,
+        4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767 };
+    static const int change[8] = { -1, -1, -1, -1, 2, 4, 6, 8 };
+    std::string data;
+    int index = 0;
+    const std::size_t blocks = x.size() / 505;
+    for (std::size_t b = 0; b < blocks; ++b)
+    {
+        const float* f = x.data() + b * 505;
+        int at = (int) std::lround (f[0] * 32767);
+        put16 (data, (std::uint16_t) (std::int16_t) at);
+        data += (char) index; data += '\0';
+        int low = 0;
+        for (int i = 1; i < 505; ++i)
+        {
+            const int want = (int) std::lround (f[i] * 32767);
+            int step = steps[index], diff = want - at, code = 0, made = step >> 3;
+            if (diff < 0) { code = 8; diff = -diff; }
+            for (int bit = 4; bit; bit >>= 1, step >>= 1) if (diff >= step) { code |= bit; diff -= step; made += step; }
+            at = std::clamp (at + ((code & 8) ? -made : made), -32768, 32767);
+            index = std::clamp (index + change[code & 7], 0, 88);
+            if (i % 2) low = code; else data += (char) (low | (code << 4));
+        }
+    }
+    std::string w = "RIFF";
+    put32 (w, (std::uint32_t) (4 + 8 + 20 + 12 + 8 + data.size())); w += "WAVEfmt "; put32 (w, 20); put16 (w, 0x11); put16 (w, 1); put32 (w, (std::uint32_t) rate);
+    put32 (w, (std::uint32_t) (rate * 256 / 505)); put16 (w, 256); put16 (w, 4); put16 (w, 2); put16 (w, 505);
+    w += "fact"; put32 (w, 4); put32 (w, (std::uint32_t) (blocks * 505)); w += "data"; put32 (w, (std::uint32_t) data.size()); w += data;
+    std::ofstream (file, std::ios::binary).write (w.data(), (std::streamsize) w.size());
+}
+} // namespace
+
+TEST_CASE ("integration, D-59: variations of 8-bit, MP3, OGG and ADPCM sounds are written at a word length that holds them, said in words; the originals are copied; a 16-bit target gets 16",
+           "[integration][export][app][formats][wordlength]")
+{
+    WavOptions b8;  b8.bits = 8;
+    App app ({ { "Old 8 bit.wav", sine (110, 0.5, 0.3, 22050), 22050, 1, b8 }, { "CD.wav", sine (110, 0.5, 0.3, 44100), 44100, 1, WavOptions {} } });
+    const auto enc = sourceDir() / "tests" / "fixtures" / "encoded";
+    fs::copy_file (enc / "tone440.mp3", app.lib.root / "Tone mp3.mp3");
+    fs::copy_file (enc / "tone440.ogg", app.lib.root / "Tone ogg.ogg");
+    writeImaAdpcm (app.lib.root / "Tone adpcm.wav", sine (440, 0.5, 0.5, 22050), 22050);
+    app.lib.sourcesBefore = hashTree (app.lib.root);
+    { sv::library::Scanner s (app.lib.dbFile, {}); s.start(); s.wait(); }
+    struct Row { const char* source; int keep; const char* note; };
+    const Row rows[] = { { "Old 8 bit.wav", 16, "8-bit source, written as 16-bit" }, { "Tone mp3.mp3", 24, "MP3 source, written as 24-bit" },
+                         { "Tone ogg.ogg", 24, "OGG source, written as 24-bit" }, { "CD.wav", 16, "" }, { "Tone adpcm.wav", 24, "Compressed source, written as 24-bit" } };
+    const std::size_t originals = std::size (rows) - 1;             // not the ADPCM one: see the end of this test
+    ex::ExportScope scope;
+    for (const auto& r : rows)
+    {
+        INFO (r.source);
+        REQUIRE (app.lib.db->scalarText ("SELECT status FROM sample_files WHERE rel_path = '" + std::string (r.source) + "'") == "analysed");
+        scope.items.push_back (app.addVirtual (r.source, std::string ("Edit of ") + r.source, [] (rc::Recipe& x) { x.level.gainDb = -6; }));
+    }
+    for (std::size_t k = 0; k < originals; ++k) scope.items.push_back (app.sample (rows[k].source));
+    ex::ExportOptions o;
+    o.destination = app.out;
+    const bool device16 = GENERATE (false, true);
+    INFO ((device16 ? "a 16-bit target" : "every file kept as it is"));
+    scope.label = "Words";
+    if (device16) { o.settings.audio.mode = ex::AudioTarget::Mode::convert; o.settings.audio.bitDepth = 16; }
+    const auto p = app.service->prepare (scope, o);
+    REQUIRE (p.ok());
+    INFO (blockers (*p));
+    REQUIRE (p->canExport());
+    c::CancelToken cancel;
+    const auto outcome = app.exportOnWorker (*p, cancel);
+    INFO (verifyText (outcome.verify));
+    REQUIRE (outcome.report.state == ex::JobState::completed);
+    CHECK (outcome.verify.passed());
+    const auto manifest = sv::json::parse (outcome.report.manifestJson);
+    REQUIRE (manifest.has_value());
+    std::map<std::int64_t, std::string> said;
+    for (const auto& i : (*manifest)["issues"].items())
+        if (i["code"].asString() == ex::wordLengthIssueCode) said[(std::int64_t) i["item"].asNumber()] = i["detail"].asString();
+    for (std::size_t k = 0; k < std::size (rows); ++k)
+    {
+        INFO (rows[k].source);
+        const auto& edit = p->plan.items[k];
+        const std::string file = fileBytes (outcome.report.target / sv::utf8ToPath (edit.relativePath));
+        // The word length the file itself states: "fmt " is its first chunk, bits per sample at byte 34.
+        REQUIRE (file.size() > 44);
+        CHECK (file.substr (12, 4) == "fmt ");
+        CHECK ((int) (unsigned char) file[34] == (device16 ? 16 : rows[k].keep));
+        const std::string note = device16 ? "" : rows[k].note;
+        CHECK (said[(std::int64_t) k] == note);
+        if (! note.empty()) CHECK (ex::methodText (edit, p->plan.settings.audio).find (note) != std::string::npos);
+        if (! device16 && k < originals)
+        {
+            const auto& original = p->plan.items[k + std::size (rows)];
+            CHECK (original.method == ex::PlannedItem::Method::copy);
+            CHECK (fileBytes (outcome.report.target / sv::utf8ToPath (original.relativePath)) == fileBytes (app.lib.root / rows[k].source));
+        }
+    }
+    if (const int rc = validate (outcome.report.target); rc != -1) CHECK (rc == 0);
+    if (device16) return;
+    // The ADPCM original is copied byte for byte too. FINDING (not changed here): the read-back then reports one failed
+    // check, "format tag 17 is neither PCM nor float", for a copy that is exact; so its verdict is not asserted.
+    scope.items = { app.sample ("Tone adpcm.wav") };
+    scope.label = "ADPCM original";
+    const auto alone = app.service->prepare (scope, o);
+    REQUIRE (alone.ok());
+    REQUIRE (alone->canExport());
+    const auto copied = app.exportOnWorker (*alone, cancel);
+    REQUIRE (copied.report.state == ex::JobState::completed);
+    CHECK (fileBytes (copied.report.target / "Tone adpcm.wav") == fileBytes (app.lib.root / "Tone adpcm.wav"));
+}
+
+// Until the editor fitted the fades to a pitch change (integration-work/d59-save-add), a person could save this: a fade out
+// of 15000 frames, then an octave up, which leaves 10000. Stored recipes and restored backups can still hold it.
+TEST_CASE ("integration, D-59: a stored edit whose fade is longer than its sound is refused by the check in the editor's own words",
+           "[integration][export][app][refused][reachable]")
+{
+    App app (clickSources());
+    rc::Recipe stored;
+    const auto item = app.addVirtual (clicks, "Fade too long", [&] (rc::Recipe& r)
+    {
+        r.envelope.fadeOut.frames = 15000;
+        r.pitch.transposeSemitones = 12;
+        stored = r;
+    });
+    const auto refusals = sv::render::checkRenderable (stored);    // what the editor shows
+    REQUIRE (refusals.size() == 1);
+    CHECK (refusals[0].message.find ("fade_out") != std::string::npos);
+    ex::ExportScope scope;
+    scope.items = { item };
+    ex::ExportOptions o;
+    o.destination = app.out;
+    const auto p = app.service->prepare (scope, o);
+    REQUIRE (p.ok());
+    CHECK_FALSE (p->canExport());
+    REQUIRE (p->blockers.size() == 1);
+    CHECK (p->blockers[0] == "'Fade too long': " + refusals[0].message);      // the check says what the editor says
 }

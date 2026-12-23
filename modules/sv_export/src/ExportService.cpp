@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <iterator>
 #include <set>
 
 SV_DECLARE_EMBEDDED (export_profiles)
@@ -126,10 +127,12 @@ std::string methodText (const PlannedItem& p, const AudioTarget& target)
     // last step), switched off, or not needed because the samples are exact at this word length.
     const std::string dither = f.isFloat ? std::string() : f.dither == "tpdf" ? ", TPDF dither"
                              : reducesWordLength (p, f) ? ", dither off" : ", no dither (exact)";
-    if (p.info.ref.kind == ItemRef::Kind::virtualSample) return "rendered from its recipe" + dither;
+    const auto word = wordLengthNote (p, target);
+    if (p.info.ref.kind == ItemRef::Kind::virtualSample) return "rendered from its recipe" + (word.empty() ? "" : ", " + word) + dither;
     std::vector<std::string> parts;
     if (std::fabs (f.sampleRate - p.info.sampleRate) > 1e-9) parts.push_back (khz (p.info.sampleRate) + " \xE2\x86\x92 " + khz (f.sampleRate) + " kHz");
-    if (f.bitDepth != p.info.bitDepth || f.isFloat != p.info.isFloat)
+    if (! word.empty()) parts.push_back (word);
+    else if (f.bitDepth != p.info.bitDepth || f.isFloat != p.info.isFloat)
         parts.push_back (depthText (p.info.bitDepth, p.info.isFloat) + " \xE2\x86\x92 " + depthText (f.bitDepth, f.isFloat));
     if (f.channels != p.info.channels) parts.push_back (std::to_string (p.info.channels) + " \xE2\x86\x92 " + std::to_string (f.channels) + " ch");
     if (f.container != p.info.container) parts.push_back (p.info.container + " \xE2\x86\x92 " + f.container);
@@ -185,17 +188,49 @@ private:
     std::vector<NodeId> roots_;
 };
 
+std::string folderName (db::Database& db, std::int64_t libraryId, std::string relPath)
+{
+    while (! relPath.empty() && relPath.back() == '/') relPath.pop_back();
+    if (! relPath.empty()) return relPath.substr (relPath.rfind ('/') == std::string::npos ? 0 : relPath.rfind ('/') + 1);
+    for (const auto& l : library::listLibraries (db, false)) if (l.id == libraryId) return l.name;
+    return {};
+}
+
+/** Why the converter would refuse to write this item in the pack's format (empty: it would not), with what would work.
+ *  The renderer's own rules decide (resolveConversionSettings, as convert() applies them); only the words are ours. */
+std::string conversionProblem (const PlannedItem& item, const AudioTarget& audio)
+{
+    const auto& i = item.info;
+    if (item.method != PlannedItem::Method::render || i.sampleRate <= 0 || i.channels <= 0) return {};
+    const auto f = outputFormatFor (item, audio);
+    auto settings = renderSettingsFor (f);
+    if (audio.channels == 1) settings.channels = 0;      // mono has its own reason (monoNotAvailableReason)
+    const auto refused = render::resolveConversionSettings (settings, (int) i.sampleRate, i.channels, {});
+    if (refused) return {};
+    const bool original = i.ref.kind == ItemRef::Kind::sample;
+    const std::string keepAll = original ? ", or keep every file exactly as it is" : "";
+    const auto offered = [&] (double hz) { return std::find (std::begin (render::exportRates), std::end (render::exportRates), hz) != std::end (render::exportRates); };
+    if (f.sampleRate != i.sampleRate)
+    {
+        if (! offered (f.sampleRate))
+            return "it is " + khz (i.sampleRate) + " kHz and cannot be converted to " + khz (f.sampleRate) + " kHz; choose 44.1, 48 or 96 kHz, or keep its sample rate";
+        if (i.sampleRate < render::minConvertSourceRate || i.sampleRate > render::maxConvertSourceRate)
+            return "it is " + khz (i.sampleRate) + " kHz, and only files of 8 to 192 kHz can be converted to another rate; keep its sample rate" + keepAll;
+    }
+    const bool word = f.isFloat ? f.bitDepth == 32 : f.bitDepth == 16 || f.bitDepth == 24 || f.bitDepth == 32;
+    if (! word)
+        return (f.bitDepth > 0 ? "it is " + depthText (f.bitDepth, f.isFloat) + ", which cannot be written to a new file" : "a new file made from ." + i.container + " needs a bit depth")
+               + "; choose a bit depth of 16 or 24" + keepAll;
+    return refused.error().message;
+}
+
 /** Every sample of a library folder and its sub-folders that the scanner did not reject, as nodes per folder. */
 Result<NodeId> buildFolderScope (db::Database& db, const ExportScope& scope, MemoryStore& store)
 {
     std::string prefix = scope.relPath;
     while (! prefix.empty() && prefix.back() == '/') prefix.pop_back();
     std::string label = scope.label;
-    if (label.empty())
-    {
-        if (! prefix.empty()) label = prefix.substr (prefix.rfind ('/') == std::string::npos ? 0 : prefix.rfind ('/') + 1);
-        else for (const auto& l : library::listLibraries (db, false)) if (l.id == scope.libraryId) label = l.name;
-    }
+    if (label.empty()) label = folderName (db, scope.libraryId, prefix);
     const auto root = store.add (label.empty() ? std::string ("Library folder") : label, std::nullopt, NodeKind::folder);
     auto st = db.prepare ("SELECT id, rel_path FROM sample_files WHERE library_id = ?1"
                           " AND status NOT IN ('corrupt', 'unsupported', 'quarantined', 'trashed')"
@@ -448,6 +483,39 @@ void ExportService::recoverInterruptedExports()
     catch (const std::exception&) {}   // recovery is tried again at the next start; opening the service never fails for it
 }
 
+PackNameCheck checkPackName (const std::string& typed, const NameRules& rules, TargetKind kind)
+{
+    PackNameCheck c;
+    c.typed = typed;
+    if (typed.find_first_not_of (" \t\r\n") == std::string::npos) { c.problem = "Give the pack a name."; return c; }
+    auto safe = packRootName (typed, rules);
+    // Only replacement characters left ("///", or a script a device's ASCII names cannot hold): no name either.
+    const bool onlyReplaced = ! safe.notes.empty() && safe.text.find_first_not_of (std::string (" _") + rules.replacement) == std::string::npos;
+    if (safe.nothingLeft || onlyReplaced) { c.problem = "No character of this name can be used in a file name on the target. Choose another name."; return c; }
+    if (! safe.fits) { c.problem = "The target's limit on names leaves no room for a pack name."; return c; }
+    c.outputName = safe.text + (kind == TargetKind::zip ? ".zip" : "");
+    c.notes = std::move (safe.notes);
+    return c;
+}
+
+Result<std::string> ExportService::suggestedPackName (const ExportScope& scope) const
+{
+    if (scope.kind == ExportScope::Kind::kit) return scope.kit.name;
+    try
+    {
+        auto db = db::Database::open (config_.database, db::Database::Mode::readOnly);
+        if (scope.kind != ExportScope::Kind::libraryFolder && scope.node.value != 0)
+        {
+            const auto vocabulary = library::Vocabulary::load (*db);
+            const auto info = virt::makeDatabaseStore (*db, vocabulary)->info (scope.node);
+            if (! info) return info.error();
+            return info->name;
+        }
+        return scope.libraryId != 0 ? folderName (*db, scope.libraryId, scope.relPath) : std::string();
+    }
+    catch (const std::exception& e) { return fail (errc::ioError, std::string ("library database: ") + e.what()); }
+}
+
 Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const ExportOptions& options) const
 {
     try
@@ -463,6 +531,7 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
         auto& s = p.options.settings;
         // The pack's name: the caller's, else the scope's label; a node or a library folder without one is
         // named after itself by the planner (its root node's name); a selection is "Selection".
+        if (options.packName) s.pack.name = *options.packName;       // as typed; refused below when it cannot be used
         if (s.pack.name.empty()) s.pack.name = scope.label;
         if (s.pack.name.empty() && scope.kind == ExportScope::Kind::items) s.pack.name = "Selection";
         s.profileId = profile ? profile->id : std::string();
@@ -511,6 +580,7 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
         if (scope.kind == ExportScope::Kind::kit)
         {
             auto spec = scope.kit;
+            if (options.packName && ! options.packName->empty()) spec.name = *options.packName;
             if (spec.name.empty()) spec.name = s.pack.name.empty() ? std::string ("Kit") : s.pack.name;
             p.scope.kit = spec;
             auto kp = planKit (spec, catalogue, s);
@@ -527,6 +597,13 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
             p.plan = std::move (*plan);
         }
 
+        // D-59: what is refused by name, stage or format. Joined to the plan's issues after the pre-flight, which then
+        // still says what it finds at the destination instead of repeating the first of these.
+        std::vector<PlanIssue> refusals;
+        if (options.packName)
+            if (const auto name = checkPackName (*options.packName, s.rules, options.kind); ! name.ok())
+                refusals.push_back ({ PlanIssue::Severity::error, "pack-name", name.problem, std::nullopt });
+
         // Hardware compatibility is never claimed (D-51): said in the plan, so in the manifest and the report.
         if (profile)
             if (const auto code = profileUnverifiedIssueCode (*profile); ! code.empty())
@@ -537,6 +614,12 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
         for (auto format : allProgramFormats())
             if (std::find (written.begin(), written.end(), format) != written.end() && ! programFormatVerified (format))
                 p.plan.issues.push_back ({ PlanIssue::Severity::warning, programUnverifiedIssueCode (format), programUnverifiedNote (format), std::nullopt });
+
+        // D-59: what the converter would refuse, by item, before the export.
+        for (const auto& item : p.plan.items)
+            if (! item.skipped)
+                if (const auto why = conversionProblem (item, p.plan.settings.audio); ! why.empty())
+                    refusals.push_back ({ PlanIssue::Severity::error, "unsupported-settings", why, item.index });
 
         // The recipes exported are the ones pinned now (rule 2): each must still be the virtual sample's current one.
         editor::RecipeStore recipes (*db);
@@ -555,6 +638,19 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
                 p.blockers.push_back ("'" + item.info.name + "' was saved again while the export was planned; plan it again");
                 continue;
             }
+            // D-59: what the renderer would refuse is said here, by item, not found during the export. The same checks
+            // as the render's own (default options, as run() renders), without reading audio.
+            const auto refused = render::checkRenderable (*r);
+            for (const auto& e : refused)
+            {
+                auto code = e.code;
+                std::replace (code.begin(), code.end(), '_', '-');
+                refusals.push_back ({ PlanIssue::Severity::error, code, e.message, item.index });
+            }
+            if (refused.empty() && ! item.info.sourcePcmHash.empty() && item.info.sourcePcmHash != r->source.audioHash)
+                refusals.push_back ({ PlanIssue::Severity::error, "source-changed",
+                                           "this edit was made on another version of \"" + item.info.originalFileName + "\" (the file's audio has changed since); "
+                                           "it is not rendered from the version that is there now", item.index });
             p.recipes[item.info.ref.id] = std::make_shared<const recipe::Recipe> (std::move (*r));
         }
 
@@ -574,6 +670,7 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
             p.preflight = preflight (p.plan, options.destination, options.kind, guard, *fsys, defaultAbsolutePathLimits(), p.programPaths);
         p.qa = checkPlan (p.plan, qaTargets (p.options), *fsys, options.qa);
 
+        p.plan.issues.insert (p.plan.issues.begin(), std::make_move_iterator (refusals.begin()), std::make_move_iterator (refusals.end()));
         for (const auto& i : p.plan.issues)
             if (i.severity == PlanIssue::Severity::error) p.blockers.push_back (issueLine (i, p.plan));
         if (! isNone (p.preflight.status) && ! (p.preflight.status.code == errc::destinationExists && options.replace))
