@@ -364,7 +364,7 @@ TEST_CASE ("Backup C7: damaged, edited, newer-version and malformed backups are 
         }
         auto r = readBackup (withNodes (ns));
         REQUIRE_FALSE (r.ok());
-        CHECK (r.error().message.find ("deeper than 16") != std::string::npos);
+        CHECK (r.error().message.find ("deeper than " + std::to_string (maxDepth)) != std::string::npos);
     }
     {
         // An unknown member is refused, not ignored.
