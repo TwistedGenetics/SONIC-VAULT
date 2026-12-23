@@ -1,6 +1,6 @@
-2026-12-23T21:33:02.128Z [info] scan started (incremental): libraries added
-2026-12-23T21:33:03.221Z [info] scan finished: libraries added
-UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 33.0 ms, p95 33.9 ms, max 38.9 ms over 31 ticks; 0 over 83 ms
+2026-12-23T22:54:33.420Z [info] scan started (incremental): libraries added
+2026-12-23T22:54:34.575Z [info] scan finished: libraries added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 33.3 ms, p95 33.6 ms, max 33.6 ms over 33 ticks; 0 over 83 ms
 Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
 Audition request to play command (decode and convert, or cache hit): no auditions yet
 the editor's area in a window of 1720 x 1040: 1410 x 844
@@ -80,10 +80,33 @@ exported: 101560 frames, 2 channels, peak 0.593; two bars at +3 semitones: 10090
 ok    the edited sample is written cropped and repitched
 ok    the original in the pack is a copy, byte for byte
 ok    the library's own files are unchanged, byte for byte
-5,000 folders: the list opens in 17.8 ms
-5,000 folders: a letter typed ("f") 8.5 ms
-5,000 folders: two words ("divider 4777") 8.3 ms
-5,000 folders: a painted frame of the list 1.4 ms
+drawn against the exported file: 101560 and 101560 frames, 0 of 1340 columns off by more than a pixel and a half, the worst by 0.50 px
+ok    the drawn waveform of the edited sample has the peaks of its exported file, column by column, both channels
+ok    and is not its original's
+ok    the strip says what it was made from: Edited from Amen_170.wav. The original is never changed. Edit it in the sample editor (⌘E).
+ok    an original keeps the approved line
+rendered save-add-8-edited-waves.png
+ok    a new version shows its own waveform in both lists, and no earlier one comes back (peak 0.593036, now 0.148961)
+ok    a source that is not there: No waveform: its source file is not available
+ok    an edit that cannot be rendered: This edit cannot be drawn: The fade out (226.76 s) is longer than the sound (5.44 s).
+ok    all of it is read in a tile, over 2 lines
+ok    all of it is read in a tile, over 3 lines
+rendered save-add-9-no-waveform.png
+ok    (the source is back, unchanged)
+ok    while something urgent is made, no waveform is rendered
+3,000 edits: 8 rows in view, 8 rendered
+ok    a folder of 3,000 edits renders only what is in view (8 of 8 rows)
+rendered save-add-10-many-edits.png
+scrolled through: 27 rendered in all, 89 dropped, the longest scroll and paint 9.3 ms
+ok    what was scrolled past is dropped, not rendered
+ok    scrolling and painting never hold the message thread for 50 ms (this machine, this build)
+ok    nothing was read or decoded on the message thread
+ok    the folder of 3,000 edits is undone
+ok    5,000 folders in 50 dividers are made
+5,000 folders: the list opens in 16.2 ms
+5,000 folders: a letter typed ("f") 8.3 ms
+5,000 folders: two words ("divider 4777") 8.2 ms
+5,000 folders: a painted frame of the list 1.1 ms
 ok    one of 5,000 folders is found by its divider's word and its own number
 ok    no step of it takes 50 ms (this machine, this build)
-0 check(s) failed of 65
+0 check(s) failed of 82

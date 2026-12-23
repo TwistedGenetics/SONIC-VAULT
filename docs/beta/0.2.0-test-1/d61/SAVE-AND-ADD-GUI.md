@@ -70,7 +70,12 @@ Every picture of the sample editor's window: `design/editor/comparisons/window/*
 
 ## The waveform of an edited sample (branch `integration-work/d59-gui-edited-waves`)
 
-RESULTS2
+Implementation-reported, on the Linux build machine; no Mac build and no sanitizer run. Self-test at 1920 x 1200, 1512 x 982 and 1024 x 768: 0 of 82
+checks failed at each; the last two each name one check as not run (the window beside the folder lists needs 1528 points of width). Logs: `save-add/self-test.txt`, `save-add/sizes.txt`.
+
+- **Drawn against the exported file:** both have 101,560 frames; none of 1,340 pixel columns is off by more than 1.5 pixels, the worst by 0.50.
+- **A folder of 3,000 edits:** 8 rows in view, 8 rendered. Scrolled through fast: 27 rendered in all, 89 dropped; the longest scroll and paint took 9.3 ms.
+- Pictures: `save-add/save-add-8-edited-waves.png`, `save-add-9-no-waveform.png`, `save-add-10-many-edits.png`.
 
 - **What is drawn** is the edited sample's rendered sound, from the same render as its audition and its exported file. The original's waveform is never shown in its place.
 - **How it is made:** by `waveform::Service` on one thread of its own at low priority, one render at a time. It waits while a sound is made for listening or for the
@@ -83,3 +88,5 @@ RESULTS2
 - **The strip** says "Edited from Amen_170.wav. The original is never changed. Edit it in the sample editor (Cmd-E)."
 - **To know:** a source file that has just gone away is not noticed for an edited sample whose waveform is already kept, or whose source is still in memory: the
   right waveform is drawn. After the next scan the source counts as missing and the words appear.
+- **Small displays:** at a larger interface size the editor's window was made smaller than its smallest layout (1220 x 748) on a display narrower than that. It now keeps that
+  layout and is larger than such a display, as when it opens. On 1024 x 768 the self-test moves the editor aside before it drags the tile onto the folder it covers.
