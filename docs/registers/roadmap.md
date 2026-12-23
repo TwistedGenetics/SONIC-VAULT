@@ -2,11 +2,12 @@
 
 This updates the Phase 0 roadmap ([doc 12](../phase-0/12-development-roadmap.md), kept unchanged as the approved baseline) with the owner's second approval set: decisions D-09 to D-19, the 22 approved features (D-20, [feature register](feature-register.md)) the review findings SV-R01 to SV-R12 and the owner's testing findings SV-R13 to SV-R22 ([engineering issue register](engineering-issues.md)), and the round 4 decisions D-21 to D-26. Nothing approved earlier has been removed or deferred. The phase gate is unchanged: a phase starts only after the owner has reviewed the previous phase's exit evidence.
 
-## Where the work is now (23 December 2026, D-59)
+## Where the work is now (24 December 2026, D-61)
 
 1. **Done and owner-tested (48 of 49):** 0.2.0 Integrated Beta Test 1 at `3e40c8d6`. Stereo width is the open check.
-2. **This cycle:** Groups workspace with dividers, nested folders and own PNG icons; Save & Add in the sample editor; editable pack name; folders dropped from
-   Finder; the width investigation; a clear way to edit an original. Proof of concept first, then one Mac build.
+2. **Built in this cycle, for the owner's retest (D-59 to D-61):** Libraries above and Groups below with one bar; dividers, nested folders and own PNG icons;
+   Save & Add in the sample editor, docked beside the folders where it fits; waveforms of edited samples; the pack's name in the export window; folders
+   dropped from Finder; width heard while the control moves; a clear way to edit an original. Next: owner's retest, then the choice of the next cycle.
 3. **Stays on the roadmap, not in this cycle:** pack metadata editor, artwork, naming templates and batch variations; length-preserving stretch and
    formants; mono export; short-loop tempo (after review); reviewed vintage models; command palette, safe mode, snapshots and the rest of the
    [feature register](feature-register.md); Phases 7 and 8.
