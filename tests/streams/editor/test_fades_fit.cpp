@@ -135,7 +135,7 @@ TEST_CASE ("A stored recipe whose fade is too long opens as it is, is named, and
     EditorController c (stored, p);
     CHECK (rc::canonicalJson (c.recipe()) == text);
     REQUIRE (c.view().refusals.size() == 1);
-    CHECK (c.view().refusals[0].find ("fade_out") != std::string::npos);
+    CHECK (c.view().refusals[0].rfind ("The fade out (", 0) == 0);                       // in plain words since D-61 (render::inPlainWords)
     apply (c, cmd ("gain", 0, 0, "-3"));
     CHECK (c.recipe().envelope.fadeOut.frames == 15000);                                 // still theirs to change
     CHECK (c.view().refusals.size() == 1);
