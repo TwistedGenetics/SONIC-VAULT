@@ -1,14 +1,14 @@
 # Does the owner's existing library survive the corrective build? (D-57 section 9, delivery item 6)
 
 **DRAFT until the complete repeat.** Implementation-reported, Linux workspace, 22 and 23 December 2026. The complete repeat, on a build with the corrections of
-SV-ENG-009 and SV-ENG-010, is still to come. The author of these checks wrote none of the library code.
+SV-ENG-009 and SV-ENG-010, is still to come. The author of these checks wrote none of the corrections checked here (names, search, loop points).
 
 ## 1. What failed
 
 | # | Finding | Evidence | Who corrects it |
 |---:|---|---|---|
 | 1 | **SV-ENG-009. A stored search changed its meaning.** The saved search "vocal fx" listed 1,501 files with the owner's build and 1,519 with the new one: 19 joined, 1 left | The new code on the **old** database, before any name is updated, already lists 19 more. "fx" was a word for Vocal effect and is now only a word for Sound effects, so the search went from "Vocals" to "Vocals or Sound effects". All 19 are files the person had rejected as Vocal effect | C (`Vocabulary::load`, `parseQueryText`) |
-| 2 | **SV-ENG-010. The note derived from a root note can freeze.** | **Both builds have it, the owner's present one too.** Test on a file named "..._F": root note set to G, names read again, root note reset. The file is then still shown and found as G, not F, also after the names are read once more. The derived row takes the person's source, and rows with that source are never derived again. The new build's one-time name update puts every file with a root note set by a person into this state; two here | C (`Resolve.cpp`, `resolveSample`) |
+| 2 | **SV-ENG-010. The note derived from a root note can freeze.** | **Both builds have it, the owner's present one too.** Test on a file named "..._F": root note set to G, names read again, root note reset. The file is then still found under G, not F, also after the names are read once more. The derived row takes the person's source, and rows with that source are never derived again. The new build's one-time name update puts every file with a root note set by a person into this state; two here | C (`Resolve.cpp`, `resolveSample`) |
 
 Nothing a person set was lost or altered in any run.
 
