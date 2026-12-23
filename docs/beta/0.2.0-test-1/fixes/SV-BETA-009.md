@@ -35,6 +35,10 @@ CHECK( was == now )   key := "FX/Vocal Loop 02"
 
 **The existing library.** Raising the versions makes the app classify names again once, in the background, at the next start (`updateMetadata`). It decodes no audio and rebuilds nothing.
 
+**Saved searches list fewer files after the first start.** A saved search "vocal fx" (also "vox fx" and "vocal") lists everything under Vocals. The earlier build filed every plain "FX" there, so those files were in it. After the first start they are under Sound effects, and the search no longer lists them. On the test library it goes from 1,501 files to 789. Of the 712 that go, 711 are now Sound effects.
+
+**One file ends without a category.** "Offline FX_06.wav" on the test library: the person had rejected Sound effects for it, so when the mistaken Vocal effect goes, nothing is left. It follows from their own choice and is not changed. A category search does not find such a file; its name does.
+
 **An edit during the update.** The measurement below first stopped with "database is locked": `updateMetadata` (`modules/sv_library/src/Stages.cpp`) left a read open between its batches, so an edit made meanwhile stopped it. Corrected, with a test.
 
 **Time.** 10,000 generated names took 18.3 to 20.6 s in four runs in this workspace, while ratings were being set; the median wait for a rating was 3.5 to 7.7 ms and the longest 175 ms. This says nothing about a Mac.
