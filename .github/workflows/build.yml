@@ -371,7 +371,7 @@ jobs:
         if: hashFiles('app/gui/EditorHost.cpp') != ''
         run: |
           cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/editor-data"
-          xvfb-run -a build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault --editor-selftest build/linux-gui/editor-selftest \
+          xvfb-run -a -s "-screen 0 1920x1200x24" build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault --editor-selftest build/linux-gui/editor-selftest \
             --db "$RUNNER_TEMP/editor-data/library.sqlite" --peaks "$RUNNER_TEMP/editor-data/peaks.sqlite"
       - name: Integration self-test in the app (D-48, D-51)
         if: ${{ !cancelled() && hashFiles('app/gui/EditorHost.cpp') != '' }}
