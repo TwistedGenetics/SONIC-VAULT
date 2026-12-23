@@ -193,6 +193,34 @@ std::string folderName (db::Database& db, std::int64_t libraryId, std::string re
     return {};
 }
 
+/** Why the converter would refuse to write this item in the pack's format (empty: it would not), with what would work.
+ *  The renderer's own rules decide (resolveConversionSettings, as convert() applies them); only the words are ours. */
+std::string conversionProblem (const PlannedItem& item, const AudioTarget& audio)
+{
+    const auto& i = item.info;
+    if (item.method != PlannedItem::Method::render || i.sampleRate <= 0 || i.channels <= 0) return {};
+    const auto f = outputFormatFor (item, audio);
+    auto settings = renderSettingsFor (f);
+    if (audio.channels == 1) settings.channels = 0;      // mono has its own reason (monoNotAvailableReason)
+    const auto refused = render::resolveConversionSettings (settings, (int) i.sampleRate, i.channels, {});
+    if (refused) return {};
+    const bool original = i.ref.kind == ItemRef::Kind::sample;
+    const std::string keepAll = original ? ", or keep every file exactly as it is" : "";
+    const auto offered = [&] (double hz) { return std::find (std::begin (render::exportRates), std::end (render::exportRates), hz) != std::end (render::exportRates); };
+    if (f.sampleRate != i.sampleRate)
+    {
+        if (! offered (f.sampleRate))
+            return "it is " + khz (i.sampleRate) + " kHz and cannot be converted to " + khz (f.sampleRate) + " kHz; choose 44.1, 48 or 96 kHz, or keep its sample rate";
+        if (i.sampleRate < render::minConvertSourceRate || i.sampleRate > render::maxConvertSourceRate)
+            return "it is " + khz (i.sampleRate) + " kHz, and only files of 8 to 192 kHz can be converted to another rate; keep its sample rate" + keepAll;
+    }
+    const bool word = f.isFloat ? f.bitDepth == 32 : f.bitDepth == 16 || f.bitDepth == 24 || f.bitDepth == 32;
+    if (! word)
+        return (f.bitDepth > 0 ? "it is " + depthText (f.bitDepth, f.isFloat) + ", which cannot be written to a new file" : "a new file made from ." + i.container + " needs a bit depth")
+               + "; choose a bit depth of 16 or 24" + keepAll;
+    return refused.error().message;
+}
+
 /** Every sample of a library folder and its sub-folders that the scanner did not reject, as nodes per folder. */
 Result<NodeId> buildFolderScope (db::Database& db, const ExportScope& scope, MemoryStore& store)
 {
@@ -580,6 +608,12 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
         for (auto format : allProgramFormats())
             if (std::find (written.begin(), written.end(), format) != written.end() && ! programFormatVerified (format))
                 p.plan.issues.push_back ({ PlanIssue::Severity::warning, programUnverifiedIssueCode (format), programUnverifiedNote (format), std::nullopt });
+
+        // D-59: what the converter would refuse, by item, before the export.
+        for (const auto& item : p.plan.items)
+            if (! item.skipped)
+                if (const auto why = conversionProblem (item, p.plan.settings.audio); ! why.empty())
+                    p.plan.issues.push_back ({ PlanIssue::Severity::error, "unsupported-settings", why, item.index });
 
         // The recipes exported are the ones pinned now (rule 2): each must still be the virtual sample's current one.
         editor::RecipeStore recipes (*db);

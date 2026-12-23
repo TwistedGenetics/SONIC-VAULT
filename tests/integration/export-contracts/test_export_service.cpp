@@ -15,6 +15,7 @@
 #include "sv/audio_io/PcmReader.h"
 #include "sv/core/Json.h"
 #include "sv/db/Database.h"
+#include "sv/editor/EditorDocument.h"
 #include "sv/editor/RecipeStore.h"
 #include "sv/export/ExportService.h"
 #include "sv/export/Rendering.h"
@@ -1889,9 +1890,25 @@ TEST_CASE ("integration, SV-ENG-002: other rates; a copied file is untouched; th
         const auto down = exportTo (app, { app.sample ("High 96k.wav") }, 48000, 16, "Down");
         CHECK (smplOf (down.report.target / "High 96k.wav") == "48 0 0 1 0 1500 4499 frames 10000 after data");
     }
-    SECTION ("to 22.05 kHz: the converter does not offer it, so the file is refused with the reason, as before")
+    SECTION ("to 22.05 kHz: the converter does not offer it: refused before the export (D-59), and by the renderer for a caller that skips the check")
     {
-        const auto o = exportTo (app, { app.sample ("With.wav") }, 22050, 16, "Low");
+        ex::ExportScope scope;
+        scope.items = { app.sample ("With.wav") };
+        scope.label = "Low";
+        ex::ExportOptions opts;
+        opts.destination = app.out;
+        opts.settings.audio.mode = ex::AudioTarget::Mode::convert;
+        opts.settings.audio.sampleRate = 22050;
+        opts.settings.audio.bitDepth = 16;
+        auto p = app.service->prepare (scope, opts);
+        REQUIRE (p.ok());
+        CHECK_FALSE (p->canExport());
+        REQUIRE (p->blockers.size() == 1);
+        CHECK (p->blockers[0] == "'With': it is 44.1 kHz and cannot be converted to 22.05 kHz; choose 44.1, 48 or 96 kHz, or keep its sample rate");
+        p->blockers.clear();                                        // a caller that skips the check
+        p->plan.issues.clear();
+        c::CancelToken cancel;
+        const auto o = app.exportOnWorker (*p, cancel);
         CHECK (o.report.state == ex::JobState::failed);
         REQUIRE (o.report.items.size() == 1);
         CHECK (o.report.items[0].code == "unsupported_settings");
@@ -2252,4 +2269,100 @@ TEST_CASE ("integration, D-59 pack name: the field starts with the pack project'
     gone.kind = ex::ExportScope::Kind::node;
     gone.node = { 9999 };
     CHECK_FALSE (app.service->suggestedPackName (gone).ok());
+}
+
+TEST_CASE ("integration, D-59: what the converter does not take is said before the export, with what would work; the same files are copied when every file is kept",
+           "[integration][export][app][refused][formats]")
+{
+    WavOptions b8;  b8.bits = 8;
+    // Old sampler sounds: 22.05 kHz and 8 bits are common; 4 kHz is outside what the converter takes.
+    App app ({ { "Low 22k05.wav", sine (110, 0.5, 0.3, 22050), 22050, 1, WavOptions {} }, { "Old 8 bit.wav", sine (110, 0.5, 0.3, 22050), 22050, 1, b8 },
+               { "Very low.wav", sine (110, 0.5, 0.5, 4000), 4000, 1, WavOptions {} }, { "CD.wav", sine (110, 0.5, 0.3, 44100), 44100, 1, WavOptions {} } });
+    ex::ExportScope scope;
+    scope.items = { app.sample ("Low 22k05.wav"), app.sample ("Old 8 bit.wav"), app.sample ("Very low.wav"), app.sample ("CD.wav") };
+    scope.label = "Old";
+    ex::ExportOptions o;
+    o.destination = app.out;
+    auto prepared = [&] (double rate, int bits)
+    {
+        o.settings.audio.mode = ex::AudioTarget::Mode::convert;
+        o.settings.audio.sampleRate = rate;
+        o.settings.audio.bitDepth = bits;
+        auto p = app.service->prepare (scope, o);
+        REQUIRE (p.ok());
+        return std::move (*p);
+    };
+    SECTION ("kept exactly as they are: every one is copied byte for byte")
+    {
+        const auto p = app.service->prepare (scope, o);
+        REQUIRE (p.ok());
+        INFO (blockers (*p));
+        REQUIRE (p->canExport());
+        CHECK (p->copies == 4);
+        c::CancelToken cancel;
+        const auto outcome = app.exportOnWorker (*p, cancel);
+        REQUIRE (outcome.report.state == ex::JobState::completed);
+        for (const char* f : { "Low 22k05.wav", "Old 8 bit.wav", "Very low.wav", "CD.wav" }) CHECK (fileBytes (outcome.report.target / f) == fileBytes (app.lib.root / f));
+    }
+    SECTION ("to 44.1 kHz, 16 bit: 22.05 kHz and 8 bits are converted; only the 4 kHz file is refused")
+    {
+        const auto p = prepared (44100, 16);
+        REQUIRE (p.blockers.size() == 1);
+        CHECK (p.blockers[0] == "'Very low': it is 4 kHz, and only files of 8 to 192 kHz can be converted to another rate; keep its sample rate, or keep every file exactly as it is");
+        scope.items.erase (scope.items.begin() + 2);
+        const auto rest = prepared (44100, 16);
+        INFO (blockers (rest));
+        REQUIRE (rest.canExport());
+        c::CancelToken cancel;
+        const auto outcome = app.exportOnWorker (rest, cancel);
+        CHECK (outcome.report.state == ex::JobState::completed);    // the check and the converter agree
+        CHECK (outcome.verify.passed());
+    }
+    SECTION ("another rate at the file's own word length (the M8 profile): 8 bits cannot be written")
+    {
+        scope.items = { app.sample ("Old 8 bit.wav"), app.sample ("Low 22k05.wav") };
+        const auto p = prepared (44100, 0);
+        REQUIRE (p.blockers.size() == 1);
+        CHECK (p.blockers[0] == "'Old 8 bit': it is 8-bit, which cannot be written to a new file; choose a bit depth of 16 or 24, or keep every file exactly as it is");
+    }
+    SECTION ("a variation of an 8-bit sound is a new file, so it needs a word length even when the originals are kept")
+    {
+        scope.items = { app.addVirtual ("Old 8 bit.wav", "Quieter", [] (rc::Recipe& r) { r.level.gainDb = -6; }) };
+        const auto kept = app.service->prepare (scope, o);
+        REQUIRE (kept.ok());
+        REQUIRE (kept->blockers.size() == 1);
+        CHECK (kept->blockers[0] == "'Quieter': it is 8-bit, which cannot be written to a new file; choose a bit depth of 16 or 24");
+        const auto p = prepared (0, 16);
+        INFO (blockers (p));
+        CHECK (p.canExport());
+    }
+}
+
+TEST_CASE ("integration, D-59: an edit that a person can save today and the renderer refuses: a fade, then a pitch that makes the sound shorter than the fade",
+           "[integration][export][app][refused][reachable]")
+{
+    App app (clickSources());
+    auto info = sv::editor::EditorDocument::sourceInfo (*app.lib.db, app.lib.sampleId (clicks), app.lib.root / sv::utf8ToPath (clicks));
+    REQUIRE (info.ok());
+    auto decoded = sv::editor::EditorDocument::decode (*info);
+    REQUIRE (decoded.ok());
+    auto doc = sv::editor::EditorDocument::open (*app.lib.db, *info, *decoded);
+    REQUIRE (doc.ok());
+    auto& editor = (*doc)->controller();
+    CHECK (editor.apply ({ "fade-out", 15000 }).kind == sv::editor::Applied::Kind::recipe);
+    CHECK (editor.apply ({ "pitch", 12 }).kind == sv::editor::Applied::Kind::recipe);        // 20000 frames become 10000
+    REQUIRE (editor.view().refusals.size() == 1);                  // the window says it does not render ...
+    const std::string inEditor = editor.view().refusals[0];
+    CHECK (inEditor.find ("fade_out") != std::string::npos);
+    const auto saved = (*doc)->saveAs ("Fade too long");           // ... and the document still saves it
+    REQUIRE (saved.ok());
+    ex::ExportScope scope;
+    scope.items = { { ex::ItemRef::Kind::virtualSample, saved->id } };
+    ex::ExportOptions o;
+    o.destination = app.out;
+    const auto p = app.service->prepare (scope, o);
+    REQUIRE (p.ok());
+    CHECK_FALSE (p->canExport());
+    REQUIRE (p->blockers.size() == 1);
+    CHECK (p->blockers[0] == "'Fade too long': " + inEditor);      // the check says what the editor says
 }
