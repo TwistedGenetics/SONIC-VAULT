@@ -1478,7 +1478,7 @@ float Browser::headingWidth() const
     const auto& t = theme();
     const auto chosen = selectionText();
     const float text = chosen.isNotEmpty() ? textWidth (t.fontPx (14, Weight::semibold), chosen) + 20 : textWidth (t.font (F::body, Weight::semibold), countText (model));
-    return text + 16 + 116 + t.size (S::browserPadding) + 8;
+    return text + 12 + 109 + t.size (S::browserPadding) + 6;
 }
 
 Browser::Columns Browser::columnWidths (float w) const
@@ -1495,7 +1495,7 @@ juce::Rectangle<float> Browser::viewButton (int i) const
 {
     const auto& t = theme();
     if (narrow())
-        return i == 0 ? juce::Rectangle<float> ((float) getWidth() - t.size (S::browserPadding) - 116, (t.size (S::browserToolbarHeight) - 26) / 2 + 3, 113, 22) : juce::Rectangle<float>();
+        return i == 0 ? juce::Rectangle<float> ((float) getWidth() - t.size (S::browserPadding) - 106, (t.size (S::browserToolbarHeight) - 26) / 2 + 3, 103, 22) : juce::Rectangle<float>();
     const auto f = t.font (F::secondary);
     float total = 6;
     for (auto* n : viewNames) total += textWidth (f, n) + 20 + 2;
@@ -1647,7 +1647,7 @@ void Browser::paint (juce::Graphics& g)
         {
             g.setColour (t.colour (C::ink));
             g.setFont (bf);
-            g.drawText (model.resultsPending() ? count : countText (model), juce::Rectangle<float> ((float) pathRoom + 4, 0, viewsLeft - 8 - (float) pathRoom, th), juce::Justification::centredRight);
+            g.drawText (model.resultsPending() ? count : countText (model), juce::Rectangle<float> ((float) pathRoom + 4, 0, viewsLeft - 4 - (float) pathRoom, th), juce::Justification::centredRight);
         }
     }
     else if (const auto& m = model.manualInfo(); m && model.organisationSidebar())

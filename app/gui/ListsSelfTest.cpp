@@ -193,41 +193,59 @@ struct ListsSelfTest::Impl
     };
     std::unique_ptr<Beat> beat;
     int rows = 0;
-    /** Five times: the median and the longest. `before` (not timed) makes each run the same. */
-    void timed (const std::string& what, const std::function<void()>& f, const std::function<void()>& before = {});
+    /** Five runs; the limit is on the longest. `before` (not timed) makes each run the same. With `off`, every run is followed by
+        one of the same action with the area off (this build's window of 3e40c8d6), so both met the same noise of the machine. */
+    struct Off { std::function<void()> action, before; };
+    void timed (const std::string& what, const std::function<void()>& f, const std::function<void()>& before = {}, const std::optional<Off>& off = {});
+    struct Held { std::vector<double> held; std::vector<std::string> why; };
+    void once (Held& to, const char* which, int run, const std::function<void()>& f, const std::function<void()>& before);
+    int times = 0, timesOver = 0;
     void measure();
 };
 
-void ListsSelfTest::Impl::timed (const std::string& what, const std::function<void()>& f, const std::function<void()>& before)
+static constexpr int limitMs = 50;
+
+void ListsSelfTest::Impl::once (Held& to, const char* which, int run, const std::function<void()>& f, const std::function<void()>& before)
 {
-    constexpr int runs = 5, limitMs = 50;
-    std::vector<double> own, held;
-    std::vector<std::string> why;
-    for (int i = 0; i < runs; ++i)
+    if (before) { on (before); juce::Thread::sleep (120); settle(); juce::Thread::sleep (120); }
+    on ([&] { if (! beat) beat = std::make_unique<Beat>(); StallMonitor::get().reset(); beat->start(); });
+    juce::Thread::sleep (30);
+    on (f);
+    juce::Thread::sleep (150);
+    settle();
+    juce::Thread::sleep (150);
+    on ([&]
     {
-        if (before) { on (before); juce::Thread::sleep (120); settle(); juce::Thread::sleep (120); }
-        on ([&] { if (! beat) beat = std::make_unique<Beat>(); StallMonitor::get().reset(); beat->start(); });
-        juce::Thread::sleep (30);
-        on ([&] { const auto t = juce::Time::getMillisecondCounterHiRes(); f(); own.push_back (juce::Time::getMillisecondCounterHiRes() - t); });
-        juce::Thread::sleep (150);
-        settle();
-        juce::Thread::sleep (150);
-        on ([&]
-        {
-            beat->stopTimer();
-            held.push_back (beat->longest);
-            if (beat->longest > limitMs)
-                for (const auto& t : StallMonitor::get().totals())
-                    if (t.maxMs >= 5) { char line[160]; std::snprintf (line, sizeof line, "        run %d: %-44s longest %.1f ms", i + 1, t.name.c_str(), t.maxMs); why.push_back (line); }
-        });
+        beat->stopTimer();
+        to.held.push_back (beat->longest);
+        if (beat->longest > limitMs)
+            for (const auto& t : StallMonitor::get().totals())
+                if (t.maxMs >= 4) { char line[160]; std::snprintf (line, sizeof line, "        run %d %s: %-36s %3lld times, longest %.1f ms", run, which, t.name.c_str(), (long long) t.count, t.maxMs); to.why.push_back (line); }
+    });
+}
+
+void ListsSelfTest::Impl::timed (const std::string& what, const std::function<void()>& f, const std::function<void()>& before, const std::optional<Off>& off)
+{
+    Held now, was;
+    for (int i = 1; i <= 5; ++i)
+    {
+        once (now, "groups on", i, f, before);
+        if (! off) continue;
+        const auto area = [this] (bool isOn) { on ([this, isOn] { main->setGroupsArea (isOn); }); juce::Thread::sleep (250); settle(); juce::Thread::sleep (150); };
+        area (false);
+        once (was, "area off ", i, off->action, off->before);
+        area (true);
     }
-    if (held.size() != (std::size_t) runs) return;
-    std::sort (own.begin(), own.end()); std::sort (held.begin(), held.end());
-    char text[400];
-    std::snprintf (text, sizeof text, "%s: the action %.1f (longest %.1f) ms; the longest hold with everything after it: median %.1f, longest %.1f ms of %d runs%s",
-                   what.c_str(), own[runs / 2], own.back(), held[runs / 2], held.back(), runs, held.back() > limitMs && held[runs / 2] <= limitMs ? " (OVER 50 IN A RUN)" : "");
-    check (held[runs / 2] <= limitMs, text);
-    for (const auto& w : why) std::fprintf (stdout, "%s\n", w.c_str());
+    if (now.held.size() != 5) return;
+    const auto say = [] (Held& h) { std::sort (h.held.begin(), h.held.end()); char t[80]; std::snprintf (t, sizeof t, "median %.1f, longest %.1f ms", h.held[2], h.held.back()); return std::string (t); };
+    std::string text = what + ": " + say (now);
+    const bool over = now.held.back() > limitMs, offOver = off && was.held.size() == 5 && was.held.back() > limitMs;
+    if (off && was.held.size() == 5) { std::sort (was.held.begin(), was.held.end()); text += "   | area off: " + say (was) + (offOver ? " (over the limit too)" : ""); }
+    ++times;
+    if (over) ++timesOver;
+    std::fprintf (stdout, "%s  %s\n", over ? "FAIL time" : "ok   time", text.c_str());
+    for (const auto* h : { &now, &was }) for (const auto& w : h->why) std::fprintf (stdout, "%s\n", w.c_str());
+    std::fflush (stdout);
 }
 
 void ListsSelfTest::Impl::measure()
@@ -288,18 +306,24 @@ void ListsSelfTest::Impl::measure()
     const auto large = [&] { main->showInGroups (folders[0]); };
     int stars = 0;
     const auto rate = [&] { m->setRating (*m->selectedId(), 1 + (stars++ % 5)); };
-    timed ("a folder of 40 samples shown below", small, large);
-    timed ("a folder of 3,000 samples shown below", large, small);
+    const auto all = [&] { m->setSource (Source()); };
+    const auto off3000 = [&] { m->setSource (sourceOfNode (*m, folders[0])); };
+    timed ("a folder of 40 samples shown below", small, large, Off { [&] { m->setSource (sourceOfNode (*m, folders[1])); }, off3000 });
+    on (all);
+    timed ("a folder of 3,000 samples shown below", large, small, Off { off3000, all });
+    on ([&] { all(); large(); });
+    timed ("a click above", [&] { clickRow (L, 2); }, [&] { clickRow (G, 3); }, Off { [&] { clickRow (L, 2); }, [&] { clickRow (L, 4); } });
     on (large);
-    timed ("a click above", [&] { clickRow (L, 2); }, [&] { clickRow (G, 3); });
     timed ("a click below", [&] { clickRow (G, 1); }, [&] { clickRow (L, 3); });
-    on ([&]
+    const auto both = [&]
     {
         // The library's search finds the very sample chosen below, so both lists show it.
+        large();
         clickRow (G, 1);
         const auto name = m->database().scalarText ("SELECT filename FROM sample_files WHERE id = " + std::to_string (*m->selectedId()));
         m->setQueryText (juce::String::fromUTF8 (name.c_str()));
-    });
+    };
+    on (both);
     settle();
     on ([&]
     {
@@ -308,12 +332,13 @@ void ListsSelfTest::Impl::measure()
         const int now = ratingShown (G, id);
         check (now > 0 && ratingShown (L, id) == now && countOf (G) == 3000, "a rating shows at once in both lists, with a folder of 3,000 below");
     });
-    timed ("a rating of a sample that both lists show", rate);
-    timed ("its Undo", [&] { m->undo(); }, rate);
+    const auto one = [&] { m->select (0, false); };
+    timed ("a rating of a sample that both lists show", rate, both, Off { rate, one });
+    timed ("its Undo", [&] { m->undo(); }, [&] { both(); rate(); }, Off { [&] { m->undo(); }, [&] { one(); rate(); } });
+    const auto refresh = [&] { m->refresh (true); };
     on ([&] { m->setQueryText ({}); });
-    timed ("a refresh, as after a scan, the folder of 3,000 below", [&] { m->refresh (true); });
-    on (small);
-    timed ("the same with the folder of 40 below", [&] { m->refresh (true); });
+    timed ("a refresh, as after a scan, the folder of 3,000 below", refresh, large, Off { refresh, all });
+    timed ("a refresh with the folder of 40 below", refresh, small, Off { refresh, all });
     timed ("the bar dragged", [&] { const auto b = main->halvesBar().toFloat().getCentre(); drag (b, b + juce::Point<float> (0, stars++ % 2 == 0 ? -80.0f : 80.0f)); });
     on (large);
     timed ("the wheel over the lower list", [&] { bring (G, 200); }, [&] { bring (G, 0); });
@@ -327,20 +352,10 @@ void ListsSelfTest::Impl::measure()
     timed ("Groups closed", [&] { main->groupsPanel()->setOpen (false); }, [&] { main->groupsPanel()->setOpen (true); });
     on ([&] { main->groupsPanel()->setOpen (false); clickRow (L, 1); });
     timed ("a rating with Groups closed", rate);
-    timed ("a refresh with Groups closed", [&] { m->refresh (true); });
+    timed ("a refresh with Groups closed", refresh);
     on (large);
     timed ("Groups opened on the folder of 3,000", [&] { main->groupsPanel()->setOpen (true); }, [&] { main->groupsPanel()->setOpen (false); });
-    // This build with the area off: the window of 3e40c8d6, with the same library.
-    on ([&] { main->setGroupsArea (false); });
-    juce::Thread::sleep (300);
-    settle();
-    timed ("area off: a refresh, as after a scan", [&] { m->refresh (true); });
-    timed ("area off: a click", [&] { clickRow (L, 2); }, [&] { clickRow (L, 4); });
-    timed ("area off: a rating", rate);
-    timed ("area off: its Undo", [&] { m->undo(); }, rate);
-    timed ("area off: the folder of 3,000 shown", [&] { m->setSource (sourceOfNode (*m, folders[0])); }, [&] { m->setSource (Source()); });
-    timed ("area off: a refresh there", [&] { m->refresh (true); });
-    timed ("area off: a rating there", rate, [&] { clickRow (L, 1); });
+    std::fprintf (stdout, "%d of %d time(s) over %d ms\n", timesOver, times, limitMs);
 }
 
 void ListsSelfTest::Impl::steps()
@@ -630,14 +645,14 @@ void ListsSelfTest::Impl::steps()
     on ([&]
     {
         auto line = [&] { return main->groupsPanel()->getY() == main->pathOf (G).getY() && main->sidebarView().getBottom() == main->browser().getBottom(); };
-        const int side = main->sidebarView().getHeight(), up = main->browser().getHeight(), saved = savedLayouts;
+        const int side = main->sidebarView().getBottom(), up = main->browser().getBottom(), saved = savedLayouts;
         const auto bar = main->halvesBar().toFloat();
         drag ({ bar.getRight() - 60, bar.getCentreY() }, { bar.getRight() - 60, bar.getCentreY() - 90 });
-        const int up1 = up - main->browser().getHeight(), side1 = side - main->sidebarView().getHeight();
+        const int up1 = up - main->browser().getBottom(), side1 = side - main->sidebarView().getBottom();
         const bool line1 = line();
         const auto bar2 = main->halvesBar().toFloat();
         drag ({ bar2.getX() + 40, bar2.getCentreY() }, { bar2.getX() + 40, bar2.getCentreY() + 40 });
-        const int up2 = up - main->browser().getHeight(), side2 = side - main->sidebarView().getHeight();
+        const int up2 = up - main->browser().getBottom(), side2 = side - main->sidebarView().getBottom();
         check (std::abs (up1 - 90) <= 1 && up1 == side1 && line1 && std::abs (up2 - 50) <= 1 && up2 == side2 && line() && savedLayouts > saved,
                "the bar moves both sides together, held on the samples' side (" + std::to_string (up1) + ", " + std::to_string (side1) + ") or on the folders' (" + std::to_string (up2) + ", " + std::to_string (side2) + "), and is kept");
         click (*main, main->halvesBar().toFloat().getCentre(), 0, 2);
@@ -707,9 +722,11 @@ void ListsSelfTest::Impl::steps()
         check (same && shown, "Collections, Pack builder and Review change only the upper samples; Libraries, Groups, its samples and the information stay");
     });
 
-    // 12. a library removed while both lists show its samples
+    // 12. a library removed while both lists show its samples, and while the folder with one of them is being read on the worker
+    on ([&] { m->setLongFolderForTests (0); main->showInGroups (breaks); m->refresh (true); });
     on ([&]
     {
+        const bool during = m->longFolderReading();
         m->organise ("self-test", [&]() -> sv::Result<void>
         {
             Ids gone;                                           // a library whose samples are in folders cannot be removed
@@ -724,9 +741,17 @@ void ListsSelfTest::Impl::steps()
         const auto l = see (L), s = see (G);
         const std::set<std::int64_t> left (l.ids.begin(), l.ids.end());
         for (auto id : b) removed = removed && left.count (id) == 0;
-        check (removed && l.count == (std::int64_t) a.size() + 1 && s.ids == Ids { a[0], a[7] }, "a library removed: its samples leave the lists at once, the others stay in both");
+        check (during && removed && l.count == (std::int64_t) a.size() + 1 && s.ids == Ids { a[0], a[7] }, "a library removed while a folder with one of its samples is read again: they leave both lists at once, the others stay (reading " + std::to_string (during) + ")");
     });
     settle();
+    on ([&]
+    {
+        const auto l = see (L), s = see (G);
+        bool none = true;
+        for (auto id : b) none = none && std::find (l.ids.begin(), l.ids.end(), id) == l.ids.end() && std::find (s.ids.begin(), s.ids.end(), id) == s.ids.end();
+        check (none && s.ids == Ids { a[0], a[7] } && ! m->longFolderReading(), "and the rows read before it was removed do not bring them back: nothing of it can be played, edited or dragged");
+        m->setLongFolderForTests (300);
+    });
 
     // 12b. A refresh reads a long folder on a worker (here every folder counts as long). What happens meanwhile wins.
     const auto reading = [&] { return m->longFolderReading(); };
@@ -889,7 +914,7 @@ ListsSelfTest::ListsSelfTest (fs::path out, int rows, std::function<void (int)> 
         if (p->stopping) return;
         std::fprintf (stdout, "%d of %d check(s) failed\n", p->failures, p->checks);
         std::fflush (stdout);
-        juce::MessageManager::callAsync ([d = p->done, rc = p->failures > 0 ? 1 : 0] { d (rc); });
+        juce::MessageManager::callAsync ([d = p->done, rc = p->failures > 0 ? 1 : p->timesOver > 0 ? 2 : 0] { d (rc); });
     });
 }
 

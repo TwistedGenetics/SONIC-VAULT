@@ -800,8 +800,7 @@ void AppModel::refresh (bool keepSelection)
                 const ListScope here (*this, ListId::groups);
                 refreshList (true);
                 startResultCount();
-                notify (onResults);
-                selectionShown();
+                notify (onResults);            // as refresh(): the chosen row stays, so the information is not made again for this
             });
     }
     // While a scan adds files, the Review badge is recounted at most every 10 s; at once otherwise.
@@ -1566,7 +1565,7 @@ void AppModel::readManualRowsLater()
                 reselectManual (key);
                 if (list().selected >= list().total) list().selected = (int) list().total - 1;
                 notify (onResults);
-                selectionShown();
+                if (! key || ! (identityAt (list().selected) == std::optional<RowIdentity> (RowIdentity { key->id, key->kind }))) selectionShown();   // another row stands there now
             }
             const bool again = list().manual && (list().manualRowsWanted || (shown && ok && old));
             list().manualRowsWanted = false;
