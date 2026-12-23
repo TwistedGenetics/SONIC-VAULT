@@ -171,7 +171,10 @@ private:
 class Browser final : public juce::Component, public juce::TooltipClient, private juce::ScrollBar::Listener
 {
 public:
-    explicit Browser (AppModel& m);
+    /** One class, made twice (D-61): `list` is the one it shows, whichever is active. Every method that asks the model opens
+        that list's scope first, and so does every callback that needs rows or the selection. */
+    explicit Browser (AppModel& m, ListId list = ListId::library);
+    ListId listShown() const { return which; }
     juce::String getTooltip() override;
     /** Right-click: Reveal in Finder and the content type (SV-R13). */
     void showItemMenu (int index);
@@ -223,6 +226,7 @@ private:
     void paintItem (juce::Graphics&, int index, juce::Rectangle<float> r, bool selected);
     juce::Rectangle<float> viewButton (int i) const;
     AppModel& model;
+    const ListId which;
     juce::ScrollBar scrollBar { true };
     double scrollY = 0;
     std::optional<double> wantedScroll;

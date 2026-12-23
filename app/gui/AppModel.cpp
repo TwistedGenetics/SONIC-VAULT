@@ -326,21 +326,21 @@ void AppModel::runQuery()
     {
         case SourceKind::folder:     q.libraryId = list().src.libraryId; q.folderRelPath = list().src.relPath; break;
         case SourceKind::collection:
-            if (currentList() == ListId::groups && (list().src.nodeId <= 0 || ! buildManualOrder()))
-            {
-                list().pages.clear();            // no folder chosen yet, a divider (it holds no samples), or a folder that is gone
-                list().total = 0;
-                list().selected = -1;
-                notify (onResults);
-                selectionShown();
-                return;
-            }
             q.collectionNodeId = list().src.nodeId;
             if (organisationUi && list().text.trim().isEmpty() && buildManualOrder())
             {
                 list().pages.clear();
                 list().total = (std::int64_t) list().manualRows.size();
                 placeCurrentRow();
+                notify (onResults);
+                selectionShown();
+                return;
+            }
+            if (currentList() == ListId::groups)
+            {
+                list().pages.clear();            // no folder chosen yet, a divider (it holds no samples), or a folder that is gone
+                list().total = 0;
+                list().selected = -1;
                 notify (onResults);
                 selectionShown();
                 return;
