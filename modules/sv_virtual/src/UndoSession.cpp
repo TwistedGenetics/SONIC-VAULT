@@ -23,6 +23,21 @@ void UndoSession::otherStepRecorded()
     (void) org.clearRedo();     // a newer change ends the organisation redo history too
 }
 
+void UndoSession::otherStepsDropped (const std::vector<std::size_t>& undoSteps, const std::vector<std::size_t>& redoSteps)
+{
+    auto drop = [] (std::vector<Step>& order, const std::vector<std::size_t>& places)
+    {
+        std::size_t place = 0;                                  // both lists end with their newest step
+        for (std::size_t i = order.size(); i-- > 0;)
+        {
+            if (order[i].organisation) continue;
+            if (std::find (places.begin(), places.end(), place++) != places.end()) order.erase (order.begin() + (std::ptrdiff_t) i);
+        }
+    };
+    drop (undoOrder, undoSteps);
+    drop (redoOrder, redoSteps);
+}
+
 Result<void> UndoSession::organisation (const std::function<Result<void>()>& operation)
 {
     const auto before = org.undoTopId();
@@ -81,9 +96,10 @@ Result<void> UndoSession::undo()
         {
             // The application's stack keeps at most 200 steps: an entry it no longer has is skipped.
             if (! stack.canUndo || ! stack.canUndo()) { undoOrder.pop_back(); continue; }
-            if (! stack.undo()) return fail (errc::conflict, "The change could not be undone.");
+            const auto did = stack.undo().kind;
+            if (did == StepResult::Kind::failed) return fail (errc::conflict, "The change could not be undone.");
             undoOrder.pop_back();
-            redoOrder.push_back (s);
+            if (did == StepResult::Kind::done) redoOrder.push_back (s);
             return {};
         }
         undoOrder.pop_back();
@@ -105,8 +121,9 @@ Result<void> UndoSession::redo()
         if (! s.organisation)
         {
             if (! stack.canRedo || ! stack.canRedo()) continue;
-            if (! stack.redo()) { redoOrder.push_back (s); return fail (errc::conflict, "The change could not be redone."); }
-            undoOrder.push_back (s);
+            const auto did = stack.redo().kind;
+            if (did == StepResult::Kind::failed) { redoOrder.push_back (s); return fail (errc::conflict, "The change could not be redone."); }
+            if (did == StepResult::Kind::done) undoOrder.push_back (s);
             return {};
         }
         if (org.redoTopId() != s.journalId)

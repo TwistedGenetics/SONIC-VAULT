@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <string>
 #include <unordered_set>
 #include <vector>
 
@@ -16,12 +17,15 @@ namespace sv::gui {
 enum class RowKind { original, virtualSample, pending };
 
 /** A row's identity: its row id and its kind together. A catalogue sample's id is sample_files.id; the other two are
-    listed with negative ids, and a virtual sample and a pending reference can have the same one. */
+    listed with negative ids, and a virtual sample and a pending reference can have the same one. `uuid` says which sample
+    had that id when it was chosen (SV-ENG-005); a listed row does not carry it, so it takes part in a comparison only
+    when both have one. */
 struct RowIdentity
 {
     std::int64_t id = 0;
     RowKind kind = RowKind::original;
-    bool operator== (const RowIdentity&) const = default;
+    std::string uuid = {};
+    bool operator== (const RowIdentity& o) const { return id == o.id && kind == o.kind && (uuid.empty() || o.uuid.empty() || uuid == o.uuid); }
 };
 
 class SelectionSet
@@ -74,6 +78,13 @@ public:
         order = std::move (kept);
         if (primaryRow && ! contains (*primaryRow)) primaryRow = last();
         return n;
+    }
+
+    /** Drops the rows that are no longer in the library, and where a range starts when that is one of them. */
+    void forget (const std::function<bool (const RowIdentity&)>& there)
+    {
+        keepOnly (there);
+        if (anchorRow && ! there (*anchorRow)) anchorRow.reset();
     }
 
 private:

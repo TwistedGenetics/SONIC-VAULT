@@ -467,13 +467,18 @@ private:
     OrgButton putAllBack { "Put All Back" }, done { "Done", {}, true };
 };
 
-/** SV-BETA-022, 001 (D-57): where these catalogue samples can go: every folder, collection and project that holds samples,
-    and "New Collection" (made at the top level with them in it). Each is one undo step. */
-juce::PopupMenu addToMenu (AppModel& model, std::vector<std::int64_t> sampleIds);
+/** SV-BETA-022, 001 (D-57): where these samples (originals and virtual samples) can go: every folder, collection and project
+    that holds samples, and "New Collection" (made at the top level with them in it). Each is one undo step. */
+juce::PopupMenu addToMenu (AppModel& model, std::vector<virt::ItemRef> refs);
 /** Adds the samples to `node` (one undo step); those it already holds are left as they are. */
-bool addSamplesTo (AppModel& model, std::int64_t node, const std::vector<std::int64_t>& sampleIds);
+bool addSamplesTo (AppModel& model, std::int64_t node, const std::vector<virt::ItemRef>& refs);
 /** A new collection at the top level holding the samples, as one undo step; its id, or nothing (reason in the status line). */
-std::optional<std::int64_t> newCollectionWith (AppModel& model, const std::vector<std::int64_t>& sampleIds);
+std::optional<std::int64_t> newCollectionWith (AppModel& model, const std::vector<virt::ItemRef>& refs);
+/** References to original samples, and to everything selected that can be put in a collection, in the order it was chosen. */
+std::vector<virt::ItemRef> sampleRefs (const std::vector<std::int64_t>& sampleIds);
+std::vector<virt::ItemRef> selectedRefs (AppModel& model);
+inline bool addSamplesTo (AppModel& model, std::int64_t node, const std::vector<std::int64_t>& sampleIds) { return addSamplesTo (model, node, sampleRefs (sampleIds)); }
+inline std::optional<std::int64_t> newCollectionWith (AppModel& model, const std::vector<std::int64_t>& sampleIds) { return newCollectionWith (model, sampleRefs (sampleIds)); }
 /** The commands of a saved order for every chosen row: Move to, Copy to, Remove (one undo step each). */
 void addSelectionCommands (AppModel& model, juce::PopupMenu& menu);
 /** Removes every chosen row's reference from the saved order shown (one undo step); samples and files stay. */

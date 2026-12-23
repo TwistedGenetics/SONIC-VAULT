@@ -132,11 +132,25 @@ std::string EditorDocument::titleDetail() const
     return "(virtual sample, version " + std::to_string (saved.empty() ? 1 : saved.front().seq) + ")";
 }
 
+// SV-ENG-005: an editor can stay open while its sample's library is removed; what it makes must never belong to another file.
+Result<void> EditorDocument::sourceStillThere()
+{
+    try
+    {
+        auto st = database.prepare ("SELECT 1 FROM sample_files WHERE id = ?1 AND uuid = ?2");
+        st.bind (1, src.sampleId).bind (2, src.sampleUuid);
+        if (st.step()) return {};
+    }
+    catch (const std::exception& e) { return Error { "database", e.what() }; }
+    return Error { "not_found", "\u201c" + src.fileName + "\u201d is no longer in the library, so an edit of it cannot be saved. Nothing was saved." };
+}
+
 Result<RecipeVersion> EditorDocument::save (const std::string& note)
 {
     const auto& r = ctl->recipe();
     if (! current)
     {
+        if (auto there = sourceStillThere(); ! there) return there.error();
         auto created = store.create (src.sampleId, name(), r, std::nullopt, note);
         if (! created) return created.error();
         current = *created;
@@ -163,6 +177,7 @@ Result<VirtualSampleRecord> EditorDocument::saveAs (const std::string& newName) 
 Result<VirtualSampleRecord> EditorDocument::saveNew (const std::string& newName, std::optional<std::int64_t> from)
 {
     if (newName.empty()) return Error { "invalid_argument", "a virtual sample needs a name" };
+    if (auto there = sourceStillThere(); ! there) return there.error();
     auto created = store.create (src.sampleId, newName, ctl->recipe(), from);
     if (! created) return created.error();
     current = *created;

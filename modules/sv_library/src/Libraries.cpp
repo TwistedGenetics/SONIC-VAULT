@@ -359,6 +359,7 @@ void removeLibrary (db::Database& db, std::int64_t id, const std::filesystem::pa
     }
     // Only the index is removed. No file on disk is touched (I-1).
     db::Transaction t (db);
+    db::keepIdsBack (db, db::KeptIds::samples);     // SV-ENG-005: no later file gets the id of one removed here
     db.prepare ("DELETE FROM sample_files WHERE library_id = ?1").bind (1, id).exec();     // features, evidence, tags cascade
     db.prepare ("DELETE FROM libraries WHERE id = ?1").bind (1, id).exec();                // folders, scan jobs cascade
     t.commit();

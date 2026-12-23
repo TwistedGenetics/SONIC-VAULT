@@ -22,12 +22,19 @@ namespace sv::virt {
 class UndoSession
 {
 public:
-    /** The application's own (metadata) undo stack. undo/redo return false when they could not apply
-        the step (it then stays where it was, as in Phase 1). */
+    /** What the application's stack did with its newest step: applied it (true), could not (false: it stays where it
+        was, as in Phase 1), or dropped it, because nothing it changed is in the library any more (gone, SV-ENG-005). */
+    struct StepResult
+    {
+        enum class Kind { failed, done, gone } kind;
+        StepResult (bool applied) : kind (applied ? Kind::done : Kind::failed) {}
+        StepResult (Kind k) : kind (k) {}
+    };
+    /** The application's own (metadata) undo stack. */
     struct OtherStack
     {
         std::function<bool()> canUndo, canRedo;
-        std::function<bool()> undo, redo;
+        std::function<StepResult()> undo, redo;
         std::function<std::string()> undoLabel, redoLabel;
         std::function<void()> clearRedo;        // a newer organisation step ends this stack's redo history
     };
@@ -37,6 +44,10 @@ public:
     /** Call after the application pushed a step on its own stack: it becomes the newest step, and
         every redo (both kinds) is dropped. */
     void otherStepRecorded();
+    /** Call after the application took steps out of its own stacks, wherever they were: their places, counted from the
+        newest (0 = the step Undo, or Redo, would have taken next of that stack), as they were before. The order of all
+        other steps stays. */
+    void otherStepsDropped (const std::vector<std::size_t>& undoSteps, const std::vector<std::size_t>& redoSteps);
     /** Runs an organisation operation; when it recorded a step, that step becomes the newest. */
     Result<void> organisation (const std::function<Result<void>()>& operation);
     /** A step recorded in this session through another Organiser on the same database (a restore

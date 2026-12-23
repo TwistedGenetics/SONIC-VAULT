@@ -292,3 +292,20 @@ TEST_CASE ("editor document: audition clips are made on a worker and played with
     engine.stop();
     engine.collectGarbage();
 }
+
+TEST_CASE ("editor document: an editor left open refuses to save once its sample is gone and another file has its id (SV-ENG-005)", "[editor][document][removed]")
+{
+    Library lib;
+    auto info = EditorDocument::sourceInfo (*lib.db, 7, lib.wav);
+    REQUIRE (info);
+    auto pcm = EditorDocument::decode (*info);
+    REQUIRE (pcm);
+    auto doc = EditorDocument::open (*lib.db, *info, *pcm);
+    REQUIRE (doc);
+    lib.db->exec ("UPDATE sample_files SET uuid = '00000000-0000-4000-8000-000000000001' WHERE id = 7");
+    const auto saved = (*doc)->save ("first");
+    REQUIRE_FALSE (saved);
+    CHECK (saved.error().message.find ("no longer in the library") != std::string::npos);
+    CHECK_FALSE ((*doc)->saveAs ("Another"));
+    CHECK (lib.db->scalarInt ("SELECT count(*) FROM virtual_samples") == 0);
+}
