@@ -2197,7 +2197,10 @@ public:
             scope.label = std::move (name);
             showExport (std::move (scope));
         };
+        // D-61: the lower sample list and the Groups tree
+        content->groupsBrowser().onExportSelection = content->browser().onExportSelection;
         content->setPanelLayout (settings.panelLayout());
+        if (startWithGroupsArea) content->setGroupsArea (true);
         content->onLayoutChanged = [this] { settings.setPanelLayout (content->panelLayout()); menuItemsChanged(); };
         content->onOpenEditor = [this] { openEditor(); };   // E-6: Command-E on the browser
         // SV-BETA-010: the Similar tab's way to the library-wide review, and to a copy in the browser
@@ -2230,7 +2233,10 @@ public:
         duplicateReview.reset();
         settings.setWindowState (getWindowStateAsString());
         settings.setPanelLayout (content->panelLayout());
-        settings.setView ((int) model.currentView());
+        {
+            const AppModel::ListScope here (model, ListId::library);     // the Groups list has a view of its own
+            settings.setView ((int) model.currentView());
+        }
         settings.setVolume (model.getVolume());
         settings.setMiddleC4 (model.c4IsMiddleC());
         // Stream 2: saved only once the user has used the switch, so a later change of the default still reaches everyone else
@@ -2253,6 +2259,9 @@ public:
         return v;
     }
     MainComponent& mainContent() { return *content; }
+    /** D-61: Groups below Libraries. The application turns it on; the self-tests and pictures run with and without it
+        (--groups-area), the pictures of 3e40c8d6 without. */
+    static inline bool startWithGroupsArea = false;
     /** SV-ENG-004, the similarity self-test: Review Duplicates as the menu opens it, and the messages shown since the last call. */
     DuplicateReviewWindow* openDuplicateReview (std::int64_t sample) { reviewDuplicates (sample); return duplicateReview.get(); }
     DuplicateReviewWindow* duplicateReviewWindow() { return duplicateReview.get(); }
@@ -6023,6 +6032,7 @@ public:
         // destroyed while a background job still runs fails the run instead of passing by luck.
         for (const auto& a : args)
             if (a.endsWith ("-selftest") || a == "--screenshot" || a == "--measure-interface") AppModel::abortOnTeardownViolation = true;
+        if (args.contains ("--groups-area")) MainWindow::startWithGroupsArea = true;   // D-61
         if (args.contains ("--evidence-selftest"))
         {
             selfTest = std::make_unique<EvidenceSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
@@ -6148,6 +6158,7 @@ public:
             model->prefs = settings->browserPrefs();
             model->dcThresholds = settings->dcThresholds();
             Theme::setScrollBars ((Theme::ScrollBars) settings->scrollBars());
+            MainWindow::startWithGroupsArea = true;
             window = std::make_unique<MainWindow> (getApplicationName(), *model, *settings);
             if (settings->interfaceScale() != 1.0f) window->applyInterfaceScale (settings->interfaceScale());
         }

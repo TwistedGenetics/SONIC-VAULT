@@ -606,7 +606,7 @@ void AppModel::returnTo (const Source& s, SelectionSet kept)
     // A tab can come back to a library removed meanwhile, or to samples of it (SV-ENG-005).
     const bool gone = s.libraryId != 0 && ! db->prepare ("SELECT 1 FROM libraries WHERE id = ?1").bind (1, s.libraryId).step();
     setSource (gone ? Source() : Source (s));
-    list().chosen = std::move (kept);
+    if (lists[(std::size_t) otherList()].chosen.empty()) list().chosen = std::move (kept);   // one selection at a time: the one the person sees now
     list().chosen.forget ([this] (const RowIdentity& r) { return stillThere (r); });
     ++list().selectionSerial;
     placeCurrentRow();
@@ -3632,6 +3632,7 @@ std::optional<std::string> AppModel::chooseDuplicateToKeep (similarity::Classifi
 AppModel::BrowsePlace AppModel::placeToShow (std::int64_t id)
 {
     StallScope scope ("where a sample is listed");
+    const ListScope here (*this, ListId::library);
     auto st = db->prepare ("SELECT s.library_id, l.name, l.enabled, s.filename FROM sample_files s JOIN libraries l ON l.id = s.library_id"
                            " WHERE s.id = ? AND s.status <> 'trashed'");
     st.bind (1, id);

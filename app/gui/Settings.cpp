@@ -23,6 +23,8 @@ PanelLayout Settings::panelLayout() const
     l.sidebarHidden = props->getBoolValue ("panel.sidebar.hidden", false);
     l.inspectorHidden = props->getBoolValue ("panel.inspector.hidden", false);
     l.rackHidden = props->getBoolValue ("panel.rack.hidden", false);
+    l.upperShare = juce::jlimit (0.05, 0.95, props->getDoubleValue ("panel.groups.upperShare", 0.5));   // D-61; not in files from before
+    l.groupsClosed = props->getBoolValue ("panel.groups.closed", false);
     return l;
 }
 
@@ -34,6 +36,8 @@ void Settings::setPanelLayout (const PanelLayout& l)
     props->setValue ("panel.sidebar.hidden", l.sidebarHidden);
     props->setValue ("panel.inspector.hidden", l.inspectorHidden);
     props->setValue ("panel.rack.hidden", l.rackHidden);
+    props->setValue ("panel.groups.upperShare", l.upperShare);
+    props->setValue ("panel.groups.closed", l.groupsClosed);
 }
 
 juce::String Settings::windowState() const { return props->getValue ("window.state"); }
