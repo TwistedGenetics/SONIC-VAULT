@@ -422,6 +422,8 @@ void GroupsSelfTest::Impl::steps()
         m->rebuildTree();
         over (file (s[5]), rowAt (next));
     });
+    rest (450);
+    on ([&] { snap ("groups-12-over-closed-divider.png"); });
     check (until ([&] { return shown (drums); }, 3000), "a closed divider opens while something is held on it");
     on ([&] { check (closed (next), "(opened for the drag only, not stored)"); over (file (s[5]), rowAt (drums).translated (1, 1)); over (file (s[5]), rowAt (drums)); });
     check (until ([&] { return shown (edited); }, 3000), "and a closed folder in it");
@@ -562,6 +564,7 @@ void GroupsSelfTest::Impl::steps()
     {
         before = stored();
         click (rowAt (breaks), right);
+        snap ("groups-11-menu.png");
         check (pick ("Duplicate") && kids (jungle).size() == 3, "Duplicate from the menu");
         m->undo();
         click (rowAt (amen), right);
