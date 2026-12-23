@@ -75,6 +75,8 @@ public:
     void setDocked (bool inside);
     /** The main window's area changed: an editor that no longer fits moves to its own window, with its edits as they are. */
     void dockAreaChanged();
+    /** Leaves the main window without showing a window of its own: it is about to be closed. */
+    void giveUpDock() { leaveDock(); }
     /** To the front, wherever it is. */
     void bringForward();
     /** The person's choice, for editors opened from now on: a window of their own even where there is room. */

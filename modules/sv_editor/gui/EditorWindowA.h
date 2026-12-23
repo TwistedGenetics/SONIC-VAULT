@@ -372,6 +372,8 @@ public:
         changes or 10 s pass. The host connects EditorBinding::onRefused here. */
     void showRefusal (const std::vector<std::string>& reasons);
     const std::string& refusalShown() const { return refusalText; }
+    /** Something to know now, in the same place for the same time; not a refusal. */
+    void showHint (const std::string& text) { showRefusal ({ text }); hint = true; repaint(); }
     /** D-58: what the user must know as long as it is true (an edit that cannot be played, and what is heard
         instead), in the refusal's place and colours; it does not time out. Empty: none. */
     void setStandingNotice (std::string text) { if (notice != text) { notice = std::move (text); repaint(); } }
@@ -509,7 +511,8 @@ private:
     std::string paramsOpen;
     ParameterBody paramBody;
     std::string refusalText, refusalRecipe, notice;
-    std::string bannerText() const { return ! refusalText.empty() ? "Refused: " + refusalText : notice; }
+    std::string bannerText() const { return ! refusalText.empty() ? (hint ? "" : "Refused: ") + refusalText : notice; }
+    bool hint = false;                   // refusalText is showHint's
     bool forcedOriginal = false;         // B is selected only because the recipe does not render
     int refusalGeneration = 0;
 };

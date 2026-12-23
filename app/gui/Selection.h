@@ -12,6 +12,10 @@
 
 namespace sv::gui {
 
+/** The two sample lists of the main window (D-61): the library's (above; the only one while Groups is closed) and the one
+    of the folder chosen in Groups (below). */
+enum class ListId { library, groups };
+
 /** What a listed row is: a catalogue sample, a virtual sample, or a reference from a restored backup that matched
     nothing yet (screen 07). */
 enum class RowKind { original, virtualSample, pending };

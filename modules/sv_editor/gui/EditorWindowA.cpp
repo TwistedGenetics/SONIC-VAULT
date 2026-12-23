@@ -3001,6 +3001,7 @@ void EditorWindowA::showRefusal (const std::vector<std::string>& reasons)
     std::string t;
     for (const auto& r : reasons) t += (t.empty() ? "" : "; ") + r;
     refusalText = t;
+    hint = false;
     refusalRecipe = model.recipeId;
     const int gen = ++refusalGeneration;
     repaint();

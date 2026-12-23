@@ -10,6 +10,7 @@ namespace {
 // Size limits for the resizable panels, as multiples of the token sizes, so a different theme scales
 // them: sidebar 0.7-1.8 x, inspector 0.85-1.7 x (its edit rows need the width), rack 0.6-1.6 x.
 constexpr int minBrowserWidth = 420, minBrowserHeight = 240, dividerHitSize = 8;
+constexpr int minHalfHeight = 150, halvesGap = 12;                 // D-61
 float minFactor (int panel) { return panel == 0 ? 0.7f : panel == 1 ? 0.85f : 0.6f; }
 float maxFactor (int panel) { return panel == 0 ? 1.8f : panel == 1 ? 1.7f : 1.6f; }
 }
@@ -18,7 +19,7 @@ float maxFactor (int panel) { return panel == 0 ? 1.8f : panel == 1 ? 1.7f : 1.6
 class Divider final : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    explicit Divider (bool vertical) : verticalLine (vertical)
+    explicit Divider (bool vertical, bool withHandle = false) : verticalLine (vertical), handle (withHandle)
     {
         setMouseCursor (vertical ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::UpDownResizeCursor);
         setRepaintsOnMouseActivity (true);
@@ -27,16 +28,25 @@ public:
     std::function<void (int delta)> onDrag;
     void paint (juce::Graphics& g) override
     {
+        const auto b = getLocalBounds();
+        if (handle)
+        {
+            // D-61: the bar between the halves is always seen, over the whole width that it moves.
+            g.setColour (theme().colour (C::raised));
+            g.fillRect (b);
+            g.setColour (theme().colour (isMouseOverOrDragging() ? C::focus : C::ink));
+            g.fillRoundedRectangle (b.toFloat().withSizeKeepingCentre (84, 4), 2);
+            return;
+        }
         if (! isMouseOverOrDragging()) return;
         g.setColour (theme().colour (C::focus));
-        const auto b = getLocalBounds();
         g.fillRect (verticalLine ? b.withSizeKeepingCentre (2, b.getHeight()) : b.withSizeKeepingCentre (b.getWidth(), 2));
     }
     void mouseDown (const juce::MouseEvent&) override { if (onDragStart) onDragStart(); }
     void mouseDrag (const juce::MouseEvent& e) override { if (onDrag) onDrag (verticalLine ? e.getDistanceFromDragStartX() : e.getDistanceFromDragStartY()); }
     void mouseDoubleClick (const juce::MouseEvent&) override { if (onDoubleClick) onDoubleClick(); }
 private:
-    bool verticalLine;
+    bool verticalLine, handle;
 };
 
 void MainComponent::InputNoter::mouseDown (const juce::MouseEvent&) { StallMonitor::get().noteInput (StallMonitor::nowMs()); }
@@ -44,7 +54,7 @@ void MainComponent::InputNoter::mouseDrag (const juce::MouseEvent&) { StallMonit
 void MainComponent::InputNoter::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) { StallMonitor::get().noteInput (StallMonitor::nowMs()); }
 
 MainComponent::MainComponent (AppModel& m)
-    : model (m), top (m), sidebar (m), browserPanel (m), inspectorPanel (m), rack (m), audition (m)
+    : model (m), top (m), sidebar (m), browserPanel (m), lowerBrowser (m, ListId::groups), upperPath (m, ListId::library), lowerPath (m, ListId::groups), inspectorPanel (m), rack (m), audition (m)
 {
     juce::Desktop::getInstance().addGlobalMouseListener (&inputNoter);
     measure = std::make_unique<MeasurePanel> (model);
@@ -66,16 +76,31 @@ MainComponent::MainComponent (AppModel& m)
         d->setTooltip ("Drag to resize. Double-click to hide or show the panel.");
         addAndMakeVisible (*d);
     }
+    // D-61: made here, shown by setGroupsArea.
+    for (auto* c : std::initializer_list<juce::Component*> { &lowerBrowser, &upperPath, &lowerPath }) addChildComponent (c);
+    halvesDivider = std::make_unique<Divider> (false, true);
+    halvesDivider->setTooltip ("Drag to share the height between Libraries and Groups. Double-click for half and half.");
+    {
+        auto startUpper = std::make_shared<int> (0);
+        halvesDivider->onDragStart = [this, startUpper] { *startUpper = halvesDivider->getY() - top.getBottom() - theme().px (S::gap); };
+        halvesDivider->onDrag = [this, startUpper] (int delta) { dragHalves (*startUpper, delta); };
+        halvesDivider->onDoubleClick = [this] { layout.upperShare = 0.5; layoutChanged(); };
+    }
+    addChildComponent (*halvesDivider);
+    upperPath.onGo = [this] (const Source& s) { goTo (ListId::library, s); };
+    lowerPath.onGo = [this] (const Source& s) { goTo (ListId::groups, s); };
+    lowerBrowser.onEditorTileDropped = [this] (std::int64_t token, std::int64_t node) { if (onEditorTileDropped) onEditorTileDropped (token, node); };
+    lowerBrowser.onOpenVirtual = [this] { if (onOpenEditor) onOpenEditor(); };
     // SV-R26: the panel updates are timed so a long interface interval can be tied to them.
-    model.onResults = [this] { StallScope s ("update browser"); syncChromeToSource(); browserPanel.updateFromModel(); top.updateFromModel(); if (packBuilder) packBuilder->repaint(); };
-    model.onSelection = [this] { StallScope s ("update inspector (selection)"); if (packBuilder) packBuilder->repaint(); inspectorPanel.updateFromModel(); rack.repaint(); audition.repaint(); browserPanel.repaint(); };
-    model.onData = [this] { StallScope s ("update inspector (data)"); sidebar.repaint(); inspectorPanel.updateFromModel(); browserPanel.repaint(); };
+    model.onResults = [this] { StallScope s ("update browser"); syncChromeToSource(); browserPanel.updateFromModel(); if (groups) { lowerBrowser.updateFromModel(); upperPath.updateFromModel(); lowerPath.updateFromModel(); } top.updateFromModel(); if (packBuilder) packBuilder->repaint(); };
+    model.onSelection = [this] { StallScope s ("update inspector (selection)"); if (packBuilder) packBuilder->repaint(); inspectorPanel.updateFromModel(); rack.repaint(); audition.repaint(); browserPanel.repaint(); lowerBrowser.repaint(); };
+    model.onData = [this] { StallScope s ("update inspector (data)"); sidebar.repaint(); if (groups) { groups->refresh(); if (shownTab == 1) collections->refresh(); upperPath.updateFromModel (true); lowerPath.updateFromModel (true); } inspectorPanel.updateFromModel(); browserPanel.repaint(); lowerBrowser.repaint(); };
     model.onStatus = [this] { StallScope s ("update top bar"); top.updateFromModel(); };
     // Stream B, component 9: the inspector's Collection tab opens the sidebar's colour and icon popover (screen 03).
     inspectorPanel.nodeInspector().onColourAndIcon = [this] (std::int64_t node) { sidebar.showColourIcon (node); };
     inspectorPanel.virtualInspector().onOpenInEditor = [this] { if (onOpenEditor) onOpenEditor(); };   // Stream B (D-51, AV-7)
     model.onTransport = [this] { audition.repaint(); if (model.playing()) rack.repaint(); };
-    model.onWaveforms = [this] { StallScope s ("repaint new waveforms"); browserPanel.repaint(); rack.repaint(); };
+    model.onWaveforms = [this] { StallScope s ("repaint new waveforms"); browserPanel.repaint(); lowerBrowser.repaint(); rack.repaint(); };
     rail.onSelect = [this] (int i)
     {
         Source s;
@@ -106,9 +131,95 @@ MainComponent::MainComponent (AppModel& m)
 
 MainComponent::~MainComponent() { juce::Desktop::getInstance().removeGlobalMouseListener (&inputNoter); stopTimer(); model.onResults = model.onSelection = model.onData = model.onStatus = model.onTransport = model.onWaveforms = nullptr; }
 
+bool MainComponent::shouldDropFilesWhenDraggedExternally (const juce::DragAndDropTarget::SourceDetails& d, juce::StringArray& files, bool& canMoveFiles)
+{
+    canMoveFiles = false;
+    if (! DraggedItems::fromVar (d.description)) return false;
+    auto* list = dynamic_cast<Browser*> (d.sourceComponent.get());
+    if (list == nullptr) return false;
+    files = list->takeDraggedFiles();
+    return ! files.isEmpty();
+}
+
+// ---- two halves, one bar (D-61) --------------------------------------------------------------------------
+void MainComponent::setGroupsArea (bool on)
+{
+    if (on == groupsArea()) return;
+    model.setGroupsBelow (on);
+    if (on)
+    {
+        groups = std::make_unique<GroupsPanel> (model);
+        groups->onChoose = [this] (std::int64_t node) { showInGroups (node); };
+        groups->onEditorTileDropped = [this] (std::int64_t token, std::int64_t node) { if (onEditorTileDropped) onEditorTileDropped (token, node); };
+        groups->onOpenChanged = [this] (bool open, bool kept)
+        {
+            model.setGroupsListOpen (open);
+            if (kept) { layout.groupsClosed = ! open; layoutChanged(); }
+            else { resized(); repaint(); }                 // open only for the time of a drag: not in the settings
+        };
+        addAndMakeVisible (*groups);
+        collections = std::make_unique<CollectionsBar> (model);
+        collections->onChoose = [this] (std::int64_t node) { goTo (ListId::library, sourceOfNode (model, node)); };
+        collections->onEditorTileDropped = groups->onEditorTileDropped;
+        collections->onExportNode = sidebar.onExportNode;
+        groups->onExportNode = sidebar.onExportNode;
+        addChildComponent (*collections);
+        groups->setOpen (! layout.groupsClosed);
+        model.setGroupsListOpen (! layout.groupsClosed);
+    }
+    else { model.setGroupsListOpen (false); groups.reset(); collections.reset(); }
+    upperPath.updateFromModel (true);
+    lowerPath.updateFromModel (true);
+    resized();
+    repaint();
+}
+
+void MainComponent::showInGroups (std::int64_t node)
+{
+    goTo (ListId::groups, sourceOfNode (model, node));
+}
+
+/** Somewhere else in one of the lists: the tree, the path and the list agree, whichever of them was clicked. */
+void MainComponent::goTo (ListId list, const Source& s)
+{
+    {
+        const AppModel::ListScope here (model, list);
+        if (! (model.source() == s)) model.setSource (s);
+    }
+    if (list == ListId::groups) { lowerBrowser.setScrollPosition (0); if (groups && groups->chosen() != s.nodeId) { if (s.nodeId > 0) groups->reveal (s.nodeId); else groups->setChosen (0); } }
+    else { browserPanel.setScrollPosition (0); syncChromeToSource(); sidebar.repaint(); }
+    if (list == ListId::groups && editor != nullptr && onChosenBehindEditor) onChosenBehindEditor();   // the library: syncChromeToSource
+}
+
+juce::Rectangle<int> MainComponent::halvesBar() const { return halvesDivider->isVisible() ? halvesDivider->getBounds() : juce::Rectangle<int>(); }
+
+void MainComponent::dragHalves (int startUpper, int delta)
+{
+    const int room = halvesDivider->getY() - (top.getBottom() + theme().px (S::gap)) + (groups ? groups->getHeight() : 0);   // both halves together
+    if (room <= 2 * minHalfHeight) return;
+    layout.upperShare = (double) juce::jlimit (minHalfHeight, room - minHalfHeight, startUpper + delta) / (double) room;
+    layoutChanged();
+}
+
+void MainComponent::setEditorView (juce::Component* view)
+{
+    if (view == editor) return;
+    if (editor != nullptr) removeChildComponent (editor);
+    editor = view;
+    if (editor != nullptr) addAndMakeVisible (*editor);
+    resized();
+    repaint();
+}
+
 void MainComponent::syncChromeToSource()
 {
+    const AppModel::ListScope here (model, ListId::library);     // the rail and the tabs are about the upper list
     const auto& src = model.source();
+    if (! (src == librarySeen))
+    {
+        librarySeen = src;                                       // whoever changed it: the sidebar sets the source itself
+        if (editor != nullptr && onChosenBehindEditor) onChosenBehindEditor();
+    }
     int railIndex = 0, tab = -1;
     switch (src.kind)
     {
@@ -123,15 +234,29 @@ void MainComponent::syncChromeToSource()
         default: break;              // All Samples, a library or one of its folders, Review: Libraries
     }
     if (rail.active != railIndex) { rail.active = railIndex; rail.repaint(); }
+    if (groups)
+    {
+        tab = -1;                                                 // each tab has a list of its own then
+        // A library, a folder on disk or the favourites chosen beside Collections or Review: that is Browse.
+        if ((listing == 3 && src.kind != SourceKind::review) || (listing == 1 && src.kind != SourceKind::collection && src.kind != SourceKind::smart))
+        {
+            listing = shownTab = 0;
+            top.activeTab = 0;
+            top.repaint();
+            resized();
+        }
+    }
+    if (collections) collections->setChosen (src.kind == SourceKind::collection || src.kind == SourceKind::smart ? src.nodeId : 0);
     if (top.sourceTab != tab) { top.sourceTab = tab; top.repaint(); }
 }
 
-void MainComponent::refreshAll() { syncChromeToSource(); top.updateFromModel(); browserPanel.updateFromModel(); inspectorPanel.updateFromModel(); sidebar.repaint(); rack.repaint(); audition.repaint(); }
+void MainComponent::refreshAll() { syncChromeToSource(); top.updateFromModel(); browserPanel.updateFromModel(); if (groups) { groups->refresh(); lowerBrowser.updateFromModel(); upperPath.updateFromModel (true); lowerPath.updateFromModel (true); } inspectorPanel.updateFromModel(); sidebar.repaint(); rack.repaint(); audition.repaint(); }
 
 void MainComponent::showTab (int tab)
 {
+    const AppModel::ListScope here (model, ListId::library);     // the tabs change the upper samples only (D-61)
     phaseMessage.clear();
-    if (tab == 1) phaseMessage = "Collections, folders and projects are in the sidebar: make one with New at the end of your groups (or the + beside a group), and drag samples onto it.";
+    if (tab == 1 && ! groups) phaseMessage = "Collections, folders and projects are in the sidebar: make one with New at the end of your groups (or the + beside a group), and drag samples onto it.";
     // Shown only where no pack builder panel is connected (makePackBuilder; the app's window always connects one)
     if (tab == 2) phaseMessage = juce::String::fromUTF8 ("Pack builder: export a collection or pack project with File \xE2\x80\xBA Export, or build a kit with File \xE2\x80\xBA Kit Builder.");
     // SV-BETA-011 (D-57): the Collections and Pack builder tabs cover the browser; they do not change what it lists. Setting
@@ -140,7 +265,23 @@ void MainComponent::showTab (int tab)
     // selection and scroll position while the other is shown. A click on Browse while in Browse goes to All Samples, as before.
     auto now = [this] { return Listed { model.source(), model.selection(), browserPanel.scrollPosition() }; };
     auto show = [this] (const Listed& l) { model.returnTo (l.source, l.selection); browserPanel.setScrollPosition (l.scroll); };
-    if (tab == 3)
+    if (groups)
+    {
+        // D-61: Browse, Collections and Review each keep what they listed; the Pack builder covers the upper samples.
+        auto& kept = [&]() -> std::optional<Listed>& { return listing == 1 ? collectionList : listing == 3 ? reviewList : browseList; }();
+        if (tab != 2 && tab != listing)
+        {
+            kept = now();
+            listing = tab;
+            Listed first;
+            if (tab == 1) first.source.kind = SourceKind::collection;     // none chosen yet
+            if (tab == 3) { first.source.kind = SourceKind::review; first.source.label = "Needs review (conflicting or weak evidence)"; }
+            show ((tab == 1 ? collectionList : tab == 3 ? reviewList : browseList).value_or (first));
+        }
+        else if (tab == 0 && shownTab == 0) model.setSource (Source());
+        if (tab == 1) collections->refresh();
+    }
+    else if (tab == 3)
     {
         if (listing != 3)
         {
@@ -165,7 +306,7 @@ void MainComponent::showTab (int tab)
     if (top.activeTab != tab) { top.activeTab = tab; top.repaint(); }   // SV-ENG-004: a command that shows a tab lights it, as a click does
     syncChromeToSource();
     browserPanel.setVisible (phaseMessage.isEmpty());
-    inspectorPanel.setVisible (phaseMessage.isEmpty() && ! layout.inspectorHidden);
+    inspectorPanel.setVisible ((phaseMessage.isEmpty() || groups) && ! layout.inspectorHidden);
     packBuilder.reset();   // Stream F hook (D-51): the Pack builder tab's panel covers the message area
     if (tab == 2 && makePackBuilder) { packBuilder = makePackBuilder(); if (packBuilder) addAndMakeVisible (*packBuilder); }
     resized();
@@ -219,7 +360,13 @@ void MainComponent::setPanelHidden (Panel p, bool hidden)
     layoutChanged();
 }
 
-void MainComponent::setPanelLayout (const PanelLayout& l) { layout = l; resized(); repaint(); }
+void MainComponent::setPanelLayout (const PanelLayout& l)
+{
+    layout = l;
+    if (groups && groups->isOpen() == layout.groupsClosed) { groups->setOpen (! layout.groupsClosed); model.setGroupsListOpen (! layout.groupsClosed); }
+    resized();
+    repaint();
+}
 void MainComponent::resetPanelSizes() { layout = PanelLayout {}; layoutChanged(); }
 void MainComponent::layoutChanged() { resized(); repaint(); if (onLayoutChanged) onLayoutChanged(); }
 
@@ -252,14 +399,6 @@ void MainComponent::resized()
     audition.setBounds (r.removeFromBottom (t.px (S::auditionHeight)));
     r.removeFromBottom (gap);
 
-    // Panels give way to the browser when the window is small: the browser keeps a minimum size.
-    int rackH = layout.rackHidden ? 0 : sizeOf (Panel::rack);
-    rackH = std::max (0, std::min (rackH, r.getHeight() - gap - minBrowserHeight));
-    rack.setVisible (rackH > 0);
-    rack.setBounds (r.removeFromBottom (rackH));
-    const auto rackGap = r.removeFromBottom (gap);
-    rackDivider->setBounds (rackGap.withSizeKeepingCentre (rackGap.getWidth(), dividerHitSize));
-
     int sideW = layout.sidebarHidden ? 0 : sizeOf (Panel::sidebar);
     int inspW = layout.inspectorHidden ? 0 : sizeOf (Panel::inspector);
     const int spare = r.getWidth() - 2 * gap - minBrowserWidth;
@@ -270,19 +409,70 @@ void MainComponent::resized()
         inspW -= fromInspector;
         sideW = std::max (0, sideW - (over - fromInspector));
     }
+    const auto roomBefore = editorRoom;
+    editorRoom = r.withTrimmedLeft (sideW + gap);
+
+    // Panels give way to the browser when the window is small: the browser keeps a minimum size.
+    const bool halves = groups != nullptr;
+    const bool lowerOpen = halves && groups->isOpen();
+    int rackH = layout.rackHidden || editor != nullptr ? 0 : sizeOf (Panel::rack);
+    rackH = std::max (0, std::min (rackH, r.getHeight() - gap - (lowerOpen ? 2 * minHalfHeight + halvesGap : minBrowserHeight)));
+    rack.setVisible (rackH > 0);
+    rack.setBounds (r.removeFromBottom (rackH));
+    const auto rackGap = editor != nullptr ? juce::Rectangle<int>() : r.removeFromBottom (gap);
+    rackDivider->setVisible (editor == nullptr);
+    rackDivider->setBounds (rackGap.withSizeKeepingCentre (rackGap.getWidth(), dividerHitSize));
+
     sidebar.setVisible (sideW > 0);
-    sidebar.setBounds (r.removeFromLeft (sideW));
+    auto side = r.removeFromLeft (sideW);
     const auto sideGap = r.removeFromLeft (gap);
     sidebarDivider->setBounds (sideGap.withSizeKeepingCentre (dividerHitSize, sideGap.getHeight()));
-    inspectorPanel.setVisible (inspW > 0 && phaseMessage.isEmpty());
+    inspectorPanel.setVisible (editor == nullptr && inspW > 0 && (phaseMessage.isEmpty() || halves));
     inspectorPanel.setBounds (r.removeFromRight (inspW));
     const auto inspGap = r.removeFromRight (gap);
+    inspectorDivider->setVisible (editor == nullptr);
     inspectorDivider->setBounds (inspGap.withSizeKeepingCentre (dividerHitSize, inspGap.getHeight()));
+
+    // D-61: the same height is taken from the folder lists and the sample lists, so one bar moves both.
+    juce::Rectangle<int> lowerSide, lower;
+    if (halves)
+    {
+        const int room = r.getHeight() - halvesGap;
+        const int lowerH = ! lowerOpen ? groups->headingHeight()
+                                       : room - juce::jlimit (std::min (minHalfHeight, room / 2), std::max (room / 2, room - minHalfHeight), juce::roundToInt (layout.upperShare * room));
+        lowerSide = side.removeFromBottom (lowerH);
+        lower = r.removeFromBottom (lowerH);
+        side.removeFromBottom (halvesGap);
+        r.removeFromBottom (halvesGap);
+        halvesDivider->setBounds (side.getX(), r.getBottom(), (editor != nullptr ? side.getWidth() : r.getRight() - side.getX()), halvesGap);
+        groups->setBounds (lowerSide);
+    }
+    halvesDivider->setVisible (lowerOpen && (editor == nullptr || sideW > 0));
+    if (groups) groups->setVisible (sideW > 0);
+    sidebar.setBounds (side);
+    phaseArea = halves ? r : r.getUnion (inspectorPanel.getBounds());
+    upperPath.setVisible (halves && editor == nullptr && phaseMessage.isEmpty());
+    lowerPath.setVisible (lowerOpen && editor == nullptr);
+    lowerBrowser.setVisible (lowerOpen && editor == nullptr);
+    browserPanel.setVisible (editor == nullptr && phaseMessage.isEmpty());
+    if (collections)
+    {
+        const bool shown = shownTab == 1 && editor == nullptr;
+        collections->setVisible (shown);
+        if (shown) collections->setBounds (r.removeFromTop (std::min (collections->idealHeight (r.getWidth()), r.getHeight() * 2 / 5)));
+    }
+    if (halves)
+    {
+        upperPath.setBounds (r.removeFromTop (ListPath::height));
+        lowerPath.setBounds (lower.removeFromTop (std::min (ListPath::height, lower.getHeight())));
+        lowerBrowser.setBounds (lower);
+    }
     browserPanel.setBounds (r);
-    phaseArea = browserPanel.getBounds().getUnion (inspectorPanel.getBounds());
-    if (packBuilder) packBuilder->setBounds (phaseArea);   // Stream F hook (D-51)
+    if (packBuilder) { packBuilder->setVisible (editor == nullptr); packBuilder->setBounds (phaseArea); }   // Stream F hook (D-51)
     if (measure) measure->place (browserPanel.getBounds());
-    for (auto* d : { sidebarDivider.get(), inspectorDivider.get(), rackDivider.get() }) d->toFront (false);
+    for (auto* d : { sidebarDivider.get(), inspectorDivider.get(), rackDivider.get(), halvesDivider.get() }) d->toFront (false);
+    if (editor != nullptr) editor->setBounds (editorRoom);
+    if (editorRoom != roomBefore && onEditorAreaChanged) onEditorAreaChanged();
 }
 
 bool MainComponent::keyPressed (const juce::KeyPress& k)
@@ -334,8 +524,9 @@ bool MainComponent::keyPressed (const juce::KeyPress& k)
     // SV-BETA-022: Command-A and Escape are the browser's while nothing else has the keyboard (the sidebar and the inspector
     // take the focus when they are clicked; a text field uses both itself).
     if ((k == juce::KeyPress::escapeKey || ((k.getKeyCode() == 'A' || k.getKeyCode() == 'a') && k.getModifiers().isCommandDown()))
-        && (sidebar.hasKeyboardFocus (true) || inspectorPanel.hasKeyboardFocus (true) || ! browserPanel.isVisible())) return false;
-    return browserPanel.keyPressed (k);
+        && (sidebar.hasKeyboardFocus (true) || (groups && groups->hasKeyboardFocus (true)) || inspectorPanel.hasKeyboardFocus (true) || ! activeBrowser().isVisible())) return false;
+    if (k == juce::KeyPress (juce::KeyPress::upKey, juce::ModifierKeys::commandModifier, 0) && groups) return pathOf (model.activeList()).goUp();   // as in the Finder
+    return activeBrowser().keyPressed (k);
 }
 
 void MainComponent::paintOverChildren (juce::Graphics&)

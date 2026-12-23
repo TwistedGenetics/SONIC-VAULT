@@ -1,0 +1,601 @@
+#include "GroupsSelfTest.h"
+#include "AppModel.h"
+#include "GroupsPanel.h"
+#include "MainComponent.h"
+#include "Synthetic.h"
+#include "sv/contracts/PcmAccess.h"
+#include "sv/core/Hash.h"
+#include "sv/core/Util.h"
+#include "sv/db/Database.h"
+#include "sv/editor/RecipeStore.h"
+#include "sv/library/Library.h"
+#include "sv/recipe/Recipe.h"
+#include <algorithm>
+#include <atomic>
+#include <cstdio>
+#include <fstream>
+#include <thread>
+
+namespace sv::gui {
+namespace fs = std::filesystem;
+namespace {
+double nowMs() { return juce::Time::getMillisecondCounterHiRes(); }
+juce::String u8 (const char* s) { return juce::String::fromUTF8 (s); }
+}
+
+struct GroupsSelfTest::Impl
+{
+    fs::path out;
+    std::function<void (int)> done;
+    std::unique_ptr<AppModel> m;
+    std::unique_ptr<MainComponent> main;
+    int checks = 0, failures = 0;
+    std::atomic<bool> stopping { false };
+    std::thread worker;
+
+    // ---- the worker's side
+    void on (std::function<void()> f)
+    {
+        if (stopping) return;
+        auto ready = std::make_shared<juce::WaitableEvent>();
+        juce::MessageManager::callAsync ([f = std::move (f), ready] { f(); ready->signal(); });
+        while (! ready->wait (50)) if (stopping) return;
+    }
+    bool ask (const std::function<bool()>& f) { auto r = std::make_shared<bool> (false); on ([f, r] { *r = f(); }); return *r; }
+    bool until (const std::function<bool()>& f, int ms = 5000)
+    {
+        for (int waited = 0; waited < ms && ! stopping; waited += 15) { if (ask (f)) return true; juce::Thread::sleep (15); }
+        return false;
+    }
+    void rest (int ms = 60) { juce::Thread::sleep (ms); }
+    void settle() { (void) until ([this] { return ! m->scanRunning() && ! m->countsBusy(); }, 20000); rest (40); }
+    void check (bool ok, const std::string& what)
+    {
+        std::fprintf (stdout, "%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
+        std::fflush (stdout);
+        ++checks;
+        if (! ok) ++failures;
+    }
+
+    // ---- hands: everything through the window's peer
+    juce::int64 clock = 0;
+    static constexpr int left = juce::ModifierKeys::leftButtonModifier, right = juce::ModifierKeys::rightButtonModifier, alt = juce::ModifierKeys::altModifier, cmd = juce::ModifierKeys::commandModifier,
+                         shift = juce::ModifierKeys::shiftModifier;
+    juce::Point<float> hand;
+    int held = 0;
+    void event (juce::Point<float> at, int mods)
+    {
+        clock = std::max (clock + 12, juce::Time::currentTimeMillis());
+        hand = at; held = mods;
+        if (auto* peer = main->getPeer())
+            peer->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, at, juce::ModifierKeys (mods), juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation, clock);
+    }
+    juce::Point<float> in (juce::Component& c, juce::Point<float> p) { return main->getLocalPoint (&c, p); }
+    void click (juce::Point<float> at, int button = left, int times = 1)
+    {
+        clock = std::max (clock, juce::Time::currentTimeMillis()) + 1000;
+        for (int i = 0; i < times; ++i) { event (at, 0); event (at, button); event (at, 0); }
+    }
+    void glide (juce::Point<float> to, int mods) { const auto from = hand; for (int i = 1; i <= 6; ++i) event (from + (to - from) * ((float) i / 6.0f), mods); }
+    void key (int code, int mods = 0, juce::juce_wchar text = 0) { if (auto* peer = main->getPeer()) peer->handleKeyPress (juce::KeyPress (code, juce::ModifierKeys (mods), text)); }
+    void type (const juce::String& s) { for (auto p = s.getCharPointer(); ! p.isEmpty(); ++p) key ((int) juce::CharacterFunctions::toUpperCase (*p), 0, *p); }
+
+    // ---- the tree
+    GroupsPanel& tree() { return *main->groupsPanel(); }
+    juce::Point<float> rowAt (std::int64_t node, float part = 0.5f) { (void) tree().scrollToRow (node); const auto r = tree().rowBounds (node).toFloat(); return in (tree(), { r.getX() + r.getWidth() * 0.55f, r.getY() + r.getHeight() * part }); }
+    bool shown (std::int64_t node) { return ! tree().rowBounds (node).isEmpty(); }
+    std::int64_t node (virt::NodeKind kind, const std::string& name, std::optional<std::int64_t> parent)
+    {
+        virt::NewNode n;
+        n.kind = kind; n.name = name;
+        if (parent) n.parent = virt::NodeId { *parent };
+        std::int64_t id = 0;
+        m->organise ("self-test", [&]() -> sv::Result<void> { auto r = m->organisation().create (n); if (! r) return r.error(); id = r->value; return {}; });
+        return id;
+    }
+    void put (std::int64_t where, const std::vector<virt::ItemRef>& refs)
+    { m->organise ("self-test", [&]() -> sv::Result<void> { auto r = m->organisation().addItems (virt::NodeId { where }, refs); if (! r) return r.error(); return {}; }); }
+    std::vector<std::int64_t> kids (std::optional<std::int64_t> parent)
+    {
+        std::vector<std::int64_t> v;
+        if (auto r = m->organisation().children (parent ? std::optional<virt::NodeId> (virt::NodeId { *parent }) : std::nullopt)) for (auto n : *r) v.push_back (n.value);
+        return v;
+    }
+    std::vector<std::int64_t> dividers() { std::vector<std::int64_t> v; for (auto n : kids ({})) if (m->organisation().node (virt::NodeId { n })->kind == virt::NodeKind::group) v.push_back (n); return v; }
+    std::string nameOf (std::int64_t n) { auto i = m->organisation().node (virt::NodeId { n }); return i ? i->name : std::string ("(gone)"); }
+    std::vector<virt::ItemRef> refs (std::int64_t n) { std::vector<virt::ItemRef> v; if (auto r = m->organisation().items (virt::NodeId { n })) for (auto& i : *r) v.push_back (i.ref); return v; }
+    bool closed (std::int64_t n) { return m->database().scalarInt ("SELECT collapsed FROM collection_nodes WHERE id = " + std::to_string (n)) == 1; }
+    std::string stored() { return m->database().scalarText ("SELECT group_concat(x, '|') FROM (SELECT id || ':' || COALESCE(parent_id, 0) || ':' || name || ':' || sort_key || ':' || COALESCE(icon_id, 0) || ':' || COALESCE(colour, '') AS x FROM collection_nodes ORDER BY id)"
+                                                          ) + "#" + m->database().scalarText ("SELECT group_concat(x, '|') FROM (SELECT node_id || ':' || COALESCE(sample_id, 0) || ':' || COALESCE(virtual_id, 0) || ':' || sort_key AS x FROM collection_items ORDER BY id)"); }
+    template <class T> T* open() { for (int i = main->getNumChildComponents(); --i >= 0;) if (auto* c = dynamic_cast<T*> (main->getChildComponent (i)); c != nullptr && c->isVisible()) return c; return nullptr; }
+    /** A button with this text in the component, clicked with the mouse. */
+    bool press (juce::Component& c, const juce::String& text)
+    {
+        for (auto* k : c.getChildren())
+            if (auto* b = dynamic_cast<juce::Button*> (k); b != nullptr && b->isVisible() && b->getButtonText() == text) { click (in (*b, b->getLocalBounds().toFloat().getCentre())); return true; }
+        return false;
+    }
+    /** An entry of the row menu that is open, by its first words, clicked. */
+    bool pick (const juce::String& text)
+    {
+        auto* menu = open<OrgMenu>();
+        if (menu == nullptr) return false;
+        const int i = menu->indexOfText (text);
+        if (i < 0) return false;
+        click (in (*menu, { (float) menu->panel().getX() + 60, (float) menu->itemTop (i) + 14 }));
+        return true;
+    }
+    void snap (const std::string& name, float scale = 1.0f)
+    {
+        const auto img = main->createComponentSnapshot (main->getLocalBounds(), true, scale);
+        juce::File file (juce::String::fromUTF8 (pathToUtf8 (out / name).c_str()));
+        file.deleteFile();
+        juce::FileOutputStream f (file);
+        std::fprintf (stdout, "%s %s\n", f.openedOk() && juce::PNGImageFormat().writeImageToStream (img, f) ? "rendered" : "COULD NOT RENDER", name.c_str());
+    }
+    void start (const std::string& folder, bool samples)
+    {
+        std::error_code ec;
+        fs::remove_all (out / folder, ec);
+        if (samples) svault::generateLibrary (out / folder / "Samples", 24, 5);
+        else fs::create_directories (out / folder / "data");
+        AppModel::Options o;
+        o.database = out / folder / "data" / "library.sqlite"; o.peaks = out / folder / "data" / "peaks.sqlite";
+        o.audio = false; o.simulatedAudio = true; o.watchFolders = false; o.autoUpdate = false;
+        reopen (o);
+        if (samples) (void) m->addLibraries ({ out / folder / "Samples" });
+    }
+    AppModel::Options options;
+    void reopen (AppModel::Options o)
+    {
+        main.reset(); m.reset();
+        options = o;
+        m = std::make_unique<AppModel> (o);
+        m->setOrganisationSidebar (true);
+        m->setIconFolder (o.database.parent_path() / "icons");
+        main = std::make_unique<MainComponent> (*m);
+        main->setSize (1440, 900);
+        main->setGroupsArea (true);
+        main->addToDesktop (0);
+        main->setVisible (true);
+    }
+    /** The whole tree and the rows of one list are drawn: how long, in ms. */
+    double drawn (juce::Component& c) { juce::Image img (juce::Image::ARGB, c.getWidth(), c.getHeight(), true); juce::Graphics g (img); const auto a = nowMs(); c.paintEntireComponent (g, true); return nowMs() - a; }
+    void steps();
+    void large();
+};
+
+void GroupsSelfTest::Impl::steps()
+{
+    using Ids = std::vector<std::int64_t>;
+    using K = virt::NodeKind;
+    using Kind = virt::ItemRef::Kind;
+    on ([&] { start ("library", true); });
+    rest (100);
+    settle();
+    Ids s;
+    std::int64_t jungle = 0, breaks = 0, amen = 0, pads = 0, next = 0, drums = 0, edited = 0, variation = 0;
+    on ([&]
+    {
+        auto st = m->database().prepare ("SELECT id FROM sample_files ORDER BY id");
+        while (st.step()) s.push_back (st.int64 (0));
+        check (tree().rowCount() == 0 && dividers().empty(), "a new library has no dividers: nothing is made by itself");
+        snap ("groups-1-empty.png");
+        // made by hand: the name is typed where the row is
+        (void) tree().create (std::nullopt, K::group);
+        type ("Jungle Samples");
+        key (juce::KeyPress::returnKey);
+    });
+    rest();
+    on ([&]
+    {
+        const auto d = dividers();
+        check (s.size() == 24 && d.size() == 1 && nameOf (d[0]) == "Jungle Samples" && tree().renameField() == nullptr && tree().chosen() == d[0], "a divider made and named where it is");
+        if (d.empty()) return;
+        jungle = d[0];
+        click (rowAt (jungle), right);                                     // the menu, with the mouse
+        check (open<OrgMenu>() != nullptr && pick ("New folder inside"), "its menu offers a new folder inside");
+        type ("Breaks"); key (juce::KeyPress::returnKey);
+    });
+    rest();
+    if (jungle == 0) return;
+    on ([&]
+    {
+        const auto k = kids (jungle);
+        breaks = k.empty() ? 0 : k[0];
+        check (breaks > 0 && nameOf (breaks) == "Breaks" && shown (breaks), "the folder is in it, named");
+        click (rowAt (breaks));
+        key ('N', cmd | shift);                                            // the keyboard: a folder in the chosen folder
+        type ("Amen"); key (juce::KeyPress::returnKey);
+        const auto a = kids (breaks);
+        amen = a.empty() ? 0 : a[0];
+        check (amen > 0 && nameOf (amen) == "Amen" && shown (amen), "a subfolder made with the keyboard");
+        m->undo();
+        check (kids (breaks).empty() || nameOf (amen) != "Amen", "Undo takes back the last step");
+        m->redo();
+        pads = node (K::folder, "Pads", jungle);
+        next = node (K::group, "Next Track", {});
+        drums = node (K::folder, "Drums", next);
+        edited = node (K::folder, "Edited", drums);
+        put (breaks, { { Kind::sample, s[0] }, { Kind::sample, s[1] } });
+        auto st = m->database().prepare ("SELECT uuid, lower(hex(audio_hash)), sample_rate, channels, frames FROM sample_files WHERE id = ?1");
+        st.bind (1, s[2]); st.step();
+        auto recipe = recipe::makeNeutral ({ st.text (0), contracts::hashText (st.text (1)), st.int64 (2), st.int64 (3), st.int64 (4) });
+        recipe.region.endFrame = st.int64 (4) / 2;
+        st.reset();
+        if (const auto v = editor::RecipeStore (m->database()).create (s[2], "Two bars", recipe)) variation = v->id;
+        put (breaks, { { Kind::virtualSample, variation } });
+        m->rebuildTree();
+        click (rowAt (breaks));
+    });
+    settle();
+    on ([&]
+    {
+        AppModel::ListScope g (*m, ListId::groups);
+        check (variation > 0 && m->source().nodeId == breaks && m->resultCount() == 3, "a click on a folder shows its samples below, edited ones too (" + std::to_string (m->resultCount()) + ")");
+        snap ("groups-2-tree.png");
+    });
+
+    // open and closed, kept
+    on ([&]
+    {
+        click (in (tree(), tree().chevronOf (breaks).toFloat()));
+        check (closed (breaks) && ! shown (amen), "the mark in front of a folder closes it");
+        click (rowAt (jungle), left, 2);
+        check (closed (jungle) && ! shown (breaks), "a double-click closes a divider");
+        auto o = options;
+        reopen (o);
+        check (closed (jungle) && tree().rowCount() == 4 && ! shown (breaks), "closed ones are still closed after a restart, and the order is the same");
+        click (in (tree(), tree().chevronOf (jungle).toFloat()));
+        click (in (tree(), tree().chevronOf (breaks).toFloat()));
+        check (shown (amen), "and they open again");
+    });
+    settle();
+
+    // finding
+    on ([&]
+    {
+        auto& f = tree().findField();
+        click (in (f, f.getLocalBounds().toFloat().getCentre()));
+        type ("edi NEXT");
+        check (tree().rowCount() == 3 && shown (edited) && ! shown (breaks) && tree().foundText() == "1 found", "Find in Groups: words of the name and of where it is, in any order (" + tree().foundText().toStdString() + ")");
+        key (juce::KeyPress::escapeKey);
+        check (f.isEmpty() && tree().rowCount() >= 7, "Escape shows everything again");
+    });
+
+    // keyboard
+    on ([&]
+    {
+        click (rowAt (jungle));
+        key (juce::KeyPress::downKey); const bool one = tree().chosen() == breaks;
+        key (juce::KeyPress::leftKey); const bool shut = closed (breaks);
+        key (juce::KeyPress::rightKey); const bool openAgain = ! closed (breaks);
+        key (juce::KeyPress::rightKey); const bool inside = tree().chosen() == amen;
+        key (juce::KeyPress::leftKey); const bool up = tree().chosen() == breaks;
+        key (juce::KeyPress::endKey); const bool end = tree().chosen() == edited;
+        key (juce::KeyPress::homeKey);
+        check (one && shut && openAgain && inside && up && end && tree().chosen() == jungle, "arrows, Home and End go through the tree, open and close");
+        click (rowAt (pads));
+        key (juce::KeyPress::upKey, alt);
+        check (kids (jungle) == Ids { pads, breaks }, "Option with an arrow moves a folder one place");
+        m->undo();
+        key (juce::KeyPress::returnKey);
+        type ("Pads and strings"); key (juce::KeyPress::escapeKey);
+        check (nameOf (pads) == "Pads" && kids (jungle) == Ids { breaks, pads }, "Return renames in place; Escape keeps the old name");
+    });
+
+    // ---- dragging rows
+    std::string before;
+    on ([&]
+    {
+        before = stored();
+        event (rowAt (pads), 0); event (hand, left);
+        glide (rowAt (breaks, 0.1f), left);
+        snap ("groups-3-reorder.png");
+        event (hand, 0);
+        check (kids (jungle) == Ids { pads, breaks }, "a folder dragged before another one");
+        m->undo();
+        event (rowAt (pads), 0); event (hand, left); glide (rowAt (breaks, 0.5f), left); event (hand, 0);
+        check (kids (breaks) == Ids { amen, pads }, "dragged on the middle of a folder it goes inside");
+        m->undo();
+        event (rowAt (breaks), 0); event (hand, left); glide (rowAt (pads, 0.95f), left); event (hand, 0);
+        check (kids (jungle) == Ids { pads, breaks }, "dragged after another one");
+        m->undo();
+        event (rowAt (pads), 0); event (hand, left); glide (rowAt (drums, 0.5f), left | alt); event (hand, left | alt); event (hand, alt);
+        const auto k = kids (drums);
+        check (kids (jungle) == Ids { breaks, pads } && k.size() == 2 && nameOf (k[1]).rfind ("Pads", 0) == 0, "with Option it is copied: the first one stays (" + (k.size() == 2 ? nameOf (k[1]) : std::string ("none")) + ")");
+        m->undo();
+        event (rowAt (next), 0); event (hand, left); glide (rowAt (jungle, 0.2f), left); event (hand, 0);
+        check (dividers() == Ids { next, jungle }, "dividers change places");
+        m->undo();
+        event (rowAt (breaks), 0); event (hand, left); glide (rowAt (amen, 0.5f), left); event (hand, 0);
+        check (stored() == before, "a folder is not put into itself, and Undo took every move back exactly");
+        event (rowAt (pads), 0); event (hand, left); glide (rowAt (breaks, 0.5f), left); key (juce::KeyPress::escapeKey); event (hand, 0);
+        check (stored() == before, "Escape during a drag moves nothing");
+        event (rowAt (pads), 0); event (hand, left); glide (rowAt (next, 0.5f), left); event (hand, 0);
+        check (kids (next).size() == 2, "a folder dragged on another divider goes into it");
+        m->undo();
+    });
+
+    // ---- samples
+    auto listRow = [&] (ListId l, int row) { auto& b = l == ListId::groups ? main->groupsBrowser() : main->browser(); return in (b, b.boundsOfRow (row).getCentre()); };
+    on ([&] { main->browser().setScrollPosition (0); click (listRow (ListId::library, 4)); });
+    settle();
+    std::int64_t picked = 0;
+    on ([&]
+    {
+        picked = m->selectedId().value_or (0);
+        event (listRow (ListId::library, 4), 0); event (hand, left); glide (rowAt (amen), left);
+    });
+    rest (80);
+    on ([&] { snap ("groups-4-sample.png"); event (hand, 0); });
+    (void) until ([&] { return ! refs (amen).empty(); }, 1500);
+    on ([&]
+    {
+        check (refs (amen) == std::vector<virt::ItemRef> { { Kind::sample, picked } }, "a sample dragged from the library list on a folder is added to it");
+        check (tree().chosen() == amen, "and the lower half shows where it went");
+        click (rowAt (breaks));
+    });
+    settle();
+    on ([&] { click (listRow (ListId::groups, 2)); });                     // the edited sample
+    settle();
+    on ([&] { event (listRow (ListId::groups, 2), 0); event (hand, left); glide (rowAt (pads), left); });
+    rest (80);
+    on ([&] { event (hand, 0); });
+    (void) until ([&] { return ! refs (pads).empty(); }, 1500);
+    on ([&]
+    {
+        check (refs (pads) == std::vector<virt::ItemRef> { { Kind::virtualSample, variation } } && refs (breaks).size() == 2, "an edited sample dragged from one Groups folder to another is moved, the same one");
+        m->undo();
+        check (refs (pads).empty() && refs (breaks).size() == 3, "Undo puts it back");
+    });
+    settle();
+    on ([&] { event (listRow (ListId::groups, 2), 0); event (hand, left); glide (rowAt (pads), left | alt); });
+    rest (80);
+    on ([&] { event (hand, left | alt); event (hand, alt); });
+    (void) until ([&] { return ! refs (pads).empty(); }, 1500);
+    on ([&]
+    {
+        const auto r = refs (pads);
+        check (r.size() == 1 && r[0].kind == Kind::virtualSample && r[0].id != variation && refs (breaks).size() == 3, "with Option it is copied: an independent edited sample, and the first stays");
+        m->undo();
+    });
+    settle();
+
+    // ---- closed ones open during a drag, and close again
+    auto file = [&] (std::int64_t id) { return juce::StringArray { juce::String::fromUTF8 (pathToUtf8 (m->absolutePath (id)).c_str()) }; };
+    auto over = [&] (const juce::StringArray& files, juce::Point<float> at) { juce::ComponentPeer::DragInfo i; i.files = files; i.position = at.toInt(); if (auto* p = main->getPeer()) (void) p->handleDragMove (i); hand = at; };
+    auto release = [&] (const juce::StringArray& files) { juce::ComponentPeer::DragInfo i; i.files = files; i.position = hand.toInt(); if (auto* p = main->getPeer()) (void) p->handleDragDrop (i); };
+    auto away = [&] { over (file (s[5]), in (main->topBar(), { 20, 20 })); };
+    on ([&]
+    {
+        (void) m->organisation().setCollapsed (virt::NodeId { next }, true); (void) m->organisation().setCollapsed (virt::NodeId { drums }, true);
+        m->rebuildTree();
+        over (file (s[5]), rowAt (next));
+    });
+    check (until ([&] { return shown (drums); }, 3000), "a closed divider opens while something is held on it");
+    on ([&] { check (closed (next), "(opened for the drag only, not stored)"); over (file (s[5]), rowAt (drums).translated (1, 1)); over (file (s[5]), rowAt (drums)); });
+    check (until ([&] { return shown (edited); }, 3000), "and a closed folder in it");
+    on ([&] { snap ("groups-5-opened-by-drag.png"); away(); });
+    check (until ([&] { return ! shown (drums); }, 3000) && ask ([&] { return closed (next) && closed (drums); }), "left without dropping, both close again");
+    on ([&] { over (file (s[5]), rowAt (next)); });
+    (void) until ([&] { return shown (drums); }, 3000);
+    on ([&] { over (file (s[5]), rowAt (drums).translated (1, 1)); over (file (s[5]), rowAt (drums)); });
+    (void) until ([&] { return shown (edited); }, 3000);
+    on ([&] { over (file (s[5]), rowAt (edited)); release (file (s[5])); });
+    rest();
+    on ([&] { check (refs (edited) == std::vector<virt::ItemRef> { { Kind::sample, s[5] } } && ! closed (next) && ! closed (drums) && shown (edited), "dropped in it, the way there stays open"); });
+
+    // ---- a divider asks for a folder
+    on ([&] { over (file (s[6]), rowAt (next)); release (file (s[6])); });
+    rest();
+    on ([&]
+    {
+        auto* d = open<OrgDialog>();
+        check (d != nullptr && refs (next).empty() && kids (next).size() == 1, "a sample dropped on a divider: a new folder is asked for, nothing is made yet");
+        snap ("groups-6-divider-asks.png");
+        key ('A', cmd, 'a');
+        type ("Tops");
+        check (d != nullptr && press (*d, "Create and add"), "(its button)");
+        const auto k = kids (next);
+        check (k.size() == 2 && nameOf (k[1]) == "Tops" && refs (k[1]) == std::vector<virt::ItemRef> { { Kind::sample, s[6] } }, "the folder is made in the divider and the sample is in it");
+        m->undo();
+        check (kids (next).size() == 1, "one Undo takes back both");
+        over (file (s[6]), rowAt (next)); release (file (s[6]));
+    });
+    rest();
+    on ([&] { if (auto* d = open<OrgDialog>()) (void) press (*d, "Cancel"); check (kids (next).size() == 1, "Cancel makes nothing"); });
+
+    // ---- the closed panel
+    int low = 0;
+    on ([&] { click (in (tree(), { 80, 12 })); low = tree().getHeight(); check (! tree().isOpen() && low == tree().headingHeight(), "a click on the heading closes Groups to the heading"); over (file (s[7]), in (tree(), { 80, 14 })); });
+    check (until ([&] { return tree().isOpen() && tree().getHeight() > low; }, 3000), "closed, it opens while something is held on its heading");
+    on ([&] { away(); });
+    check (until ([&] { return ! tree().isOpen() && tree().getHeight() == low; }, 3000), "and closes again when the drag goes away");
+    on ([&] { over (file (s[7]), in (tree(), { 80, 14 })); });
+    (void) until ([&] { return tree().isOpen(); }, 3000);
+    on ([&] { over (file (s[7]), rowAt (pads)); release (file (s[7])); });
+    rest();
+    on ([&] { check (refs (pads).size() == 1 && tree().isOpen(), "dropped in a folder, Groups stays open"); });
+
+    // ---- pictures
+    fs::path picture = out / "library" / "artwork.png", wrong = out / "library" / "notes.png", large = out / "library" / "large.png";
+    auto drawPng = [] (const fs::path& p, int w, int h)
+    {
+        juce::Image img (juce::Image::ARGB, w, h, true);
+        { juce::Graphics g (img); g.setGradientFill (juce::ColourGradient (juce::Colours::orange, 0, 0, juce::Colours::teal, (float) w, (float) h, false)); g.fillEllipse (img.getBounds().toFloat()); }
+        juce::File f (juce::String::fromUTF8 (pathToUtf8 (p).c_str()));
+        juce::FileOutputStream o (f);
+        juce::PNGImageFormat().writeImageToStream (img, o);
+    };
+    drawPng (picture, 300, 150); drawPng (large, 4096, 2048);
+    { std::ofstream (wrong) << "not a picture"; }
+    const auto kept = sha256Hex (juce::File (juce::String::fromUTF8 (pathToUtf8 (picture).c_str())).loadFileAsString().toStdString());
+    auto iconOf = [&] (std::int64_t n) { auto i = m->organisation().node (virt::NodeId { n }); return i && i->icon ? i->icon->key : std::string(); };
+    auto pngFile = [] (const fs::path& p) { return juce::StringArray { juce::String::fromUTF8 (pathToUtf8 (p).c_str()) }; };
+    on ([&] { over (pngFile (picture), rowAt (jungle)); release (pngFile (picture)); });
+    rest();
+    on ([&]
+    {
+        auto* d = open<IconImportDialog>();
+        check (d != nullptr && iconOf (jungle).empty(), "a PNG dropped on a row is shown first");
+        snap ("groups-7-picture.png");
+        const auto steps = m->organisation().undoCount();
+        check (d != nullptr && press (*d, "Use icon") && ! iconOf (jungle).empty() && m->organisation().undoCount() == steps + 1, "used, it is the divider's picture, in one undo step");
+    });
+    rest();
+    on ([&]
+    {
+        const auto stored1 = options.database.parent_path() / "icons" / (iconOf (jungle) + ".png");
+        const auto img = juce::ImageFileFormat::loadFrom (juce::File (juce::String::fromUTF8 (pathToUtf8 (stored1).c_str())));
+        check (img.getWidth() == 300 && img.getHeight() == 150 && img.hasAlphaChannel() && img.getPixelAt (0, 0).getAlpha() == 0, "kept with its proportions and transparency, as a copy");
+        check (sha256Hex (juce::File (juce::String::fromUTF8 (pathToUtf8 (picture).c_str())).loadFileAsString().toStdString()) == kept, "the person's file is as it was");
+        snap ("groups-8-pictures.png");
+        over (pngFile (large), rowAt (breaks)); release (pngFile (large));
+        auto* d = open<IconImportDialog>();
+        check (d != nullptr && d->isReading(), "a picture of 4096 x 2048 is read on a thread: the window is not held up");
+    });
+    check (until ([&] { auto* d = open<IconImportDialog>(); return d != nullptr && ! d->isReading(); }, 15000), "and is then shown");
+    on ([&] { auto* d = open<IconImportDialog>(); check (d != nullptr && press (*d, "Use icon") && ! iconOf (breaks).empty(), "used for a folder"); });
+    rest();
+    on ([&]
+    {
+        over (pngFile (wrong), rowAt (breaks)); release (pngFile (wrong));
+        auto* d = open<IconImportDialog>();
+        const auto had = iconOf (breaks);
+        check (d != nullptr && ! press (*d, "Use icon") && press (*d, "Close") && iconOf (breaks) == had, "a file that is no picture is refused; the picture there was stays");
+    });
+    rest();
+    on ([&]
+    {
+        click (rowAt (jungle), right);
+        check (pick (u8 ("Icon\xE2\x80\xA6")) && open<ColourIconPopover>() != nullptr, "the menu opens colour and picture");
+        auto* p = open<ColourIconPopover>();
+        check (p != nullptr && press (*p, "Remove icon") && iconOf (jungle).empty(), "the picture can be taken away: the standard one is back");
+        if (p != nullptr) (void) press (*p, "Done");
+    });
+    rest();
+
+    // ---- menu: duplicate, copy to, delete
+    on ([&]
+    {
+        before = stored();
+        click (rowAt (breaks), right);
+        check (pick ("Duplicate") && kids (jungle).size() == 3, "Duplicate from the menu");
+        m->undo();
+        click (rowAt (amen), right);
+        check (pick (u8 ("Move to\xE2\x80\xA6")), "Move to... from the menu");
+        type ("drums"); key (juce::KeyPress::returnKey);
+    });
+    rest();
+    on ([&]
+    {
+        check (kids (drums).size() == 2 && kids (breaks).empty(), "the place is found by typing, and the folder goes there");
+        m->undo();
+        click (rowAt (breaks), right);
+        check (pick ("Delete folder"), "Delete from the menu");
+        auto* d = open<OrgDialog>();
+        check (d != nullptr && stored() == before, "it asks first");
+        if (d != nullptr) (void) press (*d, "Delete folder");
+        check (kids (jungle) == Ids { pads }, "deleted with what was in it");
+        m->undo();
+        check (stored() == before, "Undo brings everything back exactly");
+    });
+    rest();
+    on ([&]
+    {
+        int there = 0;
+        for (auto id : s) if (fs::exists (m->absolutePath (id))) ++there;
+        check (there == 24, "every audio file is where it was");
+    });
+    for (const auto& [w, h] : { std::pair { 1280, 800 }, { 1440, 900 }, { 1920, 1200 } })
+        for (const int percent : { 100, 150 })
+        {
+            on ([&, w = w, h = h] { main->setSize (w * 100 / percent, h * 100 / percent); (void) tree().scrollToRow (jungle); });
+            rest (120);
+            on ([&, w = w, h = h]
+            {
+                const auto name = std::to_string (w) + "x" + std::to_string (h) + "-" + std::to_string (percent);
+                snap ("groups-" + name + ".png", (float) percent / 100.0f);
+                check (tree().treeArea().getHeight() >= 60 && tree().getWidth() >= 180, "at " + name + " %: the tree has room (" + std::to_string (tree().getWidth()) + " x " + std::to_string (tree().treeArea().getHeight()) + ")");
+            });
+        }
+}
+
+void GroupsSelfTest::Impl::large()
+{
+    std::int64_t firstDivider = 0, last = 0;
+    on ([&]
+    {
+        start ("large", false);
+        auto& db = m->database();
+        db::Transaction tx (db);
+        const char* words[] = { "Breaks", "Bass", "Pads", "FX", "Reese", "Amen", "Hats", "Vocals" };
+        for (int i = 1; i <= 5000; ++i)
+        {
+            const int group = (i - 1) / 100 * 100 + 1;                     // 50 dividers with 99 folders each, up to 10 deep
+            auto st = db.prepare ("INSERT INTO collection_nodes (id, uuid, parent_id, kind, name, sort_key, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'x', 'x')");
+            st.bind (1, i).bind (2, "u" + std::to_string (i));
+            if (i == group) st.bindNull (3); else st.bind (3, i % 10 == 2 ? group : i - 1);
+            char order[16]; std::snprintf (order, sizeof order, "a%05d", i);
+            st.bind (4, i == group ? "group" : "folder").bind (5, std::string (words[i % 8]) + " " + std::to_string (i)).bind (6, order).exec();
+        }
+        tx.commit();
+        m->rebuildTree();
+        firstDivider = 1; last = 5000;
+        main->setSize (1440, 900);
+    });
+    settle();
+    on ([&]
+    {
+        auto& t = tree();
+        m->rebuildTree();
+        const double first = drawn (t);
+        check (t.rowCount() == 5000, "5,000 folders, all open: every one is in the list");
+        double scrolled = 0, worst = 0;
+        int n = 0;
+        for (double y = 0; y < t.scrollBar().getMaximumRangeLimit(); y += 2711) { t.scrollBar().setCurrentRangeStart (y); const double d = drawn (t); scrolled += d; worst = std::max (worst, d); ++n; }
+        check (t.scrollToRow (last) && shown (last), "the last one can be reached");
+        t.scrollBar().setCurrentRangeStart (700);                                                    // inside the first divider
+        check (shown (firstDivider) && t.rowBounds (firstDivider).getY() <= t.treeArea().getY(), "the divider in view stays at the top");
+        snap ("groups-9-large.png");
+        double dragWorst = 0, dragSum = 0;
+        event (rowAt (55), 0); event (hand, left);
+        const auto from = hand;
+        for (int i = 1; i <= 40; ++i) { const auto a = nowMs(); event (from.translated ((float) (i % 7), (float) (i * 5 % 180) - 90), left); (void) drawn (t); const double d = nowMs() - a; dragSum += d; dragWorst = std::max (dragWorst, d); }
+        key (juce::KeyPress::escapeKey); event (hand, 0);
+        const auto a = nowMs();
+        t.findField().setText ("reese 12", juce::sendNotificationSync);
+        const double find = nowMs() - a + drawn (t);
+        t.findField().setText ({}, juce::sendNotificationSync);
+        std::printf ("5,000 folders (development workspace, software drawing, not a benchmark): first drawing with reading the tree %.1f ms; scrolling, one drawing %.1f ms on average, %.1f at most (%d places); "
+                     "one step of a drag with its drawing %.1f ms on average, %.1f at most; a letter typed in Find %.1f ms\n", first, scrolled / n, worst, n, dragSum / 40, dragWorst, find);
+        check (first < 50 && worst < 50 && dragWorst < 50 && find < 50, "none of these holds the window for 50 ms");
+    });
+}
+
+GroupsSelfTest::GroupsSelfTest (fs::path out, std::function<void (int)> done) : impl (new Impl)
+{
+    impl->out = fs::absolute (std::move (out));
+    fs::create_directories (impl->out);
+    impl->done = std::move (done);
+    impl->worker = std::thread ([p = impl.get()]
+    {
+        p->steps();
+        if (! p->stopping) p->large();
+        if (p->stopping) return;
+        std::fprintf (stdout, "%d of %d check(s) failed\n", p->failures, p->checks);
+        std::fflush (stdout);
+        juce::MessageManager::callAsync ([d = p->done, rc = p->failures > 0 ? 1 : 0] { d (rc); });
+    });
+}
+
+GroupsSelfTest::~GroupsSelfTest()
+{
+    impl->stopping = true;
+    if (impl->worker.joinable()) impl->worker.join();
+    impl->main.reset();
+    impl->m.reset();
+}
+
+} // namespace sv::gui

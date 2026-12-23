@@ -1,0 +1,550 @@
+#include "ListsSelfTest.h"
+#include "AppModel.h"
+#include "MainComponent.h"
+#include "Synthetic.h"
+#include "sv/core/Util.h"
+#include "sv/db/Database.h"
+#include "sv/library/Edits.h"
+#include "sv/library/Library.h"
+#include "sv/search/SmartQuery.h"
+#include <atomic>
+#include <cstdio>
+#include <set>
+#include <thread>
+
+namespace sv::gui {
+namespace fs = std::filesystem;
+
+struct ListsSelfTest::Impl
+{
+    fs::path out;
+    std::function<void (int)> done;
+    std::unique_ptr<AppModel> m;
+    std::unique_ptr<MainComponent> main;
+    int checks = 0, failures = 0, savedLayouts = 0;
+    std::atomic<bool> stopping { false };
+    std::thread worker;
+
+    // ---- the worker's side -----------------------------------------------------------------------------------
+    /** Runs f on the message thread and waits for it. */
+    void on (std::function<void()> f)
+    {
+        if (stopping) return;
+        auto ready = std::make_shared<juce::WaitableEvent>();
+        juce::MessageManager::callAsync ([f = std::move (f), ready] { f(); ready->signal(); });
+        while (! ready->wait (50)) if (stopping) return;
+    }
+    bool ask (const std::function<bool()>& f) { auto r = std::make_shared<bool> (false); on ([f, r] { *r = f(); }); return *r; }
+    /** Waits until f is true, looked at on the message thread between the application's own messages. */
+    bool until (const std::function<bool()>& f, int ms = 20000)
+    {
+        for (int waited = 0; waited < ms && ! stopping; waited += 15) { if (ask (f)) return true; juce::Thread::sleep (15); }
+        return false;
+    }
+    void settle() { (void) until ([this] { return ! m->scanRunning() && ! m->countsBusy(); }); juce::Thread::sleep (40); }
+    void check (bool ok, const std::string& what)
+    {
+        std::fprintf (stdout, "%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
+        std::fflush (stdout);
+        ++checks;
+        if (! ok) ++failures;
+    }
+
+    // ---- hands: everything through the window's peer ------------------------------------------------------------
+    juce::int64 clock = 0;                                      // clicks far enough apart that two are not a double-click
+    static constexpr int left = juce::ModifierKeys::leftButtonModifier, cmd = juce::ModifierKeys::commandModifier;
+    void event (juce::Point<float> at, int mods)
+    {
+        clock = std::max (clock + 12, juce::Time::currentTimeMillis());
+        if (auto* peer = main->getPeer())
+            peer->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, at, juce::ModifierKeys (mods), juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation, clock);
+    }
+    juce::Point<float> in (juce::Component& c, juce::Point<float> p) { return main->getLocalPoint (&c, p); }
+    juce::Point<float> middle (juce::Component& c) { return in (c, c.getLocalBounds().toFloat().getCentre()); }
+    void click (juce::Component& c, juce::Point<float> p, int extra = 0, int times = 1)
+    {
+        const auto at = in (c, p);
+        clock = std::max (clock, juce::Time::currentTimeMillis()) + 1000;
+        for (int i = 0; i < times; ++i) { event (at, extra); event (at, left | extra); event (at, extra); }
+    }
+    void drag (juce::Point<float> from, juce::Point<float> to)
+    {
+        clock = std::max (clock, juce::Time::currentTimeMillis()) + 1000;
+        event (from, 0);
+        event (from, left);
+        for (int i = 1; i <= 8; ++i) event (from + (to - from) * ((float) i / 8.0f), left);
+        event (to, 0);
+    }
+    /** Files dragged in by the system, from the Finder. */
+    void dropFiles (const juce::StringArray& files, juce::Point<float> at, juce::String* said = nullptr)
+    {
+        auto* peer = main->getPeer();
+        juce::ComponentPeer::DragInfo info;
+        info.files = files;
+        for (int i = 3; i >= 0; --i) { info.position = (at + juce::Point<float> (0, (float) i * 4)).toInt(); (void) peer->handleDragMove (info); }
+        if (said != nullptr) *said = main->groupsBrowser().dropText();
+        (void) peer->handleDragDrop (info);
+    }
+    Browser& list (ListId l) { return l == ListId::groups ? main->groupsBrowser() : main->browser(); }
+    juce::Point<float> rowAt (ListId l, int row) { return in (list (l), list (l).boundsOfRow (row).getCentre()); }
+    void clickRow (ListId l, int row, int extra = 0, int times = 1) { click (list (l), list (l).boundsOfRow (row).getCentre(), extra, times); }
+    void clickFolder (ListId l, const juce::String& name)
+    {
+        auto& p = main->pathOf (l);
+        for (int i = 0; i < (int) p.folders().size(); ++i) if (p.folders()[(std::size_t) i].text == name) { click (p, p.folderBounds (i).getCentre()); return; }
+        std::fprintf (stdout, "no button for %s\n", name.toRawUTF8());
+    }
+    void snap (const std::string& name, float scale = 1.0f)
+    {
+        const auto img = main->createComponentSnapshot (main->getLocalBounds(), true, scale);
+        juce::File file (juce::String::fromUTF8 (pathToUtf8 (out / name).c_str()));
+        file.deleteFile();
+        juce::FileOutputStream f (file);
+        std::fprintf (stdout, "%s %s\n", f.openedOk() && juce::PNGImageFormat().writeImageToStream (img, f) ? "rendered" : "COULD NOT RENDER", name.c_str());
+    }
+
+    // ---- what a list shows ------------------------------------------------------------------------------------
+    struct Seen
+    {
+        std::int64_t count = 0;
+        std::vector<std::int64_t> ids, chosen;
+        std::int64_t current = 0;
+        Source source;
+        bool operator== (const Seen&) const = default;
+    };
+    Seen see (ListId l)
+    {
+        const AppModel::ListScope here (*m, l);
+        Seen s;
+        s.count = m->resultCount();
+        for (int i = 0; i < (int) s.count; ++i) if (const auto* r = m->row (i)) s.ids.push_back (r->id);
+        for (const auto& r : m->selection().items()) s.chosen.push_back (r.id);
+        if (const auto* r = m->row (m->selectedIndex())) s.current = r->id;
+        s.source = m->source();
+        return s;
+    }
+    bool pending (ListId l) { const AppModel::ListScope here (*m, l); return m->resultsPending(); }
+    int ratingShown (ListId l, std::int64_t id)
+    {
+        const AppModel::ListScope here (*m, l);
+        for (int i = 0; i < (int) m->resultCount(); ++i) if (const auto* r = m->row (i); r && r->id == id) return r->rating;
+        return -1;
+    }
+    std::int64_t node (virt::NodeKind kind, const std::string& name, std::optional<std::int64_t> parent)
+    {
+        virt::NewNode n;
+        n.kind = kind; n.name = name;
+        if (parent) n.parent = virt::NodeId { *parent };
+        std::int64_t id = 0;
+        m->organise ("self-test", [&]() -> sv::Result<void> { auto r = m->organisation().create (n); if (! r) return r.error(); id = r->value; return {}; });
+        return id;
+    }
+    void put (std::int64_t where, const std::vector<std::int64_t>& ids)
+    {
+        std::vector<virt::ItemRef> refs;
+        for (auto id : ids) refs.push_back ({ virt::ItemRef::Kind::sample, id });
+        m->organise ("self-test", [&]() -> sv::Result<void> { auto r = m->organisation().addItems (virt::NodeId { where }, refs); if (! r) return r.error(); return {}; });
+    }
+    juce::StringArray filesOf (const std::vector<std::int64_t>& ids)
+    {
+        juce::StringArray f;
+        for (auto id : ids) f.add (juce::String::fromUTF8 (pathToUtf8 (m->absolutePath (id)).c_str()));
+        return f;
+    }
+    std::vector<std::int64_t> samplesOf (std::int64_t library)
+    {
+        std::vector<std::int64_t> v;
+        auto st = m->database().prepare ("SELECT id FROM sample_files WHERE library_id = ?1 ORDER BY id");
+        st.bind (1, library);
+        while (st.step()) v.push_back (st.int64 (0));
+        return v;
+    }
+    void steps();
+};
+
+void ListsSelfTest::Impl::steps()
+{
+    using Ids = std::vector<std::int64_t>;
+    const auto L = ListId::library, G = ListId::groups;
+    std::int64_t first = 0, second = 0, divider = 0, breaks = 0, amen = 0, smart = 0;
+    Ids a, b;
+    on ([&]
+    {
+        std::error_code ec;
+        fs::remove_all (out / "library", ec);
+        svault::generateLibrary (out / "library" / "First", 24, 5);
+        svault::generateLibrary (out / "library" / "Second", 6, 6);
+        AppModel::Options o;
+        o.database = out / "library" / "data" / "library.sqlite"; o.peaks = out / "library" / "data" / "peaks.sqlite";
+        o.audio = false; o.simulatedAudio = true; o.watchFolders = false; o.autoUpdate = false;
+        m = std::make_unique<AppModel> (o);
+        m->setOrganisationSidebar (true);
+        main = std::make_unique<MainComponent> (*m);
+        main->setSize (1600, 1000);
+        main->onLayoutChanged = [this] { ++savedLayouts; };
+        main->setGroupsArea (true);
+        main->addToDesktop (0);
+        main->setVisible (true);
+        (void) m->addLibraries ({ out / "library" / "First", out / "library" / "Second" });
+        first = m->database().scalarInt ("SELECT id FROM libraries WHERE name = 'First'");
+        second = m->database().scalarInt ("SELECT id FROM libraries WHERE name = 'Second'");
+    });
+    juce::Thread::sleep (100);
+    settle();
+    on ([&]
+    {
+        a = samplesOf (first); b = samplesOf (second);
+        divider = node (virt::NodeKind::group, "Jungle", {});
+        breaks = node (virt::NodeKind::folder, "Breaks", divider);
+        amen = node (virt::NodeKind::folder, "Amen", breaks);
+        put (breaks, { a[0], b[0] });
+        search::SmartQuery any;                              // two rules, any of them: found on a worker
+        any.match = search::SmartQuery::Match::any;
+        any.minRating = 4;
+        any.favouritesOnly = true;
+        std::string error;
+        if (const auto id = m->createSmartFolder ("Best", divider, any, {}, error)) smart = *id; else std::fprintf (stdout, "no smart folder: %s\n", error.c_str());
+    });
+    settle();
+    const auto all = (std::int64_t) (a.size() + b.size());
+    check (a.size() == 24 && b.size() == 6 && smart > 0, "(two libraries, a divider, two folders and a smart folder)");
+    if (a.size() != 24 || b.size() != 6 || smart == 0) return;
+
+    // 1. all four in view, one bar over both sides
+    on ([&]
+    {
+        main->showInGroups (breaks);
+        auto& side = main->sidebarView(); auto& g = *main->groupsPanel(); auto& up = main->browser(); auto& low = main->groupsBrowser();
+        const auto bar = main->halvesBar();
+        check (side.isVisible() && g.isVisible() && up.isVisible() && low.isVisible() && side.getBottom() == up.getBottom() && g.getBottom() == low.getBottom()
+                   && bar.getX() == side.getX() && bar.getRight() == up.getRight() && bar.getY() == side.getBottom() && bar.getBottom() == g.getY(),
+               "Libraries, Groups and both sample lists are in view at once, and one bar runs across both sides");
+        const auto l = see (L), s = see (G);
+        check (l.count == all && s.ids == Ids { a[0], b[0] }, "a Groups folder shows its own samples below (" + std::to_string (s.count) + "); the library above is as it was (" + std::to_string (l.count) + ")");
+        snap ("lists-1-both.png");
+    });
+
+    // 2. one selection, and the information about the sample chosen last
+    on ([&] { clickRow (L, 3); });
+    settle();
+    on ([&]
+    {
+        const auto l = see (L), s = see (G);
+        check (m->activeList() == L && l.chosen.size() == 1 && l.current == l.ids[3] && m->selectedId() == l.ids[3] && s.chosen.empty(), "a click above: that sample is chosen, and the information is about it");
+        clickRow (G, 1);
+    });
+    settle();
+    on ([&]
+    {
+        const auto l = see (L), s = see (G);
+        check (m->activeList() == G && s.chosen == Ids { b[0] } && m->selectedId() == b[0] && l.chosen.empty() && l.source == Source(), "a click below: that one is chosen, and the one above no longer is");
+        const bool moved = main->keyPressed (juce::KeyPress (juce::KeyPress::upKey)) || main->keyPressed (juce::KeyPress (juce::KeyPress::leftKey));
+        const AppModel::ListScope here (*m, G);
+        m->setView (View::list);
+        clickRow (G, 1);
+        check (moved && main->keyPressed (juce::KeyPress (juce::KeyPress::upKey)) && m->selectedId() == a[0] && see (L).count == all, "the arrow keys go through the list clicked last");
+    });
+
+    // 3. the search field is the upper list's, whatever is chosen
+    on ([&]
+    {
+        const auto before = see (G);
+        const auto name = m->database().scalarText ("SELECT filename FROM sample_files WHERE id = " + std::to_string (a[5]));
+        main->topBar().searchField().setText (juce::String::fromUTF8 (name.c_str()), juce::sendNotificationSync);
+        const auto l = see (L);
+        check (l.count > 0 && l.count < all && see (G) == before && m->activeList() == G, "typing in the search field changes the upper list (" + std::to_string (l.count) + ") and neither the lower one nor what is chosen there");
+        main->topBar().searchField().setText ({}, juce::sendNotificationSync);
+    });
+    settle();
+
+    // 4. three samples chosen above, the folder opened below, and then they are dragged onto its samples
+    Ids three;
+    on ([&] { clickRow (L, 4); clickRow (L, 6, cmd); clickRow (L, 7, cmd); three = see (L).chosen; clickFolder (G, "Amen"); });
+    settle();
+    on ([&]
+    {
+        const auto l = see (L), s = see (G);
+        check (three.size() == 3 && s.source.nodeId == amen && s.count == 0 && l.chosen == three && m->activeList() == L, "opening the target folder below keeps the 3 samples chosen above");
+        const auto from = rowAt (L, 6), to = middle (main->groupsBrowser());
+        clock = std::max (clock, juce::Time::currentTimeMillis()) + 1000;
+        event (from, 0);
+        event (from, left);
+        for (int i = 1; i <= 8; ++i) event (from + (to - from) * ((float) i / 8.0f), left);
+        const auto said = main->groupsBrowser().dropText();
+        snap ("lists-2-drag.png");
+        check (main->isDragAndDropActive() && said.startsWith ("Add 3 samples to Amen"), "dragging one of them drags all 3, and the list below says what the drop will do: " + said.toStdString());
+        event (to, 0);
+    });
+    settle();
+    on ([&]
+    {
+        const auto s = see (G);
+        check (std::set<std::int64_t> (s.ids.begin(), s.ids.end()) == std::set<std::int64_t> (three.begin(), three.end()) && see (L).count == all, "dropped on the lower samples: all 3 are in the folder shown there, the library is unchanged");
+        juce::String said;
+        dropFiles (filesOf ({ a[9] }), middle (main->browser()));
+        check (see (L).count == all && see (G).count == 3, "files dropped on the library's samples change nothing");
+        dropFiles (filesOf ({ three[0], a[9] }), middle (main->groupsBrowser()), &said);
+        check (see (G).count == 4 && said.contains ("1 is already there"), "files from outside dropped below: the new one is added, the one that is there is skipped, and that is said: " + said.toStdString());
+        m->undo();
+        const bool three3 = see (G).count == 3;
+        m->undo();
+        const bool none = see (G).count == 0;
+        m->redo();
+        check (three3 && none && see (G).count == 3, "Undo takes each of the two drops back, Redo puts one there again");
+    });
+    // Between two folders of Groups a drag moves.
+    on ([&]
+    {
+        const auto items = [&] { const AppModel::ListScope here (*m, G); return main->groupsBrowser().itemsToDrag (0); }();
+        check (items && items->fromNode == amen && items->itemIds.size() == 1 && ! main->groupsBrowser().filesToDrag (0).isEmpty(), "a sample dragged out of a Groups folder knows its folder, and has its file for outside");
+    });
+
+    // 5. results that arrive late reach the list they were made for
+    on ([&] { main->showInGroups (breaks); clickRow (L, 2); });
+    settle();
+    on ([&]
+    {
+        // The library's count is being made on the worker while a sample below is clicked.
+        const auto was = m->resultCountsArrived();
+        m->database().exec ("UPDATE sample_files SET status = 'trashed' WHERE id = " + std::to_string (a[20]));
+        m->refresh (true);
+        const bool running = m->resultCountsArrived() == was && m->countsBusy();
+        clickRow (G, 1);
+        check (running && see (L).count == all, "(the library's count is still being made while a sample below is clicked)");
+    });
+    settle();
+    on ([&]
+    {
+        const auto l = see (L), s = see (G);
+        check (l.count == all - 1 && s.count == 2 && s.chosen == Ids { b[0] } && m->selectedId() == b[0],
+               "the count goes to the library list (" + std::to_string (l.count) + "); the lower list keeps its " + std::to_string (s.count) + " and its sample");
+        m->database().exec ("UPDATE sample_files SET status = 'analysed' WHERE id = " + std::to_string (a[20]));
+        for (auto id : { a[1], a[2], a[3] }) library::setRating (m->database(), id, 5);
+        m->refresh (true);
+        // A smart folder below is being found on its worker while a sample above is clicked.
+        main->showInGroups (smart);
+        const bool finding = pending (G);
+        clickRow (L, 5);
+        check (finding && pending (G), "(a smart folder's rows are still being found below while a sample above is clicked)");
+    });
+    check (until ([&] { return ! pending (G); }), "the rows arrive");
+    settle();
+    on ([&]
+    {
+        const auto l = see (L), s = see (G);
+        check (s.count == 3 && l.count == all && l.chosen.size() == 1 && m->activeList() == L && m->selectedId() == l.chosen[0] && l.source == Source(),
+               "they go to the lower list (" + std::to_string (s.count) + "); the library keeps its " + std::to_string (l.count) + " and the sample chosen there");
+        // And the other way round: the smart folder above, a click below.
+        main->showInGroups (breaks);
+        Source src; src.kind = SourceKind::smart; src.nodeId = smart; src.label = "Best";
+        m->setSource (src);
+        const bool finding = pending (L);
+        clickRow (G, 0);
+        check (finding && pending (L), "(the same smart folder above, a click below meanwhile)");
+    });
+    check (until ([&] { return ! pending (L); }), "the rows arrive");
+    settle();
+    on ([&]
+    {
+        const auto l = see (L), s = see (G);
+        check (l.count == 3 && s.count == 2 && m->activeList() == G && m->selectedId() == a[0] && s.source.nodeId == breaks, "they go to the upper list; the lower one keeps its folder and its sample");
+        m->setSource (Source());
+    });
+
+    // 6. the same sample in both lists: an edit, Undo, Redo; Delete below
+    on ([&]
+    {
+        clickRow (G, 1);
+        m->setRating (*m->selectedId(), 4);
+        const bool both = ratingShown (L, b[0]) == 4 && ratingShown (G, b[0]) == 4;
+        m->undo();
+        const bool back = ratingShown (L, b[0]) == 0 && ratingShown (G, b[0]) == 0;
+        m->redo();
+        const bool again = ratingShown (L, b[0]) == 4 && ratingShown (G, b[0]) == 4;
+        check (both && back && again && m->selectedId() == b[0] && m->activeList() == G, "a rating of a sample that both lists show, its Undo and its Redo are seen in both; the sample stays chosen");
+        const bool taken = main->keyPressed (juce::KeyPress (juce::KeyPress::deleteKey));
+        const auto l = see (L), s = see (G);
+        check (taken && s.ids == Ids { a[0] } && s.chosen.empty() && l.count == all, "Delete below takes the sample out of the folder; the library still has it, and no gone sample stays chosen");
+        m->undo();
+        check (see (G).count == 2 && see (L).count == all, "Undo puts it back");
+    });
+
+    // 7. a scan while both lists show samples
+    std::int64_t chosenBefore = 0;
+    on ([&]
+    {
+        clickRow (G, 0);
+        chosenBefore = *m->selectedId();
+        fs::copy_file (m->absolutePath (a[0]), out / "library" / "First" / "added later.wav", fs::copy_options::overwrite_existing);
+        m->rescan (false, 0, "lists self-test");
+    });
+    check (until ([&] { return ! m->scanRunning() && see (L).count == all + 1; }), "after a scan the library list has the new file");
+    settle();
+    on ([&]
+    {
+        const auto s = see (G);
+        check (s.count == 2 && m->selectedId() == chosenBefore && m->activeList() == G, "and the lower list its own two and the sample chosen in it");
+        // 8. the path, Up, and the buttons of folders
+        main->showInGroups (amen);
+        const auto p = main->pathOf (G).path();
+        const bool named = p.size() == 3 && p[0].text == "Jungle" && p[1].text == "Breaks" && p[2].text == "Amen";
+        const bool up = main->keyPressed (juce::KeyPress (juce::KeyPress::upKey, juce::ModifierKeys::commandModifier, 0));
+        check (named && up && see (G).source.nodeId == breaks && see (L).source == Source(), "the path names the folders, and Command-Up goes one up in the list used last");
+        click (main->pathOf (G), main->pathOf (G).upBounds().getCentre());
+        check (see (G).source.nodeId == divider && see (G).count == 0 && main->pathOf (G).folders().size() == 2, "Up again shows the divider: it holds no samples itself, what is in it is offered");
+        clickFolder (L, "First");
+        const auto in1 = see (L);
+        check (in1.source.kind == SourceKind::folder && in1.source.libraryId == first && in1.count == (std::int64_t) a.size() + 1 && see (G).source.nodeId == divider, "a library's button above goes into that library, and Groups stays");
+        m->setSource (Source());
+        main->showInGroups (breaks);
+    });
+
+    // 9. the bar, held on either side, and half and half
+    on ([&]
+    {
+        auto line = [&] { return main->groupsPanel()->getY() == main->pathOf (G).getY() && main->sidebarView().getBottom() == main->browser().getBottom(); };
+        const int side = main->sidebarView().getHeight(), up = main->browser().getHeight(), saved = savedLayouts;
+        const auto bar = main->halvesBar().toFloat();
+        drag ({ bar.getRight() - 60, bar.getCentreY() }, { bar.getRight() - 60, bar.getCentreY() - 90 });
+        const int up1 = up - main->browser().getHeight(), side1 = side - main->sidebarView().getHeight();
+        const bool line1 = line();
+        const auto bar2 = main->halvesBar().toFloat();
+        drag ({ bar2.getX() + 40, bar2.getCentreY() }, { bar2.getX() + 40, bar2.getCentreY() + 40 });
+        const int up2 = up - main->browser().getHeight(), side2 = side - main->sidebarView().getHeight();
+        check (std::abs (up1 - 90) <= 1 && up1 == side1 && line1 && std::abs (up2 - 50) <= 1 && up2 == side2 && line() && savedLayouts > saved,
+               "the bar moves both sides together, held on the samples' side (" + std::to_string (up1) + ", " + std::to_string (side1) + ") or on the folders' (" + std::to_string (up2) + ", " + std::to_string (side2) + "), and is kept");
+        click (*main, main->halvesBar().toFloat().getCentre(), 0, 2);
+        check (std::abs (main->sidebarView().getHeight() - main->groupsPanel()->getHeight()) <= 1 && main->panelLayout().upperShare == 0.5, "a double-click makes it half and half");
+    });
+
+    // 10. Groups closed: the library has the room, and nothing chosen stays out of sight
+    on ([&]
+    {
+        clickRow (G, 0);
+        const int openHeight = main->browser().getHeight();
+        const bool chosenBelow = m->activeList() == G && ! m->selection().empty();
+        main->groupsPanel()->setOpen (false);
+        check (chosenBelow && m->activeList() == L && m->selection().empty() && see (G).chosen.empty() && ! main->groupsBrowser().isVisible() && main->browser().getHeight() > openHeight + 100,
+               "Groups closed: the library list has the room and is the one in use; what was chosen below no longer is");
+        snap ("lists-3-groups-closed.png");
+        put (breaks, { a[7] });                                 // changed while nobody sees it
+        main->groupsPanel()->setOpen (true);
+        const auto s = see (G);
+        check (s.count == 3 && s.source.nodeId == breaks && main->browser().getHeight() == openHeight, "open again: the folder as it is now, at the size it had");
+    });
+
+    // 11. the tabs change only the upper samples
+    on ([&]
+    {
+        clickRow (G, 2);
+        const auto before = see (G);
+        bool same = true, shown = true;
+        for (int tab : { 1, 2, 3, 0 })
+        {
+            main->selectTab (tab);
+            same = same && see (G) == before && m->selectedId() == a[7];
+            shown = shown && main->groupsBrowser().isVisible() && main->groupsPanel()->isVisible() && main->sidebarView().isVisible() && main->inspector().isVisible();
+            snap ("lists-4-tab" + std::to_string (tab) + ".png");
+        }
+        // Each tab keeps its own list; a library chosen beside Collections is Browse again.
+        main->selectTab (1);
+        const bool bar = main->collectionsBar() != nullptr && main->collectionsBar()->isVisible() && see (L).count == 0;
+        if (bar) main->collectionsBar()->onChoose (breaks);
+        const bool listed = see (L).source.nodeId == breaks && see (L).count == 3 && main->collectionsBar()->chosen() == breaks;
+        snap ("lists-4-collection-chosen.png");
+        main->selectTab (0);
+        const bool browse = see (L).source == Source() && main->collectionsBar() == nullptr;
+        main->selectTab (1);
+        const bool back = see (L).source.nodeId == breaks;
+        click (main->pathOf (L), main->pathOf (L).upBounds().getCentre());
+        check (bar && listed && browse && back && see (L).source == Source() && main->topBar().activeTab == 0 && see (G).source.nodeId == breaks,
+               "the Collections tab offers collections above the upper samples, keeps the one chosen, and going to the library is Browse again");
+        check (same && shown, "Collections, Pack builder and Review change only the upper samples; Libraries, Groups, its samples and the information stay");
+    });
+
+    // 12. a library removed while both lists show its samples
+    on ([&]
+    {
+        m->organise ("self-test", [&]() -> sv::Result<void>
+        {
+            Ids gone;                                           // a library whose samples are in folders cannot be removed
+            if (auto items = m->organisation().items (virt::NodeId { breaks })) for (auto& i : *items) if (i.ref.id == b[0]) gone.push_back (i.itemId);
+            return m->organisation().removeItems (gone);
+        });
+        int above = 0;
+        { const auto l = see (L); for (int i = 0; i < (int) l.ids.size(); ++i) if (l.ids[(std::size_t) i] == b[1]) above = i; }
+        m->select (above, false);
+        bool removed = true;
+        try { m->removeLibrary (second); } catch (const std::exception& e) { removed = false; std::fprintf (stdout, "not removed: %s\n", e.what()); }
+        const auto l = see (L), s = see (G);
+        const std::set<std::int64_t> left (l.ids.begin(), l.ids.end());
+        for (auto id : b) removed = removed && left.count (id) == 0;
+        check (removed && l.count == (std::int64_t) a.size() + 1 && s.ids == Ids { a[0], a[7] }, "a library removed: its samples leave the lists at once, the others stay in both");
+    });
+    settle();
+
+    // 13. the sample editor's place in the window
+    on ([&]
+    {
+        juce::Component view;
+        int changed = 0, behind = 0;
+        main->onEditorAreaChanged = [&] { ++changed; };
+        main->onChosenBehindEditor = [&] { ++behind; };
+        const auto before = main->panelLayout();
+        main->setEditorView (&view);
+        const bool covered = ! main->browser().isVisible() && ! main->groupsBrowser().isVisible() && ! main->inspector().isVisible()
+                          && main->sidebarView().isVisible() && main->groupsPanel()->isVisible() && view.getBounds() == main->editorArea() && view.getX() >= main->sidebarView().getRight();
+        main->showInGroups (amen);
+        main->setSize (1500, 950);
+        const bool followed = changed > 0 && view.getBounds() == main->editorArea() && behind == 1;
+        main->setSize (1600, 1000);
+        main->setEditorView (nullptr);
+        check (covered && followed && main->browser().isVisible() && main->groupsBrowser().isVisible() && main->inspector().isVisible() && main->panelLayout() == before && see (G).source.nodeId == amen,
+               "the editor's place covers the samples and the information, never the folder lists; without it all is as before");
+        main->onEditorAreaChanged = nullptr;
+        main->onChosenBehindEditor = nullptr;
+        main->showInGroups (breaks);
+    });
+
+    // 14. pictures
+    for (const auto& [w, h] : { std::pair { 1280, 800 }, std::pair { 1440, 900 }, std::pair { 1920, 1200 } })
+        for (const int percent : { 100, 150 })
+        {
+            const int width = w, height = h;
+            on ([&, width, height, percent]
+            {
+                // At 150 % the window has two thirds of the room in its own units, as Settings > Interface size gives it.
+                main->setSize (width * 100 / percent, height * 100 / percent);
+                const auto size = std::to_string (width) + "x" + std::to_string (height) + "-" + std::to_string (percent);
+                snap ("lists-" + size + ".png", (float) percent / 100.0f);
+                check (main->browser().getHeight() >= 60 && main->groupsBrowser().getHeight() >= 60 && main->browser().getWidth() >= 300,
+                       "at " + size + " %: both sample lists have room (" + std::to_string (main->browser().getWidth()) + " wide, " + std::to_string (main->browser().getHeight()) + " and "
+                           + std::to_string (main->groupsBrowser().getHeight()) + " high)");
+            });
+        }
+}
+
+ListsSelfTest::ListsSelfTest (fs::path out, std::function<void (int)> done) : impl (new Impl)
+{
+    impl->out = fs::absolute (std::move (out));
+    fs::create_directories (impl->out);
+    impl->done = std::move (done);
+    impl->worker = std::thread ([p = impl.get()]
+    {
+        p->steps();
+        if (p->stopping) return;
+        std::fprintf (stdout, "%d of %d check(s) failed\n", p->failures, p->checks);
+        std::fflush (stdout);
+        juce::MessageManager::callAsync ([d = p->done, rc = p->failures > 0 ? 1 : 0] { d (rc); });
+    });
+}
+
+ListsSelfTest::~ListsSelfTest()
+{
+    impl->stopping = true;
+    if (impl->worker.joinable()) impl->worker.join();
+    impl->main.reset();
+    impl->m.reset();
+}
+
+} // namespace sv::gui

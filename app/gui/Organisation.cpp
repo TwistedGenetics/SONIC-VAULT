@@ -1533,7 +1533,7 @@ void ColourIconPopover::reload()
         }
     }
     if (! pending)
-        for (auto& t : model.tree()) if (t.id == node && t.kind != TreeItem::Kind::folder && t.kind != TreeItem::Kind::library) count = t.count;
+        count = model.nodeCount (node);
     if (! hex.hasKeyboardFocus (true)) hex.setText (colour ? juce::String (*colour).toUpperCase() : juce::String(), false);
     userIcons.clear();
     auto st = model.database().prepare ("SELECT id, sha256 FROM icons WHERE kind = 'custom' AND sha256 IS NOT NULL ORDER BY id");
@@ -1818,7 +1818,7 @@ void ColourIconPopover::paint (juce::Graphics& g)
     g.drawText ("Your icons", juce::Rectangle<float> (x0, y0 + 382, 120, 18), juce::Justification::centredLeft);
     g.setColour (t.colour (C::ink3));
     g.setFont (t.fontPx (14.5f, Weight::medium));
-    g.drawText (juce::String::fromUTF8 ("PNG \xC2\xB7 up to 1024 \xC3\x97 1024 px \xC2\xB7 2 MB"), juce::Rectangle<float> (x0 + textWidth (lf, "Your icons") + 8, y0 + 382, 400, 18), juce::Justification::centredLeft);
+    g.drawText (juce::String::fromUTF8 ("PNG \xC2\xB7 up to 8192 \xC3\x97 8192 px \xC2\xB7 20 MB"), juce::Rectangle<float> (x0 + textWidth (lf, "Your icons") + 8, y0 + 382, 400, 18), juce::Justification::centredLeft);
     for (auto& u : userIcons)
     {
         const bool current = icon && icon->kind == virt::IconRef::Kind::custom && icon->id == u.id;
@@ -1826,7 +1826,7 @@ void ColourIconPopover::paint (juce::Graphics& g)
         g.fillRoundedRectangle (u.r, 8);
         if (current) { g.setColour (t.colour (C::sel)); g.drawRoundedRectangle (u.r.reduced (0.5f), 8, 1); }
         g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-        g.drawImage (u.image, u.r.withSizeKeepingCentre (32, 32));
+        g.drawImage (u.image, u.r.withSizeKeepingCentre (32, 32), juce::RectanglePlacement::centred);
     }
     {
         g.setColour (t.colour (C::raised));
@@ -1893,58 +1893,105 @@ IconImportDialog::IconImportDialog (AppModel& m, std::int64_t n, std::filesystem
 {
     setWantsKeyboardFocus (true);
     if (auto info = model.organisation().node (virt::NodeId { node })) nodeName = info->name;
-    const auto fileName = file.filename().string();
-    const virt::png::Limits limits;
+    // D-59: up to 8192 pixels a side and 20 MB. Reading such a picture takes a second or more, so it is done on a thread; one
+    // no larger than an icon is stored is read at once, as before.
     std::error_code ec;
     bytes = (std::size_t) std::filesystem::file_size (file, ec);
-    auto refuse = [&] (const std::string& title, const std::string& reason) { refusalTitle = title; refusalReason = reason; };
-    if (ec) refuse ("The file cannot be read", fileName + " could not be opened.");
-    else if (bytes > limits.maxFileBytes)
+    if (ec) { refusalTitle = "The file cannot be read"; refusalReason = file.filename().string() + " could not be opened."; }
+    else if (bytes > virt::png::importLimits.maxFileBytes)
     {
-        const auto r = virt::png::refusalForFileSize (fileName, bytes, limits);
-        refuse (r.title, r.reason);
+        const auto r = virt::png::refusalForFileSize (file.filename().string(), bytes, virt::png::importLimits);
+        refusalTitle = r.title; refusalReason = r.reason;
     }
+    else if (bytes <= virt::png::Limits().maxFileBytes && longestSide (file) <= (std::uint32_t) virt::png::Limits().maxSide)
+        take (read (file));
     else
     {
-        std::ifstream in (file, std::ios::binary);
-        std::string data ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
-        auto canonical = virt::png::canonicalise (data, limits);
-        if (! canonical)
+        reading = true;
+        juce::Component::SafePointer<IconImportDialog> self (this);
+        juce::Thread::launch ([self, f = file]
         {
-            // Screen 09's wording for each case, with the checker's measured sizes and kind of damage (virt::png::refusal).
-            const bool jpeg = data.size() >= 3 && (unsigned char) data[0] == 0xFF && (unsigned char) data[1] == 0xD8 && (unsigned char) data[2] == 0xFF;
-            const auto r = virt::png::refusal (fileName, canonical.error(), jpeg);
-            refuse (r.title, r.reason);
-        }
-        else
-        {
-            // Only Sonic Vault's own canonical re-encoding is decoded by JUCE (docs/streams/B-libpng-review.md).
-            width = canonical->width;
-            height = canonical->height;
-            preview = juce::ImageFileFormat::loadFrom (canonical->png.data(), canonical->png.size());
-        }
+            auto result = std::make_shared<Read> (read (f));
+            juce::MessageManager::callAsync ([self, result]
+            {
+                if (self == nullptr) return;
+                self->reading = false;
+                self->take (std::move (*result));
+                self->showButtons();
+                self->resized();
+                self->repaint();
+            });
+        });
     }
     cancel.onClick = [this] { close(); };
     use.onClick = [this]
     {
+        // What was read and shown is what is kept: the file is not read again. Kept and used are one undo step (D-59).
         std::optional<std::int64_t> stored;
-        const bool ok = model.organise ("Could not import the icon", [&]() -> sv::Result<void>
+        auto& o = model.organisation();
+        auto keep = [&]() -> sv::Result<void>
         {
-            auto imported = virt::importIcon (model.organisation(), file, model.iconFolder());
+            auto imported = virt::importIconBytes (o, png, file.filename().string(), model.iconFolder());
             if (! imported) return imported.error();
             stored = imported->iconId;
-            return {};
-        });
-        if (ok && stored && node > 0) model.organise ("Could not use the icon", [&] { return model.organisation().setIcon (virt::NodeId { node }, stored); });
-        else if (ok && stored && onStored) onStored (*stored);      // a node not made yet (D-51)
+            return node > 0 ? o.setIcon (virt::NodeId { node }, stored) : sv::Result<void>();
+        };
+        const bool ok = model.organise ("Could not use the icon", [&] { return node > 0 ? o.batch ("Change the icon of \xE2\x80\x9C" + nodeName + "\xE2\x80\x9D", keep) : keep(); });
+        if (ok && stored && node <= 0 && onStored) onStored (*stored);      // a node not made yet (D-51)
         auto done = onImported;
         close();
         if (done) done();
     };
-    use.setVisible (refusalTitle.empty());
-    if (! refusalTitle.empty()) cancel.setButtonText ("Close");
     addChildComponent (use);
     addAndMakeVisible (cancel);
+    showButtons();
+}
+
+void IconImportDialog::showButtons()
+{
+    use.setVisible (refusalTitle.empty() && ! reading);
+    cancel.setButtonText (refusalTitle.empty() ? "Cancel" : "Close");
+}
+
+std::uint32_t IconImportDialog::longestSide (const std::filesystem::path& file)
+{
+    // Width and height stand at bytes 16 to 23 of every PNG. Anything else is refused quickly by the reader.
+    unsigned char head[24] = {};
+    std::ifstream in (file, std::ios::binary);
+    in.read (reinterpret_cast<char*> (head), sizeof head);
+    auto number = [&] (int at) { return (std::uint32_t) head[at] << 24 | (std::uint32_t) head[at + 1] << 16 | (std::uint32_t) head[at + 2] << 8 | (std::uint32_t) head[at + 3]; };
+    return std::max (number (16), number (20));
+}
+
+IconImportDialog::Read IconImportDialog::read (const std::filesystem::path& file)
+{
+    Read out;
+    std::ifstream in (file, std::ios::binary);
+    std::string data ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
+    auto icon = virt::png::iconFrom (data);
+    if (! icon)
+    {
+        // Screen 09's wording for each case, with the checker's measured sizes and kind of damage (virt::png::refusal).
+        const bool jpeg = data.size() >= 3 && (unsigned char) data[0] == 0xFF && (unsigned char) data[1] == 0xD8 && (unsigned char) data[2] == 0xFF;
+        const auto r = virt::png::refusal (file.filename().string(), icon.error(), jpeg);
+        out.refusalTitle = r.title; out.refusalReason = r.reason;
+        return out;
+    }
+    out.sourceSide = longestSide (file);
+    out.width = icon->width; out.height = icon->height;
+    const auto h = sv::sha256Hex (icon->png);
+    out.stored = h.substr (0, 4) + "\xE2\x80\xA6" + h.substr (h.size() - 4);
+    out.png = std::move (icon->png);
+    return out;
+}
+
+void IconImportDialog::take (Read r)
+{
+    refusalTitle = r.refusalTitle; refusalReason = r.refusalReason;
+    if (! refusalTitle.empty()) return;
+    width = r.width; height = r.height; sourceSide = r.sourceSide; storedName = r.stored; png = std::move (r.png);
+    // Only Sonic Vault's own canonical re-encoding is decoded by JUCE (docs/streams/B-libpng-review.md).
+    preview = juce::ImageFileFormat::loadFrom (png.data(), png.size());
 }
 
 void IconImportDialog::close()
@@ -2017,13 +2064,20 @@ void IconImportDialog::paint (juce::Graphics& g)
         g.drawText ("Nothing was stored, and the file you chose was not changed.", juce::Rectangle<float> (x0, b.getBottom() - 58, 500, 58), juce::Justification::centredLeft);
         return;
     }
+    if (reading)
+    {
+        g.setColour (t.colour (C::ink2));
+        g.setFont (t.fontPx (16));
+        g.drawText (juce::String::fromUTF8 ("Reading the picture\xE2\x80\xA6"), b.reduced (18, 60), juce::Justification::centred);
+        return;
+    }
     // The image at the sizes the app uses: 64, 32, 24 and 18 px, bottoms aligned.
     const float base = b.getY() + 52 + 70;
     g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
     float x = x0 + 4;
     for (float s : { 58.0f, 30.0f, 24.0f, 18.0f })
     {
-        g.drawImage (preview, juce::Rectangle<float> (x, base - s, s, s));
+        g.drawImage (preview, juce::Rectangle<float> (x, base - s, s, s), juce::RectanglePlacement::centred);
         x += s + 20;
     }
     g.setColour (t.colour (C::ink));
@@ -2033,7 +2087,8 @@ void IconImportDialog::paint (juce::Graphics& g)
     g.setFont (t.fontPx (14.5f));
     char meta[96];
     std::snprintf (meta, sizeof meta, "%d \xC3\x97 %d px \xC2\xB7 RGBA \xC2\xB7 %.1f kB", width, height, (double) bytes / 1024.0);
-    g.drawText (juce::String::fromUTF8 (meta), juce::Rectangle<float> (x0 + 223, b.getY() + 111, 400, 20), juce::Justification::centredLeft);
+    const juce::String smaller = sourceSide > (std::uint32_t) std::max (width, height) ? " (made smaller; your file is " + juce::String (sourceSide) + " px)" : juce::String();
+    g.drawText (juce::String::fromUTF8 (meta) + smaller, juce::Rectangle<float> (x0 + 223, b.getY() + 111, 500, 20), juce::Justification::centredLeft);
     // In the sidebar, selected, and as a drop target.
     const char* labels[] = { "In the sidebar", "Selected", "Drop target" };
     const float bw = (b.getWidth() - 36 - 2 * 11) / 3;
@@ -2060,14 +2115,14 @@ void IconImportDialog::paint (juce::Graphics& g)
             g.setColour (t.colour (C::sel));
             g.drawRoundedRectangle (row.reduced (1), 6, 2);
         }
-        g.drawImage (preview, juce::Rectangle<float> (row.getX() + 8, row.getCentreY() - 9, 18, 18));
+        g.drawImage (preview, juce::Rectangle<float> (row.getX() + 8, row.getCentreY() - 9, 18, 18), juce::RectanglePlacement::centred);
         g.setColour (t.colour (C::ink));
         g.setFont (t.fontPx (15));
         g.drawText (utf8 (nodeName), juce::Rectangle<float> (row.getX() + 34, row.getY(), row.getWidth() - 70, row.getHeight()), juce::Justification::centredLeft, true);
         if (i < 2)
         {
             std::int64_t n = -1;
-            for (auto& it : model.tree()) if (it.id == node && it.kind == TreeItem::Kind::collection) n = it.count;
+            n = model.nodeCount (node);
             if (n >= 0)
             {
                 g.setColour (t.colour (C::ink3));
@@ -2081,18 +2136,12 @@ void IconImportDialog::paint (juce::Graphics& g)
     g.setFont (t.fontPx (15, Weight::bold));
     g.drawText ("Checked", juce::Rectangle<float> (x0, b.getY() + 244, 200, 22), juce::Justification::centredLeft);
     char sizeLine[96];
-    std::snprintf (sizeLine, sizeof sizeLine, "16 to 1024 px on each side; file under 2 MB");
-    std::string stored;
-    {
-        std::ifstream in (file, std::ios::binary);
-        std::string data ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
-        if (auto c = virt::png::canonicalise (data)) { const auto h = sv::sha256Hex (c->png); stored = h.substr (0, 4) + "\xE2\x80\xA6" + h.substr (h.size() - 4); }
-    }
+    std::snprintf (sizeLine, sizeof sizeLine, "16 to 8192 px on each side; file up to 20 MB");
     const juce::String lines[] = {
         juce::String::fromUTF8 ("A real PNG (from the file\xE2\x80\x99s contents, not its name)"),
         juce::String (sizeLine),
         "Decoded completely: every chunk checksum and the image data are intact",
-        juce::String::fromUTF8 (("Copied into Sonic Vault\xE2\x80\x99s own data folder as icons/" + stored + ".png, never into a sample folder; the original can be moved or deleted").c_str()) };
+        juce::String::fromUTF8 (("Copied into Sonic Vault\xE2\x80\x99s own data folder as icons/" + storedName + ".png, never into a sample folder; the original can be moved or deleted").c_str()) };
     float ly = b.getY() + 272;
     for (auto& line : lines)
     {

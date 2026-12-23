@@ -1,6 +1,9 @@
 #pragma once
 #include "AppModel.h"
+#include "CollectionsBar.h"
+#include "GroupsPanel.h"
 #include "Inspector.h"
+#include "ListPath.h"
 #include "Panels.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -12,6 +15,10 @@ struct PanelLayout
 {
     int sidebar = -1, inspector = -1, rack = -1;
     bool sidebarHidden = false, inspectorHidden = false, rackHidden = false;
+    /** D-61: the part of the height the upper half (Libraries and its samples) has, and whether Groups is closed to its
+        heading. A settings file from before has neither: half and half, open. */
+    double upperShare = 0.5;
+    bool groupsClosed = false;
     bool operator== (const PanelLayout&) const = default;
 };
 
@@ -22,7 +29,7 @@ class MeasurePanel;
 /** The Concept 2 main window: rail | sidebar | browser | inspector over the module rack and the
     audition strip. Panel sizes start at the theme tokens' sizes; dividers between panels resize
     them (drag) and collapse or restore them (double-click). */
-class MainComponent final : public juce::Component, private juce::Timer
+class MainComponent final : public juce::Component, public juce::DragAndDropContainer, private juce::Timer
 {
 public:
     explicit MainComponent (AppModel& m);
@@ -31,7 +38,36 @@ public:
     void paintOverChildren (juce::Graphics&) override;
     void resized() override;
     bool keyPressed (const juce::KeyPress&) override;
+    /** The library's list: the only one while the Groups area is off. */
     Browser& browser() { return browserPanel; }
+
+    // ---- two halves, one bar (D-61; docs/architecture/GROUPS-SAVE-ADD-GUI.md) ------------------------------------
+    /** On: Libraries and its samples above, Groups and its samples below. Off: the window of 3e40c8d6. */
+    void setGroupsArea (bool on);
+    bool groupsArea() const { return groups != nullptr; }
+    Browser& groupsBrowser() { return lowerBrowser; }
+    /** The list the keys, the inspector and the menus are about: the one a sample was chosen in last. */
+    Browser& activeBrowser() { return model.activeList() == ListId::groups ? lowerBrowser : browserPanel; }
+    GroupsPanel* groupsPanel() { return groups.get(); }
+    /** What the Collections tab offers, above the upper samples; nullptr while it is not shown. */
+    CollectionsBar* collectionsBar() { return collections && shownTab == 1 ? collections.get() : nullptr; }
+    ListPath& pathOf (ListId l) { return l == ListId::groups ? lowerPath : upperPath; }
+    /** Shows a folder of Groups in the lower half, as a click on it in the tree does. */
+    void showInGroups (std::int64_t node);
+    /** The bar between the halves, in this component's coordinates (empty when there is none). */
+    juce::Rectangle<int> halvesBar() const;
+
+    // ---- the sample editor inside the window (D-61; stream S) ----------------------------------------------------
+    /** It covers both sample lists, the inspector and the module rack. Both folder lists, the rail, the top bar and the
+        audition strip stay. nullptr: the lists are back as they were. Not owned; the panel layout is not changed. */
+    void setEditorView (juce::Component* view);
+    juce::Component* editorView() const { return editor; }
+    /** The area it has, or would have if one were set now. */
+    juce::Rectangle<int> editorArea() const { return editorRoom; }
+    /** After resized() and after a divider was moved, when that area has changed. */
+    std::function<void()> onEditorAreaChanged;
+    /** The person went somewhere in a folder list while the editor covers the samples. */
+    std::function<void()> onChosenBehindEditor;
     Inspector& inspector() { return inspectorPanel; }
     TopBar& topBar() { return top; }
     Rail& railBar() { return rail; }
@@ -42,6 +78,8 @@ public:
     Sidebar& sidebarView() { return sidebar; }
     MeasurePanel& measurePanel() { return *measure; }
     void refreshAll();
+    /** Samples dragged out of the window become a drag of their files (into a DAW or the Finder); nothing is moved. */
+    bool shouldDropFilesWhenDraggedExternally (const juce::DragAndDropTarget::SourceDetails&, juce::StringArray& files, bool& canMoveFiles) override;
 
     enum class Panel { sidebar, inspector, rack };
     PanelLayout panelLayout() const { return layout; }
@@ -67,11 +105,19 @@ private:
     void layoutChanged();
     void timerCallback() override;
     void showTab (int tab);
+    void dragHalves (int startUpper, int delta);
+    void goTo (ListId list, const Source& s);
     AppModel& model;
     TopBar top;
     Rail rail;
     Sidebar sidebar;
-    Browser browserPanel;
+    Browser browserPanel, lowerBrowser;
+    ListPath upperPath, lowerPath;
+    std::unique_ptr<GroupsPanel> groups;            // while the Groups area is on
+    std::unique_ptr<CollectionsBar> collections;    // likewise; seen while the Collections tab is chosen
+    juce::Component* editor = nullptr;
+    juce::Rectangle<int> editorRoom;
+    Source librarySeen;
     Inspector inspectorPanel;
     Rack rack;
     AuditionBar audition;
@@ -80,12 +126,12 @@ private:
     // other of the two had, to go back to.
     struct Listed { Source source; SelectionSet selection; double scroll = 0; };
     int shownTab = 0, listing = 0;
-    std::optional<Listed> browseList, reviewList;
+    std::optional<Listed> browseList, reviewList, collectionList;
     juce::Rectangle<int> phaseArea;
     std::unique_ptr<juce::Component> packBuilder;   // Stream F hook (D-51)
     std::unique_ptr<MeasurePanel> measure;          // workstream C hook (D-57 section 5): progress of a measurement
     PanelLayout layout;
-    std::unique_ptr<Divider> sidebarDivider, inspectorDivider, rackDivider;
+    std::unique_ptr<Divider> sidebarDivider, inspectorDivider, rackDivider, halvesDivider;
     /** SV-R35: notes every mouse and key input for the responsiveness report (time since input). */
     struct InputNoter : juce::MouseListener
     {

@@ -17,6 +17,11 @@
 #include "gui/ExportSheets.h"   // Stream F (D-51)
 #include "gui/MacSystem.h"
 #include "gui/StallMonitor.h"
+#include "gui/ListsSelfTest.h"
+#include "gui/ListPath.h"
+#include "gui/SaveAndAddSelfTest.h"
+#include "sv/virtual/Destinations.h"
+#include "gui/GroupsSelfTest.h"
 #include "Synthetic.h"   // svault::generateLibrary: the D-11 scratch library of the integration self-test
 #include "gui/Theme.h"
 #include "sv/core/Hash.h"
@@ -2203,7 +2208,10 @@ public:
             scope.label = std::move (name);
             showExport (std::move (scope));
         };
+        // D-61: the lower sample list and the Groups tree
+        content->groupsBrowser().onExportSelection = content->browser().onExportSelection;
         content->setPanelLayout (settings.panelLayout());
+        if (startWithGroupsArea) content->setGroupsArea (true);
         content->onLayoutChanged = [this] { settings.setPanelLayout (content->panelLayout()); menuItemsChanged(); };
         content->onOpenEditor = [this] { openEditor(); };   // E-6: Command-E on the browser
         // SV-BETA-010: the Similar tab's way to the library-wide review, and to a copy in the browser
@@ -2216,6 +2224,16 @@ public:
         };
         content->inspector().similarPanel().onShowInBrowser = [this] (std::int64_t sample) { showInBrowser (sample); };
         content->onEditorTileDropped = [this] (std::int64_t token, std::int64_t node) { editorTileDropped (token, node); };   // doc 10
+        EditorHost::prefersWindow = settings.editorInWindow();      // D-61
+        content->onEditorAreaChanged = [this]
+        {
+            // after this layout: an editor that no longer fits leaves the window, which lays it out again
+            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainWindow> (this)] { if (safe != nullptr) for (auto& e : safe->editors) e->dockAreaChanged(); });
+        };
+        content->onChosenBehindEditor = [this]
+        {
+            for (auto& e : editors) if (e->docked()) e->editorWindow().showHint ("The lists show it when you close the sample editor.");
+        };
         setContentNonOwned (content.get(), false);
         setResizable (true, true);
         setResizeLimits (1200, 760, 10000, 10000);
@@ -2236,7 +2254,10 @@ public:
         duplicateReview.reset();
         settings.setWindowState (getWindowStateAsString());
         settings.setPanelLayout (content->panelLayout());
-        settings.setView ((int) model.currentView());
+        {
+            const AppModel::ListScope here (model, ListId::library);     // the Groups list has a view of its own
+            settings.setView ((int) model.currentView());
+        }
         settings.setVolume (model.getVolume());
         settings.setMiddleC4 (model.c4IsMiddleC());
         // Stream 2: saved only once the user has used the switch, so a later change of the default still reaches everyone else
@@ -2259,6 +2280,9 @@ public:
         return v;
     }
     MainComponent& mainContent() { return *content; }
+    /** D-61: Groups below Libraries. The application turns it on; the self-tests and pictures run with and without it
+        (--groups-area), the pictures of 3e40c8d6 without. */
+    static inline bool startWithGroupsArea = false;
     /** SV-ENG-004, the similarity self-test: Review Duplicates as the menu opens it, and the messages shown since the last call. */
     DuplicateReviewWindow* openDuplicateReview (std::int64_t sample) { reviewDuplicates (sample); return duplicateReview.get(); }
     DuplicateReviewWindow* duplicateReviewWindow() { return duplicateReview.get(); }
@@ -2796,7 +2820,7 @@ private:
         if (virtualId)
         {
             for (auto& e : editors)
-                if (e->document().virtualSample() && e->document().virtualSample()->id == *virtualId) { e->toFront (true); return; }
+                if (e->document().virtualSample() && e->document().virtualSample()->id == *virtualId) { e->bringForward(); return; }
             id = model.virtualSampleSource (*virtualId);
             if (! id)
             {
@@ -2817,7 +2841,8 @@ private:
     {
         if (! virtualId)
             for (auto& e : editors)
-                if (e->sampleId() == id && ! e->openedVirtualId() && model.stillThere ({ id, RowKind::original, e->document().source().sampleUuid })) { e->toFront (true); return; }   // SV-ENG-005
+                if (e->sampleId() == id && ! e->openedVirtualId() && ! e->document().virtualSample()   // saved meanwhile: that editor is about its own version now, the original starts a new edit (D-61)
+                    && model.stillThere ({ id, RowKind::original, e->document().source().sampleUuid })) { e->bringForward(); return; }   // SV-ENG-005
         // A second request while the first is still decoding (two quick double-clicks) opens one editor, not two.
         const auto key = std::make_pair (id, virtualId.value_or (0));
         if (! opening.insert (key).second) return;
@@ -2851,8 +2876,63 @@ private:
                     list.erase (std::remove_if (list.begin(), list.end(), [closed] (const auto& e) { return e.get() == closed; }), list.end());
                 });
             };
+            safe->connectSaveAndAdd (*host);
             safe->editors.push_back (std::move (host));
-        }, virtualId);
+        }, virtualId, editorDock());
+    }
+
+    // ---- D-61 (stream S): the editor inside this window, and Save & Add's way back to the lists --------------------
+    EditorDock editorDock()
+    {
+        EditorDock d;
+        d.area = [this] { return content->groupsArea() ? content->editorArea() : juce::Rectangle<int>(); };
+        d.show = [this] (juce::Component* c) { content->setEditorView (c); };
+        d.taken = [this] { return content->editorView() != nullptr; };
+        return d;
+    }
+    void connectSaveAndAdd (EditorHost& host)
+    {
+        juce::Component::SafePointer<MainWindow> safe (this);
+        host.onShowThere = [safe] (std::int64_t node, sv::virt::ItemRef item) { if (safe != nullptr) { safe->toFront (true); safe->showInFolder (node, item, 0); } };
+        host.onPlacementChosen = [safe] { if (safe != nullptr) safe->settings.setEditorInWindow (EditorHost::prefersWindow); };
+        host.onOpenVariation = [safe, editor = juce::Component::SafePointer<EditorHost> (&host)] (std::int64_t virtualId, bool replace)
+        {
+            if (safe == nullptr || editor == nullptr) return;
+            const auto source = editor->sampleId();
+            if (replace) { editor->giveUpDock(); if (editor->onClosed) editor->onClosed (editor.getComponent()); }
+            for (auto& e : safe->editors)
+                if (e->document().virtualSample() && e->document().virtualSample()->id == virtualId) { e->bringForward(); return; }
+            safe->openEditorOn (source, virtualId);
+        };
+    }
+    /** The folder in the list that shows its kind, with the item chosen there once its rows have come. */
+    void showInFolder (std::int64_t node, sv::virt::ItemRef item, int tries)
+    {
+        const auto area = sv::virt::areaOf (model.organisation(), sv::virt::NodeId { node });
+        const bool lower = content->groupsArea() && area && *area == sv::virt::Area::groups;
+        const auto which = lower ? ListId::groups : ListId::library;
+        if (tries == 0)
+        {
+            if (lower) content->showInGroups (node);
+            else
+            {
+                const AppModel::ListScope here (model, ListId::library);
+                model.setSource (sourceOfNode (model, node));
+                content->refreshAll();
+            }
+        }
+        const AppModel::ListScope here (model, which);
+        const auto kind = item.kind == sv::virt::ItemRef::Kind::virtualSample ? RowKind::virtualSample : RowKind::original;
+        for (int i = 0; i < (int) model.resultCount(); ++i)
+            if (const auto r = model.identityAt (i); r && r->id == item.id && r->kind == kind)
+            {
+                model.select (i, false);
+                auto& list = lower ? content->groupsBrowser() : content->browser();
+                list.grabKeyboardFocus();
+                return;
+            }
+        if (tries < 40)
+            juce::Timer::callAfterDelay (50, [safe = juce::Component::SafePointer<MainWindow> (this), node, item, tries] { if (safe != nullptr) safe->showInFolder (node, item, tries + 1); });
     }
 
 public:
@@ -6029,6 +6109,36 @@ public:
         // destroyed while a background job still runs fails the run instead of passing by luck.
         for (const auto& a : args)
             if (a.endsWith ("-selftest") || a == "--screenshot" || a == "--measure-interface") AppModel::abortOnTeardownViolation = true;
+        if (args.contains ("--groups-area")) MainWindow::startWithGroupsArea = true;   // D-61
+        if (args.contains ("--groups-selftest"))   // D-61: the Groups tree
+        {
+            groupsTest = std::make_unique<GroupsSelfTest> (sv::utf8ToPath (argValue (args, "--groups-selftest").toStdString()), [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
+        if (args.contains ("--save-add-selftest"))   // D-61, stream S: the mandatory scenario in the app's own window
+        {
+            MainWindow::startWithGroupsArea = true;
+            saveAddTest = std::make_unique<SaveAndAddSelfTest> (sv::utf8ToPath (argValue (args, "--save-add-selftest").toStdString()),
+                [this] (AppModel& on, const juce::File& file)
+                {
+                    saveAddSettings = std::make_unique<Settings> (sv::utf8ToPath (file.getFullPathName().toStdString()));
+                    auto made = std::make_unique<MainWindow> (getApplicationName(), on, *saveAddSettings);
+                    auto* mw = made.get();
+                    SaveAndAddSelfTest::Window w;
+                    w.main = &mw->mainContent();
+                    w.editors = [mw] { return mw->openEditors(); };
+                    w.showExport = [mw] (sv::exp::ExportScope scope) { return mw->showExport (std::move (scope)); };
+                    w.window = std::move (made);
+                    return w;
+                },
+                [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
+        if (args.contains ("--lists-selftest"))   // D-61: the two sample lists
+        {
+            listsTest = std::make_unique<ListsSelfTest> (sv::utf8ToPath (argValue (args, "--lists-selftest").toStdString()), [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
         if (args.contains ("--evidence-selftest"))
         {
             selfTest = std::make_unique<EvidenceSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
@@ -6154,6 +6264,7 @@ public:
             model->prefs = settings->browserPrefs();
             model->dcThresholds = settings->dcThresholds();
             Theme::setScrollBars ((Theme::ScrollBars) settings->scrollBars());
+            MainWindow::startWithGroupsArea = true;
             window = std::make_unique<MainWindow> (getApplicationName(), *model, *settings);
             if (settings->interfaceScale() != 1.0f) window->applyInterfaceScale (settings->interfaceScale());
         }
@@ -6172,6 +6283,10 @@ public:
         widthTest.reset();
         editorTest.reset();
         editorFixesTest.reset();
+        listsTest.reset();
+        saveAddTest.reset();
+        saveAddSettings.reset();
+        groupsTest.reset();
         integrationTest.reset();
         similarityTest.reset();
         exportTest.reset();
@@ -6202,6 +6317,10 @@ private:
     std::unique_ptr<WidthSelfTest> widthTest;   // D-59
     std::unique_ptr<EditorSelfTest> editorTest;
     std::unique_ptr<EditorFixesSelfTest> editorFixesTest;   // D-57
+    std::unique_ptr<ListsSelfTest> listsTest;   // D-61
+    std::unique_ptr<Settings> saveAddSettings;   // outlives the test's main window
+    std::unique_ptr<SaveAndAddSelfTest> saveAddTest;
+    std::unique_ptr<GroupsSelfTest> groupsTest;
     std::unique_ptr<IntegrationSelfTest> integrationTest;
     std::unique_ptr<Settings> similaritySettings;   // outlives the test's main window
     std::unique_ptr<SimilaritySelfTest> similarityTest;

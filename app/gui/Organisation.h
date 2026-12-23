@@ -64,6 +64,12 @@ public:
         for (int i = 0; i < (int) items.size(); ++i)
             if (items[(size_t) i].kind == Item::Kind::action && items[(size_t) i].text.startsWith (text)) { setHighlighted (i); return; }
     }
+    /** The first action whose text starts with `text`; -1 when there is none. */
+    int indexOfText (const juce::String& text) const
+    {
+        for (int i = 0; i < (int) items.size(); ++i) if (items[(size_t) i].kind == Item::Kind::action && items[(size_t) i].text.startsWith (text)) return i;
+        return -1;
+    }
     juce::Rectangle<int> panel() const { return panelBounds; }
     int itemTop (int index) const;
     std::function<void()> onDismiss;
@@ -188,6 +194,7 @@ public:
     bool keyPressed (const juce::KeyPress&) override;
     void mouseUp (const juce::MouseEvent&) override {}
     std::function<void()> onImported;
+    bool isReading() const { return reading; }
     /** For a node not made yet (node 0): the stored icon's id, instead of applying it (D-51). */
     std::function<void (std::int64_t iconId)> onStored;
 private:
@@ -196,9 +203,16 @@ private:
     AppModel& model;
     std::int64_t node;
     std::filesystem::path file;
-    std::string nodeName, refusalTitle, refusalReason;
+    struct Read { std::string refusalTitle, refusalReason, png, stored; int width = 0, height = 0; std::uint32_t sourceSide = 0; };
+    static std::uint32_t longestSide (const std::filesystem::path&);
+    static Read read (const std::filesystem::path&);
+    void take (Read);
+    void showButtons();
+    std::string nodeName, refusalTitle, refusalReason, storedName, png;    // png: the copy that is kept
     juce::Image preview;
-    int width = 0, height = 0;
+    int width = 0, height = 0;                 // of the copy
+    std::uint32_t sourceSide = 0;              // the longer side of the person's file
+    bool reading = false;                      // a large picture is being read on a thread
     std::size_t bytes = 0;
     OrgButton cancel { "Cancel" }, use { "Use icon", {}, true };
 };
