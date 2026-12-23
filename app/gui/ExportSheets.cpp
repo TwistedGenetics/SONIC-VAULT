@@ -1223,7 +1223,7 @@ void ExportSheet::paintRefusals (juce::Graphics& g, juce::Rectangle<float> body)
     y += bh + 16;
     if (! plan) return;
     const auto& pf = plan->preflight;
-    struct Card { juce::String title, code, reason; std::vector<juce::String> paths; std::vector<Seg> actions; };
+    struct Card { juce::String title, code, reason; std::vector<juce::String> paths; std::vector<Seg> actions; std::size_t count = 1; };
     std::vector<Card> cards;
     std::set<std::string> covered;
     if (! exp::isNone (pf.status))
@@ -1260,12 +1260,14 @@ void ExportSheet::paintRefusals (juce::Graphics& g, juce::Rectangle<float> body)
     for (const auto& f : plan->qa.findings) if (f.severity == exp::QaFinding::Severity::error) ++qaErrors;
     if (qaErrors && options.qaErrorsBlock)
         cards.push_back ({ "Pack QA found " + plural (qaErrors, "error", "errors"), "pack_qa", "Errors block the export until they are fixed (owner question F-4, provisional).", {},
-                           { { juce::String::fromUTF8 ("Pack QA\xE2\x80\xA6"), false, true, [this] { showPage (Page::qa); } } } });
+                           { { juce::String::fromUTF8 ("Pack QA\xE2\x80\xA6"), false, true, [this] { showPage (Page::qa); } } }, qaErrors });
+    refusalsSaid = 0;
     for (const auto& c : cards)
     {
         const float rh = paraHeight (c.reason, w - 190, 15.5f);
         const float h = 22 + 30 + rh + 10 + (float) c.paths.size() * 46 + (c.actions.empty() ? 0 : 52) + 14;
         if (y + h > body.getBottom() - 10) break;
+        refusalsSaid += c.count;
         boxFill (g, { x, y, w, h }, col (C::well), col (C::dangerBorder));
         badge (g, x + 20, y + 20, "Refused", Tone::err);
         text (g, c.title, { x + 140, y + 18, w - 330, 30 }, 18, Weight::bold, col (C::ink));
@@ -1777,7 +1779,9 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
         if (o.state == exp::ItemState::done) continue;
         if (ly + 28 * 2 > list.getBottom() - 6 && said + 1 < notWritten)
         {
-            text (g, "and " + plural (notWritten - said, "more file", "more files") + " not written",
+            const auto rest = "and " + plural (notWritten - said, "more file", "more files") + " not written";
+            reportRows.add (rest);
+            text (g, rest,
                   { list.getX() + 46, ly, list.getWidth() - 62, 26 }, 15.5f, Weight::bold, col (C::coral));
             ly = list.getBottom();
             break;

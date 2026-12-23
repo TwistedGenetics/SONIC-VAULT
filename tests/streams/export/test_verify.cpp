@@ -11,6 +11,8 @@
 #include "sv/export/Verify.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <algorithm>
 #include <fstream>
 
 using namespace svtest::exp;
@@ -38,6 +40,19 @@ struct Pack
         tree.addItem (drums, cat.add (makeOriginal (2, lib / "Snare 24.wav", svtest::noise (0.5, 0.2, 48000, 7), 48000, 1, 24)));
         tree.addItem (tones, cat.add (makeOriginal (3, lib / "Pad stereo.wav", svtest::sine (220, 0.5, 0.3, 96000, 2), 96000, 2, 24)));
         before = snapshot (lib); sources.emplace (lib);
+    }
+    /** One more original: a file with these bytes, whose word length the catalogue does not know. */
+    void addRaw (const std::string& name, const std::string& bytes, int rate, int channels, std::int64_t frames)
+    {
+        auto i = makeOriginal (4, lib / name, svtest::silence (0.1, rate, channels), rate, channels);
+        std::ofstream (lib / name, std::ios::binary | std::ios::trunc) << bytes;
+        i.sourceContentHash = sv::contracts::hashText (contentHashHex (lib / name));
+        i.bytes = bytes.size();
+        i.bitDepth = 0;
+        i.frames = frames;
+        tree.addItem (root, cat.add (i));
+        before = snapshot (lib);
+        sources->accept();
     }
     ExportReport run (TargetKind kind, ExportPlan& plan, bool programs = false)
     {
@@ -211,4 +226,54 @@ TEST_CASE ("export validation: the length of a sample-rate conversion is round h
     CHECK (convertedLength (3, 88200, 44100) == 2);             // 1.5 -> 2 (even)
     CHECK (convertedLength (5, 88200, 44100) == 2);             // 2.5 -> 2 (even)
     CHECK (convertedLength (10, 0, 44100) == -1);
+}
+
+TEST_CASE ("export validation: an exact copy of a file whose format is not read passes by its bytes, and that is said; one damaged in writing fails, folder and ZIP",
+           "[export][verify][copy]")
+{
+    Pack p;
+    ExportPlan plan;
+    // An IMA ADPCM WAV (format tag 17): one 256-byte block, 505 frames. The catalogue knows no word length for it.
+    std::string wav = "RIFF";
+    svtest::put32 (wav, 4 + 8 + 20 + 8 + 256);
+    wav += "WAVEfmt "; svtest::put32 (wav, 20); svtest::put16 (wav, 17); svtest::put16 (wav, 1); svtest::put32 (wav, 22050); svtest::put32 (wav, 11177);
+    svtest::put16 (wav, 256); svtest::put16 (wav, 4); svtest::put16 (wav, 2); svtest::put16 (wav, 505);
+    wav += "data"; svtest::put32 (wav, 256); wav += std::string (256, '\0');
+    p.addRaw ("Old ADPCM.wav", wav, 22050, 1, 505);
+    const auto kind = GENERATE (TargetKind::folder, TargetKind::zip);
+    const auto rep = p.run (kind, plan);
+    auto fsys = makeRealExportFs();
+    const auto v = verifyExport (plan, rep, kind, *fsys, c1Decoder());
+    INFO (failures (v));
+    CHECK (v.passed());
+    CHECK (findCheck (v, "Old ADPCM.wav", "sha256")->outcome == VerifyOutcome::pass);
+    CHECK (findCheck (v, "Old ADPCM.wav", "content_hash")->outcome == VerifyOutcome::pass);
+    CHECK (findCheck (v, "Old ADPCM.wav", "container") == nullptr);          // not checked, so not passed either
+    CHECK (std::any_of (v.notRun.begin(), v.notRun.end(), [] (const std::string& n) { return n.find ("Old ADPCM.wav") != std::string::npos && n.find ("copied exactly; its format is not checked") != std::string::npos; }));
+
+    // Damaged in writing: what the export recorded is what it wrote, so only the source's own hash can tell.
+    auto wrong = rep;
+    if (kind == TargetKind::folder)
+    {
+        const auto file = rep.target / "Old ADPCM.wav";
+        auto bytes = readBytes (file);
+        bytes[bytes.size() - 9] ^= 0x11;
+        std::ofstream (file, std::ios::binary | std::ios::trunc) << bytes;
+        for (std::size_t i = 0; i < plan.items.size(); ++i)
+            if (plan.items[i].fileName == "Old ADPCM.wav") wrong.items[i].outputSha256 = sv::sha256Hex (bytes);
+    }
+    else
+    {
+        auto zip = readBytes (rep.target);
+        const auto at = zip.find (wav.substr (0, 60));
+        REQUIRE (at != std::string::npos);
+        zip[at + wav.size() - 9] ^= 0x11;
+        std::ofstream (rep.target, std::ios::binary | std::ios::trunc) << zip;
+    }
+    const auto bad = verifyExport (plan, wrong, kind, *fsys, c1Decoder());
+    INFO (failures (bad));
+    CHECK_FALSE (bad.passed());
+    CHECK (findCheck (bad, "Old ADPCM.wav", "content_hash")->outcome == VerifyOutcome::fail);
+    CHECK (std::none_of (bad.notRun.begin(), bad.notRun.end(), [] (const std::string& n) { return n.find ("copied exactly") != std::string::npos; }));
+    CHECK (snapshot (p.lib) == p.before);
 }

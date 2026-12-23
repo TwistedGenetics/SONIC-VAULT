@@ -4811,6 +4811,83 @@ private:
                        + std::to_string (rows.size()) + " rows shown)");
                 check (! sheet->readBackWord().contains ("every check passed"), "the report does not say that every check passed: \"" + sheet->readBackWord().toStdString() + "\"");
                 sheet->close();
+                // Add Library while a scan runs: the new library must be scanned too, without anything else asked.
+                const auto third = out / "third-files";
+                fs::remove_all (third);
+                fs::create_directories (third);
+                fs::copy_file (manyFiles / "Tone 102.wav", third / "Third.wav");
+                model->rescan (true, manyLibrary, "self-test");
+                scanWasRunning = model->scanRunning();
+                thirdLibrary = model->addLibrary (third);
+                step = 20;
+                return;
+            }
+            case 20:
+            {
+                const auto got = model->database().scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'analysed' AND library_id = " + std::to_string (thirdLibrary));
+                if ((got != 1 || model->scanRunning()) && ++waits < 100) return;
+                waits = 0;
+                check (scanWasRunning && got == 1, "Add Library while a scan runs: the new library is scanned after it (a scan was running: " + std::string (scanWasRunning ? "yes" : "no") + ", files " + std::to_string (got) + ")");
+                // More refusals than the page holds: 30 samples for one cause, 14 for causes of their own.
+                auto& db = model->database();
+                auto st = db.prepare ("SELECT uuid, lower(hex(audio_hash)), sample_rate, channels, frames FROM sample_files WHERE id = ?1");
+                st.bind (1, amen);
+                if (! st.step()) { fail ("the break has no row"); return; }
+                const auto plain = sv::recipe::makeNeutral ({ st.text (0), sv::contracts::hashText (st.text (1)), st.int64 (2), st.int64 (3), st.int64 (4) });
+                ex::ExportScope scope;
+                for (int i = 0; i < 44; ++i)
+                {
+                    auto r = plain;
+                    r.pitch.transposeSemitones = i < 30 ? 3 : 12;
+                    if (i < 30) r.pitch.mode = sv::recipe::PitchMode::shift;
+                    else r.envelope.fadeOut.frames = plain.source.frames - i;   // longer than the sound an octave up
+                    if (auto v = sv::editor::RecipeStore (db).create (amen, "Refused " + std::to_string (100 + i), r)) scope.items.push_back ({ ex::ItemRef::Kind::virtualSample, v->id });
+                }
+                scope.label = "Refused Pack";
+                sheet = window->showExport (scope);
+                sheet->setDestination (destination);
+                step = 21;
+                return;
+            }
+            case 21:
+            {
+                if (waiting (! sheet->planning() && sheet->prepared() != nullptr, 300, "the pack of refused samples was planned")) return;
+                sheet->showPage (ExportSheet::Page::refusals);
+                snap ("export-11-refusals.png");
+                const auto n = sheet->prepared()->blockers.size();
+                check (n == 44, "44 samples that cannot be rendered are refused, each by name (" + std::to_string (n) + ")");
+                check (sheet->refusalsAccountedFor() == n, "the page accounts for every one of them (" + std::to_string (sheet->refusalsAccountedFor()) + " of " + std::to_string (n) + ")");
+                sheet->close();
+                ex::ExportScope scope;
+                auto st = model->database().prepare ("SELECT id FROM sample_files WHERE library_id = ?1 AND status = 'analysed' ORDER BY rel_path");
+                st.bind (1, manyLibrary);
+                while (st.step()) scope.items.push_back ({ ex::ItemRef::Kind::sample, st.int64 (0) });
+                scope.label = "Pack With Many Errors";
+                sheet = window->showExport (scope);
+                sheet->setDestination (destination);
+                step = 22;
+                return;
+            }
+            case 22:
+            {
+                if (waiting (! sheet->planning() && sheet->prepared() != nullptr && sheet->prepared()->canExport(), 300, "the pack that will end with many errors was planned")) return;
+                std::error_code ec;
+                for (int i = 1; i <= 30; ++i) fs::remove (manyFiles / ("Tone " + std::to_string (100 + i) + ".wav"), ec);
+                sheet->pressExport();
+                step = 23;
+                return;
+            }
+            case 23:
+            {
+                if (waiting (sheet->page() == ExportSheet::Page::report, 300, "the export with many errors reached its report")) return;
+                const auto& o = sheet->outcome();
+                check (o && o->report.state == ex::JobState::completedWithErrors && o->report.count (ex::ItemState::failed) == 30, "30 files that are gone are reported as not written");
+                snap ("export-12-report-with-many-errors.png");
+                const auto& rows = sheet->reportRowsPainted();
+                const auto last = rows.isEmpty() ? juce::String() : rows[rows.size() - 1];
+                check (last.startsWith ("and ") && last.endsWith (" more files not written") && last.substring (4).getIntValue() + rows.size() - 1 == 30,
+                       "the list names " + std::to_string (rows.size() - 1) + " of them and its last line gives the rest: \"" + last.toStdString() + "\"");
+                sheet->close();
                 window->mainContent().selectTab (2);
                 step = 12;
                 return;
@@ -4841,7 +4918,8 @@ private:
     KitBuilderSheet* kit = nullptr;
     std::optional<sv::exp::NodeId> packNode;
     fs::path goneDestination, manyFiles;
-    std::int64_t manyLibrary = 0, laterLibrary = 0;
+    std::int64_t manyLibrary = 0, laterLibrary = 0, thirdLibrary = 0;
+    bool scanWasRunning = false;
     static constexpr int manyCount = 40;
     int step = 0, waits = 0, checks = 0, failures = 0;
 };
