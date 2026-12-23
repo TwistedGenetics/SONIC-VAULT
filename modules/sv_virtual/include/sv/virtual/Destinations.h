@@ -17,13 +17,13 @@ namespace sv::virt {
     show it as well: see AreaRow::elsewhere. */
 enum class Area { groups, collections, packBuilder };
 
-/** A folder to be made for a destination. Without a parent it is made at the top level, which is in Collections.
-    `divider`: a divider (a group). It holds folders, never samples, so a divider alone is refused as a destination. */
+/** Folders to be made for a destination: each name one level below the one before; samples go in the last one. With a parent,
+    all are folders inside it. Without one, the first is a new divider in Groups, so at least two names are needed ("Next
+    Track", "Breaks"): a divider holds folders, never samples. */
 struct NewFolder
 {
     std::optional<NodeId> parent;
-    std::string name;
-    bool divider = false;
+    std::vector<std::string> names;
 };
 
 /** Exactly one of the two is set; neither or both is refused (checkDestination). */
@@ -85,8 +85,8 @@ Result<std::vector<DestinationRow>> destinations (const Organiser& organiser, st
 
 /** Whether samples can be put there; the reason when not. Changes nothing. */
 Result<void> checkDestination (const Organiser& organiser, const Destination& destination);
-/** The node to add to: the one given, or the folder, made now as an undo step of its own or, inside Organiser::batch, as part
-    of that step. Refuses what checkDestination refuses. */
+/** The node to add to: the one given, or the last of the new folders. All are made now, as one undo step of their own or, inside
+    Organiser::batch, as part of that step; all or none. Refuses what checkDestination refuses. */
 Result<NodeId> openDestination (Organiser& organiser, const Destination& destination);
 
 inline constexpr std::size_t maxRecentDestinations = 8;

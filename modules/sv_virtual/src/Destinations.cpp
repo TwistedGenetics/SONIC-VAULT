@@ -277,15 +277,25 @@ Result<void> checkDestination (const Organiser& o, const Destination& d)
         if (! holdsItems (n->kind)) return fail (errc::notAllowed, "\u201c" + n->name + "\u201d is a smart folder: it fills itself from its rules.");
         return {};
     }
-    if (d.create->divider) return fail (errc::notAllowed, "A divider holds folders, not samples. Make a folder.");
-    if (auto r = o.checkName (d.create->name); ! r) return r;
-    if (! d.create->parent) return {};
-    auto p = o.node (*d.create->parent);
-    if (! p) return p.error();
-    if (! childAllowed (p->kind, NodeKind::folder)) return fail (errc::notAllowed, "A folder cannot be made inside \u201c" + p->name + "\u201d.");
-    auto depth = o.depth (*d.create->parent);
-    if (! depth) return depth.error();
-    if (*depth + 1 > maxDepth) return fail (errc::depthLimit, "Folders can be nested up to " + std::to_string (maxDepth) + " levels deep.");
+    const auto& create = *d.create;
+    if (create.names.empty()) return fail (errc::invalidArgument, "Give the new folder a name.");
+    for (const auto& name : create.names) if (auto r = o.checkName (name); ! r) return r;
+    int depth = 0;
+    if (! create.parent)
+    {
+        if (create.names.size() < 2) return fail (errc::notAllowed, "A divider holds folders, not samples. Name a folder in \u201c" + create.names.front() + "\u201d as well.");
+    }
+    else
+    {
+        auto p = o.node (*create.parent);
+        if (! p) return p.error();
+        if (! childAllowed (p->kind, NodeKind::folder)) return fail (errc::notAllowed, "A folder cannot be made inside \u201c" + p->name + "\u201d.");
+        auto at = o.depth (*create.parent);
+        if (! at) return at.error();
+        depth = *at;
+    }
+    if (create.names.size() > (std::size_t) (maxDepth - std::min (depth, maxDepth)))
+        return fail (errc::depthLimit, "Folders can be nested up to " + std::to_string (maxDepth) + " levels deep.");
     return {};
 }
 
@@ -293,11 +303,24 @@ Result<NodeId> openDestination (Organiser& o, const Destination& d)
 {
     if (auto r = checkDestination (o, d); ! r) return r.error();
     if (d.node) return *d.node;
-    NewNode n;
-    n.kind = NodeKind::folder;
-    n.name = d.create->name;
-    n.parent = d.create->parent;
-    return o.create (n);
+    const auto& names = d.create->names;
+    std::optional<NodeId> at = d.create->parent;
+    auto made = o.batch ("New folder \u201c" + names.back() + "\u201d", [&]() -> Result<void>
+    {
+        for (const auto& name : names)
+        {
+            NewNode n;
+            n.kind = at ? NodeKind::folder : NodeKind::group;
+            n.name = name;
+            n.parent = at;
+            auto r = o.create (n);
+            if (! r) return r.error();
+            at = *r;
+        }
+        return {};
+    });
+    if (! made) return made.error();
+    return *at;
 }
 
 Result<void> rememberDestination (Organiser& o, NodeId id)
