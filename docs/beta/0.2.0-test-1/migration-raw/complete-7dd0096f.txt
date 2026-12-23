@@ -1,0 +1,314 @@
+[svrun] 02:04:32 waiting for slot (intD-d57full)
+[svrun] 02:04:32 running (intD-d57full)
+7dd0096f Merge integration-work/fix-C2 to c90fa0e6: one file that cannot be updated no longer ends the update of names and the scan (register: SV-ENG-011)
+d7436e0c728b43e0abfc2acba6a95cba7be56a678a32ba7e9f9e735e4a1753c1  /home/claude/dwork/SonicVault_new2
+a1dfa5d7c9599b21362e809c55b73a16c6089e6cdf26c9c7f1ad903a95c72168  /home/claude/sv-wt/int-D-old/build/local-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault
+SONIC-VAULT 0.2.0
+commit 59022a025b63
+schema 14
+===== old
+02:04:41 3042 files
+02:04:47 d57_old2 make exit 0 
+02:04:47 PASS the owner's build left four frozen derived notes, all G: {'808_Bass_0006_F.wav': 7.0, '808_Bass_0010_F.wav': 7.0, '808_Bass_0014_F.wav': 7.0, 'Riser FX 03.wav': 7.0}
+02:05:02 started, settled after 15.4 s
+02:05:02 quit: exit 0
+02:05:03 d57_old2 export exit 0 
+02:05:03 export, owner's build:
+item 100	Kick reversed.wav	renders 1 of 1	verified 1	
+item 101	Pad looped.wav	renders 1 of 1	verified 1	
+item 102	Sub up a fifth.wav	renders 1 of 1	verified 1	
+item 103	Reese wide.wav	renders 1 of 1	verified 1	
+item 104	Amen chopped.wav	renders 1 of 1	verified 1	
+item 105	Amen chopped S01.wav	renders 1 of 1	verified 1	
+item 106	Amen chopped S02.wav	renders 1 of 1	verified 1	
+item 107	Amen chopped S03.wav	renders 1 of 1	verified 1	
+item 108	Looped Drone C3.wav	renders 0 of 0	verified 1	
+item 109	Kick 01.wav	renders 0 of 0	verified 1	
+item 110	808_Bass_01_F.wav	renders 0 of 0	verified 1	
+
+02:05:03 d57_old2 export exit 0 
+02:05:03 export, owner's build, again (from its cache):
+item 100	Kick reversed.wav	renders 0 of 1	verified 1	
+item 101	Pad looped.wav	renders 0 of 1	verified 1	
+item 102	Sub up a fifth.wav	renders 0 of 1	verified 1	
+item 103	Reese wide.wav	renders 0 of 1	verified 1	
+item 104	Amen chopped.wav	renders 0 of 1	verified 1	
+item 105	Amen chopped S01.wav	renders 0 of 1	verified 1	
+item 106	Amen chopped S02.wav	renders 0 of 1	verified 1	
+item 107	Amen chopped S03.wav	renders 0 of 1	verified 1	
+item 108	Looped Drone C3.wav	renders 0 of 0	verified 1	
+item 109	Kick 01.wav	renders 0 of 0	verified 1	
+item 110	808_Bass_01_F.wav	renders 0 of 0	verified 1	
+
+02:05:12 started, settled after 9.1 s
+02:05:12 quit: exit 0
+02:05:12 libraries: [('My samples', 'online', 1), ('Old drive', 'offline', 1), ('Asleep', 'online', 0)]
+02:05:12 PASS owner's build: schema 14
+02:05:12 PASS owner's build: integrity and foreign keys ok
+02:05:12 d57_old2 lists exit 0 
+02:05:12 old: 0 failed
+===== new
+02:05:13 SonicVault_new2 --check-database exit 0 
+02:05:13 schema 14 -> 14 (this build: 14)
+samples 3042
+02:05:13 PASS the new build opens the library as schema 14, no migration, no backup needed
+02:05:13 rows changed by opening: {'app_meta': {'changed': {}, 'gone': {}, 'new': {('virtual_sample_id_floor',): {'key': 'virtual_sample_id_floor', 'value': '10'}, ('sample_id_floor',): {'key': 'sample_id_floor', 'value': '3042'}}}}
+02:05:13 PASS opening alone changes no row, but for the id floors of SV-ENG-005
+02:05:14 d57_new2 lists exit 0 
+02:05:14 names to update: 3038
+02:05:14 PASS frozen notes are there at the first start of the new build
+02:05:23 started, settled after 9.1 s
+02:05:23 quit: exit 0
+02:05:23 PASS after the first start: no derived note carries the person's source 
+02:05:23 PASS after the first start: all 763 derived notes are what the app's own evidence gives
+02:05:23 PASS after the first start: 808_Bass_0006_F.wav, frozen by the owner's build: root note set by the person None (expected None), derived note 5.0 (expected 5)
+02:05:23 PASS after the first start: 808_Bass_0010_F.wav, frozen by the owner's build: root note set by the person 33.0 (expected 33), derived note 5.0 (expected 5)
+02:05:23 PASS after the first start: 808_Bass_0014_F.wav, frozen by the owner's build: root note set by the person 31.0 (expected 31), derived note 5.0 (expected 5)
+02:05:23 PASS after the first start: Riser FX 03.wav, frozen by the owner's build: root note set by the person None (expected None), derived note None (expected None)
+02:05:23 PASS after the first start: schema 14
+02:05:23 PASS after the first start: integrity and foreign keys ok
+02:05:23 PASS after the first start: sample_user: 77 rows identical
+02:05:23 PASS after the first start: sample_tags: 5 rows identical
+02:05:23 PASS after the first start: tags: 3 rows identical
+02:05:23 PASS after the first start: sample_attributes (yours, cleared or locked): 142 rows identical
+02:05:23 PASS after the first start: sample_labels (yours, rejected or locked): 140 rows identical
+02:05:23 PASS after the first start: assertions (yours): 79 rows identical
+02:05:23 PASS after the first start: label_feedback: 293 rows identical
+02:05:23 PASS after the first start: sample_files.content_type_user: 3042 rows identical
+02:05:23 PASS after the first start: libraries (name, purpose, on or off, colour): 3 rows identical
+02:05:23 PASS after the first start: warning_acknowledgements: 1 rows identical
+02:05:23 PASS after the first start: near_duplicate_decisions: 1 rows identical
+02:05:23 PASS after the first start: collection_nodes: 13 rows identical
+02:05:23 PASS after the first start: collection_items: 10 rows identical
+02:05:23 PASS after the first start: collection_pending_items: 0 rows identical
+02:05:23 PASS after the first start: saved_queries: 14 rows identical
+02:05:23 PASS after the first start: icons: 1 rows identical
+02:05:23 PASS after the first start: pack_projects: 0 rows identical
+02:05:23 PASS after the first start: virtual_samples: 10 rows identical
+02:05:23 PASS after the first start: virtual_slices: 3 rows identical
+02:05:23 PASS after the first start: virtual_recipe_history: 11 rows identical
+02:05:23 PASS after the first start: recipes: 11 rows identical
+02:05:23 PASS after the first start: virtual_labels: 0 rows identical
+02:05:23 PASS after the first start: virtual_tags: 0 rows identical
+02:05:23 PASS after the first start: command_journal: 27 rows identical
+02:05:23 PASS after the first start: export_jobs: 22 rows identical
+02:05:23 PASS after the first start: export_items: 22 rows identical
+02:05:23 rows changed by the first start: {"analysis_stages": {"changed": 9114}, "app_meta": {"new": 2}, "assertions": {"changed": 9885, "new": 9118}, "duplicate_groups": {"changed": 1}, "libraries": {"changed": 1}, "sample_attributes": {"changed": 1553, "gone": 1}, "sample_labels": {"changed": 7360, "gone": 712}, "scan_jobs": {"new": 2}}
+02:05:23 d57_new2 lists exit 0 
+02:05:23 PASS 712 files left Vocal effect; none was set, rejected or locked by the person, and none joined
+02:05:23 PASS none of them has a voice word in its name or folders
+02:05:23 PASS the smart folder Vocal effects lost exactly those: 1486 to 774, the rest in the same order
+02:05:23 PASS folder: Breaks 165-180: 2 before, 2 now, same files in the same order
+02:05:23 PASS folder: Duplicates: 2 before, 2 now, same files in the same order
+02:05:23 PASS folder: Favourites: 3 before, 3 now, same files in the same order
+02:05:23 PASS folder: Name with a note in it: 26 before, 26 now, same files in the same order
+02:05:23 PASS folder: Name with a number in it: 1 before, 1 now, same files in the same order
+02:05:23 PASS folder: Reese or F: 733 to 734: the file with the freed note joined, the rest the same in the same order
+02:05:23 PASS folder: Sound effects: 1484 before, 1484 now, same files in the same order
+02:05:23 PASS folder: Three stars and up: 3 before, 3 now, same files in the same order
+02:05:23 PASS search: Saved: 808_Bass_01_F: 26 before, 26 now, same files in the same order
+02:05:23 PASS search: Saved: Test123: 1 before, 1 now, same files in the same order
+02:05:23 PASS search: Saved: amen 170: 1 before, 1 now, same files in the same order
+02:05:23 PASS search: Saved: bass F: 715 to 716: the file with the freed note joined, the rest the same in the same order
+02:05:23 PASS search: Saved: vocal fx: the new code lists the same on the old names (1501)
+02:05:23 PASS search: Saved: vocal fx: lost exactly the 712 files that left Vocal effect: 1501 to 789, the rest in the same order
+02:05:33 started, settled after 9.1 s
+02:05:33 quit: exit 0
+02:05:33 rows changed by the second start: {"duplicate_groups": {"changed": 1}} {'duplicate_groups': [((1,), {'created_at': ['2026-12-23T02:05:14.149Z', '2026-12-23T02:05:24.019Z']})]}
+02:05:33 PASS a second start changes nothing but the time of the duplicate groups
+02:05:33 d57_new2 export exit 0 
+02:05:33 export, new build:
+item 100	Kick reversed.wav	renders 0 of 1	verified 1	
+item 101	Pad looped.wav	renders 1 of 1	verified 1	
+item 102	Sub up a fifth.wav	renders 1 of 1	verified 1	
+item 103	Reese wide.wav	renders 0 of 1	verified 1	
+item 104	Amen chopped.wav	renders 0 of 1	verified 1	
+item 105	Amen chopped S01.wav	renders 0 of 1	verified 1	
+item 106	Amen chopped S02.wav	renders 0 of 1	verified 1	
+item 107	Amen chopped S03.wav	renders 0 of 1	verified 1	
+item 108	Looped Drone C3.wav	renders 0 of 0	verified 1	
+item 109	Kick 01.wav	renders 0 of 0	verified 1	
+item 110	808_Bass_01_F.wav	renders 0 of 0	verified 1	
+
+02:05:33 PASS the same 11 files exported
+02:05:33 PASS item 100/Kick reversed.wav: every chunk of the owner's build's file is bit for bit the same
+02:05:33 PASS item 101/Pad looped.wav: every chunk of the owner's build's file is bit for bit the same; added smpl: loop (19000, 58999), root 60
+02:05:33 PASS item 102/Sub up a fifth.wav: every chunk of the owner's build's file is bit for bit the same; added smpl: loop None, root 35
+02:05:33 PASS item 103/Reese wide.wav: every chunk of the owner's build's file is bit for bit the same
+02:05:33 PASS item 104/Amen chopped.wav: every chunk of the owner's build's file is bit for bit the same
+02:05:33 PASS item 105/Amen chopped S01.wav: every chunk of the owner's build's file is bit for bit the same
+02:05:33 PASS item 106/Amen chopped S02.wav: every chunk of the owner's build's file is bit for bit the same
+02:05:33 PASS item 107/Amen chopped S03.wav: every chunk of the owner's build's file is bit for bit the same
+02:05:33 PASS item 108/Looped Drone C3.wav: every chunk of the owner's build's file is bit for bit the same
+02:05:33 PASS item 109/Kick 01.wav: every chunk of the owner's build's file is bit for bit the same
+02:05:33 PASS item 110/808_Bass_01_F.wav: every chunk of the owner's build's file is bit for bit the same
+02:05:33 PASS every source file: same path, same SHA-256
+02:05:33 new: 0 failed
+===== kill
+02:05:35 kill -9 with 16 of 3038 names updated
+02:05:35 PASS stopped in the middle
+02:05:35 PASS after kill: schema 14
+02:05:35 PASS after kill: integrity and foreign keys ok
+02:05:44 started, settled after 9.1 s
+02:05:44 quit: exit 0
+02:05:44 PASS after the interruption: no derived note carries the person's source 
+02:05:44 PASS after the interruption: all 763 derived notes are what the app's own evidence gives
+02:05:44 PASS after the interruption: 808_Bass_0006_F.wav, frozen by the owner's build: root note set by the person None (expected None), derived note 5.0 (expected 5)
+02:05:44 PASS after the interruption: 808_Bass_0010_F.wav, frozen by the owner's build: root note set by the person 33.0 (expected 33), derived note 5.0 (expected 5)
+02:05:44 PASS after the interruption: 808_Bass_0014_F.wav, frozen by the owner's build: root note set by the person 31.0 (expected 31), derived note 5.0 (expected 5)
+02:05:44 PASS after the interruption: Riser FX 03.wav, frozen by the owner's build: root note set by the person None (expected None), derived note None (expected None)
+02:05:44 PASS killed at 16 of 3038, started again: the same state as an uninterrupted run
+02:05:44 PASS every value a person set is identical
+02:05:44 scan jobs: [('completed', 4), ('failed', 1)]
+02:05:45 kill -9 with 176 of 3038 names updated
+02:05:45 PASS stopped in the middle
+02:05:45 PASS after kill: schema 14
+02:05:45 PASS after kill: integrity and foreign keys ok
+02:05:54 started, settled after 9.1 s
+02:05:54 quit: exit 0
+02:05:54 PASS after the interruption: no derived note carries the person's source 
+02:05:54 PASS after the interruption: all 763 derived notes are what the app's own evidence gives
+02:05:54 PASS after the interruption: 808_Bass_0006_F.wav, frozen by the owner's build: root note set by the person None (expected None), derived note 5.0 (expected 5)
+02:05:54 PASS after the interruption: 808_Bass_0010_F.wav, frozen by the owner's build: root note set by the person 33.0 (expected 33), derived note 5.0 (expected 5)
+02:05:54 PASS after the interruption: 808_Bass_0014_F.wav, frozen by the owner's build: root note set by the person 31.0 (expected 31), derived note 5.0 (expected 5)
+02:05:54 PASS after the interruption: Riser FX 03.wav, frozen by the owner's build: root note set by the person None (expected None), derived note None (expected None)
+02:05:54 PASS killed at 176 of 3038, started again: the same state as an uninterrupted run
+02:05:55 PASS every value a person set is identical
+02:05:55 scan jobs: [('completed', 4), ('failed', 1)]
+02:05:55 kill -9 with 912 of 3038 names updated
+02:05:55 PASS stopped in the middle
+02:05:55 PASS after kill: schema 14
+02:05:56 PASS after kill: integrity and foreign keys ok
+02:06:05 started, settled after 9.1 s
+02:06:05 quit: exit 0
+02:06:05 PASS after the interruption: no derived note carries the person's source 
+02:06:05 PASS after the interruption: all 763 derived notes are what the app's own evidence gives
+02:06:05 PASS after the interruption: 808_Bass_0006_F.wav, frozen by the owner's build: root note set by the person None (expected None), derived note 5.0 (expected 5)
+02:06:05 PASS after the interruption: 808_Bass_0010_F.wav, frozen by the owner's build: root note set by the person 33.0 (expected 33), derived note 5.0 (expected 5)
+02:06:05 PASS after the interruption: 808_Bass_0014_F.wav, frozen by the owner's build: root note set by the person 31.0 (expected 31), derived note 5.0 (expected 5)
+02:06:05 PASS after the interruption: Riser FX 03.wav, frozen by the owner's build: root note set by the person None (expected None), derived note None (expected None)
+02:06:05 PASS killed at 912 of 3038, started again: the same state as an uninterrupted run
+02:06:05 PASS every value a person set is identical
+02:06:05 scan jobs: [('completed', 4), ('failed', 1)]
+02:06:07 kill -9 with 1824 of 3038 names updated
+02:06:07 PASS stopped in the middle
+02:06:07 PASS after kill: schema 14
+02:06:07 PASS after kill: integrity and foreign keys ok
+02:06:16 started, settled after 9.1 s
+02:06:16 quit: exit 0
+02:06:16 PASS after the interruption: no derived note carries the person's source 
+02:06:16 PASS after the interruption: all 763 derived notes are what the app's own evidence gives
+02:06:16 PASS after the interruption: 808_Bass_0006_F.wav, frozen by the owner's build: root note set by the person None (expected None), derived note 5.0 (expected 5)
+02:06:16 PASS after the interruption: 808_Bass_0010_F.wav, frozen by the owner's build: root note set by the person 33.0 (expected 33), derived note 5.0 (expected 5)
+02:06:16 PASS after the interruption: 808_Bass_0014_F.wav, frozen by the owner's build: root note set by the person 31.0 (expected 31), derived note 5.0 (expected 5)
+02:06:16 PASS after the interruption: Riser FX 03.wav, frozen by the owner's build: root note set by the person None (expected None), derived note None (expected None)
+02:06:17 PASS killed at 1824 of 3038, started again: the same state as an uninterrupted run
+02:06:17 PASS every value a person set is identical
+02:06:17 scan jobs: [('completed', 4), ('failed', 1)]
+02:06:19 kill -9 with 2736 of 3038 names updated
+02:06:19 PASS stopped in the middle
+02:06:19 PASS after kill: schema 14
+02:06:19 PASS after kill: integrity and foreign keys ok
+02:06:28 started, settled after 9.1 s
+02:06:28 quit: exit 0
+02:06:28 PASS after the interruption: no derived note carries the person's source 
+02:06:28 PASS after the interruption: all 763 derived notes are what the app's own evidence gives
+02:06:28 PASS after the interruption: 808_Bass_0006_F.wav, frozen by the owner's build: root note set by the person None (expected None), derived note 5.0 (expected 5)
+02:06:28 PASS after the interruption: 808_Bass_0010_F.wav, frozen by the owner's build: root note set by the person 33.0 (expected 33), derived note 5.0 (expected 5)
+02:06:28 PASS after the interruption: 808_Bass_0014_F.wav, frozen by the owner's build: root note set by the person 31.0 (expected 31), derived note 5.0 (expected 5)
+02:06:28 PASS after the interruption: Riser FX 03.wav, frozen by the owner's build: root note set by the person None (expected None), derived note None (expected None)
+02:06:29 PASS killed at 2736 of 3038, started again: the same state as an uninterrupted run
+02:06:29 PASS every value a person set is identical
+02:06:29 scan jobs: [('completed', 4), ('failed', 1)]
+02:06:31 kill -9 with 3024 of 3038 names updated
+02:06:31 PASS stopped in the middle
+02:06:31 PASS after kill: schema 14
+02:06:32 PASS after kill: integrity and foreign keys ok
+02:06:41 started, settled after 9.1 s
+02:06:41 quit: exit 0
+02:06:41 PASS after the interruption: no derived note carries the person's source 
+02:06:41 PASS after the interruption: all 763 derived notes are what the app's own evidence gives
+02:06:41 PASS after the interruption: 808_Bass_0006_F.wav, frozen by the owner's build: root note set by the person None (expected None), derived note 5.0 (expected 5)
+02:06:41 PASS after the interruption: 808_Bass_0010_F.wav, frozen by the owner's build: root note set by the person 33.0 (expected 33), derived note 5.0 (expected 5)
+02:06:41 PASS after the interruption: 808_Bass_0014_F.wav, frozen by the owner's build: root note set by the person 31.0 (expected 31), derived note 5.0 (expected 5)
+02:06:41 PASS after the interruption: Riser FX 03.wav, frozen by the owner's build: root note set by the person None (expected None), derived note None (expected None)
+02:06:41 PASS killed at 3024 of 3038, started again: the same state as an uninterrupted run
+02:06:41 PASS every value a person set is identical
+02:06:41 scan jobs: [('completed', 4), ('failed', 1)]
+02:06:41 kill: 0 failed
+===== back
+02:06:42 d57_new2 newer exit 0 
+02:06:42 version 3 search stored: {"version":3,"text":"Test123","textMode":"exact"}
+02:06:42 SonicVault --check-database exit 0 
+02:06:42 schema 14 -> 14 (this build: 14)
+samples 3042 
+02:06:42 PASS the owner's build opens the library after the new one
+02:06:42 d57_old2 lists exit 0 
+02:06:42 the owner's build on the version 3 search: ['search: Exact Test123\tREFUSED\tthe stored query was written by a newer version (query version 3; this version reads 2)']
+02:06:42 PASS the owner's build refuses the version 3 search with a reason, and does not misread it
+02:06:52 started, settled after 9.1 s
+02:06:52 quit: exit 0
+02:06:52 PASS after going back: schema 14
+02:06:52 PASS after going back: integrity and foreign keys ok
+02:06:52 PASS after going back: sample_user: 77 rows identical
+02:06:52 PASS after going back: sample_tags: 5 rows identical
+02:06:52 PASS after going back: tags: 3 rows identical
+02:06:52 PASS after going back: sample_attributes (yours, cleared or locked): 142 rows identical
+02:06:52 PASS after going back: sample_labels (yours, rejected or locked): 140 rows identical
+02:06:52 PASS after going back: assertions (yours): 79 rows identical
+02:06:52 PASS after going back: label_feedback: 293 rows identical
+02:06:52 PASS after going back: sample_files.content_type_user: 3042 rows identical
+02:06:52 PASS after going back: libraries (name, purpose, on or off, colour): 3 rows identical
+02:06:52 PASS after going back: warning_acknowledgements: 1 rows identical
+02:06:52 PASS after going back: near_duplicate_decisions: 1 rows identical
+02:06:52 PASS after going back: collection_nodes: 13 rows identical
+02:06:52 PASS after going back: collection_items: 10 rows identical
+02:06:52 PASS after going back: collection_pending_items: 0 rows identical
+02:06:52 PASS after going back: saved_queries: 15 rows identical
+02:06:52 PASS after going back: icons: 1 rows identical
+02:06:52 PASS after going back: pack_projects: 0 rows identical
+02:06:52 PASS after going back: virtual_samples: 10 rows identical
+02:06:52 PASS after going back: virtual_slices: 3 rows identical
+02:06:52 PASS after going back: virtual_recipe_history: 11 rows identical
+02:06:52 PASS after going back: recipes: 11 rows identical
+02:06:52 PASS after going back: virtual_labels: 0 rows identical
+02:06:52 PASS after going back: virtual_tags: 0 rows identical
+02:06:52 PASS after going back: command_journal: 28 rows identical
+02:06:52 PASS after going back: export_jobs: 22 rows identical
+02:06:52 PASS after going back: export_items: 22 rows identical
+02:06:53 after going back, tables that differ from before the new build: [('assertions', 0, 18963), ('command_journal', 0, 1), ('sample_attributes', 4, 3), ('sample_labels', 19, 19), ('saved_queries', 0, 1)]
+02:06:53 d57_old2 lists exit 0 
+02:06:53 PASS after going back, smart folders and saved searches list as they did before the new build, with the freed note still right
+02:06:53 frozen again by the owner's build: {'808_Bass_01_F.wav': 5.0, '808_Bass_0010_F.wav': 7.0, '808_Bass_0014_F.wav': 7.0, 'Offline 808_Bass_03_D.wav': 2.0}
+02:06:53 labels that differ from before the new build: 19, e.g. [('09 FX/Bulk/Impact FX_0156.wav fx.impact', ('filename', 'active', 0), ('filename', 'active', 1)), ('09 FX/Bulk/Impact FX_0216.wav fx.impact', ('filename', 'active', 0), ('filename', 'active', 1)), ('09 FX/Bulk/Impact FX_0276.wav fx.impact', ('filename', 'active', 0), ('filename', 'active', 1))]
+02:07:02 started, settled after 9.1 s
+02:07:02 quit: exit 0
+02:07:03 PASS and forward again: no derived note carries the person's source 
+02:07:03 PASS and forward again: all 763 derived notes are what the app's own evidence gives
+02:07:03 PASS and forward again: 808_Bass_0006_F.wav, frozen by the owner's build: root note set by the person None (expected None), derived note 5.0 (expected 5)
+02:07:03 PASS and forward again: 808_Bass_0010_F.wav, frozen by the owner's build: root note set by the person 33.0 (expected 33), derived note 5.0 (expected 5)
+02:07:03 PASS and forward again: 808_Bass_0014_F.wav, frozen by the owner's build: root note set by the person 31.0 (expected 31), derived note 5.0 (expected 5)
+02:07:03 PASS and forward again: Riser FX 03.wav, frozen by the owner's build: root note set by the person None (expected None), derived note None (expected None)
+02:07:03 PASS and forward again: the same state as before going back, 19003 more rows of superseded history 
+02:07:03 back: 0 failed
+===== note
+02:07:04 d57_old2 note exit 0 
+02:07:04 owner's build:
+as found: pitch_class=5 (filename); found under note F: yes; found under note G: no
+root note set to G1: pitch_class=5 (filename) root_note=31 (user_override); found under note F: no; found under note G: yes
+names updated: pitch_class=7 (user_override) root_note=31 (user_override); found under note F: no; found under note G: yes
+root note reset to automatic: pitch_class=7 (user_override); found under note F: no; found under note G: yes
+names updated again: pitch_class=7 (user_override); found under note F: no; found under note G: yes
+
+02:07:04 PASS owner's build: after a reset the file keeps the wrong note (SV-ENG-010, as known)
+02:07:04 d57_new2 note exit 0 
+02:07:04 new build:
+as found: pitch_class=5 (filename); found under note F: yes; found under note G: no
+root note set to G1: pitch_class=5 (filename) root_note=31 (user_override); found under note F: no; found under note G: yes
+names updated: pitch_class=5 (filename) root_note=31 (user_override); found under note F: no; found under note G: yes
+root note reset to automatic: pitch_class=5 (filename); found under note F: yes; found under note G: no
+names updated again: pitch_class=5 (filename); found under note F: yes; found under note G: no
+
+02:07:04 PASS new build: after a reset the file has the note its name gives
+02:07:04 note: 0 failed
+[svrun] rc=0 in 152s (intD-d57full)
