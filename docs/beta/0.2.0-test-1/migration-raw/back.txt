@@ -1,0 +1,52 @@
+[svrun] 00:39:20 waiting for slot (intD-d57back)
+[svrun] 00:46:29 running (intD-d57back)
+00:46:30 d57_new newer exit 0 
+00:46:30 version 3 search stored: {"version":3,"text":"Test123","textMode":"exact"}
+00:46:30 SonicVault --check-database exit 0 
+00:46:30 schema 14 -> 14 (this build: 14)
+samples 3042 
+00:46:30 PASS the owner's build opens the library after the new one
+00:46:30 d57_old lists exit 0 
+00:46:30 the owner's build on the version 3 search: ['search: Exact Test123\tREFUSED\tthe stored query was written by a newer version (query version 3; this version reads 2)']
+00:46:30 PASS the owner's build refuses the version 3 search with a reason, and does not misread it
+00:46:39 started, settled after 9.1 s
+00:46:39 quit: exit 0
+00:46:39 PASS after going back: schema 14
+00:46:39 PASS after going back: integrity and foreign keys ok
+00:46:39 derived notes that changed: {}
+00:46:39 PASS after going back: 0 derived notes took the person's root note as their source; no value changed
+00:46:39 PASS after going back: sample_user: 77 rows identical
+00:46:39 PASS after going back: sample_tags: 5 rows identical
+00:46:39 PASS after going back: tags: 3 rows identical
+00:46:39 PASS after going back: sample_attributes (yours, cleared or locked): 140 rows identical
+00:46:39 PASS after going back: sample_labels (yours, rejected or locked): 140 rows identical
+00:46:39 PASS after going back: assertions (yours): 74 rows identical
+00:46:39 PASS after going back: label_feedback: 282 rows identical
+00:46:39 PASS after going back: sample_files.content_type_user: 3042 rows identical
+00:46:39 PASS after going back: libraries (name, purpose, on or off, colour): 3 rows identical
+00:46:39 PASS after going back: warning_acknowledgements: 1 rows identical
+00:46:39 PASS after going back: near_duplicate_decisions: 1 rows identical
+00:46:39 PASS after going back: collection_nodes: 13 rows identical
+00:46:39 PASS after going back: collection_items: 10 rows identical
+00:46:39 PASS after going back: collection_pending_items: 0 rows identical
+00:46:39 PASS after going back: saved_queries: 15 rows identical
+00:46:39 PASS after going back: icons: 0 rows identical
+00:46:39 PASS after going back: pack_projects: 0 rows identical
+00:46:39 PASS after going back: virtual_samples: 10 rows identical
+00:46:39 PASS after going back: virtual_slices: 3 rows identical
+00:46:39 PASS after going back: virtual_recipe_history: 11 rows identical
+00:46:39 PASS after going back: recipes: 11 rows identical
+00:46:39 PASS after going back: virtual_labels: 0 rows identical
+00:46:39 PASS after going back: virtual_tags: 0 rows identical
+00:46:39 PASS after going back: command_journal: 27 rows identical
+00:46:39 PASS after going back: export_jobs: 22 rows identical
+00:46:39 PASS after going back: export_items: 22 rows identical
+00:46:40 after going back, tables that differ from before the new build: [('assertions', 0, 18979), ('command_journal', 0, 1), ('sample_attributes', 2, 2), ('sample_labels', 19, 19), ('saved_queries', 0, 1)]
+00:46:40 d57_old lists exit 0 
+00:46:40 PASS after going back, smart folders and saved searches list as they did before the new build
+00:46:49 started, settled after 9.1 s
+00:46:49 quit: exit 0
+00:46:50 FAIL and forward again: the same state as before going back [('assertions', 0, 9105)]
+00:46:50 back: 1 failed
+  FAILED and forward again: the same state as before going back [('assertions', 0, 9105)]
+[svrun] rc=1 in 21s (intD-d57back)

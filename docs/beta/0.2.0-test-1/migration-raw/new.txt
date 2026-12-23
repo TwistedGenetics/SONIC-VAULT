@@ -1,0 +1,85 @@
+[svrun] 23:28:50 waiting for slot (intD-d57new)
+[svrun] 00:24:14 running (intD-d57new)
+SONIC-VAULT 0.2.0
+commit 5382854452fc
+schema 14
+750bb397 Merge develop (records) into the corrective integration
+b849cd9849c6fd640d67a04d168170d08e42a9b83712031152cdb21add05cdb0  /home/claude/dwork/SonicVault_new
+a1dfa5d7c9599b21362e809c55b73a16c6089e6cdf26c9c7f1ad903a95c72168  /home/claude/sv-wt/int-D-old/build/local-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault
+00:24:19 SonicVault_new --check-database exit 0 
+00:24:19 schema 14 -> 14 (this build: 14)
+samples 3042
+00:24:19 PASS the new build opens the library as schema 14, no migration, no backup needed
+00:24:20 PASS opening alone changes no row
+00:24:20 names to update: 3038
+00:24:29 started, settled after 9.1 s
+00:24:29 quit: exit 0
+00:24:29 PASS after the first start: schema 14
+00:24:29 PASS after the first start: integrity and foreign keys ok
+00:24:29 PASS after the first start: sample_user: 77 rows identical
+00:24:29 PASS after the first start: sample_tags: 5 rows identical
+00:24:29 PASS after the first start: tags: 3 rows identical
+00:24:29 FAIL after the first start: sample_attributes (yours, cleared or locked): 140 rows identical; 2 differ
+00:24:29 PASS after the first start: sample_labels (yours, rejected or locked): 140 rows identical
+00:24:29 PASS after the first start: assertions (yours): 74 rows identical
+00:24:29 PASS after the first start: label_feedback: 282 rows identical
+00:24:29 PASS after the first start: sample_files.content_type_user: 3042 rows identical
+00:24:29 PASS after the first start: libraries (name, purpose, on or off, colour): 3 rows identical
+00:24:29 PASS after the first start: warning_acknowledgements: 1 rows identical
+00:24:29 PASS after the first start: near_duplicate_decisions: 1 rows identical
+00:24:29 PASS after the first start: collection_nodes: 13 rows identical
+00:24:29 PASS after the first start: collection_items: 10 rows identical
+00:24:29 PASS after the first start: collection_pending_items: 0 rows identical
+00:24:29 PASS after the first start: saved_queries: 14 rows identical
+00:24:29 PASS after the first start: icons: 0 rows identical
+00:24:29 PASS after the first start: pack_projects: 0 rows identical
+00:24:29 PASS after the first start: virtual_samples: 10 rows identical
+00:24:29 PASS after the first start: virtual_slices: 3 rows identical
+00:24:29 PASS after the first start: virtual_recipe_history: 11 rows identical
+00:24:29 PASS after the first start: recipes: 11 rows identical
+00:24:29 PASS after the first start: virtual_labels: 0 rows identical
+00:24:29 PASS after the first start: virtual_tags: 0 rows identical
+00:24:29 PASS after the first start: command_journal: 26 rows identical
+00:24:29 PASS after the first start: export_jobs: 22 rows identical
+00:24:29 PASS after the first start: export_items: 22 rows identical
+00:24:29 rows changed by the first start: {"analysis_stages": {"changed": 9114}, "assertions": {"changed": 9885, "new": 9118}, "duplicate_groups": {"changed": 1}, "libraries": {"changed": 1}, "sample_attributes": {"changed": 1553}, "sample_labels": {"changed": 7360, "gone": 712}, "scan_jobs": {"new": 2}}
+00:24:30 d57_new lists exit 0 
+00:24:30 FAIL smart folders and saved searches list the same, in the same order (715 lines gone, 21 new)
+00:24:39 started, settled after 9.1 s
+00:24:39 quit: exit 0
+00:24:39 rows changed by the second start: {"duplicate_groups": {"changed": 1}} {'duplicate_groups': [((1,), {'created_at': ['2026-12-23T00:24:20.359Z', '2026-12-23T00:24:30.172Z']})]}
+00:24:39 FAIL a second start adds and changes nothing
+00:24:39 FAIL a second start changes no row at all
+00:24:39 d57_new export exit 0 
+00:24:39 export, new build:
+item 100	Kick reversed.wav	renders 0 of 1	verified 1	
+item 101	Pad looped.wav	renders 1 of 1	verified 1	
+item 102	Sub up a fifth.wav	renders 1 of 1	verified 1	
+item 103	Reese wide.wav	renders 0 of 1	verified 1	
+item 104	Amen chopped.wav	renders 0 of 1	verified 1	
+item 105	Amen chopped S01.wav	renders 0 of 1	verified 1	
+item 106	Amen chopped S02.wav	renders 0 of 1	verified 1	
+item 107	Amen chopped S03.wav	renders 0 of 1	verified 1	
+item 108	Looped Drone C3.wav	renders 0 of 0	verified 1	
+item 109	Kick 01.wav	renders 0 of 0	verified 1	
+item 110	808_Bass_01_F.wav	renders 0 of 0	verified 1	
+
+00:24:39 PASS the same 11 files exported
+00:24:39 PASS item 100/Kick reversed.wav: every chunk of the owner's build's file is bit for bit the same
+00:24:39 PASS item 101/Pad looped.wav: every chunk of the owner's build's file is bit for bit the same; added smpl: loop (19000, 58999), root 60
+00:24:39 PASS item 102/Sub up a fifth.wav: every chunk of the owner's build's file is bit for bit the same; added smpl: loop None, root 35
+00:24:39 PASS item 103/Reese wide.wav: every chunk of the owner's build's file is bit for bit the same
+00:24:39 PASS item 104/Amen chopped.wav: every chunk of the owner's build's file is bit for bit the same
+00:24:39 PASS item 105/Amen chopped S01.wav: every chunk of the owner's build's file is bit for bit the same
+00:24:39 PASS item 106/Amen chopped S02.wav: every chunk of the owner's build's file is bit for bit the same
+00:24:39 PASS item 107/Amen chopped S03.wav: every chunk of the owner's build's file is bit for bit the same
+00:24:39 PASS item 108/Looped Drone C3.wav: every chunk of the owner's build's file is bit for bit the same
+00:24:39 PASS item 109/Kick 01.wav: every chunk of the owner's build's file is bit for bit the same
+00:24:39 PASS item 110/808_Bass_01_F.wav: every chunk of the owner's build's file is bit for bit the same
+00:24:40 PASS every source file: same path, same SHA-256
+00:24:40 new: 4 failed
+  FAILED after the first start: sample_attributes (yours, cleared or locked): 140 rows identical; 2 differ
+  FAILED smart folders and saved searches list the same, in the same order (715 lines gone, 21 new)
+  FAILED a second start adds and changes nothing
+  FAILED a second start changes no row at all
+[svrun] rc=1 in 26s (intD-d57new)

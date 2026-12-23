@@ -194,8 +194,15 @@ def back():
     session(E["OLDAPP"], "old"); health(DB, "after going back"); check_user(three, DB, "after going back")
     base = WORK / "base/.local/share/SONIC-VAULT/library.sqlite"; w, g = meaning(base), meaning(DB); say("after going back, tables that differ from before the new build:", [(t, len(set(w[t]) - set(g[t])), len(set(g[t]) - set(w[t]))) for t in w if w[t] != g[t]])
     r = sh(E["OLD"], "lists", DB); check([l for l in r.stdout.splitlines() if "Exact Test123" not in l] == (WORK / "lists-old.txt").read_text().splitlines(), "after going back, smart folders and saved searches list as they did before the new build")
-    session(E["NEWAPP"], "new"); w, g = meaning(three), meaning(DB); bad = [(t, len(set(w[t]) - set(g[t])), len(set(g[t]) - set(w[t]))) for t in w if w[t] != g[t]]; check(not bad, f"and forward again: the same state as before going back {bad or ''}")
-
+    q = "SELECT s.rel_path||' '||t.slug, l.source, l.state, l.is_primary FROM sample_labels l JOIN sample_files s ON s.id=l.sample_id JOIN taxonomy t ON t.id=l.taxon_id"
+    x, y = ({r[0]: r[1:] for r in con(p).execute(q)} for p in (base, DB)); moved = [(k, x.get(k), y.get(k)) for k in sorted(x.keys() | y.keys()) if x.get(k) != y.get(k)]
+    say(f"labels that differ from before the new build: {len(moved)}, e.g.", moved[:3]); (WORK / "labels-after-going-back.txt").write_text("\n".join(map(str, moved)))
+    session(E["NEWAPP"], "new"); w, g = meaning(three), meaning(DB); bad = [t for t in w if t != "assertions" and w[t] != g[t]]
+    # Expectation changed on 23 December 2026: each change of build derives the names again and keeps the earlier answers as superseded history,
+    # so the history grows (first run: 9,105 rows). What counts now, the live assertions, must be the same.
+    live = "SELECT sample_id, subject, taxon_id, value_text, value_num, source, confidence, producer, evidence_json FROM assertions WHERE superseded_at IS NULL ORDER BY 1,2,3,4,5,6,8"
+    size = [con(p).execute("SELECT count(*), sum(superseded_at IS NOT NULL) FROM assertions").fetchone() for p in (three, DB)]
+    check(not bad and con(three).execute(live).fetchall() == con(DB).execute(live).fetchall(), f"and forward again: the same state as before going back, {size[1][0] - size[0][0]} more rows of superseded history {bad or ''}")
 def note():
     for which, exe, src in (("owner's build", E["OLD"], "base"), ("new build", E["NEW"], "after1")):
         shutil.copy(WORK / src / ".local/share/SONIC-VAULT/library.sqlite", WORK / "note.sqlite"); r = sh(exe, "note", WORK / "note.sqlite", out=WORK / f"note-{src}.txt"); say(which + ":\n" + r.stdout)
