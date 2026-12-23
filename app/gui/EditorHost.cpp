@@ -290,9 +290,9 @@ void EditorHost::hostEvent (const W::Event& e)
     else if (e.name == "export") askExport();
     else if (e.name == "close") closeButtonPressed();
     else if (e.name == "audition") { showHonestly(); if (transportPlaying()) play (playingSlice, true); }   // A/B is heard at once
-    else if (e.name == "play") { if (e.a != 0) play(); else { renderGeneration->fetch_add (1); renderPending = false; releaseKeys(); model.stop(); } }
+    else if (e.name == "play") { if (e.a != 0) play(); else stopPlaying(); }
     else if (e.name == "play-slice") play ((int) e.a);
-    else if (e.name == "stop") { renderGeneration->fetch_add (1); renderPending = false; releaseKeys(); model.stop(); }
+    else if (e.name == "stop") stopPlaying();
     else if (e.name == "loop") model.setLoop (e.a != 0);   // the app has one repeat setting; the button shows it (showTransport)
     else if (e.name == "note-on") noteOn ((int) e.a, (int) e.b);
     else if (e.name == "note-off") noteOff ((int) e.a);
@@ -309,6 +309,19 @@ void EditorHost::showHonestly()
     std::string t = "Your edit cannot be played, exported or dragged out: ";
     for (std::size_t i = 0; i < why.size(); ++i) t += (i ? "; " : "") + why[i];
     window.setStandingNotice (t + ". Play and the keys give the ORIGINAL until that stage is switched off or undone.");
+}
+
+void EditorHost::stopPlaying()
+{
+    renderGeneration->fetch_add (1);
+    renderPending = false;
+    releaseKeys();
+    model.stop();
+    // The engine stops at its next audio block. The buttons must not wait for that: a click on Play that is handled before the
+    // next poll found Play still lit, and was taken as another Stop.
+    stopTimer();
+    playingClipId = 0;
+    showTransport();
 }
 
 void EditorHost::recipeChangedWhilePlaying()
@@ -692,6 +705,7 @@ void EditorHost::startNote (int note, engine::ClipPtr clip)
 
 void EditorHost::pollMidi()
 {
+    ++pollCount;
     // MIDI goes to the editor active last; another editor's notes are released when it stops being that
     const bool target = midiTarget == this;
     int held = 0;

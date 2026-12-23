@@ -55,7 +55,12 @@ private:
     }
     void timerCallback() override
     {
-        model->poll();
+        // The editor's line follows the app's input at its next 10 ms poll. In a slow build both timers fall due together, so a step
+        // is judged after the first editor poll that follows the app's own (seen under ThreadSanitizer, 22 December: 2 to 7 ms later).
+        if (pollsBefore < 0) { model->poll(); pollsBefore = host->polls(); }
+        if (host->polls() == pollsBefore) { startTimer (5); return; }
+        pollsBefore = -1;
+        startTimer (150);
         switch (step++)
         {
             case 0:
@@ -129,7 +134,7 @@ private:
     std::unique_ptr<juce::AudioDeviceManager> manager;
     std::unique_ptr<JuceMidiInputs> juceMidi;
     std::unique_ptr<juce::MidiOutput> source;
-    int step = 0, failures = 0, waits = 0, changes = 0;
+    int step = 0, pollsBefore = -1, failures = 0, waits = 0, changes = 0;
 };
 
 } // namespace sv::gui

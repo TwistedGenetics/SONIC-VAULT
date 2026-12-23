@@ -243,6 +243,8 @@ public:
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     /** Goes back to the browser with the selection as it is, to add samples to it or take some out (SV-BETA-011). */
     std::function<void()> onChooseInBrowse;
+    /** Where its button was last drawn (empty: not drawn), for a test that clicks it. */
+    juce::Rectangle<float> chooseInBrowseArea() const { return chooseArea; }
     /** The samples an export of the selection would write, as the panel names them: the real file name (a virtual
         sample's own name), and where the file is. In the order selected. */
     struct Chosen { exp::ItemRef ref; std::string name, where; };
@@ -266,7 +268,7 @@ private:
     float scrollY = 0, contentHeight = 0;      // the whole panel, when it is taller than its place
     bool chosenScrolls = false;
     int firstChosen = 0;                       // the list of selected samples, scrolled
-    juce::Rectangle<float> chosenArea;
+    juce::Rectangle<float> chosenArea, chooseArea;
 };
 
 /** The names the app shows for the catalogue's items (original file names without extension, virtual
