@@ -455,7 +455,7 @@ TEST_CASE ("D-57: Analyse Selected Samples measures the chosen files only, names
     CHECK (values (*db) == before);
     CHECK (db->scalarInt ("SELECT count(*) FROM assertions") > assertions);
     CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'missing'") == 0);   // it is not a scan: no status changes
-    for (auto& [name, was] : audio) { CHECK (bytes (on / name) == was.first); CHECK (fs::last_write_time (on / name) == was.second); }
+    for (auto& [name, was] : audio) { CHECK (bytes (on / name) == was.first); CHECK ((fs::last_write_time (on / name) == was.second)); }
     // The same again: nothing left to do.
     o.measureOnly = { id[0], id[2] };
     { lib::Scanner s (file, o); s.start(); s.wait(); CHECK (s.measureReport().alreadyMeasured == 2); CHECK (s.measureReport().measured == 0); CHECK (s.measureReport().skipped.empty()); }

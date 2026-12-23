@@ -573,7 +573,16 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         {
             const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
             std::string out1;
-            check (std::abs (host->getDesktopScaleFactor() - 1.15f) < 1e-4f && d != nullptr && (d->userBounds.toFloat() * (juce::Desktop::getInstance().getGlobalScaleFactor() / host->getDesktopScaleFactor())).expanded (1.0f).contains (host->getBounds().toFloat()), "43 b: at 115 % the editor window opens inside the display");
+            // The largest scale up to 115 % at which the whole layout fits this display (1.15 on 1920 x 1200; less on a small one). A
+            // display too small for the layout even at 100 % cannot hold the window; that is said, not passed as "inside".
+            const float global = juce::Desktop::getInstance().getGlobalScaleFactor(), scale = host->getDesktopScaleFactor();
+            const float dw = d != nullptr ? (float) d->userBounds.getWidth() * global : 0, dh = d != nullptr ? (float) d->userBounds.getHeight() * global : 0;
+            const std::string where = " (display " + std::to_string ((int) dw) + " x " + std::to_string ((int) dh) + ", scale " + std::to_string (scale) + ")";
+            check (d != nullptr && std::abs (scale - EditorHost::scaleFor (1.15f, dw, dh)) < 1e-4f, "43 b: the editor opens at the scale its rule gives for this display" + where);
+            if (dw >= (float) W::minimumWidth && dh - 32 >= (float) (W::minimumHeight - W::titleBarHeight))
+                check (d != nullptr && (d->userBounds.toFloat() * (global / scale)).expanded (1.0f).contains (host->getBounds().toFloat()), "43 b: at 115 % the editor window opens inside the display" + where);
+            else
+                std::printf ("NOT TESTED  43 b: this display is smaller than the editor's layout at 100 %%%s\n", where.c_str());
             check (win().getWidth() >= W::minimumWidth && allInside (win(), win(), out1), "43 b: at 115 % every visible control is inside the window" + (out1.empty() ? std::string() : ": not " + out1));
             snapshot ("fix-larger-interface.png");
             host.reset();
