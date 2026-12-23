@@ -695,6 +695,9 @@ public:
     const std::string& auditionProblem() const { return playProblem; }
     /** The engine's single sound: the clip id playing (a virtual sample's is minus its id), for tests. */
     std::int64_t playingClipId() const { return engine.playingSampleId(); }
+    /** How many clips the engine has started, for tests: a short one can start and end between two looks at playing();
+        playingClipId() then still names the last one started. */
+    std::uint64_t clipsStarted() const { return engine.clipsStarted(); }
     /** The engine's note voices sounding (fades included), whether `key` is held there, and its gain. */
     int editorNotesSounding() const { return engine.notesSounding(); }
     bool editorNoteSounding (int key) const { return engine.noteSounding (key); }
