@@ -21,7 +21,7 @@ with a regression test on a branch) · VERIFIED (passes in CI on macOS) · OWNER
 | 004 | Slice markers cannot be moved | B | FIXED | |
 | 005 | MIDI device change needs a restart | D | FIXED | MIDI inputs are opened once, at launch; the editor shows the first one opened |
 | 006 | Equal slicing does nothing at first | B | FIXED | "Equal" makes as many slices as there already are; with none there is nothing to divide, and there is no count control. Also open: Sensitivity did not change the number of transients on a clean sample (18 at 5, 30, 60 and 95) |
-| 007 | One-bar breaks refused for tempo | D | CAUSE FOUND | The tempo method refuses anything under 2.0 seconds. A bar at 172 BPM is about 1.4 s |
+| 007 | One-bar breaks refused for tempo | D | BLOCKED (built, off; waits for the independent reviewer) | The tempo method refuses anything under 2.0 seconds. A bar at 172 BPM is about 1.4 s |
 | 008 | Conflicting root notes, embedded C3 shown | C | FIXED | Embedded WAV root outranks other evidence; no review or accept control |
 | 009 | Generic FX filed as Vocal effect | C | FIXED | The taxonomy node `vocals.fx` lets the bare word "fx" mean "Vocal effect" |
 | 010 | Duplicates hard to find; odd high similarity | E, second wave | FIXED | |
@@ -32,10 +32,10 @@ with a regression test on a branch) · VERIFIED (passes in CI on macOS) · OWNER
 | 015 | Ableton and Sonic Vault audio together | D | INVESTIGATE | Not established as a defect |
 | 016 | Drag processed audio out of the editor | B | FIXED | The drag tile is not connected to a renderer |
 | 017 | Type-to-search in long menus | C | FIXED | Not built |
-| 018 | Root note cannot be set when empty | C | FIXED | The commit code accepts an empty starting value, so the cause is elsewhere |
-| 019 | Play shown active before playing | B | CAUSE FOUND | The Play button's state starts as "on" |
+| 018 | Root note cannot be set when empty | C | FIXED | A note without an octave was refused in silence. The owner's exact case was not reproduced |
+| 019 | Play shown active before playing | B | FIXED | The Play button's state starts as "on" |
 | 020 | Fit does not show the End marker | B | FIXED | |
-| 021 | Loop works only after off and on | B | CAUSE FOUND | The Loop button starts as "on" while the player's loop starts "off" |
+| 021 | Loop works only after off and on | B | FIXED | The Loop button starts as "on" while the player's loop starts "off" |
 | 022 | No multiple selection | A | FIXED | Never built: the browser holds one selected row |
 
 ### Found by our own testing in this round
