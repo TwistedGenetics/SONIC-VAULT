@@ -4819,10 +4819,10 @@ private:
                 model->rescan (true, manyLibrary, "self-test");
                 scanWasRunning = model->scanRunning();
                 thirdLibrary = model->addLibrary (third);
-                step = 20;
+                step = 40;
                 return;
             }
-            case 20:
+            case 40:
             {
                 const auto got = model->database().scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'analysed' AND library_id = " + std::to_string (thirdLibrary));
                 if ((got != 1 || model->scanRunning()) && ++waits < 100) return;
@@ -4846,10 +4846,10 @@ private:
                 scope.label = "Refused Pack";
                 sheet = window->showExport (scope);
                 sheet->setDestination (destination);
-                step = 21;
+                step = 41;
                 return;
             }
-            case 21:
+            case 41:
             {
                 if (waiting (! sheet->planning() && sheet->prepared() != nullptr, 300, "the pack of refused samples was planned")) return;
                 sheet->showPage (ExportSheet::Page::refusals);
@@ -4865,19 +4865,19 @@ private:
                 scope.label = "Pack With Many Errors";
                 sheet = window->showExport (scope);
                 sheet->setDestination (destination);
-                step = 22;
+                step = 42;
                 return;
             }
-            case 22:
+            case 42:
             {
                 if (waiting (! sheet->planning() && sheet->prepared() != nullptr && sheet->prepared()->canExport(), 300, "the pack that will end with many errors was planned")) return;
                 std::error_code ec;
                 for (int i = 1; i <= 30; ++i) fs::remove (manyFiles / ("Tone " + std::to_string (100 + i) + ".wav"), ec);
                 sheet->pressExport();
-                step = 23;
+                step = 43;
                 return;
             }
-            case 23:
+            case 43:
             {
                 if (waiting (sheet->page() == ExportSheet::Page::report, 300, "the export with many errors reached its report")) return;
                 const auto& o = sheet->outcome();
