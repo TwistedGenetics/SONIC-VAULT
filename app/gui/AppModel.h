@@ -538,7 +538,7 @@ public:
     BrowserPrefs prefs;
     std::int64_t addLibrary (const std::filesystem::path& folder, const std::string& purpose = "samples");
     /** D-59: several folders at once (library::addFolders): one result per folder, in order, and one scan for all that
-        were added, after the scan that runs now, if one does. addLibrary above is unchanged. */
+        were added, after the scan that runs now, if one does (addLibrary too). */
     std::vector<library::FolderResult> addLibraries (const std::vector<std::filesystem::path>& folders, const std::string& purpose = "samples");
     /** Starts a scan unless one is running. `reason` is recorded with the scan (SV-R25). */
     void rescan (bool full, std::int64_t libraryId = 0, const std::string& reason = "requested");
@@ -771,6 +771,7 @@ private:
     Options opts;
     std::int64_t scanLibraryId = 0;
     std::string pendingScanReason;    // something asked for a scan while one ran: start it when that ends
+    void scanAdded (const std::string& reason);   // D-59: scans what was added, now or after the scan that runs
     std::string scanReason;           // why the running (or last) scan started
     bool scanRecorded = true;         // the last scan's record has been taken (SV-R25)
     bool scanActivityHeld = false;   // macOS user-initiated activity during a scan (no App Nap)
