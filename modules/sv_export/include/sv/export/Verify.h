@@ -12,7 +12,9 @@
 //  - container, sample_rate, bit_depth, float, channels: read from the file's own RIFF header (this module's
 //    reader, not the writer's code) and compared with the format the plan said the item is written in
 //    (outputFormatFor). For a copy in a container this module has no header reader for (AIFF, FLAC), they
-//    are shown by the content hash: the bytes are the source's;
+//    are shown by the content hash: the bytes are the source's. A copy of a WAV whose format the reader does not
+//    read (ADPCM and others) is checked by its bytes only (0.2): when they are the source's, notRun says "copied
+//    exactly; its format is not checked"; when they are not, the file fails as before;
 //  - frames: the header's length against the plan's: a copy, the source's frames; a conversion of an
 //    original, round-half-even(frames x output rate / source rate) (the documented rule, computed here, not
 //    taken from the renderer); a virtual sample's render has no length rule here (the recipe's length is
@@ -39,7 +41,7 @@
 
 namespace sv::exp {
 
-inline constexpr const char* exportVerifyVersion = "export-verify/0.1";
+inline constexpr const char* exportVerifyVersion = "export-verify/0.2";
 
 /** What an independent decoder reads from a written file. */
 struct DecodedAudio
@@ -81,7 +83,7 @@ struct VerifyReport
     bool passed() const;
     /** One line: "<n> files read back: <n> passed, <n> checks failed, <n> errors". */
     std::string summary() const;
-    /** The report as JSON (export-verify/0.1), for the job report and the app's results. */
+    /** The report as JSON (exportVerifyVersion), for the job report and the app's results. */
     std::string json() const;
 };
 

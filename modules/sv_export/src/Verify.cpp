@@ -383,6 +383,7 @@ VerifyReport verifyExport (const ExportPlan& plan, const ExportReport& report, T
         return true;
     };
 
+    std::vector<std::string> unread;      // exact copies whose format was not read
     for (const auto& item : plan.items)
     {
         if (item.index >= report.items.size() || report.items[item.index].state != ItemState::done) continue;
@@ -412,6 +413,14 @@ VerifyReport verifyExport (const ExportPlan& plan, const ExportReport& report, T
             for (const char* check : { "container", "sample_rate", "bit_depth", "float", "channels", "frames" })
                 c.add (f, check, identical ? VerifyOutcome::pass : VerifyOutcome::error, "the source's (" + want.container + ")",
                        identical ? "identical bytes (content hash)" : "not shown: no header reader for " + want.container + " and the bytes differ");
+            rep.files.push_back (std::move (f));
+            continue;
+        }
+        if (! header && copy && identical)
+        {
+            // An exact copy (the size, the SHA-256 and the source's own hash, checked above) of a WAV this module does
+            // not read, such as ADPCM: nothing is wrong with it. Its format is neither passed nor failed: said below.
+            unread.push_back (item.relativePath);
             rep.files.push_back (std::move (f));
             continue;
         }
@@ -455,6 +464,10 @@ VerifyReport verifyExport (const ExportPlan& plan, const ExportReport& report, T
         }
         rep.files.push_back (std::move (f));
     }
+
+    if (unread.size() == 1) rep.notRun.push_back ("format: \"" + unread.front() + "\" was copied exactly; its format is not checked");
+    else if (! unread.empty())
+        rep.notRun.push_back ("format: " + std::to_string (unread.size()) + " files were copied exactly; their format is not checked (the first is \"" + unread.front() + "\")");
 
     // Programs: as recorded, and every sample they name is in the pack beside them (looked for in the pack
     // itself, not in the report).

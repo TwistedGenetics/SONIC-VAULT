@@ -2380,7 +2380,7 @@ TEST_CASE ("integration, D-59: variations of 8-bit, MP3, OGG and ADPCM sounds ar
     struct Row { const char* source; int keep; const char* note; };
     const Row rows[] = { { "Old 8 bit.wav", 16, "8-bit source, written as 16-bit" }, { "Tone mp3.mp3", 24, "MP3 source, written as 24-bit" },
                          { "Tone ogg.ogg", 24, "OGG source, written as 24-bit" }, { "CD.wav", 16, "" }, { "Tone adpcm.wav", 24, "Compressed source, written as 24-bit" } };
-    const std::size_t originals = std::size (rows) - 1;             // not the ADPCM one: see the end of this test
+    const std::size_t originals = std::size (rows) - 1;             // the ADPCM one on its own, at the end of this test
     ex::ExportScope scope;
     for (const auto& r : rows)
     {
@@ -2430,8 +2430,7 @@ TEST_CASE ("integration, D-59: variations of 8-bit, MP3, OGG and ADPCM sounds ar
     }
     if (const int rc = validate (outcome.report.target); rc != -1) CHECK (rc == 0);
     if (device16) return;
-    // The ADPCM original is copied byte for byte too. FINDING (not changed here): the read-back then reports one failed
-    // check, "format tag 17 is neither PCM nor float", for a copy that is exact; so its verdict is not asserted.
+    // The ADPCM original is copied byte for byte too; its format is not read, which is said and is no failure.
     scope.items = { app.sample ("Tone adpcm.wav") };
     scope.label = "ADPCM original";
     const auto alone = app.service->prepare (scope, o);
@@ -2440,6 +2439,10 @@ TEST_CASE ("integration, D-59: variations of 8-bit, MP3, OGG and ADPCM sounds ar
     const auto copied = app.exportOnWorker (*alone, cancel);
     REQUIRE (copied.report.state == ex::JobState::completed);
     CHECK (fileBytes (copied.report.target / "Tone adpcm.wav") == fileBytes (app.lib.root / "Tone adpcm.wav"));
+    INFO (verifyText (copied.verify));
+    CHECK (copied.verify.passed());
+    CHECK (std::count_if (copied.verify.notRun.begin(), copied.verify.notRun.end(), [] (const std::string& n) { return n.find ("copied exactly; its format is not checked") != std::string::npos; }) == 1);
+    if (const int rc = validate (copied.report.target); rc != -1) CHECK (rc == 0);
 }
 
 // Until the editor fitted the fades to a pitch change (integration-work/d59-save-add), a person could save this: a fade out
