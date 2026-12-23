@@ -12,6 +12,11 @@ namespace sv::db { class Database; }
 
 namespace sv::library {
 
+// LIMITATION (known, tested as it is; lead, 23 December): a link or Finder alias INSIDE a new folder that leads into a
+// registered library is not looked for, because only the scan's walk finds it. The scan follows it, so those files get
+// a second entry under the link's path. Both entries hold the same content hash and are shown as exact duplicates; the
+// first entry and everything set on it stay. The walk is not changed: libraries of today may hold samples found through
+// such links, and those would become missing.
 enum class FolderOutcome
 {
     added,             // a library of its own now (checkFolders: it can be added)
