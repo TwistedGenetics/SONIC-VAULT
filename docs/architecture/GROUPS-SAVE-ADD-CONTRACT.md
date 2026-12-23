@@ -94,4 +94,4 @@ Result<std::vector<DestinationRow>> destinations (std::string_view search, std::
 - Groups can be closed to its heading; it opens by itself while something is dragged onto it, as closed dividers and folders do, and closes again.
 - Dropping on the lower samples adds to the folder shown there.
 - Large trees: only visible rows are drawn, the divider in view stays at the top, "Find in Groups". To be measured with 5,000 folders.
-- Proposal to be confirmed: in the editor window the two folder lists stay beside the editor.
+- While a sample is edited the two folder lists stay in view (approved with the mock-up, D-61).
