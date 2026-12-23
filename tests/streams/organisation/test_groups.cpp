@@ -220,6 +220,25 @@ TEST_CASE ("Destinations: words in any order from the name or where it is; case 
     CHECK (destinations (o, many, 10).error().code == errc::invalidArgument);
 }
 
+TEST_CASE ("Find in Groups: words of the row's own name and of what it is inside, in any order; case and accents aside", "[organisation][groups][find]")
+{
+    OrgDb t (true, 0);
+    Organiser o (*t.db);
+    const auto w = example (o);
+    make (o, NodeKind::folder, "Bässe", w.next);
+    ORG_REQUIRE_OK (o.createSmartFolder ("Fast breaks", w.next, orgtest::textQuery ("breaks 170")));
+    const auto rows = tree (o, Area::groups);
+    auto names = [&] (std::string_view search) { std::string s; for (auto i : findRows (rows, search)) s += rows[i].name + ","; return s; };
+    CHECK (names ("breaks") == "Breaks,Breaks,Fast breaks,");              // in the order of the tree; smart folders too
+    CHECK (names ("NEXT breaks") == "Breaks,Fast breaks,");
+    CHECK (names ("breaks next track") == "Breaks,Fast breaks,");        
+    CHECK (names ("jungle") == "Jungle Samples,");                         // not everything that is inside it
+    CHECK (names ("amen jungle breaks") == "Amen,");
+    CHECK (names ("basse") == "Bässe,");
+    CHECK (names ("").empty());
+    CHECK (names ("nothing like this").empty());
+}
+
 TEST_CASE ("Destinations: exactly one place; never a divider or a smart folder; new folders and a new divider are made in one step or not at all", "[organisation][groups][destinations]")
 {
     OrgDb t (true, 3);
