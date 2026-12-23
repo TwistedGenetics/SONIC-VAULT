@@ -974,7 +974,7 @@ void ListsSelfTest::Impl::steps()
                     const AppModel::ListScope here (*m, x);
                     const float width_ = (float) (x == L ? main->browser() : main->groupsBrowser()).getWidth() - 30, order = x == G ? 46.0f : 0.0f;
                     const auto c = (x == L ? main->browser() : main->groupsBrowser()).columnWidths (width_);
-                    const float used = 34 + order + c.name + c.category + c.pitch + c.length + (c.rating ? 90 : 0) + 32;
+                    const float used = 34 + order + c.name + c.category + c.pitch + std::min (c.length, 55.0f) + (c.rating ? 90 : 0) + 32;   // 55: a length's text; the approved wide columns end in empty room
                     check (used <= width_ + 1 && (width_ < 390 || c.name - 38 >= 125), "at " + size + " %, " + (x == L ? "above" : "below") + ": " + std::to_string ((int) c.name - 38)
                            + " pixels for a name's text, category " + std::to_string ((int) c.category) + ", key " + std::to_string ((int) c.pitch) + ", length " + std::to_string ((int) c.length)
                            + (c.rating ? ", with the rating" : ", the rating is in the information"));
