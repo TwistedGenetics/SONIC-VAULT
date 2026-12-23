@@ -254,3 +254,51 @@ TEST_CASE ("SV-BETA-002: stereo width on a mono source is refused by name in the
     REQUIRE_FALSE (file.ok());
     CHECK (file.error().message.find ("stereo width") != std::string::npos);
 }
+
+TEST_CASE ("D-59: stereo width reaches the device's two channels as the formula says; a device of one channel gets the left one", "[editor][width][d59]")
+{
+    const auto& sig = signals()[2];                  // mid 440 Hz and side 1 kHz
+    const auto pcm = sourceOf (sig);
+    for (const double w : { 0.0, 0.25, 0.5, 1.0, 1.5, 2.0 })
+    {
+        INFO ("width " << w);
+        auto r = neutralFor (*pcm);
+        rc::Effect e;
+        e.id = "00000000-0000-4000-8000-0000000000d9";
+        e.algorithm = "tg.width/1";
+        e.params = rc::StereoWidthParams { w, std::nullopt };
+        r.effects.push_back (e);
+        for (const int outputs : { 2, 1 })
+        {
+            sv::engine::AuditionEngine engine;
+            engine.prepare (rate, 512);
+            engine.setVolume (1.0f);
+            const auto clip = EditorDocument::processedClip (pcm, r, rate, 1);
+            REQUIRE (clip.ok());
+            std::vector<float> l (512), right (512);
+            float* out[2] { l.data(), right.data() };
+            engine.process (out, outputs, 512);      // the volume settles on silence
+            engine.play (*clip, false);
+            double worst = 0;
+            bool same = true;
+            for (std::int64_t at = 0; at + 512 <= frames; at += 512)
+            {
+                engine.process (out, outputs, 512);
+                for (std::int64_t i = 0; i < 512; ++i)
+                {
+                    const auto n = at + i;
+                    if (n < 441) continue;           // the engine's 5 ms fade at a start
+                    const double m = sig.mid (n), s = w * sig.side (n);
+                    worst = std::max (worst, std::abs (l[(std::size_t) i] - (m + s)));
+                    if (outputs == 2) worst = std::max (worst, std::abs (right[(std::size_t) i] - (m - s)));
+                    same = same && l[(std::size_t) i] == right[(std::size_t) i];
+                }
+            }
+            CHECK (worst <= 1.2e-7);
+            if (outputs == 2) CHECK (same == (w == 0.0));
+            engine.stop();
+            engine.process (out, outputs, 512);
+            engine.collectGarbage();
+        }
+    }
+}

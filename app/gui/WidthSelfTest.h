@@ -10,6 +10,8 @@
 #include "EditorHost.h"
 #include "sv/db/Database.h"
 #include <atomic>
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <deque>
 #include <fstream>
@@ -93,8 +95,55 @@ private:
         {
             std::ofstream f (out / "cap" / (name + ".f32"), std::ios::binary);
             f.write (reinterpret_cast<const char*> (tap.data.data()), (std::streamsize) (tap.used * sizeof (float)));
+            f.close();
             list << name << '\t' << file << '\t' << kind << '\t' << width << '\n';
+            judge (name, kind, width);
         });
+    }
+    /** The same rows as measure_width_output.py, here as well, so that this self-test fails by itself: what the device got against the formula on
+        the source's own samples (the middle as it is, the side times the width). */
+    void judge (const std::string& name, const std::string& kind, double width)
+    {
+        const std::size_t n = tap.used / 2;
+        auto l = [this] (std::size_t i) { return (double) tap.data[i * 2]; };
+        auto r = [this] (std::size_t i) { return (double) tap.data[i * 2 + 1]; };
+        if (kind == "identical" || width == 0)
+        {
+            bool same = n > 0; double most = 0;
+            for (std::size_t i = 0; i < n; ++i) { same = same && tap.data[i * 2] == tap.data[i * 2 + 1]; most = std::max (most, std::abs (l (i))); }
+            if (kind.rfind ("box-", 0) != 0) check (same && most > 0.01, name + ": at 0 % left and right are the same at the device, sample for sample");
+        }
+        const auto pcm = win().content().pcm;
+        if (pcm == nullptr || pcm->channels.size() != 2) return;
+        const auto& a = pcm->channels[0]; const auto& b = pcm->channels[1];
+        const double k = width / 100;
+        auto want = [&] (std::size_t i, int ch) { const double m = ((double) a[i] + b[i]) / 2, s = ((double) a[i] - b[i]) / 2 * k; return ch == 0 ? m + s : m - s; };
+        if (kind == "width" || kind == "original")
+        {
+            double best = 1e9;                       // a sound starts with a block of the device
+            for (std::size_t at = 0; at + a.size() <= n; at += 512)
+            {
+                double worst = 0;
+                for (std::size_t i = 441; i + 441 < a.size() && worst < best; ++i) worst = std::max ({ worst, std::abs (l (at + i) - want (i, 0)), std::abs (r (at + i) - want (i, 1)) });
+                best = std::min (best, worst);
+            }
+            check (best <= (width == 100 && name.rfind ("chain", 0) != 0 ? 0.0 : 1.0e-6), name + ": the device got the formula, largest difference " + std::to_string (best * 1e6) + "e-6" + (width == 100 ? " (100 %: bit for bit)" : ""));
+        }
+        else if (kind.rfind ("steady", 0) == 0)      // a tone in the middle and one in the side: their levels, in windows of whole periods
+        {
+            auto level = [] (const std::function<double (std::size_t)>& x, std::size_t from_, std::size_t len) { double e = 0; for (std::size_t i = 0; i < len; ++i) e += x (from_ + i) * x (from_ + i); return std::sqrt (e / (double) len); };
+            std::vector<double> m, s;
+            for (std::size_t at = 0; at + 2100 <= n; at += 2100)
+            {
+                const double x = level ([&] (std::size_t i) { return (l (i) + r (i)) / 2; }, at, 2100);
+                if (x > 0.1) { m.push_back (x); s.push_back (level ([&] (std::size_t i) { return (l (i) - r (i)) / 2; }, at, 2100)); }
+            }
+            if (m.empty()) { check (false, name + ": the device got nothing"); return; }
+            std::sort (m.begin(), m.end()); std::sort (s.begin(), s.end());
+            const double wm = level ([&] (std::size_t i) { return ((double) a[i] + b[i]) / 2; }, 20000, 21000), ws = k * level ([&] (std::size_t i) { return ((double) a[i] - b[i]) / 2; }, 20000, 21000);
+            const double gm = m[m.size() / 2], gs = s[s.size() / 2];
+            check (std::abs (gm / wm - 1) < 0.02 && (ws == 0 ? gs < 1e-6 : std::abs (gs / ws - 1) < 0.02), name + ": middle " + std::to_string (gm) + " (expected " + std::to_string (wm) + "), side " + std::to_string (gs) + " (expected " + std::to_string (ws) + ")");
+        }
     }
     /** Play from the start to the end, once, and keep what the device got. */
     void playAll (const std::string& name, const std::string& file, const std::string& kind, double width)
@@ -146,6 +195,7 @@ private:
         }
         controls();
         boxes();
+        longFile();
         markers();
         chain();
         keys();
@@ -210,13 +260,14 @@ private:
             for (const float d : { 120.f, -120.f }) if (std::abs (b.dragged (value0, d) - value0) > std::abs (b.dragged (value0, dy) - value0)) dy = d;
             check (dy != 0, b.name + ": the box can be dragged");
         });
-        listen (b.name + "-before", file, "box-before", 0, 1000);
-        now ([this, b] { auto& c = b.where(); press (c, b.bounds().getCentre()); for (int i = 1; i <= 12; ++i) moveTo (c, from.translated (0, dy * (float) i / 12)); });
+        listen (b.name + "-before", file, "box-before", 0, 1500);
+        now ([this, b] { renders = host->auditionRenders(); auto& c = b.where(); press (c, b.bounds().getCentre()); for (int i = 1; i <= 12; ++i) moveTo (c, from.translated (0, dy * (float) i / 12)); });
         wait (700);
-        listen (b.name + "-held", file, "box-held", 0, 1000);
+        now ([this, b] { check (host->auditionRenders() > renders, b.name + ": heard while the mouse is still down"); });
+        listen (b.name + "-held", file, "box-held", 0, 1500);
         now ([this, b] { letGo (b.where(), from.translated (0, dy)); });
         wait (700);
-        listen (b.name + "-after", file, "box-after", 0, 1000);
+        listen (b.name + "-after", file, "box-after", 0, 1500);
         now ([this, b]
         {
             check (std::abs (b.value() - b.dragged (value0, dy)) < 0.011 * std::max (1.0, std::abs (b.value())) && steps_() == depth + 1, b.name + ": the drag sets its last value, as one undo step");
@@ -254,7 +305,7 @@ private:
         {
             event ("region", 0, 22050); event ("region-done");
             event ("fade-in", 6000, 0, "exponential"); event ("fade-out", 6000, 0, "exponential");
-            event ("effect-add", 0, 0, "Equaliser"); event ("eq-band", 0, 0, "peak 1050 9 1");
+            event ("effect-add", 0, 0, "Equaliser"); event ("eq-band", 0, 0, "peak 800 12 1");   // beside the tone at 1050 Hz, so that its Q is heard too
             event ("effect-add", 0, 0, "Stereo width"); event ("effect-add", 0, 0, "Vintage sampler"); event ("vintage", 0, 2, "sp1200 0.3 80");
             check (win().content().effects.size() == 3 && win().standingNotice().empty(), "the boxes' edit: fades, equaliser, width, vintage");
         });
@@ -265,6 +316,35 @@ private:
                        [this, k] { return k == 0 ? (double) win().content().semitones : win().content().cents; },
                        [k] (double v, float d) { return k == 0 ? (double) juce::jlimit (-48, 48, (int) std::lround (v - d / 8.0)) : juce::jlimit (-100.0, 100.0, std::round (v - d / 2.0)); } }, file);
         now ([this] { clickStop(); });
+    }
+    /** A long file: a drag asks for a sound only where it pauses, the last value is what is heard, and the spectrogram waits for the end. */
+    void longFile()
+    {
+        const std::string file = "W7 Long Pad.wav";
+        open (file);
+        now ([this] { event ("effect-add", 0, 0, "Stereo width"); });
+        type (0, "200");
+        now ([this] { win().segmented ("Waveform")->setSelected (1, true); check (win().showsSpectrogram(), "the spectrogram is shown"); });
+        playLooping();
+        wait (4000);
+        now ([this] { asked = host->playRenders(); drawn = host->spectrogramRenders(); win().openParameters ("fx0"); auto& b = win().parameterBody(); press (b, b.cell ("width")->bounds.getCentre()); });
+        for (int i = 1; i <= 60; ++i)      // 60 values in about 1.5 s, with one pause of 0.3 s in the middle
+        {
+            now ([this, i] { moveTo (win().parameterBody(), from.translated (0, (float) i * 2)); });
+            wait (i == 30 ? 300 : 15);
+        }
+        now ([this]
+        {
+            const int n = host->playRenders() - asked;
+            check (n >= 1 && n <= 4, "a long file, 60 values in one drag with one pause: " + std::to_string (n) + " renders asked for");
+            check (host->spectrogramRenders() == drawn, "the spectrogram is not rendered while the box is dragged");
+            letGo (win().parameterBody(), from.translated (0, 120));
+            check (*win().content().effects[0].width == 0.8, "the last value of the drag is set");
+        });
+        step ("the last value to be heard", [this] { return ! host->auditionPending(); });
+        wait (300);
+        listen ("long-80", file, "ratio", 80, 1000);
+        now ([this] { check (host->spectrogramRenders() == drawn + 1, "the spectrogram is rendered once, when the box is let go (" + std::to_string (host->spectrogramRenders() - drawn) + ")"); clickStop(); });
     }
     /** The other things a person drags: Start, End, a slice's marker and the sensitivity slider. */
     void markers()
@@ -278,13 +358,14 @@ private:
         {
             const std::string name = start ? "marker-start" : "marker-end";
             now ([this] { depth = steps_(); });
-            listen (name + "-before", file, "box-before", 0, 1500);
-            now ([this, start] { auto& w = win().waveform(); press (w, w.handleBounds ({ start ? H::Kind::start : H::Kind::end, -1 }).getCentre()); for (int i = 1; i <= 12; ++i) moveTo (w, from.translated ((start ? 1.f : -1.f) * (float) w.getWidth() * 0.35f * (float) i / 12, 0)); });
+            listen (name + "-before", file, "box-before", 0, 4000);
+            now ([this, start] { renders = host->auditionRenders(); auto& w = win().waveform(); press (w, w.handleBounds ({ start ? H::Kind::start : H::Kind::end, -1 }).getCentre()); for (int i = 1; i <= 12; ++i) moveTo (w, from.translated ((start ? 1.f : -1.f) * (float) w.getWidth() * 0.35f * (float) i / 12, 0)); });
             wait (700);
-            listen (name + "-held", file, "box-held", 0, 1500);
+            now ([this, name] { check (host->auditionRenders() > renders, name + ": heard while the mouse is still down"); });
+            listen (name + "-held", file, "box-held", 0, 4000);
             now ([this, start] { auto& w = win().waveform(); letGo (w, from.translated ((start ? 1.f : -1.f) * (float) w.getWidth() * 0.35f, 0)); });
             wait (700);
-            listen (name + "-after", file, "box-after", 0, 1500);
+            listen (name + "-after", file, "box-after", 0, 4000);
             now ([this, name] { check (steps_() == depth + 1, name + ": the drag is one undo step"); event ("undo"); check (steps_() == depth, name + ": one undo takes it back"); });
             wait (500);
         }
@@ -396,7 +477,7 @@ private:
     std::deque<Step> steps;
     juce::Point<float> from;
     juce::uint32 since = 0;
-    int ticks = 0, failures = 0, renders = 0, blocksAt = 0, root = 60, depth = 0;
+    int ticks = 0, failures = 0, renders = 0, blocksAt = 0, root = 60, depth = 0, asked = 0, drawn = 0;
     double value0 = 0;
     float dy = 0;
     bool opened = false, writing = false;

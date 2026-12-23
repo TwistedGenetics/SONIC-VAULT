@@ -108,7 +108,18 @@ void EditorBinding::refresh()
 
 void EditorBinding::handle (const EditorWindowA::Event& e)
 {
+    if (e.name == "value-drag")   // D-59: one undo step for the drag of a rack box
+    {
+        valueDrag = e.a != 0 ? 1 : 0;
+        if (onHostEvent) onHostEvent (e);
+        return;
+    }
     Command cmd { e.name, e.a, e.b, e.text, {}, false };
+    if (valueDrag != 0)
+    {
+        cmd.continues = valueDrag == 2;
+        valueDrag = 2;
+    }
     if (e.name == "region")
     {
         cmd.continues = regionDragging;

@@ -24,7 +24,7 @@ def fingerprint(x):
     out_ = []
     for y in ((x[:, 0] + x[:, 1]) / 2, (x[:, 0] - x[:, 1]) / 2):
         q = np.sort([level(c) for c in windows(y, 441)]); out_ += [max(-60.0, db(v)) for v in np.percentile(q, (10, 30, 50, 70, 90))]
-        p = np.mean([np.abs(np.fft.rfft(c * np.hanning(4096))) ** 2 for c in windows(y, 4096)], 0) / 4096 ** 2 * 5.33; f = np.fft.rfftfreq(4096, 1 / 44100)
+        p = np.mean([np.abs(np.fft.rfft(c * np.hanning(4096))) ** 2 for c in (y[i:i + 4096] for i in range(0, len(y) - 4096, 512))], 0) / 4096 ** 2 * 5.33; f = np.fft.rfftfreq(4096, 1 / 44100)
         out_ += [max(-60.0, 10 * np.log10(np.sum(p[(f >= lo) & (f < 2 * lo)]) + 1e-12)) for lo in (125, 250, 500, 1000, 2000, 4000)]
     return np.array(out_)
 for l in (out / "captures.tsv").read_text().splitlines():
@@ -37,6 +37,10 @@ for l in (out / "captures.tsv").read_text().splitlines():
         e = out / "exp" / f"{name}.wav"
         if e.exists():
             x = load(e)[1]; d2 = float(np.max(np.abs(x[: len(b)][skip:-skip] - a[skip:-skip]))); row(len(x) == len(ref) and d2 <= LIMIT, name, f"the exported file is what the device got: largest difference {d2:.2e}")
+    elif kind == "ratio":      # any place in a long loop: the side against the source's own, over the same second
+        m, s = (cap[:, 0] + cap[:, 1]) / 2, (cap[:, 0] - cap[:, 1]) / 2; x = expected(file, 100); M, S = (x[:, 0] + x[:, 1]) / 2, (x[:, 0] - x[:, 1]) / 2
+        n = 1 << int(np.ceil(np.log2(len(M) + len(m)))); k = int(np.argmax(np.fft.irfft(np.fft.rfft(M, n) * np.conj(np.fft.rfft(m, n)), n)[: len(M) - len(m)])); q = S[k:k + len(s)]; g = float(np.dot(s, q) / np.dot(q, q))
+        row(abs(g - w / 100) < 1e-3, name, f"the last value of the drag is what plays: the side is {g:.4f} of the original's")
     elif kind.startswith("box-"): box.setdefault(name.rsplit("-", 1)[0], {})[kind[4:]] = fingerprint(cap)
     elif kind == "identical": row(f["mid"] > -60 and np.array_equal(cap[:, 0], cap[:, 1]), name, f"0 % beside another stage: left and right are the same, sample for sample (level {f['mid']:.1f} dB)")
     else:
@@ -45,7 +49,7 @@ for l in (out / "captures.tsv").read_text().splitlines():
         ok = abs(db(m) - db(want[0])) < LEVEL and (s < 1e-6 if want[1] == 0 else s > 0 and abs(db(s) - db(want[1])) < LEVEL)
         row(ok, name, f"middle {db(m):.2f} dB (expected {db(want[0]):.2f}), side {db(s):.2f} dB (expected {db(want[1]):.2f})", mid=db(m), side=db(s))
 for name, b in box.items():
-    d = lambda p, q: float(np.max(np.abs(b[p] - b[q]))); there, back, all_ = d("held", "after"), d("held", "before"), d("before", "after")
+    d = lambda p, q: float(np.sqrt(np.mean((b[p] - b[q]) ** 2))); there, back, all_ = d("held", "after"), d("held", "before"), d("before", "after")
     row(all_ > 1 and there < back / 2, name, f"heard while the mouse is still down: the drag changes the sound by {all_:.1f} dB; while held it is {there:.1f} dB from the final sound and {back:.1f} dB from the earlier one", box=True)
 for w in (0, 25, 50, 150, 200):
     for i in ("W1", "W2", "W3", "W5"):

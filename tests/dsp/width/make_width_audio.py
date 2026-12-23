@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """D-59 section 2: stereo sounds made by us, with a known middle and side. No recording is used.
     make_width_audio.py test DIR        the files the app's width self-test plays (44.1 kHz, 24 bit)
-    make_width_audio.py listen DIR      three short files with a strong side signal, for the owner's ears
+    make_width_audio.py listen DIR      three files for the owner's ears: a strong side, a break with a weak side, identical channels
 Middle M = (L + R) / 2, side S = (L - R) / 2; L = M + S, R = M - S."""
 import struct, sys
 from pathlib import Path
@@ -45,12 +45,13 @@ if __name__ == "__main__":
         m, _ = drums(-24); wav(d / "W4 Twin Channels.wav", m, m)
         m, s = ends(0.45 * np.sin(2 * np.pi * 220 * t(1.5))), ends(0.5 * np.sin(2 * np.pi * 1500 * t(1.5))); wav(d / "W5 Loud Side.wav", m + s, m - s)
         wav(d / "W6 One Channel.wav", ends(0.3 * np.sin(2 * np.pi * 441 * t(1.0))))
+        wav(d / "W7 Long Pad.wav", 0.4 * pad(21, (110, 165), 45.0), 0.4 * pad(22, (110, 165), 45.0))
     else:
-        # 1: a steady tone in the middle; in the side a second tone on and off twice a second: at 0 % the second tone is gone.
-        on = np.convolve((np.sin(2 * np.pi * 2 * t(4)) > 0).astype(float), np.ones(441) / 441, "same")
-        m, s = ends(0.2 * np.sin(2 * np.pi * 220 * t(4))), ends(0.2 * np.sin(2 * np.pi * 880 * t(4)) * on); wav(d / "Width 1 - pulse in the side.wav", m + s, m - s)
-        # 2: two different pads, one a channel: wide; at 0 % both in the middle.
-        wav(d / "Width 2 - wide pad.wav", 0.35 * pad(11, (110, 138.59, 164.81), 4.0), 0.35 * pad(12, (110, 138.59, 164.81), 4.0))
-        # 3: a break with its hats and room 6 dB below the middle: far wider than most breaks.
-        m, s = drums(-6, bars=2, bpm=172); wav(d / "Width 3 - wide break.wav", m + s, m - s)
+        # 1, a strong side: a tone in the middle, and another in the side that comes and goes twice a second.
+        on = np.convolve((np.sin(2 * np.pi * 2 * t(6)) > 0).astype(float), np.ones(441) / 441, "same")
+        m, s = ends(0.2 * np.sin(2 * np.pi * 220 * t(6))), ends(0.2 * np.sin(2 * np.pi * 880 * t(6)) * on); wav(d / "Width 1 - strong side.wav", m + s, m - s)
+        # 2, a break with a weak side, as many breaks have: hats and room 24 dB below the middle.
+        m, s = drums(-24, bars=4, bpm=172); wav(d / "Width 2 - break with a weak side.wav", m + s, m - s)
+        # 3, two channels that are the same.
+        wav(d / "Width 3 - identical channels.wav", m, m)
     print(*(p.name for p in sorted(d.glob("*.wav"))), sep="\n")

@@ -114,6 +114,9 @@ public:
     std::string typing() const;
     /** Typed text that is not a value of its box: why, for the window to show. */
     std::function<void (const std::string&)> onRefused;
+    /** A box is being dragged (true, before its first value is set) or was let go (false). Every value of the drag is set as
+        it is reached, so that a sound playing follows; the drag as a whole is one undo step (D-59). */
+    std::function<void (bool)> onDragging;
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
@@ -216,6 +219,7 @@ public:
         std::vector<int> keysOn;
     };
     /** Every action, for the host to apply. name: undo, redo, save, save-as, render, export, close, save-variation,
+        value-drag (a = 1: a rack box is being dragged, each value follows as that box's own event; 0: let go),
         history (a = step), version (a = index), region (a, b; every step of a drag), region-done (the drag
         ended), playhead (a), slice-select (a), slice-add (a), slice-remove (a = frame), slice-move (a = the frame it
         had when the drag began, b = its new frame; every step of a drag), slice-move-done, slices-detected
@@ -416,6 +420,7 @@ private:
     Divider dragging = Divider::none;
     int dragStartSize = 0;
     int pitchDrag = -1, effectDrag = -1;
+    bool pitchDragged = false;   // the pitch box pressed has moved
     double pitchDragStart = 0;
     float zoomTextX = 0, zoomInfoX = 0, rackScroll = 0;
     std::shared_ptr<const render::SourcePcm> rangePcm;   // what the sensitivity's range was measured on (checkSensitivityRange)

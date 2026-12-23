@@ -117,6 +117,10 @@ public:
     /** What the clip started last holds (tests): the original as decoded, or the edit rendered. */
     bool transportPlaysOriginal() const { return playingOriginal; }
     int auditionRenders() const { return auditionRendersStarted; }
+    /** The last edit is not heard yet: a pause in the movement is waited for, or it is being rendered. */
+    bool auditionPending() const { return replayWanted != replayHeard; }
+    int playRenders() const { return playRendersAsked; }              // renders asked for, those cancelled before they ended included
+    int spectrogramRenders() const { return spectrogramRendersAsked; }
     /** How often the 10 ms poll has run (the buttons and the MIDI line follow it), for tests. */
     int polls() const { return pollCount; }
     /** The clip given to the engine last has ended or was taken off it, and the window has noticed. */
@@ -234,6 +238,8 @@ private:
     int playingSlice = -1;               // what the clip started last is: a slice, or -1
     bool playingOriginal = false;        // and which side of it
     int auditionRendersStarted = 0, pollCount = 0;
+    int playRendersAsked = 0, spectrogramRendersAsked = 0, replayHeard = 0;
+    bool valueDragging = false;   // a rack box is being dragged: the sound follows, the spectrogram waits for the end
     int replayWanted = 0;                // counts recipe changes, so that only the last of a drag is rendered
     bool startSeen = false;              // the engine has been seen playing the clip started last
     int startWaitTicks = 0;

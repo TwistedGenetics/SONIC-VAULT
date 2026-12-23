@@ -43,6 +43,7 @@ private:
     EditorController& controller;
     Applied last;
     bool regionDragging = false, sliceDragging = false;
+    int valueDrag = 0;   // a rack box: 0 none, 1 taken hold of, 2 its first value is set (the next ones replace it)
     std::string previousEvent;
     std::int64_t previousMethod = -1;
 };
