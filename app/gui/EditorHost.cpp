@@ -1,5 +1,6 @@
 #include "EditorHost.h"
 #include "sv/core/Embedded.h"
+#include "sv/core/Log.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
 #include "sv/library/Library.h"
@@ -83,20 +84,39 @@ std::string rootSourceText (recipe::RootSource s)
 EditorHost* EditorHost::midiTarget = nullptr;
 int EditorHost::nextKeyBase = 0;
 
+namespace {
+
+/** Why a sample could not be opened, for a person (SV-ENG-004). The technical error goes to the log, where support can
+    read it. `fileThere` was asked on a worker; a file that is there and still does not open keeps the decoder's reason. */
+std::string openProblem (AppModel& model, std::int64_t sampleId, const std::string& name, bool fileThere, const Error& e)
+{
+    log::warning ("the sample editor could not open sample " + std::to_string (sampleId) + " (" + e.code + "): " + e.message);
+    if (e.code == "not_found") return "This file is no longer in the library. Refresh the list you came from.";
+    if (fileThere) return e.message;
+    const auto access = model.samplePath (sampleId).access;
+    if (access == library::FileAccess::libraryOffline || access == library::FileAccess::targetUnavailable)
+        return name + " is on a drive that is not connected. Connect the drive and try again.";
+    return name + " was not found where the library expects it. Rescan the library.";
+}
+
+} // namespace
+
 void EditorHost::openAsync (AppModel& model, std::int64_t sampleId, std::function<void (std::unique_ptr<EditorHost>, std::string)> done,
                             std::optional<std::int64_t> virtualId)
 {
     auto info = editor::EditorDocument::sourceInfo (model.database(), sampleId, model.absolutePath (sampleId));
-    if (! info) { done (nullptr, info.error().message); return; }
+    if (! info) { done (nullptr, openProblem (model, sampleId, {}, true, info.error())); return; }
     const auto alive = model.aliveFlag();
     model.startWorker ([&model, alive, source = *info, ready = std::move (done), virtualId]
     {
         // the whole source decoded, its PCM hash and its waveform levels made: off the message thread
         auto decoded = editor::EditorDocument::decode (source);
-        juce::MessageManager::callAsync ([&model, alive, source, decoded, ready, virtualId]
+        std::error_code ec;
+        const bool there = decoded || std::filesystem::exists (source.file, ec);
+        juce::MessageManager::callAsync ([&model, alive, source, decoded, there, ready, virtualId]
         {
             if (! alive->load()) return;   // the app is closing: nothing here may touch the model
-            if (! decoded) { ready (nullptr, decoded.error().message); return; }
+            if (! decoded) { ready (nullptr, openProblem (model, source.sampleId, source.fileName, there, decoded.error())); return; }
             auto doc = editor::EditorDocument::open (model.database(), source, *decoded, virtualId);
             if (! doc) { ready (nullptr, doc.error().message); return; }
             auto host = std::make_unique<EditorHost> (model, std::move (*doc));

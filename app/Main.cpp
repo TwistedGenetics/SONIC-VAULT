@@ -2254,6 +2254,7 @@ public:
     MainComponent& mainContent() { return *content; }
     /** SV-ENG-004, the similarity self-test: Review Duplicates as the menu opens it, and the messages shown since the last call. */
     DuplicateReviewWindow* openDuplicateReview (std::int64_t sample) { reviewDuplicates (sample); return duplicateReview.get(); }
+    DuplicateReviewWindow* duplicateReviewWindow() { return duplicateReview.get(); }
     juce::StringArray takeNotices() { juce::StringArray n; n.swapWith (notices); return n; }
 
     // ---- Stream F (D-51): export, the kit builder ----
@@ -5828,9 +5829,12 @@ public:
                 auto* p = w.get();
                 SimilaritySelfTest::MainWindowAccess a;
                 a.review = [p] (std::int64_t sample) { return p->openDuplicateReview (sample); };
+                a.reviewWindow = [p] { return p->duplicateReviewWindow(); };
                 a.showFromSimilarTab = [p] (std::int64_t sample) { p->mainContent().inspector().similarPanel().onShowInBrowser (sample); };
                 a.notices = [p] { return p->takeNotices(); };
                 a.editors = [p] { std::vector<std::int64_t> ids; for (auto* e : p->openEditors()) ids.push_back (e->sampleId()); return ids; };
+                a.commandE = [p] { p->mainContent().keyPressed (juce::KeyPress ('e', juce::ModifierKeys::commandModifier, 0)); };
+                a.doubleClick = [p] { p->mainContent().browser().onOpenVirtual(); };   // what Browser::mouseDoubleClick calls (its own test: SV-BETA-014)
                 a.clickTab = [p] (int tab) { auto& top = p->mainContent().topBar(); top.activeTab = tab; top.onTab (tab); };   // as TopBar::mouseUp
                 a.selectTab = [p] (int tab) { p->mainContent().selectTab (tab); };
                 a.litTab = [p] { return p->mainContent().topBar().shownTab(); };

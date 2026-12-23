@@ -17,7 +17,7 @@ tab, "Review" stayed lit over the All Samples list.
 - `AppModel::placeToShow` finds where the file is listed: All Samples, else its own library. When neither lists it, it says which is true:
   disabled library, hidden because it is offline (with where to change that), or no longer in the library.
 - When a file cannot be shown, the browser's source, search words and selection stay as they were. "Hide files that are offline" is never changed.
-- Open in Editor opens by the file's identity, whatever the browser lists. A file on a drive that is away gives the editor's own message.
+- Open in Editor opens by the file's identity, whatever the browser lists. A file on a drive that is away gives the editor's message.
 - A command that shows a tab lights it. What each tab keeps (SV-BETA-011) is unchanged.
 - The Similar tab's Show in Browser takes the same path. That tab has no Open in Editor button.
 
@@ -36,8 +36,13 @@ tab, "Review" stayed lit over the All Samples list.
 **Not verified.** macOS. A real drive being unplugged: the test takes the library's folder away and marks it offline in the catalogue.
 Reference-music libraries are left out by the same search rule as tracks, but only tracks are tested.
 
-**Open, not corrected here.** The review window keeps the sample ids it read. If a library is removed and another added while it is open, an id
-could name another file until Refresh (the case of SV-ENG-005). "Keep this one" checks the file's hash; the other buttons do not.
+**Addition of 23 December (not yet built or run).**
+- The editor now says in plain words why a file did not open, for Open in Editor, a double-click and Command-E alike: "<name> is on a drive that
+  is not connected. Connect the drive and try again." or "<name> was not found where the library expects it. Rescan the library." A sample no
+  longer in the library is said to be so. A file that is there but does not decode keeps the decoder's reason. The technical error goes to the
+  log (`app/gui/EditorHost.cpp`, `openProblem`); `sv_audio_io` is unchanged.
+- New checks for each of those ways in, and for Review Duplicates left open while its library is removed and another is added: the list no longer
+  holds the removed copies, and none of its buttons reaches another file. The behaviour they check is SV-ENG-005's correction.
 
 **Owner retest.**
 1. Library > Review Duplicates, a pair of full tracks or mixes, Show in Browser: the file is selected in its own library.
