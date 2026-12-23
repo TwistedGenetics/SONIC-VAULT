@@ -186,7 +186,7 @@ void MainComponent::goTo (ListId list, const Source& s)
     }
     if (list == ListId::groups) { lowerBrowser.setScrollPosition (0); if (groups && groups->chosen() != s.nodeId) { if (s.nodeId > 0) groups->reveal (s.nodeId); else groups->setChosen (0); } }
     else { browserPanel.setScrollPosition (0); syncChromeToSource(); sidebar.repaint(); }
-    if (editor != nullptr && onChosenBehindEditor) onChosenBehindEditor();
+    if (list == ListId::groups && editor != nullptr && onChosenBehindEditor) onChosenBehindEditor();   // the library: syncChromeToSource
 }
 
 juce::Rectangle<int> MainComponent::halvesBar() const { return halvesDivider->isVisible() ? halvesDivider->getBounds() : juce::Rectangle<int>(); }
@@ -213,6 +213,11 @@ void MainComponent::syncChromeToSource()
 {
     const AppModel::ListScope here (model, ListId::library);     // the rail and the tabs are about the upper list
     const auto& src = model.source();
+    if (! (src == librarySeen))
+    {
+        librarySeen = src;                                       // whoever changed it: the sidebar sets the source itself
+        if (editor != nullptr && onChosenBehindEditor) onChosenBehindEditor();
+    }
     int railIndex = 0, tab = -1;
     switch (src.kind)
     {

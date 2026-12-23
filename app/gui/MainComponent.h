@@ -113,6 +113,7 @@ private:
     std::unique_ptr<GroupsPanel> groups;            // while the Groups area is on
     juce::Component* editor = nullptr;
     juce::Rectangle<int> editorRoom;
+    Source librarySeen;
     Inspector inspectorPanel;
     Rack rack;
     AuditionBar audition;
