@@ -814,3 +814,19 @@ TEST_CASE ("dither default: integer output of material already exact at the word
     ResolvedSettings none { 44100, 16, false, 1, "none" }, tpdf { 44100, 16, false, 1, "tpdf" };
     CHECK (encodeWav (b, none) != encodeWav (b, tpdf, nullptr, 12345));
 }
+
+TEST_CASE ("a fade longer than the sound in plain words: seconds, not frames, and never the same number twice; the technical text stays", "[editor][render][words]")
+{
+    rc::Recipe r = rc::makeNeutral ({ "018f8e5a-1c2b-7d3e-8f40-123456789abc", "xxh3-128:0123456789abcdef0123456789abcdef", 44100, 1, 249166 });
+    auto only = [] (const rc::Recipe& x) { const auto e = checkRenderable (x); REQUIRE (e.size() == 1); return e[0]; };
+    r.pitch.transposeSemitones = 12;                               // 249166 frames become 124583
+    r.envelope.fadeOut.frames = 249135;
+    CHECK (inPlainWords (only (r), r) == "The fade out (5.65 s) is longer than the sound (2.83 s).");
+    CHECK (only (r).message.rfind ("fade_out.frames (249135) is longer than the output (", 0) == 0);
+    r.envelope.fadeOut.frames = 0;
+    r.envelope.fadeIn.frames = 124593;                             // ten frames more: 2.82524 and 2.82501 s
+    CHECK (inPlainWords (only (r), r) == "The fade in (2.8252 s) is longer than the sound (2.8250 s).");
+    r.envelope.fadeIn.frames = 0;
+    r.pitch.mode = rc::PitchMode::shift;                           // no plainer text yet: its own
+    CHECK (inPlainWords (only (r), r) == only (r).message);
+}
