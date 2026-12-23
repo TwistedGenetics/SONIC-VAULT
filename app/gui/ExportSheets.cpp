@@ -1723,6 +1723,7 @@ juce::String ExportSheet::readBackWord() const
 {
     if (! result || result->report.count (exp::ItemState::done) == 0) return "Nothing was written";   // a failed or stopped job
     const auto& v = result->verify;
+    if (v.passed() && result->report.state == exp::JobState::completedWithErrors) return "The files that were written read back correctly";
     return v.passed() ? juce::String ("Read back: every check passed") : "Read back: " + juce::String ((int) (v.failed + v.errors)) + " problems";
 }
 
@@ -1747,7 +1748,7 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
     float bx = x;
     bx += badge (g, bx, y, stateWord, ok ? Tone::ok : Tone::err) + 10;
     const bool nothingWritten = rep.count (exp::ItemState::done) == 0;   // a failed or stopped job: there is nothing to read back
-    bx += badge (g, bx, y, readBackWord(), ! nothingWritten && r.verify.passed() ? Tone::ok : Tone::err) + 10;
+    bx += badge (g, bx, y, readBackWord(), nothingWritten || ! r.verify.passed() ? Tone::err : ok ? Tone::ok : Tone::copy) + 10;
     y += 44;
     text (g, "Written to", { x, y, w, 22 }, 15, Weight::bold, col (C::ink2));
     y += 26;
@@ -1767,8 +1768,32 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
     boxFill (g, list, col (C::well), col (C::line));
     float ly = list.getY() + 10;
     reportRows.clear();
+    // What was not written comes first, so that it is never cut off by the files that were (D-59).
+    const auto notWritten = rep.items.size() - rep.count (exp::ItemState::done);
+    std::size_t said = 0;
+    for (const auto& o : rep.items)
+    {
+        if (o.state == exp::ItemState::done) continue;
+        if (ly + 28 * 2 > list.getBottom() - 6 && said + 1 < notWritten)
+        {
+            text (g, "and " + plural (notWritten - said, "more file", "more files") + " not written",
+                  { list.getX() + 46, ly, list.getWidth() - 62, 26 }, 15.5f, Weight::bold, col (C::coral));
+            ly = list.getBottom();
+            break;
+        }
+        ++said;
+        cross (g, { list.getX() + 14, ly + 3, 20, 20 }, col (C::coral));
+        const auto& item = plan->plan.items[o.index];
+        const juce::String why = o.code.empty() ? juce::String (o.state == exp::ItemState::cancelled ? "not written: the export did not complete" : "not written")
+                                                : juce::String (exp::itemStateName (o.state)) + ": " + u8 (o.code) + " " + u8 (o.detail);
+        reportRows.add (u8 (item.info.name));
+        text (g, u8 (item.info.name) + juce::String::fromUTF8 (" \xE2\x80\x94 ") + why,
+              { list.getX() + 46, ly, list.getWidth() - 62, 26 }, 15.5f, Weight::regular, col (C::coral));
+        ly += 28;
+    }
     for (const auto& f : r.verify.files)
     {
+        if (ly >= list.getBottom()) break;
         if (ly + 28 > list.getBottom() - 6) { text (g, juce::String::fromUTF8 ("\xE2\x80\xA6"), { list.getX() + 16, ly, 40, 24 }, 15, Weight::regular, col (C::ink3)); break; }
         const bool pass = f.passed();
         if (pass) tick (g, { list.getX() + 14, ly + 3, 20, 20 }, col (C::sel)); else cross (g, { list.getX() + 14, ly + 3, 20, 20 }, col (C::coral));
@@ -1792,18 +1817,6 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
                 text (g, u8 (n), { list.getX() + 46, ly - 4, list.getWidth() - 62, 26 }, 15, Weight::regular, col (C::ink));
                 ly += 28;
             }
-    }
-    for (const auto& o : rep.items)
-    {
-        if (o.state == exp::ItemState::done || ly + 28 > list.getBottom() - 6) continue;
-        cross (g, { list.getX() + 14, ly + 3, 20, 20 }, col (C::coral));
-        const auto& item = plan->plan.items[o.index];
-        const juce::String why = o.code.empty() ? juce::String (o.state == exp::ItemState::cancelled ? "not written: the export did not complete" : "not written")
-                                                : juce::String (exp::itemStateName (o.state)) + ": " + u8 (o.code) + " " + u8 (o.detail);
-        reportRows.add (u8 (item.info.name));
-        text (g, u8 (item.info.name) + juce::String::fromUTF8 (" \xE2\x80\x94 ") + why,
-              { list.getX() + 46, ly, list.getWidth() - 62, 26 }, 15.5f, Weight::regular, col (C::coral));
-        ly += 28;
     }
 
     x = right.getX() + 30; y = body.getY() + 22; w = rightW - 60;
