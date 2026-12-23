@@ -2967,9 +2967,11 @@ private:
             }
         }
         const AppModel::ListScope here (model, which);
-        const auto kind = item.kind == sv::virt::ItemRef::Kind::virtualSample ? RowKind::virtualSample : RowKind::original;
+        if (model.source().nodeId != node) return;                                     // the person went somewhere else meanwhile
+        const bool edited = item.kind == sv::virt::ItemRef::Kind::virtualSample;
+        const RowIdentity wanted { edited ? -item.id : item.id, edited ? RowKind::virtualSample : RowKind::original };   // an edited sample's row has its id negative
         for (int i = 0; i < (int) model.resultCount(); ++i)
-            if (const auto r = model.identityAt (i); r && r->id == item.id && r->kind == kind)
+            if (const auto r = model.identityAt (i); r && *r == wanted)
             {
                 model.select (i, false);
                 auto& list = lower ? content->groupsBrowser() : content->browser();

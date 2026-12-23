@@ -7,8 +7,7 @@ it stood on 22 December 2026. Only the wording is shortened; nothing is added ex
 ## Not in this build
 
 - **Collections tab:** shows only a message. Folders, collections and projects are made in the sidebar.
-- **Edited samples and slices outside a collection:** they appear only in the folders and collections you put
-  them in.
+- **Edited samples and slices outside a folder or collection:** they appear only where you put them. Opening the original names them.
 - **Time stretch, and pitch shift that keeps the length:** not available. No stretcher has passed its tests.
 - **Compressor, DC removal, filter and character effects:** not available.
 - **Mono export:** not available. Its channel processing is held for the independent review. So the Polyend
@@ -61,10 +60,13 @@ it stood on 22 December 2026. Only the wording is shortened; nothing is added ex
   "same at any setting". A wider range is proposed to the reviewer and is not in this build. Equal slicing has its own number.
 - **Slicing, markers kept:** slices you placed by hand are kept when slices are found again, so the total can be more than
   the number you asked for.
-- **Editor, "Copy as":** a new variation is always independent. "Linked" is not built and is shown as unavailable.
+- **Editor, Save & Add:** always makes a new, independent edited sample. It takes the place of "Save as new variation"; "Copy as" is gone. One
+  saved without a folder is found by opening its original, where it is named at the top.
 - **Editing thousands of samples at once:** in one test on 13,012 samples, Undo of a category change held the window for about 3
   seconds (cloud workspace, without the window's own refresh). Nothing is lost.
-- **After Save As:** double-clicking the original sample opens its edited version, by the existing rule. Whether that rule should change is your decision.
+- **Editor inside the main window:** only where all its controls fit. That needs a main window of about 1,530 by 920 points, or 1,456 wide with
+  narrower folder lists. On smaller windows, and at 150 % interface size on common displays, it opens in a window of its own. Bringing the main
+  window forward can then cover it; open the same sample again to bring it back. Measured on Linux, not on a Mac.
 - **Rejected categories:** a file whose only remaining category you rejected yourself has no category, so category searches do not list it. Name
   searches do.
 - **A file that cannot be stored:** a scan skips it, says how many at the top and names each in the log. Analyse Selected Samples stops there with a
