@@ -3512,6 +3512,35 @@ std::optional<std::string> AppModel::chooseDuplicateToKeep (similarity::Classifi
     return std::nullopt;
 }
 
+AppModel::BrowsePlace AppModel::placeToShow (std::int64_t id)
+{
+    StallScope scope ("where a sample is listed");
+    auto st = db->prepare ("SELECT s.library_id, l.name, l.enabled, s.filename FROM sample_files s JOIN libraries l ON l.id = s.library_id"
+                           " WHERE s.id = ? AND s.status <> 'trashed'");
+    st.bind (1, id);
+    if (! st.step()) return { std::nullopt, "Not in the library", "This file is no longer in the library. Refresh the list you came from." };
+    if (st.int64 (2) == 0)
+        return { std::nullopt, "In a disabled library", "This file is no longer in an enabled library: \"" + st.text (1) + "\" is disabled. To see its files again, "
+                                                        "right-click the library in the sidebar and enable it." };
+    search::Query all, own;
+    own.libraryId = st.int64 (0);
+    all.hideOffline = own.hideOffline = hideOffline;
+    if (engineSearch->indexOf (all, id)) return { Source(), {}, {} };
+    if (engineSearch->indexOf (own, id))
+    {
+        Source s;
+        s.kind = SourceKind::folder;
+        s.libraryId = *own.libraryId;
+        s.label = st.text (1);
+        return { s, {}, {} };
+    }
+    own.hideOffline = false;
+    if (hideOffline && engineSearch->indexOf (own, id))
+        return { std::nullopt, "Hidden because it is offline", "\"" + st.text (3) + "\" is on a drive that is not connected, and \"Hide files that are offline\" is on, "
+                 "so the browser does not list it. Connect the drive, or click Smart or Text at the end of the search field and untick \"Hide files that are offline\"." };
+    return { std::nullopt, "Not in the list", "The browser does not list \"" + st.text (3) + "\". Refresh the list you came from." };
+}
+
 bool AppModel::selectSample (std::int64_t id)
 {
     StallScope scope ("show a sample in the browser");

@@ -7,6 +7,7 @@
 #include "Theme.h"
 #include "sv/core/Hash.h"
 #include "sv/db/Database.h"
+#include "sv/library/Library.h"
 #include "sv/similarity/Classification.h"
 #include "sv/similarity/Fingerprint.h"
 #include <juce_audio_formats/juce_audio_formats.h>
@@ -119,7 +120,7 @@ sv::Hash128 fileHash (const fs::path& p)
 
 struct SimilaritySelfTest::Impl final : private juce::Timer
 {
-    Impl (const juce::StringArray& args, std::function<void (int)> onDone) : done (std::move (onDone))
+    Impl (const juce::StringArray& args, MakeMainWindow make, std::function<void (int)> onDone) : done (std::move (onDone)), makeMainWindow (std::move (make))
     {
         out = argumentAfter (args, "--similarity-selftest").toStdString();
         fs::create_directories (out);
@@ -161,7 +162,7 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
         window->setVisible (true);
         startTimer (100);
     }
-    ~Impl() override { stopTimer(); reviewWindow.reset(); window.reset(); inspector.reset(); model.reset(); }
+    ~Impl() override { stopTimer(); app = {}; reviewWindow.reset(); window.reset(); inspector.reset(); model.reset(); }
 
     void check (bool ok, const std::string& what)
     {
@@ -198,6 +199,47 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
         q.bind (1, filename).bind (2, libraryId);
         return q.step() ? q.int64 (0) : 0;
     }
+    // ---- SV-ENG-004 ----
+    std::int64_t idIn (std::int64_t library, const std::string& filename)
+    {
+        auto q = model->database().prepare ("SELECT id FROM sample_files WHERE filename = ? AND library_id = ?");
+        q.bind (1, filename).bind (2, library);
+        return q.step() ? q.int64 (0) : 0;
+    }
+    void setSecondState (const char* state) { model->database().prepare ("UPDATE libraries SET state = ? WHERE id = ?").bind (1, state).bind (2, secondId).exec(); }
+    /** The person browses something else, with words typed. */
+    void away()
+    {
+        Source s;
+        s.kind = SourceKind::folder;
+        s.libraryId = libraryId;
+        s.label = "similarity-library";
+        model->setSource (s);
+        model->setQueryText ("SimTest_Chord");
+        (void) app.notices();
+    }
+    /** Library > Review Duplicates at the sample's group, then the button on that file. */
+    void pressInReview (const char* button, std::int64_t id)
+    {
+        auto* review = app.review (id);
+        review->refreshNow (id);
+        review->press (button, id);
+    }
+    void checkShown (std::int64_t id, std::int64_t library, const std::string& what)
+    {
+        const auto said = app.notices();
+        const auto& src = model->source();
+        const bool place = library == 0 ? src.kind == SourceKind::all : src.kind == SourceKind::folder && src.libraryId == library && src.relPath.empty();
+        check (model->selectedId() == id && place && model->queryText().isEmpty() && said.isEmpty(),
+               what + ": selected in " + (library == 0 ? "All Samples" : "its own library") + saidText (said));
+        closeAlerts();
+    }
+    static std::string saidText (const juce::StringArray& said) { return said.isEmpty() ? std::string() : " [said: " + said.joinIntoString (" | ").toStdString() + "]"; }
+    static void closeAlerts() { juce::ModalComponentManager::getInstance()->cancelAllModalComponents(); }
+    juce::StringArray lateNotices;
+    std::size_t editorsOpen = 0;
+    int waitFrom = 0;
+
     SimilarPanel& panel() { return inspector->similarPanel(); }
     bool panelReady() { return panel().queriesMade() > seenQueries && ! panel().waitingForResults(); }
     const svc::DuplicateEntry* entry (std::int64_t id)
@@ -482,7 +524,7 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
                     step = 6;
                     return;
                 }
-                finish();
+                step = 30;
                 return;
             }
             case 6:
@@ -493,6 +535,137 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
                         std::printf ("same-note example (L1, generated showcase sounds): %s, %s, score %.4f\n", similarity::classificationLabel (e.kind),
                                      e.filename.c_str(), e.score.value_or (-1.0));
                 snap ("similar-tab-same-note.png");
+                step = 30;
+                return;
+            }
+            // ---- SV-ENG-004: Show in Browser and Open in Editor through the application's main window ----------------
+            case 30:
+            {
+                second = out / "second-library";
+                std::error_code ec, ec2;
+                const bool ok = writeWav (second / "Music" / "SimTest_Track.wav", reeseAt (7.0), rate);
+                fs::copy_file (second / "Music" / "SimTest_Track.wav", second / "SimTest_Track copy.wav", ec);
+                fs::copy_file (lib / "Keys" / "SimTest_Chord.wav", second / "SimTest_Chord away.wav", ec2);
+                check (ok && ! ec && ! ec2, "a second generated library was written: two copies of a track, and a copy of the first library's chord");
+                secondId = model->addLibrary (second);
+                step = 31;
+                return;
+            }
+            case 31:
+            {
+                if (model->scanRunning()) return;
+                track = idIn (secondId, "SimTest_Track.wav");
+                trackCopy = idIn (secondId, "SimTest_Track copy.wav");
+                chordAway = idIn (secondId, "SimTest_Chord away.wav");
+                check (track > 0 && trackCopy > 0 && chordAway > 0, "the second library was scanned");
+                for (const auto id : { track, trackCopy }) library::setUserContentType (model->database(), id, std::string ("track"));
+                app = makeMainWindow (*model, juce::File (juce::String ((out / "main-settings.xml").string())));
+                app.window->setVisible (true);
+                // a track, as All Samples leaves music out
+                pressInReview ("Show in Browser", trackCopy);
+                checkShown (trackCopy, secondId, "a copy of a track, Review Duplicates > Show in Browser");
+                app.clickTab (2);
+                app.clickTab (0);
+                check (model->selectedId() == trackCopy && model->source().libraryId == secondId, "SV-BETA-011: the Pack builder tab and back keep what is shown and selected");
+                away();
+                app.showFromSimilarTab (track);
+                checkShown (track, secondId, "a copy of a track, the Similar tab's Show in Browser");
+                for (int tab = 0; tab < 4; ++tab)
+                {
+                    app.selectTab (tab);
+                    check (app.litTab() == tab, "a command that shows tab " + std::to_string (tab) + " lights it (lit: " + std::to_string (app.litTab()) + ")");
+                    away();
+                    app.clickTab (tab);
+                    app.showFromSimilarTab (reeseId);
+                    checkShown (reeseId, 0, "an ordinary sample, from tab " + std::to_string (tab));
+                    check (app.litTab() == 0, "then Browse is the lit tab (lit: " + std::to_string (app.litTab()) + ")");
+                    app.clickTab (0);
+                    check (model->selectedId() == reeseId && model->source().kind == SourceKind::all, "and a click on Browse keeps the sample selected");
+                }
+                away();
+                pressInReview ("Open in Editor", trackCopy);
+                step = 32;
+                waitFrom = ticks;
+                return;
+            }
+            case 32:
+            {
+                if (app.editors().empty() && ticks - waitFrom < 50) return;
+                const auto open = app.editors();
+                const auto said = app.notices();
+                check (open == std::vector<std::int64_t> { trackCopy } && said.isEmpty(), "Open in Editor on a copy of a track opens the editor on it" + saidText (said));
+                closeAlerts();
+                editorsOpen = open.size();
+                // the second library's drive goes away: its folder is not there and the catalogue says so
+                std::error_code ec;
+                fs::rename (second, out / "second-library-away", ec);
+                check (! ec, "the second library's folder was taken away");
+                setSecondState ("offline");
+                model->setOfflineHidden (false);
+                away();
+                pressInReview ("Show in Browser", chordAway);
+                checkShown (chordAway, 0, "an offline copy, \"Hide files that are offline\" off");
+                away();
+                pressInReview ("Show in Browser", track);
+                checkShown (track, secondId, "an offline copy of a track, \"Hide files that are offline\" off");
+                model->setOfflineHidden (true);
+                for (const auto id : { chordAway, track })
+                {
+                    away();
+                    const auto sourceBefore = model->source();
+                    const auto textBefore = model->queryText();
+                    const auto selectedBefore = model->selectedId();
+                    pressInReview ("Show in Browser", id);
+                    const auto s = app.notices();
+                    check (s.size() == 1 && s[0].contains ("Hide files that are offline") && s[0].contains ("Smart or Text") && ! s[0].contains ("enabled library"),
+                           std::string (id == track ? "an offline copy of a track" : "an offline copy") + ", \"Hide files that are offline\" on: the message names that setting and where it is" + saidText (s));
+                    check (model->offlineHidden(), "the person's \"Hide files that are offline\" is still on");
+                    check (model->source() == sourceBefore && model->queryText() == textBefore && model->selectedId() == selectedBefore,
+                           "what the person was browsing was left as it was");
+                    closeAlerts();
+                }
+                app.showFromSimilarTab (chordAway);
+                {
+                    const auto s = app.notices();
+                    check (s.size() == 1 && s[0].contains ("Hide files that are offline") && model->offlineHidden(), "the same from the Similar tab" + saidText (s));
+                }
+                closeAlerts();
+                app.review (chordAway)->refreshNow (chordAway);
+                app.review (chordAway)->press ("Open in Editor", chordAway);
+                step = 33;
+                waitFrom = ticks;
+                return;
+            }
+            case 33:
+            {
+                if (lateNotices.isEmpty()) lateNotices = app.notices();
+                if (lateNotices.isEmpty() && ticks - waitFrom < 50) return;
+                check (lateNotices.size() == 1 && ! lateNotices[0].contains ("enabled library") && ! lateNotices[0].contains ("Hide files") && app.editors().size() == editorsOpen,
+                       "Open in Editor on an offline copy gives the editor's own message, whatever the list hides" + saidText (lateNotices));
+                closeAlerts();
+                // the drive is back; the library is then really disabled, with the review still listing its files
+                std::error_code ec;
+                fs::rename (out / "second-library-away", second, ec);
+                setSecondState ("online");
+                model->setOfflineHidden (false);
+                auto* review = app.review (chordAway);
+                review->refreshNow (chordAway);
+                model->setLibraryEnabled (secondId, false);
+                away();
+                const auto sourceBefore = model->source();
+                review->press ("Show in Browser", chordAway);
+                auto s = app.notices();
+                check (s.size() == 1 && s[0].contains ("no longer in an enabled library") && model->source() == sourceBefore,
+                       "a disabled library: said so, and the browser stays where it was" + saidText (s));
+                closeAlerts();
+                app.showFromSimilarTab (987654321);
+                s = app.notices();
+                check (s.size() == 1 && ! s[0].contains ("enabled library"), "a file that is not in the library at all is not called disabled" + saidText (s));
+                closeAlerts();
+                bool same = true;
+                for (const auto& [path, h] : before) same = same && fs::exists (path) && fileHash (path) == h;
+                check (same, "no file of the first library was changed by any of it");
+                app = {};
                 finish();
                 return;
             }
@@ -514,6 +687,10 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
     std::unique_ptr<AppModel> model;
     std::unique_ptr<Inspector> inspector;
     std::unique_ptr<DuplicateReviewWindow> reviewWindow;
+    MakeMainWindow makeMainWindow;
+    MainWindowAccess app;
+    fs::path second;
+    std::int64_t secondId = 0, track = 0, trackCopy = 0, chordAway = 0;
     std::int64_t shownId = 0, openedId = 0;
     std::unique_ptr<juce::DocumentWindow> window;
     std::vector<std::int64_t> matchesBefore;
@@ -521,8 +698,8 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
     int step = 0, ticks = 0, failures = 0, seenQueries = 0;
 };
 
-SimilaritySelfTest::SimilaritySelfTest (const juce::StringArray& args, std::function<void (int)> finish)
-    : impl (std::make_unique<Impl> (args, std::move (finish))) {}
+SimilaritySelfTest::SimilaritySelfTest (const juce::StringArray& args, MakeMainWindow makeWindow, std::function<void (int)> finish)
+    : impl (std::make_unique<Impl> (args, std::move (makeWindow), std::move (finish))) {}
 SimilaritySelfTest::~SimilaritySelfTest() = default;
 
 } // namespace sv::gui
