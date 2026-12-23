@@ -340,11 +340,11 @@ TEST_CASE ("Destinations: measured on 5,000 nodes", "[organisation][groups][dest
 TEST_CASE ("Depth: at the limit every operation works, on a 512 KB stack; one level more is refused and changes nothing", "[organisation][groups][depth]")
 {
     std::string failure;                                                   // Catch's checks belong to the test's own thread
+    OrgDb t (true, 3), other (true, 3);
     onSmallStack ([&]
     {
         auto need = [&] (bool ok, const std::string& what) { if (! ok && failure.empty()) failure = what; return ok; };
         svtest::TempDir dir;
-        OrgDb t (true, 3), other (true, 3);
         Organiser o (*t.db), o2 (*other.db);
         std::vector<NodeId> chain;
         NewNode n; n.kind = NodeKind::group; n.name = "Divider";
@@ -397,12 +397,12 @@ TEST_CASE ("Depth: at the limit every operation works, on a 512 KB stack; one le
         RestoreOptions replace; replace.mode = RestoreMode::replace; replace.confirmReplace = true; replace.acceptUnresolved = true; replace.safetyBackup = dir.path / "safety.json";
         auto restored = restore (o2, *plan, replace);
         need (restored.ok(), "restore: " + orgtest::why (restored));
-        need (orgtest::dumpTree (*other.db) == orgtest::dumpTree (*t.db), "restored the same");
         auto packed = exportCollection (o, chain[0], {});
         need (packed.ok(), "portable collection: " + orgtest::why (packed));
     });
     INFO (failure);
-    CHECK (failure.empty());
+    REQUIRE (failure.empty());
+    CHECK (orgtest::dumpTree (*other.db) == orgtest::dumpTree (*t.db));    // restored the same; here, because this helper calls itself per level
 }
 
 TEST_CASE ("Depth: why there is a limit: SQLite cannot delete a chain of more than 1,000; it is refused, and nothing is damaged", "[organisation][groups][depth][damaged]")
