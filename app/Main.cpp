@@ -18,6 +18,7 @@
 #include "gui/MacSystem.h"
 #include "gui/StallMonitor.h"
 #include "gui/ListsSelfTest.h"
+#include "gui/GroupsSelfTest.h"
 #include "Synthetic.h"   // svault::generateLibrary: the D-11 scratch library of the integration self-test
 #include "gui/Theme.h"
 #include "sv/core/Hash.h"
@@ -6034,6 +6035,11 @@ public:
         for (const auto& a : args)
             if (a.endsWith ("-selftest") || a == "--screenshot" || a == "--measure-interface") AppModel::abortOnTeardownViolation = true;
         if (args.contains ("--groups-area")) MainWindow::startWithGroupsArea = true;   // D-61
+        if (args.contains ("--groups-selftest"))   // D-61: the Groups tree
+        {
+            groupsTest = std::make_unique<GroupsSelfTest> (sv::utf8ToPath (argValue (args, "--groups-selftest").toStdString()), [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
         if (args.contains ("--lists-selftest"))   // D-61: the two sample lists
         {
             listsTest = std::make_unique<ListsSelfTest> (sv::utf8ToPath (argValue (args, "--lists-selftest").toStdString()), [this] (int rc) { setApplicationReturnValue (rc); quit(); });
@@ -6184,6 +6190,7 @@ public:
         editorTest.reset();
         editorFixesTest.reset();
         listsTest.reset();
+        groupsTest.reset();
         integrationTest.reset();
         similarityTest.reset();
         exportTest.reset();
@@ -6215,6 +6222,7 @@ private:
     std::unique_ptr<EditorSelfTest> editorTest;
     std::unique_ptr<EditorFixesSelfTest> editorFixesTest;   // D-57
     std::unique_ptr<ListsSelfTest> listsTest;   // D-61
+    std::unique_ptr<GroupsSelfTest> groupsTest;
     std::unique_ptr<IntegrationSelfTest> integrationTest;
     std::unique_ptr<Settings> similaritySettings;   // outlives the test's main window
     std::unique_ptr<SimilaritySelfTest> similarityTest;

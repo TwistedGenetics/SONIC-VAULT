@@ -64,6 +64,12 @@ public:
         for (int i = 0; i < (int) items.size(); ++i)
             if (items[(size_t) i].kind == Item::Kind::action && items[(size_t) i].text.startsWith (text)) { setHighlighted (i); return; }
     }
+    /** The first action whose text starts with `text`; -1 when there is none. */
+    int indexOfText (const juce::String& text) const
+    {
+        for (int i = 0; i < (int) items.size(); ++i) if (items[(size_t) i].kind == Item::Kind::action && items[(size_t) i].text.startsWith (text)) return i;
+        return -1;
+    }
     juce::Rectangle<int> panel() const { return panelBounds; }
     int itemTop (int index) const;
     std::function<void()> onDismiss;
