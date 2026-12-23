@@ -287,19 +287,19 @@ public:
     /** Screen 06: the searches of this session, newest first (kept in memory, at most 8). */
     const std::vector<juce::String>& recentSearches() const { return recent; }
     void noteRecentSearch (const juce::String& text);
-    juce::String queryText() const { return text; }
-    const std::vector<search::Chip>& chips() const { return typed.chips; }
+    juce::String queryText() const { return list().text; }
+    const std::vector<search::Chip>& chips() const { return list().typed.chips; }
     // SV-BETA-013 (workstream C): how the search field is read (search::parseTyped), and offline files.
-    search::TypedMode searchMode() const { return typedOptions.mode; }
-    void setSearchMode (search::TypedMode m) { typedOptions.mode = m; typedOptions.removed.clear(); runQuery(); }
+    search::TypedMode searchMode() const { return list().typedOptions.mode; }
+    void setSearchMode (search::TypedMode m) { const ListScope here (*this, scoped.value_or (ListId::library)); list().typedOptions.mode = m; list().typedOptions.removed.clear(); runQuery(); }
     /** Removes one automatic filter: its words are searched as plain text until the field is emptied. */
-    void removeChip (const std::string& id) { typedOptions.removed.insert (id); runQuery(); }
-    bool offlineHidden() const { return hideOffline; }
-    void setOfflineHidden (bool on) { hideOffline = on; runQuery(); }
+    void removeChip (const std::string& id) { const ListScope here (*this, scoped.value_or (ListId::library)); list().typedOptions.removed.insert (id); runQuery(); }
+    bool offlineHidden() const { return list().hideOffline; }
+    void setOfflineHidden (bool on) { const ListScope here (*this, scoped.value_or (ListId::library)); list().hideOffline = on; runQuery(); }
     /** What is typed, as it was read (a smart folder's own rules are not in it). */
-    const search::ParsedQuery& typedQuery() const { return typed; }
+    const search::ParsedQuery& typedQuery() const { return list().typed; }
     void setSource (const Source& s);
-    const Source& source() const { return src; }
+    const Source& source() const { return list().src; }
     /** SV-R43: the search scope, as the scope selector and the browser show it. */
     struct ScopeChoice { std::string label; Source source; bool enabled = true, current = false; };
     /** "All libraries", the library and the folder in context (the selected sidebar entry, else the
@@ -307,9 +307,9 @@ public:
     std::vector<ScopeChoice> scopeChoices();
     std::string scopeLabel() const;
     std::int64_t allSamplesCount();   // indexed files in enabled libraries (the All Samples entry)
-    void setView (View v) { view = v; notify (onResults); }
-    View currentView() const { return view; }
-    std::int64_t resultCount() const { return total; }
+    void setView (View v) { list().view = v; notify (onResults); }
+    View currentView() const { return list().view; }
+    std::int64_t resultCount() const { return list().total; }
     /** Screen 07 (and 01): a collection, or a folder or project without sub-folders, is listed in its saved
         manual order when no search words narrow it. */
     /** What a row of the saved order is (screen 07): a catalogue sample, a virtual sample (Stream C's
@@ -340,38 +340,41 @@ public:
         view lists the same rows), or nothing outside them. */
     const ManualRow* manualRow (int index) const
     {
-        if (! manual || index < 0 || index >= (int) manual->rows.size()) return nullptr;
-        return &manual->rows[(std::size_t) index];
+        const auto& m = list().manual;
+        if (! m || index < 0 || index >= (int) m->rows.size()) return nullptr;
+        return &m->rows[(std::size_t) index];
     }
     /** Whether the browsed organisation node is a collection (not a folder or project): asked of the Organiser when
         the source is set, so it does not depend on which sidebar rows are visible (screen 07 deviation 4). */
-    bool sourceIsCollection() const { return srcIsCollection; }
-    bool manualOrder() const { return manual.has_value() && manualView; }
-    const std::optional<ManualOrder>& manualInfo() const { return manual; }
+    bool sourceIsCollection() const { return list().srcIsCollection; }
+    bool manualOrder() const { return list().manual.has_value() && list().manualView; }
+    const std::optional<ManualOrder>& manualInfo() const { return list().manual; }
     /** "Order: Manual" or a sorted view (by name) that leaves the saved order unchanged. */
-    void setManualView (bool on) { manualView = on; runQuery(); }
-    bool manualViewOn() const { return manualView; }
+    void setManualView (bool on) { list().manualView = on; runQuery(); }
+    bool manualViewOn() const { return list().manualView; }
     /** What a listed row of a saved order (or its sorted view) is, however the list is made again meanwhile: its row id
         and its kind together (a virtual sample and a reference not found can have the same negative row id). A row
         drag holds these, not row indices (Stream 1, D-53). */
     using RowIdentity = gui::RowIdentity;           // Selection.h
     std::optional<RowIdentity> manualIdentity (int index) const
     {
-        if (! manual || index < 0 || index >= (int) manualRows.size() || index >= (int) manual->rows.size()) return std::nullopt;
-        return RowIdentity { manualRows[(std::size_t) index].id, manual->rows[(std::size_t) index].kind };
+        const auto& l = list();
+        if (! l.manual || index < 0 || index >= (int) l.manualRows.size() || index >= (int) l.manual->rows.size()) return std::nullopt;
+        return RowIdentity { l.manualRows[(std::size_t) index].id, l.manual->rows[(std::size_t) index].kind };
     }
     /** The row's index now, or -1 when it is no longer listed. */
     int manualIndexOf (const RowIdentity& row) const
     {
-        if (! manual) return -1;
-        for (std::size_t i = 0; i < manualRows.size() && i < manual->rows.size(); ++i)
-            if (manualRows[i].id == row.id && manual->rows[i].kind == row.kind) return (int) i;
+        const auto& l = list();
+        if (! l.manual) return -1;
+        for (std::size_t i = 0; i < l.manualRows.size() && i < l.manual->rows.size(); ++i)
+            if (l.manualRows[i].id == row.id && l.manual->rows[i].kind == row.kind) return (int) i;
         return -1;
     }
     /** Moves the row at `from` to index `to` in the saved order (one undo step). */
     void moveManualItem (int from, int to);
     /** A smart folder matching Any is being evaluated on a worker (SV-R26): the count is not known yet. */
-    bool resultsPending() const { return smartPending; }
+    bool resultsPending() const { return list().smartPending; }
     /** Samples in the Review queue (as the Review list shows them), counted when data changes, on a
         worker (SV-R26): the last count until a new one arrives; -1 before the first. */
     std::int64_t reviewCount() const { return reviewTotal; }
@@ -385,7 +388,7 @@ public:
     // last while that is listed; when nothing chosen is listed it is the first result, as in Phase 1, which the person
     // has not chosen: it is drawn with an outline only and no command on the selection touches it.
     // Browsing something else (setSource) clears the selection; a search, a sort, a view or a refresh does not.
-    int selectedIndex() const { return selected; }
+    int selectedIndex() const { return list().selected; }
     std::optional<std::int64_t> selectedId();
     /** A click or an arrow key: this row alone, current and chosen. */
     void select (int index, bool audition);
@@ -399,7 +402,7 @@ public:
     void clearSelection();
     /** Takes rows out of the selection (the pack builder's list). */
     void deselect (const std::vector<RowIdentity>& rows);
-    const SelectionSet& selection() const { return chosen; }
+    const SelectionSet& selection() const { return list().chosen; }
     /** Goes back to something browsed earlier with what was selected there (the tabs): as setSource, and the selection is
         `kept` instead of nothing. */
     void returnTo (const Source& s, SelectionSet kept);
@@ -407,13 +410,13 @@ public:
     std::optional<RowIdentity> identityAt (int index);
     /** That row is still in the library, and is the sample it was when it was chosen (SV-ENG-005). */
     bool stillThere (const RowIdentity& r);
-    bool isSelected (int index) { const auto r = identityAt (index); return r && chosen.contains (*r); }
+    bool isSelected (int index) { const auto r = identityAt (index); return r && list().chosen.contains (*r); }
     /** The chosen catalogue samples that are still in the library, in the order they were chosen (a range in list order). */
     std::vector<std::int64_t> selectedSampleIds();
     /** The chosen virtual samples (virtual_samples.id), in the same order. */
     std::vector<std::int64_t> selectedVirtualIds() const;
     /** How many chosen rows the results do not list (a search hides them): counted with the results, -1 while not known. */
-    std::int64_t selectionNotShown() const { return chosen.empty() ? 0 : notShown; }
+    std::int64_t selectionNotShown() const { return list().chosen.empty() ? 0 : list().notShown; }
     // ---- one edit of several samples: one transaction, one Edit > Undo step. False (with the reason in the status line)
     // when it could not be saved; then no sample was changed. Samples of the ids that no longer exist are left out.
     bool setRatings (const std::vector<std::int64_t>& ids, int stars);
@@ -512,9 +515,9 @@ public:
     int countsArrivedFromWorker() const { return workerCountRuns; }
     /** SV-R26: result counts (a refresh's count of the browser's results) that arrived from the worker. */
     int resultCountsArrived() const { return resultCountRuns; }
-    bool countsBusy() const { return countsRunning || sidebarCountsWanted || reviewCountWanted || resultCountRunning || resultCountWanted; }
+    bool countsBusy() const { return countsRunning || sidebarCountsWanted || reviewCountWanted || lists[0].resultCountRunning || lists[0].resultCountWanted || lists[1].resultCountRunning || lists[1].resultCountWanted; }
     /** The browser's current query (for the self-test's direct count). */
-    const search::Query& currentQuery() const { return parsed.query; }
+    const search::Query& currentQuery() const { return list().parsed.query; }
 
     // ---- details and edits -------------------------------------------------------------------
     Detail detail (std::int64_t id);
@@ -791,9 +794,54 @@ public:
     std::function<void()> onWaveforms;   // new waveform levels are ready: repaint (no re-query)
 
 private:
+    /** Everything about one list (D-61). list() is the one calls are about now. */
+    struct ListState
+    {
+        juce::String text;                         // the search field (the library list's; the Groups list has none)
+        search::ParsedQuery parsed;
+        search::ParsedQuery typed;                 // SV-BETA-013: the search field alone
+        search::TypedOptions typedOptions;
+        bool hideOffline = false;
+        Source src;
+        bool srcIsCollection = false;
+        View view = View::grid;
+        std::int64_t total = 0;
+        std::map<int, std::vector<search::Row>> pages;
+        int selected = -1;                         // the current row (see "selection" above)
+        SelectionSet chosen;
+        std::int64_t notShown = 0;                 // selectionNotShown
+        std::optional<ManualOrder> manual;
+        std::vector<search::Row> manualRows;
+        bool manualView = true;
+        std::vector<RowIdentity> lastManualRows;   // the saved order as last listed, and its node: what is gone from it since
+        std::int64_t lastManualNode = 0;
+        /** "Open as search": rules shown as a source without a smart folder (Source::nodeId 0). */
+        std::optional<search::SmartQuery> transientSmart;
+        /** A smart folder that matches Any (D-38): its rows, in order, paged from memory. They are evaluated on a
+            worker (search::SmartEvaluator, SV-R26); until they arrive the browser says that it is counting. */
+        std::optional<search::CompiledSmartQuery> smartAny;
+        search::SmartQuery smartAnyQuery;
+        std::vector<search::Row> smartRows;
+        bool smartPending = false;
+        std::unique_ptr<search::SmartEvaluator> smartEvaluator;
+        std::optional<std::int64_t> smartAnyKeep;
+        bool smartAnyDirty = false;                // the data changed while an evaluation ran: evaluate again when it ends
+        /** SV-R26: see startResultCount. */
+        bool resultCountWanted = false, resultCountRunning = false, resultKeepSelection = false;
+        std::uint64_t queryGeneration = 0, selectionSerial = 0;
+    };
+    std::array<ListState, 2> lists;
     ListId active = ListId::library;
     std::optional<ListId> scoped;                    // ListScope
     bool groupsOpen = false;
+    ListState& list() { return lists[(std::size_t) currentList()]; }
+    const ListState& list() const { return lists[(std::size_t) currentList()]; }
+    ListId otherList() const { return currentList() == ListId::library ? ListId::groups : ListId::library; }
+    void chooseHere();                               // a row is chosen in this list: the other's selection goes
+    void selectionShown();                           // onSelection, when the inspector follows this list
+    void forEachList (const std::function<void()>& f);   // in the scope of each list in use, the library's first
+    void refreshList (bool keepSelection);
+    void listSourceAgain();
     void notify (const std::function<void()>& f);    // outside any scope: a listener asks for its own list
     void runQuery();
     void loadPage (int page);
@@ -838,8 +886,6 @@ private:
     int inlineCountRuns = 0, workerCountRuns = 0;
     /** SV-R26: a refresh's result count and the selected sample's new place, made on the worker
         (startResultCount). A new search or source (runQuery) counts at once and drops a running one. */
-    bool resultCountWanted = false, resultCountRunning = false, resultKeepSelection = false;
-    std::uint64_t queryGeneration = 0, selectionSerial = 0;
     int resultCountRuns = 0;
     void startResultCount();
     /** `hidden`: how many chosen rows these results do not list, or -1 when not counted. */
@@ -849,23 +895,11 @@ private:
     std::unique_ptr<db::Database> db, peaksDb;
     std::unique_ptr<library::Vocabulary> vocab;
     std::unique_ptr<search::Engine> engineSearch;
-    juce::String text;
     std::vector<juce::String> recent;
-    search::ParsedQuery parsed;
     bool measureCancelled = false;
     Measuring lastMeasured;
     bool scanMeasures = false;                 // the scan was started by Measure Suggestions or Analyse Selected
     std::uint64_t measureSerial = 0;
-    search::ParsedQuery typed;                 // SV-BETA-013: the search field alone
-    search::TypedOptions typedOptions;
-    bool hideOffline = false;
-    Source src;
-    View view = View::grid;
-    std::int64_t total = 0;
-    std::map<int, std::vector<search::Row>> pages;
-    int selected = -1;                         // the current row (see "selection" above)
-    SelectionSet chosen;
-    std::int64_t notShown = 0;                 // selectionNotShown
     /** After a new search, sort or source: the current row is the one chosen last when the new results list it, else the
         first. In memory where the rows are; on the worker (startResultCount) for a catalogue search (SV-R26). */
     void placeCurrentRow();
@@ -875,31 +909,16 @@ private:
     Wanted wantedRows (bool keepCurrent);
     struct Found { std::optional<std::int64_t> at; std::int64_t hidden = -1; };
     static Found findRows (search::Engine& engine, const search::Query& q, const Wanted& w, const std::function<bool()>& stop);
-    std::vector<RowIdentity> lastManualRows;   // the saved order as last listed, and its node: what is gone from it since
-    std::int64_t lastManualNode = 0;
     std::vector<TreeItem> treeItems;
     bool treeDirty = true;
     bool organisationUi = true;
-    std::optional<ManualOrder> manual;
-    std::vector<search::Row> manualRows;
-    bool manualView = true;
     bool buildManualOrder();
-    bool srcIsCollection = false;
     /** A listed row of a saved order or its sorted view: its id and kind together (a virtual sample and a reference
         not found can have the same negative row id). Used to keep the selection on the same row when the list is
         made again (an edit, an undo, a move, a rename that moves it in the sorted view). */
     struct ManualKey { std::int64_t id = 0; ManualRow::Kind kind = ManualRow::Kind::original; int index = -1; };
     std::optional<ManualKey> selectedManualKey() const;
     void reselectManual (const std::optional<ManualKey>& key);
-    /** "Open as search": rules shown as a source without a smart folder (Source::nodeId 0). */
-    std::optional<search::SmartQuery> transientSmart;
-    /** A smart folder that matches Any (D-38): its rows, in order, paged from memory. They are evaluated
-        on a worker (search::SmartEvaluator, SV-R26); until they arrive the browser shows "Counting…". */
-    std::optional<search::CompiledSmartQuery> smartAny;
-    search::SmartQuery smartAnyQuery;
-    std::vector<search::Row> smartRows;
-    bool smartPending = false;
-    std::unique_ptr<search::SmartEvaluator> smartEvaluator;
     std::unique_ptr<virt::OrganisationWorker> worker;            // screen 08: backup, check and restore
     std::shared_ptr<OrganisationJobProgress> jobProgress = std::make_shared<OrganisationJobProgress>();
     bool organisationJob = false;
@@ -913,8 +932,6 @@ private:
     void applyLargeStepLater (std::int64_t journalId, bool redo);
     bool refuseWhileOrganisationJob (const std::string& what);
     void evaluateSmartAny (std::optional<std::int64_t> keepSelected, bool restart);
-    std::optional<std::int64_t> smartAnyKeep;
-    bool smartAnyDirty = false;          // the data changed while an evaluation ran: evaluate again when it ends
     /** The organisation sidebar's counts: every organisation node (items with everything inside; smart
         folders by their rules, All or Any), All Samples, each library and each library folder (the
         Phase 1 queries, unchanged). Made on a worker with its own connection (SV-R26, Stream A's review):
