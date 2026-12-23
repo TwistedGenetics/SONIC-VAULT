@@ -1,0 +1,16 @@
+Full suite, Linux, commit 1d3be912 (libs build), 23 December 2026
+[svtest] 17:07:21 waiting for slot (/home/claude/sv-wt/int-C libs)
+[svtest] rc=8 in 390s (/home/claude/sv-wt/int-C libs)
+99% tests passed, 4 tests failed out of 865
+The following tests FAILED:
+	261 - key/0.3.0: the opening bass gives natural-minor loops their key; one detuned note has none (Failed)
+	346 - editor: S-5 harness: length, pitch, transients and spectrum measured for a stretcher (Failed)
+	416 - editor: S-5 harness FINDING (H1): the four-parameter fit started at the nominal 440 Hz, as evaluate() starts it, on tones detuned by +1.186 and -0.739 cents (Failed)
+	857 - ai_dsp_port_validation_report (Failed)
+Errors while running CTest
+
+App self-tests, the next commit (it changes one line of the editor self-test)
+export-selftest: exit 0 in 2 s; 47 ok, 0 FAIL
+editor-selftest: exit 0 in 14 s; 155 ok, 0 FAIL
+integration-selftest: exit 0 in 9 s; 122 ok, 0 FAIL
+gallery exit 0: 123 ok

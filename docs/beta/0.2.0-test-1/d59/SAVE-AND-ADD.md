@@ -3,7 +3,12 @@
 Branch `integration-work/d59-save-add`. Implementation-reported, Linux, generated audio. **No window is built:** the owner approves
 the proof of concept first.
 
-RESULTS
+**Results on 23 December 2026** (`evidence/final-runs.txt`): 861 of 865 tests pass. The four that fail are the four that fail on purpose
+(`key/0.3.0`, the S-5 harness, its finding H1, the ported key report). The Save & Add file: 12 cases, 3,493 assertions. App self-tests:
+export 47, editor 155, integration 122, none failed. No Mac build was made, and no sanitizer run on this commit.
+
+One older test was changed. SV-ENG-002's last check expected no note in an edit of a file whose own chunk states note 48. By ADR-0037
+the edit now states 48, without the source's loop. The check compares the exact chunk.
 
 ## Section 5.7 of the owner's instructions, line by line
 
@@ -42,8 +47,15 @@ into Next Track / Breaks (made in the step), heard, the program restarted, reope
 - **Rows of a folder:** one query; 5,000 items, 2,500 of them variations with a recipe each, in 29 ms (Linux build machine, best of 5).
 - **Root note (ADR-0037):** a variation states the source's established root, moved by the repitch, as the library has it when the file is made. The
   audio is the same sample for sample. Without a root every render key is the one of the build the owner has.
+- **File, programs and name agree** on a variation's root (SFZ, Decent Sampler, MPC, `{root}`): one test compares them, for a root of the
+  source and one of the recipe's own. It fails on the code before (`evidence/root-programs-old-code.txt`).
+- **Automatic program layout:** decided by the roots before the repitch, so drum hits that all state 60 stay a drum kit however each is
+  repitched. With 60 and one root set by the person, originals become a multisample, as before, and so do variations. Variations do not
+  count a measured root or one from a folder's name; originals do. No text shows the layout before the export.
 - **Opening an original (SV-ENG-007):** the proposed rule is built and tested, and switched off (`openRuleInForce`).
 - **Fades (found by the export stream):** an edit that makes the sound shorter now fits the fades and the loop crossfade in the same undo step. The five
   tests were written first; all five failed on the old code (`evidence/save-add-old-code-fades-fail-root-passes.txt`).
+- **An edit that cannot be rendered** can still be saved. After Save the window names the stage and says that the original plays
+  (`evidence/refused-stage-after-save.png`); the self-test checks it after Save and Save As.
 - **Fractions of a semitone** in the root: a proposal for the reviewer, `docs/research/editor/ROOT-PITCH-FRACTION-SUBMISSION.md`.
 - **No control for the root in the editor.** A recipe's own root can be set by no control of the window today.

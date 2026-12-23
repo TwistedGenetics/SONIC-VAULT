@@ -731,7 +731,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             check (! library::establishedRootNote (model->database(), stereoId) && textOf (*host->dragFile()).find ("smpl") == std::string::npos,
                    "016: with no root note known, the file states none, as before");
             withoutRoot = *host->dragFile();
-            library::setUserAttribute (model->database(), stereoId, "root_note", 40.0, std::nullopt);
+            library::setUserAttribute (model->database(), stereoId, "root_note", 40.0, std::nullopt, false);
             check (! host->dragFile(), "016: with a root note set in the library, the file made before is not handed over as the current one");
             win().wavTile().mouseEnter (mouse (win().wavTile(), { 5, 5 }, { 5, 5 }, false));
         });
