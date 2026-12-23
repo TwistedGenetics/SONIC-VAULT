@@ -1,13 +1,16 @@
 # Stereo width: why no difference between narrow and wide was heard (SV-BETA-002, D-59 section 2)
 
 For the independent reviewer (ChatGPT). Implementation-reported, Linux, 23 December 2026. Base `3e40c8d6`, the build the owner tested. Correction:
-`05d7b15f` on `integration-work/d59-width`. **Not closed:** it waits for your review and the owner's retest.
+`05d7b15f`, then the sweep and the exchange (section 6a) on `integration-work/d59-width`. **Not closed:** it waits for your review and the owner's retest.
 
 ## 1. What is wrong, first
 | # | Fault | State |
 |---:|---|---|
 | 1 | **While the Width box was dragged with the mouse, the sound did not change.** The box showed 0 %, the device still got 200 %. The value was set only when the mouse was let go. A person who sweeps from narrow to wide and listens hears nothing during the sweep. The same held for all 13 boxes tried | Corrected for all of them |
 | 2 | With the keys playing slices, **B (Original) played the processed slice.** A/B gave no difference there, and the edit was presented as the original | Corrected |
+| 2a | **Our first correction was not enough:** a drag from 200 % to 0 % in 2 s **without a stop** was still silent until it stopped: 0 changes heard on the way | Corrected: section 6a |
+| 2b | **Each change of the playing sound swelled it by 41 % (3 dB) for 5 ms**, because the engine's cross-fade is meant for two different sounds | Corrected for gain, width, fades, equaliser and vintage: ADR-0038, for your review |
+| 2c | **One change in about 60 repeated 512 frames** (one block of the device): the block played between reading the position and handing over the new sound | Corrected for the same stages. **Still possible for pitch, crop and A/B** |
 | 3 | **A file whose two channels are the same** takes 200 % and nothing changes. The window does not say so | Not corrected: a proposal (section 7) |
 | 4 | **A file with almost no side signal** takes 200 % and hardly changes. The window does not say so | The same proposal |
 | 5 | A loud, wide file at 200 % sends samples **above full scale** to the device: 31,118 samples, up to +3.2 dBFS, in our test file. The export dialogue reports clipping for integer formats; playback says nothing | The same proposal |
@@ -87,11 +90,11 @@ Side below or above the middle, in dB (RMS), and the correlation of left and rig
 change is hard to hear is our expectation, not a listening test.** We have one real stereo drum recording; the breaks here are generated.
 
 ## 6. The correction, and its proof
-- Each value is set as the box moves. The sound follows after the short pause that was there already (0.12 s), with the mouse still down.
+- Each value is set as the box moves, and the sound follows on the way (section 6a), with the mouse still down.
 - One undo step for a drag, and none for a drag that ends where it began.
-- On a 45 s file, 60 values with one pause asked for 1 render (the check allows up to 4); the last value is what plays. The spectrogram is rendered once, when the box is let go.
+- One render runs at a time, however fast the box moves. The spectrogram is rendered once, when the box is let go.
 - Typed values, the recipe, the export and what is saved are as before. Escape did nothing during a drag, and still does nothing.
-- One small change: a drag that ends where it began now empties Redo, because its first value was already a change.
+- A drag that ends where it began leaves Redo as it was. A tension box that had no value yet used to keep a step there; it does not any more.
 
 **It fails on the old behaviour.** The final self-test was run with the old behaviour put back: 18 checks in the app and
 15 of the 127 measured rows failed (the held width, the 13 boxes, the slice key under B, and the long file's renders in the app). With the correction,
@@ -109,6 +112,41 @@ A slice marker and the sensitivity slider were also dragged with the mouse: each
 
 **Other checks that send a finished command where a person drags:** the region in `EditorFixesSelfTest.cpp` (lines 142, 170) and `Main.cpp` (3550), and the
 gain in `EditorFixesSelfTest.cpp` (253, 638, 699, 712). They stay, as they test other things; the real drags are now in the width self-test.
+
+## 6a. A sweep without a stop
+While a box is dragged, the newest value is rendered every 0.1 s at most. One render runs and nothing queues: when it ends, the newest value is next, and the
+last value is always heard. A longer render sets its own pace. Other edits (typed values, the Start and End markers) wait for a pause of 0.12 s, as before.
+
+Width dragged from 200 % to 0 % in 2 s with the mouse, measured at the device:
+
+| Sound | Steps before (`pause`) | Steps now | Longest gap | Last value heard after the mouse stopped |
+|---|---:|---:|---:|---:|
+@SWEEP@
+
+In the break, the side is silent between two hits, and no step can be seen there: its gap is partly the sound's own.
+
+**What an exchange does to the sound.** Width never changes the middle, so any change of the middle is the exchange's doing.
+
+| | Before: equal power | Now: equal gain, place taken by the audio thread |
+|---|---|---|
+@CLICK@
+
+A change from 200 % to 0 % in one movement: @JUMP@
+
+**Which changes may use equal gain** (level above or below both sounds during the 5 ms, at worst; a break-like and pad-like signal; unit test `[adr38]`):
+
+| Change | Equal power | Equal gain | Used |
+|---|---:|---:|---|
+@KINDS@
+
+Two remarks. A large jump of an equaliser's frequency dips by about 1.5 dB with equal gain; that is still nearer than the 2.2 dB swell. And our test's first
+yardstick was wrong for a large change of gain: it asked for the powers to mix in proportion. It now asks whether the level leaves the range of the two sounds.
+
+**Every other path of the engine is unchanged.** A fixed script (plays, starts from a place, stops, repeat, volume, notes, sounds still loading; blocks of 512,
+128 and 37 frames, one and two channels) gives the same 49,896,000 bytes with the engine of `3e40c8d6` and with this one: `compare_engines.sh 3e40c8d6 DIR`.
+@TSAN@
+
+**Processor.** @CPU@
 
 ## 7. Proposal, not built: let a person see it
 It waits for the owner's approval. Text and sketch only.
@@ -129,6 +167,8 @@ Files made by us, with `make_width_audio.py listen DIR`; audio is not kept in th
 2. **Width 2 - break with a weak side.** The same. At 0 % and 200 % only the hats change a little. That is right for this file.
 3. **Width 3 - identical channels.** The same. Nothing may change at any width.
 
+While you do step 1, listen to the low steady tone as well: **it must not tick** while you sweep slowly. We cannot hear this ourselves.
+
 | File | Side against the middle at 0 / 100 / 200 % | Level of the whole at 0 / 200 %, against 100 % |
 |---|---|---|
 | Width 1 | none / -3.1 / +3.0 dB | -1.7 / +3.0 dB: clearly different |
@@ -147,6 +187,7 @@ stretcher rows, and the AI/DSP port report. None is about width.
 | `old` | `da6db61c`: no correction, more boxes tested | 1 failure | 16 of 126 fail | not run |
 | `old-behaviour` | the final test, old behaviour put back | 18 failures | 15 of 127 fail | 12 of 12 pass |
 | `final` | the code of `05d7b15f` | 0 failures, 233 ok | 0 of 127 fail | 12 of 12 pass |
+@NEWRUNS@
 
 The 16th failure in `old` was the Start marker. It was a fault of our measurement (a capture that was too short), not of the app: the marker code has not
 changed, and it passes on the old behaviour with a longer capture.
@@ -154,7 +195,8 @@ changed, and it passes on the old behaviour with a longer capture.
 The app's other self-tests (editor, integration, selection, export, MIDI) also pass on the final build: 0 failures. A real CoreMIDI port was not run.
 One check in the window gallery had required "sets once, on release". It now requires "while the mouse is still down, one undo step".
 
-Raw results: [width-raw](width-raw). The width self-test does not run in CI yet; that change belongs to the lead.
+Raw results: [width-raw](width-raw). The steps for the width self-test are in `build.yml` (macOS and Linux) and
+have **not run in CI yet**: their limits of time (at least 10 steps in 2 s, no wait of 250 ms) were only tried on our machine.
 
 Commands (from `tests/dsp/width/`): `make_width_audio.py test DIR`; `SonicVault --width-selftest OUT --db FILE --peaks FILE`;
 `measure_width_output.py OUT DIR`; `dsplab_width.py OUT --dsp-lab-bin DIR`; `material.py FILE...`.
@@ -162,4 +204,5 @@ Commands (from `tests/dsp/width/`): `make_width_audio.py test DIR`; `SonicVault 
 ## 10. Limits
 - Linux and a simulated device. No macOS, no sound card, no listening.
 - Generated signals, and one real stereo recording. That recording is not in our repository (r8brain-free-src, MIT licence).
+- A drag of the pitch boxes is heard on its way too, but each change keeps the time, not the place in the music, and uses equal power. It can be heard as jumps.
 - The boxes were compared by loudness over time and spectrum. That shows that the held sound is the final one, not that the change is free of clicks.

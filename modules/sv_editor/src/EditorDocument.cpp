@@ -205,6 +205,23 @@ Result<engine::ClipPtr> EditorDocument::processedClip (std::shared_ptr<const ren
     return makeAuditionClip (*audio, deviceRate, clipId);
 }
 
+bool sameSoundSamePlace (const recipe::Recipe& a, recipe::Recipe b)
+{
+    const auto movesNothing = [] (const recipe::Recipe& r)
+    {
+        return std::all_of (r.effects.begin(), r.effects.end(), [] (const recipe::Effect& e)
+        {
+            return std::holds_alternative<recipe::StereoWidthParams> (e.params) || std::holds_alternative<recipe::EqParams> (e.params)
+                || std::holds_alternative<recipe::VintageSamplerParams> (e.params);
+        });
+    };
+    if (! movesNothing (a) || ! movesNothing (b)) return false;
+    b.effects = a.effects;
+    b.envelope = a.envelope;
+    b.level = a.level;
+    return a == b;
+}
+
 engine::ClipPtr EditorDocument::originalClip (const render::SourcePcm& pcm, double deviceRate, std::int64_t clipId)
 {
     render::RenderedAudio a;
