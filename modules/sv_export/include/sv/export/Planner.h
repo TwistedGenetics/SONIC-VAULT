@@ -131,6 +131,15 @@ struct OutputFormat
 };
 OutputFormat outputFormatFor (const PlannedItem&, const AudioTarget&);
 
+/** The word length a new file gets when it keeps its source's and that cannot be written (D-59, lead 23 December): the
+ *  next longer one that can, so nothing of the source is lost: 16 for up to 16 bits (8-bit sampler sounds), 24 for up
+ *  to 24. A source without a word length of its own (MP3, OGG, ADPCM: 0) gives 24. What can be written stays. Never
+ *  used for a copy, nor where the target states a word length. */
+int writableWordLength (int sourceBits, bool isFloat);
+/** "8-bit source, written as 16-bit", "MP3 source, written as 24-bit"; empty when the rule above changed nothing. */
+std::string wordLengthNote (const PlannedItem&, const AudioTarget&);
+inline constexpr const char* wordLengthIssueCode = "word-length-chosen";   // the manifest's issue of such an item
+
 /** True when writing this item in `f` quantises sample values that are not already on `f`'s integer steps
  *  (dither policy, D-55, proposed): never for a copy or float output; always for a virtual sample (its
  *  render is float64), a float, lossy or longer-than-24-bit source, a sample-rate or channel change, and

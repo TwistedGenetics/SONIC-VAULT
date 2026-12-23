@@ -1480,13 +1480,14 @@ juce::String formatText (double rate, int bits, bool isFloat, int channels)
          + (channels == 1 ? juce::String ("mono") : channels == 2 ? juce::String ("stereo") : juce::String (channels) + " ch");
 }
 
-juce::String stepsText (const PlannedItem& i, const exp::OutputFormat& f)
+juce::String stepsText (const PlannedItem& i, const exp::OutputFormat& f, const std::string& wordNote)
 {
     if (i.method == PlannedItem::Method::copy) return "none: the file is copied byte for byte, with its metadata";
     juce::StringArray parts;
     if (i.info.ref.kind == exp::ItemRef::Kind::virtualSample) parts.add ("rendered from its recipe");
     if (std::fabs (f.sampleRate - i.info.sampleRate) > 1e-9) parts.add ("resampled to " + kHzText (f.sampleRate) + " kHz");
-    if (f.bitDepth != i.info.bitDepth || f.isFloat != i.info.isFloat)
+    if (! wordNote.empty()) parts.add (u8 (wordNote));
+    else if (f.bitDepth != i.info.bitDepth || f.isFloat != i.info.isFloat)
         parts.add (juce::String (i.info.bitDepth) + juce::String::fromUTF8 (" \xE2\x86\x92 ") + juce::String (f.bitDepth) + (f.isFloat ? "-bit float" : "-bit"));
     if (f.container != i.info.container) parts.add (u8 (i.info.container) + juce::String::fromUTF8 (" \xE2\x86\x92 ") + u8 (f.container));
     if (parts.isEmpty()) parts.add ("written again in the same format");
@@ -1667,7 +1668,7 @@ void ExportSheet::paintPreviews (juce::Graphics& g, juce::Rectangle<float> body)
         };
         row ("Source", formatText (sel->info.sampleRate, sel->info.bitDepth, sel->info.isFloat, sel->info.channels) + ", " + juce::String (secs, 2) + " s");
         row ("As exported", formatText (f.sampleRate, f.bitDepth, f.isFloat, f.channels));
-        row ("Steps", stepsText (*sel, f));
+        row ("Steps", stepsText (*sel, f, exp::wordLengthNote (*sel, plan->plan.settings.audio)));
         row ("Channels", f.channels == sel->info.channels ? "kept (" + juce::String (f.channels == 1 ? "mono" : f.channels == 2 ? "stereo" : juce::String (f.channels) + " ch") + ")"
                                                          : juce::String (sel->info.channels) + juce::String::fromUTF8 (" \xE2\x86\x92 ") + juce::String (f.channels));
     }

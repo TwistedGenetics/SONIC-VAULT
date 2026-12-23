@@ -2318,24 +2318,116 @@ TEST_CASE ("integration, D-59: what the converter does not take is said before t
         CHECK (outcome.report.state == ex::JobState::completed);    // the check and the converter agree
         CHECK (outcome.verify.passed());
     }
-    SECTION ("another rate at the file's own word length (the M8 profile): 8 bits cannot be written")
+    SECTION ("another rate at the file's own word length (the M8 profile): 8 bits are written as 16, and it is said")
     {
         scope.items = { app.sample ("Old 8 bit.wav"), app.sample ("Low 22k05.wav") };
         const auto p = prepared (44100, 0);
-        REQUIRE (p.blockers.size() == 1);
-        CHECK (p.blockers[0] == "'Old 8 bit': it is 8-bit, which cannot be written to a new file; choose a bit depth of 16 or 24, or keep every file exactly as it is");
-    }
-    SECTION ("a variation of an 8-bit sound is a new file, so it needs a word length even when the originals are kept")
-    {
-        scope.items = { app.addVirtual ("Old 8 bit.wav", "Quieter", [] (rc::Recipe& r) { r.level.gainDb = -6; }) };
-        const auto kept = app.service->prepare (scope, o);
-        REQUIRE (kept.ok());
-        REQUIRE (kept->blockers.size() == 1);
-        CHECK (kept->blockers[0] == "'Quieter': it is 8-bit, which cannot be written to a new file; choose a bit depth of 16 or 24");
-        const auto p = prepared (0, 16);
         INFO (blockers (p));
-        CHECK (p.canExport());
+        REQUIRE (p.canExport());
+        CHECK (ex::methodText (p.plan.items[0], p.plan.settings.audio) == "converted 22.05 \xE2\x86\x92 44.1 kHz, 8-bit source, written as 16-bit, TPDF dither");
+        CHECK (ex::methodText (p.plan.items[1], p.plan.settings.audio) == "converted 22.05 \xE2\x86\x92 44.1 kHz, TPDF dither");
     }
+}
+
+namespace {
+/** `x` (mono) as an IMA ADPCM WAV (format 0x11), 256-byte blocks of 505 frames: a source without a word length. */
+void writeImaAdpcm (const fs::path& file, const std::vector<float>& x, int rate)
+{
+    static const int steps[89] = { 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209,
+        230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428,
+        4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767 };
+    static const int change[8] = { -1, -1, -1, -1, 2, 4, 6, 8 };
+    std::string data;
+    int index = 0;
+    const std::size_t blocks = x.size() / 505;
+    for (std::size_t b = 0; b < blocks; ++b)
+    {
+        const float* f = x.data() + b * 505;
+        int at = (int) std::lround (f[0] * 32767);
+        put16 (data, (std::uint16_t) (std::int16_t) at);
+        data += (char) index; data += '\0';
+        int low = 0;
+        for (int i = 1; i < 505; ++i)
+        {
+            const int want = (int) std::lround (f[i] * 32767);
+            int step = steps[index], diff = want - at, code = 0, made = step >> 3;
+            if (diff < 0) { code = 8; diff = -diff; }
+            for (int bit = 4; bit; bit >>= 1, step >>= 1) if (diff >= step) { code |= bit; diff -= step; made += step; }
+            at = std::clamp (at + ((code & 8) ? -made : made), -32768, 32767);
+            index = std::clamp (index + change[code & 7], 0, 88);
+            if (i % 2) low = code; else data += (char) (low | (code << 4));
+        }
+    }
+    std::string w = "RIFF";
+    put32 (w, (std::uint32_t) (4 + 8 + 20 + 12 + 8 + data.size())); w += "WAVEfmt "; put32 (w, 20); put16 (w, 0x11); put16 (w, 1); put32 (w, (std::uint32_t) rate);
+    put32 (w, (std::uint32_t) (rate * 256 / 505)); put16 (w, 256); put16 (w, 4); put16 (w, 2); put16 (w, 505);
+    w += "fact"; put32 (w, 4); put32 (w, (std::uint32_t) (blocks * 505)); w += "data"; put32 (w, (std::uint32_t) data.size()); w += data;
+    std::ofstream (file, std::ios::binary).write (w.data(), (std::streamsize) w.size());
+}
+} // namespace
+
+TEST_CASE ("integration, D-59: variations of 8-bit, MP3, OGG and ADPCM sounds are written at a word length that holds them, said in words; the originals are copied; a 16-bit target gets 16",
+           "[integration][export][app][formats][wordlength]")
+{
+    WavOptions b8;  b8.bits = 8;
+    App app ({ { "Old 8 bit.wav", sine (110, 0.5, 0.3, 22050), 22050, 1, b8 }, { "CD.wav", sine (110, 0.5, 0.3, 44100), 44100, 1, WavOptions {} } });
+    const auto enc = sourceDir() / "tests" / "fixtures" / "encoded";
+    fs::copy_file (enc / "tone440.mp3", app.lib.root / "Tone mp3.mp3");
+    fs::copy_file (enc / "tone440.ogg", app.lib.root / "Tone ogg.ogg");
+    writeImaAdpcm (app.lib.root / "Tone adpcm.wav", sine (440, 0.5, 0.5, 22050), 22050);
+    app.lib.sourcesBefore = hashTree (app.lib.root);
+    { sv::library::Scanner s (app.lib.dbFile, {}); s.start(); s.wait(); }
+    struct Row { const char* source; int keep; const char* note; };
+    const Row rows[] = { { "Old 8 bit.wav", 16, "8-bit source, written as 16-bit" }, { "Tone mp3.mp3", 24, "MP3 source, written as 24-bit" },
+                         { "Tone ogg.ogg", 24, "OGG source, written as 24-bit" }, { "Tone adpcm.wav", 24, "Compressed source, written as 24-bit" }, { "CD.wav", 16, "" } };
+    ex::ExportScope scope;
+    for (const auto& r : rows)
+    {
+        INFO (r.source);
+        REQUIRE (app.lib.db->scalarText ("SELECT status FROM sample_files WHERE rel_path = '" + std::string (r.source) + "'") == "analysed");
+        scope.items.push_back (app.addVirtual (r.source, std::string ("Edit of ") + r.source, [] (rc::Recipe& x) { x.level.gainDb = -6; }));
+    }
+    for (const auto& r : rows) scope.items.push_back (app.sample (r.source));
+    ex::ExportOptions o;
+    o.destination = app.out;
+    const bool device16 = GENERATE (false, true);
+    INFO ((device16 ? "a 16-bit target" : "every file kept as it is"));
+    scope.label = "Words";
+    if (device16) { o.settings.audio.mode = ex::AudioTarget::Mode::convert; o.settings.audio.bitDepth = 16; }
+    const auto p = app.service->prepare (scope, o);
+    REQUIRE (p.ok());
+    INFO (blockers (*p));
+    REQUIRE (p->canExport());
+    c::CancelToken cancel;
+    const auto outcome = app.exportOnWorker (*p, cancel);
+    INFO (verifyText (outcome.verify));
+    REQUIRE (outcome.report.state == ex::JobState::completed);
+    CHECK (outcome.verify.passed());
+    const auto manifest = sv::json::parse (outcome.report.manifestJson);
+    REQUIRE (manifest.has_value());
+    std::map<std::int64_t, std::string> said;
+    for (const auto& i : (*manifest)["issues"].items())
+        if (i["code"].asString() == ex::wordLengthIssueCode) said[(std::int64_t) i["item"].asNumber()] = i["detail"].asString();
+    for (std::size_t k = 0; k < std::size (rows); ++k)
+    {
+        INFO (rows[k].source);
+        const auto& edit = p->plan.items[k];
+        const std::string file = fileBytes (outcome.report.target / sv::utf8ToPath (edit.relativePath));
+        // The word length the file itself states: "fmt " is its first chunk, bits per sample at byte 34.
+        REQUIRE (file.size() > 44);
+        CHECK (file.substr (12, 4) == "fmt ");
+        CHECK ((int) (unsigned char) file[34] == (device16 ? 16 : rows[k].keep));
+        const std::string note = device16 ? "" : rows[k].note;
+        CHECK (said[(std::int64_t) k] == note);
+        if (! note.empty()) CHECK (ex::methodText (edit, p->plan.settings.audio).find (note) != std::string::npos);
+        const auto& original = p->plan.items[k + std::size (rows)];
+        if (! device16)
+        {
+            CHECK (original.method == ex::PlannedItem::Method::copy);
+            CHECK (fileBytes (outcome.report.target / sv::utf8ToPath (original.relativePath)) == fileBytes (app.lib.root / rows[k].source));
+        }
+    }
+    if (const int rc = validate (outcome.report.target); rc != -1) CHECK (rc == 0);
 }
 
 TEST_CASE ("integration, D-59: an edit that a person can save today and the renderer refuses: a fade, then a pitch that makes the sound shorter than the fade",

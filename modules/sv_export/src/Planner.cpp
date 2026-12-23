@@ -25,6 +25,25 @@ const char* manifestPlacementName (ManifestPlacement m)
     return "?";
 }
 
+int writableWordLength (int bits, bool isFloat)
+{
+    if (isFloat) return bits;
+    if (bits <= 0) return 24;
+    return bits <= 16 ? 16 : bits <= 24 ? 24 : bits;
+}
+
+std::string wordLengthNote (const PlannedItem& p, const AudioTarget& a)
+{
+    if (p.method == PlannedItem::Method::copy || a.bitDepth > 0) return {};
+    const auto& i = p.info;
+    const auto bits = outputFormatFor (p, a).bitDepth;
+    if (bits == i.bitDepth) return {};
+    std::string kind = i.container;
+    for (auto& ch : kind) if (ch >= 'a' && ch <= 'z') ch = (char) (ch - 'a' + 'A');
+    return (i.bitDepth > 0 ? std::to_string (i.bitDepth) + "-bit source" : (kind.empty() || kind == "WAV" ? std::string ("Compressed") : kind) + " source")
+           + ", written as " + std::to_string (bits) + "-bit";
+}
+
 OutputFormat outputFormatFor (const PlannedItem& p, const AudioTarget& a)
 {
     const auto& i = p.info;
@@ -33,6 +52,11 @@ OutputFormat outputFormatFor (const PlannedItem& p, const AudioTarget& a)
     f.container = a.container;
     if (a.sampleRate > 0) f.sampleRate = a.sampleRate;
     if (a.bitDepth > 0) { f.bitDepth = a.bitDepth; f.isFloat = a.floatOutput; }
+    else
+    {
+        if (f.bitDepth <= 0) f.isFloat = false;     // no word length of its own: written as integers
+        f.bitDepth = writableWordLength (f.bitDepth, f.isFloat);
+    }
     if (a.channels > 0) f.channels = a.channels;
     // Dither policy (D-55, proposed, not accepted; docs/parallel/review-04/stream-3.md): dither only where
     // the word length is really reduced, once, at the final quantisation. The renderer applies exactly
@@ -325,7 +349,8 @@ Result<ExportPlan> planExport (const CollectionStore& view, const ItemCatalogue&
             p.notes.push_back ("converted (conversion-only render)");
         p.outputChannels = (p.method == PlannedItem::Method::render && a.channels > 0) ? a.channels : it.channels;
         const double outRate = (p.method == PlannedItem::Method::render && a.sampleRate > 0) ? a.sampleRate : it.sampleRate;
-        const int outBits = (p.method == PlannedItem::Method::render && a.bitDepth > 0) ? a.bitDepth : it.bitDepth;
+        const int outBits = (p.method == PlannedItem::Method::render && a.bitDepth > 0) ? a.bitDepth
+                          : p.method == PlannedItem::Method::render ? writableWordLength (it.bitDepth, it.isFloat && it.bitDepth > 0) : it.bitDepth;
         if (p.method == PlannedItem::Method::copy)
             p.estimatedBytes = it.bytes;
         else

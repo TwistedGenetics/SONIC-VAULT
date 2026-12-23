@@ -723,6 +723,18 @@ std::string buildManifest (const ExportPlan& plan, const std::vector<ItemOutcome
                 v.set ("item", (std::int64_t) p.index);
                 issues.push (std::move (v));
             }
+    // A word length that was chosen because the source's cannot be written (D-59), in words, for the files written.
+    for (const auto& p : plan.items)
+        if (! p.skipped && p.index < outcomes.size() && outcomes[p.index].state == ItemState::done)
+            if (const auto note = wordLengthNote (p, s.audio); ! note.empty())
+            {
+                Value v = Value::object();
+                v.set ("severity", "warning");
+                v.set ("code", wordLengthIssueCode);
+                v.set ("detail", note);
+                v.set ("item", (std::int64_t) p.index);
+                issues.push (std::move (v));
+            }
     m.set ("issues", std::move (issues));
 
     Value summary = Value::object();

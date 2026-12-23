@@ -127,10 +127,12 @@ std::string methodText (const PlannedItem& p, const AudioTarget& target)
     // last step), switched off, or not needed because the samples are exact at this word length.
     const std::string dither = f.isFloat ? std::string() : f.dither == "tpdf" ? ", TPDF dither"
                              : reducesWordLength (p, f) ? ", dither off" : ", no dither (exact)";
-    if (p.info.ref.kind == ItemRef::Kind::virtualSample) return "rendered from its recipe" + dither;
+    const auto word = wordLengthNote (p, target);
+    if (p.info.ref.kind == ItemRef::Kind::virtualSample) return "rendered from its recipe" + (word.empty() ? "" : ", " + word) + dither;
     std::vector<std::string> parts;
     if (std::fabs (f.sampleRate - p.info.sampleRate) > 1e-9) parts.push_back (khz (p.info.sampleRate) + " \xE2\x86\x92 " + khz (f.sampleRate) + " kHz");
-    if (f.bitDepth != p.info.bitDepth || f.isFloat != p.info.isFloat)
+    if (! word.empty()) parts.push_back (word);
+    else if (f.bitDepth != p.info.bitDepth || f.isFloat != p.info.isFloat)
         parts.push_back (depthText (p.info.bitDepth, p.info.isFloat) + " \xE2\x86\x92 " + depthText (f.bitDepth, f.isFloat));
     if (f.channels != p.info.channels) parts.push_back (std::to_string (p.info.channels) + " \xE2\x86\x92 " + std::to_string (f.channels) + " ch");
     if (f.container != p.info.container) parts.push_back (p.info.container + " \xE2\x86\x92 " + f.container);
