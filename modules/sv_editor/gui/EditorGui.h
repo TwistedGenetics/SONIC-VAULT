@@ -409,6 +409,8 @@ public:
     bool dragStarted() const { return started; }
     void paint (juce::Graphics&) override;
     void mouseDrag (const juce::MouseEvent&) override;
+    // a new press is a new drag, also when a question that came up at the last drop kept that release from the tile
+    void mouseDown (const juce::MouseEvent&) override { started = false; }
     void mouseUp (const juce::MouseEvent&) override { started = false; }
 private:
     std::string fileName, hint, badge, unavailable;
