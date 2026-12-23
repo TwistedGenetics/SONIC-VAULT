@@ -282,6 +282,11 @@ public:
         the active one. Open again: it lists its folder as it is then. */
     void setGroupsListOpen (bool open);
     bool groupsListOpen() const { return groupsOpen; }
+    /** Self-tests: folders with more rows than this are read on a worker at a refresh; how many such reads were taken in, and
+        whether one is running. */
+    void setLongFolderForTests (int rows) { longFolder = rows; }
+    int longFolderReadsTaken() const { return longFolderReads; }
+    bool longFolderReading() const { return lists[1].manualRowsRunning; }
 
     // ---- browsing ------------------------------------------------------------------------------
     void setQueryText (const juce::String& text);
@@ -530,7 +535,7 @@ public:
     int countsArrivedFromWorker() const { return workerCountRuns; }
     /** SV-R26: result counts (a refresh's count of the browser's results) that arrived from the worker. */
     int resultCountsArrived() const { return resultCountRuns; }
-    bool countsBusy() const { return groupsRefreshPosted || countsRunning || sidebarCountsWanted || reviewCountWanted || lists[0].resultCountRunning || lists[0].resultCountWanted || lists[1].resultCountRunning || lists[1].resultCountWanted; }
+    bool countsBusy() const { return groupsRefreshPosted || lists[1].manualRowsRunning || countsRunning || sidebarCountsWanted || reviewCountWanted || lists[0].resultCountRunning || lists[0].resultCountWanted || lists[1].resultCountRunning || lists[1].resultCountWanted; }
     /** The browser's current query (for the self-test's direct count). */
     const search::Query& currentQuery() const { return list().parsed.query; }
 
@@ -843,6 +848,8 @@ private:
         bool smartAnyDirty = false;                // the data changed while an evaluation ran: evaluate again when it ends
         /** SV-R26: see startResultCount. */
         bool resultCountWanted = false, resultCountRunning = false, resultKeepSelection = false;
+        bool manualRowsWanted = false, manualRowsRunning = false;     // readManualRowsLater
+        int lastPage = 0;                          // the page a row was asked from last: what is on screen
         std::uint64_t queryGeneration = 0, selectionSerial = 0;
     };
     std::array<ListState, 2> lists;
@@ -934,7 +941,14 @@ private:
     struct AreaRows { std::uint64_t built = 0; std::vector<virt::AreaRow> rows; };
     std::map<virt::Area, AreaRows> areasRead;        // areaRows
     bool organisationUi = true;
-    bool buildManualOrder();
+    /** `read`: the catalogue rows, when a worker has read them; else they are read here. */
+    bool buildManualOrder (std::vector<search::Row>* read = nullptr);
+    static search::Query manualQuery (std::int64_t node);
+    void readManualRowsLater();
+    bool rereadManualRows (const std::vector<std::int64_t>& edited, bool labelsChanged);
+    std::uint64_t editSerial = 0;                    // goes up with every edit and organisation change: rows read before it are old
+    std::optional<std::pair<int, std::vector<search::Row>>> pageInView;   // only while a result count is taken in
+    int longFolder = 300, longFolderReads = 0;
     /** A listed row of a saved order or its sorted view: its id and kind together (a virtual sample and a reference
         not found can have the same negative row id). Used to keep the selection on the same row when the list is
         made again (an edit, an undo, a move, a rename that moves it in the sorted view). */
@@ -1075,7 +1089,7 @@ private:
     std::unique_ptr<virt::UndoSession> undoSession;
     /** Captures `field`, applies `change`, and records the edit for undo when it changed anything. */
     void recordEdit (std::int64_t id, const std::string& field, const std::string& label, const std::function<void()>& change);
-    void afterEdit (std::int64_t id, bool labelsChanged);
+    void afterEdit (const std::vector<std::int64_t>& edited, bool labelsChanged);
     void recordFinishedScan();
 
     /** Exit rule (lead, 14 December 2026): ~AppModel waits for every background job (`background`, the change
