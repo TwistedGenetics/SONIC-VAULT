@@ -134,6 +134,7 @@ public:
 
     void setTab (int t) { tab = t; for (auto* c : getChildren()) c->setVisible (tab == 0 && sampleId.has_value()); layout(); repaint(); }
 
+    juce::String shownName() const { return sampleId ? juce::String (d.row.filename) : juce::String(); }
     void setSample (std::optional<std::int64_t> id)
     {
         // SV-BETA-018: text typed for one sample and not yet confirmed belongs to that sample. When the selection moves
@@ -787,9 +788,11 @@ void Inspector::updateFromModel()
     content->setSample (model.selectedId());
     content->setTab (tab);
     nodeView->update();
-    // A newly opened node shows its own tab first (screens 01 and 07); selecting samples keeps the tab.
+    // A newly opened node shows its own tab first (screens 01 and 07). A sample chosen in it shows that sample, in the tab
+    // used last (the owner, D-61: the panel "will update if i click a sample"); the Folder tab pressed by hand stays till then.
     const auto node = nodeView->hasNode() ? model.source().nodeId : 0;
     if (node != shownNode) { shownNode = node; nodeTabOn = node > 0; }
+    if (const auto last = model.lastChoice(); last.serial != seenChoice) { seenChoice = last.serial; nodeTabOn = last.folder && node > 0; }
     if (! nodeView->hasNode()) nodeTabOn = false;
     nodeView->setVisible (nodeTabOn);
     // Stream B (D-51, AV-7): a selected virtual sample's Info tab is its own (Phase 1's is for catalogue samples).
@@ -831,10 +834,16 @@ void Inspector::mouseUp (const juce::MouseEvent& e)
     for (int i = 0; i < tabCount(); ++i)
         if (tabArea (i).contains (e.position))
         {
-            if (offset == 1 && i == 0) { nodeTabOn = true; updateFromModel(); return; }
+            if (offset == 1 && i == 0) { showFolderTab(); return; }
             setTab (i - offset);
             return;
         }
+}
+
+juce::String Inspector::shownSampleName() const
+{
+    if (virtualView->isVisible()) return virtualView->shownName();
+    return viewport.isVisible() ? content->shownName() : juce::String();
 }
 
 juce::TextEditor& Inspector::rootField() { return content->rootField(); }

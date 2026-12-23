@@ -399,8 +399,13 @@ public:
     // Browsing something else (setSource) clears the selection; a search, a sort, a view or a refresh does not.
     int selectedIndex() const { return list().selected; }
     std::optional<std::int64_t> selectedId();
-    /** A click or an arrow key: this row alone, current and chosen. */
-    void select (int index, bool audition);
+    /** What the person chose last in the list the information follows: a sample or a folder. The information opens the Folder tab
+        for a folder and leaves it for a sample; a row that is current by itself, a refresh or an undo is no choice. */
+    struct Choice { std::uint64_t serial = 0; bool folder = false; };
+    Choice lastChoice() const { return choice; }
+    void folderChosenAgain();                        // the folder that is shown already was clicked
+    /** A click or an arrow key: this row alone, current and chosen. `chosen` false: the app goes to the row by itself (Play in order), so the information keeps its tab. */
+    void select (int index, bool audition, bool chosen = true);
     /** Command-click: adds the row to the selection or takes it out. Never plays. */
     void toggleSelected (int index);
     /** Shift-click: from the last row clicked without Shift to this one, both included, as they are listed. Never plays. */
@@ -870,6 +875,8 @@ private:
     ListState& list() { return lists[(std::size_t) currentList()]; }
     const ListState& list() const { return lists[(std::size_t) currentList()]; }
     ListId otherList() const { return currentList() == ListId::library ? ListId::groups : ListId::library; }
+    Choice choice;
+    void sampleChosen (const RowIdentity& r) { if (r.kind != RowKind::pending) choice = { choice.serial + 1, false }; }
     void chooseHere();                               // a row is chosen in this list: the other's selection goes
     void selectionShown();                           // onSelection, when the inspector follows this list
     void forEachList (const std::function<void()>& f);   // in the scope of each list in use, the library's first

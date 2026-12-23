@@ -147,6 +147,7 @@ int runOrganisationScreenshots (const juce::StringArray& args)
     model.setSource (breaks);
     model.setView (View::list);
     model.selectBySubstring ("Amen_Break");
+    main.inspector().showFolderTab();          // as screen 01 is drawn: a sample chosen, and the Folder tab pressed after it
     PanelLayout layout;
     layout.rackHidden = true;
     main.setPanelLayout (layout);

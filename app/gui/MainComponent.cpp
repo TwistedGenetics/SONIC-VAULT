@@ -189,6 +189,7 @@ void MainComponent::goTo (ListId list, const Source& s)
     {
         const AppModel::ListScope here (model, list);
         if (! (model.source() == s)) model.setSource (s);
+        else if (s.nodeId > 0) model.folderChosenAgain();
     }
     if (list == ListId::groups) { lowerBrowser.setScrollPosition (0); if (groups && groups->chosen() != s.nodeId) { if (s.nodeId > 0) groups->reveal (s.nodeId); else groups->setChosen (0); } }
     else { browserPanel.setScrollPosition (0); syncChromeToSource(); sidebar.repaint(); }

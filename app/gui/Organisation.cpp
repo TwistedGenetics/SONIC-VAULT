@@ -3982,7 +3982,7 @@ bool OrderPlayer::play (int from)
     {
         const auto* mr = model.manualRow (i);
         if (mr == nullptr || mr->kind == AppModel::ManualRow::Kind::pending) continue;   // nothing to play
-        model.select (i, false);
+        model.select (i, false, false);                  // played, not chosen: the Folder tab with its Stop button stays
         model.auditionSelected();
         index = i;
         started = false;

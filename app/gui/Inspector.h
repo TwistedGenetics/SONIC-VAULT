@@ -38,6 +38,11 @@ public:
     juce::TextEditor& rootField();
     std::string rootMessage() const;
     SearchCombo& categoryBox();
+    /** The name at the top of the sample's information as it is on screen; empty while the Folder tab or Similar is. */
+    juce::String shownSampleName() const;
+    bool folderTabShown() const { return nodeTabOn; }
+    void showFolderTab() { nodeTabOn = true; updateFromModel(); }    // as a click on it; nothing without a folder
+    juce::Rectangle<float> tabBounds (int i) const { return tabArea (i); }
     bool pressReview (const std::string& label, bool accept);
 private:
     juce::Rectangle<float> tabArea (int i) const;
@@ -51,6 +56,7 @@ private:
     std::unique_ptr<VirtualInspector> virtualView;   // Stream B (D-51, AV-7)
     std::unique_ptr<SimilarPanel> similarView;   // Stream E (D-51): the Similar tab
     bool nodeTabOn = false;
+    std::uint64_t seenChoice = 0;                    // AppModel::lastChoice
     std::int64_t shownNode = 0;
 };
 

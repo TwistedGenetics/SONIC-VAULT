@@ -1,11 +1,16 @@
 #include "ListsSelfTest.h"
 #include "AppModel.h"
+#include "GroupsPanel.h"
+#include "Inspector.h"
 #include "MainComponent.h"
 #include "Settings.h"
 #include "StallMonitor.h"
 #include "Synthetic.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
+#include "sv/core/Hash.h"
+#include "sv/editor/RecipeStore.h"
+#include "sv/recipe/Recipe.h"
 #include "sv/library/Edits.h"
 #include "sv/library/Library.h"
 #include "sv/search/SmartQuery.h"
@@ -872,6 +877,55 @@ void ListsSelfTest::Impl::steps()
                    "a sample taken out while the folder is read again does not come back with the older rows: nothing can play, edit or drag it there (reading " + std::to_string (during) + ")");
             m->setLongFolderForTests (300);
         });
+    }
+
+    // The information follows every sample clicked, in either half and also an edited one, whatever tab a folder had opened.
+    {
+        auto& info = main->inspector();
+        std::int64_t edited = 0;
+        juce::String nameA, nameB, wrong;
+        const auto folderRow = [&] { (void) main->groupsPanel()->scrollToRow (amen); click (*main->groupsPanel(), main->groupsPanel()->rowBounds (amen).toFloat().getCentre()); };
+        const auto rowName = [&] (ListId l, int row) { const AppModel::ListScope here (*m, l); const auto* r = m->row (row); return r != nullptr ? juce::String (r->filename) : juce::String(); };
+        const auto expect = [&] (const char* step, const juce::String& name)
+        {
+            if (info.folderTabShown() || name.isEmpty() || info.shownSampleName() != name)
+                wrong << step << ": \"" << info.shownSampleName() << "\" for \"" << name << "\"" << (info.folderTabShown() ? " (the Folder tab)" : "") << "; ";
+        };
+        const auto expectFolder = [&] (const char* step) { if (! info.folderTabShown()) wrong << step << ": not the Folder tab; "; };
+        const auto step = [&] (const std::function<void()>& act, const std::function<void()>& seen) { on (act); settle(); if (seen) on (seen); };
+        on ([&]
+        {
+            auto st = m->database().prepare ("SELECT uuid, lower(hex(audio_hash)), sample_rate, channels, frames FROM sample_files WHERE id = ?1");
+            st.bind (1, a[20]); st.step();
+            auto recipe = recipe::makeNeutral ({ st.text (0), contracts::hashText (st.text (1)), st.int64 (2), st.int64 (3), st.int64 (4) });
+            recipe.region.endFrame = st.int64 (4) / 2;
+            st.reset();
+            if (const auto v = editor::RecipeStore (m->database()).create (a[20], "Two bars", recipe)) edited = v->id;
+            m->organise ("self-test", [&]() -> sv::Result<void> { auto r = m->organisation().addItems (virt::NodeId { amen }, { { virt::ItemRef::Kind::virtualSample, edited } }); if (! r) return r.error(); return {}; });
+            m->clearSelection();
+        });
+        settle();
+        step (folderRow, [&] { expectFolder ("the folder"); });
+        step ([&] { nameA = rowName (G, 0); clickRow (G, 0); }, [&] { expect ("A below", nameA); });
+        step ([&] { nameB = rowName (L, 4); clickRow (L, 4); }, [&] { expect ("B above", nameB); });
+        step ([&] { clickRow (G, 0); }, [&] { expect ("A below again", nameA); });
+        int last = 0;
+        on ([&] { last = (int) see (G).ids.size() - 1; });
+        step ([&] { clickRow (G, last); }, [&] { expect ("the edited sample", "Two bars"); });
+        on ([&] { check (edited > 0 && nameA != nameB && wrong.isEmpty(), "the folder's own tab, then A below, B above, A below again and an edited sample below: the information names each one clicked (" + wrong.toStdString() + ")"); wrong.clear(); });
+
+        step (folderRow, [&] { expectFolder ("the same folder clicked again"); });
+        step ([&] { main->keyPressed (juce::KeyPress (juce::KeyPress::upKey)); }, [&] { expect ("an arrow key", rowName (G, last - 1)); });
+        step ([&] { click (info, info.tabBounds (0).getCentre()); }, [&] { expectFolder ("the Folder tab by hand"); });
+        step ([&] { m->refresh (true); }, [&] { expectFolder ("a refresh"); });
+        step ([&] { clickRow (G, 0); }, [&] { expect ("a sample after it", nameA); });
+        step ([&] { click (info, info.tabBounds (2).getCentre()); }, [&] { expect ("Analysis", nameA); });
+        step (folderRow, [&] { expectFolder ("the folder after Analysis"); });
+        step ([&] { clickRow (G, 1); }, [&] { expect ("a sample, in the tab used last", rowName (G, 1)); });
+        step ([&] { info.setTab (0); main->selectTab (1); if (main->collectionsBar() != nullptr) main->collectionsBar()->onChoose (breaks); m->clearSelection(); }, {});
+        step ([&] { clickRow (L, 2); }, [&] { expect ("a sample of a collection above", rowName (L, 2)); });
+        on ([&] { check (wrong.isEmpty(), "the Folder tab opens for a folder clicked again and by hand and stays through a refresh; an arrow key, a click and a sample in the Collections tab show the sample (" + wrong.toStdString() + ")"); });
+        step ([&] { main->selectTab (0); m->undo(); main->showInGroups (breaks); clickRow (G, 0); }, {});
     }
 
     // 13. the sample editor's place in the window

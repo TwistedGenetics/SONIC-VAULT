@@ -284,6 +284,7 @@ void AppModel::setSource (const Source& s)
     const ListScope here (*this, scoped.value_or (ListId::library));
     // Going somewhere chooses no sample: a selection in the other list stays, and with it the list that is active.
     if (lists[(std::size_t) otherList()].chosen.empty()) active = currentList();
+    if (active == currentList()) choice = { choice.serial + 1, true };
     if (! (list().src == s)) { list().chosen.clear(); ++list().selectionSerial; }   // something else is browsed: the selection was of what was there
     list().src = s;
     list().srcIsCollection = false;
@@ -466,7 +467,7 @@ std::optional<std::int64_t> AppModel::selectedId()
 
 static std::int64_t steadyNs() { return (std::int64_t) std::chrono::duration_cast<std::chrono::nanoseconds> (std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
-void AppModel::select (int index, bool audition)
+void AppModel::select (int index, bool audition, bool chosen)
 {
     StallScope stallScope ("select sample");
     if (audition) selectionStartNs = steadyNs();
@@ -477,6 +478,7 @@ void AppModel::select (int index, bool audition)
     {
         std::vector<RowIdentity> one { *r };
         nameRows (one);
+        if (chosen) sampleChosen (one.front());
         list().chosen.setOnly (one.front());
         list().notShown = 0;
     }
@@ -530,6 +532,13 @@ void AppModel::chooseHere()
     other.notShown = 0;
     ++other.selectionSerial;
     active = here;
+}
+
+void AppModel::folderChosenAgain()
+{
+    if (currentList() != active) return;             // the information is about a sample chosen in the other list
+    choice = { choice.serial + 1, true };
+    notify (onSelection);
 }
 
 void AppModel::selectionShown() { if (currentList() == active) notify (onSelection); }
@@ -626,7 +635,7 @@ void AppModel::toggleSelected (int index)
     r = one.front();
     chooseHere();
     ++list().selectionSerial;
-    if (list().chosen.toggle (*r)) list().selected = index;
+    if (list().chosen.toggle (*r)) { list().selected = index; sampleChosen (*r); }
     else
     {
         // The inspector shows a row that is still chosen, when one is listed.
@@ -657,6 +666,7 @@ void AppModel::selectRangeTo (int index)
     nameRows (rows);
     chooseHere();
     ++list().selectionSerial;
+    sampleChosen (*r);
     list().chosen.setRange (std::move (rows), *r);
     list().selected = index;
     list().notShown = 0;
@@ -675,6 +685,7 @@ void AppModel::selectAll()
     chooseHere();
     ++list().selectionSerial;
     const auto shown = identityAt (list().selected);
+    if (list().chosen.empty()) sampleChosen (rows.front());
     list().chosen.setAll (std::move (rows));
     list().notShown = 0;
     if (! shown) list().selected = 0;                                   // the inspector stays on the row it showed
