@@ -178,6 +178,7 @@ struct GroupsPanel::Impl
     struct Line { int index; float y, h; };
     std::vector<Line> lines;
     std::uint64_t built = 0;
+    juce::String builtText;                    // what was searched for when the lines were made
     bool stale = true;
     float total = 0;
     juce::String found;
@@ -212,13 +213,15 @@ struct GroupsPanel::Impl
     void sync()
     {
         const auto version = model.treeVersion();
-        if (! stale && version == built) return;
+        const auto typed = find.getText().trim();
+        if (! stale && version == built && typed == builtText) return;
         stale = false;
         built = version;
+        builtText = typed;
         const auto& all = rows();
         lines.clear();
         lines.reserve (all.size());
-        const auto text = find.getText().trim().toStdString();
+        const auto text = typed.toStdString();
         std::vector<char> way;
         found.clear();
         if (! text.empty())
@@ -1171,7 +1174,8 @@ juce::Point<int> GroupsPanel::chevronOf (std::int64_t node)
 }
 int GroupsPanel::rowCount() { impl->sync(); return (int) impl->lines.size(); }
 juce::PopupMenu GroupsPanel::newMenu() { return impl->newMenu(); }
-juce::String GroupsPanel::foundText() const { return impl->found; }
+juce::String GroupsPanel::foundText() { impl->sync(); return impl->found; }
+juce::String GroupsPanel::dropText() const { return impl->dragging() ? impl->view.tipTitle : juce::String(); }
 juce::TextEditor* GroupsPanel::renameField() const { return impl->rename.get(); }
 juce::TextEditor& GroupsPanel::findField() { return impl->find; }
 juce::ScrollBar& GroupsPanel::scrollBar() { return impl->bar; }

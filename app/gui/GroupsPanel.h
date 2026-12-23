@@ -69,7 +69,9 @@ public:
     juce::Point<int> chevronOf (std::int64_t node);
     /** How many rows the list has as it is open now, and the text beside the search field. */
     int rowCount();
-    juce::String foundText() const;
+    juce::String foundText();
+    /** What the words at the pointer say a drop will do now; empty when nothing is dragged over the tree or it goes between rows. */
+    juce::String dropText() const;
     /** What the plus offers. */
     juce::PopupMenu newMenu();
     /** Makes a node in `parent` (nothing: a divider) in one undo step, shows it and asks for its name in place. */
