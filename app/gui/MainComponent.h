@@ -44,9 +44,9 @@ public:
     // ---- two halves, one bar (D-61; docs/architecture/GROUPS-SAVE-ADD-GUI.md) ------------------------------------
     /** On: Libraries and its samples above, Groups and its samples below. Off: the window of 3e40c8d6. */
     void setGroupsArea (bool on);
-    /** What a new main component starts with. The application turns it on; the self-tests and pictures run with and without
-        it (--groups-area), the pictures of 3e40c8d6 without. */
-    static inline bool startWithGroupsArea = false;
+    /** What a new main component starts with: on, in the app, the self-tests and the pictures; --without-groups-area gives the window
+        of 3e40c8d6, for its approved reference pictures only. */
+    static inline bool startWithGroupsArea = true;
     bool groupsArea() const { return groups != nullptr; }
     Browser& groupsBrowser() { return lowerBrowser; }
     /** The list the keys, the inspector and the menus are about: the one a sample was chosen in last. */
