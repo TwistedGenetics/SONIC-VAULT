@@ -80,7 +80,7 @@ int wrongColumns (const waveform::Levels& levels, const Heard& file, double& wor
     constexpr int columns = 700, height = 404;
     if (levels.frames != file.frames || levels.channels != file.channels || file.channels != 2) return -1;
     juce::Image image (juce::Image::ARGB, columns, height, true, juce::SoftwareImageType());
-    { juce::Graphics g (image); drawWaveform (g, { 0, 0, (float) columns, (float) height }, &levels, WaveDetail::large, juce::Colours::white, juce::Colours::transparentBlack); }
+    { juce::Graphics g (image); drawWaveform (g, { 0, 0, (float) columns, (float) height }, &levels, WaveDetail::large, col (C::categoryInk).withAlpha (1.0f), juce::Colour()); }
     const juce::Image::BitmapData px (image, juce::Image::BitmapData::readOnly);
     const float lane = 200.0f, amp = lane * 0.48f;
     const std::int64_t block = levels.levelFor ((double) levels.frames / columns).blockFrames;
@@ -853,14 +853,16 @@ void SaveAndAddSelfTest::Impl::steps()
         check (now.rendersDropped > was.rendersDropped && now.renders - was.renders < atRest + 12 * inView / 2, "what was scrolled past is dropped, not rendered");
         check (longest < 50, "scrolling and painting never hold the message thread for 50 ms (this machine, this build)");
         check (now.interfaceThreadDiskOrDecode == 0, "nothing was read or decoded on the message thread");
-        m->undo();                                                           // the folder of 3,000 goes again
+        m->undo();                                                           // the folder of 3,000 goes again, on a worker: no other change is taken meanwhile
     });
+    (void) until ([&] { return ! m->organisationJobRunning(); }, "the folder of 3,000 undone", 120000);
+    on ([&] { check (nodeId ("Many edits") == 0, "the folder of 3,000 edits is undone"); });
 
     // ---- 13. with 5,000 folders the list of places stays quick: the message thread is never held for 50 ms ---------------------------
     on ([&]
     {
         auto& org = m->organisation();
-        m->organise ("self-test", [&]() -> Result<void>
+        const bool made = m->organise ("self-test", [&]() -> Result<void>
         {
             return org.batch ("many folders", [&]() -> Result<void>
             {
@@ -883,6 +885,7 @@ void SaveAndAddSelfTest::Impl::steps()
                 return {};
             });
         });
+        check (made, "5,000 folders in 50 dividers are made");
         doubleClickRow (L, rowNamed (L, "Amen_170", false));
     });
     if (until ([&] { return editor() != nullptr; }, "the editor beside 5,000 folders"))
