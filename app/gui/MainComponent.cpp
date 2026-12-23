@@ -70,7 +70,7 @@ MainComponent::MainComponent (AppModel& m)
     {
         auto startSize = std::make_shared<int> (0);
         const Panel panel = p;
-        d->onDragStart = [this, startSize, panel] { *startSize = panelHidden (panel) ? 0 : sizeOf (panel); };
+        d->onDragStart = [this, startSize, panel] { *startSize = panelHidden (panel) ? 0 : panel == Panel::rack && groups ? rack.getHeight() : sizeOf (panel); };   // as it is seen
         d->onDrag = [this, startSize, panel] (int delta) { dragPanel (panel, *startSize, delta); };
         d->onDoubleClick = [this, panel] { setPanelHidden (panel, ! panelHidden (panel)); };
         d->setTooltip ("Drag to resize. Double-click to hide or show the panel.");
@@ -126,6 +126,7 @@ MainComponent::MainComponent (AppModel& m)
     top.updateFromModel();
     inspectorPanel.updateFromModel();
     setWantsKeyboardFocus (false);
+    if (startWithGroupsArea) setGroupsArea (true);
     startTimerHz (30);
 }
 
@@ -161,8 +162,8 @@ void MainComponent::setGroupsArea (bool on)
         collections = std::make_unique<CollectionsBar> (model);
         collections->onChoose = [this] (std::int64_t node) { goTo (ListId::library, sourceOfNode (model, node)); };
         collections->onEditorTileDropped = groups->onEditorTileDropped;
-        collections->onExportNode = sidebar.onExportNode;
-        groups->onExportNode = sidebar.onExportNode;
+        groups->onExportNode = [this] (std::int64_t node, std::string name) { if (sidebar.onExportNode) sidebar.onExportNode (node, std::move (name)); };
+        collections->onExportNode = groups->onExportNode;
         addChildComponent (*collections);
         groups->setOpen (! layout.groupsClosed);
         model.setGroupsListOpen (! layout.groupsClosed);
@@ -416,6 +417,8 @@ void MainComponent::resized()
     const bool halves = groups != nullptr;
     const bool lowerOpen = halves && groups->isOpen();
     int rackH = layout.rackHidden || editor != nullptr ? 0 : sizeOf (Panel::rack);
+    // While both halves are open and the person has not sized the rack, it starts at its smallest size: four lists need the room.
+    if (lowerOpen && layout.rack < 0) rackH = std::min (rackH, juce::roundToInt ((float) t.px (S::rackHeight) * minFactor ((int) Panel::rack)));
     rackH = std::max (0, std::min (rackH, r.getHeight() - gap - (lowerOpen ? 2 * minHalfHeight + halvesGap : minBrowserHeight)));
     rack.setVisible (rackH > 0);
     rack.setBounds (r.removeFromBottom (rackH));
