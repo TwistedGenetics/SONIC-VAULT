@@ -1,0 +1,74 @@
+[svrun] 00:47:15 waiting for slot (intD-d57note)
+[svrun] 01:11:07 running (intD-d57note)
+59022a02 Merge integration-work/fix-E2 (SV-ENG-004), provisional; an open editor is brought forward only when it still holds that sample (SV-ENG-005)
+01:11:16 d57_old2 note exit 0 
+01:11:16 owner's build:
+as found: pitch_class=5 (filename); found under note F: yes; found under note G: no
+root note set to G1: pitch_class=5 (filename) root_note=31 (user_override); found under note F: no; found under note G: yes
+names updated: pitch_class=7 (user_override) root_note=31 (user_override); found under note F: no; found under note G: yes
+root note reset to automatic: pitch_class=7 (user_override); found under note F: no; found under note G: yes
+names updated again: pitch_class=7 (user_override); found under note F: no; found under note G: yes
+
+01:11:16 FAIL owner's build: after a reset the file has the note its name gives
+01:11:16 d57_new2 note exit 0 
+01:11:16 new build:
+as found: pitch_class=5 (filename); found under note F: yes; found under note G: no
+root note set to G1: pitch_class=5 (filename) root_note=31 (user_override); found under note F: no; found under note G: yes
+names updated: pitch_class=7 (user_override) root_note=31 (user_override); found under note F: no; found under note G: yes
+root note reset to automatic: pitch_class=7 (user_override); found under note F: no; found under note G: yes
+names updated again: pitch_class=7 (user_override); found under note F: no; found under note G: yes
+
+01:11:16 FAIL new build: after a reset the file has the note its name gives
+01:11:16 note: 2 failed
+  FAILED owner's build: after a reset the file has the note its name gives
+  FAILED new build: after a reset the file has the note its name gives
+01:11:17 d57_new2 newer exit 0 
+01:11:17 version 3 search stored: {"version":3,"text":"Test123","textMode":"exact"}
+01:11:17 SonicVault --check-database exit 0 
+01:11:17 schema 14 -> 14 (this build: 14)
+samples 3042 
+01:11:17 PASS the owner's build opens the library after the new one
+01:11:17 d57_old2 lists exit 0 
+01:11:17 the owner's build on the version 3 search: ['search: Exact Test123\tREFUSED\tthe stored query was written by a newer version (query version 3; this version reads 2)']
+01:11:17 PASS the owner's build refuses the version 3 search with a reason, and does not misread it
+01:11:26 started, settled after 9.1 s
+01:11:26 quit: exit 0
+01:11:26 PASS after going back: schema 14
+01:11:26 PASS after going back: integrity and foreign keys ok
+01:11:26 derived notes that changed: {}
+01:11:26 PASS after going back: 0 derived notes took the person's root note as their source; no value changed
+01:11:26 PASS after going back: sample_user: 77 rows identical
+01:11:26 PASS after going back: sample_tags: 5 rows identical
+01:11:26 PASS after going back: tags: 3 rows identical
+01:11:26 PASS after going back: sample_attributes (yours, cleared or locked): 140 rows identical
+01:11:26 PASS after going back: sample_labels (yours, rejected or locked): 140 rows identical
+01:11:26 PASS after going back: assertions (yours): 74 rows identical
+01:11:26 PASS after going back: label_feedback: 282 rows identical
+01:11:26 PASS after going back: sample_files.content_type_user: 3042 rows identical
+01:11:26 PASS after going back: libraries (name, purpose, on or off, colour): 3 rows identical
+01:11:26 PASS after going back: warning_acknowledgements: 1 rows identical
+01:11:26 PASS after going back: near_duplicate_decisions: 1 rows identical
+01:11:26 PASS after going back: collection_nodes: 13 rows identical
+01:11:26 PASS after going back: collection_items: 10 rows identical
+01:11:26 PASS after going back: collection_pending_items: 0 rows identical
+01:11:26 PASS after going back: saved_queries: 15 rows identical
+01:11:26 PASS after going back: icons: 0 rows identical
+01:11:26 PASS after going back: pack_projects: 0 rows identical
+01:11:26 PASS after going back: virtual_samples: 10 rows identical
+01:11:26 PASS after going back: virtual_slices: 3 rows identical
+01:11:26 PASS after going back: virtual_recipe_history: 11 rows identical
+01:11:26 PASS after going back: recipes: 11 rows identical
+01:11:26 PASS after going back: virtual_labels: 0 rows identical
+01:11:26 PASS after going back: virtual_tags: 0 rows identical
+01:11:26 PASS after going back: command_journal: 27 rows identical
+01:11:26 PASS after going back: export_jobs: 22 rows identical
+01:11:26 PASS after going back: export_items: 22 rows identical
+01:11:27 after going back, tables that differ from before the new build: [('assertions', 0, 18979), ('command_journal', 0, 1), ('sample_attributes', 2, 2), ('sample_labels', 19, 19), ('saved_queries', 0, 1)]
+01:11:27 d57_old2 lists exit 0 
+01:11:27 PASS after going back, smart folders and saved searches list as they did before the new build
+01:11:27 labels that differ from before the new build: 19, e.g. [('09 FX/Bulk/Impact FX_0156.wav fx.impact', ('filename', 'active', 0), ('filename', 'active', 1)), ('09 FX/Bulk/Impact FX_0216.wav fx.impact', ('filename', 'active', 0), ('filename', 'active', 1)), ('09 FX/Bulk/Impact FX_0276.wav fx.impact', ('filename', 'active', 0), ('filename', 'active', 1))]
+01:11:36 started, settled after 9.1 s
+01:11:37 quit: exit 0
+01:11:38 PASS and forward again: the same state as before going back, 19003 more rows of superseded history 
+01:11:38 back: 0 failed
+[svrun] rc=0 in 31s (intD-d57note)

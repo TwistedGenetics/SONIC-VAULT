@@ -1,0 +1,42 @@
+[svrun] 22:53:01 waiting for slot (intD-d57old)
+[svrun] 23:19:13 running (intD-d57old)
+23:19:18 3042 files
+23:19:24 d57_old make exit 0 
+23:19:40 started, settled after 16.0 s
+23:19:40 quit: exit 0
+23:19:40 d57_old export exit 0 
+23:19:40 export, owner's build:
+item 100	Kick reversed.wav	renders 1 of 1	verified 1	
+item 101	Pad looped.wav	renders 1 of 1	verified 1	
+item 102	Sub up a fifth.wav	renders 1 of 1	verified 1	
+item 103	Reese wide.wav	renders 1 of 1	verified 1	
+item 104	Amen chopped.wav	renders 1 of 1	verified 1	
+item 105	Amen chopped S01.wav	renders 1 of 1	verified 1	
+item 106	Amen chopped S02.wav	renders 1 of 1	verified 1	
+item 107	Amen chopped S03.wav	renders 1 of 1	verified 1	
+item 108	Looped Drone C3.wav	renders 0 of 0	verified 1	
+item 109	Kick 01.wav	renders 0 of 0	verified 1	
+item 110	808_Bass_01_F.wav	renders 0 of 0	verified 1	
+
+23:19:40 d57_old export exit 0 
+23:19:40 export, owner's build, again (from its cache):
+item 100	Kick reversed.wav	renders 0 of 1	verified 1	
+item 101	Pad looped.wav	renders 0 of 1	verified 1	
+item 102	Sub up a fifth.wav	renders 0 of 1	verified 1	
+item 103	Reese wide.wav	renders 0 of 1	verified 1	
+item 104	Amen chopped.wav	renders 0 of 1	verified 1	
+item 105	Amen chopped S01.wav	renders 0 of 1	verified 1	
+item 106	Amen chopped S02.wav	renders 0 of 1	verified 1	
+item 107	Amen chopped S03.wav	renders 0 of 1	verified 1	
+item 108	Looped Drone C3.wav	renders 0 of 0	verified 1	
+item 109	Kick 01.wav	renders 0 of 0	verified 1	
+item 110	808_Bass_01_F.wav	renders 0 of 0	verified 1	
+
+23:19:49 started, settled after 9.1 s
+23:19:49 quit: exit 0
+23:19:49 libraries: [('My samples', 'online', 1), ('Old drive', 'offline', 1), ('Asleep', 'online', 0)]
+23:19:49 PASS owner's build: schema 14
+23:19:49 PASS owner's build: integrity and foreign keys ok
+23:19:50 d57_old lists exit 0 
+23:19:50 old: 0 failed
+[svrun] rc=0 in 37s (intD-d57old)
