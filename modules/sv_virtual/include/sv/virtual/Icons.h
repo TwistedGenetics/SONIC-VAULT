@@ -31,6 +31,19 @@ Result<IconImport> importIcon (Organiser& organiser, const std::filesystem::path
 Result<IconImport> importIconBytes (Organiser& organiser, std::string_view bytes, const std::string& originalName,
                                     const std::filesystem::path& iconFolder, const png::Limits& limits = {});
 
+/** Gives the node the person's PNG as its icon: imported and assigned as ONE undo step ("Change the icon of ..."), also when
+    it replaces another icon. The file is only read; the node keeps its icon when the file is later moved or deleted.
+    Taking an icon away, or going back to the default, is Organiser::setIcon (node, nothing): a node without an icon of its own
+    shows the default for its kind. */
+Result<IconImport> assignIcon (Organiser& organiser, NodeId node, const std::filesystem::path& file, const std::filesystem::path& iconFolder,
+                               const png::Limits& limits = {});
+
+/** Imported icons that nothing needs: no node, no library folder, no step of the undo history and no reference kept from a
+    backup. Only a list: nothing here deletes an icon. An error, not a shorter list, when the history cannot be read. (A backup
+    file carries its icons itself.) */
+struct UnusedIcon { std::int64_t id = 0; std::string sha256, originalName; };
+Result<std::vector<UnusedIcon>> unusedIcons (const Organiser& organiser);
+
 /** Stores checked PNG bytes in the icon folder (atomically; an existing correct copy is kept) without a
     database change. Used by importIconBytes and by restore inside its own transaction. */
 Result<std::filesystem::path> storeIconFile (db::Database& db, std::string_view bytes, const std::string& sha256, const std::filesystem::path& iconFolder);

@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include "OrgSupport.h"
 #include "sv/virtual/Backup.h"
+#include "sv/virtual/Destinations.h"
 #include "sv/virtual/Icons.h"
 #include "sv/virtual/Organiser.h"
 #include "sv/virtual/RecipeStoreAdapters.h"
@@ -862,4 +863,24 @@ TEST_CASE ("SV-BETA-013: stored rules of every version are written back byte for
     RestoreOptions add; add.iconFolder = s.icons;
     ORG_REQUIRE_OK (restore (o, *plan, add));
     CHECK (s.db->scalarInt ("SELECT count(*) FROM saved_queries WHERE query_json = '{\"version\":3,\"text\":\"Test123\",\"textMode\":\"exact\"}'") == 2);
+}
+
+TEST_CASE ("Groups: every node of a populated library is shown in at least one area; none is lost or changed, and no file is touched", "[organisation][groups][acceptance]")
+{
+    Source s;
+    Organiser o (*s.db);
+    const auto before = allAsStored (*s.db);
+    std::set<std::int64_t> shown;
+    for (auto a : { Area::groups, Area::collections, Area::packBuilder })
+    {
+        auto rows = areaTree (o, a);
+        ORG_REQUIRE_OK (rows);
+        std::set<std::int64_t> here;
+        for (auto& r : *rows) { CHECK (here.insert (r.id.value).second); shown.insert (r.id.value); }   // once in each
+    }
+    CHECK ((std::int64_t) shown.size() == s.db->scalarInt ("SELECT count(*) FROM collection_nodes"));
+    CHECK (unreachableNodes (o)->empty());
+    CHECK (destinations (o, "", 1000)->size() > 5);
+    CHECK (difference (before, allAsStored (*s.db)) == "");
+    CHECK (*s.audioBefore == LibraryFiles (s.root));
 }
