@@ -54,6 +54,7 @@ struct EditorDock
     std::function<juce::Rectangle<int>()> area;             // what an editor there has, or would have
     std::function<void (juce::Component*)> show;            // puts it there; nullptr: the lists are back
     std::function<bool()> taken;                            // another editor is there
+    std::function<juce::Rectangle<int>()> folderLists;      // on the screen: what a window of its own leaves uncovered if it can
 };
 
 class EditorHost final : public juce::DocumentWindow, public juce::DragAndDropContainer, private juce::Timer, private juce::FocusChangeListener
@@ -81,7 +82,14 @@ public:
     void bringForward();
     /** The person's choice, for editors opened from now on: a window of their own even where there is room. */
     static bool prefersWindow;
-    std::function<void()> onPlacementChosen;                 // prefersWindow was changed by the button (the app keeps it)
+    std::function<void()> onPlacementChosen;                 // prefersWindow or windowPlace was changed by the person (the app keeps them)
+    /** Where the person put or sized an editor's window last; empty: the app places it. From then on this wins. */
+    static juce::Rectangle<int> windowPlace;
+    /** The place for a window on a display: beside the folder lists when its smallest size fits there, else over as little of them as
+        possible; never outside the display. */
+    static juce::Rectangle<int> placeFor (juce::Rectangle<int> display, juce::Rectangle<int> folderLists);
+    void moved() override;
+    void resized() override;
 
     ~EditorHost() override;
 
@@ -239,7 +247,11 @@ private:
     std::vector<std::int64_t> markerFrames() const;
     EditorDock dock;
     std::unique_ptr<DockView> dockView;
-    juce::Rectangle<int> windowBounds;   // of its own window, for going back to it
+    bool placing = true;                 // the app moves the window, not the person
+    juce::uint32 placedAt = 0;
+    juce::Rectangle<int> displayArea() const;
+    void placeWindow();
+    void personMoved();
     std::optional<virt::Destination> to;
     editor::gui::SaveAndAddSection::Place toShown;
     std::optional<editor::gui::SaveAndAddSection::State::Done> done;

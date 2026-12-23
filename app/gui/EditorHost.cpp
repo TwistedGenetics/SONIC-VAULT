@@ -178,15 +178,8 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d, 
 
     setContentNonOwned (&window, false);
     setResizable (true, false);
-    setResizeLimits (W::minimumWidth, W::minimumHeight - W::titleBarHeight, 16384, 16384);
-    auto area = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() != nullptr
-                    ? juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userBounds.toNearestInt()
-                    : juce::Rectangle<int> (0, 0, 1680, 1050);
-    if (const float g = juce::Desktop::getInstance().getGlobalScaleFactor(); g > 1.0f) area = (area.toFloat() * (g / getDesktopScaleFactor())).toNearestInt();
-    const int w = juce::jlimit (W::minimumWidth, juce::jmax (W::minimumWidth, area.getWidth()), 1680);
-    const int h = juce::jlimit (W::minimumHeight - W::titleBarHeight, juce::jmax (W::minimumHeight - W::titleBarHeight, area.getHeight() - 40),
-                                1050 - W::titleBarHeight);
-    centreWithSize (w, h);
+    setResizeLimits (W::dockedMinimumWidth, W::dockedMinimumHeight, 16384, 16384);     // D-61: as small as inside the main window, where every control still has its place
+    placeWindow();
     connectSaveAndAdd();
     showIdentity();
     juce::Desktop::getInstance().addFocusChangeListener (this);
@@ -205,6 +198,7 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d, 
     midiPoll.startTimer (10);
     showTransport();
     showHonestly();
+    placing = false;
 }
 
 EditorHost::~EditorHost()
@@ -243,7 +237,12 @@ void EditorHost::fitDisplay()
     if (d == nullptr || isFullScreen()) return;
     const float k = juce::Desktop::getInstance().getGlobalScaleFactor() / getDesktopScaleFactor();   // the app's units to this window's
     const auto area = (d->userBounds.toFloat() * k).toNearestInt();
-    if (getWidth() > area.getWidth() || getHeight() > area.getHeight()) setBounds (getBounds().constrainedWithin (area));
+    if (getWidth() > area.getWidth() || getHeight() > area.getHeight())
+    {
+        const juce::ScopedValueSetter<bool> own (placing, true);
+        setBounds (getBounds().constrainedWithin (area));
+        placedAt = juce::Time::getMillisecondCounter();
+    }
 }
 
 void EditorHost::parentSizeChanged()

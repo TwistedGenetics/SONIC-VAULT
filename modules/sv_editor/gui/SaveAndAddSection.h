@@ -105,6 +105,7 @@ public:
     void choose (int i);
 
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
     void resized() override;
     void mouseMove (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
@@ -120,6 +121,7 @@ private:
     } outside;
     void read();
     void ask (const Row& row);
+    void checkNames();
     void finishName();
     void close();
     void step (int by);

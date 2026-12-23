@@ -746,7 +746,8 @@ int main (int argc, char** argv)
                                    juce::Time::getCurrentTime(), b, juce::Time::getCurrentTime(), 1, false);
             win.mouseDrag (drag);
             win.mouseUp (drag);
-            check (win.content().semitones == 5 && events.back().name == "pitch", "window: dragging the Semitones box up changes the transpose (+2 st per 16 px)");
+            // the drag is one undo step (D-59): the value's event, then value-drag 0 at its end
+            check (win.content().semitones == 5 && events.size() >= 2 && events[events.size() - 2].name == "pitch" && events.back().name == "value-drag" && events.back().a == 0, "window: dragging the Semitones box up changes the transpose (+2 st per 16 px)");
         }
         // collapse a module: the next module moves up by the body height
         const float before = win.modeBounds (0).getY();
@@ -943,6 +944,9 @@ int main (int argc, char** argv)
             int w = W::minimumWidth, h = W::minimumHeight;
             while (w > 900 && fits (w - 2, h, false)) w -= 2;
             const int smallestW = w;
+            docked.setSize (smallestW - 2, h);
+            std::printf ("docked: at %d wide: undo at x %d (the name needs %d), faults %s\n", smallestW - 2, docked.button ("Undo")->getX(), 62 + 14 + 39 + 14 + 90,
+                         quietly ([&] { return overlaps (docked).empty(); }) ? "none" : "yes");
             while (h > 500 && fits (smallestW, h - 2, false)) h -= 2;
             std::printf ("docked: the smallest layout with every control is %d x %d; the app uses %d x %d\n", smallestW, h, W::dockedMinimumWidth, W::dockedMinimumHeight);
             check (fits (W::dockedMinimumWidth, W::dockedMinimumHeight, true), "docked: nothing is cut or on another control at the size the app docks at");

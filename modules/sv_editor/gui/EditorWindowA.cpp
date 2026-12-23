@@ -1471,12 +1471,18 @@ void EditorWindowA::layoutChildren()
     // widths do not add up rounding errors along the row
     auto edge = [] (juce::Component& c, float x0, float x1, float y, float h) { c.setBounds ((int) std::lround (x0), (int) std::lround (y), (int) std::lround (x1) - (int) std::lround (x0), (int) std::lround (h)); };
     // Undo and Redo name their step as long as the sample's own name has room beside the row; else the tooltip names it
+    auto nameRoom = [&]
+    {
+        float row = 16 + 14;
+        for (auto* b : { &close, &placement, &exportButton, &render, &saveAs, &save, &redo, &undo }) if (b != &placement || placement.isVisible()) row += b->preferredWidthExact() + 14;
+        return g.toolbar.getWidth() - row - 62 - 53;
+    };
     undo.setText (undoText (true));
     redo.setText (redoText (true));
-    float row = 16 + 14;
-    for (auto* b : { &close, &placement, &exportButton, &render, &saveAs, &save, &redo, &undo }) if (b != &placement || placement.isVisible()) row += b->preferredWidthExact() + 14;
-    const bool named = g.toolbar.getWidth() - row - 62 - 53 >= 190;
+    for (auto* b : { &render, &save, &redo, &undo }) b->setShortcutShown (true);
+    const bool named = nameRoom() >= 190;
     if (! named) { undo.setText (undoText (false)); redo.setText (redoText (false)); }
+    if (nameRoom() < 190) for (auto* b : { &render, &save, &redo, &undo }) b->setShortcutShown (false);   // then the shortcuts (they are in the tooltips and menus)
     if (undo.isAvailable()) undo.setTooltip (named ? juce::String() : juce::String::fromUTF8 (undoText (true).c_str()));
     if (redo.isAvailable()) redo.setTooltip (named ? juce::String() : juce::String::fromUTF8 (redoText (true).c_str()));
     float x = g.toolbar.getRight() - 16;
@@ -1774,8 +1780,8 @@ void EditorWindowA::paint (juce::Graphics& g)
     g.fillAll (C.base);
     paintTitleAndToolbar (g, geo);
     paintLeft (g, geo);
-    paintVariations (g, geo);
     paintCentre (g, geo);
+    paintVariations (g, geo);
     paintRack (g, geo);
     paintDock (g, geo);
 }
@@ -1878,7 +1884,8 @@ void EditorWindowA::paintLeft (juce::Graphics& g, const Geometry& geo)
         }
         baseText (g, "Recipe versions", x, base, 15.5f, Weight::bold, C.ink);
         const std::string r = "saved with \xe2\x8c\x98S";
-        baseText (g, r, vh.getRight() - measureText (r, 14, Weight::medium), base, 14, Weight::medium, C.ink2);
+        if (const float at = vh.getRight() - measureText (r, 14, Weight::medium); at >= x + measureText ("Recipe versions", 15.5f, Weight::bold) + 8)   // not over the title in a narrow column
+            baseText (g, r, at, base, 14, Weight::medium, C.ink2);
     }
     // Save & Add: the title here (it collapses the section), the rest is the section's own
     const auto nv = geo.newVariation;
@@ -2128,7 +2135,14 @@ void EditorWindowA::paintRack (juce::Graphics& g, const Geometry& geo)
         {
             juce::Graphics::ScopedSaveState ss (g);
             g.reduceClipRegion (juce::Rectangle<float> (x, r.getY(), r.getRight() - 10 - statusW - 9 - x, r.getHeight()).toNearestInt());
-            baseText (g, s.value, x, base, 15, Weight::regular, C.ink2);
+            const float valueRoom = r.getRight() - 10 - statusW - 9 - x;
+            std::string value = s.value;
+            if (measureText (value, 15, Weight::regular) > valueRoom)      // shortened with an ellipsis, not cut through a digit
+            {
+                auto t = juce::String::fromUTF8 (value.c_str());
+                while (t.isNotEmpty() && measureText (value, 15, Weight::regular) > valueRoom) { t = t.dropLastCharacters (1); value = t.trimEnd().toStdString() + "\xe2\x80\xa6"; }
+            }
+            baseText (g, value, x, base, 15, Weight::regular, C.ink2);
         }
         statusAt (g, r.getRight() - 10, cy, word, s.on && ! unavailableNow, s.on && ! unavailableNow ? C.ink : C.ink2, s.on && ! unavailableNow ? C.sel : C.ink3);
         if (unavailableNow) g.endTransparencyLayer();
@@ -2192,15 +2206,16 @@ void EditorWindowA::paintRack (juce::Graphics& g, const Geometry& geo)
             // overflow in proportion to their widths, their text right-aligned and running past the left padding
             const std::string vals[2] = { fixed (model.tempoFrom, 1), fixed (model.tempoTo, 1) };
             float vws[2] = { measureText (vals[0], 19, Weight::semibold) + 22, measureText (vals[1], 19, Weight::semibold) + 22 };
-            const float natural = measureText ("Tempo", 14, Weight::semibold) + vws[0] + measureText ("\xe2\x86\x92", 15, Weight::regular) + vws[1]
-                                  + measureText ("BPM", 15, Weight::regular) + (float) transients.preferredWidth() + 5 * 8;
+            const bool words = bw >= 340;      // in a narrow rack the two words go, so that the values stay whole
+            const float natural = (words ? measureText ("Tempo", 14, Weight::semibold) + measureText ("BPM", 15, Weight::regular) + 16 : 0.f) + vws[0] + measureText ("\xe2\x86\x92", 15, Weight::regular) + vws[1]
+                                  + (float) transients.preferredWidth() + 3 * 8;
             if (const float over = natural - bw; over > 0)
             {
                 const float sum = vws[0] + vws[1];
                 for (auto& v : vws) v -= over * v / sum;
             }
             float x = bx;
-            x += baseText (g, "Tempo", x, baselineIn (rowY, 34, 14), 14, Weight::semibold, C.ink2) + 8;
+            if (words) x += baseText (g, "Tempo", x, baselineIn (rowY, 34, 14), 14, Weight::semibold, C.ink2) + 8;
             for (int k = 0; k < 2; ++k)
             {
                 const std::string& v = vals[k];
@@ -2210,14 +2225,15 @@ void EditorWindowA::paintRack (juce::Graphics& g, const Geometry& geo)
                 x += vw + 8;
                 if (k == 0) x += baseText (g, "\xe2\x86\x92", x, baselineIn (rowY, 34, 15), 15, Weight::regular, C.ink) + 8;
             }
-            baseText (g, "BPM", x, baselineIn (rowY, 34, 15), 15, Weight::regular, C.ink);
+            if (words) baseText (g, "BPM", x, baselineIn (rowY, 34, 15), 15, Weight::regular, C.ink);
             g.endTransparencyLayer();
             // .res: what the renderer does with this stage
             const float ry = rowY + 34 + 7;
             const bool requested = model.timeMode != 5;
             rich (g, requested ? "**Not rendered:** renderer 0.3.0 refuses stage 5b" : "Off: renderer 0.3.0 has no stage 5b yet",
                   bx, baselineIn (ry, 21, 15), 15, Weight::regular, C.ink2, Weight::bold, requested ? C.warnInk : C.ink);
-            baseText (g, "until S-5 passes (log-spectral distance > 4.0 dB).", bx, baselineIn (ry + 21, 21, 15), 15, Weight::regular, C.ink2);
+            const std::string until = "until S-5 passes (log-spectral distance > 4.0 dB).";
+            baseText (g, measureText (until, 15, Weight::regular) <= bw + 1 ? until : "until S-5 passes (distance > 4.0 dB).", bx, baselineIn (ry + 21, 21, 15), 15, Weight::regular, C.ink2);
         }
         if (it.kind == RackItem::effects && ! isCollapsed ("Effects"))
         {

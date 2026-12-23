@@ -425,6 +425,8 @@ public:
     UiButton (std::string text, Style style = Style::normal, std::string shortcut = {});
     void setText (std::string t) { text = std::move (t); repaint(); }
     const std::string& getText() const { return text; }
+    /** The shortcut beside the text (shown at first): left out where a row of buttons is short of room. */
+    void setShortcutShown (bool shown) { shortcutShown = shown; repaint(); }
     /** Unavailable: dimmed, a click does nothing, the reason is the tooltip. Empty reason: available. */
     void setUnavailable (std::string reason);
     bool isAvailable() const { return reason.empty(); }
@@ -437,6 +439,7 @@ public:
     void mouseUp (const juce::MouseEvent&) override;
 private:
     std::string text, shortcut, reason;
+    bool shortcutShown = true;
     Style style;
 };
 

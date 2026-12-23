@@ -247,7 +247,7 @@ public:
     static constexpr int minimumWidth = 1360, minimumHeight = 860;
     /** The smallest size inside the main window (D-61), without a title bar: every control is there, none cut or on another, with the
         side columns at their narrowest. Measured by the gallery (sv_editor_gui_gallery, "docked"), which fails one step below it. */
-    static constexpr int dockedMinimumWidth = 1248, dockedMinimumHeight = 748;
+    static constexpr int dockedMinimumWidth = 1220, dockedMinimumHeight = 748;
 
     EditorWindowA();
     void setContent (Content c);

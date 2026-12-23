@@ -248,8 +248,8 @@ void SaveAndAddSelfTest::Impl::steps()
         auto& p = ew().placePicker();
         type (p.dividerNameField(), "Next Track");
         type (p.folderNameField(), "Breaks");
-        click (p.createButton());
     });
+    on ([&] { click (ew().placePicker().createButton()); });
     on ([&]
     {
         const auto& s = ew().saveAndAdd().state();

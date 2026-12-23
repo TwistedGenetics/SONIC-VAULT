@@ -173,14 +173,13 @@ DestinationPicker::DestinationPicker()
     juce::Desktop::getInstance().addGlobalMouseListener (&outside);
     styleField (search, 16);
     search.setTitle ("Search folders, collections and packs");
-    search.setTextToShowWhenEmpty ("Search folders, collections, packs", Theme::colours().ink3);
     search.addKeyListener (&keys);
     search.onTextChange = [this] { read(); };
     for (auto* f : { &folderName, &dividerName })
     {
         styleField (*f, 16);
         f->addKeyListener (&keys);
-        f->onTextChange = [this] { create.setUnavailable (folderName.getText().trim().isEmpty() || (dividerName.isVisible() && dividerName.getText().trim().isEmpty()) ? "Type a name first." : ""); };
+        f->onTextChange = [this] { checkNames(); };
     }
     folderName.setTitle ("Folder name");
     dividerName.setTitle ("Divider name");
@@ -266,8 +265,15 @@ void DestinationPicker::ask (const Row& row)
     (row.kind == Row::Kind::createDivider ? dividerName : folderName).grabKeyboardFocus();
 }
 
+void DestinationPicker::checkNames()
+{
+    const bool missing = folderName.getText().trim().isEmpty() || (dividerName.isVisible() && dividerName.getText().trim().isEmpty());
+    create.setUnavailable (missing ? "Type a name first." : "");
+}
+
 void DestinationPicker::finishName()
 {
+    checkNames();      // the fields tell of a change a moment later than the key that ends the typing
     if (! asking || ! create.isAvailable()) return;
     std::vector<std::string> names;
     if (asking->kind == Row::Kind::createDivider) names.push_back (dividerName.getText().trim().toStdString());
@@ -361,6 +367,13 @@ void DestinationPicker::paint (juce::Graphics& g)
         g.setColour (C.ink3.withAlpha (0.6f));
         g.fillRoundedRectangle (r.getRight() - 7, y, 4, len, 2.f);
     }
+}
+
+// JUCE drops a field's hint as soon as it has the keyboard, which this one always has
+void DestinationPicker::paintOverChildren (juce::Graphics& g)
+{
+    if (! asking && search.isEmpty())
+        line (g, "Search folders, collections, packs", search.getBounds().toFloat().withTrimmedLeft (14), 16, Weight::regular, Theme::colours().ink3);
 }
 
 void DestinationPicker::mouseMove (const juce::MouseEvent& e)

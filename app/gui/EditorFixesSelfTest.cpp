@@ -85,14 +85,21 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         f.loadFileAsData (b);
         sources.emplace_back (f, b);
     }
-    void open (std::int64_t id, std::unique_ptr<EditorHost>& into)
+    void open (std::int64_t id, std::unique_ptr<EditorHost>& into, std::optional<std::int64_t> edited = std::nullopt)
     {
         into.reset();
         EditorHost::openAsync (*model, id, [this, &into] (std::unique_ptr<EditorHost> h, std::string error)
         {
             if (! h) check (false, "the editor opens: " + error);
             into = std::move (h);
-        });
+        }, edited);
+    }
+    /** The edited version of an original saved last: what opening the original gave until SV-ENG-007 was switched on (D-61). Now that is a new
+        edit, so a check about a saved one opens it by its own id, as its row does. */
+    std::optional<std::int64_t> lastSaved (std::int64_t original)
+    {
+        const auto id = number ("SELECT COALESCE((SELECT id FROM virtual_samples WHERE trashed_at IS NULL AND source_sample_id = " + std::to_string (original) + " ORDER BY updated_at DESC, id DESC LIMIT 1), 0)");
+        return id != 0 ? std::optional<std::int64_t> (id) : std::nullopt;
     }
     W& win() { return host->editorWindow(); }
     static juce::MouseEvent mouse (juce::Component& c, juce::Point<float> p, juce::Point<float> down, bool dragged, juce::ModifierKeys mods = juce::ModifierKeys::leftButtonModifier, int clicks = 1)
@@ -502,7 +509,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
     /** 006: the slicer says when Sensitivity changes nothing for this sample; stored markers open as they were stored. */
     void stored()
     {
-        now ([this] { open (stereoId, host); });
+        now ([this] { open (stereoId, host, lastSaved (stereoId)); });
         until ("the editor for the stored markers", [this] { return host != nullptr; });
         now ([this]
         {
@@ -531,7 +538,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             const virt::WriteGuard mayWrite = [] { return std::optional<std::string>(); };
             const auto r = virt::saveSliceMarkers (model->organisation(), mayWrite, id, old);
             check (r.ok(), "006: the markers of an earlier version are stored");
-            open (stereoId, host);
+            open (stereoId, host, id);
         });
         until ("the editor with the stored markers", [this] { return host != nullptr; });
         now ([this]

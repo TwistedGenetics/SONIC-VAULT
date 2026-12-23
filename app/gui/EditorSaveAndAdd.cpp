@@ -27,6 +27,53 @@ std::string withoutNumber (const std::string& name)
 } // namespace
 
 bool EditorHost::prefersWindow = false;
+juce::Rectangle<int> EditorHost::windowPlace;
+
+// ------------------------------------------------------------------------------------------ the place of a window of its own
+juce::Rectangle<int> EditorHost::displayArea() const
+{
+    const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+    if (d == nullptr) return { 0, 0, 1680, 1050 };
+    const float k = juce::Desktop::getInstance().getGlobalScaleFactor() / getDesktopScaleFactor();   // the app's units to this window's (43 b)
+    return (d->userBounds.toFloat() * k).toNearestInt();
+}
+
+juce::Rectangle<int> EditorHost::placeFor (juce::Rectangle<int> display, juce::Rectangle<int> lists)
+{
+    constexpr int title = 40, smallestW = W::dockedMinimumWidth, smallestH = W::dockedMinimumHeight;     // title: room for the system's
+    const int h = juce::jlimit (smallestH, juce::jmax (smallestH, display.getHeight() - title), 1050 - W::titleBarHeight);
+    const int widest = juce::jlimit (smallestW, juce::jmax (smallestW, display.getWidth()), 1680);
+    const int y = display.getY() + juce::jmax (title, (display.getHeight() - h) / 2 + title / 2);
+    if (lists.isEmpty() || ! lists.intersects (display)) return { display.getX() + (display.getWidth() - widest) / 2, y, widest, h };
+    const int beside = display.getRight() - lists.getRight();
+    const int w = beside >= smallestW ? juce::jmin (beside, widest) : smallestW;
+    return { beside >= smallestW ? lists.getRight() : juce::jmax (display.getX(), display.getRight() - w), y, w, h };
+}
+
+void EditorHost::placeWindow()
+{
+    const juce::ScopedValueSetter<bool> own (placing, true);
+    const auto display = displayArea();
+    juce::Rectangle<int> lists;
+    if (dock.folderLists)
+        lists = (dock.folderLists().toFloat() * (juce::Desktop::getInstance().getGlobalScaleFactor() / getDesktopScaleFactor())).toNearestInt();
+    auto at = placeFor (display, lists);
+    if (! windowPlace.isEmpty())
+        at = windowPlace.withSize (juce::jmax (windowPlace.getWidth(), W::dockedMinimumWidth), juce::jmax (windowPlace.getHeight(), W::dockedMinimumHeight)).constrainedWithin (display);
+    setBounds (at);
+    placedAt = juce::Time::getMillisecondCounter();
+}
+
+void EditorHost::personMoved()
+{
+    // the system answers the app's own moves too, a moment later: those are not the person's
+    if (placing || docked() || ! isVisible() || isFullScreen() || isMinimised() || juce::Time::getMillisecondCounter() - placedAt < 1000) return;
+    windowPlace = getBounds();
+    if (onPlacementChosen) onPlacementChosen();
+}
+
+void EditorHost::moved() { juce::DocumentWindow::moved(); personMoved(); }
+void EditorHost::resized() { juce::DocumentWindow::resized(); personMoved(); }
 
 // ------------------------------------------------------------------------------------------ inside the main window, or not
 bool EditorHost::DockView::keyPressed (const juce::KeyPress& k)
@@ -59,7 +106,7 @@ void EditorHost::setDocked (bool inside)
     window.placePicker().dismiss();
     if (inside)
     {
-        windowBounds = getBounds();
+        const juce::ScopedValueSetter<bool> own (placing, true);
         clearContentComponent();
         dockView = std::make_unique<DockView> (window);
         setVisible (false);
@@ -68,11 +115,13 @@ void EditorHost::setDocked (bool inside)
     }
     else
     {
+        const juce::ScopedValueSetter<bool> own (placing, true);
         leaveDock();
         setContentNonOwned (&window, false);
-        if (! windowBounds.isEmpty()) setBounds (windowBounds);
+        placeWindow();                   // where the person last had one, else clear of the folder lists as they are now
         setVisible (true);
         fitDisplay();
+        placedAt = juce::Time::getMillisecondCounter();
         toFront (true);
     }
     window.grabKeyboardFocus();
