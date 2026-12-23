@@ -156,6 +156,8 @@ public:
     /** Stage 7: baked crossfade at the loop end (source frames; the loop must be on). Refused when it
         does not fit in the rendered order. */
     EditResult setLoopCrossfade (std::int64_t frames, recipe::Curve curve);
+    /** The longest crossfade, at most `wanted`, that the recipe's loop has room for (0: none), in source frames. */
+    static std::int64_t fittingCrossfade (recipe::Recipe r, std::int64_t wanted);
     /** Stage 5a (repitch). The renderer uses transpose and cents only; when a target note is shown it
         is kept equal to root + transpose (doc 09 §4.2). */
     EditResult setTranspose (std::int64_t semitones, double cents);
@@ -255,7 +257,10 @@ public:
 
 private:
     struct Entry { std::string label; recipe::Recipe recipe; std::vector<SliceMarker> slices; };
-    EditResult commit (recipe::Recipe next, const std::string& label, EditResult result = {});
+    /** One undo step. `fit` (every edit but loading a whole recipe): what the edit leaves too long is shortened in the same step (D-59):
+        the fades when the sound becomes shorter, a loop crossfade the edit itself did not set when it has less room. */
+    EditResult commit (recipe::Recipe next, const std::string& label, EditResult result = {}, bool fit = true);
+    void fitToEdit (recipe::Recipe& next, EditResult& result) const;
     EditResult commitSlices (std::vector<SliceMarker> next, const std::string& label, EditResult result = {});
     void setMarkers (std::vector<SliceMarker> next);   // markers and slicePoints together
     std::int64_t snappedBack (std::int64_t frame, std::int64_t snapBack, dsp::Slope slope, EditResult& result) const;

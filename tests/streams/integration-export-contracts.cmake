@@ -5,9 +5,10 @@ add_executable(sv_tests_integration_export_contracts ${PROJECT_SOURCE_DIR}/tests
   ${PROJECT_SOURCE_DIR}/tests/integration/export-contracts/test_export_end_to_end.cpp
   ${PROJECT_SOURCE_DIR}/tests/integration/export-contracts/test_contracts_real_providers.cpp
   ${PROJECT_SOURCE_DIR}/tests/integration/export-contracts/test_export_service.cpp
-  ${PROJECT_SOURCE_DIR}/tests/integration/export-contracts/test_dither_policy.cpp)
+  ${PROJECT_SOURCE_DIR}/tests/integration/export-contracts/test_dither_policy.cpp
+  ${PROJECT_SOURCE_DIR}/tests/integration/export-contracts/test_save_and_add.cpp)
 target_link_libraries(sv_tests_integration_export_contracts PRIVATE
-  sv_export_app sv_export sv_virtual sv_editor sv_render sv_recipe sv_ml sv_library sv_search sv_db sv_audio_io sv_platform sv_core
+  sv_synthetic sv_export_app sv_export sv_virtual sv_editor sv_render sv_recipe sv_ml sv_library sv_search sv_db sv_audio_io sv_platform sv_core
   Catch2::Catch2 sv_build_flags)
 target_compile_definitions(sv_tests_integration_export_contracts PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_include_directories(sv_tests_integration_export_contracts PRIVATE

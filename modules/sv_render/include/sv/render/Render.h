@@ -154,8 +154,9 @@ std::int64_t outputFrames (const recipe::Recipe& r);
     the render when write_loop_points and an enabled loop; the root when write_root_note and a root note, as
     the note the output sounds (root + transpose, as virtual_samples.out_root_midi; fine cents are not a
     note), absent outside 0..127. Never invented. A write_ field the recipe lacks
-    counts as true (the schema's default). The recipe is one checkRenderable() accepts. */
-contracts::SampleMetadata recipeMetadata (const recipe::Recipe& r);
+    counts as true (the schema's default). The recipe is one checkRenderable() accepts.
+    sourceRoot (D-59): the source's established root; it stands in for the recipe's when that holds none, moved the same way. */
+contracts::SampleMetadata recipeMetadata (const recipe::Recipe& r, std::optional<int> sourceRoot = std::nullopt);
 std::optional<std::int64_t> sourceToOutputBoundary (const recipe::Recipe& r, std::int64_t sourceBoundary);
 /** The inverse (exact without repitch; with repitch, rounded the same way). */
 std::optional<std::int64_t> outputToSourceBoundary (const recipe::Recipe& r, std::int64_t outputBoundary);

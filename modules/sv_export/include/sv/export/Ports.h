@@ -43,6 +43,9 @@ struct ItemInfo
     std::string sourceContentHash;        // C1 hash text "xxh3-128:<32 hex>" of the file's bytes (sample_files.content_hash)
     std::string sourcePcmHash;            // C1 hash text of the canonical PCM (sample_files.audio_hash, sv-pcm-f32le/1)
     std::string recipeHash;               // virtual samples: SHA-256 hex of the canonical recipe
+    /** Virtual samples (D-59, ADR-0037): the established root note of the source, before the recipe moves it; what the file states when
+        the recipe holds none. Not rootMidi, which stays empty for a virtual sample (names, kits, programs and pack QA read that). */
+    std::optional<int> sourceRoot;
     std::optional<std::string> category;
     std::optional<double> tempo;
     std::optional<std::string> key;

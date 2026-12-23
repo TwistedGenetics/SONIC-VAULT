@@ -141,6 +141,7 @@ Result<EditorAudioFile> writeEditorAudio (const EditorAudioRequest& rq, const fs
     auto settings = exp::renderSettingsFor (format);
     settings.sampleRate = 0;   // as rendered
     settings.channels = 0;
+    settings.sourceRoot = rq.sourceRoot;
     render::FileRenderer renderer (rq.libraryRoots);
     contracts::CancelToken token;
     auto made = renderer.render (source, rq.recipe, settings, job, token);

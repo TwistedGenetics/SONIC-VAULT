@@ -221,6 +221,8 @@ private:
     void askExportAudio (EditorAudioFormat);
     void exportAudioTo (std::filesystem::path folder, std::string name, EditorAudioFormat, bool replace);
     std::vector<std::filesystem::path> libraryRoots() const;
+    std::optional<int> sourceRoot() const;   // the source's established root note, for the files made from the edit (D-59)
+    std::string dragWanted() const;
     std::string dragReadyFor, dragRendering;
     std::filesystem::path dragReady;
     std::unique_ptr<juce::FileChooser> chooser;

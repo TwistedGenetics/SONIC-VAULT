@@ -13,6 +13,7 @@
 //
 // The source file is only read (rule 1): through C1 (sv::audio::PcmReader), never written.
 #include "sv/editor/EditorController.h"
+#include "sv/editor/Opening.h"
 #include "sv/editor/RecipeStore.h"
 #include "sv/engine/Audition.h"
 #include "sv/waveform/Levels.h"
@@ -56,11 +57,11 @@ public:
     /** The PCM hash and the waveform levels of a decoded source: two passes over it (worker thread). */
     static DecodedSource prepare (std::shared_ptr<const render::SourcePcm>);
 
-    /** Opens a virtual sample of the source: `virtualId`, else the newest one made from it, else a new one
-        (a neutral recipe, saved at the first Save). Message thread: no pass over the audio here (the hash
+    /** Opens a virtual sample of the source: `virtualId`, else what `rule` says (Opening.h): as today the newest one made from it,
+        else a new one (a neutral recipe, saved at the first Save). Message thread: no pass over the audio here (the hash
         is the decoded source's). */
     static Result<std::unique_ptr<EditorDocument>> open (db::Database&, SourceInfo, DecodedSource,
-                                                         std::optional<std::int64_t> virtualId = std::nullopt);
+                                                         std::optional<std::int64_t> virtualId = std::nullopt, OpenRule rule = openRuleInForce);
 
     EditorController& controller() { return *ctl; }
     const SourceInfo& source() const { return src; }

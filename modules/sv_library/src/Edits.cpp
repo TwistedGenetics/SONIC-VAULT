@@ -141,6 +141,18 @@ bool rootNoteConflicts (db::Database& db, std::int64_t id, int chosen)
                .bind (1, id).bind (2, (std::int64_t) ((chosen % 12 + 12) % 12)).step();
 }
 
+bool isEstablishedRootSource (std::string_view s) { return s == "user_override" || s == "user_confirmed" || s == "embedded" || s == "filename"; }
+
+std::optional<EstablishedRoot> establishedRootNote (db::Database& db, std::int64_t id)
+{
+    auto a = db.prepare ("SELECT value_num, source FROM sample_attributes WHERE sample_id = ?1 AND attr_key = 'root_note' AND value_state = 'known'");
+    a.bind (1, id);
+    if (! a.step() || a.isNull (0) || ! isEstablishedRootSource (a.text (1))) return std::nullopt;
+    const int midi = (int) std::lround (a.real (0));
+    if (midi < 0 || midi > 127) return std::nullopt;
+    return EstablishedRoot { midi, a.text (1) };
+}
+
 std::optional<std::string> rootNoteConflictText (db::Database& db, std::int64_t id, bool c4)
 {
     auto a = db.prepare ("SELECT value_num, source, has_conflict FROM sample_attributes WHERE sample_id = ?1 AND attr_key = 'root_note' AND value_state = 'known'");

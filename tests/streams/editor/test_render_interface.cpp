@@ -223,3 +223,43 @@ TEST_CASE ("render/1.2: a render already in place under its key is kept; a desti
     for (const auto& e : std::filesystem::directory_iterator (blocked.path)) names.push_back (e.path().filename().string());
     CHECK (names == std::vector<std::string> { dest.filename().string() });   // only the folder: no partial file
 }
+
+TEST_CASE ("render/1.4 (D-59, ADR-0037): without a source root every key is the one of render/1.3, so renders made before stay valid; with one only the settings hash differs", "[editor][render][d59]")
+{
+    // The digests were computed with the sources of 3e40c8d6 (render/1.3, the build the owner has), by a program compiled from them alone.
+    const char* const keys13[] = { "77131387b9b92448c645e414a8ad12fc0eda08bddd269a0b09af14490dcdf7ed",     // nothing to write
+                                   "450e14c47132e2c9ee915c5135dccb670b85e11ede2158364533b2c3e6eeb09f",     // a loop
+                                   "4f4443b6aec301f1e7b84ef2d825d0831c5e62548e43639036a91b8e1493e066" };   // a loop and the recipe's own root
+    auto r = sv::recipe::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", "xxh3-128:00112233445566778899aabbccddeeff", 44100, 2, 88200 });
+    r.pitch.transposeSemitones = 3;
+    r.region.endFrame = 44100;
+    sv::contracts::PcmInfo info;
+    info.pcmHash = r.source.audioHash;
+    info.sampleRate = 44100;
+    info.channels = 2;
+    info.frames = 88200;
+    const sv::render::FileRenderer renderer;
+    for (int c = 0; c < 3; ++c)
+    {
+        INFO ("case " << c);
+        if (c >= 1) { r.loop.enabled = true; r.loop.startFrame = 0; r.loop.endFrame = 44100; r.loop.mode = sv::recipe::LoopMode::forward; }
+        if (c == 2) r.pitch.rootNote = sv::recipe::Nullable<sv::recipe::RootNote>::of ({ 48, sv::recipe::RootSource::user });
+        sv::contracts::RenderSettings s;
+        s.bitDepth = 16;
+        s.ditherMode = "tpdf";
+        s.writeRecipeMetadata = true;
+        const auto without = renderer.keyFor (info, r, s);
+        REQUIRE (without.ok());
+        CHECK (sv::contracts::renderKeyDigest (*without) == keys13[c]);
+        s.sourceRoot = 40;
+        const auto with = renderer.keyFor (info, r, s);
+        REQUIRE (with.ok());
+        CHECK (with->recipeHash == without->recipeHash);
+        CHECK ((with->settingsHash == without->settingsHash) == (c == 2));                 // the recipe's own root wins
+        s.writeRecipeMetadata = false;                                                    // an intermediate render states nothing
+        const auto intermediate = renderer.keyFor (info, r, s);
+        s.sourceRoot.reset();
+        REQUIRE (intermediate.ok());
+        CHECK (intermediate->settingsHash == renderer.keyFor (info, r, s)->settingsHash);
+    }
+}

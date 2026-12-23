@@ -424,7 +424,9 @@ Applied EditorController::stage (const std::string& n, bool on)
         auto a = applyEdit (label ("Loop on", std::string (toString (keep.mode.value_or (LoopMode::forward)))), [&]
         {
             auto x = edit.setLoop (s, e, keep.mode.value_or (LoopMode::forward));
-            if (x.ok() && keep.crossfadeFrames.value_or (0) > 0) x = edit.setLoopCrossfade (*keep.crossfadeFrames, keep.crossfadeCurve.value_or (Curve::linear));
+            if (x.ok() && keep.crossfadeFrames.value_or (0) > 0)
+                if (const auto fits = EditSession::fittingCrossfade (edit.recipe(), *keep.crossfadeFrames); fits > 0)
+                    x = edit.setLoopCrossfade (fits, keep.crossfadeCurve.value_or (Curve::linear));
             return x;
         });
         if (a.kind == Applied::Kind::recipe) savedLoop.reset();
@@ -450,8 +452,9 @@ Applied EditorController::stage (const std::string& n, bool on)
         const auto keep = *savedFades;
         auto a = applyEdit (label ("Fades on"), [&]
         {
-            auto x = edit.setFadeIn (keep.first.frames, keep.first.curve, keep.first.shape);
-            return x.ok() ? edit.setFadeOut (keep.second.frames, keep.second.curve, keep.second.shape) : x;
+            const auto longest = render::outputFrames (edit.recipe());   // the sound may have become shorter meanwhile (D-59)
+            auto x = edit.setFadeIn (std::min (keep.first.frames, longest), keep.first.curve, keep.first.shape);
+            return x.ok() ? edit.setFadeOut (std::min (keep.second.frames, longest), keep.second.curve, keep.second.shape) : x;
         });
         if (a.kind == Applied::Kind::recipe) savedFades.reset();
         return a;

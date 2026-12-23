@@ -1,0 +1,30 @@
+[svrun] 15:18:54 waiting for slot (d59-save-add)
+[svrun] 15:25:10 running (d59-save-add)
+OK: 2 items, 0 programs; 0 compared with sources, 0 metadata chunk lists compared; readers: manifest structure (standard library); JSON schema (jsonschema); RIFF walker (this script); Python wave (2 files; 0 float files it cannot read); ffprobe: ffprobe version 6.1.1-3ubuntu5 Copyright (c) 2007-2023 the FFmpeg developers (2 files)
+OK: 2 items, 0 programs; 0 compared with sources, 0 metadata chunk lists compared; readers: manifest structure (standard library); JSON schema (jsonschema); RIFF walker (this script); Python wave (2 files; 0 float files it cannot read); ffprobe: ffprobe version 6.1.1-3ubuntu5 Copyright (c) 2007-2023 the FFmpeg developers (2 files)
+Filters: [d59]
+Randomness seeded to: 4115417639
+save & add, 1 channel(s), channel 1, bar 1: 856.22 Hz (expected 856.23), -3.000 dB re the source's tone (expected -3.000)
+save & add, 1 channel(s), channel 1, bar 2: 987.04 Hz (expected 987.04), -3.001 dB re the source's tone (expected -3.000)
+save & add, 2 channel(s), channel 1, bar 1: 856.22 Hz (expected 856.23), -3.000 dB re the source's tone (expected -3.000)
+save & add, 2 channel(s), channel 1, bar 2: 987.04 Hz (expected 987.04), -3.001 dB re the source's tone (expected -3.000)
+save & add, 2 channel(s), channel 2, bar 1: 1284.34 Hz (expected 1284.34), -3.000 dB re the source's tone (expected -3.000)
+save & add, 2 channel(s), channel 2, bar 2: 1480.56 Hz (expected 1480.56), -3.000 dB re the source's tone (expected -3.000)
+save & add, the check before an export with a missing source:
+source-offline: 'One bar' is offline; it will be reported as failed
+blocked: pack QA: Pack/One bar.wav: the source of 'One bar' is offline (/tmp/sv-test-01a2a381-c64f-71c4-9de8-20b4a24be654/Library/Breaks/Four Bar Break.wav)
+folder rows: 5,000 items (2,500 variations, each with its own recipe): 29.1 ms, the best of 5 (this machine, this build)
+===============================================================================
+All tests passed (3021 assertions in 9 test cases)
+
+1 ch: 100908 frames (expected 100908), 44100 Hz, 16 bit
+  channel 1 bar 1: 856.239 Hz (expected 856.229, +0.020 cent), -3.000 dB (expected -3.000)
+  channel 1 bar 2: 987.037 Hz (expected 987.042, -0.009 cent), -3.001 dB (expected -3.000)
+  root 51 loop (0, 100907) (expected 51, 0 to 100907)
+2 ch: 100908 frames (expected 100908), 44100 Hz, 16 bit
+  channel 1 bar 1: 856.239 Hz (expected 856.229, +0.020 cent), -3.000 dB (expected -3.000)
+  channel 1 bar 2: 987.037 Hz (expected 987.042, -0.009 cent), -3.001 dB (expected -3.000)
+  channel 2 bar 1: 1284.338 Hz (expected 1284.344, -0.008 cent), -3.001 dB (expected -3.000)
+  channel 2 bar 2: 1480.555 Hz (expected 1480.563, -0.009 cent), -3.001 dB (expected -3.000)
+  root 51 loop (0, 100907) (expected 51, 0 to 100907)
+[svrun] rc=0 in 12s (d59-save-add)
