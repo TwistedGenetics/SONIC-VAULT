@@ -258,6 +258,7 @@ void EditorHost::showIdentity()
     c.titleDetail = doc->titleDetail();
     c.renderKey = doc->controller().view().renderKey;
     c.dragFileName = doc->name() + ".wav";
+    c.newEdit = ! doc->virtualSample().has_value();
     if (doc->virtualSample()) c.variations.clear(); else c.variations = variations;   // SV-ENG-007: a new edit names the versions there are
     c.versions.clear();
     const auto& vs = doc->versions();

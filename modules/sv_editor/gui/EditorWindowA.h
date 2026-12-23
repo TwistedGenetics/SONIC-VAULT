@@ -180,6 +180,7 @@ public:
         std::vector<VersionList::Version> versions;
         int openVersion = 0;
         std::string recipeId, renderKey, dragFileName;
+        bool newEdit = false;                         // an original opened: "New edit of", not a saved virtual sample
         /** The edited versions of the original that is open (D-59, SV-ENG-007): offered by name above the waveform. Empty: no line. */
         struct Variation { std::int64_t id = 0; std::string name; };
         std::vector<Variation> variations;

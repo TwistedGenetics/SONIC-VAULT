@@ -1814,7 +1814,8 @@ void EditorWindowA::paintTitleAndToolbar (juce::Graphics& g, const Geometry& geo
     const float nameH = lineHeight (20), ofH = lineHeight (15), top = cy - (nameH + ofH) / 2;
     // .ident (flex 0 1 auto, min-width 0) shrinks with an ellipsis before anything else; below 100 px the
     // lock chip keeps only its icon (its words are the tooltip-free text of the chip, shown in full when there is room)
-    const std::string of = "Virtual sample of **" + model.sourceFile + "**";
+    const std::string what = model.newEdit ? "New edit of " : "Virtual sample of ";
+    const std::string of = what + "**" + model.sourceFile + "**";
     const float identNatural = std::max (measureText (model.sampleName, 20, Weight::bold), richWidth (of, 15, Weight::regular, Weight::bold));
     float lw = 11 + 17 + 7 + measureText (model.lockText, 15, Weight::semibold) + 11;
     const float room = (float) undo.getX() - 14 - x;
@@ -1832,7 +1833,7 @@ void EditorWindowA::paintTitleAndToolbar (juce::Graphics& g, const Geometry& geo
         {
             g.setColour (C.ink2);
             g.setFont (Theme::font (15));
-            g.drawText (juce::String::fromUTF8 (("Virtual sample of " + model.sourceFile).c_str()), juce::Rectangle<float> (x, top + nameH, identW, ofH), juce::Justification::centredLeft, true);
+            g.drawText (juce::String::fromUTF8 ((what + model.sourceFile).c_str()), juce::Rectangle<float> (x, top + nameH, identW, ofH), juce::Justification::centredLeft, true);
         }
     }
     x += juce::jmax (0.f, identW) + 14;
