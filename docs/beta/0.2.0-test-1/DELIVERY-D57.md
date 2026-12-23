@@ -1,6 +1,6 @@
 # Delivery of the corrective round (D-57, section 10)
 
-**Mac build ready, 23 December 2026, 05:30 UTC; two of the five CI jobs still run (section 1).** An engineering test build, not an approved beta. Nothing was merged into `main`, no beta branch was made and
+**Mac build ready, 23 December 2026, 05:30 UTC; all five CI jobs finished by 06:08 UTC (section 1).** An engineering test build, not an approved beta. Nothing was merged into `main`, no beta branch was made and
 nothing was run on the owner's computers.
 
 | # | Item | Where |
@@ -37,8 +37,8 @@ CI run 280 of `3e40c8d6`:
 | macOS, app and 832 tests | 4 fail, the intended ones. All app self-tests: 0 failed. DMG check passed. The two screens above differ |
 | Windows, libraries and tests | the same 4 |
 | Linux, app and screens | app self-tests 0 failed; the two screens |
-| macOS ThreadSanitizer | running; on `b8bbeeae` (same product code but `removeFilter`) only the same 4, no report |
-| Linux sanitizers | running; on `b8bbeeae` stopped by its time limit before the end |
+| macOS ThreadSanitizer, 829 tests | the same 4; no data race reported |
+| Linux AddressSanitizer and UBSan, 827 tests | the same 4; no report in Sonic Vault code |
 
 Not run on the Mac of the CI: the editor window inside the display at 115 % (its display is too small) and one keyboard check of the selection
 (Command-A and Escape with the keyboard in the sidebar). Both pass on Linux.

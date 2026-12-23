@@ -3,12 +3,12 @@
 Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any interruption, read this first, then act on
 "Exact next actions". History is in `SESSION-2026-12-14.md`; the model is in `ADAPTIVE-MODEL.md`.
 
-**Updated:** 23 December 2026, 05:30 UTC. **State: RUNNING** (two CI jobs), then waiting for the owner's retest.
+**Updated:** 23 December 2026, 06:21 UTC. **State: PAUSED**, waiting for the owner's retest of `3e40c8d6`.
 
 **Newest facts (they replace older lines below):** the Mac build is ready: `3e40c8d6`, run 280 (id 51250512302), DMG SHA-256 `a69146ff...`; everything is
-in `docs/beta/0.2.0-test-1/DELIVERY-D57.md`. Its macOS, Windows and Linux app jobs show only the 4 intended failures and the 2 screens that wait
-for the owner. Still running: macOS ThreadSanitizer and Linux sanitizers. `main` and the Phase 1 beta are untouched; no beta branch. Next: read the
-two jobs, then only corrections from the owner's retest.
+in `docs/beta/0.2.0-test-1/DELIVERY-D57.md`. All five jobs show only the 4 intended failures; the
+comparison also shows the 2 screens that wait for the owner. No sanitizer report in Sonic Vault code. `main` and the Phase 1 beta are untouched; no beta
+branch. Next: corrections from the owner's retest only.
 
 ## Objective (D-57)
 
