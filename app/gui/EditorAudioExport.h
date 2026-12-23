@@ -14,6 +14,7 @@
 #include <atomic>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -36,6 +37,8 @@ struct EditorAudioRequest
     std::vector<std::filesystem::path> libraryRoots;   // refused as destinations (rule 1)
     std::filesystem::path sourceFile;                  // never a target
     bool replace = false;                              // the user confirmed replacing the file of that name
+    /** The source's established root note (library::establishedRootNote), for a recipe that holds none (D-59, ADR-0037). */
+    std::optional<int> sourceRoot {};
 };
 
 struct EditorAudioFile

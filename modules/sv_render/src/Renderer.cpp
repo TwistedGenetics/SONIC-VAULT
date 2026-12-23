@@ -213,7 +213,7 @@ Result<RenderKey> FileRenderer::keyFor (const PcmInfo& info, const recipe::Recip
     if (auto ok = checkSource (info, r, options); ! ok) return ok.error();
     auto resolved = resolveSettings (settings, r.source.sampleRate, (int) channelsOut (r));
     if (! resolved) return resolved.error();
-    if (settings.writeRecipeMetadata) resolved->metadata = recipeMetadata (r);
+    if (settings.writeRecipeMetadata) resolved->metadata = recipeMetadata (r, settings.sourceRoot);
     return RenderKey { info.pcmHash, recipe::recipeHash (r), settingsHash (*resolved), std::string (rendererVersion) };
 }
 
@@ -237,13 +237,13 @@ Result<RenderReport> FileRenderer::renderWithReport (const PcmSource& source, co
     const auto& audio = *rendered;
     auto resolved = resolveSettings (settings, audio.sampleRate, (int) audio.channels.size());
     if (! resolved) return resolved.error();
-    if (settings.writeRecipeMetadata) resolved->metadata = recipeMetadata (r);
+    if (settings.writeRecipeMetadata) resolved->metadata = recipeMetadata (r, settings.sourceRoot);
     if (settingsHash (*resolved) != key->settingsHash)   // the rendered format must be the one keyFor() assumed
         return Error { "internal_error", "the render's format (" + std::to_string (audio.sampleRate) + " Hz, " + std::to_string (audio.channels.size())
                                          + " channels) is not the one its key was computed for" };
     auto written = encodeAndWrite (audio, *resolved, *std::move (key), outputDirectory, cancel);
     if (! written) return written.error();
-    written->metadataNotWritten = ! settings.writeRecipeMetadata && ! recipeMetadata (r).empty();
+    written->metadataNotWritten = ! settings.writeRecipeMetadata && ! recipeMetadata (r, settings.sourceRoot).empty();
     return RenderReport { *std::move (written), audio.truePeak, audio.methods };
 }
 

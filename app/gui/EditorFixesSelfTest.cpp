@@ -6,6 +6,8 @@
 #include "sv/core/Util.h"
 #include "sv/dsp/ZeroCrossing.h"
 #include "sv/db/Database.h"
+#include "sv/library/Edits.h"
+#include "sv/library/Library.h"
 #include "sv/virtual/Slices.h"
 #include <algorithm>
 #include <cmath>
@@ -717,6 +719,23 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         now ([this]
         {
             check (*host->dragFile() != dragged && bytes (dragged) == draggedBytes, "016: the newer edit is another file; the one already dropped is unchanged");
+            // D-59: the root note of the source, once it is known, is stated in the file; nothing else of the file changes
+            check (! library::establishedRootNote (model->database(), stereoId) && bytes (*host->dragFile()).find ("smpl") == std::string::npos,
+                   "016: with no root note known, the file states none, as before");
+            withoutRoot = *host->dragFile();
+            library::setUserAttribute (model->database(), stereoId, "root_note", 40.0, std::nullopt);
+            check (! host->dragFile(), "016: with a root note set in the library, the file made before is not handed over as the current one");
+            win().wavTile().mouseEnter (mouse (win().wavTile(), { 5, 5 }, { 5, 5 }, false));
+        });
+        until ("the WAV that states the root note", [this] { return host->dragFile().has_value(); });
+        now ([this]
+        {
+            const auto with = bytes (*host->dragFile()), without = bytes (withoutRoot);
+            // the chunk is added at the end: format and audio are the same bytes, and the size field of RIFF differs
+            check (host->dragFile()->filename() == withoutRoot.filename() && with.size() > without.size() && with.compare (8, without.size() - 8, without, 8, std::string::npos) == 0,
+                   "016: then name, format and audio are the same bytes, with the root note added at the end");
+            const auto at = with.rfind ("smpl");
+            check (at != std::string::npos && (int) (unsigned char) with[at + 8 + 12] == 40, "016: and it is the library's root note");
             host.reset();
             check (fs::exists (dragged), "016: closing the editor deletes neither");
             open (monoId != 0 ? monoId : stereoId, host);
@@ -735,6 +754,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
     juce::MemoryBlock firstBytes, draggedBytes;
     std::int64_t versionsBefore = 0;
     bool linked = false, hard = false;
+    fs::path withoutRoot;
     int rendersBefore = 0;
     juce::Component sheetOwner;
     juce::Component::SafePointer<SmartFolderEditor> sheet;

@@ -3,6 +3,7 @@
 #include "sv/core/Log.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
+#include "sv/library/Edits.h"
 #include "sv/library/Library.h"
 #include "sv/platform/Platform.h"
 #include "sv/recipe/RecipeIO.h"
@@ -1220,7 +1221,7 @@ std::vector<std::filesystem::path> EditorHost::libraryRoots() const
 
 void EditorHost::exportAudio (std::filesystem::path folder, std::string name, EditorAudioFormat format, bool replace, std::function<void (Result<EditorAudioFile>)> then)
 {
-    EditorAudioRequest rq { doc->pcm(), doc->controller().recipe(), std::move (name), std::move (folder), format, libraryRoots(), doc->source().file, replace };
+    EditorAudioRequest rq { doc->pcm(), doc->controller().recipe(), std::move (name), std::move (folder), format, libraryRoots(), doc->source().file, replace, sourceRoot() };
     model.startWorker ([rq = std::move (rq), scratch = platform::cacheFolder() / "editor-export", closing = closing, alive = model.aliveFlag(), then = std::move (then)]
     {
         auto made = std::make_shared<Result<EditorAudioFile>> (writeEditorAudio (rq, scratch, closing.get()));
@@ -1294,23 +1295,35 @@ void EditorHost::exportAudioTo (std::filesystem::path folder, std::string name, 
     });
 }
 
+std::optional<int> EditorHost::sourceRoot() const
+{
+    const auto root = library::establishedRootNote (model.database(), doc->source().sampleId);
+    return root ? std::optional<int> (root->midi) : std::nullopt;
+}
+
 // ------------------------------------------------------------------------------------------ SV-BETA-016
+std::string EditorHost::dragWanted() const   // the edit, its name and the root the file states
+{
+    const auto root = sourceRoot();
+    return doc->controller().session().recipeHash() + "\n" + doc->name() + (root ? "\n" + std::to_string (*root) : std::string());
+}
+
 std::optional<std::filesystem::path> EditorHost::dragFile() const
 {
     std::error_code ec;
-    if (dragReady.empty() || dragReadyFor != doc->controller().session().recipeHash() + "\n" + doc->name() || ! std::filesystem::exists (dragReady, ec)) return std::nullopt;
+    if (dragReady.empty() || dragReadyFor != dragWanted() || ! std::filesystem::exists (dragReady, ec)) return std::nullopt;
     return dragReady;
 }
 
 void EditorHost::prepareDragFile()
 {
     const auto hash = doc->controller().session().recipeHash();
-    const auto wanted = hash + "\n" + doc->name();
+    const auto wanted = dragWanted();
     if (! window.content().refusals.empty() || dragFile() || dragRendering == wanted) return;
     dragRendering = wanted;
     // one folder per edit, named by its recipe: a later edit of the same name never changes a file already dropped
     const auto base = dragFolder / hash.substr (0, 16);
-    EditorAudioRequest rq { doc->pcm(), doc->controller().recipe(), doc->name(), {}, { 24, false }, {}, doc->source().file, false };
+    EditorAudioRequest rq { doc->pcm(), doc->controller().recipe(), doc->name(), {}, { 24, false }, {}, doc->source().file, false, sourceRoot() };
     juce::Component::SafePointer<EditorHost> safe (this);
     model.startWorker ([safe, rq = std::move (rq), base, wanted, scratch = platform::cacheFolder() / "editor-export", closing = closing, alive = model.aliveFlag()]() mutable
     {

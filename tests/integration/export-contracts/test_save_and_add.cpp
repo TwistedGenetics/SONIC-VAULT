@@ -10,8 +10,11 @@
 #include "sv/editor/EditorDocument.h"
 #include "sv/editor/SaveAndAdd.h"
 #include "sv/export/ExportService.h"
+#include "sv/library/Edits.h"
+#include "sv/library/Library.h"
 #include "sv/recipe/RecipeIO.h"
 #include "sv/render/Render.h"
+#include "sv/render/Renderer.h"
 #include "sv/virtual/RecipeStoreAdapters.h"
 
 #include <catch2/catch_approx.hpp>
@@ -742,6 +745,112 @@ TEST_CASE ("Opening an original (SV-ENG-007): the rule in force opens its newest
         CHECK (app.open (source, first->variation->id, rule)->virtualSample()->id == first->variation->id);
     OK (vt::moveVirtualSamplesToRecentlyDeleted (*app.org, {}, { second->variation->id }));
     CHECK (ed::chooseOpening (app.db(), source, std::nullopt)->variations.size() == 2);
+}
+
+namespace {
+/** Puts an automatic root note in the library as its scan would have resolved it. */
+void automaticRoot (Program& app, std::int64_t sample, int midi, const char* source)
+{
+    app.db().prepare ("DELETE FROM sample_attributes WHERE sample_id = ?1 AND attr_key = 'root_note'").bind (1, sample).exec();
+    app.db().prepare ("INSERT INTO sample_attributes (sample_id, attr_key, value_num, value_state, source, updated_at) VALUES (?1, 'root_note', ?2, 'known', ?3, '2026-12-23T00:00:00Z')")
+        .bind (1, sample).bind (2, midi).bind (3, source).exec();
+}
+/** Exports one variation as a pack of its own and reads the file back. `targetRate` 0: as rendered. */
+struct Exported { Wav wav; std::string bytes; std::string manifest; };
+Exported exportOne (Program& app, std::int64_t virtualId, const std::string& name, const std::string& pack, double targetRate = 0)
+{
+    ex::ExportScope scope;
+    scope.items = { { ex::ItemRef::Kind::virtualSample, virtualId } };
+    scope.label = pack;
+    ex::ExportOptions o;
+    o.destination = app.out;
+    if (targetRate > 0)
+    {
+        o.settings.audio.mode = ex::AudioTarget::Mode::convert;
+        o.settings.audio.sampleRate = targetRate;
+    }
+    auto prepared = app.service->prepare (scope, o);
+    OK (prepared);
+    for (const auto& b : prepared->blockers) UNSCOPED_INFO (b);
+    REQUIRE (prepared->canExport());
+    sv::contracts::CancelToken cancel;
+    ex::ExportProgress progress;
+    auto done = app.service->run (*prepared, cancel, progress);
+    OK (done);
+    REQUIRE (done->report.state == ex::JobState::completed);
+    CHECK (done->verify.passed());
+    const auto file = done->report.target / sv::utf8ToPath (name + ".wav");
+    return { readWav (file), bytesOf (file), {} };
+}
+} // namespace
+
+TEST_CASE ("The root note of an exported variation (ADR-0037): the library's established one, moved by the repitch, as it is when the file is made; "
+           "the audio, the recipe and its hash do not change", "[integration][save-add][root][d59]")
+{
+    const double targetRate = GENERATE (0.0, 48000.0);                                   // one render; a render and a conversion
+    INFO ("target rate " << targetRate);
+    Program app;
+    const auto source = app.breakId();
+    const auto folder = app.make (vt::NodeKind::folder, "Breaks");
+    auto r = app.neutral (source);
+    r.region.endFrame = bar;
+    r.pitch.transposeSemitones = 3;
+    auto made = ed::saveAndAdd (*app.org, {}, request (r, source, "Up three", into (folder)));
+    OK (made);
+    const auto id = made->variation->id;
+    const auto recipeBefore = app.db().scalarText ("SELECT group_concat(id || ':' || lower(hex(hash)) || json) FROM recipes");
+    int n = 0;
+    auto exported = [&] { return exportOne (app, id, "Up three", "Pack " + std::to_string (++n), targetRate); };
+
+    app.db().exec ("DELETE FROM sample_attributes WHERE attr_key IN ('root_note', 'pitch_class')");
+    const auto none = exported();
+    CHECK_FALSE (none.wav.unityNote.has_value());                                        // no root, no loop: no chunk at all, as before
+    CHECK_FALSE (app.rows (folder)[0].rootMidi.has_value());
+
+    for (const char* source_ : { "filename", "embedded" })
+    {
+        INFO (source_);
+        automaticRoot (app, source, 48, source_);
+        const auto f = exported();
+        CHECK (f.wav.unityNote == 51);
+        CHECK (app.rows (folder)[0].rootMidi == 51);
+        CHECK (app.rows (folder)[0].rootFrom == (std::string (source_) == "filename" ? "in the name" : "in the file"));
+        CHECK (f.wav.x == none.wav.x);                                                   // sample for sample, dither included
+        CHECK (f.bytes.compare (8, none.bytes.size() - 8, none.bytes, 8, std::string::npos) == 0);   // only a chunk after the audio (and RIFF's size)
+    }
+    for (const char* source_ : { "dsp", "folder" })                                      // measured, or a folder's name: not established
+    {
+        INFO (source_);
+        automaticRoot (app, source, 48, source_);
+        CHECK (exported().bytes == none.bytes);
+        CHECK_FALSE (app.rows (folder)[0].rootMidi.has_value());
+    }
+    // corrected by the person after the variation was saved: it reaches the next file, and a file cached before is not served for it
+    sv::library::setUserAttribute (app.db(), source, "root_note", 50.0, std::nullopt, false);
+    app.restart();
+    const auto corrected = exported();
+    CHECK (corrected.wav.unityNote == 53);
+    CHECK (corrected.wav.x == none.wav.x);
+    CHECK (app.rows (folder)[0].rootMidi == 53);
+    CHECK (app.rows (folder)[0].rootFrom == "set by you");
+    CHECK (app.rows (folder)[0].rootDerived);
+    // "no root" set by the person
+    sv::library::setUserAttribute (app.db(), source, "root_note", std::nullopt, std::nullopt, false);
+    CHECK (exported().bytes == none.bytes);
+    CHECK (app.db().scalarText ("SELECT group_concat(id || ':' || lower(hex(hash)) || json) FROM recipes") == recipeBefore);
+
+    // the recipe's own root wins, and its metadata_out can forbid any
+    sv::library::setUserAttribute (app.db(), source, "root_note", 50.0, std::nullopt, false);
+    auto own = r;
+    own.pitch.rootNote = rc::Nullable<rc::RootNote>::of ({ 60, rc::RootSource::user });
+    auto withOwn = ed::saveAndAdd (*app.org, {}, request (own, source, "Own root", into (folder)));
+    OK (withOwn);
+    CHECK (exportOne (app, withOwn->variation->id, "Own root", "Own", targetRate).wav.unityNote == 63);
+    auto silent = r;
+    silent.metadataOut = rc::MetadataOut { false, std::nullopt, std::nullopt };
+    auto withNone = ed::saveAndAdd (*app.org, {}, request (silent, source, "No root wanted", into (folder)));
+    OK (withNone);
+    CHECK_FALSE (exportOne (app, withNone->variation->id, "No root wanted", "None", targetRate).wav.unityNote.has_value());
 }
 
 TEST_CASE ("Rows of a folder with 5,000 items, every variation with a recipe of its own: one query, timed", "[integration][save-add][rows][d59]")

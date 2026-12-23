@@ -1,6 +1,7 @@
 #include "sv/editor/SaveAndAdd.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
+#include "sv/library/Edits.h"
 #include "sv/recipe/RecipeIO.h"
 #include "sv/render/Render.h"
 #include <cmath>
@@ -215,6 +216,17 @@ Result<SavedAndAdded> saveAndAdd (virt::Organiser& organiser, const virt::WriteG
 }
 
 // ---------------------------------------------------------------------------------------------------------------- rows
+namespace {
+std::string rootSourceText (std::string_view source)
+{
+    if (source == "user_override" || source == "user_confirmed") return "set by you";
+    if (source == "embedded") return "in the file";
+    if (source == "filename") return "in the name";
+    if (source == "folder") return "folder name";
+    return "measured";
+}
+} // namespace
+
 std::string recipeSummary (const recipe::Recipe& r)
 {
     std::vector<std::string> parts;
@@ -264,8 +276,8 @@ Result<std::vector<FolderRow>> folderRows (db::Database& db, virt::NodeId node)
         }
         auto s = db.prepare (
             "SELECT i.id, i.display_name, v.id, v.name, v.recipe_id, v.out_duration_ms, v.out_root_midi, v.out_bpm, r.json,"     // 0-8
-            " f.id, f.filename, f.status, f.duration_ms, l.state, b.value_num, n.value_num,"                                     // 9-15
-            " CASE WHEN v.id IS NULL THEN 1 ELSE (SELECT count(*) FROM collection_items x WHERE x.virtual_id = v.id) END"        // 16
+            " f.id, f.filename, f.status, f.duration_ms, l.state, b.value_num, n.value_num, n.source,"                                     // 9-16
+            " CASE WHEN v.id IS NULL THEN 1 ELSE (SELECT count(*) FROM collection_items x WHERE x.virtual_id = v.id) END"        // 17
             " FROM collection_items i"
             " LEFT JOIN virtual_samples v ON v.id = i.virtual_id"
             " LEFT JOIN recipes r ON r.id = v.recipe_id"
@@ -276,7 +288,7 @@ Result<std::vector<FolderRow>> folderRows (db::Database& db, virt::NodeId node)
             " WHERE i.node_id = ?1 AND v.trashed_at IS NULL ORDER BY i.sort_key, i.id");
         s.bind (1, node.value);
 
-        struct Known { std::string text, problem; double speed = 1; bool carriesTempo = false; std::int64_t transpose = 0; bool readable = false; };
+        struct Known { std::string text, problem; double speed = 1; bool carriesTempo = false; std::int64_t transpose = 0; bool readable = false; std::optional<int> ownRoot; };
         std::map<std::int64_t, Known> recipes;   // each recipe is read once, however many rows use it
         std::vector<FolderRow> rows;
         while (s.step())
@@ -296,11 +308,12 @@ Result<std::vector<FolderRow>> folderRows (db::Database& db, virt::NodeId node)
             const auto sourceRoot = s.isNull (15) ? std::optional<int>() : std::optional<int> ((int) std::lround (s.real (15)));
             const int length = row.edited ? 5 : 12;
             if (! s.isNull (length)) row.seconds = (double) s.int64 (length) / 1000.0;
-            row.places = s.int32 (16);
+            row.places = s.int32 (17);
             if (! row.edited)
             {
                 row.bpm = sourceBpm;
                 row.rootMidi = sourceRoot;
+                if (sourceRoot) row.rootFrom = rootSourceText (s.text (16));
                 rows.push_back (std::move (row));
                 continue;
             }
@@ -318,6 +331,7 @@ Result<std::vector<FolderRow>> folderRows (db::Database& db, virt::NodeId node)
                     it->second.carriesTempo = r.time.mode == recipe::TimeMode::none && r.pitch.mode == recipe::PitchMode::repitch;
                     it->second.speed = render::pitchRatio (r);
                     it->second.transpose = r.pitch.transposeSemitones;
+                    if (r.pitch.rootNote.hasValue()) it->second.ownRoot = (int) r.pitch.rootNote.value->midi;
                 }
             }
             const auto& known = it->second;
@@ -325,9 +339,15 @@ Result<std::vector<FolderRow>> folderRows (db::Database& db, virt::NodeId node)
             row.problem = known.problem;
             if (! s.isNull (7)) { row.bpm = s.real (7); row.bpmDerived = true; }                       // the recipe names a tempo
             else if (sourceBpm && known.carriesTempo) { row.bpm = *sourceBpm * known.speed; row.bpmDerived = known.speed != 1.0; }
-            if (! s.isNull (6)) { row.rootMidi = s.int32 (6); row.rootDerived = true; }                // the recipe names a root
-            else if (sourceRoot && known.readable) { row.rootMidi = *sourceRoot + (int) known.transpose; row.rootDerived = known.transpose != 0; }
-            if (row.rootMidi && (*row.rootMidi < 0 || *row.rootMidi > 127)) { row.rootMidi.reset(); row.rootDerived = false; }
+            // the root an exported file states (render::recipeMetadata): the recipe's own, else the source's established one, moved
+            if (known.ownRoot) { row.rootMidi = *known.ownRoot + (int) known.transpose; row.rootFrom = "in the recipe"; }
+            else if (sourceRoot && known.readable && library::isEstablishedRootSource (s.text (16)))
+            {
+                row.rootMidi = *sourceRoot + (int) known.transpose;
+                row.rootFrom = rootSourceText (s.text (16));
+            }
+            row.rootDerived = row.rootMidi && known.transpose != 0;
+            if (row.rootMidi && (*row.rootMidi < 0 || *row.rootMidi > 127)) { row.rootMidi.reset(); row.rootDerived = false; row.rootFrom.clear(); }
             rows.push_back (std::move (row));
         }
         return rows;

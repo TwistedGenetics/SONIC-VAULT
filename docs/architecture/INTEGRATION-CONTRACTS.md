@@ -14,7 +14,7 @@ Each contract lets a dependent stream build and test against an interface and a 
 | C1 PCM access | `PcmAccess.h`; implementation `sv/audio_io/PcmReader.h` | `pcm-access/1.2` | lead (`sv_audio_io`) | C, D, E, F |
 | C2 Embeddings | `Embedding.h` | `embedding/1.2` | D (`sv_ml`) | E, search |
 | C3 Collections | `Collections.h` | `collections/1.1` | B (`sv_virtual`) | F, GUI |
-| C4 Rendering | `Render.h` | `render/1.3` | C (`sv_render`) | F, audition |
+| C4 Rendering | `Render.h` | `render/1.4` | C (`sv_render`) | F, audition |
 | C5 Provenance | `Provenance.h` | `provenance/1.0` | lead (Phase 1) | D, E, B |
 | C6 Rendered-audio cache | `RenderCache.h` | `render-cache/1.0` | F (`sv_export`) | C, F, drag-out |
 | C7 Organisation backup | `OrganisationBackup.h` | `organisation-backup/1.0` | B (`sv_virtual`) | lead, F |
@@ -111,7 +111,7 @@ Version **`collections/1.1`** (1.0 plus paging, from Stream B's third increment,
 
 ## C4: Rendering
 
-Version **`render/1.3`**. Provider: Stream C. Consumers: Stream F, audition of processed samples.
+Version **`render/1.4`**. Provider: Stream C. Consumers: Stream F, audition of processed samples.
 
 - **1.2 (2 December 2026, Stream F's request):** `keyFor (PcmInfo, Recipe, RenderSettings)` and `conversionKeyFor (PcmInfo, RenderSettings)`.
   - Each returns the key that `render()` or `convert()` would give, without reading audio or writing anything, so the render store (C6) can look a render up before it renders.
@@ -125,6 +125,11 @@ Version **`render/1.3`**. Provider: Stream C. Consumers: Stream F, audition of p
   - `RenderSettings.metadata` (`SampleMetadata { loop, loopType, playCount, rootMidi, pitchFraction }`, default empty; loop in source frames): `convert()` writes it, mapped to the output's rate.
   - `Renderer::recipeMetadata (Recipe)`: what `render()` would write, for a caller that renders in two steps (ADR-0030). The default returns nothing, so a 1.2 provider still compiles.
   - When there is something to write it is part of the settings hash (`sv-render-settings/2`), so the key differs. When there is nothing, the settings text, key and bytes are those of 1.2. The dither seed never depends on it.
+
+- **Addition of 23 December 2026 (D-59, ADR-0037; `render/1.4`, accepted by the lead):** the source's root note.
+  - `RenderSettings.sourceRoot`, and the same argument of `recipeMetadata()`: the established root of the source, before the recipe's repitch. It is used only when the recipe holds no root, and `metadata_out` can forbid it.
+  - Which roots are established is decided by `library::establishedRootNote`: set or accepted by the person, in the file, or in the file's name with its octave.
+  - Without it, the settings text, key and bytes are those of 1.3. With it, only the `smpl` chunk and the settings hash differ. The recipe, its hash and the audio do not.
 
 - **Interface.**
   - `Renderer::render (PcmSource, recipe::Recipe, RenderSettings, outputDirectory, CancelToken)`.

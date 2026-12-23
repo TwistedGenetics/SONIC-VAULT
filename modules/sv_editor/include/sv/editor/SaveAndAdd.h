@@ -76,6 +76,9 @@ struct FolderRow
     std::optional<double> bpm;
     std::optional<int> rootMidi;
     bool bpmDerived = false, rootDerived = false;
+    /** Where the root comes from: "set by you", "in the file", "in the name", "in the recipe", "folder name" or "measured". For a
+        variation only an established root of the source is shown, the one an exported file states. */
+    std::string rootFrom;
     std::int64_t sourceSampleId = 0;
     std::string sourceName;                  // the original's file name
     Availability availability = Availability::available;

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -73,6 +74,12 @@ std::vector<RootEvidence> rootNoteEvidence (db::Database& db, std::int64_t sampl
 /** True when any evidence points away from `chosenMidi`: an explicit value that differs (octaves
     included), a measurement more than half a semitone away, or the name's pitch class. */
 bool rootNoteConflicts (db::Database& db, std::int64_t sampleId, int chosenMidi);
+/** A root note a file may state (D-59): set or accepted by the person, stored in the sample's own file, or written in its name with
+    the octave. A measured one is not, nor one from a folder's name, nor a pitch class without an octave. */
+struct EstablishedRoot { int midi = 0; std::string source; };      // source: user_override | user_confirmed | embedded | filename
+bool isEstablishedRootSource (std::string_view source);
+/** The library's root note of a sample when it is established; nothing otherwise, and nothing when the person set "no root". */
+std::optional<EstablishedRoot> establishedRootNote (db::Database& db, std::int64_t sampleId);
 /** For the inspector: a sentence naming each source that disagrees about the automatic root note,
     with its value, or nothing when they agree or the root note is yours. */
 std::optional<std::string> rootNoteConflictText (db::Database& db, std::int64_t sampleId, bool c4IsMiddleC);

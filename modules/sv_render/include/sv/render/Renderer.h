@@ -88,7 +88,8 @@ public:
     /** render/1.2: the key convert() gives for this source and these settings; same errors as convert()
         apart from the output folder's. */
     Result<RenderKey> conversionKeyFor (const PcmInfo& source, const RenderSettings&) const override;
-    contracts::SampleMetadata recipeMetadata (const recipe::Recipe& r) const override { return render::recipeMetadata (r); }
+    contracts::SampleMetadata recipeMetadata (const recipe::Recipe& r, std::optional<int> sourceRoot = std::nullopt) const override
+    { return render::recipeMetadata (r, sourceRoot); }
     /** render() with the measurements of RenderReport. */
     Result<RenderReport> renderWithReport (const PcmSource& source, const recipe::Recipe&, const RenderSettings&,
                                            const std::filesystem::path& outputDirectory, const CancelToken&);
