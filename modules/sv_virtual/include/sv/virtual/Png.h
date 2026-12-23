@@ -69,6 +69,16 @@ struct Canonical
     limits.maxFileBytes. Canonicalising a canonical file gives the same bytes. */
 Result<Canonical> canonicalise (std::string_view bytes, const Limits& limits = {});
 
+/** What a person may choose as an icon (D-59): larger than an icon is stored, and interlaced as well. */
+inline constexpr Limits importLimits { 20 * 1024 * 1024, 16, 8192 };
+/** Any PNG within `accepted` as an icon within `stored`: the canonical file of the same pixels when it fits (the same bytes as
+    canonicalise gives), else of the image made smaller, with its proportions and transparency, to at most stored.maxSide on
+    its longer side, and smaller still when the file would be larger than stored.maxFileBytes. Reads the image row by row: the
+    memory it takes depends on `stored` and on the file's size, never on the size of the image, and is known before anything is
+    inflated (about 80 MB with these limits). Refuses what decode refuses, except interlaced files, and an image so narrow that
+    its short side would be less than stored.minSide. */
+Result<Canonical> iconFrom (std::string_view bytes, const Limits& accepted = importLimits, const Limits& stored = {});
+
 /** Raw deflate (RFC 1951) of a zlib stream (RFC 1950) into exactly expectedBytes; exposed for tests. */
 Result<std::vector<std::uint8_t>> inflateZlib (std::string_view zlib, std::size_t expectedBytes);
 

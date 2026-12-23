@@ -15,6 +15,9 @@ namespace sv::db { class Database; class Statement; }
 
 namespace sv::virt::detail {
 
+/** The name by which siblings count as having the same one: without surrounding spaces, ASCII letters in lower case. */
+std::string siblingNameKey (std::string_view name);
+
 std::string base64 (std::string_view in);
 std::optional<std::string> unbase64 (std::string_view in);
 std::string hexOf (const std::vector<std::uint8_t>& b);

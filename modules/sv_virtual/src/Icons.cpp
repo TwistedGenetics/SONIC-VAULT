@@ -4,6 +4,7 @@
 #include "sv/core/Hash.h"
 #include "sv/core/Util.h"
 #include <fstream>
+#include <set>
 #include <sstream>
 
 namespace sv::virt {
@@ -75,7 +76,7 @@ Result<IconImport> importIconBytes (Organiser& o, std::string_view bytes, const 
 {
     if (auto where = checkIconFolder (o.database(), iconFolder); ! where) return where.error();
     // Checked, then re-encoded: the stored file is always Sonic Vault's own canonical PNG (Review 02).
-    auto canonical = png::canonicalise (bytes, limits);
+    auto canonical = png::iconFrom (bytes, limits);
     if (! canonical) return canonical.error();
     IconImport r;
     r.sha256 = sha256Hex (canonical->png);
@@ -125,6 +126,67 @@ Result<IconImport> importIcon (Organiser& o, const fs::path& file, const fs::pat
     if (! r && r.error().code != errc::io && r.error().code != errc::database && r.error().code != errc::notAllowed)
         return fail (r.error().code, pathToUtf8 (file.filename()) + ": " + r.error().message);
     return r;
+}
+
+Result<IconImport> assignIcon (Organiser& o, NodeId node, const fs::path& file, const fs::path& iconFolder, const png::Limits& limits)
+{
+    auto n = o.node (node);
+    if (! n) return n.error();
+    std::optional<IconImport> done;
+    auto r = o.batch ("Change the icon of \u201c" + n->name + "\u201d", [&]() -> Result<void>
+    {
+        auto imported = importIcon (o, file, iconFolder, limits);
+        if (! imported) return imported.error();
+        done = *imported;
+        return o.setIcon (node, imported->iconId);
+    });
+    if (! r) return r.error();
+    return *done;
+}
+
+Result<std::vector<UnusedIcon>> unusedIcons (const Organiser& o)
+{
+    try
+    {
+        auto& db = o.database();
+        std::vector<UnusedIcon> out;
+        {
+            auto st = db.prepare ("SELECT id, sha256, COALESCE(original_name, '') FROM icons i WHERE kind = 'custom'"
+                                  " AND NOT EXISTS (SELECT 1 FROM collection_nodes n WHERE n.icon_id = i.id)"
+                                  " AND NOT EXISTS (SELECT 1 FROM folders f WHERE f.icon_id = i.id) ORDER BY id");
+            while (st.step()) out.push_back ({ st.int64 (0), st.text (1), st.text (2) });
+        }
+        if (out.empty()) return out;
+        // What Undo and Redo would write: the icons themselves, and nodes that show them.
+        std::set<std::int64_t> needed;
+        auto history = db.prepare ("SELECT payload_json FROM command_journal WHERE command = ?1");
+        history.bind (1, journalCommand);
+        while (history.step())
+        {
+            const auto v = json::parse (history.text (0));
+            auto cs = v ? ChangeSet::fromJson (*v) : Result<ChangeSet> (fail (errc::damaged, "not JSON"));
+            if (! cs) return fail (cs.error().code, "The undo history cannot be read, so no icon can be called unused: " + cs.error().message);
+            for (const auto& rc : cs->rows)
+            {
+                if (rc.table == "icons") needed.insert (rc.rowid);
+                for (const auto* image : { &rc.before, &rc.after })
+                    if (*image)
+                        for (const auto& [column, cell] : **image)
+                            if (column == "icon_id" && cell.type == Cell::Type::integer) needed.insert (cell.i);
+            }
+        }
+        const bool pending = o.capabilities().pendingItems;
+        std::erase_if (out, [&] (const UnusedIcon& i)
+        {
+            if (needed.count (i.id)) return true;
+            if (! pending) return false;
+            auto st = db.prepare ("SELECT 1 FROM collection_pending_items WHERE instr (reference_json, ?1) > 0 LIMIT 1");
+            st.bind (1, i.sha256);
+            return st.step();
+        });
+        return out;
+    }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
 } // namespace sv::virt

@@ -36,8 +36,11 @@ namespace sv::db { class Database; class Statement; }
 
 namespace sv::virt {
 
-/** Deepest nesting: a top-level node is at depth 1. */
-inline constexpr int maxDepth = 16;
+/** Deepest nesting: a top-level node is at depth 1. Not a limit anyone should meet; it bounds what a damaged file or
+    database can cost. SQLite removes a folder with everything in it one level inside the other and stops at 1,000 levels
+    (SQLITE_MAX_TRIGGER_DEPTH), so a tree deeper than that could not be deleted; a quarter of it is kept as the limit (D-59).
+    No code here calls itself for each level. The build 3e40c8d6 and earlier stop at 16. */
+inline constexpr int maxDepth = 256;
 inline constexpr std::size_t maxNameLength = 200;
 inline constexpr std::size_t maxDescriptionLength = 4000;
 /** Undo steps kept in the journal (the same bound as the Phase 1 metadata undo, E-49); older steps are
@@ -146,7 +149,7 @@ class Organiser
 public:
     explicit Organiser (db::Database& database);
     const Capabilities& capabilities() const { return caps; }
-    db::Database& database() { return db; }
+    db::Database& database() const { return db; }
 
     // ---- reading ------------------------------------------------------------------------------------
     Result<NodeInfo> node (NodeId id) const;
