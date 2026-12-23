@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <iterator>
 #include <set>
 
 SV_DECLARE_EMBEDDED (export_profiles)
@@ -594,9 +595,12 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
             p.plan = std::move (*plan);
         }
 
+        // D-59: what is refused by name, stage or format. Joined to the plan's issues after the pre-flight, which then
+        // still says what it finds at the destination instead of repeating the first of these.
+        std::vector<PlanIssue> refusals;
         if (options.packName)
             if (const auto name = checkPackName (*options.packName, s.rules, options.kind); ! name.ok())
-                p.plan.issues.insert (p.plan.issues.begin(), { PlanIssue::Severity::error, "pack-name", name.problem, std::nullopt });
+                refusals.push_back ({ PlanIssue::Severity::error, "pack-name", name.problem, std::nullopt });
 
         // Hardware compatibility is never claimed (D-51): said in the plan, so in the manifest and the report.
         if (profile)
@@ -613,7 +617,7 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
         for (const auto& item : p.plan.items)
             if (! item.skipped)
                 if (const auto why = conversionProblem (item, p.plan.settings.audio); ! why.empty())
-                    p.plan.issues.push_back ({ PlanIssue::Severity::error, "unsupported-settings", why, item.index });
+                    refusals.push_back ({ PlanIssue::Severity::error, "unsupported-settings", why, item.index });
 
         // The recipes exported are the ones pinned now (rule 2): each must still be the virtual sample's current one.
         editor::RecipeStore recipes (*db);
@@ -639,10 +643,10 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
             {
                 auto code = e.code;
                 std::replace (code.begin(), code.end(), '_', '-');
-                p.plan.issues.push_back ({ PlanIssue::Severity::error, code, e.message, item.index });
+                refusals.push_back ({ PlanIssue::Severity::error, code, e.message, item.index });
             }
             if (refused.empty() && ! item.info.sourcePcmHash.empty() && item.info.sourcePcmHash != r->source.audioHash)
-                p.plan.issues.push_back ({ PlanIssue::Severity::error, "source-changed",
+                refusals.push_back ({ PlanIssue::Severity::error, "source-changed",
                                            "this edit was made on another version of \"" + item.info.originalFileName + "\" (the file's audio has changed since); "
                                            "it is not rendered from the version that is there now", item.index });
             p.recipes[item.info.ref.id] = std::make_shared<const recipe::Recipe> (std::move (*r));
@@ -664,6 +668,7 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
             p.preflight = preflight (p.plan, options.destination, options.kind, guard, *fsys, defaultAbsolutePathLimits(), p.programPaths);
         p.qa = checkPlan (p.plan, qaTargets (p.options), *fsys, options.qa);
 
+        p.plan.issues.insert (p.plan.issues.begin(), std::make_move_iterator (refusals.begin()), std::make_move_iterator (refusals.end()));
         for (const auto& i : p.plan.issues)
             if (i.severity == PlanIssue::Severity::error) p.blockers.push_back (issueLine (i, p.plan));
         if (! isNone (p.preflight.status) && ! (p.preflight.status.code == errc::destinationExists && options.replace))
