@@ -41,4 +41,5 @@ implementation-reported, on Linux; the macOS column is the consolidated CI run. 
 | SV-ENG-008 | After Stop the button stayed lit until the next reading, so a quick Play was taken as Stop | no |
 | SV-ENG-009 | Search and names share one word list; the correction of 009 changed the meaning of "vocal fx" in searches | no |
 | SV-ENG-010 | A note worked out from the person's root note was stored as if they had set it, and then never worked out again | **yes** |
+| SV-ENG-011 | An error on one file left the loop of the one-time name update and ended the folder scan, again at every start | the same code, yes; no such error is known there |
 | - | Undo of a category on 13,012 samples took over 30 s: the vocabulary was loaded once for each sample. Now about 3.5 s | the batch edit is new |

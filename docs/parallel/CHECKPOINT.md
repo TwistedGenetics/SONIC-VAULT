@@ -5,11 +5,10 @@ Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any inter
 
 **Updated:** 23 December 2026, 01:52 UTC. **State: RUNNING.**
 
-**Newest facts (they replace older lines below):** the combined branch is `integration-work/lead-next` (`c0235df9`, worktree
+**Newest facts (they replace older lines below):** the combined branch is `integration-work/lead-next` (`7dd0096f`, worktree
 `sv-wt/m`; built in `sv-wt/int3`). The earlier candidate `2c4c5923` is **withdrawn**: its first-start name update stopped on a library with a
-frozen derived note (SV-ENG-010). Corrected in `138c4aa8`, merged, combined build to come. Open: SV-ENG-011 (one bad file must not end that
-update; C, `integration-work/fix-C2`, worktree `sv-wt/int-B`). A, B, D, E and the export worker have finished. Next: merge C, run
-`/home/claude/lead/int3-c3.sh`, then one push of `integration/2026-12-14` and one CI run.
+frozen derived note (SV-ENG-010). Corrected in `138c4aa8`, merged, combined build to come. SV-ENG-011 (one bad file must not end that
+update) is merged too. `int3-c3.sh` has run since 01:58 UTC, log `/tmp/int3-c3.log`. A, B, D, E and the export worker have finished. Next: when that run is clean, one push of `integration/2026-12-14` and one CI run.
 
 ## Objective (D-57)
 
