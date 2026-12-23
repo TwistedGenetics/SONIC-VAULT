@@ -1486,7 +1486,7 @@ Browser::Columns Browser::columnWidths (float w) const
     const float shift = manualList() ? 46.0f : 0.0f;
     if (! model.groupsBelow() || w >= (208 + shift) / 0.30f) return { w * 0.40f, w * 0.18f, w * 0.12f, w * 0.10f };
     const float room = std::max (80.0f, w - 34 - shift - 122);     // up to the rating
-    Columns c { 0, std::min (112.0f, room * 0.32f), room > 330 ? 68.0f : 0.0f, room > 270 ? 60.0f : 0.0f };
+    Columns c { 0, std::min (112.0f, std::max (room * 0.32f, std::min (100.0f, room * 0.5f))), room > 330 ? 68.0f : 0.0f, room > 270 ? 60.0f : 0.0f };
     c.name = room - c.category - c.pitch - c.length;
     return c;
 }
@@ -2152,8 +2152,15 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
             else
             {
                 auto catArea = in.removeFromLeft (cw.category);
-                const float pw = cw.name != w * 0.40f ? std::min (pillWidth (cat, pf, 8), std::max (20.0f, cw.category - 6)) : pillWidth (cat, pf, 8);
-                drawPill (g, catArea.removeFromLeft (pw).withSizeKeepingCentre (pw, 20), cat, row->categoryName.empty() ? t.colour (C::raised) : catColour,
+                juce::String shownCat = cat;                    // a word that does not fit says so; it is never cut through a letter
+                float pw = pillWidth (cat, pf, 8);
+                if (const float most = std::max (20.0f, cw.category - 4); cw.name != w * 0.40f && pw > most)
+                {
+                    while (shownCat.length() > 1 && pillWidth (shownCat + juce::String::fromUTF8 ("\xE2\x80\xA6"), pf, 8) > most) shownCat = shownCat.dropLastCharacters (1);
+                    shownCat = shownCat.trimEnd() + juce::String::fromUTF8 ("\xE2\x80\xA6");
+                    pw = std::min (most, pillWidth (shownCat, pf, 8));
+                }
+                drawPill (g, catArea.removeFromLeft (pw).withSizeKeepingCentre (pw, 20), shownCat, row->categoryName.empty() ? t.colour (C::raised) : catColour,
                           row->categoryName.empty() ? t.colour (C::ink2) : t.colour (C::categoryInk), pf);
                 g.setColour (t.colour (C::ink2));
                 g.setFont (t.font (F::secondary));
