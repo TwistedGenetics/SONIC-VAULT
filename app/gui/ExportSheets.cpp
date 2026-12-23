@@ -1077,80 +1077,96 @@ constexpr float writtenLine = 29;
 constexpr std::size_t writtenRowsMost = 2000;      // of a larger pack the last line gives the number left
 }
 
-float ExportSheet::writtenHeight() const
+/** What will be written: the pack, its folders, every file with what it is (an original or an edited sample) and how it is
+    made, the programs and the manifest. How a file is made goes under its name when both do not fit in one line. */
+float ExportSheet::layoutWritten (float width)
 {
-    if (! plan) return 0;
+    if (! plan) { written.clear(); writtenFor.clear(); return 0; }
     const auto& p = plan->plan;
-    const auto n = std::min (writtenRowsMost, p.items.size()) + (p.items.size() > writtenRowsMost ? 1 : 0) + p.folders.size() + plan->programPaths.size() + 2;
-    return (float) n * writtenLine + 24;
+    const bool zip = options.kind == exp::TargetKind::zip;
+    const juce::String top = nameKnown && ! shownBad ? shownOutput : u8 (p.rootName) + (zip ? ".zip" : "/");
+    const auto key = juce::String::toHexString ((juce::pointer_sized_int) plan.get()) + "|" + juce::String (width, 1) + "|" + top;
+    if (key != writtenFor)
+    {
+        writtenFor = key;
+        written.clear();
+        const float badgeW = std::max (textWidth (fnt (13, Weight::bold), "Original"), textWidth (fnt (13, Weight::bold), "Edited")) + 26;
+        auto row = [&] (int indent, const char* kind, const juce::String& name, const juce::String& note, bool bold)
+        {
+            WrittenRow r { kind, name, note, indent, bold, false };
+            const float room = width - 28 - (float) indent * 20 - (*kind != 0 ? badgeW : 0.0f);
+            r.twoLines = note.isNotEmpty() && textWidth (fnt (15.5f, bold ? Weight::bold : Weight::regular), name) + 12 + textWidth (fnt (15), note) > room;
+            written.push_back (std::move (r));
+        };
+        row (0, "", top, zip ? "a ZIP archive" : "a folder", true);
+        std::map<std::string, std::vector<const PlannedItem*>> byFolder;
+        for (const auto& i : p.items) byFolder[i.folder].push_back (&i);
+        std::vector<std::string> folders { std::string() };
+        for (const auto& f : p.folders) folders.push_back (f);
+        std::size_t shown = 0;
+        for (const auto& f : folders)
+        {
+            const auto it = byFolder.find (f);
+            const auto n = it == byFolder.end() ? 0 : it->second.size();
+            const int depth = f.empty() ? 1 : 1 + (int) std::count (f.begin(), f.end(), '/');
+            if (! f.empty()) row (depth, "", u8 (f.substr (f.rfind ('/') == std::string::npos ? 0 : f.rfind ('/') + 1)) + "/", plural (n, "file", "files"), true);
+            if (it == byFolder.end()) continue;
+            for (const auto* item : it->second)
+            {
+                if (shown >= writtenRowsMost) break;
+                const bool edited = item->info.ref.kind == exp::ItemRef::Kind::virtualSample;
+                juce::String how = u8 (exp::methodText (*item, p.settings.audio));
+                if (const auto r = plan->recipes.find (item->info.ref.id); edited && r != plan->recipes.end() && ! item->skipped)
+                {
+                    // "rendered: repitched +2 st, 2.52 s", then what methodText says of the word length and dither
+                    auto what = u8 (editor::recipeSummary (*r->second));
+                    what = what.substring (0, 1).toLowerCase() + what.substring (1);
+                    const double seconds = r->second->source.sampleRate > 0 ? (double) render::outputFrames (*r->second) / (double) r->second->source.sampleRate : 0;
+                    how = "rendered: " + what + ", " + juce::String (seconds, 2) + " s" + how.fromFirstOccurrenceOf ("rendered from its recipe", false, false);
+                }
+                row (depth + (f.empty() ? 0 : 1), edited ? "Edited" : "Original", u8 (item->skipped ? item->info.name : item->fileName), how, false);
+                ++shown;
+            }
+        }
+        if (shown < p.items.size()) row (1, "", "and " + plural (p.items.size() - shown, "more file", "more files"), {}, true);
+        for (const auto& prog : plan->programPaths) row (1, "", u8 (prog), "program", false);
+        if (p.settings.manifest == exp::ManifestPlacement::inside) row (1, "", u8 (exp::manifestFileName), "manifest", false);
+        if (p.settings.manifest == exp::ManifestPlacement::beside) row (0, "", u8 (exp::besideManifestName (p.rootName)), "beside the pack", true);
+    }
+    float h = 24;
+    for (const auto& r : written) h += r.twoLines ? writtenLine + 21 : writtenLine;
+    return h;
 }
 
-/** What will be written: the pack, its folders, every file with what it is (an original or an edited sample) and how it is
-    made, the programs and the manifest. Only the rows in view are drawn. */
+/** Draws the rows in view. */
 void ExportSheet::paintWritten (juce::Graphics& g, juce::Rectangle<float> tree, float clipTop, float clipBottom)
 {
-    written.clear();
-    const auto& p = plan->plan;
     float ty = tree.getY() + 12;
-    const float tx = tree.getX() + 16, right = tree.getRight() - 12;
-    auto row = [&] (int indent, const char* kind, const juce::String& name, const juce::String& note, bool bold)
+    const float right = tree.getRight() - 12;
+    for (const auto& r : written)
     {
-        if (ty + writtenLine > clipTop && ty < clipBottom)
+        const float h = r.twoLines ? writtenLine + 21 : writtenLine;
+        if (ty > clipBottom) break;
+        if (ty + h > clipTop)
         {
-            float x = tx + (float) indent * 20;
-            if (*kind != 0)
+            float x = tree.getX() + 16 + (float) r.indent * 20;
+            if (r.kind.isNotEmpty())
             {
-                const bool edited = juce::String (kind) == "Edited";
+                const bool edited = r.kind == "Edited";
                 const float bw = std::max (textWidth (fnt (13, Weight::bold), "Original"), textWidth (fnt (13, Weight::bold), "Edited")) + 16;
-                const juce::Rectangle<float> r (x, ty + 4, bw, 21);
+                const juce::Rectangle<float> b (x, ty + 4, bw, 21);
                 g.setColour (edited ? col (C::chipGenreBg) : col (C::raised));
-                g.fillRoundedRectangle (r, 10.5f);
-                text (g, kind, r, 13, Weight::bold, edited ? col (C::chipGenreInk) : col (C::ink2), juce::Justification::centred);
+                g.fillRoundedRectangle (b, 10.5f);
+                text (g, r.kind, b, 13, Weight::bold, edited ? col (C::chipGenreInk) : col (C::ink2), juce::Justification::centred);
                 x += bw + 10;
             }
-            const auto f = fnt (15.5f, bold ? Weight::bold : Weight::regular);
-            const float nw = std::min (textWidth (f, name) + 4, note.isEmpty() ? right - x : std::max (90.0f, (right - x) * 0.6f));
-            text (g, name, { x, ty, nw, writtenLine }, 15.5f, bold ? Weight::bold : Weight::regular, col (C::ink));
-            if (note.isNotEmpty() && right - x - nw > 30) text (g, note, { x + nw + 8, ty, right - x - nw - 8, writtenLine }, 15, Weight::regular, col (C::ink3));
+            const float nw = std::min (textWidth (fnt (15.5f, r.bold ? Weight::bold : Weight::regular), r.name) + 4, right - x);
+            text (g, r.name, { x, ty, nw, writtenLine }, 15.5f, r.bold ? Weight::bold : Weight::regular, col (C::ink));
+            if (r.twoLines) text (g, r.how, { x, ty + writtenLine - 4, right - x, 22 }, 15, Weight::regular, col (C::ink3));
+            else if (r.how.isNotEmpty()) text (g, r.how, { x + nw + 8, ty, right - x - nw - 8, writtenLine }, 15, Weight::regular, col (C::ink3));
         }
-        written.push_back ({ kind, name, note });
-        ty += writtenLine;
-    };
-    const bool zip = options.kind == exp::TargetKind::zip;
-    row (0, "", nameKnown && ! shownBad ? shownOutput : u8 (p.rootName) + (zip ? ".zip" : "/"), zip ? "a ZIP archive" : "a folder", true);
-    std::map<std::string, std::vector<const PlannedItem*>> byFolder;
-    for (const auto& i : p.items) byFolder[i.folder].push_back (&i);
-    std::vector<std::string> folders { std::string() };
-    for (const auto& f : p.folders) folders.push_back (f);
-    std::size_t shown = 0;
-    for (const auto& f : folders)
-    {
-        const auto it = byFolder.find (f);
-        const auto n = it == byFolder.end() ? 0 : it->second.size();
-        const int depth = f.empty() ? 1 : 1 + (int) std::count (f.begin(), f.end(), '/');
-        if (! f.empty()) row (depth, "", u8 (f.substr (f.rfind ('/') == std::string::npos ? 0 : f.rfind ('/') + 1)) + "/", plural (n, "file", "files"), true);
-        if (it == byFolder.end()) continue;
-        for (const auto* item : it->second)
-        {
-            if (shown >= writtenRowsMost) break;
-            const bool edited = item->info.ref.kind == exp::ItemRef::Kind::virtualSample;
-            juce::String how = u8 (exp::methodText (*item, p.settings.audio));
-            if (const auto r = plan->recipes.find (item->info.ref.id); edited && r != plan->recipes.end() && ! item->skipped)
-            {
-                // "rendered: repitched +2 st, 2.52 s", then what methodText says of the word length and dither
-                auto what = u8 (editor::recipeSummary (*r->second));
-                what = what.substring (0, 1).toLowerCase() + what.substring (1);
-                const double seconds = r->second->source.sampleRate > 0 ? (double) render::outputFrames (*r->second) / (double) r->second->source.sampleRate : 0;
-                how = "rendered: " + what + ", " + juce::String (seconds, 2) + " s" + how.fromFirstOccurrenceOf ("rendered from its recipe", false, false);
-            }
-            row (depth + (f.empty() ? 0 : 1), edited ? "Edited" : "Original", u8 (item->skipped ? item->info.name : item->fileName), how, false);
-            ++shown;
-        }
+        ty += h;
     }
-    if (shown < p.items.size()) row (1, "", "and " + plural (p.items.size() - shown, "more file", "more files"), {}, true);
-    for (const auto& prog : plan->programPaths) row (1, "", u8 (prog), "program", false);
-    if (p.settings.manifest == exp::ManifestPlacement::inside) row (1, "", u8 (exp::manifestFileName), "manifest", false);
-    if (p.settings.manifest == exp::ManifestPlacement::beside) row (0, "", u8 (exp::besideManifestName (p.rootName)), "beside the pack", true);
 }
 
 void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
@@ -1350,7 +1366,7 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
     text (g, "What will be written", { x, y, w, 20 }, 15, Weight::bold, col (C::ink2));
     y += 28;
     // As high as its rows need (the column scrolls), and at least down to the end of its place.
-    const juce::Rectangle<float> tree (x, y, w, std::max (writtenHeight(), cols.two ? 120.0f : mid.getBottom() - scrolled[1] - y - 24));
+    const juce::Rectangle<float> tree (x, y, w, std::max (layoutWritten (w), cols.two ? 120.0f : mid.getBottom() - scrolled[1] - y - 24));
     boxFill (g, tree, col (C::well), col (C::line));
     if (plan) paintWritten (g, tree, mid.getY(), mid.getBottom());
     else text (g, planningNow ? "Planning..." : status, tree.reduced (16, 12).withHeight (24), 15.5f, Weight::regular, col (C::ink3));

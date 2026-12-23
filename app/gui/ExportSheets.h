@@ -87,8 +87,8 @@ public:
     /** The line under it: what was changed in the name, what is wrong with it, or that the pack is there already. */
     juce::String nameNote() const { return shownNote; }
     bool nameRefused() const { return shownBad; }
-    /** The rows of "What will be written" as last painted: "Original" or "Edited", the file's name, how it is made. */
-    struct WrittenRow { juce::String kind, name, how; };
+    /** The rows of "What will be written" as last laid out: "Original" or "Edited", the file's name, how it is made. */
+    struct WrittenRow { juce::String kind, name, how; int indent = 0; bool bold = false, twoLines = false; };
     const std::vector<WrittenRow>& writtenRows() const { return written; }
     juce::Button& exportButtonForTests() { return exportButton; }
     juce::Button& cancelButtonForTests() { return cancelButton; }
@@ -146,7 +146,7 @@ private:
     void paintHeader (juce::Graphics&, juce::Rectangle<float> b, const juce::String& title, const juce::String& sub);
     void paintSettings (juce::Graphics&, juce::Rectangle<float> body);
     void paintWritten (juce::Graphics&, juce::Rectangle<float> area, float clipTop, float clipBottom);
-    float writtenHeight() const;
+    float layoutWritten (float width);      // the rows for this width (kept until the plan, the name or the width changes); their height
     void nameTyped();
     void updateNameNote();
     struct SettingsColumns { juce::Rectangle<float> left, middle, right; bool two = false; };
@@ -180,6 +180,7 @@ private:
     juce::String shownOutput, shownNote;
     bool shownBad = false;
     std::vector<WrittenRow> written;
+    juce::String writtenFor;               // what the rows were laid out for
     float scrolled[3] = {}, contentHeight[3] = {};      // the settings' columns, when the window is too small for them
     juce::Rectangle<float> columnView[3];
     bool keepAudio = true;

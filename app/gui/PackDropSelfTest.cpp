@@ -127,6 +127,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
         file.deleteFile();
         juce::FileOutputStream f (file);
         std::printf ("%s %s (%d x %d)\n", f.openedOk() && juce::PNGImageFormat().writeImageToStream (img, f) ? "rendered" : "COULD NOT RENDER", name.c_str(), img.getWidth(), img.getHeight());
+        std::fflush (stdout);
     }
     std::string said()
     {
@@ -200,9 +201,16 @@ struct PackDropSelfTest::Impl final : private juce::Timer
             peer()->handleDragMove (files ({ disk / "Jungle 2026", disk / "Vinyl", disk / "Loose.wav" }, overLibraries()));
             check (drop().overText() == "Add 2 folders to Libraries, with their subfolders. 1 file is left out", "held over Libraries, the window says what a drop does: \"" + drop().overText().toStdString() + "\"");
             snap ("drop-01-over.png");
-            peer()->handleDragExit (files ({}, {}));
+            // The drag leaves the window: the system names the same files again. (Named without files, JUCE's own handleDragExit
+            // reads a null pointer, juce_ComponentPeer.cpp:496: this test did so, and no system does.)
+            peer()->handleDragExit (files ({ disk / "Jungle 2026", disk / "Vinyl", disk / "Loose.wav" }, overLibraries()));
             check (drop().overText().isEmpty() && drop().resultsHeight() == 0, "taken away again: nothing is shown and nothing was added");
             check (number ("SELECT count(*) FROM libraries") == (std::int64_t) roots.size() - 1, "the libraries are as they were");
+            peer()->handleDragMove (files ({ disk / "Vinyl" }, overLibraries()));
+            const bool shownOver = drop().overText().isNotEmpty();
+            auto& b = content->browser();
+            peer()->handleDragMove (files ({ disk / "Vinyl" }, at (b, b.getLocalBounds().toFloat().getCentre())));
+            check (shownOver && drop().overText().isEmpty(), "moved on to the sample list: the outline over Libraries goes");
             peer()->handleDragDrop (files ({ disk / "Jungle 2026", disk / "Vinyl", disk / "Loose.wav" }, overLibraries()));
         });
         until ("the drop was taken", [this] { return ! drop().lines().empty(); });
