@@ -17,7 +17,7 @@ namespace errc = virt::errc;
 
 namespace {
 
-std::string quoted (std::string_view s) { return "\u201c" + std::string (s) + "\u201d"; }
+std::string inQuotes (std::string_view s) { return "\u201c" + std::string (s) + "\u201d"; }
 
 std::string fixed (double v, int digits)
 {
@@ -62,22 +62,8 @@ std::set<std::string> namesIn (db::Database& db, virt::NodeId node)
     return out;
 }
 
-std::string kindText (NodeKind k)
-{
-    switch (k)
-    {
-        case NodeKind::group: return "a divider";
-        case NodeKind::smartFolder: return "a smart folder";
-        case NodeKind::folder: return "a folder";
-        case NodeKind::collection: return "a collection";
-        case NodeKind::songProject: return "a song project";
-        case NodeKind::packProject: return "a pack project";
-    }
-    return "this";
-}
-
 /** The checks both functions make. `target`: the existing folder, or nothing when one is to be made. */
-struct Checked { SaveAndAddPlan plan; std::optional<virt::NodeId> target; std::string name, folderName; };
+struct Checked { SaveAndAddPlan plan; virt::Destination destination; std::string name; };
 
 Result<Checked> check (virt::Organiser& org, const SaveAndAddRequest& rq)
 {
@@ -95,50 +81,46 @@ Result<Checked> check (virt::Organiser& org, const SaveAndAddRequest& rq)
     if (! source || source->uuid != rq.recipe.source.sampleUuid)
         return fail (errc::notFound, "The sample this edit was made from is no longer in the library. Nothing was saved.");
 
-    // ---- where it goes
-    const auto& d = rq.destination;
-    if (d.node.has_value() == d.create.has_value()) return fail (errc::invalidArgument, "Choose one folder, or name one new folder.");
-    if (d.node)
+    // ---- where it goes (the rules are sv_virtual's: Destinations.h)
+    c.destination = rq.destination;
+    if (c.destination.create) for (auto& name : c.destination.create->names) name = trim (name);
+    if (auto ok = virt::checkDestination (org, c.destination); ! ok) return ok.error();
+    const auto textOf = [&] (virt::NodeId id) -> Result<std::string>
     {
-        auto n = org.node (*d.node);
-        if (! n) return n.error();
-        if (! virt::holdsItems (n->kind))
-            return fail (errc::notAllowed, quoted (n->name) + " is " + kindText (n->kind)
-                                           + (n->kind == NodeKind::smartFolder ? ": it fills itself from its rules. Choose a folder, a collection or a project."
-                                                                               : ": it holds folders, not samples. Choose or make a folder inside it."));
-        auto label = org.label (*d.node);
+        auto label = org.label (id);
         if (! label) return label.error();
         const auto path = label->pathText();
-        c.plan.destinationText = path.empty() ? label->display() : path + " \u203a " + label->display();
-        c.target = *d.node;
+        return path.empty() ? label->display() : path + " \u203a " + label->display();
+    };
+    if (c.destination.node)
+    {
+        auto text = textOf (*c.destination.node);
+        if (! text) return text.error();
+        c.plan.destinationText = *text;
     }
     else
     {
-        if (d.create->divider) return fail (errc::notAllowed, "A divider holds folders, not samples. Make a folder for the sample.");
-        c.folderName = trim (d.create->name);
-        if (auto ok = org.checkName (c.folderName); ! ok) return ok.error();
-        std::string parentText;
-        std::optional<NodeKind> parentKind;
-        if (d.create->parent)
+        const auto& create = *c.destination.create;
+        if (create.parent)
         {
-            auto p = org.node (*d.create->parent);
-            if (! p) return p.error();
-            parentKind = p->kind;
-            auto depth = org.depth (*d.create->parent);
-            if (! depth) return depth.error();
-            if (*depth + 1 > virt::maxDepth) return fail (errc::depthLimit, "Folders can be nested up to " + std::to_string (virt::maxDepth) + " levels deep.");
-            auto label = org.label (*d.create->parent);
-            if (! label) return label.error();
-            const auto path = label->pathText();
-            parentText = (path.empty() ? label->display() : path + " \u203a " + label->display()) + " \u203a ";
+            auto text = textOf (*create.parent);
+            if (! text) return text.error();
+            c.plan.destinationText = *text;
         }
-        if (! virt::childAllowed (parentKind, NodeKind::folder))
-            return fail (errc::notAllowed, "A folder cannot go inside " + (parentKind ? kindText (*parentKind) : std::string ("this")) + ".");
-        c.plan.destinationText = parentText + c.folderName;
-        auto beside = org.children (d.create->parent);
-        if (! beside) return beside.error();
-        for (const auto id : *beside)
-            if (auto n = org.node (id); n && n->kind == NodeKind::folder && toLower (trim (n->name)) == toLower (c.folderName)) { c.plan.sameNamedFolder = id; break; }
+        for (const auto& name : create.names) c.plan.destinationText += (c.plan.destinationText.empty() ? "" : " \u203a ") + name;
+        // how much of the new path is there already: the person may mean that one
+        auto at = create.parent;
+        for (const auto& name : create.names)
+        {
+            auto beside = org.children (at);
+            if (! beside) return beside.error();
+            std::optional<virt::NodeId> same;
+            for (const auto id : *beside)
+                if (auto n = org.node (id); n && n->kind == (at ? NodeKind::folder : NodeKind::group) && toLower (trim (n->name)) == toLower (name)) { same = id; break; }
+            if (! same) break;
+            c.plan.existing = at = same;
+            ++c.plan.existingNames;
+        }
     }
 
     // ---- what is added, under which name
@@ -146,10 +128,10 @@ Result<Checked> check (virt::Organiser& org, const SaveAndAddRequest& rq)
     {
         c.plan.addsOriginal = true;
         c.plan.name = pathToUtf8 (utf8ToPath (source->filename).stem());
-        if (c.target)
+        if (c.destination.node)
         {
             auto there = db.prepare ("SELECT 1 FROM collection_items WHERE node_id = ?1 AND sample_id = ?2");
-            there.bind (1, c.target->value).bind (2, rq.sourceSampleId);
+            there.bind (1, c.destination.node->value).bind (2, rq.sourceSampleId);
             c.plan.alreadyThere = there.step();
         }
         return c;
@@ -157,9 +139,9 @@ Result<Checked> check (virt::Organiser& org, const SaveAndAddRequest& rq)
     c.name = trim (rq.name);
     if (auto ok = org.checkName (c.name); ! ok) return ok.error();
     c.plan.name = c.name;
-    if (c.target)
+    if (c.destination.node)
     {
-        const auto taken = namesIn (db, *c.target);
+        const auto taken = namesIn (db, *c.destination.node);
         for (int i = 2; taken.count (toLower (c.plan.name)) != 0; ++i)
         {
             c.plan.name = c.name + " " + std::to_string (i);
@@ -193,23 +175,15 @@ Result<SavedAndAdded> saveAndAdd (virt::Organiser& organiser, const virt::WriteG
         auto c = check (organiser, request);
         if (! c) return c.error();
         if (c->plan.numberAdded)
-            return fail (nameTaken, quoted (c->name) + " is in " + quoted (c->plan.destinationText) + " already. " + quoted (c->plan.name) + " is free.");
-        if (c->plan.alreadyThere) { out.node = *c->target; return out; }   // nothing to add: no empty undo step
+            return fail (nameTaken, inQuotes (c->name) + " is in " + inQuotes (c->plan.destinationText) + " already. " + inQuotes (c->plan.name) + " is free.");
+        if (c->plan.alreadyThere) { out.node = *c->destination.node; return out; }   // nothing to add: no empty undo step
 
-        const auto done = organiser.batch ("Save & Add " + quoted (c->plan.name) + " to " + quoted (c->plan.destinationText), [&]() -> Result<void>
+        const auto done = organiser.batch ("Save & Add " + inQuotes (c->plan.name) + " to " + inQuotes (c->plan.destinationText), [&]() -> Result<void>
         {
-            if (c->target) out.node = *c->target;
-            else
-            {
-                virt::NewNode n;
-                n.kind = NodeKind::folder;
-                n.name = c->folderName;
-                n.parent = request.destination.create->parent;
-                auto made = organiser.create (n);
-                if (! made) return made.error();
-                out.node = *made;
-                out.createdFolder = true;
-            }
+            auto node = virt::openDestination (organiser, c->destination);
+            if (! node) return node.error();
+            out.node = *node;
+            out.createdFolder = c->destination.create.has_value();
             virt::ItemRef ref { virt::ItemRef::Kind::sample, request.sourceSampleId };
             if (! c->plan.addsOriginal)
             {
@@ -232,7 +206,7 @@ Result<SavedAndAdded> saveAndAdd (virt::Organiser& organiser, const virt::WriteG
             if (! added) return added.error();
             if (added->added.size() != 1) return fail (errc::database, "The reference was not added; nothing was saved.");
             out.itemId = added->added.front();
-            return {};
+            return virt::rememberDestination (organiser, out.node);   // for the selector; not part of what Undo takes back
         });
         if (! done) return done.error();
         return out;

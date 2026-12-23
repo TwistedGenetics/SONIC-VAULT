@@ -40,8 +40,10 @@ struct SaveAndAddPlan
     bool addsOriginal = false;
     bool alreadyThere = false;               // the original is in that folder already: nothing would be added
     std::string destinationText;             // "Next Track › Breaks", a new folder included
-    /** A folder of the new folder's name where it would go: the person may mean that one. */
-    std::optional<virt::NodeId> sameNamedFolder;
+    /** New folders: how many of their names, from the first, are there already one inside the other, and the last of those nodes.
+        The person may mean them; saveAndAdd makes new ones beside them all the same when it is asked to. */
+    std::size_t existingNames = 0;
+    std::optional<virt::NodeId> existing;
 };
 
 struct SavedAndAdded

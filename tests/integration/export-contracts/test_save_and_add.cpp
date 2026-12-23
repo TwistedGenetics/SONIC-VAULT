@@ -167,7 +167,7 @@ ed::Command cmd (std::string name, std::int64_t a = 0, std::int64_t b = 0, std::
 
 ed::SaveAndAddRequest request (const rc::Recipe& r, std::int64_t source, std::string name, vt::Destination d) { return { r, source, std::move (name), std::move (d) }; }
 vt::Destination into (vt::NodeId n) { vt::Destination d; d.node = n; return d; }
-vt::Destination intoNew (std::optional<vt::NodeId> parent, std::string name) { vt::Destination d; d.create = vt::NewFolder { parent, std::move (name), false }; return d; }
+vt::Destination intoNew (std::optional<vt::NodeId> parent, std::vector<std::string> names) { vt::Destination d; d.create = vt::NewFolder { parent, std::move (names) }; return d; }
 
 std::string bytesOf (const fs::path& p)
 {
@@ -273,9 +273,7 @@ TEST_CASE ("Save & Add, the owner's mandatory scenario: a four-bar break repitch
     const double speed = std::pow (2.0, 3.0 / 12.0);                                     // +3 semitones by speed
     const auto expectedFrames = (std::int64_t) std::llround ((double) (2 * bar) / speed);
 
-    // the person's own divider; the app makes none
-    CHECK (app.count ("SELECT count(*) FROM collection_nodes") == 0);
-    const auto nextTrack = app.make (vt::NodeKind::group, "Next Track");
+    CHECK (app.count ("SELECT count(*) FROM collection_nodes") == 0);                    // the app makes no divider or folder of its own
 
     std::string recipeHash;
     std::int64_t variation = 0;
@@ -290,7 +288,7 @@ TEST_CASE ("Save & Add, the owner's mandatory scenario: a four-bar break repitch
         REQUIRE (c.apply (cmd ("gain", 0, 0, "-3")).kind == ed::Applied::Kind::recipe);
         REQUIRE (c.apply (cmd ("stage", 1, 0, "7")).kind == ed::Applied::Kind::recipe);   // loop the region
         REQUIRE (c.session().setRootNote (48).ok());                                     // the window has no control for it (reported)
-        const auto rq = request (c.recipe(), source, "Next Track Break 2 Bars", intoNew (nextTrack, "Breaks"));
+        const auto rq = request (c.recipe(), source, "Next Track Break 2 Bars", intoNew (std::nullopt, { "Next Track", "Breaks" }));
         auto plan = ed::planSaveAndAdd (*app.org, rq);
         OK (plan);
         CHECK (plan->destinationText == "Next Track \u203a Breaks");
@@ -316,7 +314,11 @@ TEST_CASE ("Save & Add, the owner's mandatory scenario: a four-bar break repitch
     app.restart();
 
     {
-        const auto kids = app.org->children (nextTrack);
+        const auto top = app.org->children (std::nullopt);
+        OK (top);
+        REQUIRE (top->size() == 1);
+        CHECK ((app.org->node (top->front())->kind == vt::NodeKind::group && app.org->node (top->front())->name == "Next Track"));
+        const auto kids = app.org->children (top->front());
         OK (kids);
         REQUIRE (kids->size() == 1);
         CHECK (kids->front() == breaks);
@@ -411,7 +413,7 @@ TEST_CASE ("Save & Add: one undo step, all or nothing; undo and redo, also after
     auto r = app.neutral (source);
     r.region.endFrame = bar;
     const auto steps = app.org->undoCount();
-    auto made = ed::saveAndAdd (*app.org, {}, request (r, source, "One bar", intoNew (top, "Drums")));
+    auto made = ed::saveAndAdd (*app.org, {}, request (r, source, "One bar", intoNew (top, { "Drums" })));
     OK (made);
     CHECK (app.org->undoCount() == steps + 1);
     CHECK (app.org->undoLabel() == "Save & Add \u201cOne bar\u201d to \u201cProject \u203a Drums\u201d");
@@ -450,11 +452,11 @@ TEST_CASE ("Save & Add: one undo step, all or nothing; undo and redo, also after
     {
         INFO ("the write to " << table << " fails");
         app.db().exec (std::string ("CREATE TEMP TRIGGER fail_write BEFORE INSERT ON ") + table + " BEGIN SELECT RAISE (ABORT, 'injected'); END");
-        CHECK_FALSE (ed::saveAndAdd (*app.org, {}, request (r, source, "Again", intoNew (top, "More"))).ok());
+        CHECK_FALSE (ed::saveAndAdd (*app.org, {}, request (r, source, "Again", intoNew (top, { "More" }))).ok());
         CHECK (app.state() == was);
         app.db().exec ("DROP TRIGGER fail_write");
     }
-    OK (ed::saveAndAdd (*app.org, {}, request (r, source, "Again", intoNew (top, "More"))));
+    OK (ed::saveAndAdd (*app.org, {}, request (r, source, "Again", intoNew (top, { "More" }))));
 }
 
 TEST_CASE ("Save & Add: undone after the variation was saved again in the editor", "[integration][save-add][d59]")
@@ -533,10 +535,10 @@ TEST_CASE ("Save & Add: names, destinations and refusals, each with its reason a
     };
     refused (request (r, source, "X", into (divider)), vt::errc::notAllowed, "holds folders, not samples");
     refused (request (r, source, "X", into (*smart)), vt::errc::notAllowed, "fills itself");
-    refused (request (r, source, "X", {}), vt::errc::invalidArgument, "Choose one folder");
-    { auto both = into (folder); both.create = vt::NewFolder { std::nullopt, "Y", false }; refused (request (r, source, "X", both), vt::errc::invalidArgument, "Choose one folder"); }
-    { auto d = intoNew (std::nullopt, "Y"); d.create->divider = true; refused (request (r, source, "X", d), vt::errc::notAllowed, "divider"); }
-    refused (request (r, source, "X", intoNew (collection, "Y")), vt::errc::notAllowed, "cannot go inside a collection");
+    refused (request (r, source, "X", {}), vt::errc::invalidArgument, "Choose one place");
+    { auto both = into (folder); both.create = vt::NewFolder { folder, { "Y" } }; refused (request (r, source, "X", both), vt::errc::invalidArgument, "Choose one place"); }
+    refused (request (r, source, "X", intoNew (std::nullopt, { "Only a divider" })), vt::errc::notAllowed, "divider");
+    refused (request (r, source, "X", intoNew (collection, { "Y" })), vt::errc::notAllowed, "cannot be made inside");
     refused (request (r, source, "X", into ({ 987654 })), vt::errc::notFound, "");
     refused (request (r, source, "  ", into (folder)), vt::errc::invalidArgument, "");
     refused (request (r, source, std::string (201, 'a'), into (folder)), vt::errc::invalidArgument, "");
@@ -558,9 +560,15 @@ TEST_CASE ("Save & Add: names, destinations and refusals, each with its reason a
         CHECK (app.state() == then);
     }
     // a folder of that name is there already: said, not decided
-    plan = ed::planSaveAndAdd (*app.org, request (r, source, "X", intoNew (divider, "breaks")));
+    plan = ed::planSaveAndAdd (*app.org, request (r, source, "X", intoNew (std::nullopt, { "next track", "breaks", "New one" })));
     OK (plan);
-    CHECK (plan->sameNamedFolder == folder);
+    CHECK (plan->existingNames == 2);
+    CHECK (plan->existing == folder);
+    // the destinations used last are offered first; planning remembers nothing
+    const auto recent = vt::recentDestinations (*app.org);
+    OK (recent);
+    REQUIRE (recent->size() == 4);
+    CHECK (recent->front().id == folder);
     CHECK (app.state() == then);
 }
 
