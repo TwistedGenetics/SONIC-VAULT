@@ -3,7 +3,7 @@
 Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any interruption, read this first, then act on
 "Exact next actions". History is in `SESSION-2026-12-14.md`; the model is in `ADAPTIVE-MODEL.md`.
 
-**Updated:** 23 December 2026, 14:40 UTC. **State: RUNNING**, cycle D-59. Proof of concept made and sent to the owner; four workers active.
+**Updated:** 23 December 2026, 15:07 UTC. **State: RUNNING**, cycle D-59. Proof of concept with the owner; four workers active. Width: cause found (a drag is heard only after the mouse is released; B plays processed slices), being corrected. SV-ENG-013: refused stages missing from the check before an export, being corrected.
 
 **Baseline (never lose it):** `3e40c8d6` on `integration/2026-12-14`, owner-tested, 48 of 49 (ACCEPTANCE-REGISTER.md). Build page: run 280 (id 51250512302).
 **Direction:** [D-59](owner-instructions/2026-12-23-acceptance-groups-and-save-and-add.md). **Contract for all streams:**
