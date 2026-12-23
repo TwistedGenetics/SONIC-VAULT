@@ -968,6 +968,17 @@ void ListsSelfTest::Impl::steps()
                 check (above >= 1 && below >= 1, "at " + size + " %: whole rows above " + std::to_string (above) + ", below " + std::to_string (below) + "; lists " + std::to_string (main->browser().getWidth())
                        + " wide; the rack " + (main->panelHidden (MainComponent::Panel::rack) ? "starts hidden" : "is shown") + "; path and heading on one line: above "
                        + (main->pathOf (L).isCompact() ? "yes" : "no") + ", below " + (main->pathOf (G).isCompact() ? "yes" : "no"));
+                // D-61, the lead's review of the pictures: names stay readable. The text of a name is its column without 38.
+                for (const auto x : { L, G })
+                {
+                    const AppModel::ListScope here (*m, x);
+                    const float width_ = (float) (x == L ? main->browser() : main->groupsBrowser()).getWidth() - 30, order = x == G ? 46.0f : 0.0f;
+                    const auto c = (x == L ? main->browser() : main->groupsBrowser()).columnWidths (width_);
+                    const float used = 34 + order + c.name + c.category + c.pitch + c.length + (c.rating ? 90 : 0) + 32;
+                    check (used <= width_ + 1 && (width_ < 390 || c.name - 38 >= 125), "at " + size + " %, " + (x == L ? "above" : "below") + ": " + std::to_string ((int) c.name - 38)
+                           + " pixels for a name's text, category " + std::to_string ((int) c.category) + ", key " + std::to_string ((int) c.pitch) + ", length " + std::to_string ((int) c.length)
+                           + (c.rating ? ", with the rating" : ", the rating is in the information"));
+                }
             });
         }
     on ([&]
