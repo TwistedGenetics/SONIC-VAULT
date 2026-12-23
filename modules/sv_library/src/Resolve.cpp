@@ -198,7 +198,7 @@ void resolveSample (db::Database& db, const ResolveInput& in)
     {
         auto ex = db.prepare ("SELECT source, locked FROM sample_attributes WHERE sample_id = ?1 AND attr_key = ?2");
         ex.bind (1, in.sampleId).bind (2, key);
-        const bool exists = ex.step();
+        bool exists = ex.step();
         const bool pitchClassKey = std::string (key) == "pitch_class";
         if (exists && ex.int32 (1) == 1) continue;                                   // I-7
         if (exists && isUserSource (ex.text (0)))
@@ -206,7 +206,13 @@ void resolveSample (db::Database& db, const ResolveInput& in)
             // SV-ENG-010: the pitch class is derived. Earlier builds took a root note the person had set as evidence for it, source
             // and all, and then never worked it out again. It is theirs only when they set the pitch class itself.
             if (! pitchClassKey) continue;                                            // I-7
-            if (db.prepare ("SELECT 1 FROM assertions WHERE sample_id = ?1 AND subject = 'pitch_class' AND producer = 'user' AND superseded_at IS NULL").bind (1, in.sampleId).step()) continue;
+            // The library refuses an automatic update of a row with the person's source (trg_attr_protect_user), and rightly: so
+            // the mislabelled row goes, as in a Reset, and is made again below. Every condition is in the statement itself.
+            ex.reset();
+            db.prepare ("DELETE FROM sample_attributes WHERE sample_id = ?1 AND attr_key = 'pitch_class' AND locked = 0 AND NOT EXISTS"
+                        " (SELECT 1 FROM assertions WHERE sample_id = ?1 AND subject = 'pitch_class' AND producer = 'user' AND superseded_at IS NULL)").bind (1, in.sampleId).exec();
+            if (db.changes() == 0) continue;
+            exists = false;
         }
         // SV-R34: the pitch class is resolved from every pitch evidence: notes in the name and every
         // absolute root note (sampler metadata, measured pitch), reduced to its pitch class. Never from a root note the person set:
