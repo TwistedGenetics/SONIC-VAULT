@@ -77,3 +77,5 @@ Result<std::vector<DestinationRow>> destinations (std::string_view search, std::
   when the Groups panel is built.
 - NewFolder is a list of names; without a parent the first is a new divider and at least two are needed.
 - C4 becomes render/1.4: the source's established root travels in the render settings (SV-ENG-014).
+- Program layout "automatic" (drum kit or multisample) is decided by the roots **before** the repitch, so that repitched drum hits stay a drum kit; zones, file and name
+  use the moved root. The export window shows neither the layout nor a choice today: a visible line is proposed to the owner with the pack name.
