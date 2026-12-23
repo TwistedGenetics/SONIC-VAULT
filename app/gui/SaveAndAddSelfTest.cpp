@@ -3,6 +3,7 @@
 #include "Organisation.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
+#include "sv/contracts/PcmAccess.h"
 #include "sv/recipe/RecipeIO.h"
 #include "sv/editor/RecipeStore.h"
 #include "ListPath.h"
@@ -735,10 +736,12 @@ void SaveAndAddSelfTest::Impl::steps()
             return m->organisation().batch ("an edit", [&]() -> Result<void>
             {
                 editor::RecipeStore store (m->database());
-                auto of = store.recipe (number ("SELECT recipe_id FROM virtual_samples WHERE name = 'Amen third'"));
-                if (! of) return of.error();
-                change (*of);
-                auto v = store.create (number ("SELECT id FROM sample_files WHERE filename = 'Amen_170.wav'"), name, *of);
+                // of the other break, whose sound no edit has needed yet: the one decoded last is still in memory, and is drawn without its file
+                auto s = m->database().prepare ("SELECT uuid, lower(hex(audio_hash)), sample_rate, channels, frames, id FROM sample_files WHERE filename = 'Think_172.wav'");
+                if (! s.step()) return Error { "not_found", "no Think_172.wav" };
+                auto r = recipe::makeNeutral ({ s.text (0), contracts::hashText (s.text (1)), s.int64 (2), s.int64 (3), s.int64 (4) });
+                change (r);
+                auto v = store.create (s.int64 (5), name, r);
                 if (! v) return v.error();
                 auto a = m->organisation().addItems (virt::NodeId { nodeId ("Breaks") }, { { virt::ItemRef::Kind::virtualSample, v->id } });
                 if (! a) return a.error();
@@ -750,7 +753,7 @@ void SaveAndAddSelfTest::Impl::steps()
     on ([&]
     {
         std::error_code ec;
-        fs::rename (file, away, ec);
+        fs::rename (other, away, ec);
         addEdit ("Without its source", [] (recipe::Recipe& r) { r.level.gainDb = -1.5; });
         addEdit ("Fade too long", [] (recipe::Recipe& r) { r.envelope.fadeOut.frames = 10000000; });
     });
@@ -762,8 +765,8 @@ void SaveAndAddSelfTest::Impl::steps()
             check (f.levels == nullptr && f.note.rfind ("This edit cannot be drawn: The fade out (", 0) == 0, "an edit that cannot be rendered: " + f.note);
             snap ("save-add-9-no-waveform.png");
             std::error_code ec;
-            fs::rename (away, file, ec);
-            check (bytesOf (file) == before, "(the source is back, unchanged)");
+            fs::rename (away, other, ec);
+            check (bytesOf (other) == otherBefore, "(the source is back, unchanged)");
         });
 
     // 3,000 edits in one folder: only what is in view is rendered, one at a time, and what is urgent goes first
