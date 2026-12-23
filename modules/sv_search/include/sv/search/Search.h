@@ -11,7 +11,7 @@
 #include <vector>
 
 namespace sv::db { class Database; }
-namespace sv::library { class Vocabulary; }
+namespace sv::library { class Vocabulary; struct Term; }
 
 namespace sv::search {
 
