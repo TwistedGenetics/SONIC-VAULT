@@ -180,6 +180,14 @@ public:
         that list's scope first, and so does every callback that needs rows or the selection. */
     explicit Browser (AppModel& m, ListId list = ListId::library);
     ListId listShown() const { return which; }
+    /** D-61, where the height is short: the left `width` of this list's heading belongs to its path (ListPath), so both stand on
+        one line; the views and the order are then one menu. 0: a heading of its own, as always. */
+    void setPathRoom (int width) { if (pathRoom != width) { pathRoom = width; repaint(); } }
+    /** What the heading needs beside the path: how many samples there are or are chosen, and the menu. */
+    float headingWidth() const;
+    /** How many whole rows of the List view a list of this height shows. */
+    static int rowsIn (int height);
+    int rowsInView() const { return rowsIn (getHeight()); }
     // D-61: samples dropped on the Groups list go to the folder it shows (planned and done as a drop on that folder in the
     // tree is: OrgNodes.h). The library's list takes no drops. Files stay where they are.
     bool isInterestedInFileDrag (const juce::StringArray&) override { return which == ListId::groups; }
@@ -254,6 +262,7 @@ private:
     // D-61: with four lists in the window this one can be narrow. The columns then take what there is, the least needed ones
     // go first, and the five views become one button with a menu. Wide lists, and the window without Groups, are as approved.
     bool narrow() const;
+    int pathRoom = 0;
     struct Columns { float name, category, pitch, length; };       // widths, from the start of the name
     Columns columnWidths (float width) const;
     AppModel& model;

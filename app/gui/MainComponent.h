@@ -104,6 +104,9 @@ public:
 private:
     bool paintOpen = false;
     int sizeOf (Panel p) const;
+    bool rackMakesRoom = false;                     // D-61: hidden by the start arrangement alone, for the rows of the lists
+    void headingsFit();                             // lays out again when a list's path and heading now fit on one line, or no longer do
+    bool onOneLine (ListId list, int halfHeight, int width);
     void dragPanel (Panel p, int startSize, int delta);
     void layoutChanged();
     void timerCallback() override;

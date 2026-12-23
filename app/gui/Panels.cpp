@@ -1,5 +1,6 @@
 #include "Panels.h"
 #include "MainComponent.h"
+#include "StallMonitor.h"
 #include "Widgets.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
@@ -134,6 +135,7 @@ void TopBar::resized()
 
 void TopBar::paint (juce::Graphics& g)
 {
+    StallScope drawing ("draw the top bar");
     const AppModel::ListScope here (model, ListId::library);
     const auto& t = theme();
     g.fillAll (t.colour (C::panel));
@@ -430,6 +432,7 @@ int Sidebar::rowHeight (const TreeItem& t) const
 
 void Sidebar::paint (juce::Graphics& g)
 {
+    StallScope drawing ("draw the sidebar");
     if (libraryDrop.getBounds() != libraryDropArea())          // the rows above it changed
         juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<Sidebar> (this)] { if (safe != nullptr) safe->placeLibraryDrop(); });
     if (model.organisationSidebar()) { paintOrganisation (g); return; }
@@ -1453,7 +1456,30 @@ int Browser::indexAt (juce::Point<int> p) const
     return -1;
 }
 
-bool Browser::narrow() const { return model.groupsBelow() && getWidth() < 700; }
+bool Browser::narrow() const { return model.groupsBelow() && (pathRoom > 0 || getWidth() < 700); }
+
+int Browser::rowsIn (int height)
+{
+    const auto& t = theme();
+    return std::max (0, (height - t.px (S::browserToolbarHeight) - 30 - t.px (S::browserPadding)) / std::max (1, t.px (S::listRowHeight)));
+}
+
+static juce::String countText (AppModel& model)
+{
+    const auto n = model.resultCount();
+    juce::String c (n);
+    for (int k = c.length() - 3; k > 0; k -= 3) c = c.substring (0, k) + "," + c.substring (k);
+    return c + (model.currentList() == ListId::groups ? (n == 1 ? " sample" : " samples") : (n == 1 ? " result" : " results"));
+}
+
+float Browser::headingWidth() const
+{
+    const AppModel::ListScope here (model, which);
+    const auto& t = theme();
+    const auto chosen = selectionText();
+    const float text = chosen.isNotEmpty() ? textWidth (t.fontPx (14, Weight::semibold), chosen) + 20 : textWidth (t.font (F::body, Weight::semibold), countText (model));
+    return text + 16 + 116 + t.size (S::browserPadding) + 8;
+}
 
 Browser::Columns Browser::columnWidths (float w) const
 {
@@ -1589,6 +1615,7 @@ void Browser::paintOverChildren (juce::Graphics& g)
 
 void Browser::paint (juce::Graphics& g)
 {
+    StallScope drawing ("draw the samples");
     const AppModel::ListScope here (model, which);
     const auto& t = theme();
     g.fillAll (t.colour (C::base));
@@ -1613,7 +1640,17 @@ void Browser::paint (juce::Graphics& g)
         viewsLeft = pill.getX() + 4;
     }
     orderBox = {};
-    if (const auto& m = model.manualInfo(); m && model.organisationSidebar())
+    playBox = {};
+    if (pathRoom > 0)
+    {
+        if (selectionText().isEmpty())                       // else the number chosen stands there
+        {
+            g.setColour (t.colour (C::ink));
+            g.setFont (bf);
+            g.drawText (model.resultsPending() ? count : countText (model), juce::Rectangle<float> ((float) pathRoom + 4, 0, viewsLeft - 8 - (float) pathRoom, th), juce::Justification::centredRight);
+        }
+    }
+    else if (const auto& m = model.manualInfo(); m && model.organisationSidebar())
     {
         // Screen 01 (a folder): the breadcrumb, the folder in bold; screen 07 (a collection): its icon, name and
         // where it is. Then "Order: Manual" (or the sorted view), as drawn.
@@ -2231,11 +2268,18 @@ void Browser::mouseDown (const juce::MouseEvent& e)
     {
         juce::PopupMenu m;
         for (int i = 0; i < 5; ++i) m.addItem (i + 1, viewNames[i], true, (int) model.currentView() == i);
+        if (pathRoom > 0 && model.manualInfo())               // the order's own button has no room on this line
+        {
+            m.addSeparator();
+            m.addItem (11, "Order: Manual (the saved order)", true, model.manualViewOn());
+            m.addItem (12, "Order: Name (the saved order is kept)", true, ! model.manualViewOn());
+        }
         juce::Component::SafePointer<Browser> safe (this);
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (viewButton (0).toNearestInt())), [safe] (int r)
         {
             if (safe == nullptr || r <= 0) return;
             const AppModel::ListScope here (safe->model, safe->which);
+            if (r > 10) { safe->model.setManualView (r == 11); safe->repaint(); return; }
             safe->model.setView ((View) (r - 1));
             safe->scrollY = 0;
             safe->updateFromModel();
@@ -2693,6 +2737,7 @@ bool Browser::keyPressed (const juce::KeyPress& k)
 // =============================================================================================== Rack
 void Rack::paint (juce::Graphics& g)
 {
+    StallScope drawing ("draw the rack");
     const auto& t = theme();
     g.fillAll (t.colour (C::panel));
     const float pad = t.size (S::rackPadding);
@@ -2797,6 +2842,7 @@ void AuditionBar::resized()
 
 void AuditionBar::paint (juce::Graphics& g)
 {
+    StallScope drawing ("draw the audition strip");
     const auto& t = theme();
     g.fillAll (t.colour (C::panel));
     // Transport: play, stop, loop, tempo sync (Phase 3), position.

@@ -844,22 +844,37 @@ void ListsSelfTest::Impl::steps()
         main->showInGroups (breaks);
     });
 
-    // 14. pictures
-    for (const auto& [w, h] : { std::pair { 1280, 800 }, std::pair { 1440, 900 }, std::pair { 1920, 1200 } })
-        for (const int percent : { 100, 150 })
+    // 14. how much each half shows as the window starts, and pictures. At 150 % the window has two thirds of the room in its own
+    // units, as View > Interface Size gives it.
+    on ([&] { for (const auto x : { L, G }) { const AppModel::ListScope here (*m, x); m->setView (View::list); } m->clearSelection(); });
+    for (const auto& [w, h] : { std::pair { 1280, 800 }, std::pair { 1440, 900 }, std::pair { 1512, 917 }, std::pair { 1728, 1050 }, std::pair { 1920, 1200 } })
+        for (const int percent : { 100, 125, 150 })
         {
             const int width = w, height = h;
             on ([&, width, height, percent]
             {
-                // At 150 % the window has two thirds of the room in its own units, as Settings > Interface size gives it.
                 main->setSize (width * 100 / percent, height * 100 / percent);
                 const auto size = std::to_string (width) + "x" + std::to_string (height) + "-" + std::to_string (percent);
                 snap ("lists-" + size + ".png", (float) percent / 100.0f);
-                check (main->browser().getHeight() >= 60 && main->groupsBrowser().getHeight() >= 60 && main->browser().getWidth() >= 300,
-                       "at " + size + " %: both sample lists have room (" + std::to_string (main->browser().getWidth()) + " wide, " + std::to_string (main->browser().getHeight()) + " and "
-                           + std::to_string (main->groupsBrowser().getHeight()) + " high)");
+                const int above = main->browser().rowsInView(), below = main->groupsBrowser().rowsInView();
+                check (above >= 1 && below >= 1, "at " + size + " %: whole rows above " + std::to_string (above) + ", below " + std::to_string (below) + "; lists " + std::to_string (main->browser().getWidth())
+                       + " wide; the rack " + (main->panelHidden (MainComponent::Panel::rack) ? "starts hidden" : "is shown") + "; path and heading on one line: above "
+                       + (main->pathOf (L).isCompact() ? "yes" : "no") + ", below " + (main->pathOf (G).isCompact() ? "yes" : "no"));
             });
         }
+    on ([&]
+    {
+        // What the person asks for wins, and all comes back with the room.
+        main->setSize (960, 600);
+        const bool left = main->panelHidden (MainComponent::Panel::rack);
+        main->setPanelHidden (MainComponent::Panel::rack, false);
+        const bool shown = ! main->panelHidden (MainComponent::Panel::rack);
+        main->resetPanelSizes();
+        const bool again = main->panelHidden (MainComponent::Panel::rack);
+        main->setSize (1920, 1200);
+        check (left && shown && again && ! main->panelHidden (MainComponent::Panel::rack) && ! main->pathOf (L).isCompact() && ! main->pathOf (G).isCompact(),
+               "the rack left out for the rows is shown when the person asks for it, and by itself when there is room again");
+    });
 }
 
 ListsSelfTest::ListsSelfTest (fs::path out, int rows, std::function<void (int)> done) : impl (new Impl)

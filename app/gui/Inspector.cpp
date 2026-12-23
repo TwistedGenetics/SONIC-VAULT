@@ -4,6 +4,7 @@
 #include "SearchCombo.h"
 #include "SimilarPanel.h"
 #include "LayoutMath.h"
+#include "StallMonitor.h"
 #include "Widgets.h"
 #include "sv/core/Util.h"
 #include "sv/library/NameParser.h"
@@ -806,6 +807,7 @@ void Inspector::updateFromModel()
 
 void Inspector::paint (juce::Graphics& g)
 {
+    StallScope drawing ("draw the information");
     const auto& t = theme();
     g.fillAll (t.colour (C::panel));
     const float th = t.size (S::inspectorTabsHeight);
