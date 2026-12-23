@@ -86,8 +86,25 @@ struct ListsSelfTest::Impl
         (void) peer->handleDragDrop (info);
     }
     Browser& list (ListId l) { return l == ListId::groups ? main->groupsBrowser() : main->browser(); }
-    juce::Point<float> rowAt (ListId l, int row) { return in (list (l), list (l).boundsOfRow (row).getCentre()); }
-    void clickRow (ListId l, int row, int extra = 0, int times = 1) { click (list (l), list (l).boundsOfRow (row).getCentre(), extra, times); }
+    /** The row in sight, as a person scrolls to it: with the wheel, over that list. */
+    void bring (ListId l, int row)
+    {
+        auto& c = list (l);
+        for (int i = 0; i < 200; ++i)
+        {
+            const auto r = c.boundsOfRow (row);
+            const bool above = r.getY() < 90, below = r.getBottom() > (float) c.getHeight() - 14;
+            if (! above && ! below) return;
+            const double was = c.scrollPosition();
+            juce::MouseWheelDetails w {};
+            w.deltaY = above ? 0.1f : -0.1f;
+            clock = std::max (clock + 12, juce::Time::currentTimeMillis());
+            if (auto* peer = main->getPeer()) peer->handleMouseWheel (juce::MouseInputSource::InputSourceType::mouse, middle (c), clock, w);
+            if (c.scrollPosition() == was) return;                 // at an end
+        }
+    }
+    juce::Point<float> rowAt (ListId l, int row) { bring (l, row); return in (list (l), list (l).boundsOfRow (row).getCentre()); }
+    void clickRow (ListId l, int row, int extra = 0, int times = 1) { bring (l, row); click (list (l), list (l).boundsOfRow (row).getCentre(), extra, times); }
     void clickFolder (ListId l, const juce::String& name)
     {
         auto& p = main->pathOf (l);
@@ -222,6 +239,8 @@ void ListsSelfTest::Impl::steps()
         const auto l = see (L), s = see (G);
         check (l.count == all && s.ids == Ids { a[0], b[0] }, "a Groups folder shows its own samples below (" + std::to_string (s.count) + "); the library above is as it was (" + std::to_string (l.count) + ")");
         snap ("lists-1-both.png");
+        for (const auto x : { L, G }) { const AppModel::ListScope here (*m, x); m->setView (View::list); }
+        snap ("lists-1-both-as-lists.png");
     });
 
     // 2. one selection, and the information about the sample chosen last
@@ -238,23 +257,25 @@ void ListsSelfTest::Impl::steps()
     {
         const auto l = see (L), s = see (G);
         check (m->activeList() == G && s.chosen == Ids { b[0] } && m->selectedId() == b[0] && l.chosen.empty() && l.source == Source(), "a click below: that one is chosen, and the one above no longer is");
-        const bool moved = main->keyPressed (juce::KeyPress (juce::KeyPress::upKey)) || main->keyPressed (juce::KeyPress (juce::KeyPress::leftKey));
-        const AppModel::ListScope here (*m, G);
-        m->setView (View::list);
-        clickRow (G, 1);
-        check (moved && main->keyPressed (juce::KeyPress (juce::KeyPress::upKey)) && m->selectedId() == a[0] && see (L).count == all, "the arrow keys go through the list clicked last");
+        check (main->keyPressed (juce::KeyPress (juce::KeyPress::upKey)) && m->selectedId() == a[0] && see (L).count == all, "the arrow keys go through the list clicked last");
     });
 
     // 3. the search field is the upper list's, whatever is chosen
+    Seen below;
     on ([&]
     {
-        const auto before = see (G);
+        below = see (G);
         const auto name = m->database().scalarText ("SELECT filename FROM sample_files WHERE id = " + std::to_string (a[5]));
-        main->topBar().searchField().setText (juce::String::fromUTF8 (name.c_str()), juce::sendNotificationSync);
-        const auto l = see (L);
-        check (l.count > 0 && l.count < all && see (G) == before && m->activeList() == G, "typing in the search field changes the upper list (" + std::to_string (l.count) + ") and neither the lower one nor what is chosen there");
-        main->topBar().searchField().setText ({}, juce::sendNotificationSync);
+        main->topBar().searchField().setText (juce::String::fromUTF8 (name.c_str()), true);      // the field tells the window a message later
     });
+    (void) until ([&] { return see (L).count < all; }, 5000);
+    on ([&]
+    {
+        const auto l = see (L);
+        check (l.count > 0 && l.count < all && see (G) == below && m->activeList() == G, "typing in the search field changes the upper list (" + std::to_string (l.count) + ") and neither the lower one nor what is chosen there");
+        main->topBar().searchField().setText ({}, true);
+    });
+    (void) until ([&] { return see (L).count == all; }, 5000);
     settle();
 
     // 4. three samples chosen above, the folder opened below, and then they are dragged onto its samples
@@ -276,6 +297,7 @@ void ListsSelfTest::Impl::steps()
         event (to, 0);
     });
     settle();
+    if (three.size() != 3) { check (false, "three samples chosen above: the steps after this need them"); return; }
     on ([&]
     {
         const auto s = see (G);

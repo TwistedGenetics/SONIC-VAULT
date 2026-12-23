@@ -417,6 +417,8 @@ void MainComponent::resized()
     const bool halves = groups != nullptr;
     const bool lowerOpen = halves && groups->isOpen();
     int rackH = layout.rackHidden || editor != nullptr ? 0 : sizeOf (Panel::rack);
+    // While both halves are open and the person has not sized the rack, it starts at its smallest size: four lists need the room.
+    if (lowerOpen && layout.rack < 0) rackH = std::min (rackH, juce::roundToInt ((float) t.px (S::rackHeight) * minFactor ((int) Panel::rack)));
     rackH = std::max (0, std::min (rackH, r.getHeight() - gap - (lowerOpen ? 2 * minHalfHeight + halvesGap : minBrowserHeight)));
     rack.setVisible (rackH > 0);
     rack.setBounds (r.removeFromBottom (rackH));
