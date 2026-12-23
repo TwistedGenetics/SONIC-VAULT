@@ -176,6 +176,7 @@ AppModel::AppModel (Options o) : opts (std::move (o))
             while (simulatedRunning)
             {
                 engine.process (outs, 2, 512);
+                if (opts.outputTapForTests) opts.outputTapForTests (outs, 2, 512);
                 next += std::chrono::microseconds (11610);   // 512 frames at 44.1 kHz
                 std::this_thread::sleep_until (next);
             }
