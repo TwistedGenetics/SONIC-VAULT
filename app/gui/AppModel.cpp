@@ -2301,8 +2301,14 @@ bool AppModel::removeTagFrom (const std::vector<std::int64_t>& ids, const std::s
 }
 std::vector<std::string> AppModel::tagsOf (const std::vector<std::int64_t>& ids)
 {
+    // One query for the whole selection: a right-click on 100,000 samples must not run 100,000.
+    std::string list = "[";
+    for (const auto id : ids) { if (list.size() > 1) list += ','; list += std::to_string (id); }
+    list += ']';
     std::set<std::string> all;
-    for (const auto id : ids) for (auto& t : library::captureUserField (*db, id, "tags").tags) all.insert (t);
+    auto st = db->prepare ("SELECT name FROM tags WHERE id IN (SELECT tag_id FROM sample_tags WHERE sample_id IN (SELECT value FROM json_each (?1)))");
+    st.bind (1, list);
+    while (st.step()) all.insert (st.text (0));
     return { all.begin(), all.end() };
 }
 
@@ -2377,8 +2383,10 @@ void AppModel::acceptReview (std::int64_t id, const Detail::ReviewRow& r)
     if (! r.canAccept || (! r.number && ! r.text)) return;
     recordEdit (id, r.field, "Accept " + fieldLabel (r.field), [&]
     {
+        db::Transaction t (*db);                 // the value and the answer: both, or neither
         library::setUserAttribute (*db, id, r.field, r.number, r.text, false);
         if (r.suggestion) library::answerSuggestion (*db, id, r.field, r.method, r.value, true);
+        t.commit();
     });
     afterEdit (id, false);
 }
@@ -2905,8 +2913,9 @@ void AppModel::measureSuggestions()
 
 void AppModel::measureSamples (const std::vector<std::int64_t>& ids)
 {
-    std::vector<std::int64_t> wanted;
-    for (auto id : ids) if (id > 0 && std::find (wanted.begin(), wanted.end(), id) == wanted.end()) wanted.push_back (id);
+    std::vector<std::int64_t> wanted;                                   // each once, in the order given
+    std::unordered_set<std::int64_t> seen;
+    for (auto id : ids) if (id > 0 && seen.insert (id).second) wanted.push_back (id);
     if (wanted.empty()) return;
     if (scanRunning())
     {

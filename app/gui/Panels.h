@@ -198,7 +198,9 @@ public:
     std::function<void()> onExportSelection;
     /** The original files a drag of row `index` offers: every chosen sample when the row is one of several chosen, else the
         row's own. A file that is not there now is left out. Read-only: files are offered, never moved. */
-    juce::StringArray filesToDrag (int index);
+    /** The files a drag from this row offers: every selected file, or that row's. `leftOut`: what is not offered and why, for
+        the status line; empty when nothing is left out. Reads the library, never the disk. */
+    juce::StringArray filesToDrag (int index, juce::String* leftOut = nullptr);
     /** "3 selected", with how many a search hides; empty when one listed row (or none) is chosen, as in Phase 1. */
     juce::String selectionText() const;
     /** Tests: the menu a right-click on row `index` shows for a selection of several (its text and what it does). */

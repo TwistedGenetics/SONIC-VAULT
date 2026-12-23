@@ -2376,7 +2376,7 @@ void Browser::showItemMenu (int index)
     m.addItem (1, "Reveal in Finder");
     m.addItem (2, "Analyse This Sample (tempo, key, root note)", ! model.scanRunning());   // workstream C hook (D-57 section 5)
     m.addSubMenu ("Content Type", type);
-    if (model.organisationSidebar()) m.addSubMenu ("Add to", addToMenu (model, { id }));   // SV-BETA-001, 022 (D-57)
+    if (model.organisationSidebar()) m.addSubMenu ("Add to", addToMenu (model, sampleRefs ({ id })));   // SV-BETA-001, 022 (D-57)
     if (model.manualOrder()) { m.addSeparator(); addItemCommands (model, index, m, {}); }   // Stream B (D-51): Move to, Copy to, Remove
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [this, id] (int c)
     {
@@ -2449,7 +2449,9 @@ juce::PopupMenu Browser::selectionMenu()
     if (model.organisationSidebar())
     {
         m.addSeparator();
-        m.addSubMenu ("Add to", addToMenu (model, ids), some);
+        // Originals and virtual samples; what cannot go (a reference not found, a deleted sample) is not counted silently.
+        const auto refs = selectedRefs (model);
+        m.addSubMenu (refs.empty() || (int) refs.size() == n ? juce::String ("Add to") : "Add to (" + juce::String ((int) refs.size()) + " of " + juce::String (n) + ")", addToMenu (model, refs), ! refs.empty());
         if (model.manualOrder()) addSelectionCommands (model, m);     // Move to, Copy to, Remove
     }
     m.addSeparator();
@@ -2497,20 +2499,36 @@ void Browser::askForTag (std::vector<std::int64_t> ids)
     }), true);
 }
 
-juce::StringArray Browser::filesToDrag (int index)
+juce::StringArray Browser::filesToDrag (int index, juce::String* leftOut)
 {
     std::vector<std::int64_t> ids;
-    if (model.isSelected (index) && model.selection().size() > 1) ids = model.selectedSampleIds();
-    else if (const auto* r = model.row (index); r && r->id > 0) ids = { r->id };
+    std::size_t asked = 0, slices = 0;
+    if (model.isSelected (index) && model.selection().size() > 1) { ids = model.selectedSampleIds(); asked = model.selection().size(); slices = model.selectedVirtualIds().size(); }
+    else if (const auto* r = model.row (index)) { asked = 1; if (r->id > 0) ids = { r->id }; else if (model.selectedVirtualId()) slices = 1; }
     juce::StringArray files;
+    files.ensureStorageAllocated ((int) ids.size());
+    // Answered from the library alone: no disk is asked on the message thread, so a slow or sleeping drive cannot hold the
+    // drag. What the library knows to be offline or missing is left out and said. A file that went since the last scan is
+    // offered; the program it is dropped on reports it.
+    library::SamplePaths paths (model.database());
+    auto st = model.database().prepare ("SELECT library_id, rel_path, status IN ('missing', 'offline', 'trashed') FROM sample_files WHERE id = ?1");
     for (const auto id : ids)
     {
-        // SV-R44: the file itself (a Finder alias's target, never a path through the alias); a file whose
-        // alias or link target is away is not offered (that drive is not asked).
-        const auto where = model.samplePath (id);
-        std::error_code ec;
-        if (where.access != library::FileAccess::targetUnavailable && where.access != library::FileAccess::targetBroken && std::filesystem::exists (where.path, ec))
-            files.add (juce::String::fromUTF8 (pathToUtf8 (where.path).c_str()));
+        st.reset();
+        st.bind (1, id);
+        if (! st.step() || st.int32 (2) != 0) continue;
+        // SV-R44: the file itself (a Finder alias's target, never a path through the alias).
+        if (const auto where = paths.file (st.int64 (0), st.text (1)); where.available()) files.add (juce::String::fromUTF8 (pathToUtf8 (where.path).c_str()));
+    }
+    if (leftOut != nullptr)
+    {
+        *leftOut = {};
+        const auto away = asked - (std::size_t) files.size() - slices;
+        juce::StringArray why;
+        if (away > 0) why.add (juce::String ((juce::int64) away) + (away == 1 ? " is" : " are") + " offline or missing");
+        if (slices > 0) why.add (juce::String ((juce::int64) slices) + (slices == 1 ? " is a virtual sample" : " are virtual samples") + " with no file yet (export makes one)");
+        if (! why.isEmpty())
+            *leftOut = (files.isEmpty() ? juce::String ("Nothing to drag: ") : "Dragging " + juce::String (files.size()) + " of " + juce::String ((juce::int64) asked) + ": ") + why.joinIntoString ("; ");
     }
     return files;
 }
@@ -2531,9 +2549,12 @@ void Browser::mouseDrag (const juce::MouseEvent& e)
     if (dragStarted || e.getDistanceFromDragStart() < 6) return;
     const int i = indexAt (e.getMouseDownPosition());
     if (i < 0) return;
-    if (const auto files = filesToDrag (i); ! files.isEmpty())
+    juce::String leftOut;
+    const auto files = filesToDrag (i, &leftOut);
+    dragStarted = true;                 // asked once for each drag, also when there is nothing to offer
+    if (leftOut.isNotEmpty()) model.sayInStatusLine (leftOut.toStdString());
+    if (! files.isEmpty())
     {
-        dragStarted = true;
         pressedInSelection = -1;        // a drag of the chosen rows leaves them chosen
         juce::DragAndDropContainer::performExternalDragDropOfFiles (files, false, this);
     }
