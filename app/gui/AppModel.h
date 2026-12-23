@@ -251,6 +251,37 @@ public:
     db::Database& database() { jassert (juce::MessageManager::getInstanceWithoutCreating() == nullptr || juce::MessageManager::existsAndIsCurrentThread()); return *db; }
     const library::Vocabulary& vocabulary() const { return *vocab; }
 
+    // ---- the two lists (D-61, docs/architecture/GROUPS-SAVE-ADD-GUI.md) ---------------------------------------
+    // There are two sample lists, each with its own source, search words, rows, current row, selection, view and counts.
+    // Everything below about browsing, rows and the selection is about ONE of them:
+    //  - inside a ListScope, that list. A component that belongs to one list opens a scope at the start of every entry
+    //    point (paint, mouse, keys, drops) and again inside every callback it hands out (menus, dialogs, workers);
+    //  - outside any scope, reading and choosing rows is about the ACTIVE list: the one a sample was chosen in last. The
+    //    inspector, the rack, the audition bar, the keys and the menu bar need no scope for that reason;
+    //  - outside any scope, going somewhere (setSource, returnTo, setQueryText, setSearchMode, showSmartQuery,
+    //    selectSample) is about the LIBRARY list: only Groups changes what the Groups list shows, with a scope.
+    // One selection at a time: choosing a row in one list clears the other's selection. Going to another folder chooses
+    // no row, so it leaves a selection in the other list alone, and that list stays active.
+    // onResults, onSelection and the other callbacks always run outside any scope, whichever list changed.
+    class ListScope
+    {
+    public:
+        ListScope (AppModel& m, ListId list);
+        ~ListScope();
+        ListScope (const ListScope&) = delete;
+        ListScope& operator= (const ListScope&) = delete;
+    private:
+        AppModel& model;
+        std::optional<ListId> before;
+    };
+    ListId activeList() const { return active; }
+    /** The list calls are about now: the scope's, else the active one. */
+    ListId currentList() const { return scoped.value_or (active); }
+    /** Whether the Groups list is in use. Closed: it is not kept up to date, it has no selection, and the library list is
+        the active one. Open again: it lists its folder as it is then. */
+    void setGroupsListOpen (bool open);
+    bool groupsListOpen() const { return groupsOpen; }
+
     // ---- browsing ------------------------------------------------------------------------------
     void setQueryText (const juce::String& text);
     /** Screen 06: the searches of this session, newest first (kept in memory, at most 8). */
@@ -760,7 +791,10 @@ public:
     std::function<void()> onWaveforms;   // new waveform levels are ready: repaint (no re-query)
 
 private:
-    void notify (const std::function<void()>& f) { if (f) f(); }
+    ListId active = ListId::library;
+    std::optional<ListId> scoped;                    // ListScope
+    bool groupsOpen = false;
+    void notify (const std::function<void()>& f);    // outside any scope: a listener asks for its own list
     void runQuery();
     void loadPage (int page);
     void startWatching();
