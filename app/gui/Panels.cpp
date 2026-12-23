@@ -3,7 +3,9 @@
 #include "Widgets.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
+#include <algorithm>
 #include <map>
+#include <set>
 
 #ifndef SV_PRODUCT_NAME
   #define SV_PRODUCT_NAME "SONIC-VAULT"
@@ -54,6 +56,7 @@ void TopBar::textEditorReturnKeyPressed (juce::TextEditor&) { model.setQueryText
 
 void TopBar::updateFromModel()
 {
+    const AppModel::ListScope here (model, ListId::library);     // the search field and the scope are the upper list's (D-61)
     // SV-R26: no database work here (it ran on every status tick). The review count is the model's,
     // counted when the data changes; the tabs are laid out again only when it changes.
     const juce::String status = model.statusText();
@@ -97,12 +100,14 @@ static float scopeWidth (const juce::String& label)
 
 void TopBar::removeFilter (const std::string& id)
 {
+    const AppModel::ListScope here (model, ListId::library);
     if (id == "offline") model.setOfflineHidden (false); else model.removeChip (id);
     resized(); repaint();
 }
 
 void TopBar::resized()
 {
+    const AppModel::ListScope here (model, ListId::library);
     const auto& t = theme();
     // SV-R43: the scope selector sits immediately left of the search box.
     const float scopeLeft = tabArea (3).getRight() + t.size (S::topBarGap);
@@ -129,6 +134,7 @@ void TopBar::resized()
 
 void TopBar::paint (juce::Graphics& g)
 {
+    const AppModel::ListScope here (model, ListId::library);
     const auto& t = theme();
     g.fillAll (t.colour (C::panel));
     // Brand: the helix mark from the mockup, then the product name.
@@ -281,6 +287,7 @@ juce::String TopBar::getTooltip() { return statusCut && statusArea.contains (get
 /** SV-BETA-013: how the search text is read, and whether files on a drive that is away are listed. */
 void TopBar::showModeMenu()
 {
+    const AppModel::ListScope here (model, ListId::library);
     juce::PopupMenu m;
     const bool smart = model.searchMode() == search::TypedMode::smart;
     m.addItem (1, "Smart: categories, tempo and notes become filters", true, smart);
@@ -291,6 +298,7 @@ void TopBar::showModeMenu()
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (modeBox)), [safe] (int r)
     {
         if (! safe || r <= 0) return;
+        const AppModel::ListScope here (safe->model, ListId::library);
         if (r == 3) safe->model.setOfflineHidden (! safe->model.offlineHidden());
         else safe->model.setSearchMode (r == 1 ? search::TypedMode::smart : search::TypedMode::text);
         safe->resized();
@@ -300,6 +308,7 @@ void TopBar::showModeMenu()
 
 void TopBar::showScopeMenu()
 {
+    const AppModel::ListScope here (model, ListId::library);
     // SV-R43: the search text and its filters stay; only where it searches changes.
     juce::PopupMenu m;
     const auto choices = model.scopeChoices();
@@ -322,6 +331,7 @@ void TopBar::showScopeMenu()
 
 void TopBar::mouseUp (const juce::MouseEvent& e)
 {
+    const AppModel::ListScope here (model, ListId::library);
     if (scopeBox.contains (e.getPosition())) { showScopeMenu(); return; }
     for (int i = 0; i < 4; ++i)
         if (tabArea (i).contains (e.position))
@@ -1327,7 +1337,7 @@ void Sidebar::scrollTo (TreeItem::Kind kind, const std::string& label)
 // ============================================================================================ Browser
 static const char* viewNames[] = { "List", "Compact", "Waveforms", "Grid", "Cards" };
 
-Browser::Browser (AppModel& m) : model (m)
+Browser::Browser (AppModel& m, ListId l) : model (m), which (l)
 {
     addAndMakeVisible (scrollBar);
     scrollBar.addListener (this);
@@ -1344,6 +1354,7 @@ juce::Rectangle<int> Browser::content() const
 
 int Browser::columns() const
 {
+    const AppModel::ListScope here (model, which);
     const auto v = model.currentView();
     if (v == View::grid) return std::max (1, (content().getWidth() + theme().px (S::tileGap)) / (240 + theme().px (S::tileGap)));
     if (v == View::cards) return std::max (1, (content().getWidth() + theme().px (S::tileGap)) / (360 + theme().px (S::tileGap)));
@@ -1352,6 +1363,7 @@ int Browser::columns() const
 
 float Browser::itemHeight() const
 {
+    const AppModel::ListScope here (model, which);
     const auto& t = theme();
     switch (model.currentView())
     {
@@ -1366,6 +1378,7 @@ float Browser::itemHeight() const
 
 juce::Rectangle<float> Browser::itemBounds (int index) const
 {
+    const AppModel::ListScope here (model, which);
     const auto c = content().toFloat();
     const int cols = columns();
     const bool tiles = model.currentView() == View::grid || model.currentView() == View::cards;
@@ -1378,6 +1391,7 @@ juce::Rectangle<float> Browser::itemBounds (int index) const
 
 int Browser::indexAt (juce::Point<int> p) const
 {
+    const AppModel::ListScope here (model, which);
     const int n = (int) model.resultCount();
     const int cols = columns();
     const bool tiles = model.currentView() == View::grid || model.currentView() == View::cards;
@@ -1414,6 +1428,7 @@ void Browser::resized()
 
 void Browser::updateFromModel()
 {
+    const AppModel::ListScope here (model, which);
     const int cols = columns();
     const bool tiles = model.currentView() == View::grid || model.currentView() == View::cards;
     const float gap = tiles ? theme().size (S::tileGap) : 0.0f;
@@ -1430,6 +1445,7 @@ void Browser::scrollBarMoved (juce::ScrollBar*, double start) { scrollY = start;
 
 void Browser::ensureSelectionVisible()
 {
+    const AppModel::ListScope here (model, which);
     const int i = model.selectedIndex();
     if (i < 0) return;
     const auto b = itemBounds (i);
@@ -1491,8 +1507,24 @@ juce::String contentTypeLabel (const std::string& t)
 }
 } // namespace
 
+void Browser::paintOverChildren (juce::Graphics& g)
+{
+    if (dropNote.isEmpty()) return;
+    const auto& t = theme();
+    const auto edge = t.colour (dropRefused ? C::coral : C::sel);
+    g.setColour (edge);
+    g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (2), 8, 2);
+    const auto f = t.font (F::body, Weight::semibold);
+    const auto box = juce::Rectangle<float> (0, 0, std::min ((float) getWidth() - 24, textWidth (f, dropNote) + 36), 38).withCentre ({ (float) getWidth() / 2, (float) content().getY() + 26 });
+    g.setColour (t.colour (C::raised)); g.fillRoundedRectangle (box, 8);
+    g.setColour (edge); g.drawRoundedRectangle (box.reduced (0.5f), 8, 1);
+    g.setColour (t.colour (C::ink)); g.setFont (f);
+    g.drawText (dropNote, box.reduced (12, 0), juce::Justification::centred, true);
+}
+
 void Browser::paint (juce::Graphics& g)
 {
+    const AppModel::ListScope here (model, which);
     const auto& t = theme();
     g.fillAll (t.colour (C::base));
     // Toolbar: result count, where from, view switcher.
@@ -1626,7 +1658,8 @@ void Browser::paint (juce::Graphics& g)
     {
         g.setColour (t.colour (C::ink2));
         g.setFont (t.font (F::body));
-        g.drawFittedText (model.manualInfo() ? "Nothing in here yet. Drag samples from the browser onto its name in the sidebar, or right-click a sample and choose Add to."   // SV-BETA-001
+        g.drawFittedText (which == ListId::groups ? (model.source().nodeId > 0 ? "No samples in here. Drop samples here, or choose a folder in it." : "")
+                          : model.manualInfo() ? "Nothing in here yet. Drag samples from the browser onto its name in the sidebar, or right-click a sample and choose Add to."   // SV-BETA-001
                           : model.queryText().isEmpty() && model.source().kind == SourceKind::all ? "No samples yet. Add a library folder from the File menu."
                                                                                               : "No samples match. Try fewer words or a wider tempo range.",
                           c.withTrimmedTop (24), juce::Justification::centredTop, 3);
@@ -1670,7 +1703,7 @@ void Browser::paint (juce::Graphics& g)
     {
         const bool chosen = model.isSelected (i);
         paintItem (g, i, itemBounds (i), chosen);
-        if (i == model.selectedIndex() && ! chosen)
+        if (i == model.selectedIndex() && ! chosen && model.activeList() == which)
         {
             // The row the inspector shows, when the person has not chosen it: an outline, so it never looks selected.
             g.setColour (t.colour (C::line));
@@ -1710,6 +1743,7 @@ void Browser::paint (juce::Graphics& g)
 
 bool Browser::previewReorder (int from, int to)
 {
+    const AppModel::ListScope here (model, which);
     if (! manualList() || from < 0 || from >= (int) model.resultCount()) return false;
     if (auto* mr = model.manualRow (from); mr && mr->kind == AppModel::ManualRow::Kind::pending) return false;
     reorderFrom = from;
@@ -1727,6 +1761,7 @@ void Browser::endReorderPreview() { reorderFrom = reorderTo = -1; reorderRow.res
 
 void Browser::setReorderTarget (int to)
 {
+    const AppModel::ListScope here (model, which);
     const int n = (int) model.resultCount();
     reorderTo = juce::jlimit (0, n, to);
     reorderAtEnd = reorderTo >= n;
@@ -1737,6 +1772,7 @@ void Browser::setReorderTarget (int to)
     is no longer listed or the list is no longer a saved order; a line whose row is gone leaves no target (no move). */
 bool Browser::syncReorder()
 {
+    const AppModel::ListScope here (model, which);
     if (reorderFrom < 0) return false;
     const int from = reorderRow && manualList() ? model.manualIndexOf (*reorderRow) : -1;
     if (from < 0) { reorderFrom = reorderTo = -1; reorderRow.reset(); reorderBefore.reset(); reorderAtEnd = false; return false; }
@@ -1748,6 +1784,7 @@ bool Browser::syncReorder()
 
 void Browser::dropReorder()
 {
+    const AppModel::ListScope here (model, which);
     if (syncReorder())
     {
         const int from = reorderFrom, to = reorderTo;
@@ -1758,10 +1795,11 @@ void Browser::dropReorder()
     repaint();
 }
 
-bool Browser::manualList() const { return model.manualOrder() && model.currentView() == View::list && ! model.prefs.anyExtraColumn(); }
+bool Browser::manualList() const { const AppModel::ListScope here (model, which); return model.manualOrder() && model.currentView() == View::list && ! model.prefs.anyExtraColumn(); }
 
 void Browser::mouseUp (const juce::MouseEvent&)
 {
+    const AppModel::ListScope here (model, which);
     if (reorderFrom >= 0) dropReorder();
     // A click (no drag) on one of several chosen rows chooses that row alone and plays it, as any click does.
     if (const int i = std::exchange (pressedInSelection, -1); i >= 0 && ! dragStarted && model.isSelected (i)) { model.select (i, true); repaint(); }
@@ -1769,6 +1807,7 @@ void Browser::mouseUp (const juce::MouseEvent&)
 
 void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r, bool selected)
 {
+    const AppModel::ListScope here (model, which);
     const auto& t = theme();
     const auto* row = model.row (index);
     if (! row) return;
@@ -2046,6 +2085,7 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
 
 juce::String Browser::getTooltip()
 {
+    const AppModel::ListScope here (model, which);
     const int i = indexAt (getMouseXYRelative());
     const auto* r = i >= 0 ? model.row (i) : nullptr;
     if (! r) return {};
@@ -2057,6 +2097,7 @@ juce::String Browser::getTooltip()
 
 juce::String Browser::selectionText() const
 {
+    const AppModel::ListScope here (model, which);
     const auto n = (std::int64_t) model.selection().size();
     const auto hidden = model.selectionNotShown();
     if (n < 2 && hidden < 1) return {};
@@ -2067,6 +2108,7 @@ juce::String Browser::selectionText() const
 
 void Browser::mouseDown (const juce::MouseEvent& e)
 {
+    const AppModel::ListScope here (model, which);
     dragStarted = false;
     pressedInSelection = -1;
     reorderFrom = reorderTo = -1; reorderRow.reset(); reorderBefore.reset(); reorderAtEnd = false;
@@ -2083,7 +2125,7 @@ void Browser::mouseDown (const juce::MouseEvent& e)
         juce::PopupMenu m;
         m.addItem (1, "Manual (the saved order)", true, model.manualViewOn());
         m.addItem (2, "Name (a sorted view; the saved order is kept)", true, ! model.manualViewOn());
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this), [this] (int r) { if (r > 0) { model.setManualView (r == 1); repaint(); } });
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this), [this] (int r) { if (r > 0) { const AppModel::ListScope here (model, which); model.setManualView (r == 1); repaint(); } });
         return;
     }
     if (manualList())
@@ -2117,6 +2159,7 @@ void Browser::mouseDown (const juce::MouseEvent& e)
 
 void Browser::mouseDoubleClick (const juce::MouseEvent& e)
 {
+    const AppModel::ListScope here (model, which);
     // SV-BETA-014 (D-57, owner): a double-click opens the sample editor on any sample, in every view: a catalogue sample,
     // or a virtual sample at its current version (doc 10). The first click selected and played it, as a click does.
     const int i = indexAt (e.getPosition());
@@ -2128,6 +2171,7 @@ void Browser::mouseDoubleClick (const juce::MouseEvent& e)
 
 void Browser::showItemMenu (int index)
 {
+    const AppModel::ListScope here (model, which);
     const auto* r = model.row (index);
     if (! r) return;
     if (model.selection().size() > 1 && model.isSelected (index))
@@ -2177,6 +2221,7 @@ void Browser::showItemMenu (int index)
 
 juce::PopupMenu Browser::selectionMenu()
 {
+    const AppModel::ListScope here (model, which);
     // Every command below holds the samples it was offered for: what the menu says is what it does, whatever the list
     // does while the menu is open.
     const auto ids = model.selectedSampleIds();
@@ -2242,12 +2287,13 @@ juce::PopupMenu Browser::selectionMenu()
     const auto exported = (int) (ids.size() + virtualCount);
     m.addItem ("Export " + juce::String (exported) + (exported == 1 ? " Sample" : " Samples") + juce::String::fromUTF8 ("\xE2\x80\xA6"), exported > 0 && onExportSelection != nullptr, false,
                [this] { if (onExportSelection) onExportSelection(); });
-    m.addItem ("Clear Selection", [md] { md->clearSelection(); });
+    m.addItem ("Clear Selection", [md, l = which] { const AppModel::ListScope here (*md, l); md->clearSelection(); });
     return m;
 }
 
 juce::String Browser::hiddenEditWarning (std::size_t n) const
 {
+    const AppModel::ListScope here (model, which);
     const auto hidden = model.selectionNotShown();
     if (hidden == 0) return {};
     const auto all = juce::String ((juce::int64) n) + (n == 1 ? " sample" : " samples");
@@ -2257,6 +2303,7 @@ juce::String Browser::hiddenEditWarning (std::size_t n) const
 
 void Browser::editSelected (std::size_t n, const juce::String& what, std::function<void()> edit)
 {
+    const AppModel::ListScope here (model, which);
     const auto warning = hiddenEditWarning (n);
     if (warning.isEmpty()) { edit(); return; }
     juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, "Change the " + what + " of " + juce::String ((juce::int64) n) + (n == 1 ? " sample?" : " samples?"),
@@ -2266,6 +2313,7 @@ void Browser::editSelected (std::size_t n, const juce::String& what, std::functi
 
 void Browser::askForTag (std::vector<std::int64_t> ids)
 {
+    const AppModel::ListScope here (model, which);
     auto* w = new juce::AlertWindow ("Add a tag", "The tag is added to " + juce::String ((int) ids.size()) + (ids.size() == 1 ? " sample" : " samples")
                                                   + ". Their other tags stay as they are." + (hiddenEditWarning (ids.size()).isEmpty() ? juce::String() : "\n\n" + hiddenEditWarning (ids.size())), juce::MessageBoxIconType::NoIcon, this);
     w->addTextEditor ("tag", {}, {});
@@ -2281,6 +2329,7 @@ void Browser::askForTag (std::vector<std::int64_t> ids)
 
 juce::StringArray Browser::filesToDrag (int index, juce::String* leftOut)
 {
+    const AppModel::ListScope here (model, which);
     std::vector<std::int64_t> ids;
     std::size_t asked = 0, slices = 0;
     if (model.isSelected (index) && model.selection().size() > 1) { ids = model.selectedSampleIds(); asked = model.selection().size(); slices = model.selectedVirtualIds().size(); }
@@ -2315,6 +2364,7 @@ juce::StringArray Browser::filesToDrag (int index, juce::String* leftOut)
 
 void Browser::mouseDrag (const juce::MouseEvent& e)
 {
+    const AppModel::ListScope here (model, which);
     if (reorderFrom >= 0 && syncReorder())
     {
         const auto c = content();
@@ -2332,7 +2382,34 @@ void Browser::mouseDrag (const juce::MouseEvent& e)
     juce::String leftOut;
     const auto files = filesToDrag (i, &leftOut);
     dragStarted = true;                 // asked once for each drag, also when there is nothing to offer
-    if (leftOut.isNotEmpty()) model.sayInStatusLine (leftOut.toStdString());
+    if (leftOut.isNotEmpty() && ! model.groupsBelow()) model.sayInStatusLine (leftOut.toStdString());
+    if (model.groupsBelow())
+    {
+        // D-61: a drag inside the window, which knows the folder and carries edited samples too. Taken out of the window it
+        // becomes the drag of the files (MainComponent::shouldDropFilesWhenDraggedExternally), as before.
+        if (const auto items = itemsToDrag (i))
+            if (auto* container = juce::DragAndDropContainer::findParentDragContainerFor (this))
+            {
+                pressedInSelection = -1;
+                draggedFiles = files;
+                draggedLeftOut = leftOut;
+                const auto& t = theme();
+                const auto text = items->refs.size() == 1 ? items->firstName : juce::String ((int) items->refs.size()) + " samples";
+                const auto f = t.font (F::body, Weight::semibold);
+                juce::Image chip (juce::Image::ARGB, (int) std::min (320.0f, textWidth (f, text) + 28), 30, true);
+                {
+                    juce::Graphics g (chip);
+                    const auto b = chip.getBounds().toFloat();
+                    g.setColour (t.colour (C::raised)); g.fillRoundedRectangle (b, 7);
+                    g.setColour (t.colour (C::sel)); g.drawRoundedRectangle (b.reduced (0.5f), 7, 1);
+                    g.setColour (t.colour (C::ink)); g.setFont (f);
+                    g.drawText (text, b.reduced (12, 0), juce::Justification::centredLeft, true);
+                }
+                const juce::Point<int> offset (-14, 16);
+                container->startDragging (items->toVar(), this, juce::ScaledImage (chip), true, &offset, &e.source);
+            }
+        return;
+    }
     if (! files.isEmpty())
     {
         pressedInSelection = -1;        // a drag of the chosen rows leaves them chosen
@@ -2340,8 +2417,118 @@ void Browser::mouseDrag (const juce::MouseEvent& e)
     }
 }
 
+// ---- samples dropped on the Groups list (D-61) ----
+std::vector<std::int64_t> Browser::droppedSamples (const juce::StringArray& files)
+{
+    std::vector<std::int64_t> ids;
+    for (const auto& f : files) if (const auto id = model.sampleIdForPath (utf8ToPath (f.toStdString()))) ids.push_back (*id);
+    return ids;
+}
+
+NodeRow Browser::shownNode()
+{
+    const AppModel::ListScope here (model, which);
+    NodeRow row;
+    row.id = model.source().nodeId;
+    row.groups = true;
+    row.height = (float) getHeight();
+    return row;
+}
+
+void Browser::showDrop (const DropPlan& plan)
+{
+    dropRefused = plan.mode != DragView::Mode::into;
+    dropNote = plan.title.isEmpty() ? juce::String ("Choose a folder in Groups first, or drop the samples on one.") : plan.title;
+    if (! dropNote.endsWithChar ('.')) dropNote << ".";
+    if (plan.hint.isNotEmpty()) dropNote << " " << plan.hint;
+    repaint();
+}
+
+void Browser::doDrop (const DraggedItems& items, const DropPlan& plan)
+{
+    showDrop (plan);
+    const auto said = std::exchange (dropNote, juce::String());
+    if (dropRefused) { model.sayInStatusLine (said.toStdString()); return; }
+    if (! plan.askFolder) { (void) dropItems (model, items, plan); return; }
+    // A divider holds no samples itself: the samples go into a new folder in it (owner, D-61).
+    auto* w = new juce::AlertWindow ("New folder", "A divider holds folders. Name a new folder for the " + juce::String ((int) items.refs.size()) + (items.refs.size() == 1 ? " sample." : " samples."), juce::MessageBoxIconType::NoIcon, this);
+    w->addTextEditor ("name", {}, {});
+    w->addButton ("Make It and Add", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<Browser> safe (this);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, items, plan] (int r)
+    {
+        const auto name = w->getTextEditorContents ("name").trim().toStdString();
+        if (r == 1 && safe != nullptr && ! name.empty()) (void) dropItems (safe->model, items, plan, name);
+    }), true);
+}
+
+void Browser::fileDragMove (const juce::StringArray& files, int, int)
+{
+    if (dropNote.isEmpty()) showDrop (planSamplesOn (model, droppedSamples (files), shownNode(), true));   // once for each drag over the list, not at every move
+}
+
+void Browser::filesDropped (const juce::StringArray& files, int, int)
+{
+    DraggedItems items;
+    const auto ids = droppedSamples (files);
+    for (const auto id : ids) items.refs.push_back ({ virt::ItemRef::Kind::sample, id });
+    doDrop (items, planSamplesOn (model, ids, shownNode(), true));
+}
+
+bool Browser::isInterestedInDragSource (const SourceDetails& d) { return which == ListId::groups && (isEditorTile (d.description) || DraggedItems::fromVar (d.description).has_value()); }
+
+void Browser::itemDragMove (const SourceDetails& d)
+{
+    const bool copy = juce::ModifierKeys::getCurrentModifiers().isAltDown();
+    if (dropNote.isNotEmpty() && copy == dropCopies) return;
+    dropCopies = copy;
+    if (isEditorTile (d.description)) showDrop (planTileOn (model, d.description, shownNode(), true));
+    else if (const auto items = DraggedItems::fromVar (d.description)) showDrop (planItemsOn (model, *items, shownNode(), copy));
+}
+
+void Browser::itemDropped (const SourceDetails& d)
+{
+    const auto row = shownNode();
+    if (isEditorTile (d.description))
+    {
+        const auto plan = planTileOn (model, d.description, row, true);
+        showDrop (plan);
+        const auto said = std::exchange (dropNote, juce::String());
+        if (dropRefused || plan.askFolder) model.sayInStatusLine (dropRefused ? said.toStdString() : "Open a folder of this divider first, then drop the edited sample on it.");
+        else if (onEditorTileDropped) onEditorTileDropped ((std::int64_t) (juce::int64) d.description.getProperty ("sonicVaultEditorTile", 0), row.id);
+        return;
+    }
+    if (const auto items = DraggedItems::fromVar (d.description)) doDrop (*items, planItemsOn (model, *items, row, juce::ModifierKeys::getCurrentModifiers().isAltDown()));
+}
+
+std::optional<DraggedItems> Browser::itemsToDrag (int index)
+{
+    const AppModel::ListScope here (model, which);
+    DraggedItems d;
+    const auto pressed = model.identityAt (index);
+    if (! pressed || pressed->kind == RowKind::pending) return std::nullopt;
+    const bool many = model.selection().size() > 1 && model.selection().contains (*pressed);
+    std::vector<RowIdentity> rows;
+    if (many) rows = model.selection().items(); else rows.push_back (*pressed);
+    const auto there = many ? model.selectedSampleIds() : std::vector<std::int64_t>();
+    const std::set<std::int64_t> samples (there.begin(), there.end());
+    const auto& manual = model.manualInfo();
+    for (const auto& r : rows)
+    {
+        if (r.kind == RowKind::pending || (many && r.kind == RowKind::original && samples.count (r.id) == 0)) continue;
+        d.refs.push_back ({ r.kind == RowKind::original ? virt::ItemRef::Kind::sample : virt::ItemRef::Kind::virtualSample, std::abs (r.id) });
+        if (manual) if (const int at = model.manualIndexOf (r); at >= 0) d.itemIds.push_back (manual->itemIds[(std::size_t) at]);
+    }
+    if (d.refs.empty()) return std::nullopt;
+    if (manual && d.itemIds.size() == d.refs.size()) d.fromNode = manual->node; else d.itemIds.clear();
+    if (const auto* r = model.row (index)) d.firstName = juce::String::fromUTF8 (r->filename.c_str());
+    return d;
+}
+
 void Browser::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
 {
+    const AppModel::ListScope here (model, which);
     scrollBar.setCurrentRangeStart (scrollY - w.deltaY * 220.0);
     scrollY = scrollBar.getCurrentRangeStart();
     repaint();
@@ -2349,6 +2536,7 @@ void Browser::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDet
 
 bool Browser::keyPressed (const juce::KeyPress& k)
 {
+    const AppModel::ListScope here (model, which);
     const int cols = columns();
     const int i = model.selectedIndex();
     // SV-BETA-022: Command-A chooses every result, Escape nothing, Shift with an arrow extends the range.

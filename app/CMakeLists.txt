@@ -9,7 +9,7 @@ juce_add_gui_app(SonicVaultApp
   DOCUMENT_BROWSER_ENABLED FALSE)
 
 target_sources(SonicVaultApp PRIVATE
-  Main.cpp gui/Theme.cpp gui/LookAndFeel.cpp gui/Widgets.cpp gui/AppModel.cpp gui/Panels.cpp gui/Inspector.cpp gui/MainComponent.cpp gui/Evidence.cpp gui/Settings.cpp gui/LibraryHealth.cpp gui/HealthWindow.cpp gui/StallMonitor.cpp gui/Organisation.cpp gui/OrgNodes.cpp gui/GroupsPanel.cpp gui/CollectionsBar.cpp
+  Main.cpp gui/Theme.cpp gui/LookAndFeel.cpp gui/Widgets.cpp gui/AppModel.cpp gui/Panels.cpp gui/Inspector.cpp gui/MainComponent.cpp gui/Evidence.cpp gui/Settings.cpp gui/LibraryHealth.cpp gui/HealthWindow.cpp gui/StallMonitor.cpp gui/Organisation.cpp gui/OrgNodes.cpp gui/GroupsPanel.cpp gui/CollectionsBar.cpp gui/ListPath.cpp gui/ListsSelfTest.cpp
   gui/EditorHost.cpp gui/EditorFixesSelfTest.cpp gui/EditorAudioExport.cpp gui/ExportSheets.cpp gui/SearchCombo.cpp gui/MeasurePanel.cpp gui/LibraryDrop.cpp
   gui/SimilarPanel.cpp gui/SimilaritySelfTest.cpp gui/DuplicateReviewWindow.cpp)   # Stream E (D-51): the Similar tab and its self-test; Stream F: export sheets
 if(APPLE)
@@ -71,7 +71,7 @@ target_link_libraries(SonicVaultApp PRIVATE
 # SV-R01: our own sources (not JUCE's) treat use of an API newer than macOS 13 as an error.
 if(APPLE)
   set_source_files_properties(Main.cpp gui/Theme.cpp gui/LookAndFeel.cpp gui/Widgets.cpp gui/AppModel.cpp gui/Panels.cpp
-    gui/Inspector.cpp gui/MainComponent.cpp gui/Evidence.cpp gui/Settings.cpp gui/LibraryHealth.cpp gui/HealthWindow.cpp gui/StallMonitor.cpp
+    gui/Inspector.cpp gui/MainComponent.cpp gui/ListPath.cpp gui/Evidence.cpp gui/Settings.cpp gui/LibraryHealth.cpp gui/HealthWindow.cpp gui/StallMonitor.cpp
     gui/EditorHost.cpp gui/EditorFixesSelfTest.cpp gui/EditorAudioExport.cpp gui/SearchCombo.cpp gui/MeasurePanel.cpp
     gui/Organisation.cpp gui/ExportSheets.cpp gui/LibraryDrop.cpp
     gui/SimilarPanel.cpp gui/SimilaritySelfTest.cpp gui/DuplicateReviewWindow.cpp
