@@ -3042,6 +3042,9 @@ public:
         model = std::make_unique<AppModel> (o);
         model->setOrganisationSidebar (true);
         settings = std::make_unique<Settings> (out / "settings.xml");
+        // This test is about two windows, the editor's and the main one, and which of them a key reaches; every assertion is as before D-61.
+        // The editor inside the main window has a test of its own (--save-add-selftest).
+        settings->setEditorInWindow (true);
         if (! model->selectBySubstring ("Amen_Break") || ! model->selectedId()) { fail ("no Amen_Break sample"); return; }
         amen = *model->selectedId();
         // the organisation the sample sits in (Stream B's model): a collection holding it and a smart folder whose
