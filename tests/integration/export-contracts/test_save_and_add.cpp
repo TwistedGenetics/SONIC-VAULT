@@ -711,7 +711,33 @@ TEST_CASE ("Save & Add: a missing source is said in the folder and in the check 
     fs::rename (aside, file);
 }
 
-TEST_CASE ("Opening an original (SV-ENG-007): the rule in force opens its newest variation; the proposed one a new edit, with the variations named", "[integration][save-add][opening][d59]")
+TEST_CASE ("Save & Add: the slice markers go with the new variation, in the same step, without links to other slices", "[integration][save-add][slices][d61]")
+{
+    Program app;
+    const auto source = app.breakId();
+    const auto folder = app.make (vt::NodeKind::folder, "Breaks");
+    auto r = app.neutral (source);
+    r.level.gainDb = -2;
+    auto rq = request (r, source, "Sliced", into (folder));
+    for (std::int64_t at : { std::int64_t (0), bar, 2 * bar }) { vt::SliceMarker m; m.startFrame = at; m.detector = "user"; m.sliceVirtualId = 999; rq.markers.push_back (m); }
+    const auto steps = app.count ("SELECT count(*) FROM command_journal");
+    auto made = ed::saveAndAdd (*app.org, {}, rq);
+    OK (made);
+    CHECK (app.count ("SELECT count(*) FROM command_journal") == steps + 1);
+    auto stored = vt::sliceMarkers (app.db(), made->variation->id);
+    OK (stored);
+    REQUIRE (stored->size() == 3);
+    CHECK (((*stored)[1].startFrame == bar && ! (*stored)[1].sliceVirtualId && (*stored)[1].detector == "user"));
+    OK (app.org->undo());
+    CHECK (app.rows (folder).empty());
+    CHECK (app.count ("SELECT count(*) FROM virtual_slices") == 0);
+    app.restart();
+    OK (app.org->redo());
+    CHECK (app.rows (folder).size() == 1);
+    CHECK (vt::sliceMarkers (app.db(), made->variation->id)->size() == 3);
+}
+
+TEST_CASE ("Opening an original (SV-ENG-007): a new edit, with its variations named (D-61, the owner's choice 4); the rule before opened the newest variation", "[integration][save-add][opening][d59]")
 {
     Program app;
     const auto source = app.breakId();
@@ -724,10 +750,10 @@ TEST_CASE ("Opening an original (SV-ENG-007): the rule in force opens its newest
     OK (first);
     OK (second);
 
-    CHECK (ed::openRuleInForce == ed::OpenRule::newestVariation);                         // the switch is off until the owner approves
-    CHECK (app.open (source)->virtualSample()->id == second->variation->id);             // as today: this is the defect
+    CHECK (ed::openRuleInForce == ed::OpenRule::originalIsNew);
+    CHECK (app.open (source, std::nullopt, ed::OpenRule::newestVariation)->virtualSample()->id == second->variation->id);   // what the defect was
     {
-        auto doc = app.open (source, std::nullopt, ed::OpenRule::originalIsNew);
+        auto doc = app.open (source);
         CHECK_FALSE (doc->virtualSample().has_value());
         CHECK (doc->name() == "Four Bar Break");
         CHECK (rc::recipeHash (doc->controller().recipe()) == rc::recipeHash (app.neutral (source)));
@@ -736,7 +762,7 @@ TEST_CASE ("Opening an original (SV-ENG-007): the rule in force opens its newest
         OK (doc->save());
         CHECK (app.count ("SELECT count(*) FROM virtual_samples") == 3);
     }
-    auto o = ed::chooseOpening (app.db(), source, std::nullopt, ed::OpenRule::originalIsNew);
+    auto o = ed::chooseOpening (app.db(), source, std::nullopt);
     OK (o);
     CHECK_FALSE (o->virtualId.has_value());
     REQUIRE (o->variations.size() == 3);

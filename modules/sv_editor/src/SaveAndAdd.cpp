@@ -38,15 +38,6 @@ std::optional<SourceRow> sourceRow (db::Database& db, std::int64_t sampleId)
     return SourceRow { s.text (0), s.text (1) };
 }
 
-/** The recipe renders the original as it is: a neutral recipe but for the engine it names. */
-bool changesNothing (const recipe::Recipe& r)
-{
-    auto neutral = recipe::makeNeutral ({ r.source.sampleUuid, r.source.audioHash, r.source.sampleRate, r.source.channels, r.source.frames });
-    neutral.engine = r.engine;
-    neutral.schemaVersion = r.schemaVersion;
-    return neutral == r;
-}
-
 /** The names shown in a folder, as compared: ASCII case and surrounding spaces ignored (as the Organiser compares siblings). */
 std::set<std::string> namesIn (db::Database& db, virt::NodeId node)
 {
@@ -75,7 +66,7 @@ Result<Checked> check (virt::Organiser& org, const SaveAndAddRequest& rq)
     if (const auto why = render::checkRenderable (rq.recipe); ! why.empty())
     {
         std::string text = "This edit cannot be rendered, so it is not saved into a folder: ";
-        for (std::size_t i = 0; i < why.size(); ++i) text += (i ? "; " : "") + why[i].message;
+        for (std::size_t i = 0; i < why.size(); ++i) text += (i ? "; " : "") + render::inPlainWords (why[i], rq.recipe);
         return Error { why[0].code, text };
     }
     const auto source = sourceRow (db, rq.sourceSampleId);
@@ -155,6 +146,15 @@ Result<Checked> check (virt::Organiser& org, const SaveAndAddRequest& rq)
 
 } // namespace
 
+// a neutral recipe but for the engine it names
+bool changesNothing (const recipe::Recipe& r)
+{
+    auto neutral = recipe::makeNeutral ({ r.source.sampleUuid, r.source.audioHash, r.source.sampleRate, r.source.channels, r.source.frames });
+    neutral.engine = r.engine;
+    neutral.schemaVersion = r.schemaVersion;
+    return neutral == r;
+}
+
 Result<SaveAndAddPlan> planSaveAndAdd (virt::Organiser& organiser, const SaveAndAddRequest& request)
 {
     try
@@ -202,6 +202,12 @@ Result<SavedAndAdded> saveAndAdd (virt::Organiser& organiser, const virt::WriteG
                 });
                 if (! saved) return saved;
                 ref = { virt::ItemRef::Kind::virtualSample, out.variation->id };
+                if (! request.markers.empty())
+                {
+                    auto markers = request.markers;
+                    for (auto& m : markers) m.sliceVirtualId.reset();
+                    if (auto ok = virt::saveSliceMarkers (organiser, guard, out.variation->id, markers); ! ok) return ok;
+                }
             }
             auto added = organiser.addItems (out.node, { ref });
             if (! added) return added.error();

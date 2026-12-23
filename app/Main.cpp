@@ -840,7 +840,9 @@ private:
         {
             case 0:
                 check (host->isVisible() && w.isShowing(), "the editor window opened from the app on the selected sample");
-                check (w.collectionTextFits(), "the \"Into collection\" field's text fits its box: \"" + c.collection + "\"");
+                // D-61: Save & Add took the place of "Save as new variation" with its "Into collection" field
+                check (w.saveAndAdd().isVisible() && ! host->place() && ! w.saveAndAdd().saveButton().isAvailable() && ! w.saveAndAdd().state().unavailable.empty(),
+                       "Save & Add: with nothing edited and no folder chosen there is nothing to save, and it says so: " + w.saveAndAdd().state().unavailable);
                 check (! w.drawsTitleBar() && host->getName().startsWith ("Sample Editor"), "the system title bar carries the window title: " + host->getName().toStdString());
                 check (c.pcm != nullptr && c.pcm->frames() > 0 && c.history.size() == 1, "the source is decoded and the history starts with the opened state");
                 event ({ "stage", 1, 0, "4" });   // Reverse, as a click on its row does
@@ -1068,7 +1070,7 @@ private:
                            "the Fades and Gain bodies set a fade-out of 150 ms (" + std::to_string (paramFade) + " output frames) and a gain of -4.5 dB");
                     w.openParameters ("8");
                     w.typeParameter ("fade-out", "1000 s");
-                    check (w.refusalShown().find ("is longer than the output") != std::string::npos && pr.envelope.fadeOut.frames == paramFade,
+                    check (w.refusalShown().find ("is longer than the sound") != std::string::npos && pr.envelope.fadeOut.frames == paramFade,
                            "a fade longer than the output is refused; the window shows the renderer's reason (EditorBinding::onRefused connected)");
                     // the vintage sampler (tg.vintage/1, F-10): added from the Effects menu, MPC60 style at drive 0.3 set in its body
                     event ({ "effect-add", 0, 0, "Vintage sampler" });
@@ -1093,7 +1095,7 @@ private:
                 {
                     if (! h) { fail ("the editor did not open again: " + error); return; }
                     host = std::move (h);
-                });
+                }, slicedId);   // by its id: an original opens as a new edit now (SV-ENG-007, D-61)
                 break;
             }
             case 21:
@@ -1984,13 +1986,17 @@ const char* const buildStatusText =
     "- Vintage sampler: + Add in the Effects header adds it; click it to choose the SP-1200, MPC60 or S1000 style and set "
     "Drive and Mix. The styles are inspired by those samplers and measured against Sonic Vault's own specification; no "
     "hardware emulation is claimed. How its settings look is not approved by you yet (PB-11).\n"
-    "- Save writes a new version to your library; earlier versions are listed and can be opened again. Save as variation "
-    "makes a separate edited sample.\n"
+    "- Save writes a new version to your library; earlier versions are listed and can be opened again.\n"
+    "- Save & Add makes a new, separate edited sample and puts it in the folder, collection or pack you choose, in one step of Edit > Undo. "
+    "A new folder can be made there. The folder used last is offered; nothing is added until you press the button.\n"
+    "- Opening an original starts a new edit of it; its edited versions are named at the top and open with a click. An edited sample opens as you left it.\n"
+    "- The editor opens inside the main window, beside your folders, when there is room for all its controls; else in a window of its own. "
+    "A button moves it from one to the other.\n"
     "- Play the processed result (A) or the original (B), with loop.\n"
     "- The Spectrogram tab shows the processed result (A) or the original (B) as a spectrogram. Its design is not approved "
     "by you yet.\n"
-    "- Drag the tile under Save as new variation onto a folder or collection in the sidebar to put the edited sample there; "
-    "with unsaved changes it asks to save first. One step of Edit > Undo.\n"
+    "- Drag the tile under Save & Add onto a folder or collection to put the edited sample there. A saved edited sample with "
+    "unsaved changes asks to save first. One step of Edit > Undo.\n"
     "- Slicing: markers by Transients, Beat grid or Equal division, or placed by hand. Detecting again keeps the markers "
     "you placed. Markers are saved with the sample. \"Slices -> N virtual samples\" makes one edited sample per slice and can "
     "put them in a folder or collection; Edit > Undo in the main window takes them away again.\n"

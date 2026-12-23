@@ -285,7 +285,7 @@ TEST_CASE ("params: refused values change nothing and give validation's or the r
     REQUIRE (c.apply (cmd ("effect-add", 0, 0, "Stereo width")).kind == Applied::Kind::recipe);
     REQUIRE (c.apply (cmd ("eq-band", 0, 0, "peak 1000 6 1")).kind == Applied::Kind::recipe);
 
-    refused (c, cmd ("fade-out", 88201), "fade_out.frames (88201) is longer than the output (88200 frames)");   // the renderer's rule
+    refused (c, cmd ("fade-out", 88201), "The fade out (2.00002 s) is longer than the sound (2.00000 s)");   // the renderer's rule
     refused (c, cmd ("fade-in", -1), "/envelope/fade_in/frames");                                               // validation's
     refused (c, cmd ("fade-out", 100, 0, "exponential 1.5"), "/envelope/fade_out/shape");
     refused (c, cmd ("fade-out", 100, 0, "cubic"), "is not a fade curve");

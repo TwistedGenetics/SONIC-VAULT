@@ -700,9 +700,11 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             check (number ("SELECT variation_of_id IS NULL FROM virtual_samples WHERE id = " + std::to_string (id)) == 1, "012: it stands on its own");
             check (number (recipeOfOld) == oldRecipe, "012: the one it came from is as it was last saved");
             check (number ("SELECT count(*) FROM virtual_slices WHERE virtual_id = " + std::to_string (id)) == 2 && win().content().slices.size() == 2, "012: the slice markers go with it");
-            event ("save-variation", 0, 0, "Varied");
+            host->clearPlace();                            // Save & Add without a folder (D-61) is what "Save as new variation" was
+            win().saveAndAdd().setName ("Varied");
+            win().saveAndAdd().saveButton().onClick();
             check (host->document().name() == "Varied" && number ("SELECT variation_of_id FROM virtual_samples WHERE id = " + std::to_string (host->document().virtualSample()->id)) == id,
-                   "012: Save as new variation still records what it was made from");
+                   "012: a new edited sample without a folder still records what it was made from");
             snapshot ("fix-save-as.png");
             // the drag
             check (! host->dragFile(), "016: no file is made before the pointer comes to the tile");
