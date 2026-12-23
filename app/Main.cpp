@@ -2225,10 +2225,16 @@ public:
         content->inspector().similarPanel().onShowInBrowser = [this] (std::int64_t sample) { showInBrowser (sample); };
         content->onEditorTileDropped = [this] (std::int64_t token, std::int64_t node) { editorTileDropped (token, node); };   // doc 10
         EditorHost::prefersWindow = settings.editorInWindow();      // D-61
+        EditorHost::windowPlace = settings.editorWindowPlace();
         content->onEditorAreaChanged = [this]
         {
             // after this layout: an editor that no longer fits leaves the window, which lays it out again
-            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainWindow> (this)] { if (safe != nullptr) for (auto& e : safe->editors) e->dockAreaChanged(); });
+            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainWindow> (this)]
+            {
+                if (safe == nullptr) return;
+                safe->fitListsToEditor();
+                for (auto& e : safe->editors) e->dockAreaChanged();
+            });
         };
         content->onChosenBehindEditor = [this]
         {
@@ -2882,16 +2888,58 @@ private:
     EditorDock editorDock()
     {
         EditorDock d;
-        d.area = [this] { return content->groupsArea() ? content->editorArea() : juce::Rectangle<int>(); };
-        d.show = [this] (juce::Component* c) { content->setEditorView (c); };
+        d.area = [this]
+        {
+            if (! content->groupsArea()) return juce::Rectangle<int>();
+            auto a = content->editorArea();
+            // before one is there: with the folder lists as narrow as they may become for it
+            if (content->editorView() == nullptr && ! content->panelHidden (MainComponent::Panel::sidebar))
+                a = a.withLeft (a.getX() - juce::jmax (0, content->sidebarView().getWidth() - listsForEditor (a.getRight())));
+            return a;
+        };
+        d.show = [this] (juce::Component* c)
+        {
+            if (c != nullptr) { content->setEditorView (c); fitListsToEditor(); return; }
+            content->setEditorView (nullptr);
+            if (! listsBefore) return;
+            auto l = content->panelLayout();
+            if (l.sidebar == listsNarrowed) { l.sidebar = *listsBefore; content->setPanelLayout (l); settings.setPanelLayout (l); }   // not the narrow width meanwhile saved with something else
+            listsBefore.reset();
+        };
+        d.folderLists = [this]
+        {
+            if (! content->groupsArea() || ! content->isShowing()) return juce::Rectangle<int>();
+            return content->localAreaToGlobal (juce::Rectangle<int> (0, 0, content->sidebarView().isVisible() ? content->sidebarView().getRight() : content->railBar().getRight(), content->getHeight()));
+        };
         d.taken = [this] { return content->editorView() != nullptr; };
         return d;
     }
+    /** The folder lists' width beside an editor: as they were, or narrower for its smallest layout, not below their smallest width. */
+    int listsForEditor (int right) const
+    {
+        const int narrowest = juce::roundToInt (theme().px (S::sidebarWidth) * 0.7f);              // MainComponent's limit for them
+        const int before = listsBefore && *listsBefore >= 0 ? *listsBefore : listsBefore ? theme().px (S::sidebarWidth) : content->sidebarView().getWidth();
+        const int room = right - sv::editor::gui::EditorWindowA::dockedMinimumWidth - theme().px (S::gap) - content->sidebarView().getX();
+        return juce::jlimit (juce::jmin (narrowest, before), before, room);
+    }
+    void fitListsToEditor()
+    {
+        if (content->editorView() == nullptr || content->panelHidden (MainComponent::Panel::sidebar)) return;
+        auto l = content->panelLayout();
+        if (listsBefore && l.sidebar != listsNarrowed) listsBefore = l.sidebar;                    // the person set another width meanwhile: that is what comes back
+        const int wanted = listsForEditor (content->editorArea().getRight());
+        if (wanted == content->sidebarView().getWidth()) return;
+        if (! listsBefore) listsBefore = l.sidebar;
+        l.sidebar = listsNarrowed = wanted;
+        content->setPanelLayout (l);
+    }
+    std::optional<int> listsBefore;      // the folder lists' width (PanelLayout::sidebar) while an editor has them narrower
+    int listsNarrowed = 0;
     void connectSaveAndAdd (EditorHost& host)
     {
         juce::Component::SafePointer<MainWindow> safe (this);
         host.onShowThere = [safe] (std::int64_t node, sv::virt::ItemRef item) { if (safe != nullptr) { safe->toFront (true); safe->showInFolder (node, item, 0); } };
-        host.onPlacementChosen = [safe] { if (safe != nullptr) safe->settings.setEditorInWindow (EditorHost::prefersWindow); };
+        host.onPlacementChosen = [safe] { if (safe != nullptr) { safe->settings.setEditorInWindow (EditorHost::prefersWindow); safe->settings.setEditorWindowPlace (EditorHost::windowPlace); } };
         host.onOpenVariation = [safe, editor = juce::Component::SafePointer<EditorHost> (&host)] (std::int64_t virtualId, bool replace)
         {
             if (safe == nullptr || editor == nullptr) return;
@@ -6113,7 +6161,7 @@ public:
         }
         if (args.contains ("--save-add-selftest"))   // D-61, stream S: the mandatory scenario in the app's own window
         {
-            MainWindow::startWithGroupsArea = true;
+            MainComponent::startWithGroupsArea = true;
             saveAddTest = std::make_unique<SaveAndAddSelfTest> (sv::utf8ToPath (argValue (args, "--save-add-selftest").toStdString()),
                 [this] (AppModel& on, const juce::File& file)
                 {

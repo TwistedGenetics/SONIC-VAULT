@@ -334,10 +334,73 @@ void SaveAndAddSelfTest::Impl::steps()
         if (auto* b = ew().button ("Main window")) click (*b); else check (false, "the way back is offered");
     });
     juce::Thread::sleep (100);
-    on ([&] { check (editor()->docked() && ! EditorHost::prefersWindow, "\"Main window\" puts it back beside the folders"); w.window->setSize (1300, 800); });
-    juce::Thread::sleep (200);
-    on ([&] { check (! editor()->docked() && editor()->isVisible(), "the main window made smaller than the editor's smallest layout: the editor has its own window, with its edits"); w.window->setSize (1720, 1040); });
-    juce::Thread::sleep (200);
+    on ([&] { check (editor()->docked() && ! EditorHost::prefersWindow, "\"Main window\" puts it back beside the folders"); w.window->setSize (1512, 1000); });
+    juce::Thread::sleep (300);
+    int listsWere = 0;
+    on ([&]
+    {
+        std::printf ("in a window 1512 wide: folder lists %d, editor %d x %d\n", w.main->sidebarView().getWidth(), w.main->editorArea().getWidth(), w.main->editorArea().getHeight());
+        check (editor()->docked() && w.main->sidebarView().getWidth() < 248 && w.main->sidebarView().getWidth() >= 174 && w.main->editorArea().getWidth() >= W::dockedMinimumWidth,
+               "in a window 1512 wide the folder lists become narrower and the editor stays beside them");
+        snap ("save-add-5b-narrow-lists.png");
+        w.window->setSize (1300, 800);
+    });
+    juce::Thread::sleep (300);
+    on ([&]
+    {
+        listsWere = w.main->sidebarView().getWidth();
+        check (! editor()->docked() && editor()->isVisible() && editor()->document().controller().recipe().pitch.transposeSemitones == 5,
+               "the main window made smaller than the editor's smallest layout: the editor has its own window, with its edits");
+        w.window->setSize (1720, 1040);
+    });
+    juce::Thread::sleep (300);
+    on ([&] { check (listsWere == 248 && w.main->sidebarView().getWidth() == 248, "the folder lists have their width back (" + std::to_string (listsWere) + ")"); });
+
+    // ---- 7b. the window of its own: clear of the folder lists, and all of Save & Add there, the tile onto Groups too -------------------
+    on ([&]
+    {
+        w.window->setTopLeftPosition (0, 0);
+        w.window->setSize (1300, 1000);
+        const auto display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userBounds.toNearestInt();
+        const auto lists = w.main->localAreaToGlobal (juce::Rectangle<int> (0, 0, w.main->sidebarView().getRight(), w.main->getHeight()));
+        const auto beside = EditorHost::placeFor (display, lists), laptop = EditorHost::placeFor ({ 0, 25, 1440, 850 }, { 0, 53, 310, 800 }), wide = EditorHost::placeFor ({ 0, 25, 1728, 1050 }, { 0, 53, 310, 950 });
+        check (beside.getX() >= lists.getRight() && display.contains (beside), "a window of its own opens beside the folder lists where the display has room");
+        check (laptop.getRight() == 1440 && laptop.getWidth() == W::dockedMinimumWidth && wide.getX() == 310 && wide.getRight() == 1728,
+               "on a display 1728 wide it is clear of them; on one 1440 wide it is as narrow as it can be, at the right edge, over " + std::to_string (310 - laptop.getX()) + " points of them");
+        editor()->setBounds (beside);
+        ew().saveAndAdd().setName ("Amen from a window");
+        const auto p = ew().pitchBoxBounds (0).getCentre();
+        drag (ew(), p, p.translated (0, 32));
+    });
+    juce::Thread::sleep (250);
+    std::int64_t itemsBefore = 0;
+    on ([&]
+    {
+        itemsBefore = itemsIn ("Breaks");
+        check (ew().saveAndAdd().state().place.has_value() && ew().saveAndAdd().saveButton().isAvailable(), "in its own window: the folder used last is offered, the button waits");
+        click (ew().saveAndAdd().saveButton());
+        check (itemsIn ("Breaks") == itemsBefore + 1, "in its own window: Save & Add adds one");
+        click (ew().saveAndAdd().undoButton());
+        check (itemsIn ("Breaks") == itemsBefore, "in its own window: Undo takes it back");
+        w.main->groupsPanel()->reveal (breaks);
+    });
+    on ([&]
+    {
+        auto& g = *w.main->groupsPanel();
+        auto& tile = ew().wavTile();
+        const auto to = g.localPointToGlobal (g.rowBounds (breaks).toFloat().getCentre());
+        check (! editor()->getScreenBounds().toFloat().contains (to), "(the folder's row is not under the editor's window)");
+        drag (tile, tile.getLocalBounds().toFloat().getCentre(), tile.getLocalPoint (nullptr, to));
+    });
+    juce::Thread::sleep (250);
+    on ([&]
+    {
+        check (itemsIn ("Breaks") == itemsBefore + 1, "from its own window the tile is dragged onto a folder in the main window");
+        m->undo();
+        check (itemsIn ("Breaks") == itemsBefore, "(taken back)");
+        w.window->setSize (1720, 1040);
+    });
+    juce::Thread::sleep (300);
     on ([&] { if (auto* b = ew().button ("Main window")) click (*b); });
     juce::Thread::sleep (100);
 

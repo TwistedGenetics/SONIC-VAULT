@@ -42,6 +42,8 @@ void Settings::setPanelLayout (const PanelLayout& l)
 
 bool Settings::editorInWindow() const { return props->getBoolValue ("editor.ownWindow", false); }
 void Settings::setEditorInWindow (bool own) { props->setValue ("editor.ownWindow", own); }
+juce::Rectangle<int> Settings::editorWindowPlace() const { return juce::Rectangle<int>::fromString (props->getValue ("editor.windowPlace")); }
+void Settings::setEditorWindowPlace (juce::Rectangle<int> r) { props->setValue ("editor.windowPlace", r.isEmpty() ? juce::String() : r.toString()); }
 juce::String Settings::windowState() const { return props->getValue ("window.state"); }
 void Settings::setWindowState (const juce::String& s) { props->setValue ("window.state", s); }
 int Settings::view (int fallback) const { return juce::jlimit (0, 4, props->getIntValue ("browser.view", fallback)); }
