@@ -5103,6 +5103,9 @@ public:
         if (auto top = org.children (std::nullopt)) for (auto n : *top) (void) org.remove (n);
         model->rebuildTree();
         measureBatch = args.contains ("--measure-batch");
+        // The lists are clicked while an editor is open, as it was then: the editor in a window of its own (the choice "Separate
+        // window"); every assertion is as before D-61. The editor inside the main window has a test of its own (--save-add-selftest).
+        settings->setEditorInWindow (true);
         window = std::make_unique<MainWindow> ("SONIC-VAULT", *model, *settings);
         startTimer (100);
     }

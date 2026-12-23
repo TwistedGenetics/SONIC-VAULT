@@ -908,7 +908,7 @@ void ListsSelfTest::Impl::steps()
         settle();
         step (folderRow, [&] { expectFolder ("the folder"); });
         step ([&] { nameA = rowName (G, 0); clickRow (G, 0); }, [&] { expect ("A below", nameA); });
-        step ([&] { nameB = rowName (L, 4); clickRow (L, 4); }, [&] { expect ("B above", nameB); });
+        step ([&] { int row = 0; while (row < 20 && rowName (L, row) == nameA) ++row; nameB = rowName (L, row); clickRow (L, row); }, [&] { expect ("B above", nameB); });
         step ([&] { clickRow (G, 0); }, [&] { expect ("A below again", nameA); });
         int last = 0;
         on ([&] { last = (int) see (G).ids.size() - 1; });
