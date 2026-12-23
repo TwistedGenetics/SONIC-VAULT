@@ -1,94 +1,137 @@
 # Does the owner's existing library survive the corrective build? (D-57 section 9, delivery item 6)
 
-**DRAFT until the complete repeat.** Implementation-reported, Linux workspace, 22 and 23 December 2026. The complete repeat, on a build with the corrections of
-SV-ENG-009 and SV-ENG-010, is still to come. The author of these checks wrote none of the corrections checked here (names, search, loop points).
+**Yes, for the library made here, on Linux.** Commit `7dd0096f`, complete run of 23 December 2026, 02:04 to 02:07 UTC: all five phases end with
+"0 failed". Implementation-reported, for the independent reviewer. The author of these checks wrote none of the corrections they check.
 
-## 1. What failed
+Figures come from that run: its log (`migration-raw/complete-7dd0096f.txt`) or, where marked °, its saved databases
+(`migration-raw/explained-7dd0096f.txt`). Only section 1 also quotes earlier runs.
 
-| # | Finding | Evidence | Who corrects it |
+## 1. What failed on the way
+
+| # | Fault | How it showed | State at `7dd0096f` |
 |---:|---|---|---|
-| 1 | **SV-ENG-009. A stored search changed its meaning.** The saved search "vocal fx" listed 1,501 files with the owner's build and 1,519 with the new one: 19 joined, 1 left | The new code on the **old** database, before any name is updated, already lists 19 more. "fx" was a word for Vocal effect and is now only a word for Sound effects, so the search went from "Vocals" to "Vocals or Sound effects". All 19 are files the person had rejected as Vocal effect | C (`Vocabulary::load`, `parseQueryText`) |
-| 2 | **SV-ENG-010. The note derived from a root note can freeze.** | **Both builds have it, the owner's present one too.** Test on a file named "..._F": root note set to G, names read again, root note reset. The file is then still found under G, not F, also after the names are read once more. The derived row takes the person's source, and rows with that source are never derived again. The new build's one-time name update puts every file with a root note set by a person into this state; two here | C (`Resolve.cpp`, `resolveSample`) |
+| 1 | **SV-ENG-009.** A stored search changed its meaning | On `750bb397` the saved search "vocal fx" went from 1,501 files to 1,519. The new code alone, on the old names, already listed 19 more: files the person had rejected as Vocal effect | Corrected. The new code lists the same 1,501 on the old names |
+| 2 | **SV-ENG-010.** The note derived from a root note could freeze | After a reset, a file named "..._F" stayed under G. **The owner's present build has this fault too** | Corrected, and notes frozen earlier are put right at the first start |
+| 3 | **The first correction of SV-ENG-010 (`2c4c5923`) stopped the one-time update** at the first frozen note | "automatic update of a user-set or locked attribute refused": the library's own guard. 2,830 of 3,038 names stayed unread | Corrected (`138c4aa8`). The update ends with four frozen notes in the library, and again after going back |
 
-| 3 | **SV-ENG-010, first correction (`2c4c5923`): the one-time update stops** at the first file whose derived note was frozen before | "automatic update of a user-set or locked attribute refused": the library's own guard (`trg_attr_protect_user`). With four frozen notes in the library, 2,830 of 3,038 names were still unread after two minutes | C, corrected in `138c4aa8`; **not yet run here** |
+**My runner had hidden fault 3.** The repeat on `2c4c5923` met it after going back to the old build, but the log had only the line "the app did not
+settle", with no FAIL. C found the fault with his own test. Since then, an update that does not end is a FAIL that quotes the app's error, and the
+library holds frozen notes from the start. The changed check was run against `2c4c5923` and caught the fault (`frozen-notes-2c4c5923.txt`).
 
-Nothing a person set was lost or altered in any run.
-
-**The repeat on `2c4c5923` had already met finding 3, and my runner did not say so.** After going back to the old build, which freezes two notes, the
-start of the new build never finished. The log has only the line "the app did not settle", without FAIL. An update that does not end is now a FAIL and
-prints the app's own error.
+**Still open: the build's name.** The tested app calls itself commit `59022a025b63`, not `7dd0096f`: the build folder keeps an older name. That it is
+the later code shows in its behaviour, since faults 1 and 2 are gone. The build for the owner must carry the right name.
 
 ## 2. How it was done
-- **Old side:** build `36039673`, the build the owner has, compiled for Linux. **New side:** `750bb397`. The frozen-note test on the new side
-  used the libraries of `59022a02`.
-- **The library:** 3,042 real audio files with generated sound, in three libraries: one connected, one on a drive that is then taken away, one
-  turned off. It was made with the old build's own functions, the ones its commands call, and not by clicking in its windows.
-- **The app itself** was then started normally, with no test switch, by both builds. It was ended with a normal quit or `kill -9`.
+- **Old side:** `36039673`, the build the owner has. **New side:** `7dd0096f`. Both compiled for Linux.
+- **The library:** 3,042 audio files with generated sound, in three libraries: one connected, one on a drive that is then taken away, one turned
+  off. It was made with the functions the old build's commands call, not by clicking in its windows.
+- **The app** was started normally, with no test switch, by both builds, and ended with a normal quit or `kill -9`.
 - **The comparison** reads the database with Python's SQLite, row by row, without the app's code.
 - **In the library:** names of the reported kinds; ratings, favourites, notes, tags; categories chosen, rejected and cleared; root notes, tempos and
-  keys set, cleared, locked and reset; a sound type; an acknowledged warning; a "not a duplicate" answer; collections, a pack, 9 smart folders, 5
-  saved searches; 10 edited samples with a loop, a transposition, width, versions, markers and slices; one in Recently Deleted; 22 export
-  jobs and their cached renders.
-- Every ninth of 3,000 generated files also carries something a person set, so that the name update meets it throughout.
+  keys set, cleared, locked and reset; four frozen derived notes; an acknowledged warning; a "not a duplicate" answer; collections with an icon; 9
+  smart folders and 5 saved searches; edited samples with a loop, a transposition, width, versions, markers and slices; one in Recently Deleted; 22
+  export jobs and their cached renders. Values a person set are spread through all the files.
 
 ## 3. Results
 
 | # | Question | Result |
 |---:|---|---|
-| 1 | Schema | 14 before and after. No migration ran, no backup was needed, integrity and foreign keys are sound. Opening alone changed no row |
-| 2 | Values a person set | Identical, row for row, in every table that holds them (section 4) |
-| 3 | Source files | Every SHA-256 unchanged, after rendering, scanning and all starts |
-| 4 | Stopped with `kill -9` during the name update | At 16, 160, 928, 1,840, 2,752 and 3,024 of 3,038 names. Each time the database was sound, and the next start reached the same state as an uninterrupted run |
-| 5 | Smart folders and saved searches | 12 of 14 list the same files in the same order. "Vocal effects" lost 712 files, as intended (section 4). "vocal fx" is finding 1 |
-| 6 | Stored edits | 11 exports: all audio is bit for bit that of the old build. The looped sound gained its loop (19000 to 58999) and the one with a root note its root (35). Those two were rendered again; the other six edits came from the old cache |
-| 7 | Going back to the old build (done twice) | It opens the library, and every value a person set is identical. It refuses the version 3 search: "the stored query was written by a newer version (query version 3; this version reads 2)". The other lists are as before the new build |
-| 8 | Starting twice | Adds nothing. Only the time of the duplicate groups moves, because they are made again at each start |
+| 1 | Schema | 14 before and after; no migration, no backup needed; integrity and foreign keys sound. Opening alone adds only the two id floors of SV-ENG-005 |
+| 2 | Values a person set | Identical, row for row, in all 26 tables or parts of tables checked, after the first start and after going back |
+| 3 | Source files | Every path and SHA-256 unchanged |
+| 4 | `kill -9` during the name update | At 16, 176, 912, 1,824, 2,736 and 3,024 of 3,038 names. Sound each time; the next start reached the same state as an uninterrupted run |
+| 5 | Smart folders and saved searches | All 14 as they should be (section 4) |
+| 6 | Stored edits | 11 exports: every part of the old build's files is bit for bit the same. The looped sound gained its loop (19000 to 58999), the one with a root note its root (35). Those two were rendered again; the other six edits came from the old cache |
+| 7 | Going back to the old build | It opens the library, and every value a person set is identical (section 6). It refuses the version 3 search: "the stored query was written by a newer version (query version 3; this version reads 2)" |
+| 8 | Starting twice | Changes nothing but the time of the duplicate groups, which are made again at each start |
+| 9 | Frozen notes | After the first start, after every interruption and after going back and forward: none left, all 763 derived notes are what the app's own evidence gives, and the person's root notes are untouched |
 
-## 4. Rows that changed at the first start, and why
+## 4. The 14 lists
+
+| List | Before | After | Why |
+|---|---:|---:|---|
+| Folder: Vocal effects | 1,486 | 774 | Lost exactly the 712 files that are no longer Vocal effect (SV-BETA-009) |
+| Search: vocal fx | 1,501 | 789 | Lost exactly the same 712 files. The new code changes nothing on the old names |
+| Folder: Reese or F | 733 | 734 | One file is found again: its frozen note had hidden it |
+| Search: bass F | 715 | 716 | The same file |
+| Folder: Sound effects | 1,484 | 1,484 | |
+| Folder: Name with a note in it | 26 | 26 | |
+| Search: 808_Bass_01_F | 26 | 26 | |
+| Folder: Favourites | 3 | 3 | |
+| Folder: Three stars and up | 3 | 3 | |
+| Folder: Breaks 165-180 | 2 | 2 | |
+| Folder: Duplicates | 2 | 2 | |
+| Folder: Name with a number in it | 1 | 1 | |
+| Search: Test123 | 1 | 1 | |
+| Search: amen 170 | 1 | 1 | |
+
+Files that stay are in the same order in every list. **The 712 files:** none has a voice word in its name or folders; none was set, rejected or
+locked by a person; no file became a Vocal effect.
+
+## 5. Rows that changed at the first start
+None is a value a person set.
 
 | Table | Rows | Why |
 |---|---:|---|
-| `assertions` | 9,885 retired, 9,118 new | The names were read again with the new rules. Old answers are kept as history |
-| `analysis_stages` | 9,114 | The version and time of the three name steps, for 3,038 files. The 4 files of the library that is turned off were left alone, as intended |
-| `sample_labels` | 712 gone | FX that are no longer Vocal effect (SV-BETA-009) |
-| `sample_labels` | 7,360 changed | 6,630 only their time. 730 became the main category in place of Vocal effect |
-| `sample_attributes` | 1,553 changed | 1,551 only their time. 2 derived notes took the source of the person's root note, with the same value: finding 2 |
-| `scan_jobs` | 2 new | The start's own scan. The drive that is away is recorded as "failed, offline" |
-| `libraries`, `duplicate_groups` | 1 each | Times |
+| `assertions` | 9,885 changed, 9,118 new | The names were read again with the new rules; old answers are kept as history |
+| `analysis_stages` | 9,114 changed | Version and time of the three name steps, for 3,038 files. The 4 files of the library that is turned off were left alone |
+| `sample_labels` | 712 gone | No longer Vocal effect |
+| `sample_labels` | 7,360 changed | 6,630 only their time°. 730 became the main category° |
+| `sample_attributes` | 1,553 changed, 1 gone | 1,550 only their time°. Three frozen notes went from G back to F°. The fourth is gone: that file's name has no note, and nothing else gives one° |
+| `app_meta` | 2 new | The id floors of SV-ENG-005 |
+| `scan_jobs` | 2 new | The start's own scan; the drive that is away is recorded as "failed, offline"° |
+| `libraries`, `duplicate_groups` | 1 each | The time of the last full scan; the time the group was made |
 
-**The 712 files:** none has a voice word in its name or folders. Every label was automatic, and none was set, rejected or locked by a person. No file
-became a Vocal effect. All 137 rows for that category that a person had set or rejected are unchanged.
+## 6. After going back: every table that differs from before the new build
+The log gives, for each table, rows only before / rows only after. **None of them is a value a person set.** Those were compared by themselves and are
+identical.
 
-**Each change of build** retires about 9,100 assertions and writes them again. Going to the old build and forward again added 19,003 rows of history
-in all. The answers in force were the same. After going back, 19 files have a main category (Impact) that they
-lacked before: the person had rejected their Vocal effect, and reading the names again fills the gap.
+| Table | Before / after | What it is |
+|---|---:|---|
+| `assertions` | 0 / 18,963 | History. All 10,042 earlier rows are still there, unchanged but for being retired°. 19,003 rows were added by reading the names twice, all from file names, folders or measurement, none from a person°. The log counts 18,963 because equal rows count once |
+| `command_journal` | 0 / 1 | The undo step of the search this test saved, to see how the old build meets a version 3 search° |
+| `saved_queries` | 0 / 1 | That search, "Exact Test123"° |
+| `sample_labels` | 19 / 19 | One mark on 19 files: Impact, which the app had given them, is now the main category. The person had rejected Vocal effect there, which had left no main category; reading the names again fills the gap°. The rejections are unchanged |
+| `sample_attributes` | 4 / 3 | Only derived notes, explained below |
 
-## 5. Expectations changed after the first run
-Its output is kept. Each change has its reason beside it in `tests/migration-d57/run.py`.
-- The derived note is checked by itself. The first run counted it as a value the person had set, which gave one FAIL there and one after each of the
-  six interruptions.
-- "Vocal effects" must lose exactly the files that lost the label. "vocal fx" still FAILS.
-- The time of the duplicate groups may move at a start.
-- After going back and forward, the retired answers may grow; the answers in force may not differ.
-- Opening may write the two id floors of SV-ENG-005, for builds that have them.
+**The derived notes.** The old build freezes a note wherever a person has set a root note, so it did so again on four files.
 
-- **From the second round:** the library now holds four notes frozen by the old build. On files whose names say F, one root note was then reset, one changed
-  and one left. The fourth was reset too, on a file with no note in its name. The checks: the update ends; no derived note carries the person's source; every derived
-  note is what the app's own evidence gives; the person's root notes are untouched.
-- "vocal fx" must now list exactly the old files less the 712 that moved (1,501 to 789), and the new code must change nothing on the old names. On
-  `2c4c5923` both hold: SV-ENG-009 is corrected there.
-- One file whose frozen note hid it from searches for F must come back in the two lists that ask for F.
-- The old build keeps the frozen note, as known; it cannot be corrected, so the check expects it.
+| File | Before the new build° | After going back | In the count |
+|---|---|---|---|
+| `808_Bass_0006_F` (root note reset) | G, frozen | F, right | 1 / 1 |
+| `Riser FX 03` (root note reset) | G, frozen | none, right | 1 / 0 |
+| `808_Bass_01_F` | F, from measurement | F, frozen | 1 / 1 |
+| `Offline 808_Bass_03_D` | D, from measurement | D, frozen | 1 / 1 |
+| `808_Bass_0010_F` (root note now A) | G, frozen | G, frozen | same |
+| `808_Bass_0014_F` (root note G) | G, frozen | G, frozen | same |
 
-## 6. Not covered
-- **macOS**, and the owner's real library. This one was invented to resemble it.
-- Clicking through the old app's windows; its functions were called instead.
-- Tables that were empty here: imported icons, pack details, and tags and labels of edited samples.
-- A library from before schema 14.
+While a root note of the person's is set, that is what is searched, so the frozen note underneath is hidden until the root note is reset. In
+`808_Bass_0010_F` it is G although the person's note is now A: the old build still counts the earlier answer°. **Going forward again puts all of them
+right**, and the state is the same as before going back, plus 19,003 rows of history.
 
-## 7. Commands and raw results
-`tests/migration-d57/`: `make_audio.py`, `d57_library.cpp` (compiled against both builds), and `run.py old`, `new`, `kill`, `back`, `note`. Raw outputs are in
-`migration-raw/`. 
+## 7. Expectations changed between the runs
+Each has its reason beside it in `tests/migration-d57/run.py`; the earlier outputs are kept.
+- The derived note is checked by itself. The first run had counted it as a value the person set.
+- "Vocal effects" and "vocal fx" must lose exactly the files that moved, and the two lists for F must gain exactly the file with the freed note.
+- The time of the duplicate groups may move, retired history may grow, and the id floors may be written.
+- The old build must still show SV-ENG-010: it cannot be corrected.
 
-The tested app calls itself commit `53828544`, not `750bb397`: the build folder had kept an older name. It does hold the later code, since all four
-longer texts added between the two commits are in the program. **The build for the owner must carry the right name.**
+## 8. Not covered
+- **macOS.** Everything here ran on Linux.
+- **The owner's real library.** This one was invented to resemble it, with generated sound.
+- **A file that cannot be updated** (SV-ENG-011, in this build): no file in this library fails, so that path was not used here.
+- Clicking through the old app's windows.
+- Tables that were empty: pack details, tags and labels of edited samples, items waiting in a collection. Imported icons too; the one icon is built in.
+- A library older than schema 14.
+
+## 9. Commands and raw results
+`tests/migration-d57/`: `make_audio.py`, `d57_library.cpp` (compiled against both builds), `run.py old`, `new`, `kill`, `back`, `note`, then `explain.py`.
+
+In `migration-raw/`:
+
+| File | Run |
+|---|---|
+| `complete-7dd0096f.txt`, `explained-7dd0096f.txt`, `lists-7dd0096f.sha256` | The complete run this document rests on |
+| `old.txt`, `new.txt`, `kill.txt`, `back.txt`, `note.txt`, `probe.txt`, `vocal-fx-search.txt`, `lists.sha256` | The first run, on `750bb397` (faults 1 and 2) |
+| `repeat-2c4c5923.txt`, `frozen-notes-2c4c5923.txt` | The repeat with the hidden fault, and the changed check that catches it |
+| `files-that-left-vocal-effect.txt`, `labels-after-going-back.txt` | The 712 and the 19 files |
