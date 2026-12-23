@@ -1492,7 +1492,7 @@ float Browser::headingWidth() const
     const auto& t = theme();
     const auto chosen = selectionText();
     const float text = chosen.isNotEmpty() ? textWidth (t.fontPx (14, Weight::semibold), chosen) + 20 : textWidth (t.font (F::body, Weight::semibold), countText (model));
-    return text + 16 + 116 + t.size (S::browserPadding) + 8;
+    return text + 12 + 109 + t.size (S::browserPadding) + 6;
 }
 
 Browser::Columns Browser::columnWidths (float w) const
@@ -1500,8 +1500,17 @@ Browser::Columns Browser::columnWidths (float w) const
     const float shift = manualList() ? 46.0f : 0.0f;
     if (! model.groupsBelow() || w >= (208 + shift) / 0.30f) return { w * 0.40f, w * 0.18f, w * 0.12f, w * 0.10f };
     const float room = std::max (80.0f, w - 34 - shift - 122);     // up to the rating
-    Columns c { 0, std::min (112.0f, room * 0.32f), room > 330 ? 68.0f : 0.0f, room > 270 ? 60.0f : 0.0f };
+    Columns c { 0, std::min (112.0f, std::max (room * 0.32f, std::min (100.0f, room * 0.5f))), room > 330 ? 68.0f : 0.0f, room > 270 ? 60.0f : 0.0f };
     c.name = room - c.category - c.pitch - c.length;
+    if (c.name >= 170) return c;
+    // Too narrow for a name one can read: the rating gives its place to the name (the information still shows it), and a
+    // marker such as "Virtual" stands in the place of the category, whose icon is before the name.
+    const float all = std::max (80.0f, w - 34 - shift - 32);       // up to the heart
+    c = { 0, std::min (112.0f, std::max (all * 0.32f, std::min (100.0f, all * 0.5f))), 0, 0, false };
+    float left = all - c.category - 170;
+    if (left >= 68) { c.pitch = 68; left -= 68; }
+    if (left >= 60) c.length = 60;
+    c.name = all - c.category - c.pitch - c.length;
     return c;
 }
 
@@ -1509,7 +1518,7 @@ juce::Rectangle<float> Browser::viewButton (int i) const
 {
     const auto& t = theme();
     if (narrow())
-        return i == 0 ? juce::Rectangle<float> ((float) getWidth() - t.size (S::browserPadding) - 116, (t.size (S::browserToolbarHeight) - 26) / 2 + 3, 113, 22) : juce::Rectangle<float>();
+        return i == 0 ? juce::Rectangle<float> ((float) getWidth() - t.size (S::browserPadding) - 106, (t.size (S::browserToolbarHeight) - 26) / 2 + 3, 103, 22) : juce::Rectangle<float>();
     const auto f = t.font (F::secondary);
     float total = 6;
     for (auto* n : viewNames) total += textWidth (f, n) + 20 + 2;
@@ -1661,7 +1670,7 @@ void Browser::paint (juce::Graphics& g)
         {
             g.setColour (t.colour (C::ink));
             g.setFont (bf);
-            g.drawText (model.resultsPending() ? count : countText (model), juce::Rectangle<float> ((float) pathRoom + 4, 0, viewsLeft - 8 - (float) pathRoom, th), juce::Justification::centredRight);
+            g.drawText (model.resultsPending() ? count : countText (model), juce::Rectangle<float> ((float) pathRoom + 4, 0, viewsLeft - 4 - (float) pathRoom, th), juce::Justification::centredRight);
         }
     }
     else if (const auto& m = model.manualInfo(); m && model.organisationSidebar())
@@ -1827,7 +1836,7 @@ void Browser::paint (juce::Graphics& g)
         g.drawText ("Category", juce::Rectangle<float> ((float) c.getX() + 34 + shift + cw.name, y, 120, 28), juce::Justification::centredLeft);
         if (cw.pitch > 0) g.drawText (cw.pitch < 80 && narrowColumns ? "Key" : "Key / BPM", juce::Rectangle<float> ((float) c.getX() + 34 + shift + cw.name + cw.category, y, 90, 28), juce::Justification::centredLeft);
         if (cw.length > 0) g.drawText ("Length", juce::Rectangle<float> ((float) c.getX() + 34 + shift + cw.name + cw.category + cw.pitch, y, 70, 28), juce::Justification::centredLeft);
-        g.drawText ("Rating", juce::Rectangle<float> ((float) c.getRight() - 96, y, 90, 28), juce::Justification::centredLeft);
+        if (cw.rating) g.drawText ("Rating", juce::Rectangle<float> ((float) c.getRight() - 96, y, 90, 28), juce::Justification::centredLeft);
         g.setColour (t.colour (C::line));
         g.fillRect ((float) c.getX(), y + 29, w, 1.0f);
     }
@@ -2149,6 +2158,8 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
             g.setColour (missing || pendingRow ? t.colour (C::ink3) : t.colour (C::ink));
             g.setFont (compact ? t.font (F::secondary) : t.font (F::body));
             const auto cw = columnWidths (w);
+            bool marked = false;
+            juce::Rectangle<float> markArea;
             g.drawText (name, in.removeFromLeft (cw.name - 38), juce::Justification::centredLeft, true);
             if (compact)
             {
@@ -2178,9 +2189,20 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
             }
             else
             {
+                marked = ! cw.rating && (((savedOrderList || model.queryText().trim().isNotEmpty()) && ! row->libraryOnline)
+                                             || (kindOfRow && kindOfRow->kind == AppModel::ManualRow::Kind::virtualSample));
                 auto catArea = in.removeFromLeft (cw.category);
-                const float pw = cw.name != w * 0.40f ? std::min (pillWidth (cat, pf, 8), std::max (20.0f, cw.category - 6)) : pillWidth (cat, pf, 8);
-                drawPill (g, catArea.removeFromLeft (pw).withSizeKeepingCentre (pw, 20), cat, row->categoryName.empty() ? t.colour (C::raised) : catColour,
+                markArea = catArea;
+                juce::String shownCat = cat;                    // a word that does not fit says so; it is never cut through a letter
+                float pw = pillWidth (cat, pf, 8);
+                if (const float most = std::max (20.0f, cw.category - 4); cw.name != w * 0.40f && pw > most)
+                {
+                    while (shownCat.length() > 1 && pillWidth (shownCat + juce::String::fromUTF8 ("\xE2\x80\xA6"), pf, 8) > most) shownCat = shownCat.dropLastCharacters (1);
+                    shownCat = shownCat.trimEnd() + juce::String::fromUTF8 ("\xE2\x80\xA6");
+                    pw = std::min (most, pillWidth (shownCat, pf, 8));
+                }
+                if (! marked)
+                    drawPill (g, catArea.removeFromLeft (pw).withSizeKeepingCentre (pw, 20), shownCat, row->categoryName.empty() ? t.colour (C::raised) : catColour,
                           row->categoryName.empty() ? t.colour (C::ink2) : t.colour (C::categoryInk), pf);
                 g.setColour (t.colour (C::ink2));
                 g.setFont (t.font (F::secondary));
@@ -2189,8 +2211,9 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
             }
             auto fav = in.removeFromRight (22);
             if (! pendingRow) drawHeart (g, fav.withSizeKeepingCentre (14, 13), row->favourite, row->favourite ? t.colour (C::coral) : t.colour (C::ink3));
-            const auto starsArea = in.removeFromRight (90);
-            bool starsShown = ! pendingRow;
+            const auto starsArea = in.removeFromRight (cw.rating ? 90.0f : 0.0f);
+            bool starsShown = ! pendingRow && cw.rating;
+            if (marked) in = markArea;
             // A tag in the room left between the length and the rating; where that is too narrow, the rating's
             // place too (the screen draws no rating column; the inspector still shows it). Never drawn over
             // anything: a long text falls back to its short form, and then to the icon alone.

@@ -285,6 +285,7 @@ void AppModel::setSource (const Source& s)
     const ListScope here (*this, scoped.value_or (ListId::library));
     // Going somewhere chooses no sample: a selection in the other list stays, and with it the list that is active.
     if (lists[(std::size_t) otherList()].chosen.empty()) active = currentList();
+    if (active == currentList()) choice = { choice.serial + 1, true };
     if (! (list().src == s)) { list().chosen.clear(); ++list().selectionSerial; }   // something else is browsed: the selection was of what was there
     list().src = s;
     list().srcIsCollection = false;
@@ -467,7 +468,7 @@ std::optional<std::int64_t> AppModel::selectedId()
 
 static std::int64_t steadyNs() { return (std::int64_t) std::chrono::duration_cast<std::chrono::nanoseconds> (std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
-void AppModel::select (int index, bool audition)
+void AppModel::select (int index, bool audition, bool chosen)
 {
     StallScope stallScope ("select sample");
     if (audition) selectionStartNs = steadyNs();
@@ -478,6 +479,7 @@ void AppModel::select (int index, bool audition)
     {
         std::vector<RowIdentity> one { *r };
         nameRows (one);
+        if (chosen) sampleChosen (one.front());
         list().chosen.setOnly (one.front());
         list().notShown = 0;
     }
@@ -531,6 +533,13 @@ void AppModel::chooseHere()
     other.notShown = 0;
     ++other.selectionSerial;
     active = here;
+}
+
+void AppModel::folderChosenAgain()
+{
+    if (currentList() != active) return;             // the information is about a sample chosen in the other list
+    choice = { choice.serial + 1, true };
+    notify (onSelection);
 }
 
 void AppModel::selectionShown() { if (currentList() == active) notify (onSelection); }
@@ -627,7 +636,7 @@ void AppModel::toggleSelected (int index)
     r = one.front();
     chooseHere();
     ++list().selectionSerial;
-    if (list().chosen.toggle (*r)) list().selected = index;
+    if (list().chosen.toggle (*r)) { list().selected = index; sampleChosen (*r); }
     else
     {
         // The inspector shows a row that is still chosen, when one is listed.
@@ -658,6 +667,7 @@ void AppModel::selectRangeTo (int index)
     nameRows (rows);
     chooseHere();
     ++list().selectionSerial;
+    sampleChosen (*r);
     list().chosen.setRange (std::move (rows), *r);
     list().selected = index;
     list().notShown = 0;
@@ -676,6 +686,7 @@ void AppModel::selectAll()
     chooseHere();
     ++list().selectionSerial;
     const auto shown = identityAt (list().selected);
+    if (list().chosen.empty()) sampleChosen (rows.front());
     list().chosen.setAll (std::move (rows));
     list().notShown = 0;
     if (! shown) list().selected = 0;                                   // the inspector stays on the row it showed
@@ -800,9 +811,9 @@ void AppModel::refresh (bool keepSelection)
                 StallScope scope ("refresh the Groups list");
                 const ListScope here (*this, ListId::groups);
                 refreshList (true);
+                if (list().manualRowsRunning) return;   // the rows as they are stay on screen until the new ones are read
                 startResultCount();
-                notify (onResults);
-                selectionShown();
+                notify (onResults);            // as refresh(): the chosen row stays, so the information is not made again for this
             });
     }
     // While a scan adds files, the Review badge is recounted at most every 10 s; at once otherwise.
@@ -810,8 +821,12 @@ void AppModel::refresh (bool keepSelection)
     if (! scanRunning() || nowS - lastReviewCount > 10.0) { reviewCountWanted = true; lastReviewCount = nowS; }
     forEachList ([this] { startResultCount(); });
     startCounts();
+    // The Groups half is not drawn for this: its list follows with the message above, its tree when the counts come or, after an
+    // organisation change, now. Drawing all of the window at once and then the lower list again held it for over 50 ms.
+    belowFollows = groupsOpen && groupsRefreshPosted && ! nodesDirty;
     notify (onResults);
     notify (onData);
+    belowFollows = false;
 }
 
 void AppModel::refreshList (bool keepSelection)
@@ -1537,19 +1552,21 @@ void AppModel::readManualRowsLater()
                                                            generation = list().queryGeneration, serial = editSerial, file = opts.database]
     {
         std::vector<search::Row> rows;
+        std::vector<virt::ItemInfo> items;
         bool ok = true;
         try
         {
             auto conn = db::Database::open (file, db::Database::Mode::readOnly);
             const auto vocabulary = library::Vocabulary::load (*conn);
             if (flag->load()) rows = search::Engine (*conn, vocabulary).run (query);
+            if (flag->load()) if (auto read = virt::Organiser (*conn).items (virt::NodeId { node })) items = std::move (*read);
         }
         catch (const std::exception& e)
         {
             ok = false;
             if (flag->load()) log::warning (std::string ("the rows of a folder could not be read: ") + e.what());
         }
-        juce::MessageManager::callAsync ([this, flag, which, ok, node, generation, serial, rows = std::move (rows)]() mutable
+        juce::MessageManager::callAsync ([this, flag, which, ok, node, generation, serial, rows = std::move (rows), items = std::move (items)]() mutable
         {
             if (! flag->load()) return;
             StallScope scope ("rows of a long folder arrived");
@@ -1560,14 +1577,18 @@ void AppModel::readManualRowsLater()
             if (shown && ok && ! old)
             {
                 ++longFolderReads;
-                const auto key = selectedManualKey();
-                if (! buildManualOrder (&rows)) { runQuery(); return; }
-                list().pages.clear();
-                list().total = (std::int64_t) list().manualRows.size();
-                reselectManual (key);
-                if (list().selected >= list().total) list().selected = (int) list().total - 1;
-                notify (onResults);
-                selectionShown();
+                if (manualRowsAsRead (rows, items)) ++longFolderSame;
+                else
+                {
+                    const auto key = selectedManualKey();
+                    if (! buildManualOrder (&rows)) { runQuery(); return; }
+                    list().pages.clear();
+                    list().total = (std::int64_t) list().manualRows.size();
+                    reselectManual (key);
+                    if (list().selected >= list().total) list().selected = (int) list().total - 1;
+                    notify (onResults);
+                    if (! key || ! (identityAt (list().selected) == std::optional<RowIdentity> (RowIdentity { key->id, key->kind }))) selectionShown();   // another row stands there now
+                }
             }
             const bool again = list().manual && (list().manualRowsWanted || (shown && ok && old));
             list().manualRowsWanted = false;
@@ -1583,6 +1604,27 @@ search::Query AppModel::manualQuery (std::int64_t node)
     q.music = search::Query::Music::include;
     q.limit = 1 << 20;
     return q;
+}
+
+/** The saved order this list shows is exactly what was read: the same samples, every field, in the same places, and no
+    organisation change since it was made. Most refreshes of a scan change nothing in the folder below; making 3,000 rows and
+    drawing them again held the window for nothing. In doubt (edited samples, references not found, Order: Name) it says no. */
+bool AppModel::manualRowsAsRead (const std::vector<search::Row>& read, const std::vector<virt::ItemInfo>& items)
+{
+    if (! list().manual || ! list().manualView || list().manualVersion != organisationVersion()) return false;
+    const auto& shown = list().manualRows;
+    const auto& m = *list().manual;
+    if (m.virtualItems != 0 || m.pendingItems != 0 || shown.size() != items.size()) return false;    // `read` also has the samples of folders inside this one
+    std::unordered_map<std::int64_t, const search::Row*> byId;
+    byId.reserve (read.size());
+    for (const auto& r : read) byId.emplace (r.id, &r);
+    for (std::size_t i = 0; i < shown.size(); ++i)
+    {
+        if (items[i].itemId != m.itemIds[i] || items[i].ref.kind != virt::ItemRef::Kind::sample || items[i].ref.id != shown[i].id) return false;
+        const auto f = byId.find (shown[i].id);
+        if (f == byId.end() || ! (*f->second == shown[i])) return false;
+    }
+    return true;
 }
 
 bool AppModel::buildManualOrder (std::vector<search::Row>* read)
@@ -1726,6 +1768,7 @@ bool AppModel::buildManualOrder (std::vector<search::Row>* read)
     }
     list().lastManualRows = std::move (now);
     list().lastManualNode = list().src.nodeId;
+    list().manualVersion = organisationVersion();
     return true;
 }
 

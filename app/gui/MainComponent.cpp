@@ -92,9 +92,9 @@ MainComponent::MainComponent (AppModel& m)
     lowerBrowser.onEditorTileDropped = [this] (std::int64_t token, std::int64_t node) { if (onEditorTileDropped) onEditorTileDropped (token, node); };
     lowerBrowser.onOpenVirtual = [this] { if (onOpenEditor) onOpenEditor(); };
     // SV-R26: the panel updates are timed so a long interface interval can be tied to them.
-    model.onResults = [this] { StallScope s ("update browser"); syncChromeToSource(); browserPanel.updateFromModel(); if (groups) { lowerBrowser.updateFromModel(); upperPath.updateFromModel(); lowerPath.updateFromModel(); headingsFit(); } top.updateFromModel(); if (packBuilder) packBuilder->repaint(); };
+    model.onResults = [this] { StallScope s ("update browser"); syncChromeToSource(); browserPanel.updateFromModel(); if (groups) { if (! model.groupsHalfFollows()) lowerBrowser.updateFromModel(); upperPath.updateFromModel(); lowerPath.updateFromModel(); headingsFit(); } top.updateFromModel(); if (packBuilder) packBuilder->repaint(); };
     model.onSelection = [this] { StallScope s ("update inspector (selection)"); if (packBuilder) packBuilder->repaint(); inspectorPanel.updateFromModel(); rack.repaint(); audition.repaint(); headingsFit(); browserPanel.repaint(); lowerBrowser.repaint(); };
-    model.onData = [this] { StallScope s ("update inspector (data)"); sidebar.repaint(); if (groups) { groups->refresh(); if (collectionsBar() != nullptr) collections->refresh(); upperPath.updateFromModel (true); lowerPath.updateFromModel (true); } inspectorPanel.updateFromModel(); browserPanel.repaint(); lowerBrowser.repaint(); };
+    model.onData = [this] { StallScope s ("update inspector (data)"); sidebar.repaint(); if (groups) { if (! model.groupsHalfFollows()) groups->refresh(); if (collectionsBar() != nullptr) collections->refresh(); upperPath.updateFromModel (true); lowerPath.updateFromModel (true); } inspectorPanel.updateFromModel(); browserPanel.repaint(); if (! model.groupsHalfFollows()) lowerBrowser.repaint(); };
     model.onStatus = [this] { StallScope s ("update top bar"); top.updateFromModel(); };
     // Stream B, component 9: the inspector's Collection tab opens the sidebar's colour and icon popover (screen 03).
     inspectorPanel.nodeInspector().onColourAndIcon = [this] (std::int64_t node) { sidebar.showColourIcon (node); };
@@ -189,6 +189,7 @@ void MainComponent::goTo (ListId list, const Source& s)
     {
         const AppModel::ListScope here (model, list);
         if (! (model.source() == s)) model.setSource (s);
+        else if (s.nodeId > 0) model.folderChosenAgain();
     }
     if (list == ListId::groups) { lowerBrowser.setScrollPosition (0); if (groups && groups->chosen() != s.nodeId) { if (s.nodeId > 0) groups->reveal (s.nodeId); else groups->setChosen (0); } }
     else { browserPanel.setScrollPosition (0); syncChromeToSource(); sidebar.repaint(); }
@@ -434,16 +435,16 @@ void MainComponent::resized()
     // While both halves are open and the person has not sized the rack, it starts at its smallest size: four lists need the room.
     if (lowerOpen && layout.rack < 0) rackH = std::min (rackH, juce::roundToInt ((float) t.px (S::rackHeight) * minFactor ((int) Panel::rack)));
     rackH = std::max (0, std::min (rackH, r.getHeight() - gap - (lowerOpen ? 2 * minHalfHeight + halvesGap : minBrowserHeight)));
-    if (lowerOpen && rackH < 90) rackH = 0;                        // a strip that shows nothing: the lists have it
     // The start arrangement (nothing set by the person): four rows in each list come before the rack. View > Show Module Rack
     // and its bar bring it back, and from then on it is the person's.
     rackMakesRoom = false;
-    if (lowerOpen && layout.rack < 0 && rackH > 0)
+    if (lowerOpen && layout.rack < 0 && ! layout.rackHidden && editor == nullptr)
     {
         const int room = r.getHeight() - gap - rackH - halvesGap;
         const int upper = juce::roundToInt (layout.upperShare * room);
         if (std::min (Browser::rowsIn (upper - ListPath::height), Browser::rowsIn (room - upper - ListPath::height)) < 4) { rackMakesRoom = true; rackH = 0; }
     }
+    if (lowerOpen && rackH < 90) rackH = 0;                        // a strip that shows nothing: the lists have it
     rack.setVisible (rackH > 0);
     rack.setBounds (r.removeFromBottom (rackH));
     const auto rackGap = editor != nullptr ? juce::Rectangle<int>() : r.removeFromBottom (gap);

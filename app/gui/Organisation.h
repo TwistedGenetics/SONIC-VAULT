@@ -393,6 +393,7 @@ public:
     /** Reads the selected row; nothing unless it is a virtual sample of a saved order. */
     void update();
     bool hasVirtual() const { return info.id > 0; }
+    juce::String shownName() const { return name.getText(); }        // self-test
     /** "Open in editor" (⌘E, as a double-click on the row); MainComponent connects it. */
     std::function<void()> onOpenInEditor;
     void paint (juce::Graphics&) override;

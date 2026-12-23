@@ -176,6 +176,9 @@ private:
 class Browser final : public juce::Component, public juce::TooltipClient, public juce::FileDragAndDropTarget, public juce::DragAndDropTarget, private juce::ScrollBar::Listener
 {
 public:
+    /** The List view's columns for a width (tests read them too). */
+    struct Columns { float name, category, pitch, length; bool rating = true; };       // widths, from the start of the name
+    Columns columnWidths (float width) const;
     /** One class, made twice (D-61): `list` is the one it shows, whichever is active. Every method that asks the model opens
         that list's scope first, and so does every callback that needs rows or the selection. */
     explicit Browser (AppModel& m, ListId list = ListId::library);
@@ -265,8 +268,6 @@ private:
     // go first, and the five views become one button with a menu. Wide lists, and the window without Groups, are as approved.
     bool narrow() const;
     int pathRoom = 0;
-    struct Columns { float name, category, pitch, length; };       // widths, from the start of the name
-    Columns columnWidths (float width) const;
     AppModel& model;
     const ListId which;
     juce::String dropNote;

@@ -147,6 +147,7 @@ int runOrganisationScreenshots (const juce::StringArray& args)
     model.setSource (breaks);
     model.setView (View::list);
     model.selectBySubstring ("Amen_Break");
+    main.inspector().showFolderTab();          // as screen 01 is drawn: a sample chosen, and the Folder tab pressed after it
     PanelLayout layout;
     layout.rackHidden = true;
     main.setPanelLayout (layout);
@@ -542,7 +543,7 @@ int runScreenshots (const juce::StringArray& args)
     o.watchFolders = false;
     o.autoUpdate = false;
     AppModel model (o);
-    model.setOrganisationSidebar (false);   // the approved Phase 1 baselines (D-34: unchanged until approval)
+    model.setOrganisationSidebar (MainComponent::startWithGroupsArea);   // off: the approved Phase 1 baselines (D-34: unchanged until approval), with --without-groups-area
     model.setCountsOnCallingThread (true);   // SV-R26: the app counts on a worker; a screenshot needs the numbers now
     MainComponent main (model);
     main.setSize (1600, 1000);
@@ -5102,6 +5103,9 @@ public:
         if (auto top = org.children (std::nullopt)) for (auto n : *top) (void) org.remove (n);
         model->rebuildTree();
         measureBatch = args.contains ("--measure-batch");
+        // The lists are clicked while an editor is open, as it was then: the editor in a window of its own (the choice "Separate
+        // window"); every assertion is as before D-61. The editor inside the main window has a test of its own (--save-add-selftest).
+        settings->setEditorInWindow (true);
         window = std::make_unique<MainWindow> ("SONIC-VAULT", *model, *settings);
         startTimer (100);
     }
