@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Groups and Save & Add</title>
-<meta name="claude:search" content="Interactive mock-up of a dark desktop sample manager: a Groups panel beside the sample browser that can be resized, pinned and hidden, opens by itself while something is dragged, and holds collapsible dividers, nested folders and own PNG icons, a sample editor that saves an edited break straight into a folder, and an export window with an editable pack name. People drag, rename, edit, listen, export and tick their design approvals. Also: UI prototype, proof of concept, clickable mockup.">
+<meta name="claude:search" content="Interactive mock-up of a dark desktop sample manager: a left column with the library folders always visible on top and Groups below them, a movable bar between the two, collapsible dividers, nested folders and own PNG icons that open by themselves while something is dragged, a sample editor that saves an edited break straight into a folder, and an export window with an editable pack name. People drag, rename, edit, listen, export and tick their design approvals. Also: UI prototype, proof of concept, clickable mockup.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -42,7 +42,7 @@ canvas{display:block;width:100%;height:100%}
 </div>
 
 <style>
-.app{display:grid;--gc:42px;grid-template:60px minmax(0,1fr) 74px / 60px var(--gc) 250px minmax(0,1fr) 310px;gap:2px;height:max(690px,calc(100vh - 66px));position:relative;background:var(--base);overflow:hidden;user-select:none}
+.app{display:grid;grid-template:60px minmax(0,1fr) 74px / 60px var(--cw,330px) minmax(0,1fr) 310px;gap:2px;height:max(690px,calc(100vh - 66px));position:relative;background:var(--base);overflow:hidden;user-select:none}
 .app>*{background:var(--panel)}
 .top{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:0 16px}
 .brand{font-weight:700;font-size:17px;margin-right:10px;display:flex;gap:9px;align-items:center}.brand svg{width:32px;height:20px;stroke:var(--sel);fill:none;stroke-width:3}
@@ -84,17 +84,20 @@ canvas{display:block;width:100%;height:100%}
 .box{background:var(--well);border-radius:8px;padding:12px;margin:12px 0}.box h3{font-size:15px;color:var(--ink2);font-weight:600;margin-bottom:6px}
 .col{display:grid;gap:8px}
 .ok{background:#1F3A35;border:1px solid #2F6B61;border-radius:8px;padding:10px 12px;color:#CFF5EE}
-.app.gright{grid-template-columns:60px 250px minmax(0,1fr) 310px var(--gc)}
-#grp{grid-row:2/4;grid-column:2;position:relative;z-index:30}.gright #grp{grid-column:5}.side{grid-column:3}.gright .side{grid-column:2}.main{grid-column:4}.gright .main{grid-column:3}.insp{grid-column:5}.gright .insp{grid-column:4}.side,.main,.insp{grid-row:2}
-.strip{width:42px;height:100%;display:flex;flex-direction:column;align-items:center;gap:12px;padding:14px 0;color:var(--ink);background:var(--panel);border-inline:1px solid var(--line)}.strip span{writing-mode:vertical-rl;font-weight:700;font-size:17px;letter-spacing:.02em}.strip:hover{background:var(--raised)}.strip.near{background:#1F4A45;box-shadow:inset 0 0 0 2px var(--sel)}
-.gp{height:100%;width:var(--gw);background:var(--panel);display:flex;flex-direction:column;position:relative}.gp.over{position:absolute;top:0;left:42px;box-shadow:16px 0 40px #000b;border-right:2px solid var(--sel)}.gright .gp.over{left:auto;right:42px;box-shadow:-16px 0 40px #000b;border-right:0;border-left:2px solid var(--sel)}
-.gp header{display:flex;align-items:center;gap:2px;padding:9px 6px 9px 14px;border-bottom:1px solid var(--line)}.gp header h2{font-size:18px;flex:1}.ib.on{background:var(--sel);color:var(--selink)}
+#col{grid-row:2/4;grid-column:2;display:flex;flex-direction:column;position:relative;z-index:30}.main{grid-column:3;grid-row:2}.insp{grid-column:4;grid-row:2}
+#side{height:var(--ls,50%);flex:none}#col.gshut #side{height:auto;flex:1}#grp{flex:1;min-height:0;display:flex;flex-direction:column}#col.gshut #grp{flex:none}
+.csp{height:14px;flex:none;background:var(--base);cursor:ns-resize;touch-action:none;position:relative;border-block:1px solid var(--line)}.csp::before{content:"";position:absolute;left:50%;top:4px;width:64px;height:4px;margin-left:-32px;border-radius:2px;background:var(--ink2)}.csp:hover,.csp:focus-visible{background:var(--sel)}.csp:hover::before{background:var(--selink)}#col.gshut .csp{height:4px;cursor:default;pointer-events:none}#col.gshut .csp::before{display:none}
+.gp{flex:1;min-height:0;background:var(--panel);display:flex;flex-direction:column}#ghead.near{background:#1F4A45;box-shadow:inset 0 0 0 2px var(--sel)}#ghead .tw{width:28px;height:38px;display:grid;place-items:center;color:var(--ink2)}#ghead .tw svg{width:18px;height:18px;transition:transform .12s}#ghead.open .tw svg{transform:rotate(90deg)}
+#side header h2,#ghead h2{font-size:18px}.lib.top{height:46px;font-weight:700;background:var(--well);position:sticky;top:0;z-index:2}.lib .ic{color:var(--sky)}
+.cr{display:flex;align-items:center;flex-wrap:wrap;gap:2px;font-size:21px;font-weight:700;line-height:1.2}.cr button{padding:4px 6px;border-radius:6px;font-weight:600;color:var(--ink2)}.cr button:hover{background:var(--raised);color:var(--ink)}.cr i{color:var(--ink3);font-style:normal;font-weight:400}
+.subs{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 12px}.subs .btn{min-height:42px}.subs .nd{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:0 6px 0 2px!important;height:42px}.subs .nd .tw{width:8px}.subs .nd.on{background:var(--raised);box-shadow:inset 0 -3px 0 var(--sel)}
+.gh{display:flex;align-items:center;gap:2px;padding:9px 6px 9px 14px;border-bottom:1px solid var(--line)}.gh h2{flex:1}.ib.on{background:var(--sel);color:var(--selink)}
 .gp .tree{overflow-y:scroll;padding-bottom:30px;min-height:90px;overscroll-behavior:contain}.gp .nd.div{position:sticky;top:0;z-index:2;margin-top:0;border-bottom:1px solid var(--line)}.gp .tree>li{margin-bottom:10px}
 .gp .tree,.cts ul,.rows,.side .tree{scrollbar-color:#7C8596 var(--well);scrollbar-width:auto}
 .fq{padding:8px 10px;border-bottom:1px solid var(--line);display:flex;gap:6px;align-items:center}.fq input{height:38px}.fq span{white-space:nowrap;color:var(--ink2);font-size:15px}
 #grp.drag .cts,#grp.drag .gsp{display:none}
 .gsp{height:12px;margin-top:-6px;margin-bottom:-6px;cursor:ns-resize;z-index:4;touch-action:none;position:relative;flex:none}.gsp::before{content:"";position:absolute;left:50%;top:4px;width:46px;height:4px;margin-left:-23px;border-radius:2px;background:var(--ink3)}.gsp:hover::before,.gsp:focus-visible::before{background:var(--sel)}
-.rz{position:absolute;top:0;bottom:0;right:-5px;width:10px;cursor:ew-resize;z-index:5;touch-action:none}.gright .rz{right:auto;left:-5px}.rz:hover,.rz:focus-visible{background:var(--sel)}
+.rz{position:absolute;top:0;bottom:0;right:-6px;width:10px;cursor:ew-resize;z-index:5;touch-action:none}.rz:hover,.rz:focus-visible{background:var(--sel)}
 .cts{border-top:2px solid var(--line);display:flex;flex-direction:column;height:var(--gs,42%);flex:none;background:var(--well)}.cts .hh{display:flex;align-items:center;gap:6px;padding:8px 8px 6px 14px}.cts .hh b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cts .hh .btn{min-height:34px;padding:0 10px;font-size:15px}
 .cts ul{overflow:auto;flex:1;padding:0 8px 10px}.gi{display:flex;align-items:center;gap:8px;padding:6px 9px;border-radius:7px;border:1px solid transparent;background:var(--panel);margin-bottom:4px;cursor:default}.gi.on{border-color:var(--sel);background:var(--selbg)}.gi.ed{border-left:4px solid var(--violet)}.gi div{flex:1}.gi b,.gi small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gi b{font-weight:600;line-height:1.25}.gi small{font-size:14px;color:var(--ink2)}
 .nd.spr{background:linear-gradient(90deg,#1F6B61 0 100%) no-repeat;background-size:0 100%;animation:spr .65s linear forwards;box-shadow:inset 0 0 0 2px var(--sel)}@keyframes spr{to{background-size:100% 100%}}
@@ -102,15 +105,13 @@ canvas{display:block;width:100%;height:100%}
 .play{grid-column:3/-1;grid-row:3;display:flex;align-items:center;gap:10px;padding:0 16px}.play .btn{width:46px;height:44px;padding:0}.play .wv{flex:1;height:54px;background:var(--well);border-radius:6px;position:relative;overflow:hidden}
 .play .now{width:250px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .head{position:absolute;top:0;bottom:0;width:2px;background:var(--amber);left:-4px}
-.gright .play{grid-column:2/5}
-@media(max-width:1240px){.app{grid-template-columns:52px var(--gc) 220px minmax(0,1fr)}.app.gright{grid-template-columns:52px 220px minmax(0,1fr) var(--gc)}.gright #grp{grid-column:4}.gright .play{grid-column:2/4}.insp{display:none}.r{grid-template-columns:110px minmax(130px,1fr) 90px 66px}.r .x{display:none}.top .q{display:none}.play .now{width:160px}}
-@media(max-width:760px){.app,.app.gright{grid-template-columns:42px minmax(0,1fr);grid-template-rows:auto 240px minmax(380px,1fr) 74px;height:auto}.rail{display:none}.top{grid-column:1/-1}#grp,.gright #grp{grid-column:1;grid-row:2/5}.app .side{grid-column:2;grid-row:2}.app .main{grid-column:2;grid-row:3}.app .play{grid-column:2;grid-row:4}.gp,.gp.over,.gright .gp.over{position:absolute;left:42px;right:auto;top:0;width:min(var(--gw),calc(100vw - 60px))}.top{flex-wrap:wrap;padding:8px 12px}.tabs{overflow-x:auto}.r{grid-template-columns:74px minmax(0,1fr) 70px}.r .d{display:none}.play .now{display:none}}
+@media(max-width:1240px){.app{grid-template-columns:52px var(--cw,330px) minmax(0,1fr)}.insp{display:none}.r{grid-template-columns:110px minmax(130px,1fr) 90px 66px}.r .x{display:none}.top .q{display:none}.play .now{width:160px}}
+@media(max-width:760px){.app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 620px minmax(420px,1fr) 74px;height:auto}.rail,.rz{display:none!important}.top{grid-column:1}#col{grid-column:1;grid-row:2}.app .main{grid-column:1;grid-row:3}.app .play{grid-column:1;grid-row:4}.top{flex-wrap:wrap;padding:8px 12px}.tabs{overflow-x:auto}.r{grid-template-columns:74px minmax(0,1fr) 70px}.r .d{display:none}.play .now{display:none}}
 </style>
 <div class="app" id="app">
   <div class="top"><span class="brand"><svg viewBox="0 0 40 24"><path d="M2 12c6-14 12-14 18 0s12 14 18 0M2 12c6 14 12 14 18 0s12-14 18 0"/></svg>SONIC-VAULT</span><div class="tabs" id="tabs"></div><div class="q"><svg class="i" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>Search samples, unchanged</div></div>
   <div class="rail" id="rail"></div>
-  <div id="grp"></div>
-  <div class="side" id="side"></div>
+  <div id="col"><div class="side" id="side"></div><div class="csp" id="csp" role="separator" aria-orientation="horizontal" aria-label="Height of Libraries and Groups" tabindex="0"></div><div id="grp"></div><div class="rz" id="grz" role="separator" aria-orientation="vertical" aria-label="Width of the column" tabindex="0"></div></div>
   <div class="main" id="main"></div>
   <div class="insp" id="insp"></div>
   <div class="play"><button class="btn" id="pp" aria-label="Play or stop"></button><button class="btn" id="lp" aria-label="Loop"></button><div class="now"><b id="nowN">Nothing playing</b><div class="dim" id="nowS">Press Space</div></div><div class="wv"><canvas id="pw"></canvas><i class="head" id="ph"></i></div></div>
@@ -118,7 +119,7 @@ canvas{display:block;width:100%;height:100%}
 </div>
 
 <style>
-#edh{grid-row:2/4;grid-column:3/-1;z-index:20;background:var(--base);display:grid;grid-template:58px minmax(0,1fr) / 310px minmax(0,1fr) 270px;gap:2px}.gright #edh{grid-column:2/5}
+#edh{grid-row:2/4;grid-column:3/-1;z-index:20;background:var(--base);display:grid;grid-template:58px minmax(0,1fr) / 310px minmax(0,1fr) 270px;gap:2px}
 #edh[hidden]{display:none}#edh>*{background:var(--panel)}
 .eh{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:0 14px}.eh h2{font-size:19px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.eh small{display:block;font-weight:400;font-size:14px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis}
 .sa{padding:14px;overflow:auto;display:flex;flex-direction:column;gap:10px}.sa h3,.pr h3{font-size:18px}.sa label{color:var(--ink2);font-weight:500;display:grid;gap:5px}
@@ -132,7 +133,7 @@ canvas{display:block;width:100%;height:100%}
 .st output{font-weight:700;font-size:20px;flex:1;text-align:center}.sq{width:44px;height:44px;border:1px solid var(--line);border-radius:8px;display:grid;place-items:center;font-size:22px;background:var(--well)}
 .note{background:#2E2A45;border:1px solid #5B4FA0;border-radius:8px;padding:9px 12px;color:#E6E1FF}
 @media(max-width:1240px){#edh{grid-template-columns:270px minmax(0,1fr);grid-template-rows:58px minmax(0,1fr) 220px}.pr{grid-column:1/-1;flex-direction:row;flex-wrap:wrap}.pr>*{flex:1 1 220px}}
-@media(max-width:760px){#app #edh{grid-column:2;grid-row:2/5}.gright #edh{grid-column:2}#edh{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 330px auto;overflow:auto}.eh{flex-wrap:wrap;padding:8px 12px}}
+@media(max-width:760px){#app #edh{grid-column:1;grid-row:3/5}#edh{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 330px auto;overflow:auto}.eh{flex-wrap:wrap;padding:8px 12px}}
 /* menus, sheets, messages */
 .menu{position:fixed;z-index:60;min-width:250px;background:var(--raised);border:1px solid var(--line);border-radius:10px;padding:6px;box-shadow:0 14px 40px #000a}.menu button{width:100%;min-height:38px;padding:0 12px;border-radius:6px;display:flex;align-items:center;gap:10px}.menu button:hover,.menu button:focus-visible{background:var(--sel);color:var(--selink)}.menu hr{border:0;border-top:1px solid var(--line);margin:5px 4px}.menu .sw{display:flex;gap:6px;padding:6px 10px;flex-wrap:wrap}.menu .sw button{width:30px;height:30px;min-height:0;padding:0;border-radius:6px;border:2px solid transparent}.menu .danger{color:#FFB3A6}
 .pick{position:fixed;z-index:62;width:440px;max-width:calc(100vw - 24px);max-height:min(560px,calc(100vh - 24px));display:flex;flex-direction:column;background:var(--raised);border:1px solid var(--line);border-radius:12px;padding:10px;box-shadow:0 14px 40px #000a}.pick .ls{overflow:auto;flex:1;margin-top:8px}.pick h4{margin:8px 8px 3px;font-size:15px;color:var(--ink2);font-weight:600}.pick .it{width:100%;min-height:46px;padding:4px 10px;border-radius:7px;display:flex;align-items:center;gap:10px}.pick .it:hover,.pick .it.on{background:var(--sel);color:var(--selink)}.pick .it b{display:block;font-weight:600;line-height:1.2}.pick .it small{font-size:14px;opacity:.85}.pick .it em{margin-left:auto;font-style:normal;font-size:14px;opacity:.85;white-space:nowrap}
@@ -164,6 +165,6 @@ canvas{display:block;width:100%;height:100%}
   <p style="padding-top:16px"><button class="btn go" id="copy" type="button">Copy my answers</button> <span id="copied" role="status"></span></p>
   <div class="same">
     <div><h3>What this page is</h3><ul><li>A working model with made-up samples. It never opens your library.</li><li>The sounds are generated here, and the crop, pitch and reverse are real.</li><li>Nothing is written to your disk: Export only shows what would be written.</li></ul></div>
-    <div><h3>What stays as you accepted it</h3><ul><li>Libraries, Collections, search, sample views, keyboard, slices and processing look as they do now. They are drawn simply here.</li><li>Save, Save As, Export and dragging into Finder and Ableton.</li><li>Your groups, collections, edits, colours and icons. Originals are never changed.</li></ul></div>
+    <div><h3>What stays as you accepted it</h3><ul><li>Collections, search, sample views, keyboard, slices and processing look as they do now. They are drawn simply here.</li><li>Save, Save As, Export and dragging into Finder and Ableton.</li><li>Your groups, collections, edits, colours and icons. Originals are never changed.</li></ul></div>
   </div>
 </section>

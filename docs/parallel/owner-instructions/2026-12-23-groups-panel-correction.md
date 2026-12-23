@@ -7,3 +7,11 @@ please do me another (Groups and Save & Add, the interactive design page). to ch
 
 <!-- 16:54 UTC -->
 also these groups will get large over time so please allow for scrolling the groups section
+
+<!-- 17:04 UTC, about version 2 -->
+No i think i like the libraries table visible all the time as i need to go in and out of folder, the groups can sit under it with a diveder between the two. please do me another mock up
+
+<!-- 17:05 UTC, two messages while version 3 was being made -->
+No not drag
+
+wait
