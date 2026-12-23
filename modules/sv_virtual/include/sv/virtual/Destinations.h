@@ -73,6 +73,10 @@ struct AreaRow
     Every node that can be reached from the top is in at least one. Rows under a collapsed node are included. */
 Result<std::vector<AreaRow>> areaTree (const Organiser& organiser, Area area);
 
+/** "Find in Groups": the rows whose own name has at least one of the words, and that have all of them with the names they are
+    inside, as indices into `rows` (a whole areaTree) in its order. Words, case and accents as in destinations(); smart folders
+    are found too. Nothing typed finds nothing. */
+std::vector<std::size_t> findRows (const std::vector<AreaRow>& rows, std::string_view search);
 /** Nodes that no tree can show: their parents refer to each other in a loop, or a node they are in is marked as deleted.
     Empty in every library the app made. For Library Health and for tests. */
 Result<std::vector<NodeId>> unreachableNodes (const Organiser& organiser);

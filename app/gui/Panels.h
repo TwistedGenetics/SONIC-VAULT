@@ -3,6 +3,7 @@
 // sample browser, module rack and audition strip. The inspector is in Inspector.h.
 #include "AppModel.h"
 #include "Organisation.h"
+#include "OrgNodes.h"
 #include "Theme.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -138,15 +139,7 @@ private:
     void showAddRootMenu();
     void openSmartFolderEditor (SmartFolderEditor::Setup setup);
     juce::Component* overlayOwner();
-    struct DropPlan
-    {
-        DragView::Mode mode = DragView::Mode::none;
-        std::optional<std::int64_t> parent;
-        std::optional<std::size_t> position;
-        std::int64_t target = 0;
-        float lineY = 0, lineX = 0;
-        juce::String title, hint;
-    };
+    std::optional<NodeRow> nodeRowAt (float y, bool wholeRow) const;
     DropPlan planNodeDrop (std::int64_t dragged, juce::Point<float> p, bool copy);
     DropPlan planSampleDrop (const std::vector<std::int64_t>& samples, juce::Point<float> p);
     DropPlan planVirtualDrop (const juce::var& tile, juce::Point<float> p);

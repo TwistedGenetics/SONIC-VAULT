@@ -1042,6 +1042,7 @@ const std::vector<TreeItem>& AppModel::tree()
     if (countsInline) startCounts (true);      // screenshots and measurements only (see startCounts)
     treeDirty = false;
     treeItems.clear();
+    ++treeBuilt;
     if (organisationUi) { buildOrganisationTree(); startCounts(); return treeItems; }   // startCounts: the Review badge
     const auto& th = theme();
     {
@@ -1171,6 +1172,19 @@ void AppModel::toggleCollapsed (const TreeItem& item)
     notify (onData);
 }
 
+const std::vector<virt::AreaRow>& AppModel::areaRows (virt::Area area)
+{
+    const auto version = treeVersion();
+    auto& a = areasRead[area];
+    if (a.built == version) return a.rows;
+    StallScope scope ("read the Groups tree");
+    a.built = version;
+    auto r = virt::areaTree (*organiser, area);
+    if (r) a.rows = std::move (*r);
+    else { a.rows.clear(); log::error ("the organisation could not be read: " + r.error().message); }
+    return a.rows;
+}
+
 // ---- organisation sidebar (Stream B, D-34 screen 01) --------------------------------------------------
 // The tree of the approved screens: top-level groups are headings; a group inside a group is a row; every
 // node row has a disclosure slot, its icon (built-in, or the stored canonical PNG of a custom icon) in its
@@ -1187,6 +1201,7 @@ void AppModel::buildOrganisationTree()
     }
     struct Node { std::int64_t id; std::optional<std::int64_t> parent; std::string kind, name; std::optional<std::string> colour, icon, iconSha; bool collapsed; };
     std::vector<Node> nodes;
+    if (! groupsApart)
     {
         auto st = db->prepare ("SELECT n.id, n.parent_id, n.kind, n.name, n.colour, i.builtin_key, i.sha256, n.collapsed FROM collection_nodes n "
                                "LEFT JOIN icons i ON i.id = n.icon_id WHERE n.trashed_at IS NULL ORDER BY n.sort_key, n.id");
@@ -1196,14 +1211,19 @@ void AppModel::buildOrganisationTree()
     if (nodeCountsWanted) countNodesLater();
     treeItems.front().count = nodeCounts.all;
     auto countOf = [&] (std::int64_t id) { auto c = nodeCounts.nodes.find (id); return c == nodeCounts.nodes.end() ? std::int64_t (-1) : c->second; };
+    // What each node holds, in order: looked up, not searched for (at 5,000 nodes the search took 29 ms a time, D-59).
+    std::map<std::optional<std::int64_t>, std::vector<const Node*>> inside;
+    for (const auto& n : nodes) inside[n.parent].push_back (&n);
     std::function<void (std::optional<std::int64_t>, int)> addChildren = [&] (std::optional<std::int64_t> parent, int depth)
     {
-        for (auto& n : nodes)
+        const auto here = inside.find (parent);
+        if (here == inside.end()) return;
+        for (const auto* node : here->second)
         {
-            if (n.parent != parent) continue;
+            const auto& n = *node;
             TreeItem t;
             t.label = n.name; t.id = n.id; t.depth = depth; t.nodeKind = n.kind; t.collapsed = n.collapsed;
-            t.hasChildren = std::any_of (nodes.begin(), nodes.end(), [&] (const Node& c) { return c.parent == n.id; });
+            t.hasChildren = inside.find (n.id) != inside.end();
             if (n.colour) t.colour = juce::Colour::fromString ("ff" + n.colour->substr (1));
             if (n.icon) t.iconKey = *n.icon;
             if (n.iconSha && ! icons.empty()) t.customIcon = (icons / (*n.iconSha + ".png")).string();
@@ -1249,7 +1269,8 @@ void AppModel::buildOrganisationTree()
 
     // SV-BETA-001 (D-57): a library that has never had a group had nowhere to make one (the "+" is on a group's heading).
     // This row is always there, after whatever the organisation holds. It makes nothing by itself: nothing is added to
-    // the library, at any launch, until the person chooses it.
+    // the library, at any launch, until the person chooses it. With Groups apart, its "+" and the Collections tab's do this.
+    if (! groupsApart)
     {
         TreeItem add;
         add.kind = TreeItem::Kind::collection;

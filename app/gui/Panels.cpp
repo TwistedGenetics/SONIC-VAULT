@@ -498,28 +498,7 @@ void Sidebar::mouseUp (const juce::MouseEvent& e)
         const auto plan = planNodeDrop (pressedNode, e.position, e.mods.isAltDown());
         const auto node = pressedNode;
         endDragPreview();
-        if (plan.mode == DragView::Mode::insert || plan.mode == DragView::Mode::into)
-        {
-            std::optional<virt::NodeId> to;
-            if (plan.parent) to = virt::NodeId { *plan.parent };
-            if (e.mods.isAltDown())
-            {
-                // Stream B (D-51; screen 04 deviation 4): the copy and its place are one undo step.
-                auto& o = model.organisation();
-                const auto info = o.node (virt::NodeId { node });
-                const std::string label = std::string ("Copy ") + kindWordOf (info ? info->kind : virt::NodeKind::folder) + " \xE2\x80\x9C" + (info ? info->name : std::string()) + "\xE2\x80\x9D";
-                model.organise ("Could not copy it", [&]() -> sv::Result<void>
-                {
-                    return o.batch (label, [&]() -> sv::Result<void>
-                    {
-                        auto c = o.duplicate (virt::NodeId { node });
-                        if (! c) return c.error();
-                        return o.move (*c, to, plan.position);
-                    });
-                });
-            }
-            else model.organise ("Could not move it", [&] { return model.organisation().move (virt::NodeId { node }, to, plan.position); });
-        }
+        dropNode (model, node, plan, e.mods.isAltDown());
         pressedNode = 0;
         return;
     }
@@ -671,7 +650,7 @@ void Sidebar::paintOrganisation (juce::Graphics& g)
             if (image.isValid())
             {
                 g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-                g.drawImage (image, iconArea);
+                g.drawImage (image, iconArea, juce::RectanglePlacement::centred);   // its proportions are kept (D-59)
             }
         }
         else if (! it.iconKey.empty())
@@ -868,153 +847,15 @@ OrgMenu* Sidebar::showNodeMenu (std::int64_t node, std::optional<juce::Point<int
     auto* owner = overlayOwner();
     auto info = model.organisation().node (virt::NodeId { node });
     if (owner == nullptr || ! info) return nullptr;
-    using Item = OrgMenu::Item;
-    const auto kind = info->kind;
-    const auto word = kindWordOf (kind);
-    const auto name = info->name;
-    auto& o = model.organisation();
-    std::vector<Item> items;
-    auto action = [&] (std::string icon, juce::String text, juce::String shortcut, std::function<void()> f, bool enabled = true)
-    {
-        Item it; it.icon = std::move (icon); it.text = std::move (text); it.shortcut = std::move (shortcut); it.action = std::move (f); it.enabled = enabled;
-        items.push_back (std::move (it));
-    };
-    auto separator = [&] { Item it; it.kind = Item::Kind::separator; items.push_back (it); };
-    auto quote = [] (const std::string& s) { return juce::String::fromUTF8 (("\xE2\x80\x9C" + s + "\xE2\x80\x9D").c_str()); };
-    const virt::NodeId id { node };
-    if (kind == virt::NodeKind::smartFolder)
-    {
-        action ("ui.smart", juce::String::fromUTF8 ("Edit smart folder\xE2\x80\xA6"), {}, [this, node] { if (auto s = SmartFolderEditor::forExisting (model, node)) openSmartFolderEditor (*s); });
-        separator();
-    }
-    const bool folders = virt::childAllowed (kind, virt::NodeKind::folder), collections = virt::childAllowed (kind, virt::NodeKind::collection)
-                         && model.organisation().capabilities().collectionKind, smart = virt::childAllowed (kind, virt::NodeKind::smartFolder);
-    if (folders) action ("ui.folder", "New folder inside " + quote (name), juce::String::fromUTF8 ("\xE2\x87\xA7\xE2\x8C\x98N"), [this, node] { model.createNode (node, virt::NodeKind::folder); });
-    if (collections) action ("ui.collection", "New collection inside", {}, [this, node] { model.createNode (node, virt::NodeKind::collection); });
-    if (smart) action ("ui.smart", juce::String::fromUTF8 ("New smart folder inside\xE2\x80\xA6"), {}, [this, node] { openSmartFolderEditor (SmartFolderEditor::forNew (model, node)); });
-    if (folders || collections || smart) separator();
-    action ({}, "Rename", juce::String::fromUTF8 ("\xE2\x86\xA9"), [this, node] { startRename (node); });
-    {
-        Item label; label.kind = Item::Kind::label; label.text = "Colour"; items.push_back (label);
-        Item dots; dots.kind = Item::Kind::colours; dots.swatches = organisationSwatches (false);
-        for (int k = 0; k < (int) dots.swatches.size(); ++k)
-        {
-            const auto& c = dots.swatches[(std::size_t) k];
-            const bool current = c ? (info->colour && juce::String (*info->colour).equalsIgnoreCase ("#" + c->toDisplayString (false))) : ! info->colour.has_value();
-            if (current) dots.current = k;
-        }
-        const auto swatches = dots.swatches;
-        dots.pick = [this, id, swatches] (int k)
-        {
-            const auto& c = swatches[(std::size_t) k];
-            const std::optional<std::string> hex = c ? std::optional<std::string> ("#" + c->toDisplayString (false).toUpperCase().toStdString()) : std::nullopt;
-            model.organise ("Could not change the colour", [&] { return model.organisation().setColour (id, hex); });
-        };
-        dots.custom = [this, node] { showColourIcon (node); };
-        items.push_back (dots);
-    }
-    action ("ui.image", juce::String::fromUTF8 ("Icon\xE2\x80\xA6"), {}, [this, node] { showColourIcon (node); });
-    action ({}, juce::String::fromUTF8 ("Description\xE2\x80\xA6"), {}, [this, id, word, name]
-    {
-        auto current = model.organisation().node (id);
-        OrgDialog::Setup s;
-        s.title = juce::String::fromUTF8 (("Description of \xE2\x80\x9C" + name + "\xE2\x80\x9D").c_str());
-        s.message = "A note for yourself, shown in the inspector. It is kept with the " + juce::String (word) + " in backups and portable collections.";
-        s.textField = true; s.multiLine = true;
-        s.text = current && current->description ? juce::String::fromUTF8 (current->description->c_str()) : juce::String();
-        s.icon = "ui.folder";
-        s.onConfirm = [this, id] (const juce::String& text)
-        {
-            const auto t = trim (text.toStdString());
-            model.organise ("Could not change the description", [&] { return model.organisation().setDescription (id, t.empty() ? std::nullopt : std::optional<std::string> (t)); });
-        };
-        if (auto* owner2 = overlayOwner()) OrgDialog::show (*owner2, s);
-    });
-    separator();
-    {
-        // Move to: the top level, and every group, folder and project that may hold this kind; never the
-        // node itself or anything inside it.
-        Item move; move.text = "Move to"; move.submenu = true;
-        std::vector<std::pair<std::optional<std::int64_t>, std::string>> targets;
-        if (virt::childAllowed (std::nullopt, kind)) targets.push_back ({ std::nullopt, "Top level" });
-        std::function<void (std::optional<virt::NodeId>, int)> walk = [&] (std::optional<virt::NodeId> at2, int depth)
-        {
-            auto kids = o.children (at2);
-            if (! kids) return;
-            for (auto k : *kids)
-            {
-                if (k.value == node) continue;                       // not into itself or its contents
-                auto ki = o.node (k);
-                if (! ki) continue;
-                if (virt::childAllowed (ki->kind, kind) && ki->id.value != (info->parent ? info->parent->value : -1))
-                {
-                    auto label = o.label (k);
-                    targets.push_back ({ k.value, std::string ((std::size_t) depth * 3, ' ') + (label ? label->display() : ki->name) });
-                }
-                if (ki->kind == virt::NodeKind::group || ki->kind == virt::NodeKind::folder || ki->kind == virt::NodeKind::songProject || ki->kind == virt::NodeKind::packProject)
-                    walk (k, depth + 1);
-            }
-        };
-        walk (std::nullopt, 0);
-        move.enabled = ! targets.empty();
-        juce::Component::SafePointer<Sidebar> self (this);
-        move.action = [self, id, targets]
-        {
-            if (self == nullptr) return;
-            auto* owner2 = self->overlayOwner();
-            if (owner2 == nullptr) return;
-            std::vector<OrgMenu::Item> sub;
-            for (auto& [target, label] : targets)
-            {
-                OrgMenu::Item it; it.text = juce::String::fromUTF8 (label.c_str());
-                it.action = [self, id, target]
-                {
-                    if (self == nullptr) return;
-                    std::optional<virt::NodeId> to; if (target) to = virt::NodeId { *target };
-                    self->model.organise ("Could not move it", [&] { return self->model.organisation().move (id, to, std::nullopt); });
-                    // The parent menu closes with its submenu.
-                    if (auto* main = self->overlayOwner()) for (auto* c : main->getChildren()) if (auto* m = dynamic_cast<OrgMenu*> (c)) m->close();
-                };
-                sub.push_back (it);
-            }
-            OrgMenu* parentMenu = nullptr;
-            for (auto* c : owner2->getChildren()) if (auto* m = dynamic_cast<OrgMenu*> (c)) parentMenu = m;
-            const auto anchor = parentMenu != nullptr ? juce::Point<int> (parentMenu->panel().getRight() - 4, parentMenu->getMouseXYRelative().y - 10) : juce::Point<int> (400, 300);
-            OrgMenu::show (*owner2, sub, anchor, 280);
-        };
-        items.push_back (move);
-    }
-    if (onExportNode && kind != virt::NodeKind::group)   // Stream F hook (D-51)
-        action ("ui.pack-project", juce::String::fromUTF8 ("Export\xE2\x80\xA6"), {}, [this, node, name] { onExportNode (node, name); });
-    action ({}, "Duplicate " + juce::String (word), juce::String::fromUTF8 ("\xE2\x8C\x98" "D"), [this, id]
-    {
-        model.organise ("Could not duplicate it", [&]() -> sv::Result<void> { auto r = model.organisation().duplicate (id); if (! r) return r.error(); return {}; });
-    });
-    if (kind != virt::NodeKind::collection && kind != virt::NodeKind::smartFolder)
-        action ({}, "Collapse everything inside", juce::String::fromUTF8 ("\xE2\x8C\xA5\xE2\x86\x90"), [this, id]
-        {
-            // Outside the undo history (D-39), like any collapse.
-            if (auto r = model.organisation().setCollapsedRecursive (id, true); ! r) { model.organise ("Could not collapse it", [&] { return r; }); }
-            model.rebuildTree();
-            repaint();
-        });
-    separator();
-    action ({}, juce::String::fromUTF8 (("Delete " + word + "\xE2\x80\xA6").c_str()), {}, [this, id, word, name]
-    {
-        OrgDialog::Setup s;
-        s.title = juce::String::fromUTF8 (("Delete \xE2\x80\x9C" + name + "\xE2\x80\x9D?").c_str());
-        s.message = "Removes the " + juce::String (word) + " and its references. Audio files are never deleted. Edit > Undo brings it back.";
-        s.confirm = "Delete " + juce::String (word);
-        s.danger = true;
-        s.icon = "ui.not-allowed";
-        s.onConfirm = [this, id] (const juce::String&) { model.organise ("Could not delete it", [&] { return model.organisation().remove (id); }); };
-        if (auto* owner2 = overlayOwner()) OrgDialog::show (*owner2, s);
-    });
-    {
-        Item note; note.kind = Item::Kind::note;
-        note.text = "Removes the " + juce::String (word) + " and its references.\nAudio files are never deleted.";
-        items.push_back (note);
-    }
+    juce::Component::SafePointer<Sidebar> safe (this);
+    NodeView v;
+    v.owner = [safe] { return safe != nullptr ? safe->overlayOwner() : nullptr; };
+    v.rename = [safe] (std::int64_t n) { if (safe != nullptr) safe->startRename (n); };
+    v.colourIcon = [safe] (std::int64_t n) { if (safe != nullptr) safe->showColourIcon (n); };
+    v.smartFolder = [safe] (SmartFolderEditor::Setup s) { if (safe != nullptr) safe->openSmartFolderEditor (std::move (s)); };
+    v.repaint = [safe] { if (safe != nullptr) safe->repaint(); };
+    if (onExportNode) v.exportNode = [safe] (std::int64_t n, std::string name) { if (safe != nullptr && safe->onExportNode) safe->onExportNode (n, name); };
+    auto items = nodeMenuItems (model, node, v);
     contextNode = node;
     repaint();
     const auto row = rowBounds (node);
@@ -1123,113 +964,46 @@ Sidebar::~Sidebar()
         if (auto* p = overlay->getParentComponent()) p->removeChildComponent (overlay.get());
 }
 
-namespace {
-bool insideOf (virt::Organiser& o, std::optional<std::int64_t> candidate, std::int64_t dragged)
+std::optional<NodeRow> Sidebar::nodeRowAt (float py, bool wholeRow) const
 {
-    // Whether `candidate` is `dragged` or anything inside it (a drop there would make a cycle).
-    for (int guard = 0; candidate && guard < 64; ++guard)
-    {
-        if (*candidate == dragged) return true;
-        auto info = o.node (virt::NodeId { *candidate });
-        if (! info || ! info->parent) return false;
-        candidate = info->parent->value;
-    }
-    return false;
-}
-juce::String quotedName (const std::string& s) { return juce::String::fromUTF8 (("\xE2\x80\x9C" + s + "\xE2\x80\x9D").c_str()); }
-} // namespace
-
-Sidebar::DropPlan Sidebar::planNodeDrop (std::int64_t dragged, juce::Point<float> p, bool copy)
-{
-    DropPlan plan;
-    auto& o = model.organisation();
-    auto draggedInfo = o.node (virt::NodeId { dragged });
-    if (! draggedInfo) return plan;
-    const auto kind = draggedInfo->kind;
-    const auto& items = model.tree();
     float y = organisationTop();
-    for (auto& it : items)
+    for (const auto& it : const_cast<AppModel&> (model).tree())
     {
         const float h = (float) rowHeight (it);
         const bool heading = it.kind == TreeItem::Kind::heading && ! it.subgroup;
-        const float top = heading ? y + 6 : y, height = heading ? h - 6 : h;
-        if (p.y < top || p.y >= top + height) { y += h; continue; }
-        if (it.id <= 0 || it.kind == TreeItem::Kind::folder || it.kind == TreeItem::Kind::library || it.kind == TreeItem::Kind::all || it.id == dragged) return plan;
-        auto target = o.node (virt::NodeId { it.id });
-        if (! target) return plan;
-        const float zone = (p.y - top) / height;
-        const bool into = heading ? zone >= 0.25f : (zone >= 0.25f && zone <= 0.75f);
-        auto refuse = [&] (juce::String title, juce::String hint) { plan.mode = DragView::Mode::deny; plan.target = it.id; plan.title = std::move (title); plan.hint = std::move (hint); return plan; };
-        const auto word = juce::String (kindWordOf (kind));
-        if (into)
+        const float gap = heading && ! wholeRow ? 6.0f : 0.0f;          // the space above a heading belongs to no row
+        if (py >= y + gap && py < y + h)
         {
-            if (insideOf (o, it.id, dragged))
-                return refuse ("A " + word + " can't go inside its own sub-folder.", "Drop it on another folder, or between rows.");
-            if (! virt::childAllowed (target->kind, kind))
-                return refuse ("A " + word + " can't go inside a " + juce::String (kindWordOf (target->kind)) + ".",
-                               target->kind == virt::NodeKind::collection || target->kind == virt::NodeKind::smartFolder ? "Collections and smart folders hold no folders. Drop it between rows."
-                                                                                                                           : "Drop it on a group, a folder or between rows.");
-            plan.mode = DragView::Mode::into;
-            plan.target = it.id;
-            plan.parent = it.id;
-            plan.title = (copy ? "Copy " : "Move ") + quotedName (draggedInfo->name) + " into " + juce::String::fromUTF8 (target->name.c_str());
-            plan.hint = juce::String::fromUTF8 (copy ? "Release \xE2\x8C\xA5 to move instead." : "Hold \xE2\x8C\xA5 to copy instead.");
-            if (it.collapsed && it.hasChildren) plan.hint += " Waiting here opens the folder.";
-            return plan;
+            NodeRow r;
+            r.id = it.id;
+            r.node = it.kind != TreeItem::Kind::folder && it.kind != TreeItem::Kind::library && it.kind != TreeItem::Kind::all;
+            r.heading = heading; r.collapsed = it.collapsed; r.hasChildren = it.hasChildren;
+            r.top = y + gap; r.height = h - gap;
+            r.lineX = 6.0f + 18.0f * (float) it.depth + (heading ? 8.0f : 0.0f);
+            return r;
         }
-        // Between rows: beside the row under the pointer, in its parent.
-        const std::optional<std::int64_t> parent = target->parent ? std::optional<std::int64_t> (target->parent->value) : std::nullopt;
-        std::optional<virt::NodeKind> parentKind;
-        if (parent) if (auto pi = o.node (virt::NodeId { *parent })) parentKind = pi->kind;
-        if (insideOf (o, parent, dragged)) return refuse ("A " + word + " can't go inside its own sub-folder.", "Drop it on another folder, or between rows.");
-        if (! virt::childAllowed (parentKind, kind))
-            return refuse ("A " + word + " can't go " + (parentKind ? "inside a " + juce::String (kindWordOf (*parentKind)) : juce::String ("at the top level")) + ".", "Drop it on another folder, or between other rows.");
-        std::size_t index = 0;
-        if (auto siblings = o.children (parent ? std::optional<virt::NodeId> (virt::NodeId { *parent }) : std::nullopt))
-            for (auto s : *siblings) { if (s.value == dragged) continue; if (s.value == it.id) break; ++index; }
-        const bool after = zone > 0.75f;
-        plan.mode = DragView::Mode::insert;
-        plan.parent = parent;
-        plan.position = index + (after ? 1 : 0);
-        plan.lineY = after ? top + height : top;
-        plan.lineX = 6.0f + 18.0f * (float) it.depth + (heading ? 8.0f : 0.0f);
-        return plan;
+        y += h;
     }
-    return plan;
+    return std::nullopt;
 }
 
-Sidebar::DropPlan Sidebar::planSampleDrop (const std::vector<std::int64_t>& samples, juce::Point<float> p)
+DropPlan Sidebar::planNodeDrop (std::int64_t dragged, juce::Point<float> p, bool copy)
 {
-    DropPlan plan;
-    auto& o = model.organisation();
-    const auto& items = model.tree();
-    float y = organisationTop();
-    for (auto& it : items)
-    {
-        const float h = (float) rowHeight (it);
-        if (p.y < y || p.y >= y + h) { y += h; continue; }
-        plan.target = it.id;
-        auto refuse = [&] (juce::String title, juce::String hint) { plan.mode = DragView::Mode::deny; plan.title = std::move (title); plan.hint = std::move (hint); return plan; };
-        if (samples.empty()) return refuse ("These files are not in your libraries.", "Add their folder as a library first; Sonic Vault never copies files into a library.");
-        if (it.id <= 0 || it.kind == TreeItem::Kind::folder || it.kind == TreeItem::Kind::library || it.kind == TreeItem::Kind::all)
-            return refuse ("Library folders show the files on disk.", "Drop the samples on a folder or collection in your organisation.");
-        auto target = o.node (virt::NodeId { it.id });
-        if (! target) return plan;
-        if (target->kind == virt::NodeKind::smartFolder) return refuse ("A smart folder fills itself from its rules.", "Edit its rules instead, or drop the samples on a folder.");
-        if (! virt::holdsItems (target->kind)) return refuse ("A " + juce::String (kindWordOf (target->kind)) + " holds no samples itself.", "Drop the samples on a folder or collection inside it.");
-        std::size_t already = 0;
-        if (auto existing = o.items (virt::NodeId { it.id }))
-            for (auto id : samples)
-                if (std::any_of (existing->begin(), existing->end(), [&] (const virt::ItemInfo& x) { return x.ref.kind == virt::ItemRef::Kind::sample && x.ref.id == id; })) ++already;
-        plan.mode = DragView::Mode::into;
-        plan.parent = it.id;
-        const auto n = samples.size() - already;
-        plan.title = "Add " + juce::String ((int) n) + (n == 1 ? " sample to " : " samples to ") + juce::String::fromUTF8 (target->name.c_str());
-        plan.hint = already == 0 ? juce::String ("The files stay where they are.")
-                  : juce::String ((int) already) + (already == 1 ? " is already there and is skipped." : " are already there and are skipped.") + " The files stay where they are.";
-        return plan;
-    }
-    return plan;
+    const auto row = nodeRowAt (p.y, false);
+    return row ? planNodeOn (model, dragged, *row, p.y, copy) : DropPlan();
+}
+
+DropPlan Sidebar::planSampleDrop (const std::vector<std::int64_t>& samples, juce::Point<float> p)
+{
+    const auto row = nodeRowAt (p.y, true);
+    return row ? planSamplesOn (model, samples, *row) : DropPlan();
+}
+
+DropPlan Sidebar::planVirtualDrop (const juce::var& tile, juce::Point<float> p)
+{
+    if (! model.organisationSidebar()) return {};
+    const auto row = nodeRowAt (p.y, true);
+    return row ? planTileOn (model, tile, *row) : DropPlan();
 }
 
 void Sidebar::showDrag (const DropPlan& plan, juce::Point<float> at, const juce::String& chip, const std::string& icon, juce::Colour colour, int badge)
@@ -1369,44 +1143,6 @@ void Sidebar::filesDropped (const juce::StringArray& files, int x, int y)
 
 // ---- the sample editor's tile (doc 10; integration-work/A-virtual) ------------------------------------------
 // The drag description is EditorHost's: { sonicVaultEditorTile: token, virtualId (0 before the first save), name, unsaved }.
-static bool isEditorTile (const juce::var& d) { return d.isObject() && d.hasProperty ("sonicVaultEditorTile"); }
-
-Sidebar::DropPlan Sidebar::planVirtualDrop (const juce::var& tile, juce::Point<float> p)
-{
-    DropPlan plan;
-    if (! model.organisationSidebar() || ! isEditorTile (tile)) return plan;
-    auto& o = model.organisation();
-    const auto virtualId = (std::int64_t) (juce::int64) tile.getProperty ("virtualId", 0);
-    const auto name = tile.getProperty ("name", "").toString();
-    const bool unsaved = (bool) tile.getProperty ("unsaved", false);
-    float y = organisationTop();
-    for (auto& it : model.tree())
-    {
-        const float h = (float) rowHeight (it);
-        if (p.y < y || p.y >= y + h) { y += h; continue; }
-        plan.target = it.id;
-        auto refuse = [&] (juce::String title, juce::String hint) { plan.mode = DragView::Mode::deny; plan.title = std::move (title); plan.hint = std::move (hint); return plan; };
-        if (it.id <= 0 || it.kind == TreeItem::Kind::folder || it.kind == TreeItem::Kind::library || it.kind == TreeItem::Kind::all)
-            return refuse ("Library folders show the files on disk.", "Drop the virtual sample on a folder or collection in your organisation.");
-        auto target = o.node (virt::NodeId { it.id });
-        if (! target) return plan;
-        if (target->kind == virt::NodeKind::smartFolder) return refuse ("A smart folder fills itself from its rules.", "Drop the virtual sample on a folder or collection.");
-        if (! virt::holdsItems (target->kind)) return refuse ("A " + juce::String (kindWordOf (target->kind)) + " holds no samples itself.", "Drop it on a folder or collection inside it.");
-        const juce::String where = juce::String::fromUTF8 (target->name.c_str());
-        if (virtualId > 0)
-            if (auto existing = o.items (virt::NodeId { it.id }))
-                if (std::any_of (existing->begin(), existing->end(), [&] (const virt::ItemInfo& x) { return x.ref.kind == virt::ItemRef::Kind::virtualSample && x.ref.id == virtualId; }))
-                    return refuse (juce::String::fromUTF8 ("\xE2\x80\x9C") + name + juce::String::fromUTF8 ("\xE2\x80\x9D is already in ") + where + ".", "A folder or collection holds a sample once.");
-        plan.mode = DragView::Mode::into;
-        plan.parent = it.id;
-        plan.title = juce::String::fromUTF8 ("Add \xE2\x80\x9C") + name + juce::String::fromUTF8 ("\xE2\x80\x9D to ") + where;
-        plan.hint = unsaved ? juce::String ("The editor asks to save first; the saved version is added.")
-                            : juce::String ("A reference to the virtual sample: nothing is copied or rendered.");
-        return plan;
-    }
-    return plan;
-}
-
 bool Sidebar::isInterestedInDragSource (const SourceDetails& d) { return model.organisationSidebar() && isEditorTile (d.description); }
 
 void Sidebar::itemDragMove (const SourceDetails& d)

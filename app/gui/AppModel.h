@@ -20,6 +20,7 @@
 #include "sv/search/SmartEvaluator.h"
 #include "sv/similarity_service/LibrarySimilarity.h"
 #include "sv/search/TypedQuery.h"
+#include "sv/virtual/Destinations.h"
 #include "sv/virtual/Organiser.h"
 #include "sv/virtual/OrganisationWorker.h"
 #include "sv/virtual/UndoSession.h"
@@ -430,6 +431,17 @@ public:
 
     // ---- sidebar ---------------------------------------------------------------------------------
     const std::vector<TreeItem>& tree();
+    /** D-61: Groups has its own tree below the Sidebar (GroupsPanel), and collections, smart folders, projects and loose
+        folders are in the bar of the Collections tab: tree() then has only All Samples, Recently deleted and Libraries. The one
+        switch between the two arrangements; the main window sets it (MainComponent::setGroupsArea). Off: the rows of 3e40c8d6. */
+    void setGroupsBelow (bool on) { if (groupsApart != on) { groupsApart = on; treeDirty = true; } }
+    bool groupsBelow() const { return groupsApart; }
+    /** The rows of an area (sv/virtual/Destinations.h), closed branches included; made when first asked for after a change. */
+    const std::vector<virt::AreaRow>& areaRows (virt::Area area);
+    /** Another number whenever tree(), areaRows() or a node's count may have changed. */
+    std::uint64_t treeVersion() { (void) tree(); return treeBuilt; }
+    /** Samples in the node and everything in it, as the worker counted last; -1 when it has not (dividers have none). */
+    std::int64_t nodeCount (std::int64_t node) const { const auto c = nodeCounts.nodes.find (node); return c == nodeCounts.nodes.end() ? -1 : c->second; }
     void toggleCollapsed (const TreeItem& item);
     /** The organisation sidebar of the approved screens (D-34, screen 01): on in the application; off for
         the Phase 1 screenshot baselines, which stay as approved until the owner approves new ones. */
@@ -879,6 +891,10 @@ private:
     std::int64_t lastManualNode = 0;
     std::vector<TreeItem> treeItems;
     bool treeDirty = true;
+    bool groupsApart = false;                        // setGroupsBelow
+    std::uint64_t treeBuilt = 0;                     // treeVersion
+    struct AreaRows { std::uint64_t built = 0; std::vector<virt::AreaRow> rows; };
+    std::map<virt::Area, AreaRows> areasRead;        // areaRows
     bool organisationUi = true;
     std::optional<ManualOrder> manual;
     std::vector<search::Row> manualRows;
