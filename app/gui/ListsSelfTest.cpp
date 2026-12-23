@@ -1,6 +1,7 @@
 #include "ListsSelfTest.h"
 #include "AppModel.h"
 #include "MainComponent.h"
+#include "Settings.h"
 #include "Synthetic.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
@@ -537,6 +538,23 @@ void ListsSelfTest::Impl::steps()
                "the bar moves both sides together, held on the samples' side (" + std::to_string (up1) + ", " + std::to_string (side1) + ") or on the folders' (" + std::to_string (up2) + ", " + std::to_string (side2) + "), and is kept");
         click (*main, main->halvesBar().toFloat().getCentre(), 0, 2);
         check (std::abs (main->sidebarView().getHeight() - main->groupsPanel()->getHeight()) <= 1 && main->panelLayout().upperShare == 0.5, "a double-click makes it half and half");
+    });
+
+    // Kept over a restart; a settings file of 3e40c8d6 has neither value: half and half, open.
+    on ([&]
+    {
+        const auto file = out / "library" / "settings.xml", old = out / "library" / "settings-before.xml";
+        PanelLayout l;
+        l.upperShare = 0.31; l.groupsClosed = true; l.sidebar = 262;
+        { Settings s (file); s.setPanelLayout (l); }
+        const auto kept = Settings (file).panelLayout();
+        {
+            juce::File (juce::String::fromUTF8 (pathToUtf8 (old).c_str())).replaceWithText ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\n<PROPERTIES>\n  <VALUE name=\"panel.sidebar.size\" val=\"262\"/>\n"
+                "  <VALUE name=\"panel.inspector.size\" val=\"410\"/>\n  <VALUE name=\"panel.rack.size\" val=\"180\"/>\n  <VALUE name=\"panel.rack.hidden\" val=\"1\"/>\n</PROPERTIES>\n");
+        }
+        const auto before = Settings (old).panelLayout();
+        check (kept == l && before.upperShare == 0.5 && ! before.groupsClosed && before.sidebar == 262 && before.inspector == 410 && before.rack == 180 && before.rackHidden,
+               "the share and closed Groups are kept over a restart; a settings file from before opens half and half, with the sizes it has");
     });
 
     // 10. Groups closed: the library has the room, and nothing chosen stays out of sight
