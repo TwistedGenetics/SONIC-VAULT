@@ -70,6 +70,8 @@ public:
     /** How many rows the list has as it is open now, and the text beside the search field. */
     int rowCount();
     juce::String foundText() const;
+    /** What the plus offers. */
+    juce::PopupMenu newMenu();
     /** Makes a node in `parent` (nothing: a divider) in one undo step, shows it and asks for its name in place. */
     std::optional<std::int64_t> create (std::optional<std::int64_t> parent, virt::NodeKind kind);
 

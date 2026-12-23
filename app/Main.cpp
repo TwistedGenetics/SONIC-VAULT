@@ -19,6 +19,7 @@
 #include "gui/StallMonitor.h"
 #include "gui/ListsSelfTest.h"
 #include "gui/GroupsSelfTest.h"
+#include "gui/NodeRows.h"
 #include "Synthetic.h"   // svault::generateLibrary: the D-11 scratch library of the integration self-test
 #include "gui/Theme.h"
 #include "sv/core/Hash.h"
@@ -2476,7 +2477,7 @@ public:
         {
             const sv::virt::NodeKind kinds[] = { sv::virt::NodeKind::group, sv::virt::NodeKind::collection, sv::virt::NodeKind::folder, sv::virt::NodeKind::songProject, sv::virt::NodeKind::packProject };
             if (content->panelHidden (MainComponent::Panel::sidebar)) content->setPanelHidden (MainComponent::Panel::sidebar, false);
-            content->sidebarView().createAtRoot (kinds[id - 110]);
+            (void) NodeRows { *content, model }.createAtRoot (kinds[id - 110]);   // D-61: in Groups or the Collections tab when Groups is on
             return;
         }
         if (id == 11) { model.setSource (Source()); content->refreshAll(); return; }   // SV-R43
@@ -3201,8 +3202,7 @@ private:
             const auto parent = org.node (collection);
             const bool folded = parent && parent->parent && org.setCollapsed (*parent->parent, true).ok();
             model->rebuildTree();
-            bool rowVisible = false;
-            for (const auto& it : model->tree()) if (it.kind == TreeItem::Kind::collection && it.id == collection.value) rowVisible = true;
+            const bool rowVisible = NodeRows { window->mainContent(), *model }.visibleNow (collection.value);
             model->setSource (Source());
             model->setSource (coll);
             const bool ok = top.shownTab() == 1 && rail.active == 1;
@@ -3639,15 +3639,8 @@ private:
         event (*h, { "stage", h->document().controller().recipe().region.reverse ? 0 : 1, 0, "4" });
         vVersions = historyCount (vSliced);
         // the drop as the sidebar receives it from the tile's drag (the editor's own description, at a row's centre)
-        auto& side = window->mainContent().sidebarView();
-        auto dropOn = [&] (sv::virt::NodeId node)
-        {
-            const auto row = side.rowBounds (node.value);
-            const juce::DragAndDropTarget::SourceDetails d (h->tileDragDescription(), &h->editorWindow(), row.getCentre());
-            const bool wanted = ! row.isEmpty() && side.isInterestedInDragSource (d);
-            if (wanted) { side.itemDragMove (d); side.itemDropped (d); }
-            return wanted;
-        };
+        const NodeRows rows { window->mainContent(), *model };
+        auto dropOn = [&] (sv::virt::NodeId node) { return rows.dropItem (node.value, h->tileDragDescription(), &h->editorWindow()); };
         const bool onSmart = dropOn (smartFolder);
         check (onSmart && juce::Component::getCurrentlyModalComponent() == nullptr && ! inCollection (vSliced)
                    && model->database().scalarInt ("SELECT count(*) FROM collection_items WHERE virtual_id = " + std::to_string (vSliced)) == 0,
@@ -5191,6 +5184,16 @@ private:
                     const bool ignored = ! main.keyPressed (juce::KeyPress ('a', juce::ModifierKeys::commandModifier, 0)) && ! main.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
                     check (ignored && chosenIds() == was, "SV-BETA-022: with the keyboard in the sidebar, Command-A and Escape leave the browser's selection alone");
                 }
+                if (main.groupsArea())                                       // D-61: and in Groups
+                {
+                    main.groupsPanel()->grabKeyboardFocus();
+                    if (main.groupsPanel()->hasKeyboardFocus (true))
+                    {
+                        const auto was = chosenIds();
+                        const bool ignored = ! main.keyPressed (juce::KeyPress ('a', juce::ModifierKeys::commandModifier, 0)) && ! main.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+                        check (ignored && chosenIds() == was, "SV-BETA-022: with the keyboard in Groups, Command-A and Escape leave the browser's selection alone");
+                    }
+                }
                 // A press on one of several chosen rows: a drag offers them all; a plain click chooses that row alone.
                 click (1); click (4, cmd); click (7, cmd);
                 const std::vector<std::int64_t> three { model->row (1)->id, model->row (4)->id, model->row (7)->id };
@@ -5432,17 +5435,15 @@ private:
             case 7:
             {
                 // SV-BETA-001: a library with no groups. The emptied organisation is the owner's state.
-                auto control = [&] { for (auto& t : model->tree()) if (t.id == newRootRowId) return true; return false; };
+                const NodeRows rows { main, *model };
+                auto control = [&] { return ! rows.offered().empty(); };
                 const bool there = control() && org.children (std::nullopt)->empty();
                 snap ("groups-none.png");
-                auto& side = main.sidebarView();
-                std::string menu;
-                const auto offered = side.addRootMenu();
-                for (juce::PopupMenu::MenuItemIterator it (offered); it.next();) if (it.getItem().text.isNotEmpty()) menu += (menu.empty() ? "" : "; ") + it.getItem().text.toStdString();
+                const std::string menu = rows.offered();
                 check (there, "SV-BETA-001: the sidebar of a library with no groups has a control that makes one: " + menu);
                 using K = sv::virt::NodeKind;
                 std::map<K, std::int64_t> made;
-                for (auto k : { K::group, K::collection, K::folder, K::songProject, K::packProject }) if (auto id = side.createAtRoot (k)) made[k] = *id;
+                for (auto k : { K::group, K::collection, K::folder, K::songProject, K::packProject }) if (auto id = rows.createAtRoot (k)) made[k] = *id;
                 std::string error;
                 sv::search::SmartQuery q; q.text = "amen";
                 main.browser().grabKeyboardFocus();                                  // ends the name being typed, as a click elsewhere does
@@ -5456,8 +5457,7 @@ private:
                 juce::StringArray files;
                 for (auto id : picked) files.add (juce::String::fromUTF8 (sv::pathToUtf8 (model->samplePath (id).path).c_str()));
                 model->rebuildTree();
-                const auto at = side.rowBounds (rootCollection).getCentre();
-                side.filesDropped (files, at.x, at.y);
+                rows.dropFiles (rootCollection, files);
                 const auto held = org.items ({ rootCollection });
                 bool dropped = held && held->size() == 3;
                 if (dropped) for (std::size_t k = 0; k < 3; ++k) dropped = dropped && (*held)[k].ref.id == picked[k];
