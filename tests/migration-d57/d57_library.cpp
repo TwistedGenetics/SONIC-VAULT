@@ -115,6 +115,13 @@ int make (const fs::path& root, const fs::path& data, const fs::path& cache)
             }
         t.commit();
     }
+    // ---- derived notes frozen by the owner's build (SV-ENG-010), made with the calls of its commands: a root note is set, then another field of
+    // the file is reset, which reads its names again. After that: one root note reset, one changed, one left. The fourth has no note in its name.
+    const char* frozen[] = { "808_Bass_0006_F.wav", "808_Bass_0010_F.wav", "808_Bass_0014_F.wav", "Riser FX 03.wav" };
+    for (auto* n : frozen) { library::setUserAttribute (*db, m.id (n), "root_note", 31.0, std::nullopt, false); library::resetUserAttribute (*db, m.id (n), "key", false); }
+    library::resetUserAttribute (*db, m.id (frozen[0]), "root_note", false);
+    library::setUserAttribute (*db, m.id (frozen[1]), "root_note", 33.0, std::nullopt, false);
+    library::resetUserAttribute (*db, m.id (frozen[3]), "root_note", false);
     // ---- edits, versions, markers, slices
     editor::RecipeStore store (*db);
     const auto reversed = m.edit ("Kick 01.wav", "Kick reversed", [] (auto& r) { r.region.reverse = true; r.level.gainDb = -3; });
