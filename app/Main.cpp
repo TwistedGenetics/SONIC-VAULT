@@ -3004,19 +3004,31 @@ private:
         check (! files.empty() && first == (int) files.size(), "SV-BETA-013: typing a file's name lists that file first, for " + std::to_string (first) + " of " + std::to_string (files.size()) + " files" + missed);
         typeSearch ("Test123");
         check (model->chips().empty(), "SV-BETA-013: \"Test123\" makes no filter");
-        typeSearch ("breaks 165-180 F#");
-        const auto chips = model->chips();
-        main.createComponentSnapshot (main.getLocalBounds(), true, 1.0f);
-        const auto areas = top.chipAreas();
-        const int behind = top.chipsBehindMore();
-        snap (main, "d57-search-chips.png");
-        bool removedOne = false;
-        for (auto& [id, area] : areas)
-            if (id.rfind ("tempo:", 0) == 0) { model->removeChip (id); removedOne = true; break; }
-        bool tempoLeft = false;
-        for (auto& c : model->chips()) tempoLeft = tempoLeft || c.kind == "tempo";
-        check (chips.size() == 3 && (int) areas.size() - (behind > 0 ? 1 : 0) + behind == 3 && removedOne && ! tempoLeft && model->chips().size() == 2,
-               "SV-BETA-013: every filter can be removed (" + std::to_string (behind) + " of 3 behind the \"+N\" mark); removing the tempo leaves the other two");
+        // At a width where filters have room, and in a window so narrow that all of them are behind the "+N" mark. The bar is given
+        // its width here: a small display (the Mac of the CI has 1024 points) narrows the window itself.
+        const auto barWas = top.getBounds();
+        for (const int width : { 1600, 1000 })
+        {
+            top.setSize (width, barWas.getHeight());
+            typeSearch ("breaks 165-180 F#");
+            top.setSize (width, barWas.getHeight());
+            const auto chips = model->chips();
+            top.createComponentSnapshot (top.getLocalBounds(), true, 1.0f);
+            if (width == 1600) snap (main, "d57-search-chips.png");
+            const auto areas = top.chipAreas();
+            const int behind = top.chipsBehindMore();
+            std::string tempoId;
+            for (auto& c : chips) if (c.kind == "tempo") tempoId = c.id;
+            bool shown = false;
+            for (auto& [id, area] : areas) shown = shown || id == tempoId;
+            const bool offered = ! tempoId.empty() && shown != top.behindMore (tempoId);   // in one of the two places, not in both
+            if (offered) top.removeFilter (tempoId);
+            bool tempoLeft = false;
+            for (auto& c : model->chips()) tempoLeft = tempoLeft || c.kind == "tempo";
+            check (chips.size() == 3 && (int) areas.size() - (behind > 0 ? 1 : 0) + behind == 3 && offered && ! tempoLeft && model->chips().size() == 2 && (width == 1600 ? shown : behind == 3),
+                   "SV-BETA-013: at " + std::to_string (width) + " points every filter can be removed (" + std::to_string (behind) + " of 3 behind the \"+N\" mark, the tempo " + (shown ? "shown" : "in its menu") + "); removing the tempo leaves the other two");
+        }
+        top.setBounds (barWas);
         typeSearch ({});
         typeSearch ("breaks 165-180 F#");
         model->setSearchMode (sv::search::TypedMode::text);

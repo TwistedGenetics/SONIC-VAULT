@@ -726,12 +726,13 @@ namespace {
   #define SV_IN_THIS_PROCESS 1
  #endif
 #endif
-#if defined (_WIN32)
+#if defined (_WIN32) || defined (__APPLE__)
  #define SV_IN_THIS_PROCESS 1
 #endif
 /** What `work` returns, run in a child process, so that a program that ends itself is seen and the tests go on: 1000 and the
-    signal when it was ended, -1 when it had not come back after `seconds`. (In this process on Windows and under
-    ThreadSanitizer, which cannot follow a fork.) */
+    signal when it was ended, -1 when it had not come back after `seconds`. (In this process on Windows, under
+    ThreadSanitizer, which cannot follow a fork, and on macOS, whose own libraries end a forked child that decodes audio, with or without
+    a fault: CI run 279. A program that ends itself then ends the test program, which CTest reports as a failure.) */
 int inChild (const std::function<int()>& work, int seconds = 90)
 {
 #if defined (SV_IN_THIS_PROCESS)

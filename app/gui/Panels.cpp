@@ -95,6 +95,12 @@ static float scopeWidth (const juce::String& label)
     return std::min (240.0f, textWidth (t.font (F::secondary, Weight::semibold), label) + 46.0f);
 }
 
+void TopBar::removeFilter (const std::string& id)
+{
+    if (id == "offline") model.setOfflineHidden (false); else model.removeChip (id);
+    resized(); repaint();
+}
+
 void TopBar::resized()
 {
     const auto& t = theme();
@@ -343,14 +349,11 @@ void TopBar::mouseUp (const juce::MouseEvent& e)
                 m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (area.toNearestInt())), [safe, list = hiddenChips] (int r)
                 {
                     if (! safe || r <= 0) return;
-                    const auto& chosen = list[(size_t) (r - 1)].id;
-                    if (chosen == "offline") safe->model.setOfflineHidden (false); else safe->model.removeChip (chosen);
-                    safe->resized(); safe->repaint();
+                    safe->removeFilter (list[(size_t) (r - 1)].id);
                 });
                 return;
             }
-            if (id == "offline") model.setOfflineHidden (false); else model.removeChip (std::string (id));
-            resized(); repaint(); return;
+            removeFilter (std::string (id)); return;
         }
     if (searchBox.contains (e.getPosition())) search.grabKeyboardFocus();
 }

@@ -37,6 +37,8 @@ public:
     juce::Rectangle<int> modeArea() const { return modeBox; }
     const std::vector<std::pair<std::string, juce::Rectangle<float>>>& chipAreas() const { return chipBoxes; }
     int chipsBehindMore() const { return (int) hiddenChips.size(); }
+    bool behindMore (const std::string& id) const { for (auto& c : hiddenChips) if (c.id == id) return true; return false; }
+    void removeFilter (const std::string& id);              // what the x of a filter and the "+N" menu do
 private:
     void textEditorTextChanged (juce::TextEditor&) override;
     void textEditorReturnKeyPressed (juce::TextEditor&) override;
