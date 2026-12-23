@@ -92,7 +92,7 @@ std::string openProblem (AppModel& model, std::int64_t sampleId, const std::stri
 {
     log::warning ("the sample editor could not open sample " + std::to_string (sampleId) + " (" + e.code + "): " + e.message);
     if (e.code == "not_found") return "This file is no longer in the library. Refresh the list you came from.";
-    if (fileThere) return e.message;
+    if (fileThere || e.code == "cloud_placeholder") return e.message;   // in the cloud: its own words say what to do
     const auto access = model.samplePath (sampleId).access;
     if (access == library::FileAccess::libraryOffline || access == library::FileAccess::targetUnavailable)
         return name + " is on a drive that is not connected. Connect the drive and try again.";
