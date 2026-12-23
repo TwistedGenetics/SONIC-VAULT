@@ -515,7 +515,7 @@ TEST_CASE ("SV-ENG-010: the derived note never becomes the person's: right after
     expect ("Redo: F1", "midi 41, found as 5", "midi 41, found as 5");
     for (auto id : { pad, texture }) lib::clearUserAttribute (*db, id, "root_note");
     expect ("Clear", "none", "none");
-    for (auto id : { pad, texture }) lib::resetUserAttribute (*db, id, "root_note");
+    for (auto id : { pad, texture }) lib::resetUserAttribute (*db, id, "root_note", false);
     expect ("Reset", "class 0, found as 0", "none");
 }
 
