@@ -446,6 +446,19 @@ void ListsSelfTest::Impl::steps()
             shown = shown && main->groupsBrowser().isVisible() && main->groupsPanel()->isVisible() && main->sidebarView().isVisible() && main->inspector().isVisible();
             snap ("lists-4-tab" + std::to_string (tab) + ".png");
         }
+        // Each tab keeps its own list; a library chosen beside Collections is Browse again.
+        main->selectTab (1);
+        const bool bar = main->collectionsBar() != nullptr && main->collectionsBar()->isVisible() && see (L).count == 0;
+        if (bar) main->collectionsBar()->onChoose (breaks);
+        const bool listed = see (L).source.nodeId == breaks && see (L).count == 3 && main->collectionsBar()->chosen() == breaks;
+        snap ("lists-4-collection-chosen.png");
+        main->selectTab (0);
+        const bool browse = see (L).source == Source() && main->collectionsBar() == nullptr;
+        main->selectTab (1);
+        const bool back = see (L).source.nodeId == breaks;
+        click (main->pathOf (L), main->pathOf (L).upBounds().getCentre());
+        check (bar && listed && browse && back && see (L).source == Source() && main->topBar().activeTab == 0 && see (G).source.nodeId == breaks,
+               "the Collections tab offers collections above the upper samples, keeps the one chosen, and going to the library is Browse again");
         check (same && shown, "Collections, Pack builder and Review change only the upper samples; Libraries, Groups, its samples and the information stay");
     });
 

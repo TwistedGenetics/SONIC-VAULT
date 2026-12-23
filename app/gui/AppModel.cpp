@@ -336,7 +336,7 @@ void AppModel::runQuery()
                 selectionShown();
                 return;
             }
-            if (currentList() == ListId::groups)
+            if (currentList() == ListId::groups || list().src.nodeId <= 0)
             {
                 list().pages.clear();            // no folder chosen yet, a divider (it holds no samples), or a folder that is gone
                 list().total = 0;

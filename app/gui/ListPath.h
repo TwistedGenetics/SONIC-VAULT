@@ -10,6 +10,9 @@
 
 namespace sv::gui {
 
+/** What a list shows for this organisation node: its saved order, or what a smart folder's rules give. */
+Source sourceOfNode (AppModel&, std::int64_t node);
+
 class ListPath final : public juce::Component, public juce::TooltipClient
 {
 public:
