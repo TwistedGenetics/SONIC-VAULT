@@ -15,6 +15,7 @@
 #include "gui/EditorFixesSelfTest.h"
 #include "gui/SimilaritySelfTest.h"
 #include "gui/ExportSheets.h"   // Stream F (D-51)
+#include "gui/PackDropSelfTest.h"
 #include "gui/MacSystem.h"
 #include "gui/StallMonitor.h"
 #include "Synthetic.h"   // svault::generateLibrary: the D-11 scratch library of the integration self-test
