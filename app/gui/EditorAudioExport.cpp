@@ -93,7 +93,7 @@ std::string freeEditorAudioName (const fs::path& folder, const std::string& name
 Result<EditorAudioFile> writeEditorAudio (const EditorAudioRequest& rq, const fs::path& scratch, const std::atomic<bool>* cancelled)
 {
     if (! rq.pcm) return Error { "source_unreadable", "the source is not decoded" };
-    if (const auto why = render::checkRenderable (rq.recipe); ! why.empty()) return Error { why[0].code, why[0].message };   // named, never left out
+    if (const auto why = render::checkRenderable (rq.recipe); ! why.empty()) return Error { why[0].code, render::inPlainWords (why[0], rq.recipe) };   // named, never left out
     auto efs = exp::makeRealExportFs();
     std::error_code ec;
 

@@ -13,6 +13,7 @@
 #include "sv/recipe/Recipe.h"
 #include "sv/virtual/Destinations.h"
 #include "sv/virtual/Organiser.h"
+#include "sv/virtual/Slices.h"
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -29,6 +30,8 @@ struct SaveAndAddRequest
     std::int64_t sourceSampleId = 0;
     std::string name;
     virt::Destination destination;
+    /** The slice markers as they are in the editor: the new virtual sample gets them, without links to slices made from another one. */
+    std::vector<virt::SliceMarker> markers;
 };
 
 /** What saveAndAdd would do, for the sheet to show before anything is written. */
@@ -53,6 +56,9 @@ struct SavedAndAdded
     virt::NodeId node;
     bool createdFolder = false;
 };
+
+/** The recipe renders the original as it is. */
+bool changesNothing (const recipe::Recipe& recipe);
 
 /** Checks the request and says what would happen; writes nothing. Refused with a reason: a stage that cannot be rendered
     (the renderer's code and words), a sample that is not, or no longer, the one the recipe was made from (not_found), a

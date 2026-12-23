@@ -10,11 +10,11 @@ namespace sv::editor {
 /** For an original opened without naming a variation. */
 enum class OpenRule
 {
-    newestVariation,        // as today: the virtual sample of it saved last, when there is one
+    newestVariation,        // until D-61: the virtual sample of it saved last, when there is one
     originalIsNew,          // always a new edit of the original; its variations are offered by name
 };
-/** The rule in force. originalIsNew waits for the owner's approval (D-59): built and tested, not switched on. */
-inline constexpr OpenRule openRuleInForce = OpenRule::newestVariation;
+/** The rule in force: the owner's choice of 23 December 2026 (D-61, choice 4; SV-ENG-007). */
+inline constexpr OpenRule openRuleInForce = OpenRule::originalIsNew;
 
 struct Opening
 {

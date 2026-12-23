@@ -5,8 +5,8 @@
 // centre's 48 / 62 / 30 / flex / 176 / 46 px rows; the rack's 33 px stage rows and modules), so it
 // resizes as the mockup's grid would: the centre column and the main waveform take the extra space.
 // The two column dividers and the dock's top edge are dragged to resize the panels; the History,
-// Recipe versions and Save as new variation sections and the Pitch, Time stretch and Effects modules
-// collapse when their header is clicked.
+// Recipe versions and Save & Add sections and the Pitch, Time stretch and Effects modules collapse when
+// their header is clicked. Save & Add (D-61, SaveAndAddSection.h) took the place of "Save as new variation".
 //
 // Real state, not pictures: a control whose engine feature is not built or is refused is unavailable
 // (dimmed, it does nothing, the reason is its tooltip); `unavailable()` lists them. A recipe that asks for
@@ -20,6 +20,7 @@
 // EditorBinding (EditorBinding.h) is that host for the engine: it applies the Events to an
 // EditorController (sv_editor) and puts the engine's state back into the window.
 #include "EditorGui.h"
+#include "SaveAndAddSection.h"
 #include <map>
 
 namespace sv::editor::gui {
@@ -178,8 +179,11 @@ public:
         int historyCurrent = 0;
         std::vector<VersionList::Version> versions;
         int openVersion = 0;
-        std::string variationName, collection, recipeId, renderKey, dragFileName;
-        std::vector<std::string> collections;
+        std::string recipeId, renderKey, dragFileName;
+        bool newEdit = false;                         // an original opened: "New edit of", not a saved virtual sample
+        /** The edited versions of the original that is open (D-59, SV-ENG-007): offered by name above the waveform. Empty: no line. */
+        struct Variation { std::int64_t id = 0; std::string name; };
+        std::vector<Variation> variations;
         // audio and marks (source frames)
         std::shared_ptr<const render::SourcePcm> pcm;
         std::shared_ptr<const waveform::Levels> levels;   // pcm's waveform levels (EditorDocument::prepare), if any
@@ -218,7 +222,7 @@ public:
         KeyboardView::Layout keys;
         std::vector<int> keysOn;
     };
-    /** Every action, for the host to apply. name: undo, redo, save, save-as, render, export, close, save-variation,
+    /** Every action, for the host to apply. name: undo, redo, save, save-as, render, export, close,
         value-drag (a = 1: a rack box is being dragged, each value follows as that box's own event; 0: let go),
         history (a = step), version (a = index), region (a, b; every step of a drag), region-done (the drag
         ended), playhead (a), slice-select (a), slice-add (a), slice-remove (a = frame), slice-move (a = the frame it
@@ -230,8 +234,8 @@ public:
         "<curve> <tension>", empty: the curve as it is), gain (text = dB), eq-band (b = effect, a = band; the band
         count adds one; text = "<kind> <freq_hz> <gain_db> <q>"), eq-band-remove (b, a), width (b = effect, text =
         0..2; numbers as recipe JSON writes them), vintage (b = effect, text = "<machine> <drive> <mix>"), audition (a), play (a), stop, loop (a), follow (a), note-on (a = note, b = velocity
-        x 127), note-off (a), keys-mode (a), note-names (a), view-tab (a), lanes (a), snap (a), copy-as (a),
-        collection (text), name (text). */
+        x 127), note-off (a), keys-mode (a), note-names (a), view-tab (a), lanes (a), snap (a). The Save & Add section
+        reports through saveAndAdd() instead. */
     struct Event { std::string name; std::int64_t a = 0, b = 0; std::string text; };
     std::function<void (const Event&)> onEvent;
     std::function<std::optional<juce::File>()> fileToDrag;
@@ -242,6 +246,9 @@ public:
 
     /** The smallest size the layout is designed for (the host's window limits): the slicer keeps 620 px. */
     static constexpr int minimumWidth = 1360, minimumHeight = 860;
+    /** The smallest size inside the main window (D-61), without a title bar: every control is there, none cut or on another, with the
+        side columns at their narrowest. Measured by the gallery (sv_editor_gui_gallery, "docked"), which fails one step below it. */
+    static constexpr int dockedMinimumWidth = 1220, dockedMinimumHeight = 748;
 
     EditorWindowA();
     void setContent (Content c);
@@ -258,10 +265,17 @@ public:
         gallery and the comparisons keep it (default). */
     void setDrawsTitleBar (bool draws);
     bool drawsTitleBar() const { return drawTitleBar; }
-    /** The "Into collection" field: its text size for a given width (16 px, stepped down to 14 px until it fits), and
-        whether the text fits the field as laid out now (for the app's self-test). Stream 3, 22 December 2026. */
-    float collectionTextPx (float width) const;
-    bool collectionTextFits() const;
+    /** The Save & Add section; the host sets its state and takes its callbacks. */
+    SaveAndAddSection& saveAndAdd() { return addSection; }
+    /** The list of places, over the window beside the section's field. */
+    DestinationPicker& placePicker() { return picker; }
+    void openPlacePicker();
+    /** One of the edited versions named above the waveform was clicked. */
+    std::function<void (std::int64_t virtualId)> onOpenVariation;
+    juce::Rectangle<float> variationBounds (int i) const;      // its name in the line; empty when it is behind "more"
+    /** The toolbar's button that moves the editor between the main window and one of its own: its words, or nothing for no button. */
+    void setPlacementButton (std::string text, std::string tooltip);
+    std::function<void()> onPlacement;
     /** "Sample Editor — <name> <detail>", the title bar's text (for the system title bar). */
     std::string windowTitle() const;
     static constexpr int titleBarHeight = 36;
@@ -282,7 +296,7 @@ public:
     SegmentedControl* segmented (const std::string& firstOption);
     Toggle* toggle (const std::string& label);
 
-    /** Sections and modules that collapse: History, Recipe versions, Save as new variation, Pitch, Time stretch, Effects. */
+    /** Sections and modules that collapse: History, Recipe versions, Save & Add, Pitch, Time stretch, Effects. */
     bool isCollapsed (const std::string& section) const;
     void setCollapsed (const std::string& section, bool collapsed);
     /** Panel sizes (dragged at the dividers): left column, right column, dock height; clamped. */
@@ -359,6 +373,8 @@ public:
         changes or 10 s pass. The host connects EditorBinding::onRefused here. */
     void showRefusal (const std::vector<std::string>& reasons);
     const std::string& refusalShown() const { return refusalText; }
+    /** Something to know now, in the same place for the same time; not a refusal. */
+    void showHint (const std::string& text) { showRefusal ({ text }); hint = true; repaint(); }
     /** D-58: what the user must know as long as it is true (an edit that cannot be played, and what is heard
         instead), in the refusal's place and colours; it does not time out. Empty: none. */
     void setStandingNotice (std::string text) { if (notice != text) { notice = std::move (text); repaint(); } }
@@ -374,7 +390,7 @@ private:
     struct Geometry
     {
         juce::Rectangle<float> titleBar, toolbar, left, centre, rack, dockTransport, dockKeys;
-        juce::Rectangle<float> history, versionsHeader, newVariation, whead, overview, ruler, main, strip, zbar;
+        juce::Rectangle<float> history, versionsHeader, newVariation, variations, whead, overview, ruler, main, strip, zbar;
         float cx = 0, cw = 0;          // the centre's content column
         float insetW = 318, sx = 0, sw = 0;   // the strip: sample view (0 when hidden), slicer x and width
         float rx = 0, rw = 0;          // the rack's content column
@@ -393,6 +409,12 @@ private:
     void emit (Event e) const { if (onEvent) onEvent (e); }
     void paintTitleAndToolbar (juce::Graphics&, const Geometry&);
     void paintLeft (juce::Graphics&, const Geometry&);
+    void paintVariations (juce::Graphics&, const Geometry&);
+    struct VariationLine { std::vector<juce::Rectangle<float>> names; juce::Rectangle<float> more; std::string head; };
+    VariationLine variationLine (const Geometry&) const;
+    void showAllVariations();
+    std::array<int, 2> sideWidths() const;      // left and rack as laid out: narrower than set when the window is
+    std::string undoText (bool withAction) const, redoText (bool withAction) const;
     void paintCentre (juce::Graphics&, const Geometry&);
     void paintRack (juce::Graphics&, const Geometry&);
     void paintDock (juce::Graphics&, const Geometry&);
@@ -436,13 +458,13 @@ private:
     UiButton undo { "\xe2\x86\xb6 Undo", UiButton::Style::normal, "\xe2\x8c\x98Z" }, redo { "\xe2\x86\xb7 Redo", UiButton::Style::normal, "\xe2\x87\xa7\xe2\x8c\x98Z" };
     UiButton save { "Save", UiButton::Style::primary, "\xe2\x8c\x98S" }, saveAs { "Save As\xe2\x80\xa6" }, render { "Render to store", UiButton::Style::normal, "\xe2\x8c\x98R" };
     UiButton exportButton { "Export\xe2\x80\xa6" }, close { "\xe2\x9c\x95 Close", UiButton::Style::ghost };
+    UiButton placement { "Separate window" };
     // left
     HistoryList history;
     VersionList versions;
-    juce::TextEditor nameField;
-    SegmentedControl copyAs { { "Independent", "Linked" }, 0, Theme::colours().sel, SegmentedControl::Size::small };
-    UiButton saveVariation { "Save as new variation", UiButton::Style::primary };
-    WavTile tile { "", "To a collection or another app" };
+    WavTile tile { "", "Into a folder or app" };
+    SaveAndAddSection addSection { tile };
+    DestinationPicker picker;
     // centre
     SegmentedControl viewTabs { { "Waveform", "Spectrogram" }, 0, Theme::colours().sel, SegmentedControl::Size::small };
     SegmentedControl lanes { { "Stereo", "Mid", "L", "R" }, 0, Theme::colours().sel, SegmentedControl::Size::small };
@@ -490,7 +512,8 @@ private:
     std::string paramsOpen;
     ParameterBody paramBody;
     std::string refusalText, refusalRecipe, notice;
-    std::string bannerText() const { return ! refusalText.empty() ? "Refused: " + refusalText : notice; }
+    std::string bannerText() const { return ! refusalText.empty() ? (hint ? "" : "Refused: ") + refusalText : notice; }
+    bool hint = false;                   // refusalText is showHint's
     bool forcedOriginal = false;         // B is selected only because the recipe does not render
     int refusalGeneration = 0;
 };

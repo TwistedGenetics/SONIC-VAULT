@@ -131,6 +131,18 @@ std::vector<std::string> messages (const std::vector<Error>& errors)
     return out;
 }
 
+/** The refusals as a person reads them (render::inPlainWords), without a full stop: they are put into sentences. */
+std::vector<std::string> plainMessages (const std::vector<Error>& errors, const Recipe& r)
+{
+    std::vector<std::string> out;
+    for (const auto& e : errors)
+    {
+        out.push_back (render::inPlainWords (e, r));
+        if (! out.back().empty() && out.back().back() == '.') out.back().pop_back();
+    }
+    return out;
+}
+
 std::string joined (const std::vector<std::string>& v)
 {
     std::string s;
@@ -238,8 +250,10 @@ std::vector<std::string> EditorController::newRefusals (const Recipe& probe) con
 {
     const auto now = messages (render::checkRenderable (edit.recipe(), options));
     std::vector<std::string> out;
-    for (const auto& m : messages (render::checkRenderable (probe, options)))
-        if (std::find (now.begin(), now.end(), m) == now.end()) out.push_back (m);
+    const auto errors = render::checkRenderable (probe, options);
+    const auto plain = plainMessages (errors, probe);
+    for (std::size_t i = 0; i < errors.size(); ++i)      // compared by the technical text, said in plain words
+        if (std::find (now.begin(), now.end(), errors[i].message) == now.end()) out.push_back (plain[i]);
     return out;
 }
 
@@ -696,7 +710,7 @@ EditorView EditorController::view() const
 
     // recipe, render key, refusals
     v.recipeId = recipeHash (r);
-    v.refusals = messages (render::checkRenderable (r, options));
+    v.refusals = plainMessages (render::checkRenderable (r, options), r);
     if (info.pcmHash != r.source.audioHash) v.refusals.push_back ("the source PCM (" + info.pcmHash + ") is not the recipe's (" + r.source.audioHash + ")");
     const render::FileRenderer renderer ({}, options);
     if (const auto key = renderer.keyFor (info, r, defaultSettings())) v.renderKey = contracts::renderKeyDigest (*key);

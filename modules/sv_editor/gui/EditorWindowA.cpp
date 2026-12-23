@@ -745,12 +745,17 @@ const std::string& EditorWindowA::reason (const std::string& key)
 EditorWindowA::EditorWindowA()
 {
     setWantsKeyboardFocus (true);
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &undo, &redo, &save, &saveAs, &render, &exportButton, &close, &leftClip, &rackClip, &nameField, &copyAs,
-                                                                        &saveVariation, &tile, &viewTabs, &lanes, &snap, &overview, &wave, &inset, &sliceMethod,
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &undo, &redo, &save, &saveAs, &render, &exportButton, &close, &leftClip, &rackClip, &addSection,
+                                                                        &viewTabs, &lanes, &snap, &overview, &wave, &inset, &sliceMethod,
                                                                         &sensitivity, &equalCount, &equalCustom, &playSlice, &addSlice, &removeSlice, &slicesToVirtual, &scrollBack, &scrollFwd,
                                                                         &zoomOut, &zoomFit, &zoomIn, &zoomSelection, &zoomSamples,
                                                                         &ab, &transport, &keysPlay, &noteNames, &midi, &keyboard })
         addAndMakeVisible (c);
+    addChildComponent (placement);
+    addChildComponent (picker);
+    placement.onClick = [this] { if (onPlacement) onPlacement(); };
+    addSection.onChoose = [this] { openPlacePicker(); };
+    picker.onClosed = [this] { addSection.placeField().grabKeyboardFocus(); };
     for (auto* c : { &leftClip, &rackClip }) c->setInterceptsMouseClicks (false, true);
     leftClip.addAndMakeVisible (historyView);
     leftClip.addAndMakeVisible (versions);
@@ -764,18 +769,6 @@ EditorWindowA::EditorWindowA()
     versions.setRowHeight (27);  //            .left .vers li { min-height: 27px }
     ab.setStretch (true);
     wave.setCornerRadii (0, 6);   // .main { border-radius: 0 0 6px 6px }
-
-    // name field: the .val.hl box is painted by the window; the editor inside it is transparent
-    nameField.setFont (Theme::font (16, Weight::semibold));
-    nameField.setIndents (10, 0);
-    nameField.setJustification (juce::Justification::centredLeft);
-    nameField.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
-    nameField.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
-    nameField.setColour (juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
-    nameField.setColour (juce::TextEditor::textColourId, Theme::colours().ink);
-    nameField.setColour (juce::CaretComponent::caretColourId, Theme::colours().sel);
-    nameField.setColour (juce::TextEditor::highlightColourId, Theme::colours().sel.withAlpha (0.4f));
-    nameField.onTextChange = [this] { model.variationName = nameField.getText().toStdString(); emit ({ "name", 0, 0, model.variationName }); };
 
     // unavailable now, whatever the content
     pitchMode.setUnavailable (1, kShift);
@@ -809,8 +802,6 @@ EditorWindowA::EditorWindowA()
     paramBody.onDragging = [this] (bool on) { emit ({ "value-drag", on ? 1 : 0 }); };
     history.onStepClicked = [this] (int i) { model.historyCurrent = i; emit ({ "history", i }); refresh(); };
     versions.onVersionClicked = [this] (int i) { if (! hostConnected) return; model.openVersion = i; emit ({ "version", i }); refresh(); };
-    copyAs.onChange = [this] (int i) { emit ({ "copy-as", i }); };
-    saveVariation.onClick = [this] { emit ({ "save-variation", 0, 0, model.variationName }); };
     tile.fileToDrag = [this]() -> std::optional<juce::File> { return fileToDrag ? fileToDrag() : std::nullopt; };
     tile.onPointerOver = [this] { if (onTilePointerOver) onTilePointerOver(); };
     tile.internalDrag = [this] { return tileDrag ? tileDrag (tile) : false; };
@@ -954,24 +945,29 @@ EditorWindowA::EditorWindowA()
     setHostConnected (false);
 }
 
-// The "Into collection" field's text size: 16 px, or the largest half-pixel step down to 14 px at which the text fits
-// `width` (Stream 3, 22 December 2026: "Not connected to collections yet" was cut at 16 px).
-float EditorWindowA::collectionTextPx (float width) const
+void EditorWindowA::openPlacePicker()
 {
-    float px = 16.0f;
-    while (px > 14.0f && measureText (model.collection, px, Weight::semibold) > width) px -= 0.5f;
-    return px;
+    const auto at = getLocalArea (&addSection.placeField(), addSection.placeField().getLocalBounds());
+    const int w = juce::jmin (DestinationPicker::preferredWidth, getWidth() - 24), h = juce::jmin (DestinationPicker::preferredHeight, getHeight() - 24);
+    picker.setBounds (juce::jlimit (12, juce::jmax (12, getWidth() - w - 12), at.getX()), juce::jlimit (12, juce::jmax (12, getHeight() - h - 12), at.getBottom() + 4), w, h);
+    picker.open();
 }
 
-bool EditorWindowA::collectionTextFits() const
+void EditorWindowA::setPlacementButton (std::string t, std::string tip)
 {
-    const float width = geometry().left.getWidth() - 28 - 20;
-    return measureText (model.collection, collectionTextPx (width), Weight::semibold) <= width;
+    placement.setVisible (! t.empty());
+    placement.setText (std::move (t));
+    placement.setTooltip (juce::String::fromUTF8 (tip.c_str()));
+    layoutChildren();
+    repaint();
 }
 
 void EditorWindowA::setHostConnected (bool c)
 {
     hostConnected = c;
+    SaveAndAddSection::State none;
+    if (! c) none.unavailable = kHost;
+    addSection.setState (none);          // the host fills it when it is there
     applyAvailability();
 }
 
@@ -1021,7 +1017,6 @@ void EditorWindowA::setContent (Content c)
     wave.setSource (model.pcm, model.levels);
     inset.setSource (model.pcm);
     if (model.viewTo > model.viewFrom) wave.setView (model.viewFrom, model.viewTo);
-    nameField.setText (juce::String::fromUTF8 (model.variationName.c_str()), false);
     tile.setFileName (model.dragFileName);
     sensitivity.setValue (model.sensitivity / 100.0);
     pitchMode.setSelected (model.pitchMode);
@@ -1129,7 +1124,6 @@ void EditorWindowA::applyAvailability()
     save.setUnavailable (hostConnected ? "" : kHost);
     saveAs.setUnavailable (hostConnected ? "" : kHost);
     close.setUnavailable (hostConnected ? "" : kHost);
-    saveVariation.setUnavailable (hostConnected ? "" : kHost);
     render.setUnavailable (! refusal.empty() ? refusal : hostReason ("render"));
     exportButton.setUnavailable (! refusal.empty() ? refusal : hostReason ("export"));
     {
@@ -1144,7 +1138,6 @@ void EditorWindowA::applyAvailability()
         if (why.empty() && model.slicesToMake == 0) why = "Every slice is a virtual sample already: making slices again makes none.";
         slicesToVirtual.setUnavailable (why);
     }
-    copyAs.setUnavailable (1, "Linked copies are not built yet: a new variation is always independent.");   // Independent is what the app does
     ab.setUnavailable (0, refusal);
     if (! refusal.empty() && ab.getSelected() == 0) { ab.setSelected (1); model.audition = 1; forcedOriginal = true; }   // only the original can be heard
     if (refusal.empty() && forcedOriginal)   // it renders again: back to what the user had chosen, A
@@ -1160,8 +1153,6 @@ void EditorWindowA::applyAvailability()
 void EditorWindowA::refresh()
 {
     const auto& h = model.history;
-    undo.setText ("\xe2\x86\xb6 Undo" + (model.historyCurrent > 0 && model.historyCurrent < (int) h.size() ? " " + actionName (h[(std::size_t) model.historyCurrent].title) : std::string()));
-    redo.setText ("\xe2\x86\xb7 Redo" + (model.historyCurrent + 1 < (int) h.size() ? " " + actionName (h[(std::size_t) model.historyCurrent + 1].title) : std::string()));
     history.setSteps (h, model.historyCurrent);
     versions.setVersions (model.versions, model.openVersion);
     applyAvailability();
@@ -1375,6 +1366,26 @@ void EditorWindowA::removeSliceMarker (int i)
 }
 
 // ------------------------------------------------------------------------------------------ geometry
+std::string EditorWindowA::undoText (bool withAction) const
+{
+    const auto& h = model.history;
+    return "\xe2\x86\xb6 Undo" + (withAction && model.historyCurrent > 0 && model.historyCurrent < (int) h.size() ? " " + actionName (h[(std::size_t) model.historyCurrent].title) : std::string());
+}
+std::string EditorWindowA::redoText (bool withAction) const
+{
+    const auto& h = model.history;
+    return "\xe2\x86\xb7 Redo" + (withAction && model.historyCurrent + 1 < (int) h.size() ? " " + actionName (h[(std::size_t) model.historyCurrent + 1].title) : std::string());
+}
+
+// The centre keeps 644 px (the slicer's 620 and its margins): below 1,360 px of window first the rack, then the left column gives way.
+std::array<int, 2> EditorWindowA::sideWidths() const
+{
+    int l = leftW, r = rackW, over = l + r + 4 + 24 + 620 - getWidth();
+    if (over > 0) { const int take = juce::jmin (over, r - 360); r -= juce::jmax (0, take); over -= juce::jmax (0, take); }
+    if (over > 0) l -= juce::jmin (over, juce::jmax (0, l - 240));
+    return { l, r };
+}
+
 float EditorWindowA::listHeight (const Geometry& g) const
 {
     // the step list scrolls when the card is short: it keeps room for the versions block below it
@@ -1387,7 +1398,8 @@ float EditorWindowA::listHeight (const Geometry& g) const
 EditorWindowA::Geometry EditorWindowA::geometry() const
 {
     Geometry g;
-    const float W = (float) getWidth(), H = (float) getHeight(), L = (float) leftW, R = (float) rackW, D = (float) dockH;
+    const auto sides = sideWidths();
+    const float W = (float) getWidth(), H = (float) getHeight(), L = (float) sides[0], R = (float) sides[1], D = (float) dockH;
     const float tH = drawTitleBar ? kTitle : 0.f;
     const float y0 = tH + kToolbar;
     g.titleBar = { 0, 0, W, tH };
@@ -1398,8 +1410,8 @@ EditorWindowA::Geometry EditorWindowA::geometry() const
     g.rack = { W - R, y0, R, H - y0 };
     g.dockTransport = { L + 2, H - D, 292, D };
     g.dockKeys = { L + 2 + 294, H - D, centreW - 294, D };
-    // left column: the History card grows (flex 1); New variation keeps its height (422.4) unless collapsed
-    const float nvH = isCollapsed ("Save as new variation") ? 12 + 22.1f + 12 : 422.4f;
+    // left column: the History card grows (flex 1); Save & Add keeps its height unless collapsed
+    const float nvH = isCollapsed ("Save & Add") ? 12 + 22.1f + 12 : (float) SaveAndAddSection::neededHeight;
     g.newVariation = { 0, H - nvH, L, nvH };
     g.history = { 0, y0, L, H - nvH - 2 - y0 };
     g.versionsHeader = { 14, y0 + 12 + 22.1f + 8 + listHeight (g) + 8, L - 28, 1 + 7 + 20.1f };
@@ -1407,10 +1419,12 @@ EditorWindowA::Geometry EditorWindowA::geometry() const
     g.cx = g.centre.getX() + 12;
     g.cw = centreW - 24;
     const float bottom = g.centre.getBottom();
-    g.whead = { g.centre.getX(), y0, centreW, 48 };
-    g.overview = { g.cx, y0 + 48, g.cw, 62 };
-    g.ruler = { g.cx, y0 + 116, g.cw, 30 };
-    g.main = { g.cx, y0 + 146, g.cw, juce::jmax (60.f, bottom - 222 - (y0 + 146)) };
+    const float y1 = y0 + (model.variations.empty() ? 0.f : 38.f);      // the line that names the edited versions
+    g.variations = { g.cx, y0 + 6, g.cw, y1 - y0 - 6 };
+    g.whead = { g.centre.getX(), y1, centreW, 48 };
+    g.overview = { g.cx, y1 + 48, g.cw, 62 };
+    g.ruler = { g.cx, y1 + 116, g.cw, 30 };
+    g.main = { g.cx, y1 + 146, g.cw, juce::jmax (60.f, bottom - 222 - (y1 + 146)) };
     g.strip = { g.centre.getX(), bottom - 222, centreW, 176 };
     g.zbar = { g.centre.getX(), bottom - 46, centreW, 46 };
     // the strip: the slicer keeps 620 px; the sample view takes up to 318 px of the rest, and below 180 px it is hidden
@@ -1456,15 +1470,31 @@ void EditorWindowA::layoutChildren()
     // rows of buttons are laid out in exact (fractional) CSS widths; each edge is rounded on its own, so
     // widths do not add up rounding errors along the row
     auto edge = [] (juce::Component& c, float x0, float x1, float y, float h) { c.setBounds ((int) std::lround (x0), (int) std::lround (y), (int) std::lround (x1) - (int) std::lround (x0), (int) std::lround (h)); };
-    float x = g.toolbar.getRight() - 16;
-    for (auto* b : { &close, &exportButton, &render, &saveAs, &save, &redo, &undo })
+    // Undo and Redo name their step as long as the sample's own name has room beside the row; else the tooltip names it
+    auto nameRoom = [&]
     {
+        float row = 16 + 14;
+        for (auto* b : { &close, &placement, &exportButton, &render, &saveAs, &save, &redo, &undo }) if (b != &placement || placement.isVisible()) row += b->preferredWidthExact() + 14;
+        return g.toolbar.getWidth() - row - 62 - 53;
+    };
+    undo.setText (undoText (true));
+    redo.setText (redoText (true));
+    for (auto* b : { &render, &save, &redo, &undo }) b->setShortcutShown (true);
+    const bool named = nameRoom() >= 190;
+    if (! named) { undo.setText (undoText (false)); redo.setText (redoText (false)); }
+    if (nameRoom() < 190) for (auto* b : { &render, &save, &redo, &undo }) b->setShortcutShown (false);   // then the shortcuts (they are in the tooltips and menus)
+    if (undo.isAvailable()) undo.setTooltip (named ? juce::String() : juce::String::fromUTF8 (undoText (true).c_str()));
+    if (redo.isAvailable()) redo.setTooltip (named ? juce::String() : juce::String::fromUTF8 (redoText (true).c_str()));
+    float x = g.toolbar.getRight() - 16;
+    for (auto* b : { &close, &placement, &exportButton, &render, &saveAs, &save, &redo, &undo })
+    {
+        if (b == &placement && ! placement.isVisible()) continue;
         const float w = b->preferredWidthExact();
         edge (*b, x - w, x, g.toolbar.getY() + 12, 38);
         x -= w + 14;
     }
     // left
-    const bool histOpen = ! isCollapsed ("History"), versOpen = ! isCollapsed ("Recipe versions"), nvOpen = ! isCollapsed ("Save as new variation");
+    const bool histOpen = ! isCollapsed ("History"), versOpen = ! isCollapsed ("Recipe versions"), nvOpen = ! isCollapsed ("Save & Add");
     leftClip.setBounds (g.history.toNearestInt());
     const auto lo = leftClip.getPosition().toFloat();
     historyView.setVisible (histOpen);
@@ -1478,12 +1508,8 @@ void EditorWindowA::layoutChildren()
     }
     versions.setVisible (versOpen);
     atR (versions, 14 - lo.x, g.versionsHeader.getBottom() + 4 - lo.y, g.left.getWidth() - 28, (float) versions.preferredHeight());
-    const float nv = g.newVariation.getY(), lw = g.left.getWidth() - 28;
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &nameField, &copyAs, &saveVariation, &tile }) c->setVisible (nvOpen);
-    atR (nameField, 14, nv + 63.3f + 2, lw - 2, 30);
-    atR (copyAs, 14 + lw - 181.7f, nv + 166.5f, 181.7f, 34);
-    atR (saveVariation, 14, nv + 295.4f, lw, 38);
-    atR (tile, 14, nv + 342.4f, lw, 68);
+    addSection.setVisible (nvOpen);
+    addSection.setBounds (g.newVariation.toNearestInt());
     // centre: .whead items 10 px apart from the left; the region text is painted at the right
     atR (viewTabs, g.cx, g.whead.getY() + 7, (float) viewTabs.preferredWidth(), 34);
     atR (lanes, (float) viewTabs.getRight() + 10, g.whead.getY() + 7, (float) lanes.preferredWidth(), 34);
@@ -1668,7 +1694,7 @@ juce::Rectangle<float> EditorWindowA::headerBounds (const std::string& section) 
     const auto g = geometry();
     if (section == "History") return { 14, g.history.getY() + 12, g.left.getWidth() - 28, 22.1f };
     if (section == "Recipe versions") return g.versionsHeader;
-    if (section == "Save as new variation") return { 14, g.newVariation.getY() + 12, g.left.getWidth() - 28, 22.1f };
+    if (section == "Save & Add") return { 14, g.newVariation.getY() + 12, g.left.getWidth() - 28, 22.1f };
     return {};
 }
 
@@ -1700,7 +1726,7 @@ void EditorWindowA::setPanelSizes (int l, int r, int d)
 
 UiButton* EditorWindowA::button (const std::string& t)
 {
-    for (auto* b : { &undo, &redo, &save, &saveAs, &render, &exportButton, &close, &saveVariation, &playSlice, &addSlice, &removeSlice, &slicesToVirtual,
+    for (auto* b : { &undo, &redo, &save, &saveAs, &render, &exportButton, &close, &placement, &addSection.saveButton(), &addSection.showButton(), &addSection.undoButton(), &addSection.clearButton(), &playSlice, &addSlice, &removeSlice, &slicesToVirtual,
                      &scrollBack, &scrollFwd, &zoomOut, &zoomFit, &zoomIn, &zoomSelection, &zoomSamples })
         if (b->getText().rfind (t, 0) == 0 || b->getText().find (t) != std::string::npos) return b;
     return nullptr;
@@ -1709,7 +1735,7 @@ UiButton* EditorWindowA::button (const std::string& t)
 SegmentedControl* EditorWindowA::segmented (const std::string& first)
 {
     const std::pair<SegmentedControl*, const char*> all[] = { { &viewTabs, "Waveform" }, { &lanes, "Stereo" }, { &sliceMethod, "Transients" }, { &pitchMode, "Repitch" },
-                                                              { &ab, "A \xc2\xb7 Processed" }, { &keysPlay, "Sample" }, { &noteNames, "C3 = 60" }, { &copyAs, "Independent" } };
+                                                              { &ab, "A \xc2\xb7 Processed" }, { &keysPlay, "Sample" }, { &noteNames, "C3 = 60" } };
     for (auto [s, n] : all) if (first == n) return s;
     return nullptr;
 }
@@ -1725,7 +1751,7 @@ std::vector<std::pair<std::string, std::string>> EditorWindowA::unavailable() co
 {
     std::vector<std::pair<std::string, std::string>> out;
     auto addButton = [&] (const UiButton& b) { if (! b.isAvailable()) out.push_back ({ "button: " + b.getText(), b.unavailableReason() }); };
-    for (auto* b : { &undo, &redo, &save, &saveAs, &render, &exportButton, &close, &saveVariation, &playSlice, &addSlice, &removeSlice, &slicesToVirtual })
+    for (auto* b : { &undo, &redo, &save, &saveAs, &render, &exportButton, &close, &addSection.saveButton(), &playSlice, &addSlice, &removeSlice, &slicesToVirtual })
         addButton (*b);
     auto addSeg = [&] (const SegmentedControl& s, const std::vector<std::string>& names, const std::string& where)
     {
@@ -1755,6 +1781,7 @@ void EditorWindowA::paint (juce::Graphics& g)
     paintTitleAndToolbar (g, geo);
     paintLeft (g, geo);
     paintCentre (g, geo);
+    paintVariations (g, geo);
     paintRack (g, geo);
     paintDock (g, geo);
 }
@@ -1787,7 +1814,8 @@ void EditorWindowA::paintTitleAndToolbar (juce::Graphics& g, const Geometry& geo
     const float nameH = lineHeight (20), ofH = lineHeight (15), top = cy - (nameH + ofH) / 2;
     // .ident (flex 0 1 auto, min-width 0) shrinks with an ellipsis before anything else; below 100 px the
     // lock chip keeps only its icon (its words are the tooltip-free text of the chip, shown in full when there is room)
-    const std::string of = "Virtual sample of **" + model.sourceFile + "**";
+    const std::string what = model.newEdit ? "New edit of " : "Virtual sample of ";
+    const std::string of = what + "**" + model.sourceFile + "**";
     const float identNatural = std::max (measureText (model.sampleName, 20, Weight::bold), richWidth (of, 15, Weight::regular, Weight::bold));
     float lw = 11 + 17 + 7 + measureText (model.lockText, 15, Weight::semibold) + 11;
     const float room = (float) undo.getX() - 14 - x;
@@ -1805,7 +1833,7 @@ void EditorWindowA::paintTitleAndToolbar (juce::Graphics& g, const Geometry& geo
         {
             g.setColour (C.ink2);
             g.setFont (Theme::font (15));
-            g.drawText (juce::String::fromUTF8 (("Virtual sample of " + model.sourceFile).c_str()), juce::Rectangle<float> (x, top + nameH, identW, ofH), juce::Justification::centredLeft, true);
+            g.drawText (juce::String::fromUTF8 ((what + model.sourceFile).c_str()), juce::Rectangle<float> (x, top + nameH, identW, ofH), juce::Justification::centredLeft, true);
         }
     }
     x += juce::jmax (0.f, identW) + 14;
@@ -1857,40 +1885,74 @@ void EditorWindowA::paintLeft (juce::Graphics& g, const Geometry& geo)
         }
         baseText (g, "Recipe versions", x, base, 15.5f, Weight::bold, C.ink);
         const std::string r = "saved with \xe2\x8c\x98S";
-        baseText (g, r, vh.getRight() - measureText (r, 14, Weight::medium), base, 14, Weight::medium, C.ink2);
+        if (const float at = vh.getRight() - measureText (r, 14, Weight::medium); at >= x + measureText ("Recipe versions", 15.5f, Weight::bold) + 8)   // not over the title in a narrow column
+            baseText (g, r, at, base, 14, Weight::medium, C.ink2);
     }
-    // New variation card
+    // Save & Add: the title here (it collapses the section), the rest is the section's own
     const auto nv = geo.newVariation;
     g.setColour (C.panel);
     g.fillRect (nv);
-    h3 (nv.getY() + 12, 14, nv.getRight() - 14, "Save as new variation", "", isCollapsed ("Save as new variation"));
-    if (isCollapsed ("Save as new variation")) return;
-    const float lw = nv.getWidth() - 28;
-    auto label = [&] (float y, const std::string& t) { drawText (g, t, { 14, y, lw, 18.2f }, 14, Weight::semibold, C.ink2); };
-    label (nv.getY() + 42.1f, "Name");
-    valueBox (g, { 14, nv.getY() + 63.3f, lw, 34 }, true, C.sel);
-    label (nv.getY() + 104.3f, "Into collection");
-    valueBox (g, { 14, nv.getY() + 125.5f, lw, 34 }, false, C.sel);
-    drawText (g, model.collection, { 24, nv.getY() + 125.5f, lw - 20, 34 }, collectionTextPx (lw - 20), Weight::semibold, C.ink);   // fitted (Stream 3, 22 Dec: it was cut)
-    drawText (g, "Copy as", { 14, nv.getY() + 166.5f, 80, 34 }, 14, Weight::semibold, C.ink2);
-    // .src: the read-only note
-    juce::Rectangle<float> src (14, nv.getY() + 209.5f, lw, 7 + 18.85f + 7);
-    g.setColour (C.chipCategoryBg);
-    g.fillRoundedRectangle (src, 8.f);
-    lockIcon (g, { src.getX() + 9, src.getY() + 8, 17, 17 }, C.chipCategoryInk);
-    drawText (g, "Source stays read-only.", { src.getX() + 34, src.getY() + 7, lw - 43, 18.85f }, 14.5f, Weight::regular, C.chipCategoryInk);
-    // .ids: Recipe, Render key (13.5 px, ink3, the first 16 hex digits)
-    auto head16 = [] (const std::string& h)   // a hash: its first 16 hex digits in two groups; other text as it is
+    h3 (nv.getY() + 12, 14, nv.getRight() - 14, "Save & Add", "", isCollapsed ("Save & Add"));
+}
+
+// "This file has 2 edited versions: A, B": each name opens that version. Names that do not fit are behind "and N more".
+EditorWindowA::VariationLine EditorWindowA::variationLine (const Geometry& geo) const
+{
+    VariationLine l;
+    const auto n = model.variations.size();
+    if (n == 0) return l;
+    l.head = "This file has " + std::to_string (n) + (n == 1 ? " edited version:" : " edited versions:");
+    const auto r = geo.variations;
+    float x = r.getX() + 11 + measureText (l.head, 15, Weight::regular) + 8;
+    const float moreW = measureText ("and " + std::to_string (n) + " more", 15, Weight::semibold), right = r.getRight() - 11;
+    for (std::size_t i = 0; i < n; ++i)
     {
-        const bool hex = h.size() >= 16 && std::all_of (h.begin(), h.end(), [] (char c) { return std::isxdigit ((unsigned char) c) != 0; });
-        return hex ? h.substr (0, 8) + " " + h.substr (8, 8) + "\xe2\x80\xa6" : h;
+        const float w = measureText (model.variations[i].name, 15, Weight::semibold), limit = i + 1 < n ? right - moreW - 14 : right;
+        const float fits = i == 0 ? juce::jmin (w, limit - x) : w;                  // one long name is cut, not left out
+        if (x + fits > limit) break;
+        l.names.push_back ({ x, r.getY(), fits, r.getHeight() });
+        x += fits + 14;
+    }
+    if (l.names.size() < n) l.more = { x, r.getY(), moreW, r.getHeight() };
+    return l;
+}
+
+juce::Rectangle<float> EditorWindowA::variationBounds (int i) const
+{
+    const auto l = variationLine (geometry());
+    return i >= 0 && i < (int) l.names.size() ? l.names[(std::size_t) i] : juce::Rectangle<float>();
+}
+
+void EditorWindowA::paintVariations (juce::Graphics& g, const Geometry& geo)
+{
+    if (model.variations.empty()) return;
+    const auto& C = Theme::colours();
+    g.setColour (C.panel);
+    g.fillRect (geo.centre.withBottom (geo.whead.getY()));
+    const auto l = variationLine (geo);
+    g.setColour (juce::Colour (0xFF2F2A47));
+    g.fillRoundedRectangle (geo.variations, 7.f);
+    g.setColour (C.violet.withAlpha (0.6f));
+    g.drawRoundedRectangle (geo.variations.reduced (0.5f), 7.f, 1.f);
+    drawText (g, l.head, geo.variations.withTrimmedLeft (11), 15, Weight::regular, C.ink);
+    auto link = [&] (const std::string& t, juce::Rectangle<float> r)
+    {
+        g.setColour (C.ink);
+        g.setFont (Theme::font (15, Weight::semibold));
+        g.drawText (juce::String::fromUTF8 (t.c_str()), r, juce::Justification::centredLeft, true);
+        g.fillRect (r.getX(), r.getCentreY() + 9, r.getWidth(), 1.f);
     };
-    const float colW = std::max (measureText ("Recipe", 13.5f, Weight::regular), measureText ("Render key", 13.5f, Weight::regular)) + 8;
-    const float idY = nv.getY() + 251.35f, rowH = lineHeight (13.5f);
-    drawText (g, "Recipe", { 14, idY, colW, rowH }, 13.5f, Weight::regular, C.ink3);
-    drawText (g, head16 (model.recipeId), { 14 + colW, idY, lw - colW, rowH }, 13.5f, Weight::regular, C.ink3);
-    drawText (g, "Render key", { 14, idY + rowH + 1, colW, rowH }, 13.5f, Weight::regular, C.ink3);
-    drawText (g, head16 (model.renderKey), { 14 + colW, idY + rowH + 1, lw - colW, rowH }, 13.5f, Weight::regular, C.ink3);
+    for (std::size_t i = 0; i < l.names.size(); ++i) link (model.variations[i].name, l.names[i]);
+    if (! l.more.isEmpty()) link ("and " + std::to_string (model.variations.size() - l.names.size()) + " more", l.more);
+}
+
+void EditorWindowA::showAllVariations()
+{
+    juce::PopupMenu m;
+    for (std::size_t i = 0; i < model.variations.size(); ++i) m.addItem ((int) i + 1, juce::String::fromUTF8 (model.variations[i].name.c_str()));
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (variationLine (geometry()).more.toNearestInt())),
+                     [safe = juce::Component::SafePointer<EditorWindowA> (this), all = model.variations] (int r)
+                     { if (safe != nullptr && r > 0 && safe->onOpenVariation) safe->onOpenVariation (all[(std::size_t) r - 1].id); });
 }
 
 void EditorWindowA::paintCentre (juce::Graphics& g, const Geometry& geo)
@@ -2074,7 +2136,14 @@ void EditorWindowA::paintRack (juce::Graphics& g, const Geometry& geo)
         {
             juce::Graphics::ScopedSaveState ss (g);
             g.reduceClipRegion (juce::Rectangle<float> (x, r.getY(), r.getRight() - 10 - statusW - 9 - x, r.getHeight()).toNearestInt());
-            baseText (g, s.value, x, base, 15, Weight::regular, C.ink2);
+            const float valueRoom = r.getRight() - 10 - statusW - 9 - x;
+            std::string value = s.value;
+            if (measureText (value, 15, Weight::regular) > valueRoom)      // shortened with an ellipsis, not cut through a digit
+            {
+                auto t = juce::String::fromUTF8 (value.c_str());
+                while (t.isNotEmpty() && measureText (value, 15, Weight::regular) > valueRoom) { t = t.dropLastCharacters (1); value = t.trimEnd().toStdString() + "\xe2\x80\xa6"; }
+            }
+            baseText (g, value, x, base, 15, Weight::regular, C.ink2);
         }
         statusAt (g, r.getRight() - 10, cy, word, s.on && ! unavailableNow, s.on && ! unavailableNow ? C.ink : C.ink2, s.on && ! unavailableNow ? C.sel : C.ink3);
         if (unavailableNow) g.endTransparencyLayer();
@@ -2138,15 +2207,16 @@ void EditorWindowA::paintRack (juce::Graphics& g, const Geometry& geo)
             // overflow in proportion to their widths, their text right-aligned and running past the left padding
             const std::string vals[2] = { fixed (model.tempoFrom, 1), fixed (model.tempoTo, 1) };
             float vws[2] = { measureText (vals[0], 19, Weight::semibold) + 22, measureText (vals[1], 19, Weight::semibold) + 22 };
-            const float natural = measureText ("Tempo", 14, Weight::semibold) + vws[0] + measureText ("\xe2\x86\x92", 15, Weight::regular) + vws[1]
-                                  + measureText ("BPM", 15, Weight::regular) + (float) transients.preferredWidth() + 5 * 8;
+            const bool words = bw >= 340;      // in a narrow rack the two words go, so that the values stay whole
+            const float natural = (words ? measureText ("Tempo", 14, Weight::semibold) + measureText ("BPM", 15, Weight::regular) + 16 : 0.f) + vws[0] + measureText ("\xe2\x86\x92", 15, Weight::regular) + vws[1]
+                                  + (float) transients.preferredWidth() + 3 * 8;
             if (const float over = natural - bw; over > 0)
             {
                 const float sum = vws[0] + vws[1];
                 for (auto& v : vws) v -= over * v / sum;
             }
             float x = bx;
-            x += baseText (g, "Tempo", x, baselineIn (rowY, 34, 14), 14, Weight::semibold, C.ink2) + 8;
+            if (words) x += baseText (g, "Tempo", x, baselineIn (rowY, 34, 14), 14, Weight::semibold, C.ink2) + 8;
             for (int k = 0; k < 2; ++k)
             {
                 const std::string& v = vals[k];
@@ -2156,14 +2226,15 @@ void EditorWindowA::paintRack (juce::Graphics& g, const Geometry& geo)
                 x += vw + 8;
                 if (k == 0) x += baseText (g, "\xe2\x86\x92", x, baselineIn (rowY, 34, 15), 15, Weight::regular, C.ink) + 8;
             }
-            baseText (g, "BPM", x, baselineIn (rowY, 34, 15), 15, Weight::regular, C.ink);
+            if (words) baseText (g, "BPM", x, baselineIn (rowY, 34, 15), 15, Weight::regular, C.ink);
             g.endTransparencyLayer();
             // .res: what the renderer does with this stage
             const float ry = rowY + 34 + 7;
             const bool requested = model.timeMode != 5;
             rich (g, requested ? "**Not rendered:** renderer 0.3.0 refuses stage 5b" : "Off: renderer 0.3.0 has no stage 5b yet",
                   bx, baselineIn (ry, 21, 15), 15, Weight::regular, C.ink2, Weight::bold, requested ? C.warnInk : C.ink);
-            baseText (g, "until S-5 passes (log-spectral distance > 4.0 dB).", bx, baselineIn (ry + 21, 21, 15), 15, Weight::regular, C.ink2);
+            const std::string until = "until S-5 passes (log-spectral distance > 4.0 dB).";
+            baseText (g, measureText (until, 15, Weight::regular) <= bw + 1 ? until : "until S-5 passes (distance > 4.0 dB).", bx, baselineIn (ry + 21, 21, 15), 15, Weight::regular, C.ink2);
         }
         if (it.kind == RackItem::effects && ! isCollapsed ("Effects"))
         {
@@ -2263,7 +2334,7 @@ void EditorWindowA::mouseMove (const juce::MouseEvent& e)
 void EditorWindowA::mouseDown (const juce::MouseEvent& e)
 {
     dragging = dividerAt (e.position);
-    dragStartSize = dragging == Divider::left ? leftW : dragging == Divider::rack ? rackW : dockH;
+    dragStartSize = dragging == Divider::left ? sideWidths()[0] : dragging == Divider::rack ? sideWidths()[1] : dockH;
     pitchDrag = -1;
     effectDrag = -1;
     for (int k = 0; k < 2; ++k)
@@ -2322,7 +2393,14 @@ void EditorWindowA::mouseUp (const juce::MouseEvent& e)
         return;
     }
     effectDrag = -1;
-    for (const auto* name : { "History", "Recipe versions", "Save as new variation" })
+    if (! model.variations.empty())
+    {
+        const auto l = variationLine (geometry());
+        for (std::size_t i = 0; i < l.names.size(); ++i)
+            if (l.names[i].contains (p)) { if (onOpenVariation) onOpenVariation (model.variations[i].id); return; }
+        if (l.more.contains (p)) { showAllVariations(); return; }
+    }
+    for (const auto* name : { "History", "Recipe versions", "Save & Add" })
         if (headerBounds (name).contains (p)) { setCollapsed (name, ! isCollapsed (name)); return; }
     for (int i = cellPage(); i < (int) model.slices.size() && i < cellPage() + 16; ++i)
         if (cellBounds (i).contains (p)) { selectSlice (i); return; }
@@ -2367,14 +2445,6 @@ void EditorWindowA::mouseUp (const juce::MouseEvent& e)
             openParameters (paramsOpen == key ? std::string() : key);
         }
         return;
-    }
-    const auto g = geometry();
-    if (! isCollapsed ("Save as new variation") && juce::Rectangle<float> (14, g.newVariation.getY() + 125.5f, g.left.getWidth() - 28, 34).contains (p) && ! model.collections.empty())
-    {
-        juce::PopupMenu m;
-        for (int i = 0; i < (int) model.collections.size(); ++i) m.addItem (i + 1, juce::String::fromUTF8 (model.collections[(std::size_t) i].c_str()), true, model.collections[(std::size_t) i] == model.collection);
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (juce::Rectangle<float> (14, g.newVariation.getY() + 125.5f, g.left.getWidth() - 28, 34).toNearestInt())),
-                         [this] (int r) { if (r > 0) { model.collection = model.collections[(std::size_t) r - 1]; emit ({ "collection", 0, 0, model.collection }); repaint(); } });
     }
 }
 
@@ -2948,6 +3018,7 @@ void EditorWindowA::showRefusal (const std::vector<std::string>& reasons)
     std::string t;
     for (const auto& r : reasons) t += (t.empty() ? "" : "; ") + r;
     refusalText = t;
+    hint = false;
     refusalRecipe = model.recipeId;
     const int gen = ++refusalGeneration;
     repaint();

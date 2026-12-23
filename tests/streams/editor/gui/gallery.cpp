@@ -55,6 +55,10 @@ bool save (juce::Component& c, const juce::File& dir, const std::string& name)
     return ok;
 }
 
+// The search for the smallest layout fails on purpose at its last step: those faults are not printed.
+bool silent = false;
+bool quietly (const std::function<bool()>& f) { silent = true; const bool r = f(); silent = false; return r; }
+
 // Visible components of a window, in window coordinates: clipping containers are replaced by what they hold
 // (a viewport counts as one). Two that overlap, or one outside the window, are layout faults.
 std::vector<std::pair<std::string, juce::Rectangle<int>>> overlaps (juce::Component& win)
@@ -85,7 +89,7 @@ std::vector<std::pair<std::string, juce::Rectangle<int>>> overlaps (juce::Compon
             if (leaves[i].second.intersects (leaves[j].second))
                 faults.push_back ({ name (leaves[i].first) + " overlaps " + name (leaves[j].first), leaves[i].second.getIntersection (leaves[j].second) });
     }
-    for (const auto& [what, r] : faults) std::printf ("  layout fault: %s at %d,%d %dx%d\n", what.c_str(), r.getX(), r.getY(), r.getWidth(), r.getHeight());
+    if (! silent) for (const auto& [what, r] : faults) std::printf ("  layout fault: %s at %d,%d %dx%d\n", what.c_str(), r.getX(), r.getY(), r.getWidth(), r.getHeight());
     return faults;
 }
 
@@ -523,9 +527,6 @@ int main (int argc, char** argv)
                    { "Normalise \xe2\x88\x92" "0.3 dBFS", "" }, { "Fade out 60 ms", "now" }, { "Gain \xe2\x88\x92" "1.5 dB", "redo" } };
     wc.historyCurrent = 8;
     wc.versions = { { "v3", "1 Dec 18:42", "open" }, { "v2", "1 Dec 17:05", "compare" }, { "v1", "30 Nov 22:10", "compare" } };
-    wc.variationName = "Amen_174_Pitched_Alt";
-    wc.collection = "Dark Jungle Track 001 \xe2\x80\xba Breaks";
-    wc.collections = { wc.collection, "Dark Jungle Track 001 \xe2\x80\xba Drums" };
     wc.recipeId = sv::recipe::recipeHash (*parsed.recipe);
     wc.renderKey = "none (does not render)";
     wc.dragFileName = "Amen_174_Pitched.wav";
@@ -608,15 +609,109 @@ int main (int argc, char** argv)
         check (win.content().historyCurrent == 7 && win.button ("Undo")->getText() == "\xe2\x86\xb6 Undo Normalise", "window: Undo steps back and names the step it would undo next");
         win.button ("Redo")->onClick();
         check (win.content().historyCurrent == 8 && win.button ("Redo")->getText() == "\xe2\x86\xb7 Redo Gain", "window: Redo steps forward");
-        // Copy as: the app makes independent variations only, so Linked cannot be chosen and says why
+        // Save & Add (D-61) took the place of "Save as new variation": the section reports, the host acts
         {
-            auto& copy = *win.segmented ("Independent");
-            events.clear();
-            for (int x = 0; x < copy.getWidth(); x += 4) { auto e = mouse (copy, { (float) x, copy.getHeight() / 2.f }); copy.mouseDown (e); }
-            bool linked = false;
-            for (const auto& e : events) linked = linked || (e.name == "copy-as" && e.a == 1);
-            check (copy.isAvailable (0) && ! copy.isAvailable (1) && ! copy.reasonFor (1).empty() && copy.getSelected() == 0 && ! linked,
-                   "window: Copy as shows Independent, which is what the app does; Linked is unavailable with its reason and cannot be chosen");
+            auto& add = win.saveAndAdd();
+            int chosen = 0, saved = 0, cleared = 0, shownThere = 0, undone = 0;
+            std::string typed;
+            add.onChoose = [&] { ++chosen; };
+            add.onSave = [&] { ++saved; };
+            add.onClear = [&] { ++cleared; };
+            add.onShow = [&] { ++shownThere; };
+            add.onUndo = [&] { ++undone; };
+            add.onName = [&] (const std::string& n) { typed = n; };
+            auto press = [&] (juce::Component& c) { auto e = mouse (c, { c.getWidth() / 2.f, c.getHeight() / 2.f }); c.mouseDown (e); c.mouseUp (e); };
+            add.setName ("Amen_174_Pitched 2");
+            check (typed.empty() && add.name() == "Amen_174_Pitched 2" && add.saveButton().getText() == "Save as new sample" && ! add.clearButton().isVisible(),
+                   "Save & Add: without a place the button says so; a name the host sets is not reported back");
+            press (add.placeField());
+            SaveAndAddSection::State st;
+            st.place = SaveAndAddSection::Place { "Breaks", "Next Track", false, {} };
+            st.note = "Makes a new, independent edited sample. The original and other versions stay as they are.";
+            add.setState (st);
+            check (add.saveButton().getText() == "Save & Add" && add.clearButton().isVisible() && ! add.showButton().isVisible(), "Save & Add: with a place the button is Save & Add, and the place can be cleared");
+            save (win, out, "save-and-add");
+            press (add.saveButton());
+            press (add.clearButton());
+            st.done = SaveAndAddSection::State::Done { "Saved \xe2\x80\x9c" "Amen_174_Pitched 2\xe2\x80\x9d in Next Track \xe2\x80\xba Breaks.", false, true, true };
+            add.setState (st);
+            save (win, out, "save-and-add-done");
+            press (add.showButton());
+            press (add.undoButton());
+            check (chosen == 1 && saved == 1 && cleared == 1 && shownThere == 1 && undone == 1, "Save & Add: each control reports once: choose, save, clear, show, undo");
+            check (overlaps (win).empty(), "Save & Add: no layout fault with the result shown");
+            st.unavailable = "Nothing is edited yet, so there is nothing to save.";
+            st.done.reset();
+            add.setState (st);
+            press (add.saveButton());
+            check (saved == 1, "Save & Add: with nothing to save the button does nothing and says why");
+            add.setState ({});
+            add.onChoose = [&win] { win.openPlacePicker(); };
+        }
+        // the list of places
+        {
+            using P = DestinationPicker;
+            auto& list = win.placePicker();
+            list.rowsFor = [] (const std::string& s)
+            {
+                std::vector<P::Row> r;
+                if (s.empty()) { r.push_back ({ P::Row::Kind::heading, "Recently used", {}, 0, {} }); r.push_back ({ P::Row::Kind::place, "Breaks", "Next Track", 7, {} }); }
+                r.push_back ({ P::Row::Kind::heading, "Groups", {}, 0, {} });
+                for (int i = 0; i < 40; ++i) r.push_back ({ P::Row::Kind::place, "Folder " + std::to_string (i + 1), "Jungle Samples \xe2\x80\xba Breaks", 100 + i, {} });
+                r.push_back ({ P::Row::Kind::heading, "Create", {}, 0, {} });
+                r.push_back ({ P::Row::Kind::create, s.empty() ? "New folder\xe2\x80\xa6" : "New folder \xe2\x80\x9c" + s + "\xe2\x80\x9d", "in Next Track", 5, {} });
+                r.push_back ({ P::Row::Kind::createDivider, "New divider with a folder\xe2\x80\xa6", {}, 0, {} });
+                return r;
+            };
+            std::int64_t place = 0, parent = -1;
+            std::vector<std::string> names;
+            list.onPlace = [&] (std::int64_t n, const std::string&, const std::string&) { place = n; };
+            list.onCreate = [&] (std::int64_t p, std::vector<std::string> n) { parent = p; names = std::move (n); };
+            win.openPlacePicker();
+            save (win, out, "save-and-add-places");
+            check (list.isVisible() && win.getLocalBounds().contains (list.getBounds()), "places: the list opens inside the window");
+            list.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+            check (! list.isVisible() && place == 0, "places: Escape closes it and chooses nothing");
+            win.openPlacePicker();
+            list.keyPressed (juce::KeyPress (juce::KeyPress::downKey));
+            list.keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
+            check (place == 100 && ! list.isVisible(), "places: the arrow keys skip the headings; Return chooses");
+            win.openPlacePicker();
+            list.scrollTo (30);
+            { auto e = mouse (list, list.rowBounds (30).toFloat().getCentre()); list.mouseUp (e); }
+            check (place == 127, "places: a click chooses the row under it, scrolled");
+            win.openPlacePicker();
+            list.choose ((int) list.rows().size() - 2);
+            check (list.asksForName() && list.isVisible() && ! list.createButton().isAvailable(), "places: a new folder without a name asks for one");
+            list.folderNameField().setText ("Edited", juce::sendNotificationSync);
+            save (win, out, "save-and-add-new-folder");
+            list.keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
+            check (parent == 5 && names == std::vector<std::string> { "Edited" } && ! list.isVisible(), "places: and makes it in that divider");
+            win.openPlacePicker();
+            list.searchField().setText ("Rolling", juce::sendNotificationSync);
+            list.choose ((int) list.rows().size() - 2);
+            check (parent == 5 && names == std::vector<std::string> { "Rolling" }, "places: what was typed is the new folder's name");
+            win.openPlacePicker();
+            list.choose ((int) list.rows().size() - 1);
+            list.dividerNameField().setText ("Next Track", juce::sendNotificationSync);
+            list.folderNameField().setText ("Breaks", juce::sendNotificationSync);
+            list.keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
+            check (parent == 0 && names == std::vector<std::string> { "Next Track", "Breaks" }, "places: the first divider and its folder can be made there");
+        }
+        // the edited versions of the original, by name
+        {
+            auto vc = win.content();
+            const auto before = vc;
+            vc.variations = { { 11, "Amen_170_2bar_up2" }, { 12, "Amen_170_2bar_up5" } };
+            for (int i = 0; i < 12; ++i) vc.variations.push_back ({ 20 + i, "Another edited version " + std::to_string (i + 1) });
+            win.setContent (vc);
+            save (win, out, "edited-versions");
+            std::int64_t opened = 0;
+            win.onOpenVariation = [&] (std::int64_t id) { opened = id; };
+            click (win.variationBounds (1).getCentre());
+            check (opened == 12 && win.variationBounds (0).getWidth() > 0 && win.variationBounds (13).isEmpty(), "edited versions: a click on a name opens it; those without room are behind \"and N more\"");
+            check (overlaps (win).empty(), "edited versions: no layout fault with the line shown");
+            win.setContent (before);
         }
         // refused and unavailable controls do nothing
         events.clear();
@@ -651,7 +746,9 @@ int main (int argc, char** argv)
                                    juce::Time::getCurrentTime(), b, juce::Time::getCurrentTime(), 1, false);
             win.mouseDrag (drag);
             win.mouseUp (drag);
-            check (win.content().semitones == 5 && events.back().name == "pitch", "window: dragging the Semitones box up changes the transpose (+2 st per 16 px)");
+            // two events, since D-59: every value of a drag is an edit, so that the sound playing follows the mouse, and value-drag 0 at
+            // the end tells the host that the values between were one drag, one undo step. (EditorFixesSelfTest, "pitch:", checks that.)
+            check (win.content().semitones == 5 && events.size() >= 2 && events[events.size() - 2].name == "pitch" && events.back().name == "value-drag" && events.back().a == 0, "window: dragging the Semitones box up changes the transpose (+2 st per 16 px)");
         }
         // collapse a module: the next module moves up by the body height
         const float before = win.modeBounds (0).getY();
@@ -820,6 +917,43 @@ int main (int argc, char** argv)
         small.setHostConnected (true);
         small.setContent (wc);
         check (overlaps (small).empty(), "in app: no layout fault at the minimum size without the title bar (1360 x 824)");
+        // D-61: the smallest size inside the main window, measured. Every control visible, inside, on no other; the waveform at least
+        // 120 px high, two steps of the history in view, the sample's name at least 90 px wide; in each slicing method, with the line
+        // of edited versions, the window button and the result of a save shown.
+        {
+            W docked;
+            docked.setDrawsTitleBar (false);
+            docked.setHostConnected (true);
+            docked.setPlacementButton ("Separate window", "The editor in a window of its own");
+            auto dc = wc;
+            dc.refusals.clear();
+            dc.variations = { { 1, "Amen_170_2bar_up2" }, { 2, "Amen_170_2bar_up5" }, { 3, "Amen_170_2bar_up7" } };
+            docked.setContent (dc);
+            SaveAndAddSection::State st;
+            st.place = SaveAndAddSection::Place { "Breaks", "Next Track", false, {} };
+            st.done = SaveAndAddSection::State::Done { "Saved \xe2\x80\x9c" "Amen_170_2bar_up2\xe2\x80\x9d in Next Track \xe2\x80\xba Breaks.", false, true, true };
+            docked.saveAndAdd().setState (st);
+            auto fits = [&] (int w, int h, bool say)
+            {
+                docked.setSize (w, h);
+                bool ok = docked.waveform().getHeight() >= 120 && docked.button ("Undo")->getX() - 62 - 14 - 39 - 14 >= 90
+                          && docked.headerBounds ("Recipe versions").getY() - docked.headerBounds ("History").getBottom() >= 8 + 60 + 8;
+                auto& method = *docked.segmented ("Transients");
+                for (int m : { 1, 2, 0 }) { method.setSelected (m); docked.resized(); ok = ok && (say ? overlaps (docked).empty() : quietly ([&] { return overlaps (docked).empty(); })); }
+                return ok;
+            };
+            int w = W::minimumWidth, h = W::minimumHeight;
+            while (w > 900 && fits (w - 2, h, false)) w -= 2;
+            const int smallestW = w;
+            docked.setSize (smallestW - 2, h);
+            std::printf ("docked: at %d wide: undo at x %d (the name needs %d), faults %s\n", smallestW - 2, docked.button ("Undo")->getX(), 62 + 14 + 39 + 14 + 90,
+                         quietly ([&] { return overlaps (docked).empty(); }) ? "none" : "yes");
+            while (h > 500 && fits (smallestW, h - 2, false)) h -= 2;
+            std::printf ("docked: the smallest layout with every control is %d x %d; the app uses %d x %d\n", smallestW, h, W::dockedMinimumWidth, W::dockedMinimumHeight);
+            check (fits (W::dockedMinimumWidth, W::dockedMinimumHeight, true), "docked: nothing is cut or on another control at the size the app docks at");
+            check (smallestW <= W::dockedMinimumWidth && h <= W::dockedMinimumHeight, "docked: the app's smallest size is not below the measured one");
+            save (docked, out, "docked-smallest");
+        }
         // the macOS CI runner's screen gave the in-app editor 1360 x 792, below the minimum height (the window
         // cannot be made smaller than the screen): its layout is checked there too
         W runner;
@@ -1102,7 +1236,7 @@ int main (int argc, char** argv)
             {
                 const auto hash = ctl.session().recipeHash();
                 bound.typeParameter ("fade-out", "100 s");
-                const bool reason = bound.refusalShown().find ("is longer than the output") != std::string::npos && ! refusedWhy.empty();
+                const bool reason = bound.refusalShown().find ("is longer than the sound") != std::string::npos && ! refusedWhy.empty();
                 save (bound, out, "window-params-refused");
                 juce::Image img = bound.createComponentSnapshot (bound.getLocalBounds(), true, 1.0f);
                 const auto g = bound.waveform().getBoundsInParent();

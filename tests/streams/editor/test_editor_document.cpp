@@ -118,8 +118,13 @@ TEST_CASE ("editor document: open an original, save a virtual sample and version
     CHECK (d.controller().session().recipeHash() == hash2);
     CHECK_FALSE (d.openVersion (5));
 
-    // reopening the original opens its newest virtual sample, exactly as saved
-    auto reopened = EditorDocument::open (*lib.db, *info, *pcm);
+    // the original opens as a new edit (SV-ENG-007, the owner's choice of 23 December 2026, D-61); the saved virtual sample, by its id, exactly
+    // as saved. Until then the original opened its newest virtual sample; the assertions about that one are unchanged.
+    auto original = EditorDocument::open (*lib.db, *info, *pcm);
+    REQUIRE (original);
+    CHECK_FALSE ((*original)->virtualSample().has_value());
+    CHECK ((*original)->titleDetail() == "(new virtual sample, not saved)");
+    auto reopened = EditorDocument::open (*lib.db, *info, *pcm, d.virtualSample()->id);
     REQUIRE (reopened);
     CHECK ((*reopened)->controller().session().recipeHash() == hash2);
     CHECK ((*reopened)->titleDetail() == "(virtual sample, version 2)");
@@ -202,7 +207,7 @@ TEST_CASE ("editor document: a changed source is refused; the store refuses inva
     // the file is now shorter than the audio the virtual sample was made from
     auto shorter = std::make_shared<rd::SourcePcm> (*pcm->pcm);
     for (auto& c : shorter->channels) c.resize (30000);
-    auto refused = EditorDocument::open (*lib.db, *info, EditorDocument::prepare (shorter));
+    auto refused = EditorDocument::open (*lib.db, *info, EditorDocument::prepare (shorter), (*doc)->virtualSample()->id);   // by its id: the original opens as a new edit (D-61)
     REQUIRE_FALSE (refused);
     CHECK (refused.error().code == "source_changed");
     CHECK (EditorDocument::sourceInfo (*lib.db, 99, lib.wav).error().code == "not_found");

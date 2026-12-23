@@ -34,6 +34,7 @@
 #include "EditorBinding.h"
 #include "EditorWindowA.h"
 #include "sv/editor/EditorDocument.h"
+#include "sv/editor/SaveAndAdd.h"
 #include "sv/editor/KeyboardAudition.h"
 #include "sv/virtual/Slices.h"
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -47,16 +48,49 @@
 
 namespace sv::gui {
 
-class EditorHost final : public juce::DocumentWindow, public juce::DragAndDropContainer, private juce::Timer
+/** The place for an editor inside the main window (D-61): the main window gives it, one editor at a time has it. */
+struct EditorDock
+{
+    std::function<juce::Rectangle<int>()> area;             // what an editor there has, or would have
+    std::function<void (juce::Component*)> show;            // puts it there; nullptr: the lists are back
+    std::function<bool()> taken;                            // another editor is there
+    std::function<juce::Rectangle<int>()> folderLists;      // on the screen: what a window of its own leaves uncovered if it can
+};
+
+class EditorHost final : public juce::DocumentWindow, public juce::DragAndDropContainer, private juce::Timer, private juce::FocusChangeListener
 {
 public:
     /** Opens the editor on a sample: its database row on this (message) thread, the audio decoded on a
         worker; `done` is called on the message thread with the window, or with the error. */
     static void openAsync (AppModel& model, std::int64_t sampleId,
                            std::function<void (std::unique_ptr<EditorHost>, std::string error)> done,
-                           std::optional<std::int64_t> virtualId = std::nullopt);
+                           std::optional<std::int64_t> virtualId = std::nullopt, EditorDock dock = {});
 
-    EditorHost (AppModel& model, std::unique_ptr<editor::EditorDocument> doc);
+    /** Opens inside the main window when `dock` has room (dockFits) and the person has not asked for windows; else as its own window. */
+    EditorHost (AppModel& model, std::unique_ptr<editor::EditorDocument> doc, EditorDock dock = {});
+
+    // ---- D-61: inside the main window, or a window of its own -------------------------------------------------
+    bool docked() const { return dockView != nullptr; }
+    /** The area holds the smallest layout with every control (EditorWindowA::dockedMinimumWidth, dockedMinimumHeight) and is free. */
+    bool dockFits() const;
+    void setDocked (bool inside);
+    /** The main window's area changed: an editor that no longer fits moves to its own window, with its edits as they are. */
+    void dockAreaChanged();
+    /** Leaves the main window without showing a window of its own: it is about to be closed. */
+    void giveUpDock() { leaveDock(); }
+    /** To the front, wherever it is. */
+    void bringForward();
+    /** The person's choice, for editors opened from now on: a window of their own even where there is room. */
+    static bool prefersWindow;
+    std::function<void()> onPlacementChosen;                 // prefersWindow or windowPlace was changed by the person (the app keeps them)
+    /** Where the person put or sized an editor's window last; empty: the app places it. From then on this wins. */
+    static juce::Rectangle<int> windowPlace;
+    /** The place for a window on a display: beside the folder lists when its smallest size fits there, else over as little of them as
+        possible; never outside the display. */
+    static juce::Rectangle<int> placeFor (juce::Rectangle<int> display, juce::Rectangle<int> folderLists);
+    void moved() override;
+    void resized() override;
+
     ~EditorHost() override;
 
     /** Owner decision 43 b (D-58): the interface size chosen for the app, but never so large that this window's smallest
@@ -90,10 +124,27 @@ public:
         in the main window). With unsaved changes, or before the first save, it asks first ("Save before
         adding?"); Save saves as the window's Save does, then adds. */
     void addToOrganisation (std::int64_t node);
+    /** The same with a place that may be a folder still to be made: folder, saved edit and reference are one step. */
+    void addTo (const virt::Destination& place);
 
     /** Stream F hook (D-51): Export in the editor exports this saved virtual sample through the export sheet;
         without it the button stays unavailable with its reason. */
     void connectExport (std::function<void (std::int64_t virtualId, std::string name)> f);
+    // ---- D-61: Save & Add -------------------------------------------------------------------------------------
+    /** Where the edit goes: an existing folder, collection or project, a new folder, or nowhere. Nothing is saved by choosing. */
+    void choosePlace (std::int64_t node);
+    void chooseNewFolder (std::optional<std::int64_t> divider, std::vector<std::string> names);
+    void clearPlace();
+    const std::optional<virt::Destination>& place() const { return to; }
+    /** As a press on the section's button: a new, independent edited sample in the chosen place, as one undo step; without a place, a
+        new edited sample without a folder, which this window then edits. Returns the reason it could not, or nothing. */
+    std::optional<std::string> saveAndAddNow();
+    /** As a press on Undo in the result: takes back that step, as long as it is the last one. */
+    void undoSaveAndAdd();
+    /** "Show it there": the main window shows the folder with the new sample chosen. */
+    std::function<void (std::int64_t node, virt::ItemRef item)> onShowThere;
+    /** One of the edited versions named above the waveform. replace: nothing here is unsaved, so it takes this editor's place. */
+    std::function<void (std::int64_t virtualId, bool replace)> onOpenVariation;
     editor::gui::EditorWindowA& editorWindow() { return window; }
     editor::EditorDocument& document() { return *doc; }
 
@@ -177,6 +228,47 @@ public:
 
 private:
     std::function<void (std::int64_t, std::string)> exportHook;   // Stream F hook (D-51)
+    // D-61
+    struct DockView final : juce::Component
+    {
+        explicit DockView (editor::gui::EditorWindowA& w) : content (w) { addAndMakeVisible (w); setWantsKeyboardFocus (true); }
+        void resized() override { content.setBounds (getLocalBounds()); }
+        bool keyPressed (const juce::KeyPress& k) override;
+        editor::gui::EditorWindowA& content;
+    };
+    void globalFocusChanged (juce::Component* focused) override;
+    void showPlacement();
+    void connectSaveAndAdd();
+    std::vector<editor::gui::DestinationPicker::Row> placeRows (const std::string& search);
+    editor::gui::DrawIcon drawIcon (std::optional<virt::IconRef> icon, virt::NodeKind kind) const;
+    void setPlace (virt::Destination d);
+    std::string freeName (const std::string& base) const;
+    void showSaveAndAdd();               // the section's state, from what a press would do now
+    void showSaveAndAddSoon();           // the same, once the edit has stood still for a moment
+    void readVariations();
+    void watchOrganisation();            // folders, versions or undo changed in the main window
+    editor::SaveAndAddRequest addRequest();
+    bool addedIsLastStep() const;
+    void leaveDock();                    // out of the main window, not shown anywhere yet
+    std::vector<std::int64_t> markerFrames() const;
+    EditorDock dock;
+    std::unique_ptr<DockView> dockView;
+    bool placing = true;                 // the app moves the window, not the person
+    juce::uint32 placedAt = 0;
+    juce::Rectangle<int> displayArea() const;
+    void placeWindow();
+    void personMoved();
+    std::optional<virt::Destination> to;
+    editor::gui::SaveAndAddSection::Place toShown;
+    std::optional<editor::gui::SaveAndAddSection::State::Done> done;
+    struct Added { std::string recipeHash; std::vector<std::int64_t> markers; std::int64_t virtualId = 0; std::int64_t node = 0; virt::ItemRef item;
+                   std::optional<std::int64_t> step; std::string stepLabel; };
+    std::optional<Added> added;          // the last Save & Add
+    std::vector<editor::gui::EditorWindowA::Content::Variation> variations;
+    std::vector<virt::DestinationRow> dividers;      // read when the list of places opens
+    std::int64_t organisationSeen = -1;
+    int addShows = 0, polls10 = 0;
+    bool saveOnCreate = false;           // the tile was dropped on a divider: the folder named next gets the edit at once
     void hostEvent (const editor::gui::EditorWindowA::Event&);
     void fitDisplay();
     void showIdentity();                 // name, title, versions: the host's part of the window's content

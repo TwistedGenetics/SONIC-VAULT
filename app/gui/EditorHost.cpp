@@ -48,7 +48,6 @@ std::string clock (double seconds)
 
 // True on the editor's own branch and in the integrated app alike: the editor is not wired to these yet.
 const std::string kRender = "Render to store is not connected to the render store (C6, Stream F) in the editor yet.";
-const std::string kNoCollection = "Not connected to collections yet";
 
 // Stream B's slice commands store recipes and versions through the editor's recipe store (ADR-0031: B writes,
 // sv_virtual does not link sv_editor, so the editor passes this adapter)
@@ -103,34 +102,35 @@ std::string openProblem (AppModel& model, std::int64_t sampleId, const std::stri
 } // namespace
 
 void EditorHost::openAsync (AppModel& model, std::int64_t sampleId, std::function<void (std::unique_ptr<EditorHost>, std::string)> done,
-                            std::optional<std::int64_t> virtualId)
+                            std::optional<std::int64_t> virtualId, EditorDock dock)
 {
     auto info = editor::EditorDocument::sourceInfo (model.database(), sampleId, model.absolutePath (sampleId));
     if (! info) { done (nullptr, openProblem (model, sampleId, {}, true, info.error())); return; }
     const auto alive = model.aliveFlag();
-    model.startWorker ([&model, alive, source = *info, ready = std::move (done), virtualId]
+    model.startWorker ([&model, alive, source = *info, ready = std::move (done), virtualId, dock = std::move (dock)]
     {
         // the whole source decoded, its PCM hash and its waveform levels made: off the message thread
         auto decoded = editor::EditorDocument::decode (source);
         std::error_code ec;
         const bool there = decoded || std::filesystem::exists (source.file, ec);
-        juce::MessageManager::callAsync ([&model, alive, source, decoded, there, ready, virtualId]
+        juce::MessageManager::callAsync ([&model, alive, source, decoded, there, ready, virtualId, dock]
         {
             if (! alive->load()) return;   // the app is closing: nothing here may touch the model
             if (! decoded) { ready (nullptr, openProblem (model, source.sampleId, source.fileName, there, decoded.error())); return; }
             auto doc = editor::EditorDocument::open (model.database(), source, *decoded, virtualId);
             if (! doc) { ready (nullptr, doc.error().message); return; }
-            auto host = std::make_unique<EditorHost> (model, std::move (*doc));
+            auto host = std::make_unique<EditorHost> (model, std::move (*doc), dock);
             host->requestedVirtual = virtualId;
             ready (std::move (host), {});
         });
     });
 }
 
-EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d)
+EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d, EditorDock place)
     : juce::DocumentWindow ("Sample Editor", editor::gui::Theme::colours().base, juce::DocumentWindow::allButtons), model (m), doc (std::move (d)),
       keyBase ((nextKeyBase++ % 1000000) * 128)   // P-11: each window its own engine keys, so one window's note-off never releases another's
 {
+    dock = std::move (place);
     loadEditorFonts();
     setUsingNativeTitleBar (true);
     window.setDrawsTitleBar (false);   // the system title bar is the mockup's title bar
@@ -156,8 +156,6 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d)
     c.viewFrom = 0;
     c.viewTo = (double) pcm->frames();
     c.sourceFile = doc->source().fileName;
-    c.variationName = doc->name() + "_Alt";
-    c.collection = kNoCollection;   // Stream B's organisation
     c.midiDevice = "none";
     c.midiChannel = 0;                // the app takes notes from every channel
     c.midiActivity = { false, false, false, false };
@@ -169,7 +167,7 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d)
     loadSlices();
     binding = std::make_unique<editor::gui::EditorBinding> (window, doc->controller());
     binding->onHostEvent = [this] (const W::Event& e) { hostEvent (e); };
-    binding->onRecipeChanged = [this] { showIdentity(); showHonestly(); recipeChangedWhilePlaying(); if (window.wavTile().isMouseOver()) prepareDragFile(); };
+    binding->onRecipeChanged = [this] { showSaveAndAddSoon(); showIdentity(); showHonestly(); recipeChangedWhilePlaying(); if (window.wavTile().isMouseOver()) prepareDragFile(); };
     binding->onRefused = [this] (const std::vector<std::string>& why) { window.showRefusal (why); };   // PB: the reason, in the window
     showIdentity();
     // S-6: the spectrogram's lanes are computed as the model's background jobs, their results posted back here
@@ -180,17 +178,18 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d)
 
     setContentNonOwned (&window, false);
     setResizable (true, false);
-    setResizeLimits (W::minimumWidth, W::minimumHeight - W::titleBarHeight, 16384, 16384);
-    auto area = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() != nullptr
-                    ? juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userBounds.toNearestInt()
-                    : juce::Rectangle<int> (0, 0, 1680, 1050);
-    if (const float g = juce::Desktop::getInstance().getGlobalScaleFactor(); g > 1.0f) area = (area.toFloat() * (g / getDesktopScaleFactor())).toNearestInt();
-    const int w = juce::jlimit (W::minimumWidth, juce::jmax (W::minimumWidth, area.getWidth()), 1680);
-    const int h = juce::jlimit (W::minimumHeight - W::titleBarHeight, juce::jmax (W::minimumHeight - W::titleBarHeight, area.getHeight() - 40),
-                                1050 - W::titleBarHeight);
-    centreWithSize (w, h);
-    setVisible (true);
-    window.grabKeyboardFocus();
+    setResizeLimits (W::dockedMinimumWidth, W::dockedMinimumHeight, 16384, 16384);     // D-61: as small as inside the main window, where every control still has its place
+    placeWindow();
+    connectSaveAndAdd();
+    showIdentity();
+    juce::Desktop::getInstance().addFocusChangeListener (this);
+    if (! prefersWindow && dockFits()) setDocked (true);     // D-61: beside the folders when there is room
+    else
+    {
+        setVisible (true);
+        showPlacement();
+        window.grabKeyboardFocus();
+    }
 
     // P-11: MIDI reaches the editor active last, polled from the app's note state
     midiTarget = this;
@@ -199,10 +198,12 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d)
     midiPoll.startTimer (10);
     showTransport();
     showHonestly();
+    placing = false;
 }
 
 EditorHost::~EditorHost()
 {
+    juce::Desktop::getInstance().removeFocusChangeListener (this);
     midiPoll.stopTimer();
     if (midiTarget == this) midiTarget = nullptr;
     closing->store (true);             // key renders still running stop early
@@ -211,6 +212,7 @@ EditorHost::~EditorHost()
     releaseKeys();                     // P-11: this window's notes fade out
     if (transportPlaying() || (playingClipId != 0 && ! startSeen)) model.stop();   // never the browser's sound
     binding.reset();
+    leaveDock();
     clearContentComponent();
 }
 
@@ -235,7 +237,12 @@ void EditorHost::fitDisplay()
     if (d == nullptr || isFullScreen()) return;
     const float k = juce::Desktop::getInstance().getGlobalScaleFactor() / getDesktopScaleFactor();   // the app's units to this window's
     const auto area = (d->userBounds.toFloat() * k).toNearestInt();
-    if (getWidth() > area.getWidth() || getHeight() > area.getHeight()) setBounds (getBounds().constrainedWithin (area));
+    if (getWidth() > area.getWidth() || getHeight() > area.getHeight())
+    {
+        const juce::ScopedValueSetter<bool> own (placing, true);
+        setBounds (getBounds().constrainedWithin (area));
+        placedAt = juce::Time::getMillisecondCounter();
+    }
 }
 
 void EditorHost::parentSizeChanged()
@@ -251,6 +258,8 @@ void EditorHost::showIdentity()
     c.titleDetail = doc->titleDetail();
     c.renderKey = doc->controller().view().renderKey;
     c.dragFileName = doc->name() + ".wav";
+    c.newEdit = ! doc->virtualSample().has_value();
+    if (doc->virtualSample()) c.variations.clear(); else c.variations = variations;   // SV-ENG-007: a new edit names the versions there are
     c.versions.clear();
     const auto& vs = doc->versions();
     const auto current = doc->controller().session().recipeHash();   // one hash, of the current recipe
@@ -283,7 +292,7 @@ void EditorHost::failed (const std::string& what, const std::string& why)
 
 void EditorHost::hostEvent (const W::Event& e)
 {
-    if ((e.name == "save" || e.name == "save-as" || e.name == "save-variation") && model.writesBlocked())
+    if ((e.name == "save" || e.name == "save-as") && model.writesBlocked())
     {
         failed ("Could not save", *model.writesBlocked());   // SV-R26: an organisation job holds the library (AppModel::writesBlocked)
         return;
@@ -297,17 +306,6 @@ void EditorHost::hostEvent (const W::Event& e)
     if (e.name == "save") save ([] (bool) {});
     else if (e.name == "save-as") askSaveAs();
     else if (e.name == "slices-to-virtual") askMakeSlices();
-    else if (e.name == "save-variation")
-    {
-        if (auto why = saveAsNow (e.text, true)) failed ("Could not save the variation", *why);
-        else
-        {
-            auto c = window.content();
-            c.variationName = doc->name() + "_Alt";
-            window.setContent (std::move (c));
-        }
-        showIdentity();
-    }
     else if (e.name == "version")
     {
         if (auto r = doc->openVersion ((std::size_t) e.a); ! r) failed ("Could not open the version", r.error().message);
@@ -323,7 +321,6 @@ void EditorHost::hostEvent (const W::Event& e)
     else if (e.name == "loop") model.setLoop (e.a != 0);   // the app has one repeat setting; the button shows it (showTransport)
     else if (e.name == "note-on") noteOn ((int) e.a, (int) e.b);
     else if (e.name == "note-off") noteOff ((int) e.a);
-    // name, copy-as and collection stay in the window until the organisation (Stream B) takes them
     showTransport();
 }
 
@@ -785,6 +782,7 @@ void EditorHost::pollMidi()
         else if (v <= 0 && midiDown[(size_t) n]) { midiDown[(size_t) n] = false; window.releaseNote (n); }
         held += midiDown[(size_t) n] ? 1 : 0;
     }
+    if (++polls10 % 50 == 0) watchOrganisation();
     showTransport();   // the clip ended, the browser took the engine, or its Repeat button changed: at most 10 ms behind
     // the MIDI line: the app's MIDI input, every channel, a dot for each note held (up to four)
     const auto name = model.midiDeviceName();
@@ -808,20 +806,63 @@ juce::var EditorHost::tileDragDescription() const
 
 void EditorHost::addToOrganisation (std::int64_t node)
 {
+    const auto info = model.organisation().node (virt::NodeId { node });
+    if (! info) { failed ("Could not add the edited sample", "That folder is no longer there."); return; }
+    if (info->kind != virt::NodeKind::group) { addTo ({ virt::NodeId { node }, std::nullopt }); return; }
+    // D-61: a divider holds folders only: the new folder is named first, then gets the edit
+    window.openPlacePicker();
+    saveOnCreate = true;
+    auto& p = window.placePicker();
+    for (int i = 0; i < (int) p.rows().size(); ++i)
+    {
+        const auto& row = p.rows()[(std::size_t) i];
+        if (row.kind == editor::gui::DestinationPicker::Row::Kind::create && row.node == node) { p.choose (i); return; }
+    }
+}
+
+void EditorHost::addTo (const virt::Destination& where)
+{
     if (auto why = model.writesBlocked()) { failed ("Could not add the virtual sample", *why); return; }   // SV-R26
     juce::Component::SafePointer<EditorHost> safe (this);
-    auto add = [safe, node]
+    auto add = [safe, where]
     {
         if (safe == nullptr || ! safe->doc->virtualSample()) return;
-        safe->model.addVirtualSamples (node, { safe->doc->virtualSample()->id });   // one organisation step; a refusal is in the status
+        auto& m = safe->model;
+        const auto id = safe->doc->virtualSample()->id;
+        if (where.node) { m.addVirtualSamples (where.node->value, { id }); return; }  // one organisation step; a refusal is in the status
+        m.organise ("Could not add the edited sample", [&]() -> Result<void>
+        {
+            auto& org = m.organisation();
+            return org.batch ("Add " + safe->doc->name() + " to a new folder", [&]() -> Result<void>
+            {
+                auto node = virt::openDestination (org, where);
+                if (! node) return node.error();
+                auto r = org.addItems (*node, { { virt::ItemRef::Kind::virtualSample, id } });
+                if (! r) return r.error();
+                return {};
+            });
+        });
     };
-    if (doc->virtualSample() && ! unsaved()) { add(); return; }
+    if (! doc->virtualSample())                   // D-61: a new edit of the original goes there as Save & Add does it
+    {
+        const auto kept = to;
+        done.reset();
+        setPlace (where);
+        if (auto why = saveAndAddNow())
+        {
+            if (kept) setPlace (*kept); else to.reset();
+            done = editor::gui::SaveAndAddSection::State::Done { *why, true };
+            showSaveAndAdd();
+        }
+        return;
+    }
+    if (! doc->modified() && ! doc->controller().session().slicesModified()) { add(); return; }
     // the folder or collection gets the saved virtual sample: nothing is saved without asking (rule 4)
     const std::string name = doc->name();
     const std::string text = doc->virtualSample()
         ? "\xE2\x80\x9C" + name + "\xE2\x80\x9D has unsaved changes. The folder or collection gets the saved version, so it is saved first."
         : "\xE2\x80\x9C" + name + "\xE2\x80\x9D is not saved yet. It is saved as a virtual sample first, then added.";
-    auto* w = new juce::AlertWindow ("Save before adding?", juce::String::fromUTF8 (text.c_str()), juce::MessageBoxIconType::QuestionIcon, this);
+    auto* w = new juce::AlertWindow ("Save before adding?", juce::String::fromUTF8 (text.c_str()), juce::MessageBoxIconType::QuestionIcon, &window);
     w->addButton ("Save and Add", 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
     w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, add] (int result)
@@ -832,7 +873,12 @@ void EditorHost::addToOrganisation (std::int64_t node)
 }
 
 // ------------------------------------------------------------------------------------------ D-40: slices
-bool EditorHost::unsaved() const { return doc->modified() || doc->controller().session().slicesModified(); }
+bool EditorHost::unsaved() const
+{
+    if (! doc->modified() && ! doc->controller().session().slicesModified()) return false;
+    // D-61: what Save & Add has just put in a folder is saved, though this window goes on as it was
+    return ! (added && added->virtualId != 0 && added->recipeHash == doc->controller().session().recipeHash() && added->markers == markerFrames());
+}
 
 namespace {
 bool sameStored (const std::vector<virt::SliceMarker>& a, const std::vector<virt::SliceMarker>& b)
@@ -1062,7 +1108,7 @@ void EditorHost::save (std::function<void (bool)> then)
                                                               + (n == 1 ? "it makes" : "they make") + " no slice. Keep "
                                                               + (n == 1 ? "it" : "them") + " stored with the sample, or remove "
                                                               + (n == 1 ? "it" : "them") + "?").c_str()),
-                                     juce::MessageBoxIconType::QuestionIcon, this);
+                                     juce::MessageBoxIconType::QuestionIcon, &window);
     w->addButton ("Keep Them", 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton ("Remove Them", 2);
     w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
@@ -1090,7 +1136,7 @@ void EditorHost::saveAsking (bool keepOutside, std::function<void (bool)> then)
     auto* w = new juce::AlertWindow ("Save new versions of slices?",
                                      juce::String::fromUTF8 (("The markers of slices made before have changed: " + list + ". Saving makes a new version of "
                                                               + (names.size() == 1 ? "that slice" : "each of them") + "; the earlier versions stay.").c_str()),
-                                     juce::MessageBoxIconType::QuestionIcon, this);
+                                     juce::MessageBoxIconType::QuestionIcon, &window);
     w->addButton ("Save New Versions", 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
     w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, finish, then] (int result)
@@ -1185,7 +1231,7 @@ void EditorHost::askMakeSlices()
         text += " " + std::to_string (outside) + (outside == 1 ? " stored marker lies" : " stored markers lie") + " outside the region and "
                 + (outside == 1 ? "makes" : "make") + " no slice: " + (outside == 1 ? "it is" : "they are") + " removed first.";
     juce::Component::SafePointer<EditorHost> safe (this);
-    auto* w = new juce::AlertWindow ("Make slices?", juce::String::fromUTF8 (text.c_str()), juce::MessageBoxIconType::QuestionIcon, this);
+    auto* w = new juce::AlertWindow ("Make slices?", juce::String::fromUTF8 (text.c_str()), juce::MessageBoxIconType::QuestionIcon, &window);
     // doc 10 (integration-work/A-virtual): a slice is used from a folder or collection; "Put them in" adds the
     // slices made to one (one more Edit > Undo step), or leaves them out as before. Not in the approved design.
     const auto places = slicePlaces();
@@ -1249,7 +1295,7 @@ void EditorHost::askSaveAs()
 {
     juce::Component::SafePointer<EditorHost> safe (this);
     auto* w = new juce::AlertWindow ("Save As", juce::String::fromUTF8 (("A new virtual sample with the edits as they are now. \"" + doc->name()
-                                                 + "\" keeps its last saved state; no audio file is written.").c_str()), juce::MessageBoxIconType::NoIcon, this);
+                                                 + "\" keeps its last saved state; no audio file is written.").c_str()), juce::MessageBoxIconType::NoIcon, &window);
     w->addTextEditor ("name", juce::String::fromUTF8 ((doc->name() + " copy").c_str()), "Name");
     w->addButton ("Save As", 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
@@ -1423,7 +1469,7 @@ void EditorHost::askToSave (std::function<void (bool)> then)
     if (! unsaved()) { then (true); return; }
     juce::Component::SafePointer<EditorHost> safe (this);
     auto* w = new juce::AlertWindow ("Save changes?", juce::String::fromUTF8 ((doc->name() + " has changes that are not saved.").c_str()),
-                                     juce::MessageBoxIconType::QuestionIcon, this);
+                                     juce::MessageBoxIconType::QuestionIcon, &window);
     w->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton ("Don't Save", 2);
     w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
@@ -1441,7 +1487,7 @@ void EditorHost::confirmQuit (std::vector<juce::Component::SafePointer<EditorHos
     if (editors.empty()) { done (true); return; }
     auto* next = editors.front().getComponent();
     editors.erase (editors.begin());
-    next->toFront (true);
+    next->bringForward();
     next->askToSave ([editors, done] (bool proceed)
     {
         if (! proceed) { done (false); return; }

@@ -19,6 +19,9 @@
 #include "gui/MacSystem.h"
 #include "gui/StallMonitor.h"
 #include "gui/ListsSelfTest.h"
+#include "gui/ListPath.h"
+#include "gui/SaveAndAddSelfTest.h"
+#include "sv/virtual/Destinations.h"
 #include "gui/GroupsSelfTest.h"
 #include "gui/NodeRows.h"
 #include "Synthetic.h"   // svault::generateLibrary: the D-11 scratch library of the integration self-test
@@ -844,7 +847,9 @@ private:
         {
             case 0:
                 check (host->isVisible() && w.isShowing(), "the editor window opened from the app on the selected sample");
-                check (w.collectionTextFits(), "the \"Into collection\" field's text fits its box: \"" + c.collection + "\"");
+                // D-61: Save & Add took the place of "Save as new variation" with its "Into collection" field
+                check (w.saveAndAdd().isVisible() && ! host->place() && ! w.saveAndAdd().saveButton().isAvailable() && ! w.saveAndAdd().state().unavailable.empty(),
+                       "Save & Add: with nothing edited and no folder chosen there is nothing to save, and it says so: " + w.saveAndAdd().state().unavailable);
                 check (! w.drawsTitleBar() && host->getName().startsWith ("Sample Editor"), "the system title bar carries the window title: " + host->getName().toStdString());
                 check (c.pcm != nullptr && c.pcm->frames() > 0 && c.history.size() == 1, "the source is decoded and the history starts with the opened state");
                 event ({ "stage", 1, 0, "4" });   // Reverse, as a click on its row does
@@ -1072,7 +1077,7 @@ private:
                            "the Fades and Gain bodies set a fade-out of 150 ms (" + std::to_string (paramFade) + " output frames) and a gain of -4.5 dB");
                     w.openParameters ("8");
                     w.typeParameter ("fade-out", "1000 s");
-                    check (w.refusalShown().find ("is longer than the output") != std::string::npos && pr.envelope.fadeOut.frames == paramFade,
+                    check (w.refusalShown().find ("is longer than the sound") != std::string::npos && pr.envelope.fadeOut.frames == paramFade,
                            "a fade longer than the output is refused; the window shows the renderer's reason (EditorBinding::onRefused connected)");
                     // the vintage sampler (tg.vintage/1, F-10): added from the Effects menu, MPC60 style at drive 0.3 set in its body
                     event ({ "effect-add", 0, 0, "Vintage sampler" });
@@ -1097,7 +1102,7 @@ private:
                 {
                     if (! h) { fail ("the editor did not open again: " + error); return; }
                     host = std::move (h);
-                });
+                }, slicedId);   // by its id: an original opens as a new edit now (SV-ENG-007, D-61)
                 break;
             }
             case 21:
@@ -1981,7 +1986,7 @@ const char* const buildStatusText =
     "first); Cmd-E or a double-click opens it in the sample editor. Selecting one shows its Info in the inspector: change its "
     "name, rating, favourite, colour and notes there.\n\n"
     "Sample editor\n"
-    "- Edit > Open in Sample Editor (Cmd-E) opens the selected sample in its own window. Edits are recipes: "
+    "- Edit > Open in Sample Editor (Cmd-E) opens the selected sample in the sample editor. Edits are recipes: "
     "the original file is never changed.\n"
     "- Crop (drag the region markers), reverse, transpose by speed (pitch and length change together) and normalise "
     "to -0.3 dBFS. Each edit is one step of the editor's own history: Cmd-Z in the editor undoes only the editor's edits.\n"
@@ -1992,13 +1997,17 @@ const char* const buildStatusText =
     "- Vintage sampler: + Add in the Effects header adds it; click it to choose the SP-1200, MPC60 or S1000 style and set "
     "Drive and Mix. The styles are inspired by those samplers and measured against Sonic Vault's own specification; no "
     "hardware emulation is claimed. How its settings look is not approved by you yet (PB-11).\n"
-    "- Save writes a new version to your library; earlier versions are listed and can be opened again. Save as variation "
-    "makes a separate edited sample.\n"
+    "- Save writes a new version to your library; earlier versions are listed and can be opened again.\n"
+    "- Save & Add makes a new, separate edited sample and puts it in the folder, collection or pack you choose, in one step of Edit > Undo. "
+    "A new folder can be made there. The folder used last is offered; nothing is added until you press the button.\n"
+    "- Opening an original starts a new edit of it; its edited versions are named at the top and open with a click. An edited sample opens as you left it.\n"
+    "- The editor opens inside the main window, beside your folders, when there is room for all its controls; else in a window of its own. "
+    "A button moves it from one to the other.\n"
     "- Play the processed result (A) or the original (B), with loop.\n"
     "- The Spectrogram tab shows the processed result (A) or the original (B) as a spectrogram. Its design is not approved "
     "by you yet.\n"
-    "- Save & Add: give the edited sample a name, choose a folder in Groups, a collection or a pack, and it is saved there as a sample "
-    "of its own. Or drag its tile onto a folder in Groups. One step of Edit > Undo.\n"
+    "- Drag the tile under Save & Add onto a folder in Groups or a collection to put the edited sample there. A saved edited sample with "
+    "unsaved changes asks to save first. One step of Edit > Undo.\n"
     "- Slicing: markers by Transients, Beat grid or Equal division, or placed by hand. Detecting again keeps the markers "
     "you placed. Markers are saved with the sample. \"Slices -> N virtual samples\" makes one edited sample per slice and can "
     "put them in a folder or collection; Edit > Undo in the main window takes them away again.\n"
@@ -2071,7 +2080,7 @@ const char* const buildStatusText =
     "- The keyboard's root note is the sample's own, or C3 (MIDI 60) when it has none; the editor cannot set it yet, "
     "and the playable zone is fixed at an octave each way.\n"
     "- The module rack and the keyboard in the main window show the original only and do not play; editing and "
-    "keyboard playback are in the sample editor window.\n"
+    "keyboard playback are in the sample editor.\n"
     "- Find Similar Sounds: Overall and the other Compare by modes (they need an audio embedding model), the similarity "
     "map, the threshold slider, filters and A/B compare are not available.\n"
     "- AI classification: not connected to the app in this build. Key, tempo and root note from the audio are "
@@ -2221,6 +2230,27 @@ public:
         };
         content->inspector().similarPanel().onShowInBrowser = [this] (std::int64_t sample) { showInBrowser (sample); };
         content->onEditorTileDropped = [this] (std::int64_t token, std::int64_t node) { editorTileDropped (token, node); };   // doc 10
+        if (auto* groups = content->groupsPanel())                  // D-61: the tile dropped in Groups, on a divider with the new folder's name
+            groups->onEditorTileTo = [this] (std::int64_t token, sv::virt::Destination where)
+            {
+                for (auto& e : editors) if (e->tileToken() == token) { e->addTo (where); return; }
+            };
+        EditorHost::prefersWindow = settings.editorInWindow();      // D-61
+        EditorHost::windowPlace = settings.editorWindowPlace();
+        content->onEditorAreaChanged = [this]
+        {
+            // after this layout: an editor that no longer fits leaves the window, which lays it out again
+            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainWindow> (this)]
+            {
+                if (safe == nullptr) return;
+                safe->fitListsToEditor();
+                for (auto& e : safe->editors) e->dockAreaChanged();
+            });
+        };
+        content->onChosenBehindEditor = [this]
+        {
+            for (auto& e : editors) if (e->docked()) e->editorWindow().showHint ("The lists show it when you close the sample editor.");
+        };
         setContentNonOwned (content.get(), false);
         setResizable (true, true);
         setResizeLimits (1200, 760, 10000, 10000);
@@ -2810,7 +2840,7 @@ private:
         if (virtualId)
         {
             for (auto& e : editors)
-                if (e->document().virtualSample() && e->document().virtualSample()->id == *virtualId) { e->toFront (true); return; }
+                if (e->document().virtualSample() && e->document().virtualSample()->id == *virtualId) { e->bringForward(); return; }
             id = model.virtualSampleSource (*virtualId);
             if (! id)
             {
@@ -2831,7 +2861,8 @@ private:
     {
         if (! virtualId)
             for (auto& e : editors)
-                if (e->sampleId() == id && ! e->openedVirtualId() && model.stillThere ({ id, RowKind::original, e->document().source().sampleUuid })) { e->toFront (true); return; }   // SV-ENG-005
+                if (e->sampleId() == id && ! e->openedVirtualId() && ! e->document().virtualSample()   // saved meanwhile: that editor is about its own version now, the original starts a new edit (D-61)
+                    && model.stillThere ({ id, RowKind::original, e->document().source().sampleUuid })) { e->bringForward(); return; }   // SV-ENG-005
         // A second request while the first is still decoding (two quick double-clicks) opens one editor, not two.
         const auto key = std::make_pair (id, virtualId.value_or (0));
         if (! opening.insert (key).second) return;
@@ -2865,8 +2896,107 @@ private:
                     list.erase (std::remove_if (list.begin(), list.end(), [closed] (const auto& e) { return e.get() == closed; }), list.end());
                 });
             };
+            safe->connectSaveAndAdd (*host);
             safe->editors.push_back (std::move (host));
-        }, virtualId);
+        }, virtualId, editorDock());
+    }
+
+    // ---- D-61 (stream S): the editor inside this window, and Save & Add's way back to the lists --------------------
+    EditorDock editorDock()
+    {
+        EditorDock d;
+        d.area = [this]
+        {
+            if (! content->groupsArea()) return juce::Rectangle<int>();
+            auto a = content->editorArea();
+            // before one is there: with the folder lists as narrow as they may become for it
+            if (content->editorView() == nullptr && ! content->panelHidden (MainComponent::Panel::sidebar))
+                a = a.withLeft (a.getX() - juce::jmax (0, content->sidebarView().getWidth() - listsForEditor (a.getRight())));
+            return a;
+        };
+        d.show = [this] (juce::Component* c)
+        {
+            if (c != nullptr) { content->setEditorView (c); fitListsToEditor(); return; }
+            content->setEditorView (nullptr);
+            if (! listsBefore) return;
+            auto l = content->panelLayout();
+            if (l.sidebar == listsNarrowed) { l.sidebar = *listsBefore; content->setPanelLayout (l); settings.setPanelLayout (l); }   // not the narrow width meanwhile saved with something else
+            listsBefore.reset();
+        };
+        d.folderLists = [this]
+        {
+            if (! content->groupsArea() || ! content->isShowing()) return juce::Rectangle<int>();
+            return content->localAreaToGlobal (juce::Rectangle<int> (0, 0, content->sidebarView().isVisible() ? content->sidebarView().getRight() : content->railBar().getRight(), content->getHeight()));
+        };
+        d.taken = [this] { return content->editorView() != nullptr; };
+        return d;
+    }
+    /** The folder lists' width beside an editor: as they were, or narrower for its smallest layout, not below their smallest width. */
+    int listsForEditor (int right) const
+    {
+        const int narrowest = juce::roundToInt (theme().px (S::sidebarWidth) * 0.7f);              // MainComponent's limit for them
+        const int before = listsBefore && *listsBefore >= 0 ? *listsBefore : listsBefore ? theme().px (S::sidebarWidth) : content->sidebarView().getWidth();
+        const int room = right - sv::editor::gui::EditorWindowA::dockedMinimumWidth - theme().px (S::gap) - content->sidebarView().getX();
+        return juce::jlimit (juce::jmin (narrowest, before), before, room);
+    }
+    void fitListsToEditor()
+    {
+        if (content->editorView() == nullptr || content->panelHidden (MainComponent::Panel::sidebar)) return;
+        auto l = content->panelLayout();
+        if (listsBefore && l.sidebar != listsNarrowed) listsBefore = l.sidebar;                    // the person set another width meanwhile: that is what comes back
+        const int wanted = listsForEditor (content->editorArea().getRight());
+        if (wanted == content->sidebarView().getWidth()) return;
+        if (! listsBefore) listsBefore = l.sidebar;
+        l.sidebar = listsNarrowed = wanted;
+        content->setPanelLayout (l);
+    }
+    std::optional<int> listsBefore;      // the folder lists' width (PanelLayout::sidebar) while an editor has them narrower
+    int listsNarrowed = 0;
+    void connectSaveAndAdd (EditorHost& host)
+    {
+        juce::Component::SafePointer<MainWindow> safe (this);
+        host.onShowThere = [safe] (std::int64_t node, sv::virt::ItemRef item) { if (safe != nullptr) { safe->toFront (true); safe->showInFolder (node, item, 0); } };
+        host.onPlacementChosen = [safe] { if (safe != nullptr) { safe->settings.setEditorInWindow (EditorHost::prefersWindow); safe->settings.setEditorWindowPlace (EditorHost::windowPlace); } };
+        host.onOpenVariation = [safe, editor = juce::Component::SafePointer<EditorHost> (&host)] (std::int64_t virtualId, bool replace)
+        {
+            if (safe == nullptr || editor == nullptr) return;
+            const auto source = editor->sampleId();
+            if (replace) { editor->giveUpDock(); if (editor->onClosed) editor->onClosed (editor.getComponent()); }
+            for (auto& e : safe->editors)
+                if (e->document().virtualSample() && e->document().virtualSample()->id == virtualId) { e->bringForward(); return; }
+            safe->openEditorOn (source, virtualId);
+        };
+    }
+    /** The folder in the list that shows its kind, with the item chosen there once its rows have come. */
+    void showInFolder (std::int64_t node, sv::virt::ItemRef item, int tries)
+    {
+        const auto area = sv::virt::areaOf (model.organisation(), sv::virt::NodeId { node });
+        const bool lower = content->groupsArea() && area && *area == sv::virt::Area::groups;
+        const auto which = lower ? ListId::groups : ListId::library;
+        if (tries == 0)
+        {
+            if (lower) content->showInGroups (node);
+            else
+            {
+                const AppModel::ListScope here (model, ListId::library);
+                model.setSource (sourceOfNode (model, node));
+                content->refreshAll();
+            }
+        }
+        const AppModel::ListScope here (model, which);
+        if (model.source().nodeId != node) return;                                     // the person went somewhere else meanwhile
+        const bool edited = item.kind == sv::virt::ItemRef::Kind::virtualSample;
+        const RowIdentity wanted { edited ? -item.id : item.id, edited ? RowKind::virtualSample : RowKind::original };   // an edited sample's row has its id negative
+        for (int i = 0; i < (int) model.resultCount(); ++i)
+            if (const auto r = model.identityAt (i); r && *r == wanted)
+            {
+                model.select (i, false);
+                auto& list = lower ? content->groupsBrowser() : content->browser();
+                list.grabKeyboardFocus();
+                return;
+            }
+        if (tries < 40)
+            juce::Timer::callAfterDelay (50, [safe = juce::Component::SafePointer<MainWindow> (this), node, item, tries] { if (safe != nullptr) safe->showInFolder (node, item, tries + 1); });
     }
 
 public:
@@ -2919,6 +3049,9 @@ public:
         model = std::make_unique<AppModel> (o);
         model->setOrganisationSidebar (true);
         settings = std::make_unique<Settings> (out / "settings.xml");
+        // This test is about two windows, the editor's and the main one, and which of them a key reaches; every assertion is as before D-61.
+        // The editor inside the main window has a test of its own (--save-add-selftest).
+        settings->setEditorInWindow (true);
         if (! model->selectBySubstring ("Amen_Break") || ! model->selectedId()) { fail ("no Amen_Break sample"); return; }
         amen = *model->selectedId();
         // the organisation the sample sits in (Stream B's model): a collection holding it and a smart folder whose
@@ -6053,6 +6186,25 @@ public:
             groupsTest = std::make_unique<GroupsSelfTest> (sv::utf8ToPath (argValue (args, "--groups-selftest").toStdString()), [this] (int rc) { setApplicationReturnValue (rc); quit(); });
             return;
         }
+        if (args.contains ("--save-add-selftest"))   // D-61, stream S: the mandatory scenario in the app's own window
+        {
+            MainComponent::startWithGroupsArea = true;
+            saveAddTest = std::make_unique<SaveAndAddSelfTest> (sv::utf8ToPath (argValue (args, "--save-add-selftest").toStdString()),
+                [this] (AppModel& on, const juce::File& file)
+                {
+                    saveAddSettings = std::make_unique<Settings> (sv::utf8ToPath (file.getFullPathName().toStdString()));
+                    auto made = std::make_unique<MainWindow> (getApplicationName(), on, *saveAddSettings);
+                    auto* mw = made.get();
+                    SaveAndAddSelfTest::Window w;
+                    w.main = &mw->mainContent();
+                    w.editors = [mw] { return mw->openEditors(); };
+                    w.showExport = [mw] (sv::exp::ExportScope scope) { return mw->showExport (std::move (scope)); };
+                    w.window = std::move (made);
+                    return w;
+                },
+                [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
         if (args.contains ("--lists-selftest"))   // D-61: the two sample lists
         {
             listsTest = std::make_unique<ListsSelfTest> (sv::utf8ToPath (argValue (args, "--lists-selftest").toStdString()), argValue (args, "--rows").getIntValue(), [this] (int rc) { setApplicationReturnValue (rc); quit(); });
@@ -6208,6 +6360,8 @@ public:
         editorTest.reset();
         editorFixesTest.reset();
         listsTest.reset();
+        saveAddTest.reset();
+        saveAddSettings.reset();
         groupsTest.reset();
         integrationTest.reset();
         similarityTest.reset();
@@ -6240,6 +6394,8 @@ private:
     std::unique_ptr<EditorSelfTest> editorTest;
     std::unique_ptr<EditorFixesSelfTest> editorFixesTest;   // D-57
     std::unique_ptr<ListsSelfTest> listsTest;   // D-61
+    std::unique_ptr<Settings> saveAddSettings;   // outlives the test's main window
+    std::unique_ptr<SaveAndAddSelfTest> saveAddTest;
     std::unique_ptr<GroupsSelfTest> groupsTest;
     std::unique_ptr<IntegrationSelfTest> integrationTest;
     std::unique_ptr<Settings> similaritySettings;   // outlives the test's main window

@@ -40,6 +40,12 @@ public:
     /** Interface size: 1.0, 1.15, 1.3 or 1.5 (SV-R17). */
     float interfaceScale() const;
     void setInterfaceScale (float scale);
+    /** D-61: sample editors open in windows of their own even where the main window has room. */
+    bool editorInWindow() const;
+    void setEditorInWindow (bool own);
+    /** Where the person put an editor's own window last; empty: never moved. */
+    juce::Rectangle<int> editorWindowPlace() const;
+    void setEditorWindowPlace (juce::Rectangle<int> place);
     void save();
 
 private:

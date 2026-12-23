@@ -1,0 +1,481 @@
+// The editor host's part of D-61: Save & Add (the section, the list of places, the result), the edited versions named above the
+// waveform, and the editor inside the main window or in a window of its own. EditorHost.h.
+#include "EditorHost.h"
+#include "Theme.h"
+#include "sv/core/Log.h"
+#include "sv/core/Util.h"
+#include "sv/db/Database.h"
+#include "sv/recipe/RecipeIO.h"
+#include <algorithm>
+
+namespace sv::gui {
+
+using Section = editor::gui::SaveAndAddSection;
+using Picker = editor::gui::DestinationPicker;
+using W = editor::gui::EditorWindowA;
+
+namespace {
+std::string inQuotes (const std::string& s) { return "\u201c" + s + "\u201d"; }
+
+/** "Amen 2" -> "Amen": the number a name was given to be free. */
+std::string withoutNumber (const std::string& name)
+{
+    const auto at = name.find_last_of (' ');
+    if (at == std::string::npos || at == 0 || at + 1 == name.size() || name.size() - at > 5) return name;
+    return std::all_of (name.begin() + (std::ptrdiff_t) at + 1, name.end(), [] (char c) { return c >= '0' && c <= '9'; }) ? name.substr (0, at) : name;
+}
+} // namespace
+
+bool EditorHost::prefersWindow = false;
+juce::Rectangle<int> EditorHost::windowPlace;
+
+// ------------------------------------------------------------------------------------------ the place of a window of its own
+juce::Rectangle<int> EditorHost::displayArea() const
+{
+    const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+    if (d == nullptr) return { 0, 0, 1680, 1050 };
+    const float k = juce::Desktop::getInstance().getGlobalScaleFactor() / getDesktopScaleFactor();   // the app's units to this window's (43 b)
+    return (d->userBounds.toFloat() * k).toNearestInt();
+}
+
+juce::Rectangle<int> EditorHost::placeFor (juce::Rectangle<int> display, juce::Rectangle<int> lists)
+{
+    constexpr int title = 40, smallestW = W::dockedMinimumWidth, smallestH = W::dockedMinimumHeight;     // title: room for the system's
+    const int h = juce::jlimit (smallestH, juce::jmax (smallestH, display.getHeight() - title), 1050 - W::titleBarHeight);
+    const int widest = juce::jlimit (smallestW, juce::jmax (smallestW, display.getWidth()), 1680);
+    const int y = display.getY() + juce::jmax (title, (display.getHeight() - h) / 2 + title / 2);
+    if (lists.isEmpty() || ! lists.intersects (display)) return { display.getX() + (display.getWidth() - widest) / 2, y, widest, h };
+    const int beside = display.getRight() - lists.getRight();
+    const int w = beside >= smallestW ? juce::jmin (beside, widest) : smallestW;
+    return { beside >= smallestW ? lists.getRight() : juce::jmax (display.getX(), display.getRight() - w), y, w, h };
+}
+
+void EditorHost::placeWindow()
+{
+    const juce::ScopedValueSetter<bool> own (placing, true);
+    const auto display = displayArea();
+    juce::Rectangle<int> lists;
+    if (dock.folderLists)
+        lists = (dock.folderLists().toFloat() * (juce::Desktop::getInstance().getGlobalScaleFactor() / getDesktopScaleFactor())).toNearestInt();
+    auto at = placeFor (display, lists);
+    if (! windowPlace.isEmpty())
+        at = windowPlace.withSize (juce::jmax (windowPlace.getWidth(), W::dockedMinimumWidth), juce::jmax (windowPlace.getHeight(), W::dockedMinimumHeight)).constrainedWithin (display);
+    setBounds (at);
+    placedAt = juce::Time::getMillisecondCounter();
+}
+
+void EditorHost::personMoved()
+{
+    // the system answers the app's own moves too, a moment later: those are not the person's
+    if (placing || docked() || ! isVisible() || isFullScreen() || isMinimised() || juce::Time::getMillisecondCounter() - placedAt < 1000) return;
+    windowPlace = getBounds();
+    if (onPlacementChosen) onPlacementChosen();
+}
+
+void EditorHost::moved() { juce::DocumentWindow::moved(); personMoved(); }
+void EditorHost::resized() { juce::DocumentWindow::resized(); personMoved(); }
+
+// ------------------------------------------------------------------------------------------ inside the main window, or not
+bool EditorHost::DockView::keyPressed (const juce::KeyPress& k)
+{
+    // Keys the editor has no use for must not reach the lists that lie hidden behind it. The app's own shortcuts still do, but for
+    // Command-E, which would open what is selected back there.
+    const auto mods = k.getModifiers();
+    return ! mods.isCommandDown() || k.getKeyCode() == 'E' || k.getKeyCode() == 'e';
+}
+
+bool EditorHost::dockFits() const
+{
+    if (! dock.area || ! dock.show) return false;
+    if (! docked() && dock.taken && dock.taken()) return false;
+    const auto a = dock.area();
+    return a.getWidth() >= W::dockedMinimumWidth && a.getHeight() >= W::dockedMinimumHeight;
+}
+
+void EditorHost::leaveDock()
+{
+    if (! docked()) return;
+    dock.show (nullptr);
+    dockView->removeChildComponent (&window);
+    dockView.reset();
+}
+
+void EditorHost::setDocked (bool inside)
+{
+    if (inside == docked() || (inside && ! dockFits())) return;
+    window.placePicker().dismiss();
+    if (inside)
+    {
+        const juce::ScopedValueSetter<bool> own (placing, true);
+        clearContentComponent();
+        dockView = std::make_unique<DockView> (window);
+        setVisible (false);
+        dock.show (dockView.get());
+        dockView->setVisible (true);
+    }
+    else
+    {
+        const juce::ScopedValueSetter<bool> own (placing, true);
+        leaveDock();
+        setContentNonOwned (&window, false);
+        placeWindow();                   // where the person last had one, else clear of the folder lists as they are now
+        setVisible (true);
+        fitDisplay();
+        placedAt = juce::Time::getMillisecondCounter();
+        toFront (true);
+    }
+    window.grabKeyboardFocus();
+    midiTarget = this;
+    showPlacement();
+}
+
+void EditorHost::dockAreaChanged()
+{
+    if (docked() && ! dockFits()) setDocked (false);
+    else showPlacement();
+}
+
+void EditorHost::bringForward()
+{
+    if (! docked()) { toFront (true); return; }
+    if (auto* top = dockView->getTopLevelComponent()) top->toFront (true);
+    window.grabKeyboardFocus();
+}
+
+void EditorHost::showPlacement()
+{
+    if (! dock.area) { window.setPlacementButton ({}, {}); return; }
+    if (docked()) window.setPlacementButton ("Separate window", "The editor in a window of its own");
+    else if (dockFits()) window.setPlacementButton ("Main window", "The editor inside the main window, beside your folders");
+    else window.setPlacementButton ({}, {});
+}
+
+// MIDI goes to the editor used last: for one inside the main window that is when the keyboard comes back to that window.
+void EditorHost::globalFocusChanged (juce::Component* focused)
+{
+    if (docked() && focused != nullptr && focused->getTopLevelComponent() == dockView->getTopLevelComponent()) midiTarget = this;
+}
+
+// ------------------------------------------------------------------------------------------ Save & Add
+editor::gui::DrawIcon EditorHost::drawIcon (std::optional<virt::IconRef> icon, virt::NodeKind kind) const
+{
+    if (icon && icon->kind == virt::IconRef::Kind::custom)
+        return [file = juce::File (juce::String::fromUTF8 (pathToUtf8 (model.iconFolder() / (icon->key + ".png")).c_str()))] (juce::Graphics& g, juce::Rectangle<float> r)
+        {
+            const auto image = juce::ImageCache::getFromFile (file);
+            if (image.isValid()) g.drawImage (image, r.reduced (1), juce::RectanglePlacement::centred);
+            else editor::gui::drawFolderOutline (g, r, editor::gui::Theme::colours().ink2);
+        };
+    const std::string key = icon ? icon->key : kind == virt::NodeKind::collection ? "ui.collection" : kind == virt::NodeKind::packProject ? "ui.pack-project"
+                                             : kind == virt::NodeKind::songProject ? "ui.song-project" : kind == virt::NodeKind::group ? "ui.group" : "ui.folder";
+    return [key] (juce::Graphics& g, juce::Rectangle<float> r) { theme().drawIcon (g, key, r.reduced (2), editor::gui::Theme::colours().ink); };
+}
+
+std::vector<Picker::Row> EditorHost::placeRows (const std::string& search)
+{
+    std::vector<Picker::Row> out;
+    using K = Picker::Row::Kind;
+    auto& org = model.organisation();
+    auto place = [&] (const virt::DestinationRow& d) { out.push_back ({ K::place, d.name, d.pathText, d.id.value, drawIcon (d.icon, d.kind) }); };
+    if (search.empty())
+    {
+        dividers.clear();
+        if (auto all = virt::destinations (org, {}, 100000)) for (auto& d : *all) if (! d.holdsItems) dividers.push_back (std::move (d));
+        if (auto recent = virt::recentDestinations (org); recent && ! recent->empty())
+        {
+            out.push_back ({ K::heading, "Recently used", {}, 0, {} });
+            for (const auto& d : *recent) if (d.holdsItems) place (d);
+        }
+    }
+    bool any = false;
+    if (auto found = virt::destinations (org, search, 400); found)
+    {
+        const std::pair<virt::Area, const char*> areas[] = { { virt::Area::groups, "Groups" }, { virt::Area::collections, "Collections" }, { virt::Area::packBuilder, "Pack projects" } };
+        for (const auto& [area, title] : areas)
+        {
+            bool headed = false;
+            for (const auto& d : *found)
+            {
+                if (d.area != area || ! d.holdsItems) continue;
+                if (! headed) out.push_back ({ K::heading, title, {}, 0, {} });
+                headed = any = true;
+                place (d);
+            }
+        }
+    }
+    else out.push_back ({ K::message, found.error().message, {}, 0, {} });
+    if (! any) out.push_back ({ K::message, search.empty() ? "No folders, collections or packs yet." : "Nothing has that name.", {}, 0, {} });
+
+    // a new folder, in any divider; those whose own name matches the first typed word come first
+    out.push_back ({ K::heading, "Create", {}, 0, {} });
+    const auto firstWord = juce::String::fromUTF8 (search.c_str()).upToFirstOccurrenceOf (" ", false, false);
+    auto shown = dividers;
+    if (firstWord.isNotEmpty())
+        std::stable_partition (shown.begin(), shown.end(), [&] (const auto& d) { return juce::String::fromUTF8 (d.name.c_str()).containsIgnoreCase (firstWord); });
+    for (std::size_t i = 0; i < shown.size() && i < 50; ++i)
+        out.push_back ({ K::create, search.empty() ? "New folder\u2026" : "New folder " + inQuotes (search), "in " + (shown[i].pathText.empty() ? "" : shown[i].pathText + " \u203a ") + shown[i].name, shown[i].id.value, {} });
+    out.push_back ({ K::createDivider, "New divider with a folder\u2026", {}, 0, {} });
+    return out;
+}
+
+void EditorHost::connectSaveAndAdd()
+{
+    auto& s = window.saveAndAdd();
+    s.onName = [this] (const std::string&) { done.reset(); showSaveAndAdd(); };
+    s.onClear = [this] { clearPlace(); };
+    s.onSave = [this] { if (auto why = saveAndAddNow()) { done = Section::State::Done { *why, true }; showSaveAndAdd(); } };
+    s.onUndo = [this] { undoSaveAndAdd(); };
+    s.onShow = [this]
+    {
+        if (! added || ! onShowThere) return;
+        const auto show = [f = onShowThere, node = added->node, item = added->item] { f (node, item); };
+        if (! docked()) { show(); return; }
+        // inside the main window the editor lies over the list that is to be shown: it closes, asking first as Close does
+        juce::Component::SafePointer<EditorHost> safe (this);
+        askToSave ([safe, show] (bool proceed)
+        {
+            if (! proceed || safe == nullptr) return;
+            safe->leaveDock();
+            if (safe->onClosed) safe->onClosed (safe.getComponent());
+            show();
+        });
+    };
+    auto& p = window.placePicker();
+    p.rowsFor = [this] (const std::string& search) { return placeRows (search); };
+    p.onPlace = [this] (std::int64_t node, const std::string&, const std::string&) { choosePlace (node); };
+    p.onCreate = [this] (std::int64_t divider, std::vector<std::string> names)
+    {
+        chooseNewFolder (divider != 0 ? std::optional<std::int64_t> (divider) : std::nullopt, std::move (names));
+        if (std::exchange (saveOnCreate, false))
+            if (auto why = saveAndAddNow()) { done = Section::State::Done { *why, true }; showSaveAndAdd(); }
+    };
+    p.onClosed = [this, closed = p.onClosed] { saveOnCreate = false; if (closed) closed(); };
+    window.onOpenVariation = [this] (std::int64_t id) { if (onOpenVariation) onOpenVariation (id, ! unsaved()); };
+    window.onPlacement = [this]
+    {
+        prefersWindow = docked();
+        setDocked (! docked());
+        if (onPlacementChosen) onPlacementChosen();
+    };
+    readVariations();
+    // the place used last is offered; nothing goes there without a press of the button
+    if (auto recent = virt::recentDestinations (model.organisation()); recent)
+        for (const auto& d : *recent) if (d.holdsItems) { setPlace ({ d.id, std::nullopt }); break; }
+    s.setName (freeName (doc->virtualSample() ? doc->name() : doc->name() + "_edit"));
+    organisationSeen = model.organisation().undoTopId().value_or (0);
+    showSaveAndAdd();
+}
+
+void EditorHost::readVariations()
+{
+    variations.clear();
+    if (auto of = editor::RecipeStore (model.database()).virtualSamplesOf (doc->source().sampleId))
+        for (const auto& v : *of) variations.push_back ({ v.id, v.name });
+}
+
+std::string EditorHost::freeName (const std::string& given) const
+{
+    auto lower = [] (const std::string& s) { return juce::String::fromUTF8 (s.c_str()).trim().toLowerCase(); };
+    auto taken = [&] (const std::string& n) { return std::any_of (variations.begin(), variations.end(), [&] (const auto& v) { return lower (v.name) == lower (n); }); };
+    if (! taken (given)) return given;
+    // "Amen 2" becomes "Amen 3" when there is an "Amen"; the 3 of "Amen up 3" is part of the name: "Amen up 3 2"
+    const auto shorter = withoutNumber (given);
+    const auto base = taken (shorter) ? shorter : given;
+    for (int i = 2;; ++i)
+        if (const auto n = base + " " + std::to_string (i); ! taken (n)) return n;
+}
+
+void EditorHost::setPlace (virt::Destination d)
+{
+    to = std::move (d);
+    toShown = {};
+    auto& org = model.organisation();
+    auto text = [&] (virt::NodeId id) -> std::pair<std::string, std::string>
+    {
+        auto l = org.label (id);
+        return l ? std::make_pair (l->display(), l->pathText()) : std::make_pair (std::string ("(removed)"), std::string());
+    };
+    if (to->node)
+    {
+        std::tie (toShown.name, toShown.path) = text (*to->node);
+        const auto info = org.node (*to->node);
+        toShown.icon = drawIcon (info ? info->icon : std::nullopt, info ? info->kind : virt::NodeKind::folder);
+    }
+    else if (to->create)
+    {
+        toShown.isNew = true;
+        toShown.name = to->create->names.back();
+        if (to->create->parent)
+        {
+            const auto [name, path] = text (*to->create->parent);
+            toShown.path = path.empty() ? name : path + " \u203a " + name;
+        }
+        for (std::size_t i = 0; i + 1 < to->create->names.size(); ++i) toShown.path += (toShown.path.empty() ? "" : " \u203a ") + to->create->names[i];
+    }
+}
+
+void EditorHost::choosePlace (std::int64_t node)
+{
+    done.reset();
+    setPlace ({ virt::NodeId { node }, std::nullopt });
+    showSaveAndAdd();
+}
+
+void EditorHost::chooseNewFolder (std::optional<std::int64_t> divider, std::vector<std::string> names)
+{
+    done.reset();
+    virt::NewFolder f;
+    if (divider) f.parent = virt::NodeId { *divider };
+    f.names = std::move (names);
+    setPlace ({ std::nullopt, std::move (f) });
+    showSaveAndAdd();
+}
+
+void EditorHost::clearPlace()
+{
+    done.reset();
+    to.reset();
+    showSaveAndAdd();
+}
+
+editor::SaveAndAddRequest EditorHost::addRequest()
+{
+    editor::SaveAndAddRequest rq { doc->controller().recipe(), doc->source().sampleId, window.saveAndAdd().name(), to.value_or (virt::Destination {}), {} };
+    if (! doc->controller().session().sliceMarkers().empty())
+    {
+        rq.markers = markersToStore (false);
+        const auto& region = rq.recipe.region;
+        rq.markers.erase (std::remove_if (rq.markers.begin(), rq.markers.end(), [&] (const auto& m) { return m.startFrame < region.startFrame || m.startFrame >= region.endFrame; }), rq.markers.end());
+    }
+    return rq;
+}
+
+std::vector<std::int64_t> EditorHost::markerFrames() const
+{
+    std::vector<std::int64_t> f;
+    for (const auto& m : doc->controller().session().sliceMarkers()) f.push_back (m.frame);
+    return f;
+}
+
+void EditorHost::showSaveAndAdd()
+{
+    ++addShows;
+    Section::State s;
+    s.done = done;
+    const std::string independent = "Makes a new, independent edited sample. The original and other versions stay as they are.";
+    if (to)
+    {
+        s.place = toShown;
+        const auto plan = editor::planSaveAndAdd (model.organisation(), addRequest());
+        if (! plan) s.unavailable = plan.error().message;
+        else if (plan->alreadyThere) s.unavailable = "Nothing is edited yet, and the original is in " + inQuotes (toShown.name) + " already.";
+        else if (plan->addsOriginal) s.note = "Nothing is edited yet. This adds the original itself.";
+        else if (plan->numberAdded) s.note = inQuotes (toShown.name) + " has that name already. This one is saved as " + inQuotes (plan->name) + ".";
+        else if (toShown.isNew && plan->existingNames == to->create->names.size()) s.note = "There is a folder with that name already. This makes a second one.";
+        else s.note = independent;
+    }
+    else if (editor::changesNothing (doc->controller().recipe()) && markerFrames().empty()) s.unavailable = "Nothing is edited yet, so there is nothing to save.";
+    else if (juce::String::fromUTF8 (window.saveAndAdd().name().c_str()).trim().isEmpty()) s.unavailable = "Type a name first.";
+    else s.note = independent;
+    if (s.done && s.done->undo) s.done->undo = addedIsLastStep();
+    if (s.done && s.done->show) s.done->show = onShowThere != nullptr;
+    window.saveAndAdd().setState (std::move (s));
+}
+
+bool EditorHost::addedIsLastStep() const
+{
+    return added && added->step && model.organisation().undoTopId() == added->step && model.undoLabel() == added->stepLabel;
+}
+
+void EditorHost::showSaveAndAddSoon()
+{
+    done.reset();
+    const int wanted = ++addShows;
+    juce::Timer::callAfterDelay (150, [safe = juce::Component::SafePointer<EditorHost> (this), wanted] { if (safe != nullptr && safe->addShows == wanted) safe->showSaveAndAdd(); });
+}
+
+std::optional<std::string> EditorHost::saveAndAddNow()
+{
+    if (auto why = model.writesBlocked()) return *why;
+    const auto name = juce::String::fromUTF8 (window.saveAndAdd().name().c_str()).trim().toStdString();
+    if (! to)
+    {
+        if (editor::changesNothing (doc->controller().recipe()) && markerFrames().empty()) return std::string ("Nothing is edited yet, so there is nothing to save.");
+        if (auto why = saveAsNow (name, true)) return why;
+        done = Section::State::Done { "Saved " + inQuotes (name) + " without a folder. Open the original to find it again." };
+        readVariations();
+        window.saveAndAdd().setName (freeName (name));
+        showIdentity();
+        showSaveAndAdd();
+        return std::nullopt;
+    }
+    auto rq = addRequest();
+    const auto plan = editor::planSaveAndAdd (model.organisation(), rq);
+    if (! plan) return plan.error().message;
+    if (! plan->addsOriginal) rq.name = plan->name;      // with the number that was shown
+    std::optional<editor::SavedAndAdded> out;
+    std::string why;
+    const virt::WriteGuard guard = [this] { return model.writesBlocked(); };
+    const bool ok = model.organise ("Could not save and add", [&]() -> Result<void>
+    {
+        auto r = editor::saveAndAdd (model.organisation(), guard, rq);
+        if (! r) { why = r.error().message; return r.error(); }
+        out = *r;
+        return {};
+    });
+    if (! ok || ! out) return why.empty() ? model.writesBlocked().value_or ("It was refused.") : why;
+    setPlace ({ out->node, std::nullopt });              // a folder just made is the place now
+    Added a;
+    a.recipeHash = doc->controller().session().recipeHash();
+    a.markers = markerFrames();
+    a.node = out->node.value;
+    a.virtualId = out->variation ? out->variation->id : 0;
+    a.item = out->variation ? virt::ItemRef { virt::ItemRef::Kind::virtualSample, out->variation->id } : virt::ItemRef { virt::ItemRef::Kind::sample, rq.sourceSampleId };
+    a.step = model.organisation().undoTopId();
+    a.stepLabel = model.undoLabel();
+    added = a;
+    const auto where = (toShown.path.empty() ? "" : toShown.path + " \u203a ") + toShown.name;
+    done = Section::State::Done { (plan->addsOriginal ? "Added the original to " : "Saved " + inQuotes (rq.name) + " in ") + where + ".", false, true, out->itemId != 0 };
+    readVariations();
+    if (! plan->addsOriginal) window.saveAndAdd().setName (freeName (name));
+    organisationSeen = a.step.value_or (0);
+    showIdentity();
+    showSaveAndAdd();
+    return std::nullopt;
+}
+
+void EditorHost::undoSaveAndAdd()
+{
+    if (! addedIsLastStep()) { showSaveAndAdd(); return; }
+    const auto step = added->step;
+    model.undo();
+    if (model.organisation().undoTopId() == step) return;       // refused; the main window's status says why
+    added.reset();
+    watchOrganisation();
+    done = Section::State::Done { "Undone. The folder is as it was; the edit is still here." };
+    showSaveAndAdd();
+}
+
+void EditorHost::watchOrganisation()
+{
+    const auto now = model.organisation().undoTopId().value_or (0);
+    if (now == organisationSeen) return;
+    organisationSeen = now;
+    readVariations();
+    if (to)
+    {
+        const auto needed = to->node ? to->node : to->create->parent;
+        if (needed && ! model.organisation().node (*needed)) to.reset();      // gone
+        else setPlace (*to);                                                  // renamed or moved
+    }
+    if (docked()) refreshSliceLinks();
+    if (added && added->virtualId != 0 && std::none_of (variations.begin(), variations.end(), [&] (const auto& v) { return v.id == added->virtualId; }))
+    {
+        added.reset();
+        done.reset();
+    }
+    showIdentity();
+    showSaveAndAdd();
+}
+
+} // namespace sv::gui

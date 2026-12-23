@@ -85,14 +85,21 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         f.loadFileAsData (b);
         sources.emplace_back (f, b);
     }
-    void open (std::int64_t id, std::unique_ptr<EditorHost>& into)
+    void open (std::int64_t id, std::unique_ptr<EditorHost>& into, std::optional<std::int64_t> edited = std::nullopt)
     {
         into.reset();
         EditorHost::openAsync (*model, id, [this, &into] (std::unique_ptr<EditorHost> h, std::string error)
         {
             if (! h) check (false, "the editor opens: " + error);
             into = std::move (h);
-        });
+        }, edited);
+    }
+    /** The edited version of an original saved last: what opening the original gave until SV-ENG-007 was switched on (D-61). Now that is a new
+        edit, so a check about a saved one opens it by its own id, as its row does. */
+    std::optional<std::int64_t> lastSaved (std::int64_t original)
+    {
+        const auto id = number ("SELECT COALESCE((SELECT id FROM virtual_samples WHERE trashed_at IS NULL AND source_sample_id = " + std::to_string (original) + " ORDER BY updated_at DESC, id DESC LIMIT 1), 0)");
+        return id != 0 ? std::optional<std::int64_t> (id) : std::nullopt;
     }
     W& win() { return host->editorWindow(); }
     static juce::MouseEvent mouse (juce::Component& c, juce::Point<float> p, juce::Point<float> down, bool dragged, juce::ModifierKeys mods = juce::ModifierKeys::leftButtonModifier, int clicks = 1)
@@ -118,6 +125,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         live();
         slicing();
         markers();
+        pitchBox();
         saving();
         stored();
         larger();
@@ -499,10 +507,42 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         });
     }
 
+    /** D-59, asked by the lead for D-61: the Semitones box dragged on the real window, now that each value of a drag is an edit of its own
+        while it lasts: still one undo step; a drag back to where it began changes neither Undo nor Redo; Save's mark as before. */
+    void pitchBox()
+    {
+        now ([this] { open (wideId, host); });
+        until ("the editor for the Semitones box", [this] { return host != nullptr; });
+        now ([this]
+        {
+            auto& s = host->document().controller().session();
+            auto drag = [this] (std::initializer_list<float> dys)
+            {
+                const auto p = win().pitchBoxBounds (0).getCentre();
+                win().mouseDown (mouse (win(), p, p, false));
+                float last = 0;
+                for (const float dy : dys) win().mouseDrag (mouse (win(), p.translated (0, last = dy), p, true));
+                win().mouseUp (mouse (win(), p.translated (0, last), p, true));
+            };
+            const auto state = [&] { return std::to_string (win().content().semitones) + " st, undo " + std::to_string (s.undoDepth()) + ", redo " + (s.canRedo() ? "\"" + s.redoLabel() + "\"" : std::string ("none")) + (host->unsaved() ? ", changed" : ", not changed"); };
+            const int start = win().content().semitones;
+            const auto depth = s.undoDepth();
+            check (! host->unsaved(), "pitch: before the drag nothing is changed: " + state());
+            drag ({ -8, -16, 0 });
+            check (win().content().semitones == start && s.undoDepth() == depth && ! s.canRedo() && ! host->unsaved(), "pitch: a drag that ends where it began is no step, and Save's mark says nothing changed: " + state());
+            drag ({ -8, -16, -24 });
+            check (win().content().semitones == start + 3 && s.undoDepth() == depth + 1 && host->unsaved(), "pitch: a drag over three values is one undo step, and changed: " + state());
+            event ("undo");
+            check (win().content().semitones == start && s.undoDepth() == depth && s.canRedo() && ! host->unsaved(), "pitch: one Undo takes the whole drag back, and nothing is changed any more: " + state());
+            drag ({ -8, -16, 0 });
+            check (win().content().semitones == start && s.undoDepth() == depth && s.canRedo(), "pitch: a drag that ends where it began leaves Redo as it was: " + state());
+        });
+    }
+
     /** 006: the slicer says when Sensitivity changes nothing for this sample; stored markers open as they were stored. */
     void stored()
     {
-        now ([this] { open (stereoId, host); });
+        now ([this] { open (stereoId, host, lastSaved (stereoId)); });
         until ("the editor for the stored markers", [this] { return host != nullptr; });
         now ([this]
         {
@@ -531,7 +571,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             const virt::WriteGuard mayWrite = [] { return std::optional<std::string>(); };
             const auto r = virt::saveSliceMarkers (model->organisation(), mayWrite, id, old);
             check (r.ok(), "006: the markers of an earlier version are stored");
-            open (stereoId, host);
+            open (stereoId, host, id);
         });
         until ("the editor with the stored markers", [this] { return host != nullptr; });
         now ([this]
@@ -700,9 +740,11 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             check (number ("SELECT variation_of_id IS NULL FROM virtual_samples WHERE id = " + std::to_string (id)) == 1, "012: it stands on its own");
             check (number (recipeOfOld) == oldRecipe, "012: the one it came from is as it was last saved");
             check (number ("SELECT count(*) FROM virtual_slices WHERE virtual_id = " + std::to_string (id)) == 2 && win().content().slices.size() == 2, "012: the slice markers go with it");
-            event ("save-variation", 0, 0, "Varied");
+            host->clearPlace();                            // Save & Add without a folder (D-61) is what "Save as new variation" was
+            win().saveAndAdd().setName ("Varied");
+            win().saveAndAdd().saveButton().onClick();
             check (host->document().name() == "Varied" && number ("SELECT variation_of_id FROM virtual_samples WHERE id = " + std::to_string (host->document().virtualSample()->id)) == id,
-                   "012: Save as new variation still records what it was made from");
+                   "012: a new edited sample without a folder still records what it was made from");
             snapshot ("fix-save-as.png");
             // the drag
             check (! host->dragFile(), "016: no file is made before the pointer comes to the tile");
