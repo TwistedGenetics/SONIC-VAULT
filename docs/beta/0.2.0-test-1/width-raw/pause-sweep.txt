@@ -1,0 +1,13 @@
+FAIL sweep-short-loop: 1 steps of the side on the way from 200 to 0 %, longest gap nan ms; values [200, 0]
+      sweep-short-loop: 1 exchanges change the middle, for 5.0 ms each, by at most 0.1242 = 41 % of its peak 0.300; largest step between two samples 0.0263 (the sound's own: 0.0188); above 5 kHz -84.4 dB (its own: -129.2); elsewhere 4.9e-10
+      sweep-short-loop: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.10805 = 18.0 % of the peak 0.599
+FAIL sweep-break: 1 steps of the side on the way from 200 to 0 %, longest gap nan ms; values [200, 0]
+      sweep-break: 1 exchanges change the middle, for 4.9 ms each, by at most 0.0176 = 3 % of its peak 0.649; largest step between two samples 0.6922 (the sound's own: 0.6922); above 5 kHz -16.6 dB (its own: -16.6); elsewhere 3.7e-08
+      sweep-break: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.00891 = 1.2 % of the peak 0.751
+FAIL sweep-tone: 1 steps of the side on the way from 200 to 0 %, longest gap nan ms; values [200, 0]
+      sweep-tone: 1 exchanges change the middle, for 5.0 ms each, by at most 0.1207 = 40 % of its peak 0.300; largest step between two samples 0.0266 (the sound's own: 0.0188); above 5 kHz -84.5 dB (its own: -132.7); elsewhere 0.0e+00
+      sweep-tone: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.12039 = 20.1 % of the peak 0.599
+FAIL sweep-5min: 1 steps of the side on the way from 200 to 0 %, longest gap nan ms; values [200, 0]
+      sweep-5min: 1 exchanges change the middle, for 5.0 ms each, by at most 0.1226 = 41 % of its peak 0.300; largest step between two samples 0.0266 (the sound's own: 0.0188); above 5 kHz -83.6 dB (its own: -132.7); elsewhere 0.0e+00
+      sweep-5min: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.12111 = 20.2 % of the peak 0.599
+4 sweeps, 4 FAIL

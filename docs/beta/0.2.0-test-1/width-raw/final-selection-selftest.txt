@@ -41,7 +41,7 @@ ok    D-57 review 3: one query for the tags of the whole selection (1)
 ok    D-57 review 4: a drag of 3 files (one missing) and 2 slices offers 2 files and says why: "Dragging 2 of 5: 1 is offline or missing; 2 are virtual samples with no file yet (export makes one)"
 ok    D-57 review 4: the status line shows it
 ok    D-57 review 4: when nothing is left out, nothing is said
-2026-12-23T16:35:47.013Z [error] could not save a change to Accept Tempo of sample 7: step: refused by the test
+2026-12-23T18:37:21.478Z [error] could not save a change to Accept Tempo of sample 7: step: refused by the test
 ok    D-57 review 5: when the answer cannot be recorded, Accept changes no value, adds no Undo step and says it could not be saved
 ok    D-57 review 5: Accept saves the value and the answer; one Undo takes the value back
 ok    SV-ENG-010: automatic, F1 set, G1, Undo, Undo, Redo, Clear, Reset: list and inspector show midi 31; midi 41; midi 43; midi 41; midi 31; midi 41; none; midi 31
@@ -67,48 +67,48 @@ ok    SV-BETA-011: the Pack builder lists the 2 selected samples by their file n
 ok    SV-BETA-011: the export of the two samples can start
 ok    SV-BETA-011: the pack holds exactly the two selected samples, byte for byte (2 audio files written)
 ok    SV-BETA-011: with the selection cleared the open Pack builder has nothing to export and says so
-2026-12-23T16:35:49.124Z [info] scan started (incremental): library added
-2026-12-23T16:35:49.206Z [info] scan finished: library added
-UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.8 ms, max 11.1 ms over 8 ticks; 0 over 83 ms
+2026-12-23T18:37:23.524Z [info] scan started (incremental): library added
+2026-12-23T18:37:23.615Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.3 ms, max 10.5 ms over 9 ticks; 0 over 83 ms
 Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
 Audition request to play command (decode and convert, or cache hit): no auditions yet
-2026-12-23T16:35:49.206Z [info] scan started (incremental): library added
-2026-12-23T16:35:49.408Z [info] scan finished: library added
-UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.3 ms, max 11.1 ms over 28 ticks; 0 over 83 ms
+2026-12-23T18:37:23.616Z [info] scan started (incremental): library added
+2026-12-23T18:37:23.820Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.3 ms, max 12.8 ms over 29 ticks; 0 over 83 ms
 Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
 Audition request to play command (decode and convert, or cache hit): no auditions yet
-2026-12-23T16:35:49.413Z [info] scan started (incremental): library added
-2026-12-23T16:35:49.605Z [info] scan finished: library added
-UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.2 ms, max 11.1 ms over 47 ticks; 0 over 83 ms
+2026-12-23T18:37:23.825Z [info] scan started (incremental): library added
+2026-12-23T18:37:24.020Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 11.3 ms, max 12.8 ms over 48 ticks; 0 over 83 ms
 Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
 Audition request to play command (decode and convert, or cache hit): no auditions yet
 rendered pack-builder-none.png
 ok    SV-ENG-005 A: Undo of ratings of a removed library's files leaves the files added since as the person rated them (their ids are new)
-2026-12-23T16:35:49.670Z [info] scan started (incremental): library added
-2026-12-23T16:35:49.761Z [info] scan finished: library added
-UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.2 ms, max 11.1 ms over 56 ticks; 0 over 83 ms
+2026-12-23T18:37:24.089Z [info] scan started (incremental): library added
+2026-12-23T18:37:24.182Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 11.5 ms, max 12.8 ms over 57 ticks; 0 over 83 ms
 Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
 Audition request to play command (decode and convert, or cache hit): no auditions yet
-2026-12-23T16:35:49.762Z [info] scan started (incremental): library added
-2026-12-23T16:35:49.964Z [info] scan finished: library added
-UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.2 ms, max 11.1 ms over 76 ticks; 0 over 83 ms
+2026-12-23T18:37:24.182Z [info] scan started (incremental): library added
+2026-12-23T18:37:24.389Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 11.5 ms, max 14.1 ms over 77 ticks; 0 over 83 ms
 Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
 Audition request to play command (decode and convert, or cache hit): no auditions yet
 ok    SV-ENG-005 B: a step about a removed file does not block the one before it
-2026-12-23T16:35:50.031Z [info] scan started (incremental): library added
-2026-12-23T16:35:50.112Z [info] scan finished: library added
-UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.2 ms, max 11.1 ms over 84 ticks; 0 over 83 ms
+2026-12-23T18:37:24.470Z [info] scan started (incremental): library added
+2026-12-23T18:37:24.564Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 11.7 ms, max 14.1 ms over 86 ticks; 0 over 83 ms
 Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
 Audition request to play command (decode and convert, or cache hit): no auditions yet
-2026-12-23T16:35:50.113Z [info] scan started (incremental): library added
-2026-12-23T16:35:50.315Z [info] scan finished: library added
-UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.2 ms, max 11.1 ms over 104 ticks; 0 over 83 ms
+2026-12-23T18:37:24.565Z [info] scan started (incremental): library added
+2026-12-23T18:37:24.770Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 11.8 ms, max 14.1 ms over 106 ticks; 0 over 83 ms
 Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
 Audition request to play command (decode and convert, or cache hit): no auditions yet
 ok    SV-ENG-005: the removed files leave the selection and the list at once
-2026-12-23T16:35:50.321Z [info] scan started (incremental): library added
-2026-12-23T16:35:50.513Z [info] scan finished: library added
-UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.2 ms, max 11.1 ms over 123 ticks; 0 over 83 ms
+2026-12-23T18:37:24.776Z [info] scan started (incremental): library added
+2026-12-23T18:37:24.972Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 11.6 ms, max 14.1 ms over 125 ticks; 0 over 83 ms
 Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
 Audition request to play command (decode and convert, or cache hit): no auditions yet
 ok    SV-ENG-005: Undo, Redo and Undo of a partly removed step give the same for the files that remain, with the line each time

@@ -289,6 +289,7 @@ Applied EditorController::parameter (const Command& c)
             }
         }
         if (f.curve != Curve::exponential && f.curve != Curve::logarithmic) f.shape.reset();   // tension is theirs alone
+        if (f.curve == cur.curve && ! cur.shape && f.shape == 0.0) f.shape.reset();   // no tension is tension 0: dragged there and back, nothing changed
         Recipe probe = r;
         (in ? probe.envelope.fadeIn : probe.envelope.fadeOut) = f;
         const std::string which = in ? "Fade in" : "Fade out";
@@ -524,14 +525,15 @@ Applied EditorController::apply (const Command& c)
     {
         gestureName = c.name;
         gestureDepth = edit.undoDepth();
+        gestureRedo = edit.redoSteps();
     }
     Applied a = applyCommand (c);
     if (undone > 0)
     {
         if (a.kind == Applied::Kind::refused) { for (std::size_t i = 0; i < undone; ++i) edit.redo(); }   // the gesture's state stands
-        else if (a.kind == Applied::Kind::view) { edit.discardRedo(); a.kind = Applied::Kind::recipe; }   // back where it began: no step
+        else if (a.kind == Applied::Kind::view) { edit.restoreRedo (gestureRedo); a.kind = Applied::Kind::recipe; }   // back where it began: no step, and Redo as it was
     }
-    if (c.name == "undo" || c.name == "redo" || c.name == "history") { gestureName.clear(); gestureDepth.reset(); }
+    if (c.name == "undo" || c.name == "redo" || c.name == "history") { gestureName.clear(); gestureDepth.reset(); gestureRedo.reset(); }
     return a;
 }
 

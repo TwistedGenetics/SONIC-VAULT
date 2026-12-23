@@ -1,0 +1,312 @@
+ok    W1-original: the device got the formula, largest difference 0.000000e-6 (100 %: bit for bit)
+ok    width is accepted on a file of two channels
+ok    the width box of effect 1 takes 0 %
+ok    W1-0: at 0 % left and right are the same at the device, sample for sample
+ok    W1-0: the device got the formula, largest difference 0.000000e-6
+ok    export W1-0
+ok    the width box of effect 1 takes 25 %
+ok    W1-25: the device got the formula, largest difference 0.014901e-6
+ok    export W1-25
+ok    the width box of effect 1 takes 50 %
+ok    W1-50: the device got the formula, largest difference 0.000000e-6
+ok    export W1-50
+ok    the width box of effect 1 takes 100 %
+ok    W1-100: the device got the formula, largest difference 0.000000e-6 (100 %: bit for bit)
+ok    export W1-100
+ok    the width box of effect 1 takes 150 %
+ok    W1-150: the device got the formula, largest difference 0.029802e-6
+ok    export W1-150
+ok    the width box of effect 1 takes 200 %
+ok    W1-200: the device got the formula, largest difference 0.000000e-6
+ok    export W1-200
+ok    W2-original: the device got the formula, largest difference 0.000000e-6 (100 %: bit for bit)
+ok    width is accepted on a file of two channels
+ok    the width box of effect 1 takes 0 %
+ok    W2-0: at 0 % left and right are the same at the device, sample for sample
+ok    W2-0: the device got the formula, largest difference 0.000000e-6
+ok    export W2-0
+ok    the width box of effect 1 takes 25 %
+ok    W2-25: the device got the formula, largest difference 0.014901e-6
+ok    export W2-25
+ok    the width box of effect 1 takes 50 %
+ok    W2-50: the device got the formula, largest difference 0.000000e-6
+ok    export W2-50
+ok    the width box of effect 1 takes 100 %
+ok    W2-100: the device got the formula, largest difference 0.000000e-6 (100 %: bit for bit)
+ok    export W2-100
+ok    the width box of effect 1 takes 150 %
+ok    W2-150: the device got the formula, largest difference 0.000000e-6
+ok    export W2-150
+ok    the width box of effect 1 takes 200 %
+ok    W2-200: the device got the formula, largest difference 0.000000e-6
+ok    export W2-200
+ok    W3-original: the device got the formula, largest difference 0.000000e-6 (100 %: bit for bit)
+ok    width is accepted on a file of two channels
+ok    the width box of effect 1 takes 0 %
+ok    W3-0: at 0 % left and right are the same at the device, sample for sample
+ok    W3-0: the device got the formula, largest difference 0.000000e-6
+ok    export W3-0
+ok    the width box of effect 1 takes 25 %
+ok    W3-25: the device got the formula, largest difference 0.029802e-6
+ok    export W3-25
+ok    the width box of effect 1 takes 50 %
+ok    W3-50: the device got the formula, largest difference 0.029802e-6
+ok    export W3-50
+ok    the width box of effect 1 takes 100 %
+ok    W3-100: the device got the formula, largest difference 0.000000e-6 (100 %: bit for bit)
+ok    export W3-100
+ok    the width box of effect 1 takes 150 %
+ok    W3-150: the device got the formula, largest difference 0.029802e-6
+ok    export W3-150
+ok    the width box of effect 1 takes 200 %
+ok    W3-200: the device got the formula, largest difference 0.000000e-6
+ok    export W3-200
+FINDING  a file with almost no side takes width 200 % and nothing says how little there is to widen
+ok    W4-original: the device got the formula, largest difference 0.000000e-6 (100 %: bit for bit)
+ok    width is accepted on a file of two channels
+ok    the width box of effect 1 takes 0 %
+ok    W4-0: at 0 % left and right are the same at the device, sample for sample
+ok    W4-0: the device got the formula, largest difference 0.000000e-6
+ok    export W4-0
+ok    the width box of effect 1 takes 25 %
+ok    W4-25: the device got the formula, largest difference 0.000000e-6
+ok    export W4-25
+ok    the width box of effect 1 takes 50 %
+ok    W4-50: the device got the formula, largest difference 0.000000e-6
+ok    export W4-50
+ok    the width box of effect 1 takes 100 %
+ok    W4-100: the device got the formula, largest difference 0.000000e-6 (100 %: bit for bit)
+ok    export W4-100
+ok    the width box of effect 1 takes 150 %
+ok    W4-150: the device got the formula, largest difference 0.000000e-6
+ok    export W4-150
+ok    the width box of effect 1 takes 200 %
+ok    W4-200: the device got the formula, largest difference 0.000000e-6
+ok    export W4-200
+FINDING  a file whose two channels are the same takes width 200 % and nothing says that it changes nothing
+ok    W5-original: the device got the formula, largest difference 0.000000e-6 (100 %: bit for bit)
+ok    width is accepted on a file of two channels
+ok    the width box of effect 1 takes 0 %
+ok    W5-0: at 0 % left and right are the same at the device, sample for sample
+ok    W5-0: the device got the formula, largest difference 0.000000e-6
+ok    export W5-0
+ok    the width box of effect 1 takes 25 %
+ok    W5-25: the device got the formula, largest difference 0.029802e-6
+ok    export W5-25
+ok    the width box of effect 1 takes 50 %
+ok    W5-50: the device got the formula, largest difference 0.029802e-6
+ok    export W5-50
+ok    the width box of effect 1 takes 100 %
+ok    W5-100: the device got the formula, largest difference 0.000000e-6 (100 %: bit for bit)
+ok    export W5-100
+ok    the width box of effect 1 takes 150 %
+ok    W5-150: the device got the formula, largest difference 0.059605e-6
+ok    export W5-150
+ok    the width box of effect 1 takes 200 %
+ok    W5-200: the device got the formula, largest difference 0.059605e-6
+ok    export W5-200
+ok    the width box of effect 1 takes 200 %
+ok    live-200: middle 0.212132 (expected 0.212132), side 0.212132 (expected 0.212132)
+ok    while the mouse still holds the width at 0 %, the sound follows (the box shows 0 %)
+ok    live-held-0: at 0 % left and right are the same at the device, sample for sample
+ok    live-held-0: middle 0.212132 (expected 0.212132), side 0.000000 (expected 0.000000)
+ok    the drag sets the width to 0 %
+ok    live-released-0: at 0 % left and right are the same at the device, sample for sample
+ok    live-released-0: middle 0.212132 (expected 0.212132), side 0.000000 (expected 0.000000)
+ok    one undo takes the whole drag back
+ok    live-B: middle 0.212132 (expected 0.212132), side 0.106066 (expected 0.106066)
+ok    A to B and B to A are exchanged with equal power, as before
+ok    live-A-200: middle 0.212132 (expected 0.212132), side 0.212132 (expected 0.212132)
+ok    live-off: middle 0.212132 (expected 0.212132), side 0.106066 (expected 0.106066)
+ok    live-on-200: middle 0.212132 (expected 0.212132), side 0.212132 (expected 0.212132)
+ok    the boxes' edit: fades, equaliser, width, vintage
+ok    width: 1 boxes to drag
+ok    width-width: the box can be dragged
+ok    width-width: heard while the mouse is still down
+ok    width-width: exchanged as the same sound, with equal gain (ADR-0038)
+ok    width-width: the drag sets its last value, as one undo step
+ok    width-width: a drag that ends where it began is no step and changes nothing
+ok    width-width: one undo takes the whole drag back
+ok    width-width: a drag that ends where it began leaves Redo as it was
+ok    gain: 1 boxes to drag
+ok    gain-gain: the box can be dragged
+ok    gain-gain: heard while the mouse is still down
+ok    gain-gain: exchanged as the same sound, with equal gain (ADR-0038)
+ok    gain-gain: the drag sets its last value, as one undo step
+ok    gain-gain: a drag that ends where it began is no step and changes nothing
+ok    gain-gain: one undo takes the whole drag back
+ok    gain-gain: a drag that ends where it began leaves Redo as it was
+ok    fades: 4 boxes to drag
+ok    fades-fade-in: the box can be dragged
+ok    fades-fade-in: heard while the mouse is still down
+ok    fades-fade-in: exchanged as the same sound, with equal gain (ADR-0038)
+ok    fades-fade-in: the drag sets its last value, as one undo step
+ok    fades-fade-in: a drag that ends where it began is no step and changes nothing
+ok    fades-fade-in: one undo takes the whole drag back
+ok    fades-fade-in: a drag that ends where it began leaves Redo as it was
+ok    fades-fade-out: the box can be dragged
+ok    fades-fade-out: heard while the mouse is still down
+ok    fades-fade-out: exchanged as the same sound, with equal gain (ADR-0038)
+ok    fades-fade-out: the drag sets its last value, as one undo step
+ok    fades-fade-out: a drag that ends where it began is no step and changes nothing
+ok    fades-fade-out: one undo takes the whole drag back
+ok    fades-fade-out: a drag that ends where it began leaves Redo as it was
+ok    fades-tension-in: the box can be dragged
+ok    fades-tension-in: heard while the mouse is still down
+ok    fades-tension-in: exchanged as the same sound, with equal gain (ADR-0038)
+ok    fades-tension-in: the drag sets its last value, as one undo step
+ok    fades-tension-in: a drag that ends where it began is no step and changes nothing
+ok    fades-tension-in: one undo takes the whole drag back
+ok    fades-tension-in: a drag that ends where it began leaves Redo as it was
+ok    fades-tension-out: the box can be dragged
+ok    fades-tension-out: heard while the mouse is still down
+ok    fades-tension-out: exchanged as the same sound, with equal gain (ADR-0038)
+ok    fades-tension-out: the drag sets its last value, as one undo step
+ok    fades-tension-out: a drag that ends where it began is no step and changes nothing
+ok    fades-tension-out: one undo takes the whole drag back
+ok    fades-tension-out: a drag that ends where it began leaves Redo as it was
+ok    eq: 3 boxes to drag
+ok    eq-band-0-freq: the box can be dragged
+ok    eq-band-0-freq: heard while the mouse is still down
+ok    eq-band-0-freq: exchanged as the same sound, with equal gain (ADR-0038)
+ok    eq-band-0-freq: the drag sets its last value, as one undo step
+ok    eq-band-0-freq: a drag that ends where it began is no step and changes nothing
+ok    eq-band-0-freq: one undo takes the whole drag back
+ok    eq-band-0-freq: a drag that ends where it began leaves Redo as it was
+ok    eq-band-0-gain: the box can be dragged
+ok    eq-band-0-gain: heard while the mouse is still down
+ok    eq-band-0-gain: exchanged as the same sound, with equal gain (ADR-0038)
+ok    eq-band-0-gain: the drag sets its last value, as one undo step
+ok    eq-band-0-gain: a drag that ends where it began is no step and changes nothing
+ok    eq-band-0-gain: one undo takes the whole drag back
+ok    eq-band-0-gain: a drag that ends where it began leaves Redo as it was
+ok    eq-band-0-q: the box can be dragged
+ok    eq-band-0-q: heard while the mouse is still down
+ok    eq-band-0-q: exchanged as the same sound, with equal gain (ADR-0038)
+ok    eq-band-0-q: the drag sets its last value, as one undo step
+ok    eq-band-0-q: a drag that ends where it began is no step and changes nothing
+ok    eq-band-0-q: one undo takes the whole drag back
+ok    eq-band-0-q: a drag that ends where it began leaves Redo as it was
+ok    vintage: 2 boxes to drag
+ok    vintage-vintage-drive: the box can be dragged
+ok    vintage-vintage-drive: heard while the mouse is still down
+ok    vintage-vintage-drive: exchanged as the same sound, with equal gain (ADR-0038)
+ok    vintage-vintage-drive: the drag sets its last value, as one undo step
+ok    vintage-vintage-drive: a drag that ends where it began is no step and changes nothing
+ok    vintage-vintage-drive: one undo takes the whole drag back
+ok    vintage-vintage-drive: a drag that ends where it began leaves Redo as it was
+ok    vintage-vintage-mix: the box can be dragged
+ok    vintage-vintage-mix: heard while the mouse is still down
+ok    vintage-vintage-mix: exchanged as the same sound, with equal gain (ADR-0038)
+ok    vintage-vintage-mix: the drag sets its last value, as one undo step
+ok    vintage-vintage-mix: a drag that ends where it began is no step and changes nothing
+ok    vintage-vintage-mix: one undo takes the whole drag back
+ok    vintage-vintage-mix: a drag that ends where it began leaves Redo as it was
+ok    pitch-semitones: the box can be dragged
+ok    pitch-semitones: heard while the mouse is still down
+ok    pitch-semitones: another signal, exchanged with equal power as before
+ok    pitch-semitones: the drag sets its last value, as one undo step
+ok    pitch-semitones: a drag that ends where it began is no step and changes nothing
+ok    pitch-semitones: one undo takes the whole drag back
+ok    pitch-semitones: a drag that ends where it began leaves Redo as it was
+ok    pitch-cents: the box can be dragged
+ok    pitch-cents: heard while the mouse is still down
+ok    pitch-cents: another signal, exchanged with equal power as before
+ok    pitch-cents: the drag sets its last value, as one undo step
+ok    pitch-cents: a drag that ends where it began is no step and changes nothing
+ok    pitch-cents: one undo takes the whole drag back
+ok    pitch-cents: a drag that ends where it began leaves Redo as it was
+ok    the width box of effect 1 takes 200 %
+ok    playing, before sweep-short-loop: 15 % of one processor core, the interface's longest wait 17 ms
+ok    sweep-short-loop: 102 % of one processor core, the interface's longest wait 51 ms
+ok    sweep-short-loop: the box is at 0 %, the mouse still down
+ok    sweep-short-loop: 18 renders asked for, 18 heard before the mouse stopped, at most 1 at once
+ok    sweep-short-loop: never more than one render at once
+ok    sweep-short-loop: at least 10 steps are heard on the way
+ok    sweep-short-loop: the interface never waits 250 ms
+ok    sweep-short-loop: the last value is heard 79 ms after the mouse stopped
+ok    the width box of effect 1 takes 200 %
+ok    playing, before sweep-break: 16 % of one processor core, the interface's longest wait 16 ms
+ok    sweep-break: 100 % of one processor core, the interface's longest wait 49 ms
+ok    sweep-break: the box is at 0 %, the mouse still down
+ok    sweep-break: 18 renders asked for, 17 heard before the mouse stopped, at most 1 at once
+ok    sweep-break: never more than one render at once
+ok    sweep-break: at least 10 steps are heard on the way
+ok    sweep-break: the interface never waits 250 ms
+ok    sweep-break: the last value is heard 20 ms after the mouse stopped
+ok    the width box of effect 1 takes 200 %
+ok    playing, before sweep-tone: 15 % of one processor core, the interface's longest wait 16 ms
+ok    sweep-tone: 131 % of one processor core, the interface's longest wait 58 ms
+ok    sweep-tone: the box is at 0 %, the mouse still down
+ok    sweep-tone: 16 renders asked for, 15 heard before the mouse stopped, at most 1 at once
+ok    sweep-tone: never more than one render at once
+ok    sweep-tone: at least 10 steps are heard on the way
+ok    sweep-tone: the interface never waits 250 ms
+ok    sweep-tone: the last value is heard 59 ms after the mouse stopped
+ok    the width box of effect 1 takes 200 %
+ok    playing, before sweep-5min: 14 % of one processor core, the interface's longest wait 16 ms
+ok    sweep-5min: 192 % of one processor core, the interface's longest wait 64 ms
+ok    sweep-5min: the box is at 0 %, the mouse still down
+ok    sweep-5min: 2 renders asked for, 1 heard before the mouse stopped, at most 1 at once
+ok    sweep-5min: never more than one render at once
+ok    sweep-5min: the interface never waits 250 ms
+ok    sweep-5min: the last value is heard 2385 ms after the mouse stopped
+ok    the width box of effect 1 takes 200 %
+ok    playing, before jump-tone: 15 % of one processor core, the interface's longest wait 16 ms
+ok    jump-tone: the box is at 0 %, the mouse still down
+ok    jump-tone: 1 renders asked for, 0 heard before the mouse stopped, at most 1 at once
+ok    jump-tone: never more than one render at once
+ok    jump-tone: the interface never waits 250 ms
+ok    jump-tone: the last value is heard 57 ms after the mouse stopped
+ok    the width box of effect 1 takes 200 %
+ok    playing, before jump-break: 14 % of one processor core, the interface's longest wait 15 ms
+ok    jump-break: the box is at 0 %, the mouse still down
+ok    jump-break: 1 renders asked for, 0 heard before the mouse stopped, at most 1 at once
+ok    jump-break: never more than one render at once
+ok    jump-break: the interface never waits 250 ms
+ok    jump-break: the last value is heard 15 ms after the mouse stopped
+ok    the width box of effect 1 takes 200 %
+ok    the spectrogram is shown
+ok    a long file, 60 values in one drag of 4464 ms: 20 renders asked for, one at a time
+ok    the spectrogram is not rendered while the box is dragged
+ok    the last value of the drag is set
+ok    the spectrogram is rendered once, when the box is let go (1)
+ok    marker-start: heard while the mouse is still down
+ok    marker-start: the drag is one undo step
+ok    marker-start: one undo takes it back
+ok    marker-end: heard while the mouse is still down
+ok    marker-end: the drag is one undo step
+ok    marker-end: one undo takes it back
+ok    marker-slice: dragged with the mouse, it moves, as one undo step
+ok    sensitivity: there is a slider
+ok    sensitivity: dragged with the mouse it follows (100), as one undo step at most
+ok    the width box of effect 1 takes 200 %
+ok    the width box of effect 2 takes 50 %
+ok    two width stages: each box sets its own
+ok    chain-200-then-50: the device got the formula, largest difference 0.000000e-6 (100 %: bit for bit)
+ok    the width box of effect 2 takes 0 %
+ok    chain-200-then-0: at 0 % left and right are the same at the device, sample for sample
+ok    chain-200-then-0: the device got the formula, largest difference 0.000000e-6
+ok    the width box of effect 1 takes 0 %
+ok    chain-0-vintage: at 0 % left and right are the same at the device, sample for sample
+ok    the width box of effect 2 takes 0 %
+ok    chain-vintage-0: at 0 % left and right are the same at the device, sample for sample
+ok    the width box of effect 2 takes 0 %
+ok    chain-eq-0: at 0 % left and right are the same at the device, sample for sample
+ok    the width box of effect 1 takes 0 %
+ok    key-0: at 0 % left and right are the same at the device, sample for sample
+ok    key-0: middle 0.212132 (expected 0.212132), side 0.000000 (expected 0.000000)
+ok    the width box of effect 1 takes 200 %
+ok    key-held-keeps-0: at 0 % left and right are the same at the device, sample for sample
+ok    key-held-keeps-0: middle 0.212132 (expected 0.212132), side 0.000000 (expected 0.000000)
+ok    key-again-200: middle 0.212132 (expected 0.212132), side 0.212132 (expected 0.212132)
+ok    the width box of effect 1 takes 0 %
+ok    slice-key-B: middle 0.212132 (expected 0.212132), side 0.106066 (expected 0.106066)
+ok    the width box of effect 1 takes 0 %
+ok    the width is saved
+ok    opened again, the width is what was saved
+ok    stored-0: at 0 % left and right are the same at the device, sample for sample
+ok    stored-0: the device got the formula, largest difference 0.000000e-6
+ok    one channel: width is refused by name: Your edit cannot be played, exported or dragged out: stereo width applies to two channels; stage 6 has 1. Play and the keys give the ORIGINAL until that stage is switched off or undone.
+ok    one channel: nothing is exported as if it were widened
+width self-test: 0 failure(s)

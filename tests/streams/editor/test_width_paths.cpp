@@ -302,3 +302,85 @@ TEST_CASE ("D-59: stereo width reaches the device's two channels as the formula 
         }
     }
 }
+
+// ADR-0038: which exchanges may use the equal-gain curve. Two renders of a break-like and a pad-like sound are exchanged in the engine at the same
+// place, with both curves. The level over the 5 ms is compared with the two sounds' own: above both is a swell, below both a dip.
+// (A first version compared with the powers mixed in proportion. From 0 to -24 dB equal gain is 2.7 dB below that, yet always between the two.)
+TEST_CASE ("ADR-0038: gain, width, fades, equaliser and vintage exchange nearer to the sound's own level with equal gain; what moves a sound is not declared the same", "[editor][width][adr38]")
+{
+    auto pcm = std::make_shared<rd::SourcePcm>();
+    pcm->sampleRate = rate;
+    pcm->channels.assign (2, std::vector<float> ((std::size_t) (2 * frames)));
+    for (std::int64_t n = 0; n < 2 * frames; ++n)
+    {
+        const double t = (double) (n % 11025) / rate, x = 2 * pi * (double) n / rate;
+        const double pad = 0.08 * (std::sin (110 * x) + std::sin (220.7 * x + 1) + std::sin (331 * x + 2) + 0.5 * std::sin (1320 * x)), hit = 0.4 * noise (3, n) * std::exp (-t * 18) + 0.3 * std::sin (2 * pi * 60 * t) * std::exp (-t * 12);
+        const double side = 0.06 * std::sin (1050 * x) + 0.1 * noise (4, n) * std::exp (-t * 30);
+        pcm->channels[0][(std::size_t) n] = (float) (pad + hit + side);
+        pcm->channels[1][(std::size_t) n] = (float) (pad + hit - side);
+    }
+    struct Case { const char* name; std::vector<Command> before, after; bool same, holds; };
+    const auto eq = [] (const char* band) { return cmd ("eq-band", 0, 0, band); };
+    const Case cases[] = {
+        { "gain, 1 dB",                    { cmd ("gain", 0, 0, "0") },                                                     { cmd ("gain", 0, 0, "-1") }, true, true },
+        { "gain, 0 to -24 dB",             { cmd ("gain", 0, 0, "0") },                                                     { cmd ("gain", 0, 0, "-24") }, true, true },
+        { "width, 200 to 185 %",           { cmd ("effect-add", 0, 0, "Stereo width"), cmd ("width", 0, 0, "2") },          { cmd ("width", 0, 0, "1.85") }, true, true },
+        { "width, 200 to 0 %",             { cmd ("effect-add", 0, 0, "Stereo width"), cmd ("width", 0, 0, "2") },          { cmd ("width", 0, 0, "0") }, true, true },
+        { "fade out, 0.5 to 0.6 s",        { cmd ("fade-out", 22050, 0, "exponential") },                                   { cmd ("fade-out", 26460, 0, "exponential") }, true, true },
+        { "equaliser, 800 to 900 Hz",      { cmd ("effect-add", 0, 0, "Equaliser"), eq ("peak 800 12 1") },                 { eq ("peak 900 12 1") }, true, true },
+        { "equaliser, 200 to 4000 Hz",     { cmd ("effect-add", 0, 0, "Equaliser"), eq ("peak 200 12 1") },                 { eq ("peak 4000 12 1") }, true, true },
+        { "vintage SP-1200, drive +0.1",   { cmd ("effect-add", 0, 0, "Vintage sampler"), cmd ("vintage", 0, 0, "sp1200 0.3 0.8") }, { cmd ("vintage", 0, 0, "sp1200 0.4 0.8") }, true, true },
+        { "vintage SP-1200, mix 0 to 1",   { cmd ("effect-add", 0, 0, "Vintage sampler"), cmd ("vintage", 0, 0, "sp1200 0.3 0") },   { cmd ("vintage", 0, 0, "sp1200 0.3 1") }, true, true },
+        { "vintage SP-1200 to S1000",      { cmd ("effect-add", 0, 0, "Vintage sampler"), cmd ("vintage", 0, 0, "sp1200 0.3 1") },   { cmd ("vintage", 0, 0, "s1000 0.3 1") }, true, true },
+        { "pitch, 0 to 1 semitone",        {},                                                                               { cmd ("pitch", 1, 0, "0") }, false, false },
+        { "pitch, 0 to 5 cents",           {},                                                                               { cmd ("pitch", 0, 0, "5") }, false, false },
+        { "crop, start 0 to 1000",         {},                                                                               { cmd ("region", 1000, 2 * frames) }, false, false },
+    };
+    for (const auto& c : cases)
+    {
+        INFO (c.name);
+        EditorController ctl (neutralFor (*pcm), pcm);
+        for (const auto& x : c.before) REQUIRE (ctl.apply (x).kind != Applied::Kind::refused);
+        const auto ra = ctl.recipe();
+        for (const auto& x : c.after) REQUIRE (ctl.apply (x).kind == Applied::Kind::recipe);
+        const auto rb = ctl.recipe();
+        CHECK (sameSoundSamePlace (ra, rb) == c.same);
+        const auto a = EditorDocument::processedClip (pcm, ra, rate, 1), b = EditorDocument::processedClip (pcm, rb, rate, 1);
+        REQUIRE (a.ok()); REQUIRE (b.ok());
+        double worst[2] { 0, 0 };
+        for (const int curve : { 0, 1 })           // 0 equal power, 1 equal gain
+            for (std::int64_t block = 12; block < 150; block += 7)
+            {
+                const std::int64_t at = block * 512;
+                sv::engine::AuditionEngine e;
+                e.prepare (rate, 512);
+                std::vector<float> l (512), r (512);
+                float* out[2] { l.data(), r.data() };
+                e.play (*a, false, at - 512);
+                e.process (out, 2, 512);           // its own fade in is over after 5 ms
+                if (curve == 1) e.exchange (*b, false, at); else e.play (*b, false, at);
+                e.process (out, 2, 512);
+                double got = 1e-9, first = 1e-9, second = 1e-9;
+                for (int i = 40; i < 181; ++i)     // the middle of the 220 frames
+                {
+                    for (int ch = 0; ch < 2; ++ch)
+                    {
+                        const double x = (*a)->samples[(std::size_t) ((at + i) * 2 + ch)], y = (*b)->samples[(std::size_t) ((at + i) * 2 + ch)], z = out[ch][i];
+                        got += z * z; first += x * x; second += y * y;
+                    }
+                }
+                worst[curve] = std::max ({ worst[curve], 10 * std::log10 (got / std::max (first, second)), 10 * std::log10 (std::min (first, second) / got) });
+            }
+        std::printf ("exchange: %-30s at most %5.2f dB above or below both sounds with equal power, %5.2f dB with equal gain%s\n", c.name, worst[0], worst[1], c.same ? "" : "  (not declared the same: equal power is used)");
+        if (c.holds) { CHECK (worst[1] <= worst[0]); if (std::string (c.name) != "equaliser, 200 to 4000 Hz") CHECK (worst[1] < 0.5); }   // that jump: 1.5 dB, against 2.2
+        else CHECK (worst[1] > worst[0]);      // these are better left with equal power
+    }
+    // the rest of what the engine must not be told is the same
+    const auto plain = neutralFor (*pcm);
+    CHECK (sameSoundSamePlace (plain, plain));
+    auto x = plain; x.region.endFrame -= 1; CHECK_FALSE (sameSoundSamePlace (plain, x));
+    x = plain; x.source.audioHash = "xxh3-128:00000000000000000000000000000000"; CHECK_FALSE (sameSoundSamePlace (plain, x));
+    x = plain; x.loop.enabled = ! x.loop.enabled; CHECK_FALSE (sameSoundSamePlace (plain, x));
+    rc::Effect filter; filter.algorithm = "tg.svf/1"; filter.params = rc::FilterParams {};
+    x = plain; x.effects.push_back (filter); CHECK_FALSE (sameSoundSamePlace (plain, x));
+}

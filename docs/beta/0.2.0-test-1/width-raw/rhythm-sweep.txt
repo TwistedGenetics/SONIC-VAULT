@@ -1,0 +1,13 @@
+FAIL sweep-short-loop: 15 steps of the side on the way from 200 to 0 %, longest gap 160 ms; values [200, 196, 183, 168, 155, 139, 127, 111, 98, 82, 69, 53, 41, 28, 12, 0]
+      sweep-short-loop: 15 exchanges change the middle, for 5.0 ms each, by at most 0.1242 = 41 % of its peak 0.300; largest step between two samples 0.0266 (the sound's own: 0.0188); above 5 kHz -83.4 dB (its own: -129.2); elsewhere 1.5e-08
+      sweep-short-loop: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.23596 = 39.4 % of the peak 0.599
+FAIL sweep-break: 14 steps of the side on the way from 200 to 0 %, longest gap 330 ms; values [200, 197, 183, 168, 157, 145, 122, 108, 93, 80, 48, 36, 28, 12, 0]
+      sweep-break: 12 exchanges change the middle, for 5.0 ms each, by at most 0.0880 = 14 % of its peak 0.649; largest step between two samples 0.6922 (the sound's own: 0.6922); above 5 kHz -16.6 dB (its own: -16.6); elsewhere 9.8e-05
+      sweep-break: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.08636 = 11.5 % of the peak 0.751
+FAIL sweep-tone: 15 steps of the side on the way from 200 to 0 %, longest gap 210 ms; values [200, 197, 180, 165, 151, 137, 121, 108, 94, 80, 61, 48, 34, 20, 1, 0]
+      sweep-tone: 15 exchanges change the middle, for 5.0 ms each, by at most 0.1243 = 41 % of its peak 0.300; largest step between two samples 0.0266 (the sound's own: 0.0188); above 5 kHz -83.5 dB (its own: -132.7); elsewhere 1.5e-08
+      sweep-tone: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.24369 = 40.7 % of the peak 0.599
+FAIL sweep-5min: 3 steps of the side on the way from 200 to 0 %, longest gap 1530 ms; values [200, 197, 54, 0]
+      sweep-5min: 3 exchanges change the middle, for 5.0 ms each, by at most 0.1243 = 41 % of its peak 0.300; largest step between two samples 0.0266 (the sound's own: 0.0188); above 5 kHz -83.8 dB (its own: -132.7); elsewhere 1.3e-08
+      sweep-5min: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.24395 = 40.7 % of the peak 0.599
+4 sweeps, 4 FAIL

@@ -360,9 +360,28 @@ void EditorHost::recipeChangedWhilePlaying()
     }
     if (playingOriginal && playingSlice < 0) return;   // the original does not depend on the edit
     const int wanted = ++replayWanted;
+    if (valueDragging) { replayInRhythm(); return; }   // a sweep is heard on its way, not only where it pauses
     juce::Timer::callAfterDelay (120, [safe = juce::Component::SafePointer<EditorHost> (this), wanted]
     {
         if (safe != nullptr && safe->replayWanted == wanted && safe->transportPlaying()) safe->play (safe->playingSlice, true);
+    });
+}
+
+// D-59: while a rack box moves, the newest value is rendered every replayRhythmMs. One render runs; what changes meanwhile waits as
+// "the recipe as it is then", so nothing piles up: a render longer than the rhythm sets the pace, and the last value is always heard.
+void EditorHost::replayInRhythm()
+{
+    if (replayRunning != 0 || replayArmed) return;   // its end, or the timer, takes the newest value
+    replayArmed = true;
+    const auto since = (int) std::min<juce::uint32> (replayRhythmMs, juce::Time::getMillisecondCounter() - replayAt);
+    juce::Timer::callAfterDelay (std::max (1, replayRhythmMs - since), [safe = juce::Component::SafePointer<EditorHost> (this)]
+    {
+        if (safe == nullptr) return;
+        safe->replayArmed = false;
+        if (safe->replayRunning != 0 || ! safe->auditionPending() || ! safe->transportPlaying()) return;
+        if (! safe->hearsOriginal() && ! safe->window.content().refusals.empty()) return;
+        safe->replayRhythmic = true;
+        safe->play (safe->playingSlice, true);
     });
 }
 
@@ -403,12 +422,17 @@ void EditorHost::play (int slice, bool keepPosition)
     }
     const int editsBefore = replayWanted;
     ++playRendersAsked;
+    const bool rhythmic = std::exchange (replayRhythmic, false);
+    replayRunning = generation;
+    replayAt = juce::Time::getMillisecondCounter();
     auto gen = renderGeneration;
     juce::Component::SafePointer<EditorHost> safe (this);
-    model.startWorker ([safe, gen, generation, processed, slice, keepPosition, editsBefore, rec = std::move (r), pcm = doc->pcm(), rate, clipId]
+    model.startWorker ([safe, gen, generation, processed, slice, keepPosition, editsBefore, rhythmic, load = renderLoad, rec = r, pcm = doc->pcm(), rate, clipId]
     {
         engine::ClipPtr clip;
         std::string error;
+        const int running = ++load->now;
+        for (int m = load->most; running > m && ! load->most.compare_exchange_weak (m, running);) {}
         if (processed || slice >= 0)
         {
             // a newer play, a stop or closing the window cancels this render (polled between its stages)
@@ -422,29 +446,39 @@ void EditorHost::play (int slice, bool keepPosition)
             if (made) clip = *made; else error = made.error().message;
         }
         else clip = editor::EditorDocument::originalClip (*pcm, rate, clipId);
-        juce::MessageManager::callAsync ([safe, gen, generation, clip, error, processed, slice, keepPosition, editsBefore]
+        --load->now;
+        juce::MessageManager::callAsync ([safe, gen, generation, clip, error, processed, slice, keepPosition, editsBefore, rhythmic, rec]
         {
+            if (safe != nullptr && safe->replayRunning == generation) safe->replayRunning = 0;
             if (safe == nullptr || gen->load() != generation) return;   // closed, or a newer play replaced it
             safe->renderPending = false;
             if (! clip) { safe->showTransport(); safe->failed ("Could not play", error); return; }
             std::int64_t from = 0;
+            bool same = false, keepsPlace = true;
             if (keepPosition)
             {
                 if (! safe->transportPlaying()) { safe->showTransport(); return; }   // it ended meanwhile: nothing starts by itself
                 from = (std::int64_t) std::llround (safe->model.positionSeconds() * clip->sampleRate);
-                if (from < 0 || from >= clip->frames()) from = 0;
+                if (from < 0 || from >= clip->frames()) { from = 0; keepsPlace = false; }
+                same = keepsPlace && processed && ! safe->playingOriginal && slice == safe->playingSlice && safe->playingRecipe && editor::sameSoundSamePlace (*safe->playingRecipe, rec);
             }
             ++safe->auditionRendersStarted;
             safe->replayHeard = editsBefore;
             safe->playingSlice = slice;
+            safe->playingRecipe = rec;
             safe->playingOriginal = ! processed;
             safe->playingClipId = clip->sampleId;
             safe->playingSeconds = clip->sampleRate > 0 ? (double) clip->frames() / clip->sampleRate : 0;
-            safe->model.playEditorClip (clip, safe->model.looping(), from);
+            if (same) { ++safe->exchangesMade; safe->model.exchangeEditorClip (clip, safe->model.looping(), from); }
+            else safe->model.playEditorClip (clip, safe->model.looping(), from);
             safe->startSeen = false;
             safe->startWaitTicks = 0;
             safe->startTimerHz (30);
-            if (safe->replayWanted != editsBefore) safe->recipeChangedWhilePlaying();   // edited while this was rendered
+            if (safe->replayWanted != editsBefore)   // edited while this was rendered
+            {
+                if (rhythmic || safe->valueDragging) safe->replayInRhythm();
+                else safe->recipeChangedWhilePlaying();
+            }
         });
     });
 }
