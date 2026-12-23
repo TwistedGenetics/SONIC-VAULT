@@ -2244,6 +2244,8 @@ juce::String Browser::getTooltip()
     juce::String tip = juce::String::fromUTF8 (r->filename.c_str()) + "\n" + juce::String::fromUTF8 (r->libraryName.c_str())
                      + (r->folder.empty() ? juce::String() : juce::String::fromUTF8 (" \xE2\x80\xBA ") + juce::String::fromUTF8 (r->folder.c_str()).replace ("/", juce::String::fromUTF8 (" \xE2\x80\xBA ")));
     if (! r->contentType.empty() && r->contentType != "unknown") tip << "\nType: " << juce::String (r->contentType).replace ("_", " ");
+    if (r->status == "virtual" && drawsWaveforms())
+        if (const auto edit = model.editedWaveform (*r, 1); ! edit.levels && ! edit.note.empty()) tip << "\n" << juce::String::fromUTF8 (edit.note.c_str());
     return tip;
 }
 

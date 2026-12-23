@@ -763,7 +763,15 @@ void SaveAndAddSelfTest::Impl::steps()
             const auto a = waveOf (G, "Without its source"), f = waveOf (G, "Fade too long");
             check (a.levels == nullptr && a.note == "No waveform: its source file is not available", "a source that is not there: " + a.note);
             check (f.levels == nullptr && f.note.rfind ("This edit cannot be drawn: The fade out (", 0) == 0, "an edit that cannot be rendered: " + f.note);
+            const auto tile = list (G).boundsOfRow (0).reduced (12, 10);        // the waveform's place in a tile is as wide as this and 64 px high
+            for (const auto& e : { a, f })
+            {
+                const auto words = waveNoteLayout (juce::String::fromUTF8 (e.note.c_str()), (float) tile.getWidth(), col (C::ink2));
+                check (words.getHeight() <= theme().size (S::tileWaveHeight), "all of it is read in a tile, over " + std::to_string (words.getNumLines()) + " lines");
+            }
+            list (G).setScrollPosition (100000);                              // the second row of tiles in full
             snap ("save-add-9-no-waveform.png");
+            list (G).setScrollPosition (0);
             std::error_code ec;
             fs::rename (away, other, ec);
             check (bytesOf (other) == otherBefore, "(the source is back, unchanged)");
