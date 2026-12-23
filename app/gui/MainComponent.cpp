@@ -89,6 +89,7 @@ MainComponent::MainComponent (AppModel& m)
     addChildComponent (*halvesDivider);
     upperPath.onGo = [this] (const Source& s) { goTo (ListId::library, s); };
     lowerPath.onGo = [this] (const Source& s) { goTo (ListId::groups, s); };
+    lowerBrowser.onEditorTileDropped = [this] (std::int64_t token, std::int64_t node) { if (onEditorTileDropped) onEditorTileDropped (token, node); };
     lowerBrowser.onOpenVirtual = [this] { if (onOpenEditor) onOpenEditor(); };
     // SV-R26: the panel updates are timed so a long interface interval can be tied to them.
     model.onResults = [this] { StallScope s ("update browser"); syncChromeToSource(); browserPanel.updateFromModel(); if (groups) { lowerBrowser.updateFromModel(); upperPath.updateFromModel(); lowerPath.updateFromModel(); } top.updateFromModel(); if (packBuilder) packBuilder->repaint(); };
@@ -130,10 +131,21 @@ MainComponent::MainComponent (AppModel& m)
 
 MainComponent::~MainComponent() { juce::Desktop::getInstance().removeGlobalMouseListener (&inputNoter); stopTimer(); model.onResults = model.onSelection = model.onData = model.onStatus = model.onTransport = model.onWaveforms = nullptr; }
 
+bool MainComponent::shouldDropFilesWhenDraggedExternally (const juce::DragAndDropTarget::SourceDetails& d, juce::StringArray& files, bool& canMoveFiles)
+{
+    canMoveFiles = false;
+    if (! DraggedItems::fromVar (d.description)) return false;
+    auto* list = dynamic_cast<Browser*> (d.sourceComponent.get());
+    if (list == nullptr) return false;
+    files = list->takeDraggedFiles();
+    return ! files.isEmpty();
+}
+
 // ---- two halves, one bar (D-61) --------------------------------------------------------------------------
 void MainComponent::setGroupsArea (bool on)
 {
     if (on == groupsArea()) return;
+    model.setGroupsBelow (on);
     if (on)
     {
         groups = std::make_unique<GroupsPanel> (model);

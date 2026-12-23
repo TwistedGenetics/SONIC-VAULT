@@ -218,6 +218,30 @@ Result<std::vector<AreaRow>> areaTree (const Organiser& o, Area area)
     catch (const db::Error& e) { return fail (errc::database, e.what()); }
 }
 
+std::vector<std::size_t> findRows (const std::vector<AreaRow>& rows, std::string_view search)
+{
+    std::vector<std::size_t> out;
+    const auto words = searchWords (search);
+    if (words.empty()) return out;
+    std::vector<std::vector<bool>> inside;                     // by depth: the words the row and what it is inside have
+    for (std::size_t i = 0; i < rows.size(); ++i)
+    {
+        const auto depth = (std::size_t) std::max (1, rows[i].depth);
+        inside.resize (std::min (inside.size(), depth - 1));
+        std::vector<bool> has = inside.empty() ? std::vector<bool> (words.size(), false) : inside.back();
+        const auto key = searchKey (rows[i].name), where = rows[i].pathText.empty() ? std::string() : searchKey (rows[i].pathText);
+        bool own = false;
+        for (std::size_t w = 0; w < words.size(); ++w)
+        {
+            if (key.find (words[w]) != std::string::npos) { own = true; has[w] = true; }
+            else if (where.find (words[w]) != std::string::npos) has[w] = true;
+        }
+        if (own && std::find (has.begin(), has.end(), false) == has.end()) out.push_back (i);
+        inside.push_back (std::move (has));
+    }
+    return out;
+}
+
 Result<std::vector<NodeId>> unreachableNodes (const Organiser& o)
 {
     try

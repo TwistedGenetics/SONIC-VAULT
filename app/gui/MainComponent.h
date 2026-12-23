@@ -28,7 +28,7 @@ class MeasurePanel;
 /** The Concept 2 main window: rail | sidebar | browser | inspector over the module rack and the
     audition strip. Panel sizes start at the theme tokens' sizes; dividers between panels resize
     them (drag) and collapse or restore them (double-click). */
-class MainComponent final : public juce::Component, private juce::Timer
+class MainComponent final : public juce::Component, public juce::DragAndDropContainer, private juce::Timer
 {
 public:
     explicit MainComponent (AppModel& m);
@@ -75,6 +75,8 @@ public:
     Sidebar& sidebarView() { return sidebar; }
     MeasurePanel& measurePanel() { return *measure; }
     void refreshAll();
+    /** Samples dragged out of the window become a drag of their files (into a DAW or the Finder); nothing is moved. */
+    bool shouldDropFilesWhenDraggedExternally (const juce::DragAndDropTarget::SourceDetails&, juce::StringArray& files, bool& canMoveFiles) override;
 
     enum class Panel { sidebar, inspector, rack };
     PanelLayout panelLayout() const { return layout; }

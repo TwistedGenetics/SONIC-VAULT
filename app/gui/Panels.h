@@ -3,6 +3,8 @@
 // sample browser, module rack and audition strip. The inspector is in Inspector.h.
 #include "AppModel.h"
 #include "Organisation.h"
+#include "OrgNodes.h"
+#include "LibraryDrop.h"
 #include "Theme.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -75,7 +77,9 @@ class Sidebar final : public juce::Component, public juce::TooltipClient, public
                       private juce::Timer
 {
 public:
-    explicit Sidebar (AppModel& m) : model (m) { setWantsKeyboardFocus (true); }   // D-51: Return renames the pressed row
+    explicit Sidebar (AppModel& m);                // D-51: Return renames the pressed row
+    void resized() override { placeLibraryDrop(); }
+    LibraryDrop& folderDrop() { return libraryDrop; }   // D-61: folders from Finder on Libraries (stream X)
     ~Sidebar() override;
     // Screen 04: drag and drop. Rows are dragged inside the sidebar; samples arrive as files (from the
     // browser, which drags the original files out, or from the Finder) and become references.
@@ -138,15 +142,7 @@ private:
     void showAddRootMenu();
     void openSmartFolderEditor (SmartFolderEditor::Setup setup);
     juce::Component* overlayOwner();
-    struct DropPlan
-    {
-        DragView::Mode mode = DragView::Mode::none;
-        std::optional<std::int64_t> parent;
-        std::optional<std::size_t> position;
-        std::int64_t target = 0;
-        float lineY = 0, lineX = 0;
-        juce::String title, hint;
-    };
+    std::optional<NodeRow> nodeRowAt (float y, bool wholeRow) const;
     DropPlan planNodeDrop (std::int64_t dragged, juce::Point<float> p, bool copy);
     DropPlan planSampleDrop (const std::vector<std::int64_t>& samples, juce::Point<float> p);
     DropPlan planVirtualDrop (const juce::var& tile, juce::Point<float> p);
@@ -166,21 +162,34 @@ private:
     AppModel& model;
     float scroll = 0;
     std::unique_ptr<juce::FileChooser> chooser;
+    LibraryDrop libraryDrop { model };
+    juce::Rectangle<int> libraryDropArea() const;       // from below the Libraries heading to the bottom, as far as it is in view
+    void placeLibraryDrop();
 };
 
-class Browser final : public juce::Component, public juce::TooltipClient, public juce::FileDragAndDropTarget, private juce::ScrollBar::Listener
+class Browser final : public juce::Component, public juce::TooltipClient, public juce::FileDragAndDropTarget, public juce::DragAndDropTarget, private juce::ScrollBar::Listener
 {
 public:
     /** One class, made twice (D-61): `list` is the one it shows, whichever is active. Every method that asks the model opens
         that list's scope first, and so does every callback that needs rows or the selection. */
     explicit Browser (AppModel& m, ListId list = ListId::library);
     ListId listShown() const { return which; }
-    // D-61: samples dropped on the Groups list are added to the folder it shows; the library's list takes no drops. Files
-    // stay where they are. A file the drag of this very list offers is in the folder already and is skipped.
+    // D-61: samples dropped on the Groups list go to the folder it shows (planned and done as a drop on that folder in the
+    // tree is: OrgNodes.h). The library's list takes no drops. Files stay where they are.
     bool isInterestedInFileDrag (const juce::StringArray&) override { return which == ListId::groups; }
     void fileDragMove (const juce::StringArray& files, int x, int y) override;
-    void fileDragExit (const juce::StringArray&) override { dropNote = {}; repaint(); }
+    void fileDragExit (const juce::StringArray&) override { endDrop(); }
     void filesDropped (const juce::StringArray& files, int x, int y) override;
+    bool isInterestedInDragSource (const SourceDetails&) override;
+    void itemDragMove (const SourceDetails&) override;
+    void itemDragExit (const SourceDetails&) override { endDrop(); }
+    void itemDropped (const SourceDetails&) override;
+    /** The sample editor's tile was dropped on the folder shown (doc 10). */
+    std::function<void (std::int64_t editorToken, std::int64_t node)> onEditorTileDropped;
+    /** The files behind the drag that runs, when it leaves the window; what cannot be offered is said in the status line. */
+    juce::StringArray takeDraggedFiles() { if (draggedLeftOut.isNotEmpty()) model.sayInStatusLine (draggedLeftOut.toStdString()); return draggedFiles; }
+    /** The rows a drag from row `index` carries: every chosen one when it is one of several, else that row. */
+    std::optional<DraggedItems> itemsToDrag (int index);
     /** What a drop here would do, as the person reads it during the drag; empty when nothing is dragged over the list. */
     juce::String dropText() const { return dropNote; }
     juce::String getTooltip() override;
@@ -237,15 +246,20 @@ private:
     AppModel& model;
     const ListId which;
     juce::String dropNote;
-    bool dropRefused = false;
+    bool dropRefused = false, dropCopies = false;
+    NodeRow shownNode();                                  // the folder shown, as a row that things are dropped on
+    void showDrop (const DropPlan& plan);
+    void endDrop() { dropNote = {}; repaint(); }
+    void doDrop (const DraggedItems& items, const DropPlan& plan);
     std::vector<std::int64_t> droppedSamples (const juce::StringArray& files);
-    void planDrop (const std::vector<std::int64_t>& samples);
     juce::ScrollBar scrollBar { true };
     double scrollY = 0;
     std::optional<double> wantedScroll;
     /** Makes the edit; when some of the samples are not in the list, only after the person has been told how many samples
         it changes and has agreed. */
     void editSelected (std::size_t n, const juce::String& what, std::function<void()> edit);
+    juce::StringArray draggedFiles;    // the files behind the drag that runs, should it leave the window; what is left out, said then
+    juce::String draggedLeftOut;
     bool dragStarted = false;
     int pressedInSelection = -1;       // a press on one of several chosen rows: it may start a drag of them all, so the click's
                                        // own selection waits for the release
