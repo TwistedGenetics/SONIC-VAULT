@@ -1,6 +1,6 @@
 # Delivery of the corrective round (D-57, section 10)
 
-**DRAFT until run 280 has finished.** An engineering test build, not an approved beta. Nothing was merged into `main`, no beta branch was made and
+**Mac build ready, 23 December 2026, 05:30 UTC; two of the five CI jobs still run (section 1).** An engineering test build, not an approved beta. Nothing was merged into `main`, no beta branch was made and
 nothing was run on the owner's computers.
 
 | # | Item | Where |
@@ -12,7 +12,7 @@ nothing was run on the owner's computers.
 | 5 | DSP-Lab | `DSP-LAB-VERIFICATION.md` in the candidate; section 1 |
 | 6 | Migration and recovery | `MIGRATION-EVIDENCE-D57.md` in the candidate; section 2 |
 | 7 | Checkpoint and roadmap | [CHECKPOINT.md](../../parallel/CHECKPOINT.md); section 5 |
-| 8 | Mac DMG and SHA-256 | Section 3 (after run 280) |
+| 8 | Mac DMG and SHA-256 | Section 3 |
 | 9 | Focused retest | `OWNER-RETEST-CHECKLIST.md` in the candidate |
 | 10 | Open decisions and limits | Section 4; `KNOWN-LIMITATIONS.md` in the candidate |
 
@@ -30,7 +30,18 @@ function, `TopBar::removeFilter`, with the same behaviour; the app checks below 
 | ThreadSanitizer, AddressSanitizer | no report (scan and editor work; see `fixes/`) |
 | Reference screens | 5 of 7 pass; `main-grid-search` and `main-grid-analysis` await the owner's approval of the new look |
 
-macOS, Windows, and Linux in CI: after run 280.
+CI run 280 of `3e40c8d6`:
+
+| Job | Result |
+|---|---|
+| macOS, app and 832 tests | 4 fail, the intended ones. All app self-tests: 0 failed. DMG check passed. The two screens above differ |
+| Windows, libraries and tests | the same 4 |
+| Linux, app and screens | app self-tests 0 failed; the two screens |
+| macOS ThreadSanitizer | running; on `b8bbeeae` (same product code but `removeFilter`) only the same 4, no report |
+| Linux sanitizers | running; on `b8bbeeae` stopped by its time limit before the end |
+
+Not run on the Mac of the CI: the editor window inside the display at 115 % (its display is too small) and one keyboard check of the selection
+(Command-A and Escape with the keyboard in the sidebar). Both pass on Linux.
 
 ## 2. Migration and recovery
 
@@ -40,7 +51,13 @@ owner's real library.
 
 ## 3. The Mac build
 
-After run 280.
+- **File:** `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-3e40c8d6-macOS.dmg`
+- **SHA-256:** `a69146ff293a01e1845f4000b3651c8c783fc0868c65ec0154d0da1f62b184dc`
+- **Where:** <https://github.com/TwistedGenetics/SONIC-VAULT/actions/runs/51250512302>, "Artifacts", `SONIC-VAULT-macOS-test-build` (a ZIP, 9.9 MB, with
+  the DMG in it; the SHA-256 above is that of the DMG)
+- **Commit shown by the app:** `3e40c8d6f4c6`. Schema 14. Apple silicon. Unsigned: macOS asks at the first start.
+- The packaged app was started from the DMG in CI, opened libraries of schemas 2 to 7 with a backup and refused a newer one unchanged.
+- Runs 278 and 279 (`06294e4a`, `b8bbeeae`) failed because of faults in our own tests; do not use their files.
 
 ## 4. Open
 
