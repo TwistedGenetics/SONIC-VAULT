@@ -14,6 +14,7 @@
 #include <CDSPResampler.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
 namespace sv::render {
@@ -502,6 +503,22 @@ Result<RenderedAudio> renderAudio (const SourcePcm& src, const Recipe& r, const 
         for (std::int64_t i = 0; i < n; ++i) o[i] = (double) in[i];
     }
     return renderRegion (std::move (out), r, cancelled);
+}
+
+std::string inPlainWords (const Error& e, const Recipe& r)
+{
+    if (e.code != "fade_too_long" || r.source.sampleRate <= 0) return e.message;
+    const bool in = e.message.rfind ("fade_in", 0) == 0;
+    const double rate = (double) r.source.sampleRate;
+    const double fade = (double) (in ? r.envelope.fadeIn.frames : r.envelope.fadeOut.frames) / rate, sound = (double) outputFrames (r) / rate;
+    char a[64], b[64];
+    for (int digits = 2; digits <= 6; ++digits)      // enough digits that the two never read the same
+    {
+        std::snprintf (a, sizeof a, "%.*f", digits, fade);
+        std::snprintf (b, sizeof b, "%.*f", digits, sound);
+        if (std::string_view (a) != b) break;
+    }
+    return std::string ("The fade ") + (in ? "in" : "out") + " (" + a + " s) is longer than the sound (" + b + " s).";
 }
 
 Result<void> checkSource (const contracts::PcmInfo& info, const Recipe& r, const RenderOptions& options)
