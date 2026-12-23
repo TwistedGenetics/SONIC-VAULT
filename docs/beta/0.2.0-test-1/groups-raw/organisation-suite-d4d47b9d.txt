@@ -1,0 +1,117 @@
+[svrun] 16:33:47 waiting for slot (c-groups)
+[svrun] 16:33:47 running (c-groups)
+Randomness seeded to: 348350723
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+sv_tests_organisation is a Catch2 v3.8.1 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+SV-R26: a smart folder matching Any over a large scope is evaluated off the
+        calling thread, with the same results
+-------------------------------------------------------------------------------
+../../tests/streams/organisation/test_organiser.cpp:1019
+...............................................................................
+
+../../tests/streams/organisation/test_organiser.cpp:1054: warning:
+  Any over 60,000 rows (8923 results): evaluated on the calling thread 430.66
+  ms; start() on the calling thread 0.078591 ms; on the worker 444.275 ms
+  (sandbox, not a benchmark)
+
+-------------------------------------------------------------------------------
+SV-R26: checking, restoring, undoing and redoing a 50,000-item organisation run
+        on a worker with progress; a cancelled restore changes nothing
+-------------------------------------------------------------------------------
+../../tests/streams/organisation/test_worker.cpp:30
+...............................................................................
+
+../../tests/streams/organisation/test_worker.cpp:227: warning:
+  50,000 items (sandbox, not a benchmark): check started in 8.11898 ms, done
+  after 1493.03 ms; restore started in 0.077764 ms, done after 2302.89 ms;
+  removing 12,500 references, undo on the worker started in 0.070872 ms, done
+  after 456.811 ms; redo started in 0.071339 ms, done after 279.946 ms; the
+  same undo on the calling thread 450.106 ms
+
+-------------------------------------------------------------------------------
+Undo property: 40 seeded sequences of 250 organisation commands; every undo and
+               redo gives the tables exactly as recorded; no library file
+               changes
+-------------------------------------------------------------------------------
+../../tests/streams/organisation/test_undo_property.cpp:665
+...............................................................................
+
+../../tests/streams/organisation/test_undo_property.cpp:675: warning:
+  40 sequences, 8816 commands, 4493 recorded steps, 4881 undos, 2762 redos
+  (refused with nothing to undo or redo: 170 and 420), longest history 134
+  steps, steps dropped at the bound of 200: 0
+  recorded steps of commands run, by command: addItems 408/833; batch 204/298;
+  collapse 0/219; collectionRoundTrip 73/134; create 399/708; createSmartFolder
+  161/232; deleteSavedSearch 36/73; duplicate 146/219; editVirtualSample 233/
+  363; importIcon 103/146; makeIndependent 34/236; makeSlices 108/292; move
+  156/485; moveItems 199/505; moveSavedSearch 16/149; moveToRecentlyDeleted
+  130/139; putBack 81/203; remove 154/238; removeItems 156/306;
+  removePendingItems 59/156; rename 201/304; renameSavedSearch 71/138;
+  replaceDetectedMarkers 112/151; resolvePending 0/75; restoreAddAsGroup 132/
+  134; restoreReplace 63/76; saveSearch 196/214; saveSliceMarkers 288/314;
+  saveSliceVersions 71/210; setColour 95/189; setDescription 128/225; setIcon
+  98/205; setItemDisplayName 74/194; setSavedSearchQuery 62/164; setSmartQuery
+  46/145; writeBackup 0/144;
+
+-------------------------------------------------------------------------------
+Undo property: 3 seeded sequences of 900 organisation commands pass the bound
+               of 200 undo steps and stay exact
+-------------------------------------------------------------------------------
+../../tests/streams/organisation/test_undo_property.cpp:679
+...............................................................................
+
+../../tests/streams/organisation/test_undo_property.cpp:687: warning:
+  3 sequences, 2409 commands, 1633 recorded steps, 1245 undos, 642 redos
+  (refused with nothing to undo or redo: 7 and 111), longest history 367 steps,
+  steps dropped at the bound of 200: 432
+  recorded steps of commands run, by command: addItems 169/241; batch 62/80;
+  collapse 0/77; collectionRoundTrip 24/34; create 139/185; createSmartFolder
+  43/55; deleteSavedSearch 16/16; duplicate 46/55; editVirtualSample 56/96;
+  importIcon 13/35; makeIndependent 42/63; makeSlices 40/75; move 78/131;
+  moveItems 103/146; moveSavedSearch 34/55; moveToRecentlyDeleted 26/28;
+  putBack 20/56; remove 45/50; removeItems 70/82; removePendingItems 35/42;
+  rename 74/89; renameSavedSearch 30/41; replaceDetectedMarkers 32/46;
+  resolvePending 0/22; restoreAddAsGroup 67/71; restoreReplace 11/15;
+  saveSearch 48/49; saveSliceMarkers 82/88; saveSliceVersions 47/64; setColour
+  39/59; setDescription 24/48; setIcon 41/63; setItemDisplayName 21/44;
+  setSavedSearchQuery 30/36; setSmartQuery 26/41; writeBackup 0/31;
+
+-------------------------------------------------------------------------------
+SV-ENG-005: a scan of 1,000 files after a removal numbers them above the ids
+            kept back
+-------------------------------------------------------------------------------
+../../tests/streams/organisation/test_removed_samples.cpp:181
+...............................................................................
+
+../../tests/streams/organisation/test_removed_samples.cpp:201: warning:
+  scan of 1,000 files: 16818.6 ms
+
+-------------------------------------------------------------------------------
+Destinations: measured on 5,000 nodes
+-------------------------------------------------------------------------------
+../../tests/streams/organisation/test_groups.cpp:305
+...............................................................................
+
+../../tests/streams/organisation/test_groups.cpp:336: warning:
+  5,000 nodes, best of 5 (development workspace, not a benchmark): the whole
+  list 5.40487 ms; a search of three words 7.44068 ms; the Groups tree 4.42765
+  ms
+
+-------------------------------------------------------------------------------
+Icon import: the limits, and files that promise more than they hold
+-------------------------------------------------------------------------------
+../../tests/streams/organisation/test_icon_import.cpp:188
+...............................................................................
+
+../../tests/streams/organisation/test_icon_import.cpp:200: warning:
+  8192 x 8192 pixels to an icon: 667.361 ms (development workspace, not a
+  benchmark)
+
+===============================================================================
+All tests passed (45263 assertions in 137 test cases)
+
+[svrun] rc=0 in 92s (c-groups)

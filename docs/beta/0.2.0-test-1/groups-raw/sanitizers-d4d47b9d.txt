@@ -1,0 +1,34 @@
+[svrun] 16:35:19 waiting for slot (c-asan)
+[svrun] 16:35:54 running (c-asan)
+Filters: [groups],[png]
+Randomness seeded to: 1208983960
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+t is a Catch2 v3.8.1 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+Icon import: the limits, and files that promise more than they hold
+-------------------------------------------------------------------------------
+/tmp/eng/roll/asan/test_icon_import_200000.cpp:188
+...............................................................................
+
+/tmp/eng/roll/asan/test_icon_import_200000.cpp:200: warning:
+  8192 x 8192 pixels to an icon: 3242.37 ms (development workspace, not a
+  benchmark)
+
+-------------------------------------------------------------------------------
+Destinations: measured on 5,000 nodes
+-------------------------------------------------------------------------------
+/home/claude/sv-wt/int-B/tests/streams/organisation/test_groups.cpp:305
+...............................................................................
+
+/home/claude/sv-wt/int-B/tests/streams/organisation/test_groups.cpp:336: warning:
+  5,000 nodes, best of 5 (development workspace, not a benchmark): the whole
+  list 32.0728 ms; a search of three words 30.3385 ms; the Groups tree 23.6526
+  ms
+
+===============================================================================
+All tests passed (1702 assertions in 31 test cases)
+
+[svrun] rc=0 in 167s (c-asan)

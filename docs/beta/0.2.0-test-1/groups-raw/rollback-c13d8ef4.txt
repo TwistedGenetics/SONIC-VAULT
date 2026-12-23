@@ -1,0 +1,140 @@
+[svrun] 15:38:53 waiting for slot (c-rollback)
+[svrun] 15:45:04 running (c-rollback)
+680f00ad4e873dadecfdcf8b63499976a16a98d501070da9275f108447b2d4b5  /tmp/eng/roll/old
+f1a0074799fe828d56b60657583cca38b1a7d81a0f1f4f8f5784da5aa1d4accf  /tmp/eng/roll/new
+a00fda2d98e9e385f62647314be710f7e6269393db85ea15ea34153d3dc6d6d4  /home/claude/sv-wt/int3/build/local-gui/modules/libsv_virtual.a
+int3's modules are 3e40c8d6's
+c13d8ef4f684448b44c92adf4aa35e5d48fd46d4
+==== old make
+make: 0 failure(s)
+exit 0
+==== new use
+ok   opened by the new code: every stored row, the undo history and the schema as 3e40c8d6 left them
+ok   all 16 nodes are in an area (20 rows)
+ok   no icon in use is listed as unused
+ok   showing the areas and searching stores nothing
+ok   a step undone in 3e40c8d6 is redone
+ok   all 25 steps made by 3e40c8d6 undone
+ok   and redone: every row the same once the closed folder is closed again (closing is no undo step, D-39; 3e40c8d6 does the same: redo.log)
+ok   a 3000 x 1500 PNG is stored as 1024 x 512
+use: 0 failure(s)
+exit 0
+==== old back
+ok   opened by 3e40c8d6 again: every stored row as the new code left it
+ok   the tree is the same
+---- folder on level 16 with 3e40c8d6's code
+     where it is (label): works
+     samples listed: works
+     a sample added: works
+ok   nothing else changed, and undo gives back every row
+     rename: works
+ok   nothing else changed, and undo gives back every row
+     own icon: works
+ok   nothing else changed, and undo gives back every row
+     a folder made in it: refused (depth_limit) "Folders can be nested up to 16 levels deep."
+ok   nothing else changed, and undo gives back every row
+     moved to the top level: works
+ok   nothing else changed, and undo gives back every row
+     a small folder moved into it: refused (depth_limit) "Folders can be nested up to 16 levels deep; this move would make 17."
+ok   nothing else changed, and undo gives back every row
+     duplicated: works
+ok   nothing else changed, and undo gives back every row
+     deleted: works
+ok   nothing else changed, and undo gives back every row
+---- folder on level 17 with 3e40c8d6's code
+     where it is (label): works
+     samples listed: works
+     a sample added: works
+ok   nothing else changed, and undo gives back every row
+     rename: works
+ok   nothing else changed, and undo gives back every row
+     own icon: works
+ok   nothing else changed, and undo gives back every row
+     a folder made in it: refused (depth_limit) "Folders can be nested up to 16 levels deep."
+ok   nothing else changed, and undo gives back every row
+     moved to the top level: works
+ok   nothing else changed, and undo gives back every row
+     a small folder moved into it: refused (depth_limit) "Folders can be nested up to 16 levels deep; this move would make 18."
+ok   nothing else changed, and undo gives back every row
+     duplicated: works
+ok   nothing else changed, and undo gives back every row
+     deleted: works
+ok   nothing else changed, and undo gives back every row
+---- folder on level 18 with 3e40c8d6's code
+     where it is (label): refused (damaged)
+     samples listed: works
+     a sample added: works
+ok   nothing else changed, and undo gives back every row
+     rename: works
+ok   nothing else changed, and undo gives back every row
+     own icon: works
+ok   nothing else changed, and undo gives back every row
+     a folder made in it: refused (depth_limit) "Folders can be nested up to 16 levels deep."
+ok   nothing else changed, and undo gives back every row
+     moved to the top level: works
+ok   nothing else changed, and undo gives back every row
+     a small folder moved into it: refused (depth_limit) "Folders can be nested up to 16 levels deep; this move would make 19."
+ok   nothing else changed, and undo gives back every row
+     duplicated: works
+ok   nothing else changed, and undo gives back every row
+     deleted: works
+ok   nothing else changed, and undo gives back every row
+---- folder on level 30 with 3e40c8d6's code
+     where it is (label): refused (damaged)
+     samples listed: works
+     a sample added: works
+ok   nothing else changed, and undo gives back every row
+     rename: works
+ok   nothing else changed, and undo gives back every row
+     own icon: works
+ok   nothing else changed, and undo gives back every row
+     a folder made in it: refused (depth_limit) "Folders can be nested up to 16 levels deep."
+ok   nothing else changed, and undo gives back every row
+     moved to the top level: works
+ok   nothing else changed, and undo gives back every row
+     a small folder moved into it: refused (depth_limit) "Folders can be nested up to 16 levels deep; this move would make 31."
+ok   nothing else changed, and undo gives back every row
+     duplicated: works
+ok   nothing else changed, and undo gives back every row
+     deleted: works
+ok   nothing else changed, and undo gives back every row
+---- the whole library with 3e40c8d6's code
+     the divider with 30 levels reordered: refused (depth_limit)
+     the divider with 30 levels duplicated: works
+     the divider with 30 levels deleted: works
+ok   after undo every row the same
+     backup made: works
+     that backup read again: refused (damaged) "The file's structure is invalid: node 01a2a393-ff31-7e4a-8645-72a9919ec6fc is nested deeper than 16 levels."
+     backup file written: refused (damaged)
+ok   its 5 own icons are in the backup
+ok   restored the same
+ok   every stored icon is read by 3e40c8d6's decoder with its limits
+ok   after undo every row the same
+ok   all 61 steps, the new code's too, undone by 3e40c8d6
+ok   and redone: every row the same once the closed folder is closed again
+back: 0 failure(s)
+exit 0
+==== new again
+ok   opened by the new code once more: every row the same
+ok   the destinations used last are kept
+again: 0 failure(s)
+exit 0
+==== icons
+/tmp/eng/roll/fix/big-3000x1500.png (107 KB file): 1024 x 512, 188 KB stored, 181 ms, peak memory grew by 18704 KB
+/tmp/eng/roll/fix/big-interlaced.png (4519 KB file): 1024 x 866, 226 KB stored, 257 ms, peak memory grew by 32140 KB
+/tmp/eng/roll/fix/8192.png (338 KB file): 1024 x 1024, 58 KB stored, 1393 ms, peak memory grew by 37520 KB
+/tmp/eng/roll/fix/8192i.png (2967 KB file): 1024 x 1024, 58 KB stored, 1444 ms, peak memory grew by 39812 KB
+big-3000x1500 opacity: largest difference 0.500; colour where opacity stored > 0: 0.500 (of 255; rounding alone is up to 0.5)
+big-interlaced opacity: largest difference 0.500; colour where opacity stored > 0: 0.500 (of 255; rounding alone is up to 0.5)
+==== tree
+  100 nodes, all open       : 100 rows; the interface's loop 0.1 ms; areaTree (all nodes, open or not) 0.2 ms
+  100 nodes, folders closed : 11 rows; the interface's loop 0.1 ms; areaTree (all nodes, open or not) 0.2 ms
+  500 nodes, all open       : 500 rows; the interface's loop 0.7 ms; areaTree (all nodes, open or not) 0.7 ms
+  500 nodes, folders closed : 55 rows; the interface's loop 0.4 ms; areaTree (all nodes, open or not) 0.7 ms
+ 1000 nodes, all open       : 1000 rows; the interface's loop 1.4 ms; areaTree (all nodes, open or not) 0.9 ms
+ 1000 nodes, folders closed : 110 rows; the interface's loop 0.5 ms; areaTree (all nodes, open or not) 0.8 ms
+ 2000 nodes, all open       : 2000 rows; the interface's loop 5.0 ms; areaTree (all nodes, open or not) 1.7 ms
+ 2000 nodes, folders closed : 220 rows; the interface's loop 1.0 ms; areaTree (all nodes, open or not) 1.6 ms
+ 5000 nodes, all open       : 5000 rows; the interface's loop 29.5 ms; areaTree (all nodes, open or not) 5.1 ms
+ 5000 nodes, folders closed : 550 rows; the interface's loop 3.4 ms; areaTree (all nodes, open or not) 4.5 ms
+[svrun] rc=0 in 35s (c-rollback)

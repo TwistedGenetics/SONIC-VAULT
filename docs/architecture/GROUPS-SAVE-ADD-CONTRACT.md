@@ -21,14 +21,14 @@ sample rows. Schema stays 14 unless a stream shows the lead that it cannot.** A 
 
 - The area is derived from the tree (`areaOf(node)`), not stored: nothing to migrate, and the build `3e40c8d6` can still open the library.
 - A divider holds folders and further dividers. **It holds no samples itself.** A drop on a divider offers a new folder inside it.
-- Folders nest. `maxDepth = 16` becomes a technical limit with a reason (recursion, path length), measured, not a small arbitrary one.
+- Folders nest up to `maxDepth = 256` (was 16): SQLite cannot delete a chain of more than 1,000 levels; a quarter of that is kept.
 - Nothing is made by itself: no example names, no default dividers.
 
 ## 3. Destinations
 
 ```
 struct Destination { std::optional<NodeId> node; std::optional<NewFolder> create; };   // exactly one
-struct NewFolder   { std::optional<NodeId> parent; std::string name; bool divider; };
+struct NewFolder   { std::optional<NodeId> parent; std::vector<std::string> names; };   // each inside the one before; no parent: the first is a new divider, at least two names
 struct DestinationRow { NodeId id; NodeKind kind; Area area; std::string name, pathText; bool holdsItems; std::optional<IconRef> icon; };
 Result<std::vector<DestinationRow>> destinations (std::string_view search, std::size_t limit) const;
 ```
