@@ -3010,6 +3010,7 @@ private:
         for (const int width : { 2400, 1000 })
         {
             top.setSize (width, barWas.getHeight());
+            typeSearch ({});                                      // a filter once removed stays away for the same text
             typeSearch ("breaks 165-180 F#");
             top.setSize (width, barWas.getHeight());
             const auto chips = model->chips();
@@ -3028,6 +3029,7 @@ private:
                    "SV-BETA-013: at " + std::to_string (width) + " points every filter can be removed (" + std::to_string (behind) + " of 3 behind the \"+N\" mark, the tempo " + (shown ? "shown" : "in its menu") + "); removing the tempo leaves the other two");
         }
         top.setBounds (barWas);
+        typeSearch ({});
         typeSearch ("breaks 165-180 F#");
         main.createComponentSnapshot (main.getLocalBounds(), true, 1.0f);
         snap (main, "d57-search-chips.png");
