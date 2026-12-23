@@ -3,6 +3,7 @@
 // with its folders, subfolders and collections, from sv_virtual's areaTree. Stream L places it in the main window
 // (MainComponent); stream G writes it. Libraries and searches stay in the Sidebar above it.
 #include "AppModel.h"
+#include "OrgNodes.h"
 #include "Organisation.h"
 #include <functional>
 #include <memory>
@@ -10,15 +11,17 @@
 
 namespace sv::gui {
 
-class GroupsPanel final : public juce::Component, public juce::TooltipClient, public juce::FileDragAndDropTarget, public juce::DragAndDropTarget
+class GroupsPanel final : public juce::Component, public juce::TooltipClient, public juce::FileDragAndDropTarget, public juce::DragAndDropTarget,
+                          private juce::Timer, private juce::ScrollBar::Listener
 {
 public:
     explicit GroupsPanel (AppModel&);
     ~GroupsPanel() override;
 
     // ---- for the main window (stream L) ---------------------------------------------------------------------
-    /** The person chose this node (a click, the keyboard, or a node just made): show its samples in the lower half. A divider is
-        chosen too: it holds no samples itself. Never called by reveal() or setChosen(). */
+    /** The person chose this node (a click, the keyboard, a node just made, or where samples were dropped). The panel has already
+        set the Groups list's source (AppModel::ListScope); this is for what else the window does. A divider is chosen too: it
+        holds no samples itself. Never called by reveal() or setChosen(). */
     std::function<void (std::int64_t node)> onChoose;
     /** The highlighted node. 0 when nothing is chosen. setChosen only draws: call it when the lower half shows another node
         for a reason of its own (its path, a restart). */
@@ -46,6 +49,29 @@ public:
     // ---- hooks as the Sidebar has them ------------------------------------------------------------------------
     std::function<void (std::int64_t editorToken, std::int64_t node)> onEditorTileDropped;
     std::function<void (std::int64_t node, std::string name)> onExportNode;
+    /** The tile dropped, with a place that may be a folder still to be made (dropped on a divider and named): saved, made and added
+        in one step by Save & Add. Not set: the folder is made first, a step of its own, and onEditorTileDropped is called. */
+    std::function<void (std::int64_t editorToken, virt::Destination)> onEditorTileTo;
+
+    // ---- the same names as the Sidebar's, so that one check can work on a row wherever it is shown ---------------
+    /** The node's row in this component's coordinates; empty when it is not in the list as it is open now, or scrolled away. */
+    juce::Rectangle<int> rowBounds (std::int64_t node);
+    /** Scrolls so that the row can be seen, opening nothing. False when a closed folder or the search hides it. */
+    bool scrollToRow (std::int64_t node);
+    OrgMenu* showNodeMenu (std::int64_t node, std::optional<juce::Point<int>> at = {});
+    ColourIconPopover* showColourIcon (std::int64_t node);
+    void startRename (std::int64_t node);
+    juce::TextEditor* renameField() const;
+    juce::TextEditor& findField();
+    juce::ScrollBar& scrollBar();
+    juce::Rectangle<int> treeArea() const;
+    /** Where the open-close mark of a row is. */
+    juce::Point<int> chevronOf (std::int64_t node);
+    /** How many rows the list has as it is open now, and the text beside the search field. */
+    int rowCount();
+    juce::String foundText() const;
+    /** Makes a node in `parent` (nothing: a divider) in one undo step, shows it and asks for its name in place. */
+    std::optional<std::int64_t> create (std::optional<std::int64_t> parent, virt::NodeKind kind);
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -67,6 +93,8 @@ public:
     void itemDropped (const SourceDetails&) override;
 
 private:
+    void timerCallback() override;
+    void scrollBarMoved (juce::ScrollBar*, double) override;
     struct Impl;
     std::unique_ptr<Impl> impl;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GroupsPanel)
