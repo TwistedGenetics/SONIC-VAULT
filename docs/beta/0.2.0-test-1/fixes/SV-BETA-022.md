@@ -92,6 +92,12 @@ baseline was not re-captured. A selection with its count: `images/SV-BETA-022-tw
 
 **Full suite** at `8d27fb33` (Linux gui build): the only failures are the four intended gating ones. `evidence/A-full-suite-8d27fb33.txt`.
 
+**An unreliable check, corrected (23 December 2026).** "In that state Space and Return play the sample shown" failed in 14 of C's 16
+runs on a library of 13,012 real files. The app is right and the check was wrong: in 4 traced failing runs each key started exactly one
+sound, the sample shown (`Hit_00006.wav`, 100 ms long), within 20 ms of the key. The check looked at whether something *is playing*, every
+100 ms, so the sound had started and ended between two looks. It now asks the engine how many sounds each key started and which, and says
+so in its line. No product behaviour changed. Order of events: `evidence/A4-space-return-trace.txt`.
+
 **Owner retest.**
 1. In All Samples click one sample, Command-click two others: "3 selected" appears. Type a search that hides them, then clear it: the
    same three are still selected.
