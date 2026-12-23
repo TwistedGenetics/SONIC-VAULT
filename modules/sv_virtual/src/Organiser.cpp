@@ -986,6 +986,14 @@ Result<void> Organiser::remove (NodeId id)
 {
     auto n = node (id);
     if (! n) return n.error();
+    try
+    {   // In a damaged database a folder may be inside itself. Undo cannot make a loop again, so what is in it would be gone for good.
+        auto loop = db.prepare ("WITH RECURSIVE up(id) AS (SELECT parent_id FROM collection_nodes WHERE id = ?1 UNION SELECT n.parent_id FROM collection_nodes n JOIN up ON n.id = up.id)"
+                                " SELECT 1 FROM up WHERE id = ?1");
+        loop.bind (1, id.value);
+        if (loop.step()) return fail (errc::damaged, "The folders containing this one refer to each other in a loop. Deleting it could not be undone, so nothing was changed.");
+    }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
     return record (std::string ("Delete ") + kindLabel (n->kind) + " " + quote (n->name), [&] (ChangeRecorder& rec) -> Result<void>
     {
         rec.touchSubtree (id.value);

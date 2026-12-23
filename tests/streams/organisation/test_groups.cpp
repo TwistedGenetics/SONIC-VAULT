@@ -180,10 +180,14 @@ TEST_CASE ("Groups: a loop or a deleted parent in a damaged database is reported
     CHECK (exportCollection (o, b, {}).error().code == errc::damaged);
     CHECK (stored (*t.db) == before);
     ORG_REQUIRE_OK (makeBackup (o, {}));                                    // what can be reached is backed up
-    ORG_REQUIRE_OK (o.remove (b));                                         // and the loop can be removed
-    CHECK (unreachableNodes (o)->size() == 2);
-    ORG_REQUIRE_OK (o.undo());
+    // Deleting what is in the loop could not be undone (Undo never makes a loop), so it is refused. What hangs below it can go.
+    CHECK (o.remove (b).error().code == errc::damaged);
     CHECK (stored (*t.db) == before);
+    t.db->exec ("UPDATE collection_nodes SET parent_id = " + std::to_string (b.value) + " WHERE id = " + std::to_string (w.amen.value));
+    const auto hanging = stored (*t.db);
+    ORG_REQUIRE_OK (o.remove (w.amen));
+    ORG_REQUIRE_OK (o.undo());
+    CHECK (stored (*t.db) == hanging);
 }
 
 TEST_CASE ("Destinations: words in any order from the name or where it is; case and accents aside; smart folders left out", "[organisation][groups][destinations]")
