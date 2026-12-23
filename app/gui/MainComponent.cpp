@@ -126,6 +126,7 @@ MainComponent::MainComponent (AppModel& m)
     top.updateFromModel();
     inspectorPanel.updateFromModel();
     setWantsKeyboardFocus (false);
+    if (startWithGroupsArea) setGroupsArea (true);
     startTimerHz (30);
 }
 
@@ -161,8 +162,8 @@ void MainComponent::setGroupsArea (bool on)
         collections = std::make_unique<CollectionsBar> (model);
         collections->onChoose = [this] (std::int64_t node) { goTo (ListId::library, sourceOfNode (model, node)); };
         collections->onEditorTileDropped = groups->onEditorTileDropped;
-        collections->onExportNode = sidebar.onExportNode;
-        groups->onExportNode = sidebar.onExportNode;
+        groups->onExportNode = [this] (std::int64_t node, std::string name) { if (sidebar.onExportNode) sidebar.onExportNode (node, std::move (name)); };
+        collections->onExportNode = groups->onExportNode;
         addChildComponent (*collections);
         groups->setOpen (! layout.groupsClosed);
         model.setGroupsListOpen (! layout.groupsClosed);
