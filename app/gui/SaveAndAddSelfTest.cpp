@@ -1,5 +1,6 @@
 #include "SaveAndAddSelfTest.h"
 #include "GroupsPanel.h"
+#include "Organisation.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
 #include "sv/recipe/RecipeIO.h"
@@ -161,6 +162,8 @@ struct SaveAndAddSelfTest::Impl
         w = make (*m, juce::File (juce::String::fromUTF8 (pathToUtf8 (out / "data" / "settings.xml").c_str())));
     }
     void stop() { w = {}; m.reset(); }
+    /** The place chosen as from the list. */
+    void choose (const std::string& folder) { editor()->choosePlace (nodeId (folder)); }
     int rowNamed (ListId l, const std::string& part, bool edited)
     {
         const AppModel::ListScope here (*m, l);
@@ -174,6 +177,27 @@ struct SaveAndAddSelfTest::Impl
     }
     Browser& list (ListId l) { return l == ListId::groups ? w.main->groupsBrowser() : w.main->browser(); }
     void doubleClickRow (ListId l, int row) { click (list (l), list (l).boundsOfRow (row).getCentre(), 2); }
+    OrgDialog* folderQuestion()
+    {
+        for (int i = w.main->getNumChildComponents(); --i >= 0;)
+            if (auto* d = dynamic_cast<OrgDialog*> (w.main->getChildComponent (i)); d != nullptr && d->isVisible()) return d;
+        return nullptr;
+    }
+    bool press (juce::Component& c, const juce::String& text)
+    {
+        for (auto* k : c.getChildren())
+            if (auto* b = dynamic_cast<juce::Button*> (k); b != nullptr && b->isVisible() && b->getButtonText() == text) { click (*b); return true; }
+        return false;
+    }
+    /** Every row Save & Add may touch, as text. */
+    std::string rows()
+    {
+        std::string s;
+        for (const char* q : { "SELECT group_concat(id || name || COALESCE(trashed_at, '-'), ';') FROM virtual_samples", "SELECT group_concat(id || name, ';') FROM collection_nodes",
+                               "SELECT group_concat(id || ':' || node_id, ';') FROM collection_items", "SELECT count(*) FROM command_journal WHERE undone = 0" })
+            s += m->database().scalarText (q) + "\n";
+        return s;
+    }
     juce::AlertWindow* question() { return dynamic_cast<juce::AlertWindow*> (juce::ModalComponentManager::getInstance()->getModalComponent (0)); }
     void steps();
 };
@@ -309,6 +333,44 @@ void SaveAndAddSelfTest::Impl::steps()
         check (number ("SELECT count(DISTINCT recipe_id) FROM virtual_samples WHERE trashed_at IS NULL") == 2, "the two are independent: the first keeps its recipe");
         snap ("save-add-5-dragged.png");
     });
+
+    // ---- 5c. the tile let go on a divider: the folder is named first; folder, version and reference are one step ------------------------
+    std::string rowsBefore;
+    auto tileOntoDivider = [&]
+    {
+        auto& g = *w.main->groupsPanel();
+        auto& tile = ew().wavTile();
+        const auto row = g.rowBounds (nodeId ("Next Track"));
+        check (! row.isEmpty(), "(the divider's row is in view)");
+        drag (tile, tile.getLocalBounds().toFloat().getCentre(), tile.getLocalPoint (&g, row.toFloat().getCentre()));
+    };
+    on ([&] { rowsBefore = rows(); tileOntoDivider(); });
+    if (until ([&] { return folderQuestion() != nullptr; }, "the question for the folder's name"))
+    {
+        on ([&] { check (rows() == rowsBefore, "the tile on a divider: the folder's name is asked for, and nothing is made or saved yet"); check (press (*folderQuestion(), "Cancel"), "(Cancel)"); });
+        juce::Thread::sleep (150);
+        on ([&] { check (folderQuestion() == nullptr && rows() == rowsBefore, "Cancel leaves nothing behind: no folder, no saved version, no step to undo"); tileOntoDivider(); });
+        if (until ([&] { return folderQuestion() != nullptr; }, "the question again"))
+        {
+            on ([&] { for (auto* k : folderQuestion()->getChildren()) if (auto* t = dynamic_cast<juce::TextEditor*> (k)) { type (*t, "Tops"); break; } });
+            on ([&] { check (press (*folderQuestion(), "Create and add"), "(Create and add)"); });
+            juce::Thread::sleep (150);
+            on ([&]
+            {
+                const auto steps = [&] { return number ("SELECT count(*) FROM command_journal WHERE undone = 0"); };
+                const auto had = number ("SELECT count(*) FROM virtual_samples WHERE trashed_at IS NULL"), stepsNow = steps();
+                check (itemsIn ("Tops") == 1 && had == 3, "the folder is made in the divider with the new version in it");
+                m->undo();
+                check (nodeId ("Tops") == 0 && number ("SELECT count(*) FROM virtual_samples WHERE trashed_at IS NULL") == 2 && steps() == stepsNow - 1, "one Undo takes back folder, version and reference");
+                m->redo();
+                check (itemsIn ("Tops") == 1 && number ("SELECT count(*) FROM virtual_samples WHERE trashed_at IS NULL") == 3, "one Redo brings all three back");
+                m->undo();
+                w.main->groupsPanel()->reveal (breaks);
+            });
+            juce::Thread::sleep (600);
+            on ([&] { choose ("Breaks"); });
+        }
+    }
 
     // ---- 6. in this place the keyboard, MIDI and velocity work -----------------------------------------------------------------------
     on ([&] { ew().grabKeyboardFocus(); editor()->midiSource = [] (int n) { return n == 60 ? 127 : n == 64 ? 40 : 0; }; });

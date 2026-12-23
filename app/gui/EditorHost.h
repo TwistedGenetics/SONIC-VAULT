@@ -124,6 +124,8 @@ public:
         in the main window). With unsaved changes, or before the first save, it asks first ("Save before
         adding?"); Save saves as the window's Save does, then adds. */
     void addToOrganisation (std::int64_t node);
+    /** The same with a place that may be a folder still to be made: folder, saved edit and reference are one step. */
+    void addTo (const virt::Destination& place);
 
     /** Stream F hook (D-51): Export in the editor exports this saved virtual sample through the export sheet;
         without it the button stays unavailable with its reason. */

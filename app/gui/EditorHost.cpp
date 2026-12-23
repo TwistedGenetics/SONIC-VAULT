@@ -806,31 +806,48 @@ juce::var EditorHost::tileDragDescription() const
 
 void EditorHost::addToOrganisation (std::int64_t node)
 {
-    if (auto why = model.writesBlocked()) { failed ("Could not add the virtual sample", *why); return; }   // SV-R26
-    juce::Component::SafePointer<EditorHost> safe (this);
-    auto add = [safe, node]
-    {
-        if (safe == nullptr || ! safe->doc->virtualSample()) return;
-        safe->model.addVirtualSamples (node, { safe->doc->virtualSample()->id });   // one organisation step; a refusal is in the status
-    };
     const auto info = model.organisation().node (virt::NodeId { node });
     if (! info) { failed ("Could not add the edited sample", "That folder is no longer there."); return; }
-    if (info->kind == virt::NodeKind::group)      // D-61: a divider holds folders only: the new folder is named first, then gets the edit
+    if (info->kind != virt::NodeKind::group) { addTo ({ virt::NodeId { node }, std::nullopt }); return; }
+    // D-61: a divider holds folders only: the new folder is named first, then gets the edit
+    window.openPlacePicker();
+    saveOnCreate = true;
+    auto& p = window.placePicker();
+    for (int i = 0; i < (int) p.rows().size(); ++i)
     {
-        window.openPlacePicker();
-        saveOnCreate = true;
-        auto& p = window.placePicker();
-        for (int i = 0; i < (int) p.rows().size(); ++i)
-        {
-            const auto& row = p.rows()[(std::size_t) i];
-            if (row.kind == editor::gui::DestinationPicker::Row::Kind::create && row.node == node) { p.choose (i); return; }
-        }
-        return;
+        const auto& row = p.rows()[(std::size_t) i];
+        if (row.kind == editor::gui::DestinationPicker::Row::Kind::create && row.node == node) { p.choose (i); return; }
     }
+}
+
+void EditorHost::addTo (const virt::Destination& where)
+{
+    if (auto why = model.writesBlocked()) { failed ("Could not add the virtual sample", *why); return; }   // SV-R26
+    juce::Component::SafePointer<EditorHost> safe (this);
+    auto add = [safe, where]
+    {
+        if (safe == nullptr || ! safe->doc->virtualSample()) return;
+        auto& m = safe->model;
+        const auto id = safe->doc->virtualSample()->id;
+        if (where.node) { m.addVirtualSamples (where.node->value, { id }); return; }  // one organisation step; a refusal is in the status
+        m.organise ("Could not add the edited sample", [&]() -> Result<void>
+        {
+            auto& org = m.organisation();
+            return org.batch ("Add " + safe->doc->name() + " to a new folder", [&]() -> Result<void>
+            {
+                auto node = virt::openDestination (org, where);
+                if (! node) return node.error();
+                auto r = org.addItems (*node, { { virt::ItemRef::Kind::virtualSample, id } });
+                if (! r) return r.error();
+                return {};
+            });
+        });
+    };
     if (! doc->virtualSample())                   // D-61: a new edit of the original goes there as Save & Add does it
     {
         const auto kept = to;
-        choosePlace (node);
+        done.reset();
+        setPlace (where);
         if (auto why = saveAndAddNow())
         {
             if (kept) setPlace (*kept); else to.reset();

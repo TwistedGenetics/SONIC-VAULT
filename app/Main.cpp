@@ -2225,6 +2225,11 @@ public:
         };
         content->inspector().similarPanel().onShowInBrowser = [this] (std::int64_t sample) { showInBrowser (sample); };
         content->onEditorTileDropped = [this] (std::int64_t token, std::int64_t node) { editorTileDropped (token, node); };   // doc 10
+        if (auto* groups = content->groupsPanel())                  // D-61: the tile dropped in Groups, on a divider with the new folder's name
+            groups->onEditorTileTo = [this] (std::int64_t token, sv::virt::Destination where)
+            {
+                for (auto& e : editors) if (e->tileToken() == token) { e->addTo (where); return; }
+            };
         EditorHost::prefersWindow = settings.editorInWindow();      // D-61
         EditorHost::windowPlace = settings.editorWindowPlace();
         content->onEditorAreaChanged = [this]
