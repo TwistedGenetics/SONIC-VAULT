@@ -3,10 +3,10 @@
 Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any interruption, read this first, then act on
 "Exact next actions". History is in `SESSION-2026-12-14.md`; the model is in `ADAPTIVE-MODEL.md`.
 
-**Updated:** 23 December 2026, 03:01 UTC. **State: RUNNING.**
+**Updated:** 23 December 2026, 03:40 UTC. **State: RUNNING.**
 
-**Newest facts (they replace older lines below):** the consolidated candidate is `06294e4a` on `integration/2026-12-14` (also
-`integration-work/lead-next`), pushed once at 02:59 UTC; "Build and test" run 278 (id 51233313134) is running. Its code equals `b38a2244`, which
+**Newest facts (they replace older lines below):** the consolidated candidate is `b8bbeeae` on `integration/2026-12-14` (also
+`integration-work/lead-next`), pushed at 03:39 UTC; "Build and test" run 279 (id 51239648426). Run 278 (`06294e4a`) gave no DMG: a test file did not compile with the Mac's C++ library, and a check asked for 115 % on a small screen; both were faults of our tests, corrected and checked here with libc++ and at four screen sizes. Its code equals `b38a2244`, which
 passed on Linux: existing library of the owner's build, DSP-Lab (6 explained rows), 490 app checks, 827 tests with only the 4 intended failures.
 Two reference screens wait for the owner's approval, so the comparison step fails on them. Earlier candidates `2c4c5923` and `7dd0096f` are
 withdrawn (SV-ENG-010 to 012). All workers have finished. Next: read every job of the run in full, then the D-57 section 10 delivery.
