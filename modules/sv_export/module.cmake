@@ -1,7 +1,7 @@
 # sv_export (Stream F): pack planning, naming templates, folder and ZIP export, manifests.
 # Included from modules/CMakeLists.txt (D-29 hook). Headless: links sv_core only; no new dependency.
 sv_module(sv_export
-  SOURCES sv_export/src/Unicode.cpp sv_export/src/NameRules.cpp sv_export/src/NamingTemplate.cpp
+  SOURCES sv_export/src/Errors.cpp sv_export/src/Unicode.cpp sv_export/src/NameRules.cpp sv_export/src/NamingTemplate.cpp
           sv_export/src/Planner.cpp sv_export/src/ExportFs.cpp sv_export/src/ZipWriter.cpp
           sv_export/src/Exporter.cpp sv_export/src/Profiles.cpp sv_export/src/RenderCache.cpp
           sv_export/src/Programs.cpp sv_export/src/Persistence.cpp sv_export/src/Rendering.cpp
