@@ -90,6 +90,7 @@ Result<std::vector<DestinationRow>> destinations (std::string_view search, std::
 - **The info panel does not change** and follows the sample chosen last in either half. One selection at a time across the halves.
 - Library folders are gone into and out of in the tree, by the folder buttons, the path and Up.
 - Collections and Pack builder change only the upper samples; Libraries and Groups stay.
+- **The Collections tab stays** (owner, 23 December 2026, 17:26 UTC). Merging it into Groups was considered and not taken; nothing is converted or moved.
 - Groups can be closed to its heading; it opens by itself while something is dragged onto it, as closed dividers and folders do, and closes again.
 - Dropping on the lower samples adds to the folder shown there.
 - Large trees: only visible rows are drawn, the divider in view stays at the top, "Find in Groups". To be measured with 5,000 folders.
