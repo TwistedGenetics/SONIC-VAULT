@@ -97,6 +97,8 @@ runs on a library of 13,012 real files. The app is right and the check was wrong
 sound, the sample shown (`Hit_00006.wav`, 100 ms long), within 20 ms of the key. The check looked at whether something *is playing*, every
 100 ms, so the sound had started and ended between two looks. It now asks the engine how many sounds each key started and which, and says
 so in its line. No product behaviour changed. Order of events: `evidence/A4-space-return-trace.txt`.
+In the combined build `2c4c5923` it passed 8 of 8 times on that library and once on the showcase library, all 69 checks each time. A
+changed copy, in which Space played a hidden selected sample and Return played nothing, failed as it must. `evidence/A4-space-return-after.txt`.
 
 **Owner retest.**
 1. In All Samples click one sample, Command-click two others: "3 selected" appears. Type a search that hides them, then clear it: the
