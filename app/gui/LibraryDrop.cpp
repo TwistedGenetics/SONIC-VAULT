@@ -1,5 +1,6 @@
 #include "LibraryDrop.h"
 #include "MainComponent.h"
+#include "StallMonitor.h"
 #include "Theme.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
@@ -221,6 +222,7 @@ void LibraryDrop::checked (std::vector<library::FolderResult> found)
     if (! add.empty())
     {
         std::vector<library::FolderResult> made;
+        StallScope scope ("add dropped folders");
         try { made = model.addLibraries (add); }
         catch (const std::exception& e)
         {

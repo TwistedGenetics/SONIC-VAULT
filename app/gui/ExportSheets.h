@@ -181,8 +181,11 @@ private:
     bool shownBad = false;
     std::vector<WrittenRow> written;
     juce::String writtenFor;               // what the rows were laid out for
-    float scrolled[3] = {}, contentHeight[3] = {};      // the settings' columns, when the window is too small for them
-    juce::Rectangle<float> columnView[3];
+    // The settings' columns, when the window is too small for them, and (3) the list of what will be written.
+    float scrolled[4] = {}, contentHeight[4] = {};
+    juce::Rectangle<float> columnView[4];
+    float audioHeight = 380;               // the choices under the list, as last painted
+    void fitName();                        // a long name in smaller letters, so that it is seen whole
     bool keepAudio = true;
     std::shared_ptr<contracts::CancelToken> cancel;
     std::shared_ptr<exp::ExportProgress> progress;

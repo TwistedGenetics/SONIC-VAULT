@@ -494,6 +494,14 @@ void ExportSheet::replan()
     repaint();
 }
 
+void ExportSheet::fitName()
+{
+    const float room = (float) nameField.getWidth() - 34;
+    float px = 21;
+    while (px > 15.5f && textWidth (fnt (px, Weight::bold), nameField.getText()) > room) px -= 0.5f;
+    if (const auto f = fnt (px, Weight::bold); room > 0 && std::abs (nameField.getFont().getHeight() - f.getHeight()) > 0.1f) nameField.applyFontToAllText (f);
+}
+
 void ExportSheet::nameTyped()
 {
     nameKnown = true;
@@ -880,6 +888,7 @@ void ExportSheet::resized()
     if (nameField.isVisible() != on) nameField.setVisible (on);
     const auto left = settingsColumns (settingsBody()).left;
     nameField.setBounds (juce::Rectangle<float> (left.getX() + 30, left.getY() + 48, left.getWidth() - 60, 52).reduced (3).toNearestInt());
+    fitName();
 }
 
 void ExportSheet::layoutFooter()
@@ -1032,8 +1041,15 @@ void ExportSheet::paint (juce::Graphics& g)
             break;
     }
     if (status.isNotEmpty()) footer = status;
-    text (g, footer, { b.getX() + 36, b.getBottom() - 72, (float) (exportButton.isVisible() || stopButton.isVisible() || doneButton.isVisible() ? 760 : 1000), 72 },
-          16, Weight::regular, status.isNotEmpty() ? col (C::warnInk) : col (C::ink2));
+    float room = b.getRight() - 36;                       // up to the first button; two lines when one is not enough
+    for (auto* button : { &cancelButton, &previewsButton, &qaButton, &exportButton, &backButton, &saveButton, &stopButton, &revealButton, &doneButton })
+        if (button->isVisible()) room = std::min (room, (float) button->getX() - 18);
+    if (const juce::Rectangle<float> r (b.getX() + 36, b.getBottom() - 70, room - b.getX() - 36, 68); r.getWidth() > 90)
+    {
+        g.setColour (status.isNotEmpty() ? col (C::warnInk) : col (C::ink2));
+        g.setFont (fnt (16));
+        g.drawFittedText (footer, r.toNearestInt(), juce::Justification::centredLeft, 3, 1.0f);
+    }
 }
 
 juce::Rectangle<float> ExportSheet::settingsBody() const
@@ -1063,7 +1079,7 @@ ExportSheet::SettingsColumns ExportSheet::settingsColumns (juce::Rectangle<float
 void ExportSheet::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
     if (current != Page::settings) return;
-    for (int k = 0; k < 3; ++k)
+    for (const int k : { 3, 0, 1, 2 })
         if (columnView[k].contains (e.position) && contentHeight[k] > columnView[k].getHeight())
         {
             scrolled[k] = juce::jlimit (0.0f, contentHeight[k] - columnView[k].getHeight(), scrolled[k] - wheel.deltaY * 480.0f);
@@ -1320,6 +1336,33 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
     x = mid.getX() + 30; w = mid.getWidth() - 60;
     y = open (1, mid) + 22;
     const bool narrow = w < 440;        // the two rows of choices one under the other
+    text (g, "What will be written", { x, y, w, 22 }, 17, Weight::bold, col (C::ink));
+    y += 30;
+    {
+        // The room the choices below leave, and at least 190 px; the rows scroll in it when they are more.
+        const juce::Rectangle<float> tree (x, y, w, std::max (190.0f, mid.getHeight() - 52 - audioHeight - 24));
+        boxFill (g, tree, col (C::well), col (C::line));
+        const auto rows = tree.reduced (1, 4);
+        contentHeight[3] = layoutWritten (w);
+        scrolled[3] = juce::jlimit (0.0f, std::max (0.0f, contentHeight[3] - rows.getHeight()), scrolled[3]);
+        columnView[3] = rows.getIntersection (mid);
+        if (plan)
+        {
+            g.saveState();
+            g.reduceClipRegion (rows.toNearestInt());
+            paintWritten (g, rows.withY (rows.getY() - scrolled[3]).withHeight (contentHeight[3]), columnView[3].getY(), columnView[3].getBottom());
+            if (contentHeight[3] > rows.getHeight() + 1)
+            {
+                const float th = std::max (30.0f, rows.getHeight() * rows.getHeight() / contentHeight[3]);
+                g.setColour (col (C::scrollThumb));
+                g.fillRoundedRectangle (rows.getRight() - 9, rows.getY() + scrolled[3] / (contentHeight[3] - rows.getHeight()) * (rows.getHeight() - th), 6, th, 3);
+            }
+            g.restoreState();
+        }
+        else text (g, planningNow ? "Planning..." : status, tree.reduced (16, 12).withHeight (24), 15.5f, Weight::regular, col (C::ink3));
+        y = tree.getBottom() + 22;
+    }
+    const float audioTop = y;
     text (g, "Audio", { x, y, w, 20 }, 15, Weight::bold, col (C::ink2));
     y += 28;
     radio (g, x, y, "Keep every file exactly as it is", keepAudio, true, [this] { setConvert (false, 0, 0); }, hot);
@@ -1330,8 +1373,7 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
         setConvert (true, a.sampleRate > 0 ? a.sampleRate : 44100, a.bitDepth > 0 ? a.bitDepth : 24);
     }, hot);
     y += 34;
-    text (g, "Files that already fit are copied byte for byte, with their metadata.", { x, y, w, 22 }, 15, Weight::regular, col (C::ink3));
-    y += 38;
+    y += para (g, "Files that already fit are copied byte for byte, with their metadata.", x, y + 1, w, 15, col (C::ink3)) + 18;
     auto& a = options.settings.audio;
     const bool conv = ! keepAudio;
     const juce::String needConvert = "Choose \"Convert what the target does not take\" first.";
@@ -1363,14 +1405,7 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
         const float h2 = para (g, "Never added to unchanged copies.", x + w * 0.5f + 10, y, w * 0.5f - 10, 15, col (C::ink3));
         y += std::max (h1, h2) + 22;
     }
-    text (g, "What will be written", { x, y, w, 20 }, 15, Weight::bold, col (C::ink2));
-    y += 28;
-    // As high as its rows need (the column scrolls), and at least down to the end of its place.
-    const juce::Rectangle<float> tree (x, y, w, std::max (layoutWritten (w), cols.two ? 120.0f : mid.getBottom() - scrolled[1] - y - 24));
-    boxFill (g, tree, col (C::well), col (C::line));
-    if (plan) paintWritten (g, tree, mid.getY(), mid.getBottom());
-    else text (g, planningNow ? "Planning..." : status, tree.reduced (16, 12).withHeight (24), 15.5f, Weight::regular, col (C::ink3));
-    y = tree.getBottom() + 24;
+    audioHeight = y - audioTop;
     if (! cols.two) close (1, y);
 
     // ---- right: the checks, then the summary
@@ -1385,9 +1420,9 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
         else if (state == -1) cross (g, icon, col (C::coral));
         else if (state == 0) bang (g, icon, col (C::amber));
         else dash (g, icon, col (C::ink3));
-        text (g, title, { x + 36, y - 2, w - 36, 26 }, 16.5f, Weight::bold, col (C::ink));
-        const float h = sub.isEmpty() ? 0 : para (g, sub, x + 36, y + 25, w - 36, 15, col (C::ink2));
-        y += 34 + h;
+        const float th = para (g, title, x + 36, y, w - 36, 16.5f, col (C::ink), Weight::bold);
+        const float h = sub.isEmpty() ? 0 : para (g, sub, x + 36, y + th + 3, w - 36, 15, col (C::ink2)) + 3;
+        y += std::max (22.0f, th) + h + 9;
     };
     if (! plan) check (2, planningNow ? "Checking..." : "Not checked", status);
     else

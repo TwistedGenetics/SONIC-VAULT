@@ -3,6 +3,7 @@
 #include "ExportSheets.h"
 #include "LibraryDrop.h"
 #include "MainComponent.h"
+#include "StallMonitor.h"
 #include "sv/core/Hash.h"
 #include "sv/core/Json.h"
 #include "sv/core/Util.h"
@@ -111,6 +112,13 @@ struct PackDropSelfTest::Impl final : private juce::Timer
         if (text.isEmpty()) peer()->handleKeyPress (juce::KeyPress (juce::KeyPress::backspaceKey));
         type (text);
     }
+    /** Whether a person can see it and the mouse reaches it: it is what lies at its own centre. */
+    bool reachable (juce::Component& c)
+    {
+        const auto p = window->getLocalPoint (&c, c.getLocalBounds().getCentre());
+        auto* hit = window->getComponentAt (p);
+        return c.isShowing() && ! c.getLocalBounds().isEmpty() && hit != nullptr && (hit == &c || c.isParentOf (hit));
+    }
     juce::ComponentPeer::DragInfo files (const std::vector<fs::path>& paths, juce::Point<float> p)
     {
         juce::ComponentPeer::DragInfo d;
@@ -171,6 +179,11 @@ struct PackDropSelfTest::Impl final : private juce::Timer
         prepareDisk();
         dropSteps();
         nameSteps();
+        now ([this]
+        {
+            for (const auto& t : StallMonitor::get().totals())
+                if (t.name == "add dropped folders") std::printf ("MEASURED  the drops held the message thread for %.1f ms in all (4 drops)\n", t.totalMs);
+        });
         now ([this] { check (hashes (roots) == before, "every file of the library and of the dropped folders is unchanged (" + std::to_string (before.size()) + " files; rule 1)"); });
     }
 
@@ -200,6 +213,8 @@ struct PackDropSelfTest::Impl final : private juce::Timer
             check (s.isInterestedInFileDrag (sample), "and the sidebar still takes it");
             peer()->handleDragMove (files ({ disk / "Jungle 2026", disk / "Vinyl", disk / "Loose.wav" }, overLibraries()));
             check (drop().overText() == "Add 2 folders to Libraries, with their subfolders. 1 file is left out", "held over Libraries, the window says what a drop does: \"" + drop().overText().toStdString() + "\"");
+            check (drop().isShowing() && drop().getHeight() >= 200 && content->getLocalBounds().contains (content->getLocalArea (&drop(), drop().getLocalBounds())),
+                   "and it is in view, also with many groups above Libraries (" + std::to_string (drop().getHeight()) + " px high)");
             snap ("drop-01-over.png");
             // The drag leaves the window: the system names the same files again. (Named without files, JUCE's own handleDragExit
             // reads a null pointer, juce_ComponentPeer.cpp:496: this test did so, and no system does.)
@@ -238,6 +253,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
             check (lineOf ("Empty") == "Added. No audio files were found in it.", "an empty folder: " + lineOf ("Empty"));
             check (number ("SELECT count(*) FROM sample_files") == libraryRows + 28, "no file was added twice");
             snap ("drop-03-results.png");
+            check (reachable (drop().doneButton()), "the results are in view, and the mouse reaches Done");
             click (drop().doneButton());
             check (drop().resultsHeight() == 0 && drop().lines().empty(), "Done puts the results away");
             peer()->handleDragDrop (files ({ disk / "Large" }, overLibraries()));
@@ -245,7 +261,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
         until ("the large folder is being read", [this] { return lineOf ("Large").rfind ("Reading: ", 0) == 0; });
         now ([this]
         {
-            check (drop().stopButton().isVisible(), "while it is read there is a button that stops it (" + lineOf ("Large") + ")");
+            check (reachable (drop().stopButton()), "while it is read there is a button that stops it (" + lineOf ("Large") + ")");
             snap ("drop-04-reading.png");
             click (drop().stopButton());
         });
@@ -299,6 +315,10 @@ struct PackDropSelfTest::Impl final : private juce::Timer
             check (sheet->writtenAs() == "Next Track_ Breaks/" && sheet->nameNote().contains ("The manifest keeps the name as typed"),
                    "and shows what it becomes: \"" + sheet->writtenAs().toStdString() + "\", " + sheet->nameNote().toStdString());
             typeName ("Twisted Genetics Jungle Vol 01");
+        });
+        pause (60);                                             // the field tells of a change with the next message
+        now ([this]
+        {
             check (sheet->packNameField().getText() == "Twisted Genetics Jungle Vol 01", "a name typed over it");
             check (sheet->writtenAs() == "Twisted Genetics Jungle Vol 01/", "is shown at once: \"" + sheet->writtenAs().toStdString() + "\"");
             check (! sheet->exportButtonForTests().isEnabled(), "Export waits until the new name is checked");
@@ -320,24 +340,33 @@ struct PackDropSelfTest::Impl final : private juce::Timer
                    "and says what is done to it: " + (edited != rows.end() ? edited->how.toStdString() : std::string()));
             check (rows.front().name == "Twisted Genetics Jungle Vol 01.zip" && nothingAt (destination), "nothing is written yet");
             sizes ("pack-01-name");
-            for (const char* bad : { "", "///", "   " })
+        });
+        for (const std::string bad : { "", "   ", "///" })
+        {
+            now ([this, bad] { typeName (bad); });
+            pause (60);
+            now ([this, bad]
             {
-                typeName (bad);
                 check (sheet->nameRefused() && ! sheet->exportButtonForTests().isEnabled() && sheet->nameNote().isNotEmpty(),
-                       "\"" + std::string (bad) + "\" is refused in plain words: " + sheet->nameNote().toStdString());
-            }
-            snap ("pack-02-refused.png");
-            typeName ("Jungle 90/91");
+                       "\"" + bad + "\" is refused in plain words: " + sheet->nameNote().toStdString());
+            });
+        }
+        now ([this] { snap ("pack-02-refused.png"); typeName ("Jungle 90/91"); });
+        pause (60);
+        now ([this]
+        {
             check (! sheet->nameRefused() && sheet->writtenAs() == "Jungle 90_91.zip", "a character a file name cannot have: \"" + sheet->writtenAs().toStdString() + "\"");
             std::ofstream (destination / "Taken.zip") << "someone's file";
             typeName ("taken");
         });
+        pause (60);
         until ("the taken name was checked", [this] { return planned(); });
         now ([this]
         {
             const bool ignoresCase = fs::exists (destination / "tAKEN.zip");
             if (! ignoresCase) typeName ("Taken");
         });
+        pause (60);
         until ("the taken name was checked again", [this] { return planned(); });
         now ([this]
         {
@@ -345,6 +374,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
             snap ("pack-03-taken.png");
             typeName ("Never written");
         });
+        pause (60);
         until ("the last name was checked", [this] { return planned() && sheet->exportButtonForTests().isEnabled(); });
         now ([this] { click (sheet->cancelButtonForTests()); });
         until ("the window closed", [this] { return sheet == nullptr; });
@@ -368,6 +398,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
             snap ("pack-04-asked.png");
             typeName ("Jungle: Vol 01/02");
         });
+        pause (60);
         until ("the typed name was checked", [this] { return planned() && sheet->exportButtonForTests().isEnabled(); });
         now ([this] { click (sheet->exportButtonForTests()); });
         until ("the export finished", [this] { return sheet->page() == ExportSheet::Page::report; }, 60);
