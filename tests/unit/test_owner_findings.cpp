@@ -11,6 +11,7 @@
 #include "sv/library/NameParser.h"
 #include "sv/library/Stages.h"
 #include "sv/library/ml_Suggestions.h"
+#include "sv/search/Search.h"
 #include <algorithm>
 #include <fstream>
 #include <map>
@@ -456,4 +457,95 @@ TEST_CASE ("D-57: Analyse Selected Samples measures the chosen files only, names
     o.measureOnly = { id[4], id[5] };
     { lib::Scanner s (file, o); s.start(); s.cancel(); s.wait(); const auto r = s.measureReport();
       CHECK (r.cancelled); CHECK (r.skipped.empty()); CHECK ((std::int64_t) lib::outdatedSuggestionSamples (*db, { id[4], id[5] }).size() == 2 - r.measured); }
+}
+
+// SV-ENG-010: the note without an octave (pitch_class) is worked out from the automatic evidence. It carried the person's
+// source after they had set a root note and the names were read again, and then was never worked out again.
+TEST_CASE ("SV-ENG-010: the derived note never becomes the person's: right after set, change, Clear, Reset, Undo and Redo, with the names read again after each", "[library][owner]")
+{
+    TempDir t;
+    const auto root = t.path / "Lib", file = t.path / "lib.sqlite";
+    writeWav (root / "Pad_C.wav", noise (0.3, 1.0, 44100, 1), 44100, 1);             // the name gives C, no octave
+    writeWav (root / "Texture.wav", noise (0.3, 1.0, 44100, 2), 44100, 1);           // nothing gives a note
+    { auto db = sv::db::openLibraryDatabase (file); lib::registerLibrary (*db, root); }
+    scan (file);
+    auto db = sv::db::openLibraryDatabase (file);
+    const auto vocab = lib::Vocabulary::load (*db);
+    const auto pad = db->scalarInt ("SELECT id FROM sample_files WHERE filename = 'Pad_C.wav'"), texture = db->scalarInt ("SELECT id FROM sample_files WHERE filename = 'Texture.wav'");
+    lib::MetadataFilter again; again.force = true;
+    // What the list shows for a file, and the note filters that find it.
+    auto shown = [&] (std::int64_t id)
+    {
+        sv::search::Engine engine (*db, vocab);
+        std::string out;
+        for (const auto& r : engine.run ({})) if (r.id == id) out = r.rootMidi ? "midi " + std::to_string (*r.rootMidi) : r.pitchClassOnly ? "class " + std::to_string (*r.pitchClassOnly) : std::string ("none");
+        for (int pc = 0; pc < 12; ++pc)
+        {
+            sv::search::Query q; q.pitchClass = pc;
+            for (const auto& r : engine.run (q)) if (r.id == id) out += ", found as " + std::to_string (pc);
+        }
+        return out;
+    };
+    auto expect = [&] (const char* what, const std::string& forPad, const std::string& forTexture)
+    {
+        for (int pass = 0; pass < 2; ++pass)                                         // at once, and after the names were read again
+        {
+            INFO (what << (pass == 0 ? ", at once" : ", names read again"));
+            CHECK (shown (pad) == forPad);
+            CHECK (shown (texture) == forTexture);
+            CHECK (db->scalarInt ("SELECT count(*) FROM sample_attributes WHERE attr_key = 'pitch_class' AND source LIKE 'user%'") == 0);
+            CHECK (lib::updateMetadata (*db, again, false) == 2);
+        }
+    };
+    auto set = [&] (double note) { for (auto id : { pad, texture }) lib::setUserAttribute (*db, id, "root_note", note, std::nullopt, false); };
+    auto states = [&] { return std::vector<lib::UserFieldState> { lib::captureUserField (*db, pad, "root_note"), lib::captureUserField (*db, texture, "root_note") }; };
+    auto restore = [&] (const std::vector<lib::UserFieldState>& v) { lib::restoreUserField (*db, pad, v[0], false); lib::restoreUserField (*db, texture, v[1], false); };
+    expect ("automatic", "class 0, found as 0", "none");
+    const auto automatic = states();
+    set (41);
+    expect ("F1 set", "midi 41, found as 5", "midi 41, found as 5");
+    const auto f1 = states();
+    set (43);
+    expect ("changed to G1", "midi 43, found as 7", "midi 43, found as 7");
+    restore (f1);
+    expect ("Undo: F1", "midi 41, found as 5", "midi 41, found as 5");
+    restore (automatic);
+    expect ("Undo: automatic", "class 0, found as 0", "none");
+    restore (f1);
+    expect ("Redo: F1", "midi 41, found as 5", "midi 41, found as 5");
+    for (auto id : { pad, texture }) lib::clearUserAttribute (*db, id, "root_note");
+    expect ("Clear", "none", "none");
+    for (auto id : { pad, texture }) lib::resetUserAttribute (*db, id, "root_note");
+    expect ("Reset", "class 0, found as 0", "none");
+}
+
+TEST_CASE ("SV-ENG-010: the one-time update puts right a derived note frozen by an earlier build; root notes, and a pitch class set or locked by a person, stay", "[library][owner]")
+{
+    TempDir t;
+    const auto root = t.path / "Lib", file = t.path / "lib.sqlite";
+    unsigned seed = 1;
+    for (auto* n : { "Frozen_C.wav", "Frozen.wav", "Set_C.wav", "Locked_C.wav", "Mine_C.wav" }) writeWav (root / n, noise (0.3, 1.0, 44100, seed++), 44100, 1);
+    { auto db = sv::db::openLibraryDatabase (file); lib::registerLibrary (*db, root); }
+    scan (file);
+    auto db = sv::db::openLibraryDatabase (file);
+    auto id = [&] (const char* n) { return db->scalarInt (std::string ("SELECT id FROM sample_files WHERE filename = '") + n + "'"); };
+    auto pitchClass = [&] (const char* n) { return db->scalarText ("SELECT CAST(value_num AS INTEGER) || ' ' || source || ' ' || locked FROM sample_attributes WHERE attr_key = 'pitch_class' AND sample_id = " + std::to_string (id (n))); };
+    // As the earlier build left them: F, with the person's source, beside no root note, or beside the root note they set.
+    auto frozen = [&] (const char* n, int locked) { db->prepare ("INSERT INTO sample_attributes (sample_id, attr_key, value_num, value_state, source, confidence, locked, has_conflict, updated_at) VALUES (?1, 'pitch_class', 5, 'known', 'user_override', 1, ?2, 0, 'x')"
+                                                                 " ON CONFLICT (sample_id, attr_key) DO UPDATE SET value_num = 5, source = 'user_override', confidence = 1, locked = ?2").bind (1, id (n)).bind (2, locked).exec(); };
+    lib::setUserAttribute (*db, id ("Set_C.wav"), "root_note", 41.0, std::nullopt, false);
+    lib::setUserAttribute (*db, id ("Mine_C.wav"), "pitch_class", 5.0, std::nullopt, false);       // no control sets it, but the store allows it
+    for (auto* n : { "Frozen_C.wav", "Frozen.wav", "Set_C.wav" }) frozen (n, 0);
+    frozen ("Locked_C.wav", 1);
+    db->exec ("UPDATE analysis_stages SET version = 'filename/1.4' WHERE stage = 'filename'");
+    const auto roots = [&] { return db->scalarText ("SELECT group_concat(sample_id || '=' || COALESCE(value_num, '') || value_state || source || locked || updated_at) FROM (SELECT * FROM sample_attributes WHERE attr_key = 'root_note' ORDER BY sample_id)"); };
+    const auto before = roots();
+    REQUIRE_FALSE (before.empty());
+    CHECK (lib::updateMetadata (*db, {}, false) == 5);
+    CHECK (pitchClass ("Frozen_C.wav") == "0 filename 0");
+    CHECK (pitchClass ("Frozen.wav") == "");
+    CHECK (pitchClass ("Set_C.wav") == "0 filename 0");
+    CHECK (pitchClass ("Locked_C.wav") == "5 user_override 1");
+    CHECK (pitchClass ("Mine_C.wav") == "5 user_override 0");
+    CHECK (roots() == before);
 }
