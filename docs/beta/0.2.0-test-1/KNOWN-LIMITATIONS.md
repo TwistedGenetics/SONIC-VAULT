@@ -64,6 +64,13 @@ it stood on 22 December 2026. Only the wording is shortened; nothing is added ex
 - **Editor, "Copy as":** a new variation is always independent. "Linked" is not built and is shown as unavailable.
 - **Editing thousands of samples at once:** in one test on 13,012 samples, Undo of a category change held the window for about 3
   seconds (cloud workspace, without the window's own refresh). Nothing is lost.
+- **After Save As:** double-clicking the original sample opens its edited version, by the existing rule. Whether that rule should change is your decision.
+- **Rejected categories:** a file whose only remaining category you rejected yourself has no category, so category searches do not list it. Name
+  searches do.
+- **A file that cannot be stored:** a scan skips it, says how many at the top and names each in the log. Analyse Selected Samples stops there with a
+  message instead of skipping the one file. At 150 % interface size the message at the top is still cut.
+- **Going back to an older build:** it opens the library, but refuses saved searches made in this one, and may store worked-out notes as yours
+  again; this build puts them right at its next start.
 - **Root note in exported loops:** when no root is known, other samplers show C3 or C4, because the file format needs a value.
 - **Another program changing the sample rate:** a sound already playing then plays at the wrong speed until you play it again (read from
   the code, not reproduced).

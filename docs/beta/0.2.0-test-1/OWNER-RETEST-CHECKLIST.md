@@ -60,6 +60,10 @@ These could not be tested without your Mac.
 | # | Do this | Report |
 |---|---|---|
 | 27 | Preferences, tick "Larger interface" | Anything cut off or hard to read |
-| 28 | The bottom of the main window | Any text that still mentions Phase 3 |
+| 28 | The top of the main window after the first start has finished | "Library up to date". If it says that files were not updated, send the names from the log |
+| 29 | The bottom of the main window | Any text that still mentions Phase 3 |
+
+You do not have to try these; they were found and corrected by our own tests, and your present build has them: Undo after removing a library could
+write old values onto other files; a note worked out from your root note could stay after Reset; a scan with a full disk closed the app.
 
 Not in this list on purpose: tempo of very short loops (007). The new method is built but off until ChatGPT has reviewed it.
