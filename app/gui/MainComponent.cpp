@@ -416,7 +416,9 @@ void MainComponent::resized()
     if (sideW + inspW > spare)
     {
         const int over = sideW + inspW - std::max (0, spare);
-        const int fromInspector = std::min (inspW, over / 2 + over % 2);
+        int fromInspector = std::min (inspW, over / 2 + over % 2);
+        // D-61: the folder lists are where samples are dropped: the information gives way first, down to nothing if it must.
+        if (groups) fromInspector = std::min (inspW, std::max (fromInspector, over - std::max (0, sideW - juce::roundToInt ((float) t.px (S::sidebarWidth) * minFactor (0)))));
         inspW -= fromInspector;
         sideW = std::max (0, sideW - (over - fromInspector));
     }
