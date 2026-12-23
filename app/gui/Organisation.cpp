@@ -721,7 +721,10 @@ SmartFolderEditor* SmartFolderEditor::show (juce::Component& owner, AppModel& mo
     editor->setBounds (owner.getLocalBounds());
     owner.addAndMakeVisible (editor);
     editor->layoutPlaceIcon();                   // the box's label is new once the editor is in the window's look
-    editor->onClose = [editor] { juce::MessageManager::callAsync ([editor] { delete editor; }); };
+    editor->onClose = [safe = juce::Component::SafePointer<SmartFolderEditor> (editor)]   // closed twice before this runs: deleted once
+    {
+        juce::MessageManager::callAsync ([safe] { delete safe.getComponent(); });
+    };
     editor->name.grabKeyboardFocus();
     return editor;
 }

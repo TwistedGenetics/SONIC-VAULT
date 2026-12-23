@@ -162,6 +162,7 @@ void MainComponent::showTab (int tab)
         else if (shownTab == 0) model.setSource (Source());
     }
     shownTab = tab;
+    if (top.activeTab != tab) { top.activeTab = tab; top.repaint(); }   // SV-ENG-004: a command that shows a tab lights it, as a click does
     syncChromeToSource();
     browserPanel.setVisible (phaseMessage.isEmpty());
     inspectorPanel.setVisible (phaseMessage.isEmpty() && ! layout.inspectorHidden);

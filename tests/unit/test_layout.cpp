@@ -181,3 +181,21 @@ TEST_CASE ("Selection: a virtual sample and a reference not found with the same 
     CHECK (s.empty());
     CHECK_FALSE (s.primary().has_value());
 }
+
+TEST_CASE ("Selection: a chosen row is the sample it was, not the one that has its id now (SV-ENG-005)", "[gui][selection]")
+{
+    using sv::gui::RowIdentity;
+    using sv::gui::RowKind;
+    const RowIdentity old { 5, RowKind::original, "removed" }, now { 5, RowKind::original, "added since" }, listed { 5, RowKind::original }, other { 4, RowKind::original, "kept" };
+    CHECK_FALSE (old == now);
+    CHECK (old == listed);                                   // a listed row has no uuid: the id decides
+    sv::gui::SelectionSet s;
+    s.setRange ({ other, old }, old);
+    s.toggle (old); s.toggle (old);                          // the range starts at it
+    REQUIRE (s.anchor());
+    s.forget ([] (const RowIdentity& r) { return r.uuid == "kept"; });
+    CHECK (s.items() == std::vector<RowIdentity> { other });
+    CHECK (s.primary() == other);
+    CHECK_FALSE (s.anchor().has_value());
+    CHECK_FALSE (s.contains (listed));
+}

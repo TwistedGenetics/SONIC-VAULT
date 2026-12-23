@@ -117,6 +117,10 @@ public:
     /** What the clip started last holds (tests): the original as decoded, or the edit rendered. */
     bool transportPlaysOriginal() const { return playingOriginal; }
     int auditionRenders() const { return auditionRendersStarted; }
+    /** How often the 10 ms poll has run (the buttons and the MIDI line follow it), for tests. */
+    int polls() const { return pollCount; }
+    /** The clip given to the engine last has ended or was taken off it, and the window has noticed. */
+    bool clipFinished() const { return playingClipId == 0; }
     bool transportPlaying() const { return playingClipId != 0 && model.playing() && model.playingClipId() == playingClipId; }
     /** The rates of the note clips kept (one rate: the device's). */
     std::set<double> noteClipRates() const;
@@ -173,6 +177,7 @@ private:
     void play (int slice = -1, bool keepPosition = false);
     bool hearsOriginal() const { return window.content().audition == 1; }   // what the A/B control shows is what is heard
     void showHonestly();                 // D-58: the notice while the edit cannot be played
+    void stopPlaying();                  // Stop, and Play when lit: off at once
     void recipeChangedWhilePlaying();    // SV-BETA-002: the edit is heard while it plays
     void failed (const std::string& what, const std::string& why);
     void timerCallback() override;       // the transport's position while an editor clip plays
@@ -228,7 +233,7 @@ private:
     double playingSeconds = 0;
     int playingSlice = -1;               // what the clip started last is: a slice, or -1
     bool playingOriginal = false;        // and which side of it
-    int auditionRendersStarted = 0;
+    int auditionRendersStarted = 0, pollCount = 0;
     int replayWanted = 0;                // counts recipe changes, so that only the last of a drag is rendered
     bool startSeen = false;              // the engine has been seen playing the clip started last
     int startWaitTicks = 0;
