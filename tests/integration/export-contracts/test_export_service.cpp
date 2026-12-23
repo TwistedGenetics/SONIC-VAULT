@@ -23,6 +23,7 @@
 #include "sv/virtual/Organiser.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <fstream>
 #include <iterator>
 #include <atomic>
@@ -1935,4 +1936,151 @@ TEST_CASE ("integration, SV-ENG-002: other rates; a copied file is untouched; th
         CHECK (again.report.items[0].notes.size() == 1);                              // ... and still said
     }
     CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+}
+
+// ---- D-59, sections 5.6 and 6: mixed packs, what cannot be rendered is said before the export --------------------
+
+namespace {
+bool anyBlocker (const ex::PreparedExport& p, const std::string& name, const std::string& what)
+{
+    return std::any_of (p.blockers.begin(), p.blockers.end(), [&] (const std::string& b) { return b.find (name) != std::string::npos && b.find (what) != std::string::npos; });
+}
+bool emptyFolder (const fs::path& p) { return fs::directory_iterator (p) == fs::directory_iterator(); }
+} // namespace
+
+TEST_CASE ("integration, D-59 mixed pack: one source as the original and as two variations: names, length, pitch, crop, effect, loop and root in the files",
+           "[integration][export][app][mixed]")
+{
+    if (svtest::exp::configuredPython().empty()) SKIP ("python3 was not found when configuring; the independent reader did not run");
+    App app (clickSources());
+    // The recipe of the owner's scenario: cropped to its first half, an octave up, with a loop and a root note.
+    const auto cropped = app.addVirtual (clicks, "Break, two bars", [] (rc::Recipe& r)
+    {
+        r.region.endFrame = 10000;
+        r.pitch.transposeSemitones = 12;
+        r.pitch.rootNote = rc::Nullable<rc::RootNote>::of ({ 50, rc::RootSource::user });
+        loopAt (r, 3000, 9000);
+    });
+    // A second-order low-pass: its gain at 0 Hz is 1, so a click keeps its sum and loses its peak.
+    const auto dark = app.addVirtual (clicks, "Break, dark", [] (rc::Recipe& r)
+    {
+        rc::Effect e;
+        e.id = "0f5b0c8e-1d0b-4b4e-9a53-1b7d2c3e4f50";
+        e.algorithm = "tg.eq.biquad/1";
+        e.params = rc::EqParams { std::nullopt, { { rc::EqBandKind::lowpass, 1000, 0, 0.7071 } } };
+        r.effects = { e };
+    });
+    ex::ExportScope scope;
+    scope.items = { app.sample (clicks), cropped, dark };
+    scope.label = "Mixed";
+    ex::ExportOptions o;
+    o.destination = app.out;
+    const bool convert = GENERATE (false, true);
+    INFO ((convert ? "converted to 48 kHz" : "kept as recorded"));
+    if (convert)
+    {
+        o.settings.audio.mode = ex::AudioTarget::Mode::convert;
+        o.settings.audio.sampleRate = 48000;
+        o.settings.audio.bitDepth = 16;
+    }
+    const auto prepared = app.service->prepare (scope, o);
+    REQUIRE (prepared.ok());
+    INFO (blockers (*prepared));
+    REQUIRE (prepared->canExport());
+    CHECK (prepared->copies == (convert ? 0u : 1u));
+    CHECK (prepared->conversions == (convert ? 1u : 0u));
+    CHECK (prepared->renders == 2);
+    c::CancelToken cancel;
+    const auto outcome = app.exportOnWorker (*prepared, cancel);
+    INFO (verifyText (outcome.verify));
+    REQUIRE (outcome.report.state == ex::JobState::completed);
+    CHECK (outcome.verify.passed());
+    const auto dir = outcome.report.target;
+    const auto original = dir / "Clicks 44k1 16 mono.wav", first = dir / "Break, two bars.wav", second = dir / "Break, dark.wav";
+    const auto smpl = [&] (const fs::path& f) { return svtest::exp::readSmplFully (f, app.lib.tmp.path / "smpl.txt"); };
+    if (! convert) CHECK (fileBytes (original) == fileBytes (app.lib.root / sv::utf8ToPath (clicks)));
+    else CHECK (samplesOf (original).size() == 21769);            // 20000 x 160/147 = 21768.71
+    // 10000 frames an octave up are 5000; the loop [3000, 9000) is [1500, 4500); the root 50 sounds as 62.
+    // At 48 kHz, x 160/147: 5442.18, 1632.65 and 4897.96.
+    CHECK (smpl (first) == (convert ? "62 0 0 1 0 1633 4897 frames 5442 after data" : "62 0 0 1 0 1500 4499 frames 5000 after data"));
+    CHECK (smpl (second) == "none");
+    const auto x = samplesOf (second);
+    CHECK (x.size() == (convert ? 21769u : 20000u));
+    const std::size_t middle = convert ? 6500 : 6000;              // between the clicks at 3000 and 8999
+    double sum = 0, peak = 0;
+    for (std::size_t i = 0; i < middle; ++i) { sum += x[i]; peak = std::max (peak, (double) std::abs (x[i])); }
+    // The click's 0.5 is one frame of 1/44100 s; at 48 kHz the same area is spread over 160/147 as many frames.
+    CHECK (std::abs (sum - 0.5 * (convert ? 160.0 / 147.0 : 1.0)) < 0.01);
+    CHECK (peak < 0.1);                                             // not the unprocessed click (0.5)
+    // The manifest tells the original from the variations.
+    const auto manifest = sv::json::parse (fileBytes (dir / "sonic-vault-manifest.json"));
+    REQUIRE (manifest.has_value());
+    std::vector<std::string> kinds;
+    for (const auto& i : (*manifest)["items"].items()) kinds.push_back (i["kind"].asString() + "/" + i["method"].asString());
+    REQUIRE (kinds.size() == 3);
+    CHECK (kinds[0] != kinds[1]);
+    CHECK (kinds[1] == kinds[2]);
+    CHECK (validate (dir) == 0);
+    CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+}
+
+TEST_CASE ("integration, D-59: a variation that cannot be rendered, or whose source is gone or was replaced, is named by the check before the export",
+           "[integration][export][app][mixed][refused]")
+{
+    App app (clickSources());
+    ex::ExportScope scope;
+    scope.label = "Refused";
+    ex::ExportOptions o;
+    o.destination = app.out;
+    const auto fine = app.addVirtual (clicks, "Fine", [] (rc::Recipe& r) { r.level.gainDb = -6; });
+    const auto source = app.lib.root / sv::utf8ToPath (clicks);
+
+    SECTION ("two stages this renderer does not have: each is named, with the variation's name; nothing is written")
+    {
+        const auto keepsLength = app.addVirtual (clicks, "Keeps its length", [] (rc::Recipe& r)
+        {
+            r.pitch.transposeSemitones = 3;
+            r.pitch.mode = rc::PitchMode::shift;
+            r.region.dcRemove = true;
+        });
+        scope.items = { app.sample (clicks), fine, keepsLength };
+        const auto p = app.service->prepare (scope, o);
+        REQUIRE (p.ok());
+        INFO (blockers (*p));
+        CHECK_FALSE (p->canExport());
+        CHECK (anyBlocker (*p, "Keeps its length", "pitch shift"));
+        CHECK (anyBlocker (*p, "Keeps its length", "DC removal"));
+        CHECK_FALSE (anyBlocker (*p, "Fine", ""));
+        std::size_t rows = 0;
+        for (const auto& i : p->plan.issues) if (i.item && *i.item == 2 && i.severity == ex::PlanIssue::Severity::error) ++rows;
+        CHECK (rows == 2);                                          // rows of the item, for a window to show
+        ex::ExportProgress progress;
+        c::CancelToken cancel;
+        CHECK_FALSE (app.service->run (*p, cancel, progress).ok());
+    }
+    SECTION ("the source is gone")
+    {
+        fs::remove (source);
+        app.lib.sourcesBefore = hashTree (app.lib.root);
+        scope.items = { fine };
+        const auto p = app.service->prepare (scope, o);
+        REQUIRE (p.ok());
+        INFO (blockers (*p));
+        CHECK_FALSE (p->canExport());
+        CHECK (anyBlocker (*p, "Fine", "source"));
+    }
+    SECTION ("the source was replaced by other audio of the same length and scanned again")
+    {
+        writeWav (source, sine (440, 0.5, 20000.0 / 44100, 44100), 44100, 1, WavOptions {});
+        fs::last_write_time (source, fs::last_write_time (source) + std::chrono::seconds (5));
+        app.lib.sourcesBefore = hashTree (app.lib.root);
+        { sv::library::Scanner s (app.lib.dbFile, {}); s.start(); s.wait(); }
+        scope.items = { app.sample (clicks), fine };
+        const auto p = app.service->prepare (scope, o);
+        REQUIRE (p.ok());
+        INFO (blockers (*p));
+        CHECK_FALSE (p->canExport());
+        CHECK (anyBlocker (*p, "Fine", "changed"));
+    }
+    CHECK (emptyFolder (app.out));
 }
