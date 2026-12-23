@@ -409,6 +409,7 @@ juce::Rectangle<int> Sidebar::libraryDropArea() const
     float y = organisationTop();
     for (const auto& it : const_cast<AppModel&> (model).tree())
     {
+        if (headingHeight() > 0) { y = (float) headingHeight(); break; }          // the heading stands still
         y += (float) rowHeight (it);
         if (it.kind == TreeItem::Kind::heading && it.id == -1) break;
     }
@@ -609,7 +610,7 @@ juce::String withThousands (std::int64_t n)
 
 // The first row of the organisation sidebar: 2 px above the Phase 1 tree top, measured against screen 01
 // (the "All Samples" text at y 76-89 in the mockup).
-float Sidebar::organisationTop() const { return theme().size (S::treeTop) - 2.0f - scroll; }
+float Sidebar::organisationTop() const { return (headingHeight() > 0 ? (float) headingHeight() + 4.0f : theme().size (S::treeTop) - 2.0f) - scroll; }
 
 void Sidebar::paintOrganisation (juce::Graphics& g)
 {
@@ -726,10 +727,52 @@ void Sidebar::paintOrganisation (juce::Graphics& g)
         g.setColour (t.colour (C::sel));
         g.drawEllipse (ring.reduced (1), 2);
     }
+    if (const int hh = headingHeight(); hh > 0)
+    {
+        // Drawn last: the rows scroll under it. The same heading as Groups has.
+        const auto head = getLocalBounds().removeFromTop (hh).toFloat();
+        g.setColour (t.colour (C::panel));
+        g.fillRect (head);
+        g.setColour (t.colour (C::ink));
+        g.setFont (t.font (F::heading, Weight::semibold));
+        g.drawText ("Libraries", head.withTrimmedLeft (14).withTrimmedRight (80), juce::Justification::centredLeft, true);
+        if (hoverButton > 0) { g.setColour (t.colour (C::raised)); g.fillRoundedRectangle ((hoverButton == 1 ? addButton() : moreButton()).toFloat(), 6); }
+        t.drawIcon (g, "ui.plus", addButton().toFloat().withSizeKeepingCentre (18, 18), t.colour (C::ink2));
+        g.setColour (t.colour (C::ink2));
+        for (int i = -1; i <= 1; ++i) g.fillEllipse (juce::Rectangle<float> (3.4f, 3.4f).withCentre ({ (float) moreButton().getCentreX() + (float) i * 6.0f, (float) moreButton().getCentreY() }));
+        g.setColour (t.colour (C::line));
+        g.fillRect (head.withTop (head.getBottom() - 1));
+    }
+}
+
+juce::PopupMenu Sidebar::librariesMenu()
+{
+    juce::PopupMenu m;
+    juce::Component::SafePointer<Sidebar> safe (this);
+    const auto all = model.libraries();
+    if (onAddLibrary) { m.addItem (juce::String::fromUTF8 ("Add Library Folder\xE2\x80\xA6"), [safe] { if (safe != nullptr && safe->onAddLibrary) safe->onAddLibrary(); }); m.addSeparator(); }
+    auto fold = [safe] (bool closed)
+    {
+        if (safe == nullptr) return;
+        for (const auto& l : safe->model.libraries()) (void) safe->model.organisation().setLibraryCollapsed (l.id, closed);      // not an undo step (D-39)
+        safe->model.rebuildTree();
+        safe->scroll = 0;
+        safe->repaint();
+    };
+    m.addItem ("Open all libraries", ! all.empty(), false, [fold] { fold (false); });
+    m.addItem ("Close all libraries", ! all.empty(), false, [fold] { fold (true); });
+    return m;
 }
 
 void Sidebar::organisationClick (const juce::MouseEvent& e)
 {
+    if (e.y < headingHeight())
+    {
+        if (addButton().contains (e.getPosition()) && onAddLibrary) onAddLibrary();
+        else if (moreButton().contains (e.getPosition()) || e.mods.isPopupMenu())
+            librariesMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (moreButton())));
+        return;
+    }
     const auto& t = theme();
     const auto& items = model.tree();
     float y = organisationTop();
@@ -969,15 +1012,16 @@ void Sidebar::mouseMove (const juce::MouseEvent& e)
     for (int i = 0; i < (int) items.size(); ++i)
     {
         const float h = (float) rowHeight (items[(size_t) i]);
-        if (e.position.y >= y && e.position.y < y + h) { row = i; break; }
+        if (e.position.y >= y && e.position.y < y + h && e.y >= headingHeight()) { row = i; break; }
         y += h;
     }
-    if (row != hoverRow) { hoverRow = row; repaint(); }
+    const int button = headingHeight() == 0 ? 0 : addButton().contains (e.getPosition()) ? 1 : moreButton().contains (e.getPosition()) ? 2 : 0;
+    if (row != hoverRow || button != hoverButton) { hoverRow = row; hoverButton = button; repaint(); }
 }
 
 void Sidebar::mouseExit (const juce::MouseEvent&)
 {
-    if (hoverRow != -1) { hoverRow = -1; repaint(); }
+    if (hoverRow != -1 || hoverButton != 0) { hoverRow = -1; hoverButton = 0; repaint(); }
 }
 
 void Sidebar::setHoverLabel (const std::string& label)
@@ -999,6 +1043,7 @@ Sidebar::~Sidebar()
 
 std::optional<NodeRow> Sidebar::nodeRowAt (float py, bool wholeRow) const
 {
+    if (py < (float) headingHeight()) return std::nullopt;
     float y = organisationTop();
     for (const auto& it : const_cast<AppModel&> (model).tree())
     {
@@ -1199,6 +1244,7 @@ void Sidebar::itemDropped (const SourceDetails& d)
 
 const TreeItem* Sidebar::itemAt (float py) const
 {
+    if (py < (float) headingHeight()) return nullptr;
     const auto& t = theme();
     float y = model.organisationSidebar() ? organisationTop() : t.size (S::treeTop) - scroll;
     for (const auto& it : const_cast<AppModel&> (model).tree())
@@ -1212,6 +1258,8 @@ const TreeItem* Sidebar::itemAt (float py) const
 
 juce::String Sidebar::getTooltip()
 {
+    if (headingHeight() > 0 && addButton().contains (getMouseXYRelative())) return "Add a library folder";
+    if (headingHeight() > 0 && moreButton().contains (getMouseXYRelative())) return "Open or close all libraries";
     const auto* it = itemAt ((float) getMouseXYRelative().y);
     if (! it) return {};
     if (it->kind == TreeItem::Kind::all)
@@ -1316,7 +1364,7 @@ void Sidebar::showLibraryMenu (std::int64_t id)
 
 void Sidebar::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
 {
-    float total = theme().size (S::treeTop);
+    float total = theme().size (S::treeTop) + (float) headingHeight();
     for (auto& it : model.tree()) total += (float) rowHeight (it);
     total += (float) libraryDrop.resultsHeight();                 // its results never hide the last rows
     scroll = juce::jlimit (0.0f, std::max (0.0f, total - (float) getHeight() + 40), scroll - w.deltaY * 120.0f);
@@ -1669,7 +1717,7 @@ void Browser::paint (juce::Graphics& g)
         g.setFont (t.font (F::body));
         g.drawFittedText (which == ListId::groups ? (model.source().nodeId > 0 ? "No samples in here. Drop samples here, or choose a folder in it." : "")
                           : model.source().kind == SourceKind::collection && model.source().nodeId <= 0 ? "Choose a collection above to see its samples."
-                          : model.manualInfo() ? "Nothing in here yet. Drag samples from the browser onto its name in the sidebar, or right-click a sample and choose Add to."   // SV-BETA-001
+                          : model.manualInfo() ? juce::String ("Nothing in here yet. Drag samples from the browser onto its name in ") + (model.groupsBelow() ? "Groups or in the Collections tab" : "the sidebar") + ", or right-click a sample and choose Add to."   // SV-BETA-001
                           : model.queryText().isEmpty() && model.source().kind == SourceKind::all ? "No samples yet. Add a library folder from the File menu."
                                                                                               : "No samples match. Try fewer words or a wider tempo range.",
                           c.withTrimmedTop (24), juce::Justification::centredTop, 3);
@@ -1733,7 +1781,7 @@ void Browser::paint (juce::Graphics& g)
         }
         const auto& m = model.manualInfo();
         juce::String note = m->collection ? juce::String::fromUTF8 ("Order is yours: drag rows, or press \xE2\x8C\xA5\xE2\x8C\x98\xE2\x86\x91 / \xE2\x86\x93. Sorting by a column shows a sorted view without changing the saved order.")
-                                          : juce::String ("Drag rows to change the order. Drag from here or from any library into a folder in the sidebar to add a reference.");
+                                          : juce::String (model.groupsBelow() ? "Drag rows to change the order. Drag from here or from any library into a folder in Groups to add a reference." : "Drag rows to change the order. Drag from here or from any library into a folder in the sidebar to add a reference.");
         const auto last = itemBounds (n - 1);
         g.setColour (t.colour (C::ink2));
         g.setFont (t.fontPx (14.5f));

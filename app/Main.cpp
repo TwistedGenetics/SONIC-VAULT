@@ -2183,6 +2183,7 @@ public:
             return panel;
         };
         content->browser().onExportSelection = [this] { if (auto scope = exportScope (true)) showExport (std::move (*scope)); };   // SV-BETA-022
+        content->sidebarView().onAddLibrary = [this] { menuItemSelected (1, 0); };   // D-61: the plus of the Libraries heading
         content->sidebarView().onExportNode = [this] (std::int64_t node, std::string name)   // Stream F (D-51): right-click > Export
         {
             sv::exp::ExportScope scope;

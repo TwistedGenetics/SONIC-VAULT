@@ -262,11 +262,16 @@ struct GroupsPanel::Impl
     juce::Rectangle<int> area() const
     {
         if (! open) return {};
-        return self.getLocalBounds().withTrimmedTop (self.headingHeight() + findHeight).withTrimmedRight (barWidth);
+        return self.getLocalBounds().withTrimmedTop (self.headingHeight() + findHeight).withTrimmedRight (needsBar ? barWidth : 0);
     }
+    bool needsBar = false;
     void updateBar()
     {
+        needsBar = open && total - 24 > (float) (self.getHeight() - self.headingHeight() - findHeight);
         const auto a = area();
+        bar.setVisible (needsBar);
+        bar.setBounds (a.getRight(), a.getY(), barWidth, std::max (0, a.getHeight()));
+        if (! needsBar) scroll = 0;
         scroll = juce::jlimit (0.0f, std::max (0.0f, total - (float) a.getHeight()), scroll);
         bar.setRangeLimits (0.0, std::max (1.0, (double) std::max (total, (float) a.getHeight())), juce::dontSendNotification);
         bar.setCurrentRange (scroll, std::max (1, a.getHeight()), juce::dontSendNotification);
@@ -328,7 +333,7 @@ struct GroupsPanel::Impl
         return { 0, a.getY() + l.y - scroll, a.getWidth(), l.h };
     }
     const virt::AreaRow& rowOf (int line) { return rows()[(std::size_t) lines[(std::size_t) line].index]; }
-    float padOf (const virt::AreaRow& r) const { return rowPad + std::min ((float) (r.depth - 1) * rowStep, std::max (0.0f, (float) area().getWidth() - 170.0f)); }
+    float padOf (const virt::AreaRow& r) const { return rowPad + std::min ((float) (r.depth - 1) * rowStep, std::max (0.0f, (float) area().getWidth() - 138.0f)); }
     float lineEnd (int line)
     {
         // Where the row and everything shown inside it end.
@@ -744,6 +749,24 @@ struct GroupsPanel::Impl
     juce::Rectangle<int> plusButton() const { const int h = self.headingHeight(); return { self.getWidth() - 74, (h - 30) / 2, 32, 30 }; }
     juce::Rectangle<int> moreButton() const { const int h = self.headingHeight(); return { self.getWidth() - 40, (h - 30) / 2, 32, 30 }; }
     int hoverButton = 0;                                                     // 1: plus, 2: more
+    /** Where the name, the count and the dots of a row are: beside each other, never touching. A name with little room left
+        takes the count's place. */
+    struct Parts { juce::Rectangle<float> icon, name, count, dots; juce::String countText; };
+    Parts partsOf (const virt::AreaRow& row, juce::Rectangle<float> r) const
+    {
+        Parts p;
+        const float size = divider (row) ? 24.0f : 18.0f;
+        p.icon = { padOf (row) + slot + gapX, r.getCentreY() - size / 2, size, size };
+        p.dots = r.withLeft (r.getRight() - moreWidth - 2);
+        const float x = p.icon.getRight() + gapX, right = p.dots.getX() - 4;
+        const auto n = model.nodeCount (row.id.value);
+        if (n >= 0) p.countText = withThousands (n);
+        float cw = p.countText.isEmpty() ? 0.0f : textWidth (theme().font (F::secondary), p.countText) + 2;
+        if (right - x - cw - 6 < 56) { p.countText.clear(); cw = 0; }
+        p.count = { right - cw, r.getY(), cw, r.getHeight() };
+        p.name = { x, r.getY(), std::max (0.0f, right - (cw > 0 ? cw + 6 : 0) - x), r.getHeight() };
+        return p;
+    }
     void paintRow (juce::Graphics& g, int line, juce::Rectangle<float> r)
     {
         const auto& t = theme();
@@ -770,12 +793,11 @@ struct GroupsPanel::Impl
             g.drawRoundedRectangle (r.reduced (2), 6, 2);
         }
         if (menuNode == id) { g.setColour (t.colour (C::focus)); g.drawRoundedRectangle (r.reduced (1), 6, 2); }
-        float x = padOf (row);
+        const float x = padOf (row);
         const bool openNow = find.getText().trim().isNotEmpty() || isOpenRow (row);
         if (row.hasChildren) { g.setColour (t.colour (C::ink3)); drawChevron (g, { x, r.getCentreY() - slot / 2, slot, slot }, openNow, 2.4f); }
-        x += slot + gapX;
-        const float size = top ? 24.0f : 18.0f;
-        const juce::Rectangle<float> box (x, r.getCentreY() - size / 2, size, size);
+        const auto parts = partsOf (row, r);
+        const auto box = parts.icon;
         juce::Image own;
         if (row.icon && row.icon->kind == virt::IconRef::Kind::custom && ! model.iconFolder().empty())
             own = juce::ImageCache::getFromFile (juce::File (juce::String::fromUTF8 (pathToUtf8 (model.iconFolder() / (row.icon->key + ".png")).c_str())));
@@ -785,19 +807,13 @@ struct GroupsPanel::Impl
             g.drawImage (own, box, juce::RectanglePlacement::centred);
         }
         else t.drawIcon (g, row.icon && row.icon->kind == virt::IconRef::Kind::builtin ? row.icon->key : defaultIcon (row.kind), box, tint);
-        x += size + gapX;
-        const auto n = model.nodeCount (id);
-        const auto cf = t.font (F::secondary);
-        const auto count = n >= 0 ? withThousands (n) : juce::String();
-        const float cw = count.isEmpty() ? 0.0f : textWidth (cf, count) + 8;
-        const float right = r.getRight() - moreWidth - 4;
         g.setColour (t.colour (C::ink));
         g.setFont (t.font (F::body, top ? Weight::bold : row.kind == virt::NodeKind::group ? Weight::semibold : Weight::regular));
-        g.drawText (juce::String::fromUTF8 (row.name.c_str()), juce::Rectangle<float> (x, r.getY(), right - cw - x, r.getHeight()), juce::Justification::centredLeft, true);
+        g.drawText (juce::String::fromUTF8 (row.name.c_str()), parts.name, juce::Justification::centredLeft, true);
         g.setColour (t.colour (C::ink3));
-        g.setFont (cf);
-        g.drawText (count, juce::Rectangle<float> (right - cw, r.getY(), cw, r.getHeight()), juce::Justification::centredRight);
-        if (line == hover || isChosen) { g.setColour (t.colour (C::ink2)); drawDots (g, r.withLeft (r.getRight() - moreWidth - 2)); }
+        g.setFont (t.font (F::secondary));
+        g.drawText (parts.countText, parts.count, juce::Justification::centredRight, false);
+        if (line == hover || isChosen) { g.setColour (t.colour (C::ink2)); drawDots (g, parts.dots); }
         if (what == What::node && id == view.dragged) { g.setColour (t.colour (C::panel).withAlpha (0.6f)); g.fillRect (r); }
     }
     void paint (juce::Graphics& g)
@@ -923,7 +939,7 @@ GroupsPanel::GroupsPanel (AppModel& m) : impl (std::make_unique<Impl> (*this, m)
     impl->bar.setAutoHide (false);
     impl->bar.setColour (juce::ScrollBar::thumbColourId, t.colour (C::scrollThumb));
     impl->bar.addListener (this);
-    addAndMakeVisible (impl->bar);
+    addChildComponent (impl->bar);
 }
 
 GroupsPanel::~GroupsPanel()
@@ -974,12 +990,9 @@ void GroupsPanel::resized()
 {
     auto& f = impl->find;
     f.setVisible (impl->open);
-    impl->bar.setVisible (impl->open);
-    if (! impl->open) return;
+    if (! impl->open) { impl->bar.setVisible (false); return; }
     const int found = impl->find.getText().trim().isEmpty() ? 0 : 92;
     f.setBounds (8, headingHeight() + 6, std::max (60, getWidth() - 16 - found), findHeight - 12);
-    const auto a = impl->area();
-    impl->bar.setBounds (a.getRight(), a.getY(), barWidth, std::max (0, a.getHeight()));
     impl->updateBar();
     impl->placeRename();
 }
@@ -1171,6 +1184,21 @@ juce::Point<int> GroupsPanel::chevronOf (std::int64_t node)
     const auto r = rowBounds (node);
     const int i = impl->lineOf (node);
     return i < 0 ? juce::Point<int>() : juce::Point<int> ((int) (impl->padOf (impl->rowOf (i)) + slot / 2), r.getCentreY());
+}
+bool GroupsPanel::partsApart()
+{
+    impl->sync();
+    for (int i = 0; i < (int) impl->lines.size(); ++i)
+    {
+        const auto r = impl->boundsOf (i);
+        const auto p = impl->partsOf (impl->rowOf (i), r);
+        const auto cf = theme().font (F::secondary);
+        const float dotsLeft = p.dots.getCentreX() - 7.7f;                   // the first of the three dots
+        const bool ok = p.name.getWidth() >= 24 && p.name.getRight() <= p.count.getX() && p.count.getWidth() >= (p.countText.isEmpty() ? 0.0f : textWidth (cf, p.countText)) && p.count.getRight() + 3 <= dotsLeft
+                        && p.dots.getRight() <= r.getRight() && p.icon.getRight() < p.name.getX();
+        if (! ok) return false;
+    }
+    return true;
 }
 int GroupsPanel::rowCount() { impl->sync(); return (int) impl->lines.size(); }
 juce::PopupMenu GroupsPanel::newMenu() { return impl->newMenu(); }
