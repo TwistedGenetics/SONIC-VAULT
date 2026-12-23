@@ -1,0 +1,45 @@
+ok    Groups hidden, browser full
+ok    hidden panel opens during a drag
+ok    browser still there
+ok    closed divider springs open
+ok    closed nested folder springs open
+ok    after the drop it hides again, browser unchanged
+    Added “Think_Dusty_165” to Originals Undo
+ok    opens over the browser when not pinned
+ok    way to the target stayed open
+ok    folder contents in the panel, browser unchanged
+ok    unpinned: a click elsewhere hides it
+ok    Drum Library sprang open
+ok    cancelled drag closes it again
+ok    leaving it during the drag hides it
+ok    pinned beside the browser
+ok    pinned: stays
+ok    resized to 420
+ok    stays in collections
+ok    stays in packs
+ok    stays in review
+ok    stays in browse
+ok    reorder a folder
+ok    two selected in the panel
+ok    moved out
+ok    moved in
+ok    nested folder made and named
+ok    Show in browser only when asked
+ok    and back
+ok    editor beside pinned Groups
+ok    opens over the editor
+ok    edited sample dropped, panel hidden again
+ok    long list scrolls inside the panel [8818, 387]
+ok    only Groups scrolls
+ok    divider heading stays at the top
+ok    search in Groups: 4
+ok    scrolls by itself at the edge during a drag
+ok    sample list made smaller
+ok    pinned state and width kept after a restart
+ok    right edge
+ok    workflow ends in a pack: Pack ready | Twisted Genetics Jungle Vol 01.zip |  | 2 files: 1 copied, 1 rendered. The original files were not changed. |  | This page writes no file
+ok    no sideways scroll at 1240
+ok    no sideways scroll at 720
+ok    no sideways scroll at 390
+ok    no script errors []
+0 failed of 43
