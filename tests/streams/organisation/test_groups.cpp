@@ -179,7 +179,7 @@ TEST_CASE ("Groups: a loop or a deleted parent in a damaged database is reported
     CHECK (o.duplicate (b).error().code == errc::damaged);
     CHECK (exportCollection (o, b, {}).error().code == errc::damaged);
     CHECK (stored (*t.db) == before);
-    ORG_REQUIRE_OK ( (o, {}));                                    // what can be reached is backed up
+    ORG_REQUIRE_OK (makeBackup (o, {}));                                    // what can be reached is backed up
     ORG_REQUIRE_OK (o.remove (b));                                         // and the loop can be removed
     CHECK (unreachableNodes (o)->size() == 2);
     ORG_REQUIRE_OK (o.undo());
@@ -480,9 +480,9 @@ TEST_CASE ("Icons: an own PNG on a divider, a folder and a nested one; replaced,
 
     // Backed up with their pictures, and restored in another library with another icon folder.
     BackupOptions bo; bo.iconFolder = icons;
-    auto backup =  (o, bo);
+    auto backup = makeBackup (o, bo);
     ORG_REQUIRE_OK (backup);
-    auto read = readBackup (*backup);
+    auto read = readBackup (backupText (*backup));
     ORG_REQUIRE_OK (read);
     CHECK (read->summary.customIcons == 3);
     CHECK (read->summary.embeddedIcons == 3);

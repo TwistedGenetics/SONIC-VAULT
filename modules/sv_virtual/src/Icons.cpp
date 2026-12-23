@@ -76,7 +76,7 @@ Result<IconImport> importIconBytes (Organiser& o, std::string_view bytes, const 
 {
     if (auto where = checkIconFolder (o.database(), iconFolder); ! where) return where.error();
     // Checked, then re-encoded: the stored file is always Sonic Vault's own canonical PNG (Review 02).
-    auto canonical = png::canonicalise (bytes, limits);
+    auto canonical = png::iconFrom (bytes, limits);
     if (! canonical) return canonical.error();
     IconImport r;
     r.sha256 = sha256Hex (canonical->png);
