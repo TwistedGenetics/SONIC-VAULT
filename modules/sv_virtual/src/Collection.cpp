@@ -309,17 +309,25 @@ Result<std::string> exportCollection (Organiser& o, NodeId rootId, const Collect
             nodes.push (std::move (n));
         };
         // Parents before children: each node's children are listed after the node, level by level.
-        std::function<void (std::int64_t)> walk = [&] (std::int64_t parent)
+        // A loop in a damaged database is met as a node seen before.
+        std::vector<std::int64_t> left { rootId.value };
+        std::set<std::int64_t> seen { rootId.value };
+        emit (rootId.value, true);
+        while (! left.empty())
         {
+            const auto parent = left.back();
+            left.pop_back();
             auto st = db.prepare ("SELECT id FROM collection_nodes WHERE parent_id = ?1 ORDER BY sort_key, id");
             st.bind (1, parent);
             std::vector<std::int64_t> kids;
             while (st.step()) kids.push_back (st.int64 (0));
-            for (auto k : kids) emit (k, false);
-            for (auto k : kids) walk (k);
-        };
-        emit (rootId.value, true);
-        walk (rootId.value);
+            for (auto k : kids)
+            {
+                if (! seen.insert (k).second) return fail (errc::damaged, "The folder tree contains a loop at node " + std::to_string (k) + ".");
+                emit (k, false);
+            }
+            left.insert (left.end(), kids.rbegin(), kids.rend());
+        }
 
         doc.set ("icons", std::move (icons));
         doc.set ("nodes", std::move (nodes));

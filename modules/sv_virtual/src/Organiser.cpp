@@ -1,4 +1,5 @@
 #include "sv/virtual/Organiser.h"
+#include "Internal.h"
 #include "sv/virtual/SortKey.h"
 #include "sv/db/Database.h"
 #include "sv/core/Util.h"
@@ -175,8 +176,7 @@ std::string NodeLabel::pathText() const
     return out;
 }
 
-namespace {
-std::string foldedName (std::string_view s)
+std::string detail::siblingNameKey (std::string_view s)
 {
     std::size_t a = 0, b = s.size();
     while (a < b && (s[a] == ' ' || s[a] == '\t')) ++a;
@@ -185,7 +185,6 @@ std::string foldedName (std::string_view s)
     for (auto& c : out) if (c >= 'A' && c <= 'Z') c = (char) (c - 'A' + 'a');
     return out;
 }
-} // namespace
 
 Result<NodeLabel> Organiser::label (NodeId id) const
 {
@@ -202,10 +201,10 @@ Result<NodeLabel> Organiser::label (NodeId id) const
             uuid = st.text (2);
             auto sib = db.prepare ("SELECT id, name FROM collection_nodes WHERE parent_id IS ?1 AND trashed_at IS NULL ORDER BY sort_key, id");
             if (parent) sib.bind (1, *parent); else sib.bindNull (1);
-            const auto mine = foldedName (name);
+            const auto mine = detail::siblingNameKey (name);
             int same = 0, place = 0;
             while (sib.step())
-                if (foldedName (sib.text (1)) == mine) { ++same; if (sib.int64 (0) == nodeId) place = same; }
+                if (detail::siblingNameKey (sib.text (1)) == mine) { ++same; if (sib.int64 (0) == nodeId) place = same; }
             qualifier = same > 1 ? "(" + std::to_string (place) + ")" : std::string();
             return true;
         };
@@ -1036,8 +1035,12 @@ Result<NodeId> Organiser::duplicate (NodeId id, VirtualCopy virtualSamples)
     auto r = record (std::string ("Duplicate ") + kindLabel (n->kind) + " " + quote (n->name), [&] (ChangeRecorder& rec) -> Result<void>
     {
         const auto now = nowIso();
-        std::function<std::int64_t (std::int64_t, std::optional<std::int64_t>, const std::string&, const std::string&)> copyNode;
-        copyNode = [&] (std::int64_t src, std::optional<std::int64_t> parent, const std::string& key, const std::string& name) -> std::int64_t
+        // One node at a time, from a list of what is left: the depth of the tree costs no stack, and a loop in a damaged
+        // database is met as a node seen before.
+        struct Left { std::int64_t source; std::optional<std::int64_t> parent; std::string key, name; };
+        std::vector<Left> left;
+        std::set<std::int64_t> seen;
+        auto copyNode = [&] (std::int64_t src, std::optional<std::int64_t> parent, const std::string& key, const std::string& name) -> std::int64_t
         {
             auto ins = db.prepare ("INSERT INTO collection_nodes (uuid, parent_id, kind, name, description, colour, icon_id, collapsed, sort_key, tempo_bpm, key_text, created_at, updated_at)"
                                    " SELECT ?1, ?2, kind, ?3, description, colour, icon_id, collapsed, ?4, tempo_bpm, key_text, ?5, ?5 FROM collection_nodes WHERE id = ?6");
@@ -1110,16 +1113,27 @@ Result<NodeId> Organiser::duplicate (NodeId id, VirtualCopy virtualSamples)
             }
             auto kids = db.prepare ("SELECT id, sort_key, name FROM collection_nodes WHERE parent_id = ?1 AND trashed_at IS NULL ORDER BY sort_key, id");
             kids.bind (1, src);
-            std::vector<std::tuple<std::int64_t, std::string, std::string>> children;
-            while (kids.step()) children.emplace_back (kids.int64 (0), kids.text (1), kids.text (2));
-            for (auto& [cid, ckey, cname] : children) copyNode (cid, nid, ckey, cname);
+            std::vector<Left> children;
+            while (kids.step()) children.push_back ({ kids.int64 (0), nid, kids.text (1), kids.text (2) });
+            left.insert (left.end(), std::make_move_iterator (children.rbegin()), std::make_move_iterator (children.rend()));
             return nid;
         };
         auto key = keyForPosition (n->parent, (std::size_t) n->position + 1, std::nullopt, rec);
         if (! key) return key.error();
         std::string name = n->name + " copy";
         if (utf8Length (name) > (long) maxNameLength) name = n->name;
-        try { copy = { copyNode (id.value, n->parent ? std::optional<std::int64_t> (n->parent->value) : std::nullopt, *key, name) }; }
+        try
+        {
+            seen.insert (id.value);
+            copy = { copyNode (id.value, n->parent ? std::optional<std::int64_t> (n->parent->value) : std::nullopt, *key, name) };
+            while (! left.empty())
+            {
+                const auto next = std::move (left.back());
+                left.pop_back();
+                if (! seen.insert (next.source).second) return fail (errc::damaged, "The folder tree contains a loop at node " + std::to_string (next.source) + ".");
+                copyNode (next.source, next.parent, next.key, next.name);
+            }
+        }
         catch (const VirtualCopyFailed& f) { return f.error; }
         return {};
     });

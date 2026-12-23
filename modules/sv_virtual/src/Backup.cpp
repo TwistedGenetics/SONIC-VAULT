@@ -102,8 +102,12 @@ Result<json::Value> makeBackup (Organiser& o, const BackupOptions& options)
 
         std::set<std::string> libraryUuids;
         auto nodes = Value::array();
-        std::function<void (std::optional<std::int64_t>)> walk = [&] (std::optional<std::int64_t> parent)
+        // The children of each node, then those of its first child, and so on; from a list, so that depth costs no stack.
+        std::vector<std::optional<std::int64_t>> left { std::nullopt };
+        while (! left.empty())
         {
+            const auto parent = left.back();
+            left.pop_back();
             auto st = db.prepare ("SELECT n.id, n.uuid, p.uuid, n.kind, n.name, n.description, n.colour, n.icon_id, n.collapsed, n.sort_key, n.tempo_bpm, n.key_text,"
                                   " n.created_at, n.updated_at, n.trashed_at FROM collection_nodes n LEFT JOIN collection_nodes p ON p.id = n.parent_id"
                                   " WHERE n.parent_id IS ?1 ORDER BY n.sort_key, n.id");
@@ -195,9 +199,8 @@ Result<json::Value> makeBackup (Organiser& o, const BackupOptions& options)
                 nodes.push (std::move (n));
                 kids.push_back (id);
             }
-            for (auto k : kids) walk (k);
-        };
-        walk (std::nullopt);
+            left.insert (left.end(), kids.rbegin(), kids.rend());
+        }
 
         auto libs = Value::array();
         for (auto& u : libraryUuids)

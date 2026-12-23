@@ -8,7 +8,9 @@ sv_module(sv_virtual
           sv_virtual/src/Backup.cpp sv_virtual/src/Internal.cpp sv_virtual/src/Zip.cpp
           sv_virtual/src/Collection.cpp sv_virtual/src/UndoSession.cpp sv_virtual/src/Showcase.cpp
           sv_virtual/src/OrganisationWorker.cpp sv_virtual/src/Slices.cpp sv_virtual/src/VirtualSamples.cpp
-  DEPS sv_core sv_contracts sv_db sv_search sv_library sv_recipe)
+          sv_virtual/src/Destinations.cpp
+  DEPS sv_core sv_contracts sv_db sv_search sv_library sv_recipe
+  PRIVATE_DEPS sv_export)      # its Unicode tables, for the search of destinations; sv_export needs only sv_core and sv_contracts
 
 # Stream B's new files in sv_search (module ownership register: modules/sv_search/src/Smart*): stored
 # query definitions for smart folders and saved searches. Added to the existing sv_search target here so
