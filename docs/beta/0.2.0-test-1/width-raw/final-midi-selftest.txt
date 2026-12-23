@@ -1,0 +1,9 @@
+ok    at launch both windows show the IAC input (IAC Driver Bus 1)
+ok    the keyboard plugged in, the IAC input unticked: both windows show the keyboard, no restart (Launchkey Mini MK3 MIDI Port)
+ok    a chord from it reaches the editor's keys
+ok    each note keeps its own velocity (100 and 40)
+ok    unplugged, with the other input switched off: both windows say there is no input (none)
+ok    the notes held when it went are let go
+ok    plugged in again: in use again; the input switched off stays off (Launchkey Mini MK3 MIDI Port)
+NOT RUN  a real CoreMIDI port (give --virtual-port on macOS)
+midi self-test: 0 failure(s)

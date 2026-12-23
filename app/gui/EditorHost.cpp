@@ -287,6 +287,12 @@ void EditorHost::hostEvent (const W::Event& e)
         failed ("Could not save", *model.writesBlocked());   // SV-R26: an organisation job holds the library (AppModel::writesBlocked)
         return;
     }
+    if (e.name == "value-drag")
+    {
+        valueDragging = e.a != 0;
+        if (! valueDragging && window.showsSpectrogram() && ! hearsOriginal()) renderForSpectrogram();
+        return;
+    }
     if (e.name == "save") save ([] (bool) {});
     else if (e.name == "save-as") askSaveAs();
     else if (e.name == "slices-to-virtual") askMakeSlices();
@@ -363,6 +369,15 @@ void EditorHost::recipeChangedWhilePlaying()
     });
 }
 
+/** B: the slice of the original, nothing applied to it. */
+static recipe::Recipe originalSlice (const recipe::Recipe& r)
+{
+    auto plain = recipe::makeNeutral ({ r.source.sampleUuid, r.source.audioHash, r.source.sampleRate, r.source.channels, r.source.frames });
+    plain.region.startFrame = r.region.startFrame;
+    plain.region.endFrame = r.region.endFrame;
+    return plain;
+}
+
 void EditorHost::play (int slice, bool keepPosition)
 {
     if (! model.canAudition()) { failed ("No audio output", "The app has no audio device open (Audio, MIDI and Preferences)."); return; }
@@ -379,13 +394,7 @@ void EditorHost::play (int slice, bool keepPosition)
         const auto slices = doc->controller().session().sliceRecipes();
         if (slice >= (int) slices.size()) return;
         r = slices[(std::size_t) slice];
-        if (! processed)   // B: the slice of the original, nothing applied to it
-        {
-            auto plain = recipe::makeNeutral ({ r.source.sampleUuid, r.source.audioHash, r.source.sampleRate, r.source.channels, r.source.frames });
-            plain.region.startFrame = r.region.startFrame;
-            plain.region.endFrame = r.region.endFrame;
-            r = std::move (plain);
-        }
+        if (! processed) r = originalSlice (r);
     }
     const double rate = model.auditionDeviceRate();
     const std::int64_t clipId = clipIdFor (processed);
@@ -396,6 +405,7 @@ void EditorHost::play (int slice, bool keepPosition)
         renderPending = true;
     }
     const int editsBefore = replayWanted;
+    ++playRendersAsked;
     auto gen = renderGeneration;
     juce::Component::SafePointer<EditorHost> safe (this);
     model.startWorker ([safe, gen, generation, processed, slice, keepPosition, editsBefore, rec = std::move (r), pcm = doc->pcm(), rate, clipId]
@@ -428,6 +438,7 @@ void EditorHost::play (int slice, bool keepPosition)
                 if (from < 0 || from >= clip->frames()) from = 0;
             }
             ++safe->auditionRendersStarted;
+            safe->replayHeard = editsBefore;
             safe->playingSlice = slice;
             safe->playingOriginal = ! processed;
             safe->playingClipId = clip->sampleId;
@@ -445,6 +456,8 @@ void EditorHost::renderForSpectrogram()
 {
     const auto hash = doc->controller().session().recipeHash();
     if (hash == spectrogramRendering || ! window.content().refusals.empty()) return;   // already on its way, or no render to make
+    if (valueDragging) return;   // one render when the box is let go, not one for each value on the way
+    ++spectrogramRendersAsked;
     spectrogramRendering = hash;
     const auto& r = doc->controller().recipe();
     juce::Component::SafePointer<EditorHost> safe (this);
@@ -550,6 +563,7 @@ void EditorHost::noteOn (int note, int velocity)
     if (plan.kind == editor::KeyPlan::Kind::slice)
     {
         s.recipe = slices[(std::size_t) plan.slice];
+        if (hearsOriginal()) s.recipe = originalSlice (s.recipe);   // D-59: under B the keys play the original's slice, as Play does; it was the edit
         s.audioKey = "slice " + recipe::recipeHash (s.recipe);
     }
     else if (! hearsOriginal() && c.refusals.empty())   // A · Processed, as Play does

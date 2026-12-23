@@ -436,21 +436,29 @@ void ParameterBody::mouseDrag (const juce::MouseEvent& e)
     if (dragging < 0 || dragging >= (int) items.size()) return;
     const float dy = (float) e.getDistanceFromDragStartY();
     if (! dragged && std::abs (dy) < 3) return;
+    if (! dragged && onDragging) onDragging (true);
     dragged = true;
     auto& c = items[(std::size_t) dragging];
+    const double before = c.value;
     c.value = c.drag (dragFrom, dy);
     repaint();
+    if (c.value != before && c.commit) { const auto set = c.commit; set (c.value); }   // rebuilds the cells: setCells keeps the drag
 }
 
 void ParameterBody::mouseUp (const juce::MouseEvent& e)
 {
+    if (dragging < 0 && std::exchange (dragged, false))   // the box went away while it was dragged (an undo from the keys): the drag still ends
+    {
+        if (onDragging) onDragging (false);
+        return;
+    }
     if (dragging >= 0 && dragging < (int) items.size())
     {
         const auto c = items[(std::size_t) dragging];
         const int i = dragging;
         dragging = -1;
-        if (dragged) { if (c.value != dragFrom && c.commit) c.commit (c.value); }
-        else beginTyping (i);
+        if (! dragged) beginTyping (i);
+        else if (onDragging) onDragging (false);   // its values are set already
         dragged = false;
         repaint();
         return;
@@ -798,6 +806,7 @@ EditorWindowA::EditorWindowA()
     exportButton.onClick = [this] { emit ({ "export" }); };
     close.onClick = [this] { emit ({ "close" }); };
     // left
+    paramBody.onDragging = [this] (bool on) { emit ({ "value-drag", on ? 1 : 0 }); };
     history.onStepClicked = [this] (int i) { model.historyCurrent = i; emit ({ "history", i }); refresh(); };
     versions.onVersionClicked = [this] (int i) { if (! hostConnected) return; model.openVersion = i; emit ({ "version", i }); refresh(); };
     copyAs.onChange = [this] (int i) { emit ({ "copy-as", i }); };
@@ -2272,8 +2281,18 @@ void EditorWindowA::mouseDrag (const juce::MouseEvent& e)
     if (dragging == Divider::left) { setPanelSizes (dragStartSize + dx, rackW, dockH); return; }
     if (dragging == Divider::rack) { setPanelSizes (leftW, dragStartSize - dx, dockH); return; }
     if (dragging == Divider::dock) { setPanelSizes (leftW, rackW, dragStartSize - dy); return; }
-    if (pitchDrag == 0) { model.semitones = juce::jlimit (-48, 48, (int) std::lround (pitchDragStart - dy / 8.0)); repaint(); }
-    if (pitchDrag == 1) { model.cents = juce::jlimit (-100.0, 100.0, std::round (pitchDragStart - dy / 2.0)); repaint(); }
+    if (pitchDrag >= 0)   // heard while dragged, as the boxes of the rack's bodies (D-59)
+    {
+        const int st = pitchDrag == 0 ? juce::jlimit (-48, 48, (int) std::lround (pitchDragStart - dy / 8.0)) : model.semitones;
+        const double ct = pitchDrag == 1 ? juce::jlimit (-100.0, 100.0, std::round (pitchDragStart - dy / 2.0)) : model.cents;
+        if (st == model.semitones && ct == model.cents) return;
+        if (! pitchDragged) emit ({ "value-drag", 1 });
+        pitchDragged = true;
+        model.semitones = st;
+        model.cents = ct;
+        repaint();
+        emit ({ "pitch", st, 0, fixed (ct, 0) });
+    }
 }
 
 void EditorWindowA::mouseUp (const juce::MouseEvent& e)
@@ -2282,8 +2301,8 @@ void EditorWindowA::mouseUp (const juce::MouseEvent& e)
     if (dragging != Divider::none) { dragging = Divider::none; return; }
     if (pitchDrag >= 0)
     {
-        if ((pitchDrag == 0 ? (double) model.semitones : model.cents) != pitchDragStart) emit ({ "pitch", model.semitones, 0, fixed (model.cents, 0) });
         pitchDrag = -1;
+        if (std::exchange (pitchDragged, false)) emit ({ "value-drag", 0 });
         return;
     }
     if (effectDrag >= 0 && e.mouseWasDraggedSinceMouseDown())

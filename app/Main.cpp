@@ -11,6 +11,7 @@
 #include "gui/EditorHost.h"
 #include "gui/SimilarPanel.h"
 #include "gui/MidiSelfTest.h"
+#include "gui/WidthSelfTest.h"
 #include "gui/EditorFixesSelfTest.h"
 #include "gui/SimilaritySelfTest.h"
 #include "gui/ExportSheets.h"   // Stream F (D-51)
@@ -5953,6 +5954,14 @@ public:
             interactionTest = std::make_unique<InteractionSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
             return;
         }
+        if (args.contains ("--width-selftest"))   // D-59 section 2: stereo width at the device's two channels
+        {
+            AppModel::Options o;
+            o.database = argValue (args, "--db").toStdString();
+            o.peaks = argValue (args, "--peaks").toStdString();
+            widthTest = std::make_unique<WidthSelfTest> (o, argValue (args, "--width-selftest").toStdString(), [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
         if (args.contains ("--midi-selftest"))   // SV-BETA-005: MIDI inputs changed while the app runs
         {
             AppModel::Options o;
@@ -6075,6 +6084,7 @@ public:
         selfTest.reset();
         interactionTest.reset();
         midiTest.reset();
+        widthTest.reset();
         editorTest.reset();
         editorFixesTest.reset();
         integrationTest.reset();
@@ -6104,6 +6114,7 @@ private:
     std::unique_ptr<EvidenceSelfTest> selfTest;
     std::unique_ptr<InteractionSelfTest> interactionTest;
     std::unique_ptr<MidiSelfTest> midiTest;
+    std::unique_ptr<WidthSelfTest> widthTest;   // D-59
     std::unique_ptr<EditorSelfTest> editorTest;
     std::unique_ptr<EditorFixesSelfTest> editorFixesTest;   // D-57
     std::unique_ptr<IntegrationSelfTest> integrationTest;

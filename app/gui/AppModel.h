@@ -230,6 +230,8 @@ public:
         /** Stress tests (SV-R26): without a sound card, a thread renders the audition engine in
             512-frame blocks at 44.1 kHz in real time, so auditions run as they do with a device. */
         bool simulatedAudio = false;
+        /** Tests (width stream, D-59): with simulatedAudio, what the device is given, block by block, on the device's thread. */
+        std::function<void (const float* const* channels, int numChannels, int frames)> outputTapForTests;
         /** Self-tests (SV-BETA-005): MIDI ports without devices, when `audio` is off. Outlives the model. */
         MidiInputBackend* midiForTests = nullptr;
         /** Owner question D-11, option b: the provisional default (owner package Q72, Music Production Protection;

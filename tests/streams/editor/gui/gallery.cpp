@@ -1088,13 +1088,15 @@ int main (int argc, char** argv)
                                            juce::Time::getCurrentTime(), b, juce::Time::getCurrentTime(), 1, false);
                     body.mouseDrag (drag);
                 }
-                const bool untouched = ctl.session().undoDepth() == depth && r.envelope.fadeIn.frames == 0 && text ("fade-in") == "100 ms";
+                // Changed on 23 December 2026 (D-59, SV-BETA-002): this check had asked for the opposite, that nothing is set until the mouse
+                // is let go. That was the fault: the box moved and the sound did not. Each value is set as it is reached, in one undo step.
+                const bool followed = ctl.session().undoDepth() == depth + 1 && r.envelope.fadeIn.frames == 4410 && text ("fade-in") == "100 ms";
                 juce::MouseEvent up (juce::Desktop::getInstance().getMainMouseSource(), { b.x, b.y - 40 }, {}, 0.f, 0.f, 0.f, 0.f, 0.f, &body, &body,
                                      juce::Time::getCurrentTime(), b, juce::Time::getCurrentTime(), 1, true);
                 body.mouseUp (up);
-                check (untouched && r.envelope.fadeIn.frames == 4410 && ctl.session().undoDepth() == depth + 1 && bc.history.back().title == "Fade in 100 ms"
+                check (followed && r.envelope.fadeIn.frames == 4410 && ctl.session().undoDepth() == depth + 1 && bc.history.back().title == "Fade in 100 ms"
                            && bound.waveform().getMarks().fadeIn.has_value(),
-                       "params: dragging Fade in up 40 px shows 100 ms while dragging and sets 4,410 frames once, on release; the waveform shows the fade-in");
+                       "params: dragging Fade in up 40 px sets 4,410 frames while the mouse is still down, and is one undo step; the waveform shows the fade-in");
             }
             // a refused value: the renderer's reason over the waveform, nothing changed
             {
