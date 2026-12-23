@@ -77,4 +77,4 @@ every rule the reader uses is listed here with the same status.
 - Loading any export in a player or on a device.
 - The formats the profiles list but Sonic Vault does not write (`.adg`, `.pti`, `.m8i`, `.dslibrary`).
 - AIFF and FLAC output: the profiles all write WAV.
-- ZIP packs: read back entry by entry by `export-verify/0.1` and `zip_readback.py`, not by this reader.
+- ZIP packs: read back entry by entry by `export-verify/0.2` and `zip_readback.py`, not by this reader.
