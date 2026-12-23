@@ -42,10 +42,14 @@ for t in selection similarity export; do
   run $t-selftest --$t-selftest "$R/$t-selftest/shots" --db "$R/lib-$t/data/library.sqlite" --peaks "$R/lib-$t/data/peaks.sqlite"
 done
 run midi-selftest --midi-selftest --db "$R/lib-midi/data/library.sqlite" --peaks "$R/lib-midi/data/peaks.sqlite"   # no virtual port on Linux
-# the selection self-test again with 3,000 more rows, all of them edited and undone at once (db::Batch)
+# the selection self-test again with 3,000 more samples, all of them edited and undone at once (db::Batch)
 case " $ONLY " in *" selection-batch "*)
   L=$R/lib-batch; rm -rf "$L"; mkdir -p "$L/data"; showcase "$L"
-  ( unset ASAN_OPTIONS UBSAN_OPTIONS TSAN_OPTIONS; "$SV" --db "$L/data/library.sqlite" gen-rows --count 3000 --seed 1 ) >> "$L/svault.log" 2>&1 ;; esac
+  # real files (copies of the shortest sample), so that the checks that play, open and export a sample apply to them too
+  ( unset ASAN_OPTIONS UBSAN_OPTIONS TSAN_OPTIONS
+    HAT=$(find "$L/Samples" -name 'Hat_Closed_Dusty_02.wav' | head -1); mkdir -p "$L/Samples/Many"
+    for i in $(seq 1 3000); do cp "$HAT" "$L/Samples/Many/Many_$(printf %04d "$i").wav"; done
+    "$SV" --db "$L/data/library.sqlite" scan --threads 2 ) >> "$L/svault.log" 2>&1 ;; esac
 run selection-batch --selection-selftest "$R/selection-batch/shots" --measure-batch --db "$R/lib-batch/data/library.sqlite" --peaks "$R/lib-batch/data/peaks.sqlite"
 # B's organisation screenshots on a scratch copy (the breaks of screen 01 copied as B's script does; no 214k synthetic rows)
 O=$R/lib-org; rm -rf "$O"; mkdir -p "$O/data"

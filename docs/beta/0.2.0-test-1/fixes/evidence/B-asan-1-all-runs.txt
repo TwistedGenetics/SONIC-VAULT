@@ -1,0 +1,28 @@
+[svrun] 00:24:14 waiting for slot (fixB-asan)
+[svrun] 00:32:07 running (fixB-asan)
+editor-selftest: exit 0 in 69 s
+evidence-selftest: exit 0 in 25 s
+integration-selftest: exit 0 in 23 s
+selection-selftest: exit 0 in 16 s
+similarity-selftest: exit 0 in 13 s
+export-selftest: exit 0 in 14 s
+midi-selftest: exit 0 in 2 s
+selection-batch: exit 1 in 148 s
+organisation-screenshots: exit 0 in 26 s
+screenshots: exit 0 in 12 s
+== editor-selftest: 0 report(s) with our frames, 0 third-party only
+== evidence-selftest: 0 report(s) with our frames, 0 third-party only
+== export-selftest: 0 report(s) with our frames, 0 third-party only
+== integration-selftest: 0 report(s) with our frames, 0 third-party only
+== midi-selftest: 0 report(s) with our frames, 0 third-party only
+== organisation-screenshots: 0 report(s) with our frames, 0 third-party only
+== screenshots: 0 report(s) with our frames, 0 third-party only
+== selection-batch: 1 report(s) with our frames, 0 third-party only
+   OURS  asan.25465: ==25465==ERROR: LeakSanitizer: detected memory leaks
+         #5 0x5592da6da120 in operator() /home/claude/sv-wt/int-C/app/Main.cpp:2793
+         #10 0x5592db8b04c6 in operator() /home/claude/sv-wt/int-C/app/gui/EditorHost.cpp:99
+         #5 0x5592da6da15e in operator() /home/claude/sv-wt/int-C/app/Main.cpp:2792
+         #10 0x5592db8b04c6 in operator() /home/claude/sv-wt/int-C/app/gui/EditorHost.cpp:99
+== selection-selftest: 0 report(s) with our frames, 0 third-party only
+== similarity-selftest: 0 report(s) with our frames, 0 third-party only
+[svrun] rc=0 in 366s (fixB-asan)

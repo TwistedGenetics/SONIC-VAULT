@@ -1,0 +1,126 @@
+[svrun] 22:27:54 waiting for slot (fixB-tsan3)
+[svrun] 22:34:36 running (fixB-tsan3)
+selection-selftest: exit 0 in 42 s
+== selection-selftest: 0 report(s) with our frames, 0 third-party only
+ok    SV-BETA-011: Add or change in Browse is drawn
+ok    SV-BETA-011: a click on it goes back to Browse
+midi-selftest: exit 1 in 4 s
+== midi-selftest: 0 report(s) with our frames, 0 third-party only
+TRACE 13311724.3 ms  the app's MIDI input becomes IAC Driver Bus 1
+TRACE 13312614.6 ms  the editor's 10 ms poll sees IAC Driver Bus 1
+TRACE 13312801.8 ms  test step 0 begins, app shows IAC Driver Bus 1, editor shows IAC Driver Bus 1
+TRACE 13312801.9 ms  the editor's poll: 187 ms after the one before
+TRACE 13312834.5 ms  the app's MIDI input becomes Launchkey Mini MK3 MIDI Port
+TRACE 13312842.2 ms  the editor's 10 ms poll sees Launchkey Mini MK3 MIDI Port
+TRACE 13313024.3 ms  the editor's poll: 182 ms after the one before
+TRACE 13313024.7 ms  test step 1 begins, app shows Launchkey Mini MK3 MIDI Port, editor shows Launchkey Mini MK3 MIDI Port
+TRACE 13313036.9 ms  the editor's 10 ms poll sees Launchkey Mini MK3 MIDI Port
+TRACE 13313872.6 ms  the editor's poll: 838 ms after the one before
+TRACE 13313874.1 ms  test step 2 begins, app shows Launchkey Mini MK3 MIDI Port, editor shows Launchkey Mini MK3 MIDI Port
+TRACE 13313883.8 ms  the editor's 10 ms poll sees Launchkey Mini MK3 MIDI Port
+TRACE 13314475.9 ms  the editor's poll: 592 ms after the one before
+TRACE 13314475.9 ms  the app's MIDI input becomes 
+TRACE 13314484.1 ms  test step 3 begins, app shows , editor shows Launchkey Mini MK3 MIDI Port
+FAIL  unplugged, with the other input switched off: both windows say there is no input (Launchkey Mini MK3 MIDI Port)
+TRACE 13314486.6 ms  the editor's 10 ms poll sees none
+TRACE 13314671.6 ms  the app's MIDI input becomes Launchkey Mini MK3 MIDI Port
+TRACE 13314675.7 ms  the editor's poll: 159 ms after the one before
+TRACE 13314675.7 ms  the editor's 10 ms poll sees Launchkey Mini MK3 MIDI Port
+TRACE 13314706.8 ms  test step 4 begins, app shows Launchkey Mini MK3 MIDI Port, editor shows Launchkey Mini MK3 MIDI Port
+midi-selftest: exit 1 in 3 s
+== midi-selftest: 0 report(s) with our frames, 0 third-party only
+TRACE 13321524.7 ms  the app's MIDI input becomes IAC Driver Bus 1
+TRACE 13322419.2 ms  the editor's 10 ms poll sees IAC Driver Bus 1
+TRACE 13322602.4 ms  test step 0 begins, app shows IAC Driver Bus 1, editor shows IAC Driver Bus 1
+TRACE 13322602.6 ms  the editor's poll: 183 ms after the one before
+TRACE 13322602.6 ms  the app's MIDI input becomes Launchkey Mini MK3 MIDI Port
+TRACE 13322607.2 ms  test step 1 begins, app shows Launchkey Mini MK3 MIDI Port, editor shows IAC Driver Bus 1
+FAIL  the keyboard plugged in, the IAC input unticked: both windows show the keyboard, no restart (IAC Driver Bus 1)
+TRACE 13322614.3 ms  the editor's 10 ms poll sees Launchkey Mini MK3 MIDI Port
+TRACE 13323408.2 ms  the editor's poll: 795 ms after the one before
+TRACE 13323409.5 ms  test step 2 begins, app shows Launchkey Mini MK3 MIDI Port, editor shows Launchkey Mini MK3 MIDI Port
+TRACE 13323420.2 ms  the editor's 10 ms poll sees Launchkey Mini MK3 MIDI Port
+TRACE 13323974.8 ms  the editor's poll: 555 ms after the one before
+TRACE 13323974.9 ms  the app's MIDI input becomes 
+TRACE 13323979.2 ms  test step 3 begins, app shows , editor shows Launchkey Mini MK3 MIDI Port
+FAIL  unplugged, with the other input switched off: both windows say there is no input (Launchkey Mini MK3 MIDI Port)
+TRACE 13323985.7 ms  the editor's 10 ms poll sees none
+TRACE 13324163.5 ms  the editor's poll: 178 ms after the one before
+TRACE 13324163.6 ms  the app's MIDI input becomes Launchkey Mini MK3 MIDI Port
+TRACE 13324167.7 ms  test step 4 begins, app shows Launchkey Mini MK3 MIDI Port, editor shows none
+FAIL  plugged in again: in use again; the input switched off stays off (none)
+midi-selftest: exit 1 in 3 s
+== midi-selftest: 0 report(s) with our frames, 0 third-party only
+TRACE 13330980.1 ms  the app's MIDI input becomes IAC Driver Bus 1
+TRACE 13331864.1 ms  the editor's 10 ms poll sees IAC Driver Bus 1
+TRACE 13332045.3 ms  test step 0 begins, app shows IAC Driver Bus 1, editor shows IAC Driver Bus 1
+TRACE 13332045.5 ms  the editor's poll: 181 ms after the one before
+TRACE 13332045.5 ms  the app's MIDI input becomes Launchkey Mini MK3 MIDI Port
+TRACE 13332050.0 ms  test step 1 begins, app shows Launchkey Mini MK3 MIDI Port, editor shows IAC Driver Bus 1
+FAIL  the keyboard plugged in, the IAC input unticked: both windows show the keyboard, no restart (IAC Driver Bus 1)
+TRACE 13332057.2 ms  the editor's 10 ms poll sees Launchkey Mini MK3 MIDI Port
+TRACE 13332850.0 ms  the editor's poll: 738 ms after the one before
+TRACE 13332851.2 ms  test step 2 begins, app shows Launchkey Mini MK3 MIDI Port, editor shows Launchkey Mini MK3 MIDI Port
+TRACE 13332851.3 ms  the app's MIDI input becomes 
+TRACE 13332860.6 ms  the editor's 10 ms poll sees none
+TRACE 13333437.1 ms  the editor's poll: 577 ms after the one before
+TRACE 13333440.1 ms  test step 3 begins, app shows , editor shows none
+TRACE 13333470.3 ms  the app's MIDI input becomes Launchkey Mini MK3 MIDI Port
+TRACE 13333478.5 ms  the editor's 10 ms poll sees Launchkey Mini MK3 MIDI Port
+TRACE 13333653.6 ms  the editor's poll: 175 ms after the one before
+TRACE 13333653.8 ms  test step 4 begins, app shows Launchkey Mini MK3 MIDI Port, editor shows Launchkey Mini MK3 MIDI Port
+midi-selftest: exit 0 in 3 s
+== midi-selftest: 0 report(s) with our frames, 0 third-party only
+TRACE 13340506.7 ms  the app's MIDI input becomes IAC Driver Bus 1
+TRACE 13341402.0 ms  the editor's 10 ms poll sees IAC Driver Bus 1
+TRACE 13341585.3 ms  test step 0 begins, app shows IAC Driver Bus 1, editor shows IAC Driver Bus 1
+TRACE 13341585.5 ms  the editor's poll: 184 ms after the one before
+TRACE 13341585.5 ms  the app's MIDI input becomes Launchkey Mini MK3 MIDI Port
+TRACE 13341596.4 ms  the editor's 10 ms poll sees Launchkey Mini MK3 MIDI Port
+TRACE 13341777.7 ms  the editor's poll: 181 ms after the one before
+TRACE 13341778.0 ms  test step 1 begins, app shows Launchkey Mini MK3 MIDI Port, editor shows Launchkey Mini MK3 MIDI Port
+TRACE 13341788.2 ms  the editor's 10 ms poll sees Launchkey Mini MK3 MIDI Port
+TRACE 13342606.2 ms  the editor's poll: 819 ms after the one before
+TRACE 13342607.6 ms  test step 2 begins, app shows Launchkey Mini MK3 MIDI Port, editor shows Launchkey Mini MK3 MIDI Port
+TRACE 13342621.3 ms  the editor's 10 ms poll sees Launchkey Mini MK3 MIDI Port
+TRACE 13343170.4 ms  the app's MIDI input becomes 
+TRACE 13343174.6 ms  the editor's poll: 507 ms after the one before
+TRACE 13343174.6 ms  the editor's 10 ms poll sees none
+TRACE 13343206.7 ms  test step 3 begins, app shows , editor shows none
+TRACE 13343358.7 ms  the app's MIDI input becomes Launchkey Mini MK3 MIDI Port
+TRACE 13343362.8 ms  the editor's poll: 156 ms after the one before
+TRACE 13343362.9 ms  the editor's 10 ms poll sees Launchkey Mini MK3 MIDI Port
+TRACE 13343394.3 ms  test step 4 begins, app shows Launchkey Mini MK3 MIDI Port, editor shows Launchkey Mini MK3 MIDI Port
+midi-selftest: exit 0 in 3 s
+== midi-selftest: 0 report(s) with our frames, 0 third-party only
+TRACE 13350146.7 ms  the app's MIDI input becomes IAC Driver Bus 1
+TRACE 13351096.7 ms  the editor's 10 ms poll sees IAC Driver Bus 1
+TRACE 13351295.9 ms  test step 0 begins, app shows IAC Driver Bus 1, editor shows IAC Driver Bus 1
+TRACE 13351296.1 ms  the editor's poll: 199 ms after the one before
+TRACE 13351296.2 ms  the app's MIDI input becomes Launchkey Mini MK3 MIDI Port
+TRACE 13351306.4 ms  the editor's 10 ms poll sees Launchkey Mini MK3 MIDI Port
+TRACE 13351499.8 ms  the editor's poll: 160 ms after the one before
+TRACE 13351500.2 ms  test step 1 begins, app shows Launchkey Mini MK3 MIDI Port, editor shows Launchkey Mini MK3 MIDI Port
+TRACE 13351510.4 ms  the editor's 10 ms poll sees Launchkey Mini MK3 MIDI Port
+TRACE 13352383.4 ms  the editor's poll: 874 ms after the one before
+TRACE 13352387.8 ms  test step 2 begins, app shows Launchkey Mini MK3 MIDI Port, editor shows Launchkey Mini MK3 MIDI Port
+TRACE 13352394.7 ms  the editor's 10 ms poll sees Launchkey Mini MK3 MIDI Port
+TRACE 13352458.4 ms  the editor's poll: 64 ms after the one before
+TRACE 13353075.0 ms  the app's MIDI input becomes 
+TRACE 13353079.7 ms  the editor's poll: 621 ms after the one before
+TRACE 13353079.7 ms  the editor's 10 ms poll sees none
+TRACE 13353112.2 ms  test step 3 begins, app shows , editor shows none
+TRACE 13353276.6 ms  the app's MIDI input becomes Launchkey Mini MK3 MIDI Port
+TRACE 13353283.0 ms  the editor's poll: 171 ms after the one before
+TRACE 13353283.0 ms  the editor's 10 ms poll sees Launchkey Mini MK3 MIDI Port
+TRACE 13353322.6 ms  test step 4 begins, app shows Launchkey Mini MK3 MIDI Port, editor shows Launchkey Mini MK3 MIDI Port
+TRACE 13353488.4 ms  the editor's poll: 166 ms after the one before
+editor-selftest: exit 1 in 120 s
+== editor-selftest: 0 report(s) with our frames, 0 third-party only
+FAIL  waited 10 s for: the first click on Play to be heard
+TRACE the next step runs 13399410 ms later; playing: 0, Play lit: 0
+editor-selftest: exit 0 in 109 s
+== editor-selftest: 0 report(s) with our frames, 0 third-party only
+TRACE the 0.2 s sound is first seen playing
+TRACE the next step runs 117 ms later; playing: 0, Play lit: 0
+[svrun] rc=0 in 338s (fixB-tsan3)

@@ -1,0 +1,73 @@
+[svrun] 23:19:13 waiting for slot (fixB-tsan4)
+[svrun] 23:31:45 running (fixB-tsan4)
+midi-selftest: exit 0 in 3 s
+== midi-selftest: 0 report(s) with our frames, 0 third-party only
+midi-selftest: exit 0 in 3 s
+== midi-selftest: 0 report(s) with our frames, 0 third-party only
+midi-selftest: exit 0 in 3 s
+== midi-selftest: 0 report(s) with our frames, 0 third-party only
+midi-selftest: exit 0 in 3 s
+== midi-selftest: 0 report(s) with our frames, 0 third-party only
+midi-selftest: exit 0 in 3 s
+== midi-selftest: 0 report(s) with our frames, 0 third-party only
+midi-selftest: exit 0 in 4 s
+== midi-selftest: 0 report(s) with our frames, 0 third-party only
+editor-selftest: exit 1 in 116 s
+== editor-selftest: 0 report(s) with our frames, 0 third-party only
+FAIL  waited 10 s for: the 0.2 s sample to play and to end by itself
+ok    019/021: on opening, Play and Repeat are off, and nothing plays
+TRACE 16779026.9 ms  poll, 205 ms after the one before
+TRACE 16779167.1 ms  poll, 140 ms after the one before
+TRACE 16779271.8 ms  the engine is given a clip of 5650 ms
+TRACE 16779272.3 ms  poll, 105 ms after the one before
+TRACE 16779374.5 ms  poll, 93 ms after the one before
+TRACE 16779374.5 ms  Play lit
+TRACE 16779479.8 ms  poll, 95 ms after the one before
+TRACE 16779479.8 ms  a test step runs
+ok    019: the first click on Play plays, and only then is Play lit
+TRACE 16779551.2 ms  Play goes off
+TRACE 16779551.6 ms  poll, 72 ms after the one before
+TRACE 16779999.8 ms  poll, 448 ms after the one before
+FAIL  waited 10 s for: the 0.2 s sample to play and to end by itself
+TRACE 16790044.3 ms  a test step runs
+ok    019: when the sample ends by itself, Play goes off
+ok    021: one click on Repeat turns the engine's repeat on
+TRACE 16790159.0 ms  the engine is given a clip of 200 ms
+TRACE 16790159.2 ms  poll, 119 ms after the one before
+TRACE 16790265.2 ms  poll, 106 ms after the one before
+TRACE 16790265.2 ms  Play lit
+TRACE 16790373.6 ms  poll, 108 ms after the one before
+TRACE 16790373.9 ms  a test step runs
+TRACE 16790476.9 ms  poll, 103 ms after the one before
+TRACE 16790579.8 ms  poll, 103 ms after the one before
+editor-selftest: exit 1 in 117 s
+== editor-selftest: 0 report(s) with our frames, 0 third-party only
+FAIL  waited 10 s for: the 0.2 s sample to play and to end by itself
+ok    019/021: on opening, Play and Repeat are off, and nothing plays
+TRACE 16902837.4 ms  poll, 192 ms after the one before
+TRACE 16902973.1 ms  poll, 136 ms after the one before
+TRACE 16903085.6 ms  the engine is given a clip of 5650 ms
+TRACE 16903086.0 ms  poll, 113 ms after the one before
+TRACE 16903095.3 ms  Play lit
+TRACE 16903191.1 ms  poll, 96 ms after the one before
+TRACE 16903297.2 ms  poll, 97 ms after the one before
+TRACE 16903297.2 ms  a test step runs
+ok    019: the first click on Play plays, and only then is Play lit
+TRACE 16903368.8 ms  Play goes off
+TRACE 16903369.2 ms  poll, 72 ms after the one before
+TRACE 16903811.9 ms  poll, 443 ms after the one before
+FAIL  waited 10 s for: the 0.2 s sample to play and to end by itself
+TRACE 16913840.0 ms  a test step runs
+ok    019: when the sample ends by itself, Play goes off
+ok    021: one click on Repeat turns the engine's repeat on
+TRACE 16913949.0 ms  poll, 109 ms after the one before
+TRACE 16913949.1 ms  the engine is given a clip of 200 ms
+TRACE 16914049.7 ms  poll, 100 ms after the one before
+TRACE 16914049.7 ms  Play lit
+TRACE 16914152.0 ms  poll, 102 ms after the one before
+TRACE 16914152.3 ms  a test step runs
+TRACE 16914254.2 ms  poll, 102 ms after the one before
+TRACE 16914355.0 ms  poll, 101 ms after the one before
+selection-selftest: exit 0 in 40 s
+== selection-selftest: 0 report(s) with our frames, 0 third-party only
+[svrun] rc=1 in 353s (fixB-tsan4)
