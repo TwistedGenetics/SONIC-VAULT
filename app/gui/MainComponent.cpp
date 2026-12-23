@@ -159,6 +159,9 @@ void MainComponent::setGroupsArea (bool on)
             else { resized(); repaint(); }                 // open only for the time of a drag: not in the settings
         };
         addAndMakeVisible (*groups);
+        // Tab goes as one reads: the folders and their samples above, then those below, then the information.
+        int order = 1;
+        for (auto* c : std::initializer_list<juce::Component*> { &sidebar, &browserPanel, groups.get(), &lowerBrowser, &inspectorPanel }) c->setExplicitFocusOrder (order++);
         collections = std::make_unique<CollectionsBar> (model);
         collections->onChoose = [this] (std::int64_t node) { goTo (ListId::library, sourceOfNode (model, node)); };
         collections->onEditorTileDropped = groups->onEditorTileDropped;
@@ -168,7 +171,7 @@ void MainComponent::setGroupsArea (bool on)
         groups->setOpen (! layout.groupsClosed);
         model.setGroupsListOpen (! layout.groupsClosed);
     }
-    else { model.setGroupsListOpen (false); groups.reset(); collections.reset(); }
+    else { model.setGroupsListOpen (false); groups.reset(); collections.reset(); for (auto* c : std::initializer_list<juce::Component*> { &sidebar, &browserPanel, &lowerBrowser, &inspectorPanel }) c->setExplicitFocusOrder (0); }
     upperPath.updateFromModel (true);
     lowerPath.updateFromModel (true);
     resized();

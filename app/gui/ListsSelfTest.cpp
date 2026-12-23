@@ -522,6 +522,25 @@ void ListsSelfTest::Impl::steps()
         main->showInGroups (breaks);
     });
 
+    // The keyboard goes through the areas in reading order.
+    on ([&]
+    {
+        main->sidebarView().grabKeyboardFocus();
+        std::string way;
+        for (int i = 0; i < 12; ++i)
+        {
+            auto* f = juce::Component::getCurrentlyFocusedComponent();
+            const auto in1 = [&] (juce::Component& c, const char* n) { if (f != nullptr && (f == &c || c.isParentOf (f)) && way.find (n) == std::string::npos) way += n; };
+            in1 (main->sidebarView(), "Libraries "); in1 (main->browser(), "samples "); in1 (*main->groupsPanel(), "Groups "); in1 (main->groupsBrowser(), "its-samples ");
+            if (f == nullptr) break;
+            f->moveKeyboardFocusToSibling (true);
+        }
+        check (way == "Libraries samples Groups its-samples ", "Tab goes from Libraries to its samples, to Groups, to its samples: " + way);
+        main->groupsBrowser().grabKeyboardFocus();
+        const bool chosen = main->groupsBrowser().keyPressed (juce::KeyPress (juce::KeyPress::downKey));
+        check (chosen && m->activeList() == G, "with the keyboard in the lower list, the arrows choose there");
+    });
+
     // 9. the bar, held on either side, and half and half
     on ([&]
     {

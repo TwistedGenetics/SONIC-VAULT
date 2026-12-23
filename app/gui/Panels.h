@@ -197,6 +197,8 @@ public:
     void showItemMenu (int index);
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;
+    void focusGained (FocusChangeType) override { repaint(); }      // with two lists, the one with the keyboard shows it
+    void focusLost (FocusChangeType) override { repaint(); }
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
