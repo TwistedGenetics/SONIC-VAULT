@@ -58,6 +58,9 @@ struct Token
 };
 /** Splits on separators, camelCase and letter/digit boundaries, but keeps note tokens (F#1, Gm, Ebm). */
 std::vector<Token> tokenize (std::string_view text, int group = 0);
+/** Whether a word is one for a voice ("vocal", "vox", "choir", "chant" and others). Beside one, "FX" is a Vocal effect, in names
+    (SV-BETA-009) and in searches (SV-ENG-009): this is the one list for both. "mc", "ragga", "hype", "chop" and "phrase" are not in it. */
+bool saysVoice (const std::vector<Token>& tokens);
 
 struct LabelHit { Term term; double confidence = 0; std::string source; std::string matched; };
 struct NumberHit { double value = 0; double confidence = 0; std::string source; };

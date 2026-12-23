@@ -218,6 +218,14 @@ static std::string singular (const std::string& w)
     return w;
 }
 
+bool saysVoice (const std::vector<Token>& tokens)
+{
+    static const char* voices[] = { "vocal", "voc", "vox", "voxes", "voice", "choir", "acapella", "acappella", "accapella", "capella", "cappella",
+                                    "shout", "chant", "spoken", "speech", "dialogue", "singer", "singing", "sung", "whisper" };
+    return std::any_of (tokens.begin(), tokens.end(), [] (const Token& t)
+    { return std::any_of (std::begin (voices), std::end (voices), [&] (const char* w) { return t.lower == w || singular (t.lower) == w; }); });
+}
+
 ParsedName parseName (const Vocabulary& vocab, std::string_view stem, const std::vector<std::string>& folders)
 {
     ParsedName out;
@@ -287,10 +295,7 @@ ParsedName parseName (const Vocabulary& vocab, std::string_view stem, const std:
     // "mc", "ragga", "hype", "chop" and "phrase" name artists, styles and edits too, so they are not that evidence
     // (fixes/SV-BETA-009.md). The effect keeps the strength of the FX word, one level more specific.
     {
-        static const char* voices[] = { "vocal", "voc", "vox", "voxes", "voice", "choir", "acapella", "acappella", "accapella", "capella", "cappella",
-                                        "shout", "chant", "spoken", "speech", "dialogue", "singer", "singing", "sung", "whisper" };
-        const bool voice = std::any_of (tokens.begin(), tokens.end(), [] (const Token& t)
-        { return std::any_of (std::begin (voices), std::end (voices), [&] (const char* w) { return t.lower == w || singular (t.lower) == w; }); });
+        const bool voice = saysVoice (tokens);
         const auto fx = std::find_if (out.categories.begin(), out.categories.end(), [] (const LabelHit& h) { return h.term.slug == "fx" && h.matched == "fx"; });
         if (fx != out.categories.end() && voice)
             if (auto effect = vocab.bySlug ("category", "vocals.fx"))
