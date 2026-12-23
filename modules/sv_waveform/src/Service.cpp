@@ -6,6 +6,13 @@
 #include <cstdio>
 #include <set>
 #include <stdexcept>
+#if defined(__APPLE__)
+ #include <pthread/qos.h>
+#elif defined(__linux__)
+ #include <sys/resource.h>
+ #include <sys/syscall.h>
+ #include <unistd.h>
+#endif
 
 namespace sv::waveform {
 namespace fs = std::filesystem;
@@ -113,9 +120,11 @@ std::string Service::reasonCode (const std::string& failure)
 
 Service::~Service()
 {
-    { std::lock_guard<std::mutex> g (m); stopping = true; queue.clear(); }
+    { std::lock_guard<std::mutex> g (m); stopping = true; queue.clear(); renderQueue.clear(); renderUnwanted = true; }
     wake.notify_all();
+    renderWake.notify_all();
     for (auto& t : threads) t.join();
+    if (renderThread.joinable()) renderThread.join();
 }
 
 std::shared_ptr<const Levels> Service::find (const std::string& key)
@@ -133,7 +142,12 @@ void Service::request (Request r)
 {
     {
         std::lock_guard<std::mutex> g (m);
-        if (stopping || memory.count (r.key) || running.count (r.key)) return;
+        if (stopping || memory.count (r.key)) return;
+        if (running.count (r.key))
+        {
+            if (r.make && r.key == rendering) renderUnwanted = false;      // wanted again before it had stopped
+            return;
+        }
         if (auto f = failures.find (r.key); f != failures.end())
         {
             // A failure that may pass (the drive was asleep or away, a read error) is tried again
@@ -144,6 +158,15 @@ void Service::request (Request r)
             ++c.retriesAfterFailure;
         }
         ++c.requests;
+        if (r.make)
+        {
+            const auto same = std::find_if (renderQueue.begin(), renderQueue.end(), [&] (const Request& x) { return x.key == r.key; });
+            if (same != renderQueue.end()) { ++c.requestsMerged; same->priority = std::max (same->priority, r.priority); return; }
+            renderQueue.push_back (std::move (r));
+            if (! renderThread.joinable()) renderThread = std::thread ([this] { renderer(); });
+            renderWake.notify_one();
+            return;
+        }
         auto q = std::find_if (queue.begin(), queue.end(), [&] (const Request& x) { return x.key == r.key; });
         if (q != queue.end())
         {
@@ -161,6 +184,16 @@ void Service::request (Request r)
         }
     }
     wake.notify_one();
+}
+
+void Service::keepRenders (const std::set<std::string>& keys)
+{
+    std::lock_guard<std::mutex> g (m);
+    const auto before = renderQueue.size();
+    renderQueue.erase (std::remove_if (renderQueue.begin(), renderQueue.end(), [&] (const Request& x) { return keys.count (x.key) == 0; }), renderQueue.end());
+    c.rendersDropped += (std::int64_t) (before - renderQueue.size());
+    if (! rendering.empty()) renderUnwanted = keys.count (rendering) == 0;
+    if (nothingLeft()) idle.notify_all();
 }
 
 std::string Service::failure (const std::string& key)
@@ -182,7 +215,7 @@ Counters Service::counters() const
 bool Service::waitIdle (std::chrono::milliseconds timeout)
 {
     std::unique_lock<std::mutex> g (m);
-    return idle.wait_for (g, timeout, [this] { return queue.empty() && running.empty() && delivering == 0; });
+    return idle.wait_for (g, timeout, [this] { return nothingLeft(); });
 }
 
 void Service::insert (const std::string& key, std::shared_ptr<const Levels> l)
@@ -320,6 +353,80 @@ std::shared_ptr<const Levels> Service::generate (const Request& r, bool& stale, 
     return levels;
 }
 
+// One rendered sound at a time. The disk copy comes first and waits for nothing; a render waits while holdRenders says so, also in the
+// middle, at its own checks.
+void Service::renderer()
+{
+#if defined(__APPLE__)
+    pthread_set_qos_class_self_np (QOS_CLASS_UTILITY, 0);
+#elif defined(__linux__)
+    setpriority (PRIO_PROCESS, (id_t) syscall (SYS_gettid), 15);   // this thread only
+#endif
+    const Request::Unwanted unwanted = [this]
+    {
+        while (! renderUnwanted && opts.holdRenders && opts.holdRenders()) std::this_thread::sleep_for (std::chrono::milliseconds (5));
+        return renderUnwanted.load();
+    };
+    for (;;)
+    {
+        Request r;
+        {
+            std::unique_lock<std::mutex> g (m);
+            renderWake.wait (g, [this] { return stopping || ! renderQueue.empty(); });
+            if (stopping) return;
+            const auto best = std::max_element (renderQueue.begin(), renderQueue.end(), [] (const Request& a, const Request& b) { return a.priority < b.priority; });
+            r = std::move (*best);
+            renderQueue.erase (best);
+            running.insert (r.key);
+            rendering = r.key;
+            renderUnwanted = false;
+        }
+        auto l = readDisk (r.key);
+        std::string error;
+        bool made = false;
+        if (! l && ! unwanted())
+        {
+            const auto t0 = std::chrono::steady_clock::now();
+            try { l = r.make (unwanted, error); }
+            catch (const std::exception& e) { l.reset(); error = std::string ("other: ") + e.what(); }
+            made = l != nullptr;
+            if (made)
+            {
+                writeDisk (r.key, *l);
+                const double ms = msSince (t0);
+                std::lock_guard<std::mutex> g (m);
+                ++c.renders;
+                c.generationMsTotal += ms;
+                c.generationMsMax = std::max (c.generationMsMax, ms);
+            }
+        }
+        bool tell = false;
+        {
+            std::lock_guard<std::mutex> g (m);
+            running.erase (r.key);
+            rendering.clear();
+            if (l) insert (r.key, l);
+            else if (! error.empty())
+            {
+                const auto code = reasonCode (error);
+                failures[r.key] = { error, code, std::chrono::steady_clock::now() };
+                ++c.renderFailures;
+                ++c.failuresByReason[code];
+            }
+            else if (! stopping && ! renderUnwanted) renderQueue.push_back (r);       // stopped, but asked for again just then
+            else ++c.rendersDropped;
+            tell = (l || ! error.empty()) && onReady;                                 // a refusal is shown too
+            if (tell) ++delivering;
+            if (nothingLeft()) idle.notify_all();
+        }
+        if (! tell) continue;
+        onReady (r.key);
+        std::lock_guard<std::mutex> g (m);
+        --delivering;
+        if (nothingLeft()) idle.notify_all();
+    }
+}
+
 void Service::worker()
 {
     for (;;)
@@ -357,7 +464,7 @@ void Service::worker()
                 ++c.failuresByReason[code];
             }
             if (l && onReady) ++delivering;
-            if (queue.empty() && running.empty() && delivering == 0) idle.notify_all();
+            if (nothingLeft()) idle.notify_all();
         }
         if (l && onReady)
         {
@@ -365,7 +472,7 @@ void Service::worker()
             onReady (r.key);
             std::lock_guard<std::mutex> g (m);
             --delivering;
-            if (queue.empty() && running.empty() && delivering == 0) idle.notify_all();
+            if (nothingLeft()) idle.notify_all();
         }
     }
 }

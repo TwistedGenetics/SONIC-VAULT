@@ -67,3 +67,19 @@ quitting and starting the installed app.
 
 Every picture of the sample editor's window: `design/editor/comparisons/window/*` (left column, and the toolbar when narrow) and
 `design/integration/compare/editor-from-main-window.png`. No baseline was replaced. New pictures are in `save-add/`.
+
+## The waveform of an edited sample (branch `integration-work/d59-gui-edited-waves`)
+
+RESULTS2
+
+- **What is drawn** is the edited sample's rendered sound, from the same render as its audition and its exported file. The original's waveform is never shown in its place.
+- **How it is made:** by `waveform::Service` on one thread of its own at low priority, one render at a time. It waits while a sound is made for listening or for the
+  sample editor; it does not wait while a sound only plays. The levels are kept in memory and in `waveforms.sqlite` under the C4 render key, with the limits that were
+  there. No schema change.
+- **Only what is in view** is rendered: both lists and the strip name their edited samples at every paint; the rest is forgotten, and a running render is stopped.
+- **While it is made** the tile and the strip say "Drawing the waveform". Without a source: "No waveform: its source file is not available". An edit that cannot be
+  rendered: "This edit cannot be drawn: " and the reason in plain words.
+- **A new version** has a new key, so an older render cannot take its place. A save in the sample editor now makes both lists read their rows again.
+- **The strip** says "Edited from Amen_170.wav. The original is never changed. Edit it in the sample editor (Cmd-E)."
+- **To know:** a source file that has just gone away is not noticed for an edited sample whose waveform is already kept, or whose source is still in memory: the
+  right waveform is drawn. After the next scan the source counts as missing and the words appear.

@@ -3,7 +3,12 @@
 #include "Organisation.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
+#include "sv/contracts/PcmAccess.h"
 #include "sv/recipe/RecipeIO.h"
+#include "sv/editor/RecipeStore.h"
+#include "ListPath.h"
+#include "Panels.h"
+#include "Widgets.h"
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -38,7 +43,7 @@ void writeBreak (const fs::path& file, double toneHz)
 }
 std::string bytesOf (const fs::path& p) { std::ifstream f (p, std::ios::binary); return { std::istreambuf_iterator<char> (f), std::istreambuf_iterator<char>() }; }
 /** Frames, channels and the peak of a 16- or 24-bit WAV, read here. */
-struct Heard { std::int64_t frames = 0; int channels = 0, sampleRate = 0; double peak = 0; };
+struct Heard { std::int64_t frames = 0; int channels = 0, sampleRate = 0; double peak = 0; std::vector<std::vector<float>> x; };
 Heard readWav (const std::string& b)
 {
     auto le = [&] (std::size_t at, int n) { std::uint32_t v = 0; for (int i = 0; i < n; ++i) v |= (std::uint32_t) (unsigned char) b[at + (std::size_t) i] << (8 * i); return v; };
@@ -55,12 +60,53 @@ Heard readWav (const std::string& b)
             for (std::size_t i = at + 8; i + step <= std::min (at + 8 + size, b.size()); i += step)
             {
                 const auto raw = (std::int64_t) le (i, (int) step);
-                h.peak = std::max (h.peak, std::abs ((double) (raw >= (1ll << (bits - 1)) ? raw - (1ll << bits) : raw) / (double) (1ll << (bits - 1))));
+                const double v = (double) (raw >= (1ll << (bits - 1)) ? raw - (1ll << bits) : raw) / (double) (1ll << (bits - 1));
+                h.peak = std::max (h.peak, std::abs (v));
+                if (h.x.empty()) h.x.resize ((std::size_t) h.channels);
+                h.x[((i - at - 8) / step) % (std::size_t) h.channels].push_back ((float) v);
             }
         }
         at += 8 + size + (size & 1);
     }
     return h;
+}
+} // namespace
+
+namespace {
+/** How many of `columns` drawn columns do not show the file's own peaks: the waveform is drawn as the strip draws it, two lanes, and the
+    topmost and lowest lit pixel of each column are compared with the largest and smallest sample of that stretch of the file. */
+int wrongColumns (const waveform::Levels& levels, const Heard& file, double& worst)
+{
+    constexpr int columns = 700, height = 404;
+    if (levels.frames != file.frames || levels.channels != file.channels || file.channels != 2) return -1;
+    juce::Image image (juce::Image::ARGB, columns, height, true, juce::SoftwareImageType());
+    { juce::Graphics g (image); drawWaveform (g, { 0, 0, (float) columns, (float) height }, &levels, WaveDetail::large, col (C::categoryInk).withAlpha (1.0f), juce::Colour()); }
+    const juce::Image::BitmapData px (image, juce::Image::BitmapData::readOnly);
+    const float lane = 200.0f, amp = lane * 0.48f;
+    const std::int64_t block = levels.levelFor ((double) levels.frames / columns).blockFrames;
+    int wrong = 0;
+    worst = 0;
+    for (int ch = 0; ch < 2; ++ch)
+        for (int c = 30; c < columns; ++c)                                  // the first are under the lane's letter
+        {
+            const auto a = file.frames * c / columns, b = std::max (a + 1, file.frames * (c + 1) / columns);
+            float lo = 1, hi = -1, loWide = 1, hiWide = -1;                 // of the column; and of it with the neighbouring block, which may count too
+            for (auto i = std::max<std::int64_t> (0, a - block); i < std::min (file.frames, b + block); ++i)
+            {
+                const float v = file.x[(std::size_t) ch][(std::size_t) i];
+                loWide = std::min (loWide, v); hiWide = std::max (hiWide, v);
+                if (i >= a && i < b) { lo = std::min (lo, v); hi = std::max (hi, v); }
+            }
+            const int top = ch == 0 ? 0 : 204, bottom = top + 200;
+            int first = -1, last = -1;
+            for (int y = top; y < bottom; ++y) if (px.getPixelColour (c, y).getAlpha() > 127) { if (first < 0) first = y; last = y; }
+            const float mid = (float) top + lane / 2;
+            const float up = (mid - (float) first) / amp, down = (mid - (float) (last + 1)) / amp, pixel = 1.6f / amp;
+            const float off = std::max ({ hi - up, up - hiWide, down - lo, loWide - down });
+            worst = std::max (worst, (double) off * amp);
+            if (first < 0 || off > pixel) ++wrong;
+        }
+    return wrong;
 }
 } // namespace
 
@@ -164,6 +210,16 @@ struct SaveAndAddSelfTest::Impl
     void stop() { w = {}; m.reset(); }
     /** The place chosen as from the list. */
     void choose (const std::string& folder) { editor()->choosePlace (nodeId (folder)); }
+    /** A row of the list as it is now. */
+    search::Row rowOf (ListId l, const std::string& part, bool edited)
+    {
+        const int i = rowNamed (l, part, edited);
+        const AppModel::ListScope here (*m, l);
+        const auto* r = i < 0 ? nullptr : m->row (i);
+        return r != nullptr ? *r : search::Row();
+    }
+    /** What the list draws for it: from memory, as painting does. */
+    AppModel::EditedWave waveOf (ListId l, const std::string& part) { const auto r = rowOf (l, part, true); return r.id < 0 ? m->editedWaveform (r, 1) : AppModel::EditedWave { nullptr, "(no such row)" }; }
     int rowNamed (ListId l, const std::string& part, bool edited)
     {
         const AppModel::ListScope here (*m, l);
@@ -607,11 +663,206 @@ void SaveAndAddSelfTest::Impl::steps()
         sheet->close();
     });
 
+    // ---- 12b. the edited samples' own waveforms, in the lists and in the strip ---------------------------------------------------------
+    fs::path exportedEdit;
+    for (const auto& e : fs::recursive_directory_iterator (out / "exports")) if (e.path().filename() == "Amen 2 bars up 3.wav") exportedEdit = e.path();
+    on ([&]
+    {
+        for (const auto l : { L, G }) { const AppModel::ListScope here (*m, l); m->setView (View::grid); }
+        w.main->showInGroups (nodeId ("Breaks"));
+    });
+    if (until ([&] { return waveOf (G, "Amen 2 bars up 3.").levels != nullptr && waveOf (G, "Amen third").levels != nullptr; }, "the edited samples' waveforms"))
+        on ([&]
+        {
+            const auto file = readWav (bytesOf (exportedEdit));
+            const auto levels = waveOf (G, "Amen 2 bars up 3.").levels;
+            double worst = 0;
+            const int wrong = wrongColumns (*levels, file, worst);
+            std::printf ("drawn against the exported file: %lld and %lld frames, %d of 1340 columns off by more than a pixel and a half, the worst by %.2f px\n", (long long) levels->frames, (long long) file.frames, wrong, worst);
+            check (wrong == 0, "the drawn waveform of the edited sample has the peaks of its exported file, column by column, both channels");
+            const auto original = rowOf (L, "Amen_170", false);
+            const auto source = readWav (before);
+            double other2 = 0;
+            check (levels->frames != source.frames && wrongColumns (*levels, source, other2) != 0, "and is not its original's");
+            check (Rack::lineBelow (*m, rowOf (G, "Amen 2 bars up 3.", true), true) == juce::String::fromUTF8 ("Edited from Amen_170.wav. The original is never changed. Edit it in the sample editor (\xE2\x8C\x98" "E)."),
+                   "the strip says what it was made from: " + Rack::lineBelow (*m, rowOf (G, "Amen 2 bars up 3.", true), true).toStdString());
+            check (Rack::lineBelow (*m, original, true) == juce::String::fromUTF8 ("Original (never modified). Edit it in the sample editor (\xE2\x8C\x98" "E)."), "an original keeps the approved line");
+            clock += 2000;
+            click (list (G), list (G).boundsOfRow (rowNamed (G, "Amen 2 bars up 3.", true)).getCentre());
+        });
+    juce::Thread::sleep (300);
+    on ([&] { snap ("save-add-8-edited-waves.png"); });
+
+    // a new version: its waveform in both lists, and the one before does not come back
+    on ([&]
+    {
+        const AppModel::ListScope here (*m, L);
+        m->setSource (sourceOfNode (*m, nodeId ("Breaks")));
+        w.main->refreshAll();
+    });
+    float peakBefore = 0;
+    const auto peakOf = [&] (ListId l)
+    {
+        const auto e = waveOf (l, "Amen 2 bars up 3.");
+        if (e.levels == nullptr) return 0.0f;
+        std::vector<waveform::Levels::Column> env;
+        e.levels->envelope (0, e.levels->frames, 1, -1, env);
+        return std::max (env[0].max, -env[0].min);
+    };
+    (void) until ([&] { peakBefore = peakOf (G); return peakBefore > 0 && peakOf (L) == peakBefore; }, "the same waveform in both lists");
+    on ([&] { doubleClickRow (G, rowNamed (G, "Amen 2 bars up 3.", true)); });
+    if (until ([&] { return editor() != nullptr; }, "the version's editor"))
+    {
+        on ([&]
+        {
+            if (ew().onEvent) for (const char* db : { "-3", "-6", "-12" }) { ew().onEvent ({ "gain", 0, 0, db }); (void) editor()->saveNow(); }      // three versions, one straight after the other
+            editor()->closeButtonPressed();
+        });
+        (void) until ([&] { return w.editors().empty(); }, "the editor to close");
+        const float expected = peakBefore * std::pow (10.0f, -12.0f / 20.0f);
+        if (until ([&] { return std::abs (peakOf (G) - expected) < 0.002f && std::abs (peakOf (L) - expected) < 0.002f; }, "the new version's waveform in both lists"))
+        {
+            juce::Thread::sleep (800);
+            on ([&] { check (std::abs (peakOf (G) - expected) < 0.002f && std::abs (peakOf (L) - expected) < 0.002f, "a new version shows its own waveform in both lists, and no earlier one comes back (peak "
+                             + std::to_string (peakBefore) + ", now " + std::to_string (peakOf (G)) + ")"); });
+        }
+    }
+
+    // a source that is not there, and an edit that cannot be rendered: said, not drawn as something else
+    const auto addEdit = [&] (const std::string& name, const std::function<void (recipe::Recipe&)>& change)
+    {
+        m->organise ("self-test", [&]() -> Result<void>
+        {
+            return m->organisation().batch ("an edit", [&]() -> Result<void>
+            {
+                editor::RecipeStore store (m->database());
+                // of the other break, whose sound no edit has needed yet: the one decoded last is still in memory, and is drawn without its file
+                auto s = m->database().prepare ("SELECT uuid, lower(hex(audio_hash)), sample_rate, channels, frames, id FROM sample_files WHERE filename = 'Think_172.wav'");
+                if (! s.step()) return Error { "not_found", "no Think_172.wav" };
+                auto r = recipe::makeNeutral ({ s.text (0), contracts::hashText (s.text (1)), s.int64 (2), s.int64 (3), s.int64 (4) });
+                change (r);
+                auto v = store.create (s.int64 (5), name, r);
+                if (! v) return v.error();
+                auto a = m->organisation().addItems (virt::NodeId { nodeId ("Breaks") }, { { virt::ItemRef::Kind::virtualSample, v->id } });
+                if (! a) return a.error();
+                return {};
+            });
+        });
+    };
+    const auto away = out / "library" / "Breaks" / "moved away";
+    on ([&]
+    {
+        std::error_code ec;
+        fs::rename (other, away, ec);
+        addEdit ("Without its source", [] (recipe::Recipe& r) { r.level.gainDb = -1.5; });
+        addEdit ("Fade too long", [] (recipe::Recipe& r) { r.envelope.fadeOut.frames = 10000000; });
+    });
+    if (until ([&] { return waveOf (G, "Without its source").note.find ("not available") != std::string::npos; }, "the words for a source that is away"))
+        on ([&]
+        {
+            const auto a = waveOf (G, "Without its source"), f = waveOf (G, "Fade too long");
+            check (a.levels == nullptr && a.note == "No waveform: its source file is not available", "a source that is not there: " + a.note);
+            check (f.levels == nullptr && f.note.rfind ("This edit cannot be drawn: The fade out (", 0) == 0, "an edit that cannot be rendered: " + f.note);
+            snap ("save-add-9-no-waveform.png");
+            std::error_code ec;
+            fs::rename (away, other, ec);
+            check (bytesOf (other) == otherBefore, "(the source is back, unchanged)");
+        });
+
+    // 3,000 edits in one folder: only what is in view is rendered, one at a time, and what is urgent goes first
+    std::int64_t many = 0;
+    waveform::Counters was;
+    on ([&]
+    {
+        m->organise ("self-test", [&]() -> Result<void>
+        {
+            auto& org = m->organisation();
+            return org.batch ("3,000 edits", [&]() -> Result<void>
+            {
+                virt::NewNode n;
+                n.kind = virt::NodeKind::folder;
+                n.name = "Many edits";
+                n.parent = virt::NodeId { nodeId ("Next Track") };
+                auto folder = org.create (n);
+                if (! folder) return folder.error();
+                many = folder->value;
+                editor::RecipeStore store (m->database());
+                auto of = store.recipe (number ("SELECT recipe_id FROM virtual_samples WHERE name = 'Amen third'"));
+                if (! of) return of.error();
+                const auto source = number ("SELECT id FROM sample_files WHERE filename = 'Amen_170.wav'");
+                std::vector<virt::ItemRef> refs;
+                for (int i = 0; i < 3000; ++i)
+                {
+                    of->level.gainDb = -3.0 - 0.001 * i;
+                    auto v = store.create (source, "Edit " + std::to_string (10000 + i), *of);
+                    if (! v) return v.error();
+                    refs.push_back ({ virt::ItemRef::Kind::virtualSample, v->id });
+                }
+                auto a = org.addItems (*folder, refs);
+                if (! a) return a.error();
+                return {};
+            });
+        });
+        const AppModel::ListScope here (*m, L);
+        m->setSource (Source());
+    });
+    (void) until ([&] { return m->waitForWaveforms (0); }, "earlier waveforms");
+    on ([&]
+    {
+        was = m->waveformCounters();
+        m->startUrgent ([] { juce::Thread::sleep (900); });                  // as a sound being made for the ear or the editor
+        w.main->showInGroups (many);
+    });
+    (void) until ([&] { const AppModel::ListScope here (*m, G); return m->resultCount() == 3000; }, "3,000 edits listed");
+    juce::Thread::sleep (300);
+    int inView = 0;
+    on ([&]
+    {
+        check (m->waveformCounters().renders == was.renders, "while something urgent is made, no waveform is rendered");
+        auto& b = list (G);
+        const auto area = b.getLocalBounds().toFloat();
+        for (int i = 0; i < 3000; ++i) if (b.boundsOfRow (i).intersects (area)) ++inView;
+    });
+    (void) until ([&] { return m->waveformCounters().renders > was.renders; }, "the first of them");
+    (void) until ([&] { return m->waitForWaveforms (0); }, "what is in view", 120000);
+    std::int64_t atRest = 0;
+    on ([&]
+    {
+        atRest = m->waveformCounters().renders - was.renders;
+        std::printf ("3,000 edits: %d rows in view, %lld rendered\n", inView, (long long) atRest);
+        check (atRest > 0 && atRest <= inView, "a folder of 3,000 edits renders only what is in view (" + std::to_string (atRest) + " of " + std::to_string (inView) + " rows)");
+        snap ("save-add-10-many-edits.png");
+    });
+    double longest = 0;
+    for (int step = 1; step <= 12; ++step)                                   // scrolled through fast
+    {
+        on ([&]
+        {
+            const auto t = juce::Time::getMillisecondCounterHiRes();
+            list (G).setScrollPosition (4000.0 * step);
+            (void) list (G).createComponentSnapshot (list (G).getLocalBounds());
+            longest = std::max (longest, juce::Time::getMillisecondCounterHiRes() - t);
+        });
+        juce::Thread::sleep (40);
+    }
+    (void) until ([&] { return m->waitForWaveforms (0); }, "the place scrolled to", 120000);
+    on ([&]
+    {
+        const auto now = m->waveformCounters();
+        std::printf ("scrolled through: %lld rendered in all, %lld dropped, the longest scroll and paint %.1f ms\n", (long long) (now.renders - was.renders), (long long) (now.rendersDropped - was.rendersDropped), longest);
+        check (now.rendersDropped > was.rendersDropped && now.renders - was.renders < atRest + 12 * inView / 2, "what was scrolled past is dropped, not rendered");
+        check (longest < 50, "scrolling and painting never hold the message thread for 50 ms (this machine, this build)");
+        check (now.interfaceThreadDiskOrDecode == 0, "nothing was read or decoded on the message thread");
+        m->undo();                                                           // the folder of 3,000 goes again, on a worker: no other change is taken meanwhile
+    });
+    (void) until ([&] { return ! m->organisationJobRunning(); }, "the folder of 3,000 undone", 120000);
+    on ([&] { check (nodeId ("Many edits") == 0, "the folder of 3,000 edits is undone"); });
+
     // ---- 13. with 5,000 folders the list of places stays quick: the message thread is never held for 50 ms ---------------------------
     on ([&]
     {
         auto& org = m->organisation();
-        m->organise ("self-test", [&]() -> Result<void>
+        const bool made = m->organise ("self-test", [&]() -> Result<void>
         {
             return org.batch ("many folders", [&]() -> Result<void>
             {
@@ -634,6 +885,7 @@ void SaveAndAddSelfTest::Impl::steps()
                 return {};
             });
         });
+        check (made, "5,000 folders in 50 dividers are made");
         doubleClickRow (L, rowNamed (L, "Amen_170", false));
     });
     if (until ([&] { return editor() != nullptr; }, "the editor beside 5,000 folders"))

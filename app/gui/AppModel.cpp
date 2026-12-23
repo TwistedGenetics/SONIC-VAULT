@@ -122,6 +122,7 @@ AppModel::AppModel (Options o) : opts (std::move (o))
         waveform::Options wo;
         wo.diskCache = (opts.peaks.empty() ? platform::cacheFolder() : opts.peaks.parent_path()) / "waveforms.sqlite";
         wo.interfaceThread = std::this_thread::get_id();
+        wo.holdRenders = [urgent = urgentJobs] { return urgent->load() > 0; };
         const auto pending = waveformRepaintPending;
         const auto flag = alive;
         waveforms = std::make_unique<waveform::Service> (wo, [this, pending, flag] (const std::string&)
@@ -3056,7 +3057,7 @@ void AppModel::removeLibrary (std::int64_t id)
         ++list().selectionSerial;
     });
     loader.clear();
-    waveformPaths.clear();
+    forgetPaths();
     revalidatedAuditionId = 0;
     forEachList ([this, id] { if (list().src.libraryId == id) list().src = Source(); runQuery(); });
     treeDirty = true; startWatching(); refresh (true); notify (onData);
@@ -3408,7 +3409,7 @@ void AppModel::poll()
             if (scanMeasures) lastMeasured = measuring();                      // kept when a scan follows at once
             if (scanner->options().measureOnly.empty()) recordFinishedScan();  // a measurement of chosen samples is not a scan
             if (similar && opts.autoUpdate) similar->requestUpdate (true);   // Stream E: index what the scan added or changed
-            waveformPaths.clear();    // SV-R44: the scan may have recorded aliases and links (paths change)
+            forgetPaths();    // SV-R44: the scan may have recorded aliases and links (paths change)
             refresh (true);
             log::info ("scan finished: " + scanReason + "\n" + measurementsText());
         }
@@ -3504,7 +3505,7 @@ void AppModel::handleVolumeChanges (double nowMs)
         if (r.changes > 0)
         {
             StallScope scope ("volumes or alias targets changed");
-            waveformPaths.clear();
+            forgetPaths();
             refresh (true);
             notify (onData);
         }
@@ -3561,7 +3562,7 @@ void AppModel::revalidateAfterFailedLoad (std::int64_t id)
             if (! error.empty()) { log::warning ("alias check after a failed load: " + error); return; }
             if (r.changedSinceScan) log::info ("a file found through an alias differs from its catalogue entry; the next scan analyses it again");
             if (r.linksChanged <= 0) return;
-            waveformPaths.clear();
+            forgetPaths();
             refresh (true);
             notify (onData);
             if (r.present && selectedId() == id) auditionSelected();     // tried once more (revalidatedAuditionId stops a loop)
@@ -3884,6 +3885,170 @@ void AppModel::keepVirtualRender (const std::string& key, engine::ClipPtr clip)
     virtualRenderBytes += bytes;
 }
 
+AppModel::EditedSound AppModel::editedSound (std::int64_t virtualId)
+{
+    EditedSound e;
+    e.name = "virtual sample " + std::to_string (virtualId);
+    editor::RecipeStore store (*db);
+    auto v = store.virtualSample (virtualId);
+    if (! v) { e.problem = v.error().message; return e; }
+    e.name = v->name;
+    e.recipeId = v->recipeId;
+    e.sourceId = v->sourceSampleId;
+    // the source: its library online, its file there, and still the PCM the recipe was made from (the
+    // catalogue's PCM hash; the render verifies the decoded PCM again)
+    std::string libraryName, libraryState, status, audioHash;
+    bool enabled = true, listed = false;
+    {
+        auto st = db->prepare ("SELECT l.name, l.state, l.enabled, s.status, lower(hex(s.audio_hash)), s.filename FROM sample_files s"
+                               " JOIN libraries l ON l.id = s.library_id WHERE s.id = ?1");
+        st.bind (1, v->sourceSampleId);
+        if ((listed = st.step()))
+        {
+            libraryName = st.text (0); libraryState = st.text (1); enabled = st.int32 (2) != 0; status = st.text (3); audioHash = st.text (4);
+            e.sourceName = st.text (5);
+        }
+    }
+    auto recipe = store.recipe (v->recipeId);
+    if (! recipe) { e.problem = recipe.error().message; return e; }
+    e.edit = std::make_shared<const recipe::Recipe> (*recipe);
+    // a recipe this renderer refuses plays nothing and is not drawn, with the renderer's own reason
+    if (const auto problems = render::checkRenderable (*recipe); ! problems.empty()) { e.problem = render::inPlainWords (problems.front(), *recipe); return e; }
+    e.sourceAway = true;
+    if (! listed) { e.problem = "its source sample is no longer in the library"; return e; }
+    if (libraryState == "offline" || ! enabled) { e.problem = "its source is on " + libraryName + ", which is offline"; return e; }
+    if (status == "missing") { e.problem = "its source file is missing"; return e; }
+    // the catalogue keeps the 16 bytes of the same hash (sv-pcm-f32le/1) that the recipe writes as "xxh3-128:<32 hex>"
+    if (audioHash.size() == 32 && recipe->source.audioHash.rfind ("xxh3-128:", 0) == 0 && recipe->source.audioHash.substr (9) != audioHash)
+    {
+        e.problem = "its source file has changed since the virtual sample was made";
+        return e;
+    }
+    const auto where = samplePath (v->sourceSampleId);
+    if (where.access == library::FileAccess::targetUnavailable || where.access == library::FileAccess::targetBroken)
+    {
+        e.problem = "its source file is not available (the target of the Finder alias or folder link it was found through is away)";
+        return e;
+    }
+    e.sourceAway = false;
+    e.file = where.path;
+    // the render key (C4) from the recipe's own description of its source: no audio is read for a key
+    contracts::PcmInfo info;
+    info.channels = (int) recipe->source.channels;
+    info.sampleRate = (double) recipe->source.sampleRate;
+    info.frames = recipe->source.frames;
+    info.pcmHash = recipe->source.audioHash;
+    const auto key = render::FileRenderer().keyFor (info, *recipe, render::RenderSettings {});
+    if (! key) { e.problem = key.error().message; return e; }
+    e.renderKey = contracts::renderKeyDigest (*key);
+    return e;
+}
+
+// ---- the waveform of an edited sample (D-61) ---------------------------------------------------------------------
+struct AppModel::RenderSource      // used on the waveform service's render thread only
+{
+    std::string audioHash;
+    std::filesystem::path file;
+    std::shared_ptr<const render::SourcePcm> pcm;
+};
+
+const AppModel::EditedSound& AppModel::knownEditedSound (std::int64_t virtualId)
+{
+    // the version is asked every time (one indexed row), so that a new one is seen however it was saved
+    auto st = db->prepare ("SELECT recipe_id FROM virtual_samples WHERE id = ?1");
+    st.bind (1, virtualId);
+    const auto version = st.step() ? st.int64 (0) : std::int64_t (0);
+    if (const auto it = editedSounds.find (virtualId); it != editedSounds.end() && it->second.recipeId == version) return it->second;
+    if (editedSounds.size() > 5000) editedSounds.clear();
+    return editedSounds[virtualId] = editedSound (virtualId);
+}
+
+std::string AppModel::editedFrom (std::int64_t virtualId) { return knownEditedSound (virtualId).sourceName; }
+
+AppModel::EditedWave AppModel::editedWaveform (const search::Row& row, int priority)
+{
+    EditedWave out;
+    if (! waveforms || row.id >= 0) return out;
+    const auto& e = knownEditedSound (-row.id);
+    if (! e.problem.empty()) { out.note = (e.sourceAway ? "No waveform: " : "This edit cannot be drawn: ") + e.problem; return out; }
+    const auto key = "edited:" + e.renderKey;
+    if ((out.levels = waveforms->find (key)) != nullptr) return out;
+    waveform::Request r;
+    r.key = key;
+    r.priority = priority;
+    if (! renderSource) renderSource = std::make_shared<RenderSource>();
+    r.make = [recipe = e.edit, file = e.file, last = renderSource] (const waveform::Request::Unwanted& unwanted, std::string& error) -> std::shared_ptr<const waveform::Levels>
+    {
+        const auto& hash = recipe->source.audioHash;
+        if (last->pcm == nullptr || last->audioHash != hash || last->file != file)      // the edits of one break share it
+        {
+            last->pcm.reset();
+            std::error_code ec;
+            if (! std::filesystem::exists (file, ec)) { error = "the file is not available"; return nullptr; }
+            if (audio::isCloudPlaceholder (file)) { error = "the file is in the cloud and not on this Mac"; return nullptr; }
+            auto reader = audio::PcmReader::open (file);
+            if (! reader) { error = reader.error().message; return nullptr; }
+            if (unwanted()) return nullptr;
+            auto all = render::readAll (**reader);
+            if (! all) { error = all.error().message; return nullptr; }
+            *last = RenderSource { hash, file, std::make_shared<const render::SourcePcm> (*std::move (all)) };
+        }
+        if (unwanted()) return nullptr;
+        const render::CancelCheck stop { &unwanted, [] (const void* f) { return (*static_cast<const waveform::Request::Unwanted*> (f))(); } };
+        const auto made = render::renderAudio (*last->pcm, *recipe, {}, stop);            // what the audition and the exported file hold
+        std::size_t bytes = 0;
+        for (const auto& c : last->pcm->channels) bytes += c.size() * sizeof (float);
+        if (bytes > virtualSourceBudget) last->pcm.reset();
+        if (! made)
+        {
+            if (! unwanted()) error = made.error().message;
+            return nullptr;
+        }
+        const int channels = (int) made->channels.size();
+        waveform::LevelBuilder b (channels, made->sampleRate);
+        std::vector<float> block;
+        for (std::int64_t at = 0; at < made->frames(); at += 8192)
+        {
+            const auto n = std::min<std::int64_t> (8192, made->frames() - at);
+            block.resize ((std::size_t) (n * channels));
+            for (std::int64_t i = 0; i < n; ++i)
+                for (int c = 0; c < channels; ++c) block[(std::size_t) (i * channels + c)] = (float) made->channels[(std::size_t) c][(std::size_t) (at + i)];
+            b.add (block.data(), n);
+        }
+        auto levels = std::make_shared<const waveform::Levels> (b.finish());
+        if (levels->frames == 0) { error = "the edit holds no audio"; return nullptr; }
+        return levels;
+    };
+    waveforms->request (std::move (r));
+    const auto why = waveforms->failure (key);
+    out.note = why.empty() ? "Drawing the waveform" : "No waveform: " + (why == "the file is not available" ? std::string ("its source file is not available") : why);
+    return out;
+}
+
+void AppModel::editedInView (const std::vector<std::int64_t>& virtualIds)
+{
+    auto& wanted = editedWanted[(std::size_t) currentList()];
+    if (wanted == virtualIds) return;
+    wanted = virtualIds;
+    dropUnseenRenders();
+}
+
+void AppModel::editedInStrip (std::optional<std::int64_t> virtualId)
+{
+    const std::vector<std::int64_t> now = virtualId ? std::vector<std::int64_t> { *virtualId } : std::vector<std::int64_t>();
+    if (editedWanted[2] == now) return;
+    editedWanted[2] = now;
+    dropUnseenRenders();
+}
+
+void AppModel::dropUnseenRenders()
+{
+    if (! waveforms) return;
+    std::set<std::string> keys;
+    for (const auto& ids : editedWanted) for (const auto id : ids) if (const auto& e = knownEditedSound (id); ! e.renderKey.empty()) keys.insert ("edited:" + e.renderKey);
+    waveforms->keepRenders (keys);
+}
+
 void AppModel::auditionVirtual (std::int64_t virtualId)
 {
     StallScope stallScope ("start virtual sample audition");
@@ -3898,49 +4063,10 @@ void AppModel::auditionVirtual (std::int64_t virtualId)
         playProblem = "Cannot play \xE2\x80\x9C" + name + "\xE2\x80\x9D: " + why;
         notify (onStatus);
     };
-    editor::RecipeStore store (*db);
-    auto v = store.virtualSample (virtualId);
-    if (! v) { refuse ("virtual sample " + std::to_string (virtualId), v.error().message); return; }
-    auto recipe = store.recipe (v->recipeId);
-    if (! recipe) { refuse (v->name, recipe.error().message); return; }
-    // a recipe this renderer refuses plays nothing, with the renderer's own reason
-    if (const auto problems = render::checkRenderable (*recipe); ! problems.empty()) { refuse (v->name, render::inPlainWords (problems.front(), *recipe)); return; }
-    // the source: its library online, its file there, and still the PCM the recipe was made from (the
-    // catalogue's PCM hash; the render verifies the decoded PCM again)
-    std::string libraryName, libraryState, status, audioHash;
-    bool enabled = true;
-    {
-        auto st = db->prepare ("SELECT l.name, l.state, l.enabled, s.status, lower(hex(s.audio_hash)) FROM sample_files s"
-                               " JOIN libraries l ON l.id = s.library_id WHERE s.id = ?1");
-        st.bind (1, v->sourceSampleId);
-        if (! st.step()) { refuse (v->name, "its source sample is no longer in the library"); return; }
-        libraryName = st.text (0); libraryState = st.text (1); enabled = st.int32 (2) != 0; status = st.text (3); audioHash = st.text (4);
-    }
-    if (libraryState == "offline" || ! enabled) { refuse (v->name, "its source is on " + libraryName + ", which is offline"); return; }
-    if (status == "missing") { refuse (v->name, "its source file is missing"); return; }
-    // the catalogue keeps the 16 bytes of the same hash (sv-pcm-f32le/1) that the recipe writes as "xxh3-128:<32 hex>"
-    if (audioHash.size() == 32 && recipe->source.audioHash.rfind ("xxh3-128:", 0) == 0 && recipe->source.audioHash.substr (9) != audioHash)
-    {
-        refuse (v->name, "its source file has changed since the virtual sample was made");
-        return;
-    }
-    const auto where = samplePath (v->sourceSampleId);
-    if (where.access == library::FileAccess::targetUnavailable || where.access == library::FileAccess::targetBroken)
-    {
-        refuse (v->name, "its source file is not available (the target of the Finder alias or folder link it was found through is away)");
-        return;
-    }
-    // the render key (C4) from the recipe's own description of its source: no audio is read for a key
-    contracts::PcmInfo info;
-    info.channels = (int) recipe->source.channels;
-    info.sampleRate = (double) recipe->source.sampleRate;
-    info.frames = recipe->source.frames;
-    info.pcmHash = recipe->source.audioHash;
-    const render::FileRenderer renderer;
-    const auto key = renderer.keyFor (info, *recipe, render::RenderSettings {});
-    if (! key) { refuse (v->name, key.error().message); return; }
+    const auto v = editedSound (virtualId);
+    if (! v.problem.empty()) { refuse (v.name, v.problem); return; }
     const double rate = engine.deviceRate();
-    const std::string cacheKey = contracts::renderKeyDigest (*key) + "@" + std::to_string ((long long) std::llround (rate));
+    const std::string cacheKey = v.renderKey + "@" + std::to_string ((long long) std::llround (rate));
     for (auto it = virtualRenders.begin(); it != virtualRenders.end(); ++it)
         if (it->key == cacheKey)
         {
@@ -3949,18 +4075,18 @@ void AppModel::auditionVirtual (std::int64_t virtualId)
             notify (onTransport);
             return;
         }
-    playPending = "Rendering \xE2\x80\x9C" + v->name + "\xE2\x80\x9D\xE2\x80\xA6";
+    playPending = "Rendering \xE2\x80\x9C" + v.name + "\xE2\x80\x9D\xE2\x80\xA6";
     notify (onStatus);
     // on a worker: the source decoded through C1 (unless it is the one decoded last), rendered by Stream C's
     // renderer (which checks the PCM against the recipe) and resampled to the device rate; the audio thread
     // only reads the clip (rule 3)
     std::shared_ptr<const render::SourcePcm> decoded;
-    if (lastVirtualSource.pcm && lastVirtualSource.sampleId == v->sourceSampleId && lastVirtualSource.audioHash == recipe->source.audioHash)
+    if (lastVirtualSource.pcm && lastVirtualSource.sampleId == v.sourceId && lastVirtualSource.audioHash == v.edit->source.audioHash)
         decoded = lastVirtualSource.pcm;
     const auto flag = alive;
     const auto gen = virtualAuditionGeneration;
-    startWorker ([this, flag, gen, generation, virtualId, name = v->name, sourceId = v->sourceSampleId, file = where.path, decoded,
-                  rec = *recipe, rate, cacheKey]() mutable
+    startWorker ([this, flag, gen, generation, virtualId, name = v.name, sourceId = v.sourceId, file = v.file, decoded,
+                  rec = *v.edit, rate, cacheKey]() mutable
     {
         struct Ticket { const std::atomic<int>* g; int n; } ticket { gen.get(), generation };
         const render::CancelCheck stale { &ticket, [] (const void* t)
@@ -4001,7 +4127,7 @@ void AppModel::auditionVirtual (std::int64_t virtualId)
             engine.play (clip, loop);
             notify (onTransport);
         });
-    });
+    }, true);
 }
 void AppModel::stop() { engine.stop(); notify (onTransport); }
 double AppModel::positionSeconds() const { return engine.deviceRate() > 0 ? (double) engine.positionFrames() / engine.deviceRate() : 0; }

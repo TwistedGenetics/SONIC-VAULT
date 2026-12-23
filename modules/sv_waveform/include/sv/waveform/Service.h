@@ -7,6 +7,10 @@
 // thread. Entries are keyed by the file's fingerprint and the algorithm version: a changed file or a
 // new algorithm is a different key, so nothing outdated is shown, and no library-wide re-analysis
 // is ever required.
+//
+// Rendered sounds (edited samples, D-61): a request can bring a function that makes the levels instead of a file. Those run on
+// one thread of their own, one at a time, at the lowest priority, after whatever `holdRenders` names; keepRenders() drops the
+// ones nobody looks at any more. Same memory and disk caches and limits; the key names the render, so it never goes out of date.
 #include "sv/waveform/Levels.h"
 #include <atomic>
 #include <chrono>
@@ -36,6 +40,11 @@ struct Request
     std::int64_t expectedSize = -1;        // the fingerprint's size and modification time: a file that
     std::int64_t expectedMtimeNs = -1;     // no longer matches is drawn but not cached (stale)
     int priority = 0;                      // higher first; equal priorities newest first
+    /** Makes the levels itself (a rendered sound); `file` is not used. On the render thread. It asks `unwanted` between its
+        steps and returns nothing when it answers true; that call also waits while something more urgent runs. Null with the reason in
+        `error` when it cannot be made. Equal priorities: oldest first (the rows from the top). */
+    using Unwanted = std::function<bool()>;
+    std::function<std::shared_ptr<const Levels> (const Unwanted& unwanted, std::string& error)> make;
 };
 
 /** "<audio hash hex>:<size>:<mtime ns>": changes whenever the file's content or identity does. */
@@ -47,6 +56,8 @@ struct Options
     std::uint64_t diskCapBytes = 1024ull << 20;       // 1 GiB
     std::size_t memoryCapBytes = 96u << 20;           // 96 MiB
     int workers = 2;
+    /** True while something more urgent is being made (a sound to be heard, an edit): renders wait. Called on the render thread. */
+    std::function<bool()> holdRenders;
     std::thread::id interfaceThread;                  // disk and decoding there are counted as violations
     /** Failure reasons that may pass (the file not reachable, a read error) are tried again when
         asked for after this long; the others (the file does not decode) are not, while the service
@@ -69,6 +80,7 @@ struct Counters
     std::int64_t generationsIncomplete = 0;                 // decoded fewer frames than the file declares (not cached on disk)
     std::int64_t retriesAfterFailure = 0;                   // transient failures asked for again after the wait
     std::map<std::string, std::int64_t> failuresByReason;   // reason code -> count (no file names)
+    std::int64_t renders = 0, renderFailures = 0, rendersDropped = 0;   // rendered sounds: made, impossible, no longer wanted
     std::int64_t memoryEvictions = 0, diskEvictions = 0, outdatedRemoved = 0;
     std::int64_t diskRejected = 0;                          // SV-R40: entries that failed validation (removed, made again)
     std::int64_t diskErrors = 0;                            // SV-R40: cache file errors while reading or writing
@@ -91,6 +103,8 @@ public:
     std::shared_ptr<const Levels> find (const std::string& key);
     /** Queue a key (merged with a queued request for the same key, keeping the higher priority). */
     void request (Request r);
+    /** The rendered sounds still wanted: waiting ones that are not named are forgotten, a running one is stopped. */
+    void keepRenders (const std::set<std::string>& keys);
     /** Why a key could not be made (empty when it was not tried or succeeded). */
     std::string failure (const std::string& key);
     /** The reason code of a failure message ("decode_error", "not_available", ...). */
@@ -110,6 +124,13 @@ private:
     std::size_t memBytes = 0;
     std::deque<Request> queue;
     std::set<std::string> running;
+    std::deque<Request> renderQueue;           // requests with `make`
+    std::condition_variable renderWake;
+    std::string rendering;                     // the one being made
+    std::atomic<bool> renderUnwanted { false };
+    std::thread renderThread;                  // started by the first such request
+    void renderer();
+    bool nothingLeft() const { return queue.empty() && renderQueue.empty() && running.empty() && delivering == 0; }
     int delivering = 0;                        // ready callbacks not yet returned (waitIdle waits for them)
     struct Failure { std::string message, code; std::chrono::steady_clock::time_point at; };
     std::unordered_map<std::string, Failure> failures;
