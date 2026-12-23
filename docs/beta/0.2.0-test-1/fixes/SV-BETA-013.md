@@ -11,9 +11,11 @@
 - Each filter has its own remove mark; its words are then searched as text.
 - List view marks results on a drive that is away; "Hide files that are offline" is in the same menu. The other views dim them, as before.
 - Typing inside a smart folder narrows it. Before, the words were added to the folder's rules, which could widen it.
-- Existing smart folders and saved searches are still read by the old function, unchanged. New ones that need it are stored as version 3 ([ADR-0035](../../../adr/ADR-0035-stored-query-text-mode.md)).
+- Existing smart folders and saved searches are still read by the old function. Its reading changed in one word, "fx" ([SV-ENG-009](SV-ENG-009.md)); nothing they listed is dropped because of that. New ones that need it are stored as version 3 ([ADR-0035](../../../adr/ADR-0035-stored-query-text-mode.md)).
 
 **What stays a filter.** A number typed as its own word ("amen 170"), a range, "170 bpm", a note typed as its own word ("bass F#"), and category and genre words. Each can be removed.
+
+**A saved "vocal fx" lists fewer files after the first start.** This comes from the corrected categories, not from the search: a plain "FX" is no longer filed under Vocals ([SV-BETA-009](SV-BETA-009.md)). On the test library the saved search goes from 1,501 files to 789.
 
 **Not covered.** A collection shown in its saved order lists offline files (marked) even with "Hide files that are offline" on.
 

@@ -1,0 +1,20 @@
+[svrun] 02:27:04 waiting for slot (fixC2-screens)
+[svrun] 02:34:23 running (fixC2-screens)
+6f1e1c64 SV-ENG-012: an exception while a scan or Analyse Selected Samples stores its results stops and joins the feeding thread and the pool before their data goes; one file that cannot be stored is rolled back whole, counted, named in the log and taken up by a later scan. Tests run each scan in a child process. Syntax checked, NOT YET BUILT
+7dd0096f Merge integration-work/fix-C2 to c90fa0e6: one file that cannot be updated no longer ends the update of names and the scan (register: SV-ENG-011)
+-rwxr-xr-x 1 root root 320367320 Dec 23 02:01 /home/claude/sv-wt/int3/build/local-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault
+-rwxr-xr-x 1 root root 320394584 Dec 23 02:36 /tmp/eng/r9/SonicVault
+SONIC-VAULT 0.2.0
+commit 59022a025b63
+discovering found 0  analysed 0  skipped 0  failed 0  ETA 0 s      finished    found 12  analysed 12  skipped 0  failed 0  ETA 0 s      
+discovering found 0  analysed 0  skipped 0  failed 0  ETA 0 s      finished    found 16  analysed 16  skipped 0  failed 0  ETA 0 s      
+before main: exit 0
+before organisation: exit 0
+before-again main: exit 0
+before-again organisation: exit 0
+after main: exit 0
+after organisation: exit 0
+before / before-again : 44 screens, 0 different []
+before / after : 44 screens, 0 different []
+[svrun] rc=0 in 150s (fixC2-screens)
+job rc=0

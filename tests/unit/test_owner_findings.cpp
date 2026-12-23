@@ -716,3 +716,152 @@ TEST_CASE ("SV-ENG-010: trouble of the whole database ends the update of names a
     try { db->prepare ("INSERT INTO t VALUES (0)").exec(); FAIL ("inserted"); } catch (const Error& e) { CHECK (e.code == SQLITE_CONSTRAINT); }
     try { (void) db->prepare ("SELECT nothing FROM nowhere"); FAIL ("compiled"); } catch (const Error& e) { CHECK (e.code == Error::notCompiled); }
 }
+
+// SV-ENG-012: an exception while a scan stores its results left the block with its feeding thread still running.
+namespace {
+#if defined (__SANITIZE_THREAD__)
+ #define SV_IN_THIS_PROCESS 1
+#elif defined (__has_feature)
+ #if __has_feature (thread_sanitizer)
+  #define SV_IN_THIS_PROCESS 1
+ #endif
+#endif
+#if defined (_WIN32)
+ #define SV_IN_THIS_PROCESS 1
+#endif
+/** What `work` returns, run in a child process, so that a program that ends itself is seen and the tests go on: 1000 and the
+    signal when it was ended, -1 when it had not come back after `seconds`. (In this process on Windows and under
+    ThreadSanitizer, which cannot follow a fork.) */
+int inChild (const std::function<int()>& work, int seconds = 90)
+{
+#if defined (SV_IN_THIS_PROCESS)
+    (void) seconds;
+    return work();
+#else
+    const auto child = ::fork();
+    if (child < 0) return -2;
+    if (child == 0) ::_exit (work());
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds (seconds);
+    int status = 0;
+    while (::waitpid (child, &status, WNOHANG) == 0)
+    {
+        if (std::chrono::steady_clock::now() > until) { ::kill (child, SIGKILL); ::waitpid (child, &status, 0); return -1; }
+        std::this_thread::sleep_for (std::chrono::milliseconds (5));
+    }
+    return WIFSIGNALED (status) ? 1000 + WTERMSIG (status) : WEXITSTATUS (status);
+#endif
+}
+/** A registered library of `n` short files that was not scanned yet. */
+void newLibrary (const fs::path& root, const fs::path& file, int n, double seconds = 0.3)
+{
+    for (int i = 0; i < n; ++i) writeWav (root / ("Hit_C_" + std::to_string (100 + i) + ".wav"), noise (0.1, seconds, 44100, (unsigned) i + 1), 44100, 1);
+    auto db = sv::db::openLibraryDatabase (file);
+    lib::registerLibrary (*db, root);
+}
+constexpr int scanEnded = 0;
+/** Scans and says how it ended: 0 for the state expected, else 10 and the state. */
+int scanTo (int state, const fs::path& file, lib::ScanOptions o = {}, std::int64_t notStored = 0)
+{
+    o.threads = 2;
+    lib::Scanner s (file, o);
+    s.start(); s.wait();
+    if (s.progress().state != state) return 10 + s.progress().state;
+    if (state == 6 && s.lastError().empty()) return 20;
+    return s.progress().metadataFailed == notStored ? scanEnded : 21;
+}
+} // namespace
+
+TEST_CASE ("SV-ENG-012: a file whose analysis cannot be stored is left as it was and named; the others are analysed, and a later scan takes it up again", "[library][scan][owner]")
+{
+    TempDir t;
+    const auto root = t.path / "Lib", file = t.path / "lib.sqlite";
+    newLibrary (root, file, 40);
+    const char* refuse = "CREATE TRIGGER test_refuses BEFORE UPDATE ON sample_files WHEN NEW.filename = 'Hit_C_120.wav' AND NEW.status = 'analysed' BEGIN SELECT RAISE (ABORT, 'refused by the test'); END";
+    { auto db = sv::db::openLibraryDatabase (file); db->exec (refuse); }
+    CHECK (inChild ([&] { return scanTo (4, file, {}, 1); }) == scanEnded);
+    auto count = [&] (const std::string& sql) { auto db = sv::db::openLibraryDatabase (file); return db->scalarInt (sql); };
+    auto one = [&] { auto db = sv::db::openLibraryDatabase (file); return allOf (*db, db->scalarInt ("SELECT id FROM sample_files WHERE filename = 'Hit_C_120.wav'"))
+                                                                          + db->scalarText ("SELECT status || size_bytes || quote(audio_hash) || mtime_ns FROM sample_files WHERE filename = 'Hit_C_120.wav'"); };
+    CHECK (count ("SELECT count(*) FROM sample_files WHERE status = 'analysed'") == 39);
+    CHECK (count ("SELECT count(*) FROM analysis_stages a JOIN sample_files s ON s.id = a.sample_id WHERE s.filename = 'Hit_C_120.wav'") == 0);
+    CHECK (count ("SELECT count(*) FROM assertions a JOIN sample_files s ON s.id = a.sample_id WHERE s.filename = 'Hit_C_120.wav'") == 0);
+    CHECK (count ("SELECT count(*) FROM scan_jobs WHERE state = 'completed' AND files_analysed = 39 AND files_failed = 1") == 1);
+    { auto db = sv::db::openLibraryDatabase (file); db->exec ("DROP TRIGGER test_refuses"); }
+    CHECK (inChild ([&] { return scanTo (4, file); }) == scanEnded);
+    CHECK (count ("SELECT count(*) FROM sample_files WHERE status = 'analysed'") == 40);
+    // A known file that changed on the disk: it keeps its earlier results until its new ones can be stored.
+    const auto before = one();
+    { auto db = sv::db::openLibraryDatabase (file); db->exec (refuse); }
+    writeWav (root / "Hit_C_120.wav", noise (0.2, 0.6, 44100, 777), 44100, 1);
+    CHECK (inChild ([&] { return scanTo (4, file, {}, 1); }) == scanEnded);
+    CHECK (one() == before);
+    { auto db = sv::db::openLibraryDatabase (file); db->exec ("DROP TRIGGER test_refuses"); }
+    CHECK (inChild ([&] { return scanTo (4, file); }) == scanEnded);
+    CHECK (one() != before);
+}
+
+TEST_CASE ("SV-ENG-012: the disk full, failing or read-only in the middle of a scan ends the scan with a message, not the app, also when it is paused or cancelled; the next scan finishes", "[library][scan][owner]")
+{
+    TempDir t;
+    const auto root = t.path / "Lib", fresh = t.path / "fresh.sqlite", healthy = t.path / "healthy.sqlite";
+    newLibrary (root, fresh, 160, 0.1);
+    { auto db = sv::db::openLibraryDatabase (fresh); db->exec ("PRAGMA wal_checkpoint(TRUNCATE)"); }
+    fs::copy_file (fresh, healthy);
+    auto isTest = [] (const std::string& name) { return name.find ("healthy.sqlite") != std::string::npos || name.find ("fault_") != std::string::npos; };
+    long writes = 0;
+    { svtest::FaultVfs counted (isTest, 0); REQUIRE (scanTo (4, healthy) == scanEnded); writes = counted.writes(); }
+    REQUIRE (writes > 200);
+    int k = 0;
+    for (const int code : { SQLITE_FULL, SQLITE_IOERR_WRITE, SQLITE_READONLY, SQLITE_FULL, SQLITE_FULL, SQLITE_FULL, SQLITE_FULL })
+    {
+        const int run = k++;                                                        // 0 to 2 undisturbed; then paused and resumed, or cancelled
+        CAPTURE (code, run);
+        const auto file = t.path / ("fault_" + std::to_string (run) + ".sqlite");
+        fs::copy_file (fresh, file);
+        CHECK (inChild ([&]
+        {
+            svtest::FaultVfs faults (isTest, writes * 6 / 10, code);
+            lib::ScanOptions o; o.threads = 2;
+            lib::Scanner s (file, o);
+            s.start();
+            if (run >= 3)
+            {
+                while (s.running() && s.progress().analysed < 20) std::this_thread::sleep_for (std::chrono::milliseconds (1));
+                s.pause();
+                std::this_thread::sleep_for (std::chrono::milliseconds (40 * (run - 2)));
+                if (run % 2 == 1) s.resume(); else s.cancel();
+            }
+            s.wait();
+            const int state = s.progress().state;
+            if (run >= 3 && run % 2 == 0) return state == 5 || state == 6 ? scanEnded : 10 + state;      // cancelled, or failed first
+            if (state != 6) return 10 + state;
+            if (s.lastError().empty()) return 20;
+            if (s.progress().analysed < 1 || s.progress().analysed >= 160) return 22;                  // not in the middle of the analysis
+            return s.progress().metadataFailed == 0 ? scanEnded : 21;                                    // never taken for one file's
+        }) == scanEnded);
+        CHECK (scanTo (4, file) == scanEnded);
+        auto db = sv::db::openLibraryDatabase (file);
+        CHECK (db->checkIntegrity (false).ok);
+        CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'analysed'") == 160);
+    }
+}
+
+TEST_CASE ("SV-ENG-012: Analyse Selected Samples whose results cannot be stored ends with a message, not the app", "[library][scan][owner]")
+{
+    TempDir t;
+    const auto root = t.path / "Lib", file = t.path / "lib.sqlite";
+    newLibrary (root, file, 40, 1.0);
+    REQUIRE (scanTo (4, file) == scanEnded);
+    lib::ScanOptions chosen;
+    {
+        auto db = sv::db::openLibraryDatabase (file);
+        for (int id = 1; id <= 40; ++id) chosen.measureOnly.push_back (id);
+        db->exec ("CREATE TRIGGER test_refuses_1 BEFORE INSERT ON assertions BEGIN SELECT RAISE (ABORT, 'refused by the test'); END");
+        db->exec ("CREATE TRIGGER test_refuses_2 BEFORE INSERT ON analysis_stages BEGIN SELECT RAISE (ABORT, 'refused by the test'); END");
+    }
+    CHECK (inChild ([&] { return scanTo (6, file, chosen); }) == scanEnded);
+    { auto db = sv::db::openLibraryDatabase (file); db->exec ("DROP TRIGGER test_refuses_1; DROP TRIGGER test_refuses_2"); }
+    CHECK (inChild ([&] { return scanTo (4, file, chosen); }) == scanEnded);
+    auto db = sv::db::openLibraryDatabase (file);
+    CHECK (lib::outdatedSuggestionSamples (*db, chosen.measureOnly).empty());
+}

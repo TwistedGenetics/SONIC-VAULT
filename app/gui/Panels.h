@@ -12,10 +12,11 @@ namespace sv::gui {
     while a folder or collection of the organisation sidebar is browsed without search words. Off by default (SV-R43). */
 void setCandidateScopeHiding (bool on);
 
-class TopBar final : public juce::Component, private juce::TextEditor::Listener
+class TopBar final : public juce::Component, public juce::TooltipClient, private juce::TextEditor::Listener
 {
 public:
     explicit TopBar (AppModel& m);
+    juce::String getTooltip() override;     // the whole status line, when it does not fit
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseUp (const juce::MouseEvent&) override;
@@ -48,6 +49,8 @@ private:
 public:
     juce::Rectangle<int> searchArea() const { return searchBox; }
 private:
+    juce::Rectangle<float> statusArea;
+    bool statusCut = false;
     juce::String statusLine, cpuLine, scopeText, midiLine;
     std::int64_t reviewCount = 0;
 };

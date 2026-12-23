@@ -240,6 +240,13 @@ void TopBar::paint (juce::Graphics& g)
     g.setFont (mf);
     float rx = sb.getRight() + t.size (S::topBarGap);
     const auto midi = model.midiDeviceName();
+    // SV-ENG-011: a message comes before the two idle notes. When it would be cut, "CPU" goes first, then "No MIDI device"
+    // (never the name of a connected one). What still does not fit is shown whole when the pointer rests on it.
+    const float room = (float) getWidth() - rx - pad, need = textWidth (mf, statusLine) + 2;
+    const float midiW = midi.isNotEmpty() ? 16 + textWidth (mf, midi) + 14 : textWidth (mf, "No MIDI device") + 14;
+    const float cpuW = cpuLine.isEmpty() ? 0 : textWidth (mf, cpuLine) + 14;
+    const bool showCpu = cpuLine.isNotEmpty() && midiW + cpuW + need <= room;
+    const bool showMidi = midi.isNotEmpty() || midiW + need <= room;
     if (midi.isNotEmpty())
     {
         g.setColour (t.colour (C::sel));
@@ -248,15 +255,22 @@ void TopBar::paint (juce::Graphics& g)
     }
     g.setColour (t.colour (C::ink2));
     const juce::String m = midi.isNotEmpty() ? midi : juce::String ("No MIDI device");
-    g.drawText (m, juce::Rectangle<float> (rx, 0, textWidth (mf, m) + 2, (float) getHeight()), juce::Justification::centredLeft);
-    rx += textWidth (mf, m) + 14;
-    if (cpuLine.isNotEmpty())
+    if (showMidi)
+    {
+        g.drawText (m, juce::Rectangle<float> (rx, 0, textWidth (mf, m) + 2, (float) getHeight()), juce::Justification::centredLeft);
+        rx += textWidth (mf, m) + 14;
+    }
+    if (showCpu)
     {
         g.drawText (cpuLine, juce::Rectangle<float> (rx, 0, textWidth (mf, cpuLine) + 2, (float) getHeight()), juce::Justification::centredLeft);
         rx += textWidth (mf, cpuLine) + 14;
     }
-    g.drawText (statusLine, juce::Rectangle<float> (rx, 0, (float) getWidth() - rx - pad, (float) getHeight()), juce::Justification::centredLeft, true);
+    statusArea = { rx, 0, (float) getWidth() - rx - pad, (float) getHeight() };
+    statusCut = need > statusArea.getWidth();
+    g.drawText (statusLine, statusArea, juce::Justification::centredLeft, true);
 }
+
+juce::String TopBar::getTooltip() { return statusCut && statusArea.contains (getMouseXYRelative().toFloat()) ? statusLine : juce::String(); }
 
 /** SV-BETA-013: how the search text is read, and whether files on a drive that is away are listed. */
 void TopBar::showModeMenu()

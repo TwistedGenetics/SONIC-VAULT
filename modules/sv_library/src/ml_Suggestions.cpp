@@ -430,18 +430,20 @@ std::int64_t runSuggestionPass (db::Database& db, const SuggestionControl& c)
     bool feederDone = false;
     {
         ThreadPool pool (c.threads ? c.threads : ThreadPool::defaultThreadCount());
+        std::atomic<bool> stop { false };                     // set when this block is left by an exception (SV-ENG-012)
+        auto ended = [&] { return cancelled() || stop; };
         std::thread feeder ([&]
         {
             for (const auto& job : jobs)
             {
-                if (cancelled()) break;
+                if (ended()) break;
                 { std::lock_guard<std::mutex> l (rm); ++submitted; }
                 pool.submit ([&, job]
                 {
-                    while (c.pause && c.pause->load() && ! cancelled()) std::this_thread::sleep_for (std::chrono::milliseconds (50));
+                    while (c.pause && c.pause->load() && ! ended()) std::this_thread::sleep_for (std::chrono::milliseconds (50));
                     // SV-R26: at most the scanner's worker limit of files are worked on at once.
                     bool entered = false;
-                    while (c.activeWorkers && ! cancelled())
+                    while (c.activeWorkers && ! ended())
                     {
                         int n = c.activeWorkers->load();
                         const int limit = c.workerLimit ? std::max (1, c.workerLimit->load()) : 1 << 20;
@@ -450,7 +452,7 @@ std::int64_t runSuggestionPass (db::Database& db, const SuggestionControl& c)
                     }
                     Outcome o;
                     o.sampleId = job.sampleId;
-                    if (cancelled()) o.kind = Outcome::Kind::cancelled;
+                    if (ended()) o.kind = Outcome::Kind::cancelled;
                     else
                     {
                         try { o = analyse (job, c.maxSeconds); }
@@ -467,6 +469,7 @@ std::int64_t runSuggestionPass (db::Database& db, const SuggestionControl& c)
             feederDone = true;
             rcv.notify_one();
         });
+        const FeederGuard guard (feeder, pool, stop);
         std::size_t handled = 0;
         for (;;)
         {

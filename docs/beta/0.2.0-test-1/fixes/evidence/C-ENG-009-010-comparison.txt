@@ -1,0 +1,58 @@
+[svrun] 01:42:55 waiting for slot (fixC2-eng2)
+[svrun] 01:44:44 running (fixC2-eng2)
+== the new tests under the code of 59022a02
+sv_tests_prev: rc=0
+test cases:   4 |  1 passed |  3 failed
+assertions: 103 | 66 passed | 37 failed
+sv_tests: rc=0
+All tests passed (103 assertions in 4 test cases)
+../../tests/unit/test_typed_query.cpp:251: FAILED:
+  CHECK( stored (text) == want )
+  "fx,vocals" == "vocals,vocals.fx"
+../../tests/unit/test_typed_query.cpp:251: FAILED:
+  CHECK( typed (text) == want )
+  "fx,vocals" == "vocals,vocals.fx"
+../../tests/unit/test_typed_query.cpp:251: FAILED:
+  CHECK( stored (text) == want )
+  "fx,vocals" == "vocals,vocals.fx"
+../../tests/unit/test_typed_query.cpp:251: FAILED:
+  CHECK( typed (text) == want )
+  "fx,vocals" == "vocals,vocals.fx"
+../../tests/unit/test_typed_query.cpp:251: FAILED:
+  CHECK( stored (text) == want )
+  "fx,vocals" == "vocals,vocals.fx"
+../../tests/unit/test_typed_query.cpp:251: FAILED:
+  CHECK( typed (text) == want )
+  "fx,vocals" == "vocals,vocals.fx"
+../../tests/unit/test_typed_query.cpp:251: FAILED:
+  CHECK( stored (text) == want )
+  "fx "choir"" == "vocals.fx "choir""
+../../tests/unit/test_typed_query.cpp:251: FAILED:
+  CHECK( typed (text) == want )
+  "fx "choir"" == "vocals.fx "choir""
+== D's library (a copy)
+/tmp/eng/new.sqlite: 3038 names updated
+/tmp/eng/prev.sqlite: 3038 names updated
+frozen before: (2,)
+/tmp/eng/frozen-then-new.sqlite: 3038 names updated
+Traceback (most recent call last):
+  File "/tmp/eng/compare.py", line 9, in <module>
+    assert up.execute("select count(*) from analysis_stages where stage='filename' and version<>'filename/1.5'").fetchone()[0]==0,'the update did not run'
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: the update did not run
+== targeted tests
+sv_tests: rc=0
+test cases:   215 |   213 passed | 2 skipped
+assertions: 86382 | 86382 passed
+../../tests/unit/test_db.cpp:105: SKIPPED:
+explicitly with messages:
+  the system SQLite 3.45.1 is linked (local development only, KI-17); CI checks
+--
+../../tests/unit/test_upgrade.cpp:1187: SKIPPED:
+explicitly with message:
+  this user may write anywhere (the tests run as root here): the system refuses
+sv_tests_organisation: rc=0
+All tests passed (44338 assertions in 117 test cases)
+2c4c5923 Merge integration-work/fix-C2 to 89b4b6fd: the SV-ENG-010 test compiles
+[svrun] rc=0 in 229s (fixC2-eng2)
+job rc=0
