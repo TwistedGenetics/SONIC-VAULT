@@ -3,12 +3,13 @@
 Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any interruption, read this first, then act on
 "Exact next actions". History is in `SESSION-2026-12-14.md`; the model is in `ADAPTIVE-MODEL.md`.
 
-**Updated:** 23 December 2026, 01:52 UTC. **State: RUNNING.**
+**Updated:** 23 December 2026, 03:01 UTC. **State: RUNNING.**
 
-**Newest facts (they replace older lines below):** the combined branch is `integration-work/lead-next` (`7dd0096f`, worktree
-`sv-wt/m`; built in `sv-wt/int3`). The earlier candidate `2c4c5923` is **withdrawn**: its first-start name update stopped on a library with a
-frozen derived note (SV-ENG-010). Corrected in `138c4aa8`, merged, combined build to come. SV-ENG-011 (one bad file must not end that
-update) is merged too. `int3-c3.sh` has run since 01:58 UTC, log `/tmp/int3-c3.log`. A, B, D, E and the export worker have finished. Next: when that run is clean, one push of `integration/2026-12-14` and one CI run.
+**Newest facts (they replace older lines below):** the consolidated candidate is `06294e4a` on `integration/2026-12-14` (also
+`integration-work/lead-next`), pushed once at 02:59 UTC; "Build and test" run 278 (id 51233313134) is running. Its code equals `b38a2244`, which
+passed on Linux: existing library of the owner's build, DSP-Lab (6 explained rows), 490 app checks, 827 tests with only the 4 intended failures.
+Two reference screens wait for the owner's approval, so the comparison step fails on them. Earlier candidates `2c4c5923` and `7dd0096f` are
+withdrawn (SV-ENG-010 to 012). All workers have finished. Next: read every job of the run in full, then the D-57 section 10 delivery.
 
 ## Objective (D-57)
 
