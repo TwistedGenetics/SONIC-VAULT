@@ -31,11 +31,13 @@ public:
     {
         std::unique_ptr<juce::DocumentWindow> window;
         std::function<DuplicateReviewWindow* (std::int64_t sample)> review;   // Library > Review Duplicates, at a sample
+        std::function<DuplicateReviewWindow*()> reviewWindow;                 // the same window, as it is
         std::function<void (std::int64_t sample)> showFromSimilarTab;         // the Similar tab's Show in Browser
         std::function<juce::StringArray()> notices;                          // the messages shown since the last call
         std::function<std::vector<std::int64_t>()> editors;                  // the samples of the open sample editors
         std::function<void (int tab)> clickTab, selectTab;                   // a click on a top-bar tab; a command that shows one
         std::function<int()> litTab;
+        std::function<void()> commandE, doubleClick;                         // both open the editor on the selected row
     };
     using MakeMainWindow = std::function<MainWindowAccess (AppModel&, const juce::File& settings)>;
     SimilaritySelfTest (const juce::StringArray& args, MakeMainWindow makeWindow, std::function<void (int)> finish);
