@@ -5,11 +5,11 @@
 # third-party (classify_sanitizer_reports.py).
 # usage: gui_sanitizer_runs.sh asan|tsan BUILD_DIR OUT_DIR [run ...]   (Linux; needs xvfb-run)
 #   runs: editor-selftest evidence-selftest integration-selftest selection-selftest midi-selftest similarity-selftest
-#         export-selftest selection-batch organisation-screenshots screenshots (default: all)
+#         export-selftest groups-selftest lists-selftest pack-drop-selftest save-add-selftest selection-batch organisation-screenshots screenshots (default: all)
 set -u
 SAN=$1; B=$(cd "$2" && pwd); R=$3; shift 3
 KIND=gui-$SAN
-ONLY="${*:-editor-selftest evidence-selftest integration-selftest selection-selftest midi-selftest similarity-selftest export-selftest selection-batch organisation-screenshots screenshots}"
+ONLY="${*:-editor-selftest evidence-selftest integration-selftest selection-selftest midi-selftest similarity-selftest export-selftest groups-selftest lists-selftest pack-drop-selftest save-add-selftest selection-batch organisation-screenshots screenshots}"
 W=$(cd "$(dirname "$0")/../.." && pwd)
 SV=$B/tools/svault/svault
 APP=$(find "$B/app" -type f -name SonicVault -perm -u+x | head -1)
@@ -32,13 +32,13 @@ run () {        # name, then the app's arguments; logs in $R/name
   env $opts xvfb-run -a -s "-screen 0 1920x1200x24" "$APP" "$@" ${SV_APP_ARGS:-} > "$D/out.txt" 2>&1   # SV_APP_ARGS: for all of them, such as --groups-area (D-61)
   echo "$name: exit $? in $(( $(date +%s) - start )) s" | tee -a "$R/summary.txt"
 }
-for t in editor evidence integration selection midi similarity export; do
+for t in editor evidence integration selection midi similarity export groups lists pack-drop save-add; do
   case " $ONLY " in *" $t-selftest "*) rm -rf "$R/lib-$t"; mkdir -p "$R/lib-$t/data"; showcase "$R/lib-$t" ;; esac
 done
 run editor-selftest --editor-selftest "$R/editor-selftest/shots" --db "$R/lib-editor/data/library.sqlite" --peaks "$R/lib-editor/data/peaks.sqlite" --select Amen_Break
 run evidence-selftest --evidence-selftest "$R/evidence-selftest/report" --db "$R/lib-evidence/data/library.sqlite" --peaks "$R/lib-evidence/data/peaks.sqlite"
 run integration-selftest --integration-selftest "$R/integration-selftest/shots" --db "$R/lib-integration/data/library.sqlite" --peaks "$R/lib-integration/data/peaks.sqlite"
-for t in selection similarity export; do
+for t in selection similarity export groups lists pack-drop save-add; do
   run $t-selftest --$t-selftest "$R/$t-selftest/shots" --db "$R/lib-$t/data/library.sqlite" --peaks "$R/lib-$t/data/peaks.sqlite"
 done
 run midi-selftest --midi-selftest --db "$R/lib-midi/data/library.sqlite" --peaks "$R/lib-midi/data/peaks.sqlite"   # no virtual port on Linux
