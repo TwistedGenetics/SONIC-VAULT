@@ -8,6 +8,7 @@
 #include "Synthetic.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
+#include "sv/contracts/PcmAccess.h"
 #include "sv/core/Hash.h"
 #include "sv/editor/RecipeStore.h"
 #include "sv/recipe/Recipe.h"
