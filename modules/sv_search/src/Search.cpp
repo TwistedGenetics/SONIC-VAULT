@@ -379,6 +379,11 @@ std::vector<Row> Engine::run (const Query& q)
         bindCommon (st, q, s.params);
         while (st.step()) ids.push_back (st.int64 (0));
     }
+    return rows (ids);
+}
+
+std::vector<Row> Engine::rows (const std::vector<std::int64_t>& ids)
+{
     if (ids.empty()) return {};
     auto st = db.prepare (
         "SELECT s.id, s.filename, s.extension, fo.rel_path, l.name, COALESCE(s.duration_ms, -1), COALESCE(s.sample_rate, 0), COALESCE(s.bit_depth, 0),"
@@ -424,10 +429,10 @@ std::vector<Row> Engine::run (const Query& q)
         r.linkAvailable = st.int32 (29) == 0;
         byId.emplace (r.id, std::move (r));
     }
-    std::vector<Row> rows;
-    rows.reserve (ids.size());
-    for (auto id : ids) if (auto it = byId.find (id); it != byId.end()) rows.push_back (std::move (it->second));
-    return rows;
+    std::vector<Row> out;
+    out.reserve (ids.size());
+    for (auto id : ids) if (auto it = byId.find (id); it != byId.end()) out.push_back (std::move (it->second));
+    return out;
 }
 
 std::int64_t Engine::estimate (const std::string& sel) const
