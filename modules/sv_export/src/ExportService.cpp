@@ -185,17 +185,21 @@ private:
     std::vector<NodeId> roots_;
 };
 
+std::string folderName (db::Database& db, std::int64_t libraryId, std::string relPath)
+{
+    while (! relPath.empty() && relPath.back() == '/') relPath.pop_back();
+    if (! relPath.empty()) return relPath.substr (relPath.rfind ('/') == std::string::npos ? 0 : relPath.rfind ('/') + 1);
+    for (const auto& l : library::listLibraries (db, false)) if (l.id == libraryId) return l.name;
+    return {};
+}
+
 /** Every sample of a library folder and its sub-folders that the scanner did not reject, as nodes per folder. */
 Result<NodeId> buildFolderScope (db::Database& db, const ExportScope& scope, MemoryStore& store)
 {
     std::string prefix = scope.relPath;
     while (! prefix.empty() && prefix.back() == '/') prefix.pop_back();
     std::string label = scope.label;
-    if (label.empty())
-    {
-        if (! prefix.empty()) label = prefix.substr (prefix.rfind ('/') == std::string::npos ? 0 : prefix.rfind ('/') + 1);
-        else for (const auto& l : library::listLibraries (db, false)) if (l.id == scope.libraryId) label = l.name;
-    }
+    if (label.empty()) label = folderName (db, scope.libraryId, prefix);
     const auto root = store.add (label.empty() ? std::string ("Library folder") : label, std::nullopt, NodeKind::folder);
     auto st = db.prepare ("SELECT id, rel_path FROM sample_files WHERE library_id = ?1"
                           " AND status NOT IN ('corrupt', 'unsupported', 'quarantined', 'trashed')"
@@ -448,6 +452,39 @@ void ExportService::recoverInterruptedExports()
     catch (const std::exception&) {}   // recovery is tried again at the next start; opening the service never fails for it
 }
 
+PackNameCheck checkPackName (const std::string& typed, const NameRules& rules, TargetKind kind)
+{
+    PackNameCheck c;
+    c.typed = typed;
+    if (typed.find_first_not_of (" \t\r\n") == std::string::npos) { c.problem = "Give the pack a name."; return c; }
+    auto safe = packRootName (typed, rules);
+    // Only replacement characters left ("///", or a script a device's ASCII names cannot hold): no name either.
+    const bool onlyReplaced = ! safe.notes.empty() && safe.text.find_first_not_of (std::string (" _") + rules.replacement) == std::string::npos;
+    if (safe.nothingLeft || onlyReplaced) { c.problem = "No character of this name can be used in a file name on the target. Choose another name."; return c; }
+    if (! safe.fits) { c.problem = "The target's limit on names leaves no room for a pack name."; return c; }
+    c.outputName = safe.text + (kind == TargetKind::zip ? ".zip" : "");
+    c.notes = std::move (safe.notes);
+    return c;
+}
+
+Result<std::string> ExportService::suggestedPackName (const ExportScope& scope) const
+{
+    if (scope.kind == ExportScope::Kind::kit) return scope.kit.name;
+    try
+    {
+        auto db = db::Database::open (config_.database, db::Database::Mode::readOnly);
+        if (scope.kind != ExportScope::Kind::libraryFolder && scope.node.value != 0)
+        {
+            const auto vocabulary = library::Vocabulary::load (*db);
+            const auto info = virt::makeDatabaseStore (*db, vocabulary)->info (scope.node);
+            if (! info) return info.error();
+            return info->name;
+        }
+        return scope.libraryId != 0 ? folderName (*db, scope.libraryId, scope.relPath) : std::string();
+    }
+    catch (const std::exception& e) { return fail (errc::ioError, std::string ("library database: ") + e.what()); }
+}
+
 Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const ExportOptions& options) const
 {
     try
@@ -463,6 +500,7 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
         auto& s = p.options.settings;
         // The pack's name: the caller's, else the scope's label; a node or a library folder without one is
         // named after itself by the planner (its root node's name); a selection is "Selection".
+        if (options.packName) s.pack.name = *options.packName;       // as typed; refused below when it cannot be used
         if (s.pack.name.empty()) s.pack.name = scope.label;
         if (s.pack.name.empty() && scope.kind == ExportScope::Kind::items) s.pack.name = "Selection";
         s.profileId = profile ? profile->id : std::string();
@@ -511,6 +549,7 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
         if (scope.kind == ExportScope::Kind::kit)
         {
             auto spec = scope.kit;
+            if (options.packName && ! options.packName->empty()) spec.name = *options.packName;
             if (spec.name.empty()) spec.name = s.pack.name.empty() ? std::string ("Kit") : s.pack.name;
             p.scope.kit = spec;
             auto kp = planKit (spec, catalogue, s);
@@ -526,6 +565,10 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
             if (! plan) return plan.error();
             p.plan = std::move (*plan);
         }
+
+        if (options.packName)
+            if (const auto name = checkPackName (*options.packName, s.rules, options.kind); ! name.ok())
+                p.plan.issues.insert (p.plan.issues.begin(), { PlanIssue::Severity::error, "pack-name", name.problem, std::nullopt });
 
         // Hardware compatibility is never claimed (D-51): said in the plan, so in the manifest and the report.
         if (profile)
@@ -555,6 +598,18 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
                 p.blockers.push_back ("'" + item.info.name + "' was saved again while the export was planned; plan it again");
                 continue;
             }
+            // D-59: what the renderer would refuse is said here, by item, not found during the export. The same checks
+            // as the render's own (default options, as run() renders), without reading audio.
+            const auto refused = render::checkRenderable (*r);
+            for (const auto& e : refused)
+            {
+                auto code = e.code;
+                std::replace (code.begin(), code.end(), '_', '-');
+                p.plan.issues.push_back ({ PlanIssue::Severity::error, code, e.message, item.index });
+            }
+            if (refused.empty() && ! item.info.sourcePcmHash.empty() && item.info.sourcePcmHash != r->source.audioHash)
+                p.plan.issues.push_back ({ PlanIssue::Severity::error, "source-changed",
+                                           "its source's audio has changed since this variation was saved", item.index });
             p.recipes[item.info.ref.id] = std::make_shared<const recipe::Recipe> (std::move (*r));
         }
 

@@ -250,6 +250,19 @@ std::string stemOf (const std::string& fileName)
 
 } // namespace
 
+PackRootName packRootName (std::string_view name, const NameRules& rules)
+{
+    PackRootName r;
+    auto clean = sanitiseComponent (name, rules);
+    r.nothingLeft = clean.text == "untitled" && ! clean.notes.empty() && clean.notes.back() == "empty name replaced by 'untitled'";
+    // Leave room for ".zip" so the folder and the archive share one name.
+    const std::string fitted = fitComponent (clean.text, "", ".zip", rules, &r.fits);
+    r.text = fitted.substr (0, fitted.size() - 4);
+    r.notes = std::move (clean.notes);
+    if (r.text != clean.text) r.notes.push_back ("shortened to the target's limit");
+    return r;
+}
+
 Result<ExportPlan> planExport (const CollectionStore& view, const ItemCatalogue& catalogue, NodeId root, const ExportSettings& s)
 {
     auto tmpl = NamingTemplate::parse (s.fileTemplate);
@@ -260,11 +273,9 @@ Result<ExportPlan> planExport (const CollectionStore& view, const ItemCatalogue&
     ExportPlan plan;
     plan.settings = s;
     {
-        const auto clean = sanitiseComponent (s.pack.name.empty() ? rootInfo->name : s.pack.name, s.rules);
-        // Leave room for ".zip" so the folder and the archive share one name.
-        std::string fitted = fitComponent (clean.text, "", ".zip", s.rules);
-        plan.rootName = fitted.substr (0, fitted.size() - 4);
-        for (const auto& n : clean.notes)
+        const auto safe = packRootName (s.pack.name.empty() ? rootInfo->name : s.pack.name, s.rules);
+        plan.rootName = safe.text;
+        for (const auto& n : safe.notes)
             plan.issues.push_back ({ PlanIssue::Severity::warning, "name-changed", "export root: " + n, {} });
     }
 

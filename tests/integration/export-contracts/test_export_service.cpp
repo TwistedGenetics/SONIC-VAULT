@@ -2084,3 +2084,163 @@ TEST_CASE ("integration, D-59: a variation that cannot be rendered, or whose sou
     }
     CHECK (emptyFolder (app.out));
 }
+
+TEST_CASE ("integration, D-59 pack name: the name shown while it is typed: what it becomes on each target, and when it is refused", "[integration][export][app][packname]")
+{
+    const auto apfs = ex::NameRules::forFs (ex::TargetFs::apfs), exfat = ex::NameRules::forFs (ex::TargetFs::exfat);
+    auto ascii = exfat;
+    ascii.charset = ex::Charset::ascii;
+    const auto folder = ex::TargetKind::folder, zip = ex::TargetKind::zip;
+    auto name = [] (const std::string& typed, const ex::NameRules& r, ex::TargetKind k) { const auto c = ex::checkPackName (typed, r, k); CHECK (c.typed == typed); return c.outputName; };
+    CHECK (name ("Twisted Genetics Jungle Vol 01", apfs, zip) == "Twisted Genetics Jungle Vol 01.zip");     // the owner's example
+    CHECK (name ("Twisted Genetics Jungle Vol 01", apfs, folder) == "Twisted Genetics Jungle Vol 01");
+    CHECK (ex::checkPackName ("Jungle Vol 01", apfs, zip).notes.empty());
+    CHECK (name ("Jungle: 90/91?", apfs, folder) == "Jungle_ 90_91?");
+    CHECK (name ("Jungle: 90/91?", exfat, folder) == "Jungle_ 90_91_");
+    CHECK_FALSE (ex::checkPackName ("Jungle: 90/91?", exfat, folder).notes.empty());
+    CHECK (name ("Vol. 1...", exfat, zip) == "Vol. 1.zip");
+    CHECK (name ("CON", exfat, folder) == "CON_");
+    CHECK (name ("untitled", apfs, folder) == "untitled");           // a name like any other when it is typed
+    CHECK (name ("___", apfs, folder) == "___");
+    // Longer than the target allows: shortened, with room for ".zip" in both kinds, and said.
+    const auto longest = ex::checkPackName (std::string (300, 'a'), apfs, zip);
+    CHECK (longest.outputName == std::string (251, 'a') + ".zip");
+    REQUIRE (longest.notes.size() == 1);
+    CHECK (longest.notes[0].find ("shortened") != std::string::npos);
+
+    for (const char* impossible : { "", "   ", "\t\n", "///", "...", ". .", "\x01\x02" })
+    {
+        INFO ("typed: '" << impossible << "'");
+        const auto c = ex::checkPackName (impossible, apfs, zip);
+        CHECK_FALSE (c.ok());
+        CHECK_FALSE (c.problem.empty());
+        CHECK (c.outputName.empty());
+    }
+    CHECK_FALSE (ex::checkPackName ("\xE3\x82\xB8\xE3\x83\xA3", ascii, zip).ok());        // Japanese, on a target with ASCII names only
+    CHECK (ex::checkPackName ("\xE3\x82\xB8\xE3\x83\xA3", apfs, zip).ok());
+    auto tiny = apfs;
+    tiny.maxNameChars = 4;
+    CHECK_FALSE (ex::checkPackName ("Jungle", tiny, zip).ok());
+}
+
+TEST_CASE ("integration, D-59 pack name: the typed name names the folder and the ZIP, is in the manifest as typed, and never replaces a pack or changes a sample's name",
+           "[integration][export][app][packname]")
+{
+    App app;
+    ex::ExportScope scope;
+    scope.items = { app.sample ("Drums/Kick 44k1 16 mono.wav"), app.addVirtual ("Drums/Kick 44k1 16 mono.wav", "Kick quieter", [] (rc::Recipe& r) { r.level.gainDb = -6; }) };
+    scope.label = "2 samples";
+    ex::ExportOptions o;
+    o.destination = app.out;
+    o.kind = GENERATE (ex::TargetKind::folder, ex::TargetKind::zip);
+    const bool zip = o.kind == ex::TargetKind::zip;
+    const std::string typed = "Jungle: Vol 01/02";                  // two characters a file name cannot hold
+    o.packName = typed;
+    const std::string shown = ex::checkPackName (typed, o.settings.rules, o.kind).outputName;
+    CHECK (shown == (zip ? "Jungle_ Vol 01_02.zip" : "Jungle_ Vol 01_02"));
+
+    SECTION ("written under the name that was shown; the same name again is refused until the replacement is confirmed")
+    {
+        const auto p = app.service->prepare (scope, o);
+        REQUIRE (p.ok());
+        INFO (blockers (*p));
+        REQUIRE (p->canExport());
+        CHECK (sv::pathToUtf8 (p->preflight.target.filename()) == shown);
+        CHECK (emptyFolder (app.out));                              // shown and checked: nothing written yet
+        c::CancelToken cancel;
+        const auto outcome = app.exportOnWorker (*p, cancel);
+        INFO (verifyText (outcome.verify));
+        REQUIRE (outcome.report.state == ex::JobState::completed);
+        CHECK (outcome.verify.passed());
+        CHECK (sv::pathToUtf8 (outcome.report.target.filename()) == shown);
+        const auto manifest = ex::buildManifest (p->plan, outcome.report.items, {}, {});
+        const auto m = sv::json::parse (manifest);
+        REQUIRE (m.has_value());
+        CHECK ((*m)["pack"]["name"].asString() == typed);
+        CHECK ((*m)["root"].asString() == "Jungle_ Vol 01_02");
+        if (! zip)
+        {
+            const auto written = sv::json::parse (fileBytes (outcome.report.target / "sonic-vault-manifest.json"));
+            REQUIRE (written.has_value());
+            CHECK ((*written)["pack"]["name"].asString() == typed);
+        }
+        CHECK (p->plan.items[0].fileName == "Kick 44k1 16 mono.wav");
+        CHECK (p->plan.items[1].fileName == "Kick quieter.wav");
+        if (const int rc = validate (outcome.report.target); rc != -1) CHECK (rc == 0);
+        const auto before = hashTree (app.out);
+        const auto again = app.service->prepare (scope, o);
+        REQUIRE (again.ok());
+        CHECK_FALSE (again->canExport());
+        CHECK (again->preflight.status.code == ex::errc::destinationExists);
+        CHECK (hashTree (app.out) == before);
+    }
+    SECTION ("cancelled before the start: nothing is left, not even a folder of that name")
+    {
+        const auto p = app.service->prepare (scope, o);
+        REQUIRE (p.ok());
+        REQUIRE (p->canExport());
+        c::CancelToken cancel;
+        CHECK (app.exportOnWorker (*p, cancel, true).report.state == ex::JobState::cancelled);
+        CHECK (emptyFolder (app.out));
+    }
+    SECTION ("an empty or impossible name is refused with the reason, never replaced by another name")
+    {
+        for (const char* bad : { "", "  ", "///" })
+        {
+            INFO ("typed: '" << bad << "'");
+            o.packName = bad;
+            const auto p = app.service->prepare (scope, o);
+            REQUIRE (p.ok());
+            CHECK_FALSE (p->canExport());
+            CHECK (p->blockers.front() == ex::checkPackName (bad, o.settings.rules, o.kind).problem);
+            ex::ExportProgress progress;
+            c::CancelToken cancel;
+            CHECK_FALSE (app.service->run (*p, cancel, progress).ok());
+        }
+        CHECK (emptyFolder (app.out));
+    }
+    CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+}
+
+TEST_CASE ("integration, D-59 pack name: the field starts with the pack project's, collection's or folder's name, else empty", "[integration][export][app][packname]")
+{
+    App app;
+    sv::virt::Organiser organiser (*app.lib.db);
+    sv::virt::NewNode n;
+    n.kind = ex::NodeKind::packProject;
+    n.name = "Night Drive: Breaks";
+    const auto project = organiser.create (n);
+    REQUIRE (project.ok());
+    n.kind = ex::NodeKind::collection;
+    n.name = "Rollers";
+    n.parent = *project;
+    const auto collection = organiser.create (n);
+    REQUIRE (collection.ok());
+    auto suggested = [&] (const ex::ExportScope& s) { const auto r = app.service->suggestedPackName (s); REQUIRE (r.ok()); return *r; };
+    ex::ExportScope node;
+    node.kind = ex::ExportScope::Kind::node;
+    node.node = *project;
+    CHECK (suggested (node) == "Night Drive: Breaks");              // as it is named, not as a file name
+    node.node = *collection;
+    CHECK (suggested (node) == "Rollers");
+    ex::ExportScope folder;
+    folder.kind = ex::ExportScope::Kind::libraryFolder;
+    folder.libraryId = app.lib.libraryId;
+    CHECK (suggested (folder) == "Integration Samples");
+    folder.relPath = "Drums/";
+    CHECK (suggested (folder) == "Drums");
+    ex::ExportScope items;
+    items.items = { app.sample ("Drums/Kick 44k1 16 mono.wav") };
+    items.label = "1 sample";
+    CHECK (suggested (items).empty());                              // a count is not a name: the person is asked
+    items.node = *collection;                                       // picked in a collection
+    CHECK (suggested (items) == "Rollers");
+    items.node = {};
+    items.libraryId = app.lib.libraryId;
+    items.relPath = "Tones";
+    CHECK (suggested (items) == "Tones");
+    ex::ExportScope gone;
+    gone.kind = ex::ExportScope::Kind::node;
+    gone.node = { 9999 };
+    CHECK_FALSE (app.service->suggestedPackName (gone).ok());
+}

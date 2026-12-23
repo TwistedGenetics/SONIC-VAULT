@@ -104,6 +104,17 @@ struct ExportPlan
     bool hasErrors() const;
 };
 
+/** A pack's name made safe for the target: the name rules, then shortened so that the folder and the archive
+ *  (name + ".zip") can share it. The planner and the preview of the name both use this, so they cannot differ. */
+struct PackRootName
+{
+    std::string text;                       // the folder's name, and the archive's without ".zip"
+    std::vector<std::string> notes;         // what was changed, for people
+    bool nothingLeft = false;               // no character of the name could be used (text is then "untitled")
+    bool fits = true;                       // false: the target's limits leave no room for a name
+};
+PackRootName packRootName (std::string_view name, const NameRules&);
+
 Result<ExportPlan> planExport (const CollectionStore&, const ItemCatalogue&, NodeId root, const ExportSettings&);
 
 /** The format an item is written in. Copies keep the source's container, rate, depth, channels and
