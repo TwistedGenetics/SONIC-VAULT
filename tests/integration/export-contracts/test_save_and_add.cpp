@@ -459,7 +459,7 @@ TEST_CASE ("Save & Add: one undo step, all or nothing; undo and redo, also after
     OK (ed::saveAndAdd (*app.org, {}, request (r, source, "Again", intoNew (top, { "More" }))));
 }
 
-TEST_CASE ("Save & Add: undone after the variation was saved again in the editor", "[integration][save-add][d59]")
+TEST_CASE ("Save & Add: undone after the variation was saved again in the editor: the later version is kept", "[integration][save-add][d59]")
 {
     Program app;
     const auto source = app.breakId();
@@ -473,14 +473,19 @@ TEST_CASE ("Save & Add: undone after the variation was saved again in the editor
         REQUIRE (doc->controller().apply (cmd ("gain", 0, 0, "-6")).kind == ed::Applied::Kind::recipe);
         OK (doc->save());
     }
-    const auto was = app.state();
-    const auto undone = app.org->undo();
-    // The Organiser takes a step back only when its rows are as the step left them; the editor's Save is not one of its steps.
-    REQUIRE_FALSE (undone.ok());
-    CHECK (undone.error().code == vt::errc::conflict);
-    std::printf ("save & add, undo after a later Save: refused: %s\n", undone.error().message.c_str());
-    CHECK (app.state() == was);                                                          // nothing is lost
-    CHECK (app.rows (folder).size() == 1);
+    const auto now = [&] { return app.db().scalarText ("SELECT v.recipe_id || ':' || (SELECT count(*) FROM virtual_recipe_history) || ':' || v.name FROM virtual_samples v"); };
+    const auto later = now();
+    // Undo takes back only what the step did (its place in Recently deleted, the reference): the later version is kept.
+    OK (app.org->undo());
+    CHECK (app.rows (folder).empty());
+    CHECK (vt::recentlyDeletedVirtualSamples (app.db())->size() == 1);
+    CHECK (now() == later);
+    app.restart();
+    OK (app.org->redo());
+    CHECK (now() == later);
+    const auto rows = app.rows (folder);
+    REQUIRE (rows.size() == 1);
+    CHECK (rows[0].recipeText == "Cropped to 1.36 s of the source, gain \u22126.0 dB");
 }
 
 TEST_CASE ("Save & Add: names, destinations and refusals, each with its reason and nothing written", "[integration][save-add][d59]")
