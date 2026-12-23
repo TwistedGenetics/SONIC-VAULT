@@ -92,9 +92,9 @@ MainComponent::MainComponent (AppModel& m)
     lowerBrowser.onEditorTileDropped = [this] (std::int64_t token, std::int64_t node) { if (onEditorTileDropped) onEditorTileDropped (token, node); };
     lowerBrowser.onOpenVirtual = [this] { if (onOpenEditor) onOpenEditor(); };
     // SV-R26: the panel updates are timed so a long interface interval can be tied to them.
-    model.onResults = [this] { StallScope s ("update browser"); syncChromeToSource(); browserPanel.updateFromModel(); if (groups) { lowerBrowser.updateFromModel(); upperPath.updateFromModel(); lowerPath.updateFromModel(); headingsFit(); } top.updateFromModel(); if (packBuilder) packBuilder->repaint(); };
+    model.onResults = [this] { StallScope s ("update browser"); syncChromeToSource(); browserPanel.updateFromModel(); if (groups) { if (! model.groupsHalfFollows()) lowerBrowser.updateFromModel(); upperPath.updateFromModel(); lowerPath.updateFromModel(); headingsFit(); } top.updateFromModel(); if (packBuilder) packBuilder->repaint(); };
     model.onSelection = [this] { StallScope s ("update inspector (selection)"); if (packBuilder) packBuilder->repaint(); inspectorPanel.updateFromModel(); rack.repaint(); audition.repaint(); headingsFit(); browserPanel.repaint(); lowerBrowser.repaint(); };
-    model.onData = [this] { StallScope s ("update inspector (data)"); sidebar.repaint(); if (groups) { groups->refresh(); if (collectionsBar() != nullptr) collections->refresh(); upperPath.updateFromModel (true); lowerPath.updateFromModel (true); } inspectorPanel.updateFromModel(); browserPanel.repaint(); lowerBrowser.repaint(); };
+    model.onData = [this] { StallScope s ("update inspector (data)"); sidebar.repaint(); if (groups) { if (! model.groupsHalfFollows()) groups->refresh(); if (collectionsBar() != nullptr) collections->refresh(); upperPath.updateFromModel (true); lowerPath.updateFromModel (true); } inspectorPanel.updateFromModel(); browserPanel.repaint(); if (! model.groupsHalfFollows()) lowerBrowser.repaint(); };
     model.onStatus = [this] { StallScope s ("update top bar"); top.updateFromModel(); };
     // Stream B, component 9: the inspector's Collection tab opens the sidebar's colour and icon popover (screen 03).
     inspectorPanel.nodeInspector().onColourAndIcon = [this] (std::int64_t node) { sidebar.showColourIcon (node); };

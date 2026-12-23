@@ -287,6 +287,8 @@ public:
     void setLongFolderForTests (int rows) { longFolder = rows; }
     int longFolderReadsTaken() const { return longFolderReads; }
     int longFolderReadsUnchanged() const { return longFolderSame; }     // of those: nothing was made or drawn again
+    /** During onResults and onData of a refresh: nothing of the Groups half has changed yet, and it says so itself when it does. */
+    bool groupsHalfFollows() const { return belowFollows; }
     bool longFolderReading() const { return lists[1].manualRowsRunning; }
 
     // ---- browsing ------------------------------------------------------------------------------
@@ -944,7 +946,7 @@ private:
     bool treeDirty = true;
     bool nodesDirty = true;                          // organisationVersion
     std::uint64_t nodesRead = 0;
-    bool groupsRefreshPosted = false;
+    bool groupsRefreshPosted = false, belowFollows = false;
     bool groupsApart = false;                        // setGroupsBelow
     std::uint64_t treeBuilt = 0;                     // treeVersion
     struct AreaRows { std::uint64_t built = 0; std::vector<virt::AreaRow> rows; };

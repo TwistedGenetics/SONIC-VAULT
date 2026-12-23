@@ -809,8 +809,12 @@ void AppModel::refresh (bool keepSelection)
     if (! scanRunning() || nowS - lastReviewCount > 10.0) { reviewCountWanted = true; lastReviewCount = nowS; }
     forEachList ([this] { startResultCount(); });
     startCounts();
+    // The Groups half is not drawn for this: its list follows with the message above, its tree when the counts come or, after an
+    // organisation change, now. Drawing all of the window at once and then the lower list again held it for over 50 ms.
+    belowFollows = groupsOpen && groupsRefreshPosted && ! nodesDirty;
     notify (onResults);
     notify (onData);
+    belowFollows = false;
 }
 
 void AppModel::refreshList (bool keepSelection)
@@ -1598,7 +1602,7 @@ bool AppModel::manualRowsAsRead (const std::vector<search::Row>& read, const std
     if (! list().manual || ! list().manualView || list().manualVersion != organisationVersion()) return false;
     const auto& shown = list().manualRows;
     const auto& m = *list().manual;
-    if (m.virtualItems != 0 || m.pendingItems != 0 || shown.size() != read.size() || shown.size() != items.size()) return false;
+    if (m.virtualItems != 0 || m.pendingItems != 0 || shown.size() != items.size()) return false;    // `read` also has the samples of folders inside this one
     std::unordered_map<std::int64_t, const search::Row*> byId;
     byId.reserve (read.size());
     for (const auto& r : read) byId.emplace (r.id, &r);
