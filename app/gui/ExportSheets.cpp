@@ -1363,7 +1363,24 @@ void ExportSheet::paintRefusals (juce::Graphics& g, juce::Rectangle<float> body)
     const float sh = 130;
     const juce::Rectangle<float> sum (x, body.getBottom() - sh - 80, w, sh);
     boxFill (g, sum, col (C::well), col (C::line));
-    std::size_t refused = pf.clashes.size() + pf.longPaths.size();
+    // Every file that a check refuses, once each: by the pre-flight, by the plan's own errors and by pack QA.
+    std::set<std::string> refusedFiles;
+    const auto refuse = [&] (const std::optional<std::size_t>& item, const std::string& path)
+    { refusedFiles.insert (item && *item < plan->plan.items.size() ? "item " + std::to_string (*item) : path); };
+    std::map<std::string, std::size_t> itemAt;
+    for (std::size_t i = 0; i < plan->plan.items.size(); ++i) itemAt.emplace (plan->plan.rootName + "/" + plan->plan.items[i].relativePath, i);
+    for (const auto& c : pf.clashes) refuse (c.item, c.path);
+    for (const auto& l : pf.longPaths) refuse (l.item, l.path);
+    for (const auto& i : plan->plan.issues) if (i.severity == exp::PlanIssue::Severity::error && i.item) refuse (i.item, {});
+    if (options.qaErrorsBlock)
+        for (const auto& f : plan->qa.findings)
+            if (f.severity == exp::QaFinding::Severity::error)
+            {
+                const auto it = itemAt.find (f.path);
+                refuse (it == itemAt.end() ? std::nullopt : std::optional<std::size_t> (it->second), f.path);
+            }
+    const std::size_t refused = refusedFiles.size();
+    refusedCount = refused;
     const std::pair<juce::String, std::size_t> rows[] = { { "Items in the plan", plan->plan.items.size() }, { "Refused by these checks", refused }, { "Written so far", 0 } };
     for (int i = 0; i < 3; ++i)
     {

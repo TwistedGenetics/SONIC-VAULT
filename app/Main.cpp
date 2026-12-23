@@ -4857,6 +4857,7 @@ private:
                 const auto n = sheet->prepared()->blockers.size();
                 check (n == 44, "44 samples that cannot be rendered are refused, each by name (" + std::to_string (n) + ")");
                 check (sheet->refusalsAccountedFor() == n, "the page accounts for every one of them (" + std::to_string (sheet->refusalsAccountedFor()) + " of " + std::to_string (n) + ")");
+                check (sheet->refusedFilesShown() == n, "and its summary counts them: refused by these checks " + std::to_string (sheet->refusedFilesShown()));
                 sheet->close();
                 ex::ExportScope scope;
                 auto st = model->database().prepare ("SELECT id FROM sample_files WHERE library_id = ?1 AND status = 'analysed' ORDER BY rel_path");
