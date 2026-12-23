@@ -193,6 +193,7 @@ struct ScanProgress
     std::atomic<int> state { 0 };              // 0 idle, 1 discovering, 2 analysing, 3 paused, 4 finished, 5 cancelled, 6 failed,
                                                // 7 updating classifications (metadata pass, no decoding)
     std::atomic<std::int64_t> metadataTotal { 0 }, metadataDone { 0 };   // metadata pass (SV-R22)
+    std::atomic<std::int64_t> metadataFailed { 0 };   // files that pass could not update; they keep what they had (SV-ENG-010)
     std::atomic<std::int64_t> remeasured { 0 }; // files analysed again because a measurement version changed
     std::atomic<std::int64_t> bytes { 0 };     // size of the files analysed or failed so far
     std::atomic<std::int64_t> failedUnchanged { 0 };   // known failures skipped because unchanged (SV-R25)

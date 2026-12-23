@@ -497,7 +497,11 @@ void Scanner::run (std::int64_t onlyLibrary)
             const double t0 = monotonicSeconds();
             MetadataFilter mf;
             mf.libraryId = onlyLibrary;
+            std::vector<FailedMetadata> notUpdated;
+            mf.failed = &notUpdated;
             updateMetadata (*db, mf, opts.c4IsMiddleC, &cancelFlag, &prog.metadataDone, &prog.metadataTotal);
+            prog.metadataFailed = (std::int64_t) notUpdated.size();
+            for (const auto& f : notUpdated) log::warning ("names not updated for sample " + std::to_string (f.sampleId) + " (" + f.path + "): " + f.reason);
             prog.metadataSeconds = monotonicSeconds() - t0;
             prog.state = 1;
         }

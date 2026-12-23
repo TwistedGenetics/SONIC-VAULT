@@ -3052,6 +3052,8 @@ std::string AppModel::statusText() const
             // SV-R42: a folder that could not be read is said, never hidden behind "up to date".
             const auto w = scanner->warnings();
             if (! scanner->lastError().empty()) return scanner->lastError();
+            if (const auto n = p.metadataFailed.load(); n > 0)   // SV-ENG-010
+                return std::to_string (n) + (n == 1 ? " file was not updated and keeps the values it had" : " files were not updated and keep the values they had") + " (names and reasons are in the log)";
             if (! w.empty()) return w.front() + (w.size() > 1 ? " (and " + std::to_string (w.size() - 1) + " more)" : "") + ": see Library Health › Folder walk";
             return "Library up to date";
         }
