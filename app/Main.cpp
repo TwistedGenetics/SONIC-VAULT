@@ -543,7 +543,7 @@ int runScreenshots (const juce::StringArray& args)
     o.watchFolders = false;
     o.autoUpdate = false;
     AppModel model (o);
-    model.setOrganisationSidebar (false);   // the approved Phase 1 baselines (D-34: unchanged until approval)
+    model.setOrganisationSidebar (MainComponent::startWithGroupsArea);   // off: the approved Phase 1 baselines (D-34: unchanged until approval), with --without-groups-area
     model.setCountsOnCallingThread (true);   // SV-R26: the app counts on a worker; a screenshot needs the numbers now
     MainComponent main (model);
     main.setSize (1600, 1000);
