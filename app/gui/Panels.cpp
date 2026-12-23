@@ -3,7 +3,9 @@
 #include "Widgets.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
+#include <algorithm>
 #include <map>
+#include <set>
 
 #ifndef SV_PRODUCT_NAME
   #define SV_PRODUCT_NAME "SONIC-VAULT"
@@ -1742,6 +1744,21 @@ juce::String contentTypeLabel (const std::string& t)
 }
 } // namespace
 
+void Browser::paintOverChildren (juce::Graphics& g)
+{
+    if (dropNote.isEmpty()) return;
+    const auto& t = theme();
+    const auto edge = t.colour (dropRefused ? C::coral : C::sel);
+    g.setColour (edge);
+    g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (2), 8, 2);
+    const auto f = t.font (F::body, Weight::semibold);
+    const auto box = juce::Rectangle<float> (0, 0, std::min ((float) getWidth() - 24, textWidth (f, dropNote) + 36), 38).withCentre ({ (float) getWidth() / 2, (float) content().getY() + 26 });
+    g.setColour (t.colour (C::raised)); g.fillRoundedRectangle (box, 8);
+    g.setColour (edge); g.drawRoundedRectangle (box.reduced (0.5f), 8, 1);
+    g.setColour (t.colour (C::ink)); g.setFont (f);
+    g.drawText (dropNote, box.reduced (12, 0), juce::Justification::centred, true);
+}
+
 void Browser::paint (juce::Graphics& g)
 {
     const AppModel::ListScope here (model, which);
@@ -1878,7 +1895,8 @@ void Browser::paint (juce::Graphics& g)
     {
         g.setColour (t.colour (C::ink2));
         g.setFont (t.font (F::body));
-        g.drawFittedText (model.manualInfo() ? "Nothing in here yet. Drag samples from the browser onto its name in the sidebar, or right-click a sample and choose Add to."   // SV-BETA-001
+        g.drawFittedText (which == ListId::groups ? (model.source().nodeId > 0 ? "No samples in here. Drop samples here, or choose a folder in it." : "")
+                          : model.manualInfo() ? "Nothing in here yet. Drag samples from the browser onto its name in the sidebar, or right-click a sample and choose Add to."   // SV-BETA-001
                           : model.queryText().isEmpty() && model.source().kind == SourceKind::all ? "No samples yet. Add a library folder from the File menu."
                                                                                               : "No samples match. Try fewer words or a wider tempo range.",
                           c.withTrimmedTop (24), juce::Justification::centredTop, 3);
@@ -2607,6 +2625,54 @@ void Browser::mouseDrag (const juce::MouseEvent& e)
         pressedInSelection = -1;        // a drag of the chosen rows leaves them chosen
         juce::DragAndDropContainer::performExternalDragDropOfFiles (files, false, this);
     }
+}
+
+// ---- samples dropped on the Groups list (D-61) ----
+std::vector<std::int64_t> Browser::droppedSamples (const juce::StringArray& files)
+{
+    std::vector<std::int64_t> ids;
+    for (const auto& f : files) if (const auto id = model.sampleIdForPath (utf8ToPath (f.toStdString()))) ids.push_back (*id);
+    return ids;
+}
+
+void Browser::planDrop (const std::vector<std::int64_t>& samples)
+{
+    const AppModel::ListScope here (model, which);
+    const auto node = model.organisation().node (virt::NodeId { model.source().nodeId });
+    auto refuse = [this] (juce::String why) { dropRefused = true; dropNote = std::move (why); };
+    if (samples.empty()) return refuse ("These files are not in your libraries. Add their folder as a library first.");
+    if (! node) return refuse ("Choose a folder in Groups first, or drop the samples on one.");
+    const auto name = juce::String::fromUTF8 (node->name.c_str());
+    if (node->kind == virt::NodeKind::smartFolder) return refuse ("A smart folder fills itself from its rules.");
+    if (! virt::holdsItems (node->kind)) return refuse (name + " is a divider and holds no samples itself. Drop them on a folder in it.");
+    std::set<std::int64_t> there;
+    if (const auto items = model.organisation().items (node->id)) for (const auto& i : *items) if (i.ref.kind == virt::ItemRef::Kind::sample) there.insert (i.ref.id);
+    const std::set<std::int64_t> wanted (samples.begin(), samples.end());
+    const auto n = std::count_if (wanted.begin(), wanted.end(), [&] (std::int64_t id) { return there.count (id) == 0; });
+    dropRefused = n == 0;
+    dropNote = n == 0 ? (wanted.size() == 1 ? juce::String ("It is") : juce::String ("They are")) + " already in " + name + "."
+                      : "Add " + juce::String ((int) n) + (n == 1 ? " sample to " : " samples to ") + name + ". The files stay where they are.";
+}
+
+void Browser::fileDragMove (const juce::StringArray& files, int, int)
+{
+    if (dropNote.isNotEmpty()) return;                    // worked out once for each drag over the list, not at every move
+    planDrop (droppedSamples (files));
+    repaint();
+}
+
+void Browser::filesDropped (const juce::StringArray& files, int, int)
+{
+    const AppModel::ListScope here (model, which);
+    const auto ids = droppedSamples (files);
+    planDrop (ids);
+    const auto said = std::exchange (dropNote, juce::String());
+    repaint();
+    if (dropRefused) { model.sayInStatusLine (said.toStdString()); return; }
+    std::vector<virt::ItemRef> refs;
+    for (const auto id : ids) refs.push_back ({ virt::ItemRef::Kind::sample, id });
+    const virt::NodeId node { model.source().nodeId };
+    model.organise ("Could not add the samples", [&]() -> sv::Result<void> { auto r = model.organisation().addItems (node, refs); if (! r) return r.error(); return {}; });
 }
 
 void Browser::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)

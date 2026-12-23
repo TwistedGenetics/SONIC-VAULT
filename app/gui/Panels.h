@@ -168,17 +168,26 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
 };
 
-class Browser final : public juce::Component, public juce::TooltipClient, private juce::ScrollBar::Listener
+class Browser final : public juce::Component, public juce::TooltipClient, public juce::FileDragAndDropTarget, private juce::ScrollBar::Listener
 {
 public:
     /** One class, made twice (D-61): `list` is the one it shows, whichever is active. Every method that asks the model opens
         that list's scope first, and so does every callback that needs rows or the selection. */
     explicit Browser (AppModel& m, ListId list = ListId::library);
     ListId listShown() const { return which; }
+    // D-61: samples dropped on the Groups list are added to the folder it shows; the library's list takes no drops. Files
+    // stay where they are. A file the drag of this very list offers is in the folder already and is skipped.
+    bool isInterestedInFileDrag (const juce::StringArray&) override { return which == ListId::groups; }
+    void fileDragMove (const juce::StringArray& files, int x, int y) override;
+    void fileDragExit (const juce::StringArray&) override { dropNote = {}; repaint(); }
+    void filesDropped (const juce::StringArray& files, int x, int y) override;
+    /** What a drop here would do, as the person reads it during the drag; empty when nothing is dragged over the list. */
+    juce::String dropText() const { return dropNote; }
     juce::String getTooltip() override;
     /** Right-click: Reveal in Finder and the content type (SV-R13). */
     void showItemMenu (int index);
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
@@ -227,6 +236,10 @@ private:
     juce::Rectangle<float> viewButton (int i) const;
     AppModel& model;
     const ListId which;
+    juce::String dropNote;
+    bool dropRefused = false;
+    std::vector<std::int64_t> droppedSamples (const juce::StringArray& files);
+    void planDrop (const std::vector<std::int64_t>& samples);
     juce::ScrollBar scrollBar { true };
     double scrollY = 0;
     std::optional<double> wantedScroll;
