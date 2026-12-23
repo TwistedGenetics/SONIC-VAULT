@@ -686,7 +686,7 @@ TEST_CASE ("Save & Add: a missing source is said in the folder and in the check 
     auto prepared = app.service->prepare (scope, o);
     OK (prepared);
     std::string said;
-    for (const auto& i : prepared->plan.issues) said += i.code + ": " + i.message + "\n";
+    for (const auto& i : prepared->plan.issues) said += i.code + ": " + i.detail + "\n";
     for (const auto& b : prepared->blockers) said += "blocked: " + b + "\n";
     std::printf ("save & add, the check before an export with a missing source:\n%s", said.c_str());
     CHECK (said.find ("One bar") != std::string::npos);
