@@ -10,7 +10,13 @@ SV-ENG-009 and SV-ENG-010, is still to come. The author of these checks wrote no
 | 1 | **SV-ENG-009. A stored search changed its meaning.** The saved search "vocal fx" listed 1,501 files with the owner's build and 1,519 with the new one: 19 joined, 1 left | The new code on the **old** database, before any name is updated, already lists 19 more. "fx" was a word for Vocal effect and is now only a word for Sound effects, so the search went from "Vocals" to "Vocals or Sound effects". All 19 are files the person had rejected as Vocal effect | C (`Vocabulary::load`, `parseQueryText`) |
 | 2 | **SV-ENG-010. The note derived from a root note can freeze.** | **Both builds have it, the owner's present one too.** Test on a file named "..._F": root note set to G, names read again, root note reset. The file is then still found under G, not F, also after the names are read once more. The derived row takes the person's source, and rows with that source are never derived again. The new build's one-time name update puts every file with a root note set by a person into this state; two here | C (`Resolve.cpp`, `resolveSample`) |
 
+| 3 | **SV-ENG-010, first correction (`2c4c5923`): the one-time update stops** at the first file whose derived note was frozen before | "automatic update of a user-set or locked attribute refused": the library's own guard (`trg_attr_protect_user`). With four frozen notes in the library, 2,830 of 3,038 names were still unread after two minutes | C, corrected in `138c4aa8`; **not yet run here** |
+
 Nothing a person set was lost or altered in any run.
+
+**The repeat on `2c4c5923` had already met finding 3, and my runner did not say so.** After going back to the old build, which freezes two notes, the
+start of the new build never finished. The log has only the line "the app did not settle", without FAIL. An update that does not end is now a FAIL and
+prints the app's own error.
 
 ## 2. How it was done
 - **Old side:** build `36039673`, the build the owner has, compiled for Linux. **New side:** `750bb397`. The frozen-note test on the new side
@@ -65,6 +71,14 @@ Its output is kept. Each change has its reason beside it in `tests/migration-d57
 - The time of the duplicate groups may move at a start.
 - After going back and forward, the retired answers may grow; the answers in force may not differ.
 - Opening may write the two id floors of SV-ENG-005, for builds that have them.
+
+- **From the second round:** the library now holds four notes frozen by the old build. On files whose names say F, one root note was then reset, one changed
+  and one left. The fourth was reset too, on a file with no note in its name. The checks: the update ends; no derived note carries the person's source; every derived
+  note is what the app's own evidence gives; the person's root notes are untouched.
+- "vocal fx" must now list exactly the old files less the 712 that moved (1,501 to 789), and the new code must change nothing on the old names. On
+  `2c4c5923` both hold: SV-ENG-009 is corrected there.
+- One file whose frozen note hid it from searches for F must come back in the two lists that ask for F.
+- The old build keeps the frozen note, as known; it cannot be corrected, so the check expects it.
 
 ## 6. Not covered
 - **macOS**, and the owner's real library. This one was invented to resemble it.

@@ -1,0 +1,58 @@
+[svrun] 01:44:26 waiting for slot (intD-d57neg)
+[svrun] 01:48:33 running (intD-d57neg)
+===== old
+01:48:38 3042 files
+01:48:44 d57_old3 make exit 0 
+01:48:44 PASS the owner's build left four frozen derived notes, all G: {'808_Bass_0006_F.wav': 7.0, '808_Bass_0010_F.wav': 7.0, '808_Bass_0014_F.wav': 7.0, 'Riser FX 03.wav': 7.0}
+01:49:00 started, settled after 16.0 s
+01:49:00 quit: exit 0
+01:49:00 d57_old3 export exit 0 
+01:49:00 export, owner's build:
+item 100	Kick reversed.wav	renders 1 of 1	verified 1	
+item 101	Pad looped.wav	renders 1 of 1	verified 1	
+item 102	Sub up a fifth.wav	renders 1 of 1	verified 1	
+item 103	Reese wide.wav	renders 1 of 1	verified 1	
+item 104	Amen chopped.wav	renders 1 of 1	verified 1	
+item 105	Amen chopped S01.wav	renders 1 of 1	verified 1	
+item 106	Amen chopped S02.wav	renders 1 of 1	verified 1	
+item 107	Amen chopped S03.wav	renders 1 of 1	verified 1	
+item 108	Looped Drone C3.wav	renders 0 of 0	verified 1	
+item 109	Kick 01.wav	renders 0 of 0	verified 1	
+item 110	808_Bass_01_F.wav	renders 0 of 0	verified 1	
+
+01:49:00 d57_old3 export exit 0 
+01:49:00 export, owner's build, again (from its cache):
+item 100	Kick reversed.wav	renders 0 of 1	verified 1	
+item 101	Pad looped.wav	renders 0 of 1	verified 1	
+item 102	Sub up a fifth.wav	renders 0 of 1	verified 1	
+item 103	Reese wide.wav	renders 0 of 1	verified 1	
+item 104	Amen chopped.wav	renders 0 of 1	verified 1	
+item 105	Amen chopped S01.wav	renders 0 of 1	verified 1	
+item 106	Amen chopped S02.wav	renders 0 of 1	verified 1	
+item 107	Amen chopped S03.wav	renders 0 of 1	verified 1	
+item 108	Looped Drone C3.wav	renders 0 of 0	verified 1	
+item 109	Kick 01.wav	renders 0 of 0	verified 1	
+item 110	808_Bass_01_F.wav	renders 0 of 0	verified 1	
+
+01:49:10 started, settled after 9.1 s
+01:49:10 quit: exit 0
+01:49:10 libraries: [('My samples', 'online', 1), ('Old drive', 'offline', 1), ('Asleep', 'online', 0)]
+01:49:10 PASS owner's build: schema 14
+01:49:10 PASS owner's build: integrity and foreign keys ok
+01:49:10 d57_old3 lists exit 0 
+01:49:10 old: 0 failed
+===== new
+01:49:11 SonicVault_new2 --check-database exit 0 
+01:49:11 schema 14 -> 14 (this build: 14)
+samples 3042
+01:49:11 PASS the new build opens the library as schema 14, no migration, no backup needed
+01:49:11 rows changed by opening: {'app_meta': {'changed': {}, 'gone': {}, 'new': {('sample_id_floor',): {'key': 'sample_id_floor', 'value': '3042'}, ('virtual_sample_id_floor',): {'key': 'virtual_sample_id_floor', 'value': '10'}}}}
+01:49:11 PASS opening alone changes no row, but for the id floors of SV-ENG-005
+01:49:11 d57_new2 lists exit 0 
+01:49:11 names to update: 3038
+01:49:11 PASS frozen notes are there at the first start of the new build
+01:51:11 FAIL the start-up update ended: after 120 s the names of 2830 files are still to be read; ['2026-12-23T01:49:12.208Z [error] scan failed: step: automatic update of a user-set or locked attribute refused']
+01:51:11 the phase ends here
+01:51:11 new: 1 failed
+  FAILED the start-up update ended: after 120 s the names of 2830 files are still to be read; ['2026-12-23T01:49:12.208Z [error] scan failed: step: automatic update of a user-set or locked attribute refused']
+[svrun] rc=1 in 158s (intD-d57neg)
