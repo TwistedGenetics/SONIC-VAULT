@@ -4688,7 +4688,7 @@ private:
                     packNode = find (std::nullopt);
                 }
                 if (! packNode) { check (false, "the showcase library has a pack project"); finish(); return; }
-                if (auto* menu = window->mainContent().sidebarView().showNodeMenu (packNode->value))
+                if (auto* menu = NodeRows { window->mainContent(), *model }.showNodeMenu (packNode->value))
                 {
                     menu->setHighlighted (juce::String::fromUTF8 ("Export\xE2\x80\xA6"));
                     snap ("export-08-sidebar-export.png");

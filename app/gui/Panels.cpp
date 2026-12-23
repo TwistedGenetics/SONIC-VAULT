@@ -415,7 +415,7 @@ juce::Rectangle<int> Sidebar::libraryDropArea() const
     }
     // Never less than what the outline and the results need: with many groups above it, Libraries can be out of view, and
     // a drop's results would be too.
-    return getLocalBounds().withTop (juce::jlimit (0, std::max (0, getHeight() - 260), juce::roundToInt (y)));
+    return getLocalBounds().withTop (juce::jlimit (headingHeight(), std::max (headingHeight(), getHeight() - 260), juce::roundToInt (y)));
 }
 
 void Sidebar::placeLibraryDrop() { if (const auto r = libraryDropArea(); r != libraryDrop.getBounds()) libraryDrop.setBounds (r); }
