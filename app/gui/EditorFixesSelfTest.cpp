@@ -621,6 +621,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         for (std::size_t c = 0; c < a.size(); ++c) for (std::size_t n = 0; n < a[c].size(); ++n) w = std::max (w, (double) std::abs (a[c][n] - b[c][n]));
         return w;
     }
+    static std::string textOf (const fs::path& f) { const auto b = bytes (f); return std::string ((const char*) b.getData(), b.getSize()); }
     static juce::MemoryBlock bytes (const fs::path& f) { juce::MemoryBlock b; juce::File (juce::String::fromUTF8 (pathToUtf8 (f).c_str())).loadFileAsData (b); return b; }
     std::int64_t number (const std::string& sql) { return model->database().scalarInt (sql); }
     bool refusedWith (const char* code) const { return written && ! written->ok() && written->error().code == code; }
@@ -727,7 +728,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         {
             check (*host->dragFile() != dragged && bytes (dragged) == draggedBytes, "016: the newer edit is another file; the one already dropped is unchanged");
             // D-59: the root note of the source, once it is known, is stated in the file; nothing else of the file changes
-            check (! library::establishedRootNote (model->database(), stereoId) && bytes (*host->dragFile()).find ("smpl") == std::string::npos,
+            check (! library::establishedRootNote (model->database(), stereoId) && textOf (*host->dragFile()).find ("smpl") == std::string::npos,
                    "016: with no root note known, the file states none, as before");
             withoutRoot = *host->dragFile();
             library::setUserAttribute (model->database(), stereoId, "root_note", 40.0, std::nullopt);
@@ -737,7 +738,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         until ("the WAV that states the root note", [this] { return host->dragFile().has_value(); });
         now ([this]
         {
-            const auto with = bytes (*host->dragFile()), without = bytes (withoutRoot);
+            const auto with = textOf (*host->dragFile()), without = textOf (withoutRoot);
             // the chunk is added at the end: format and audio are the same bytes, and the size field of RIFF differs
             check (host->dragFile()->filename() == withoutRoot.filename() && with.size() > without.size() && with.compare (8, without.size() - 8, without, 8, std::string::npos) == 0,
                    "016: then name, format and audio are the same bytes, with the root note added at the end");

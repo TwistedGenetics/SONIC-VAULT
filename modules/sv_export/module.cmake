@@ -16,7 +16,7 @@ target_include_directories(sv_export PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/sv_exp
 # 12). A separate target, so sv_export itself stays headless and free of the database; its headers are
 # sv_export's (sv/export/DatabaseCatalogue.h, sv/export/CacheMirror.h).
 add_library(sv_export_db STATIC sv_export/src/DatabaseCatalogue.cpp sv_export/src/CacheMirror.cpp)
-target_link_libraries(sv_export_db PUBLIC sv_export PRIVATE sv_db sv_library sv_build_flags)
+target_link_libraries(sv_export_db PUBLIC sv_export PRIVATE sv_db sv_library sv_render sv_recipe sv_build_flags)
 set_target_properties(sv_export_db PROPERTIES FOLDER modules)
 
 # sv_export_app (Stream F, D-51): export in the integrated app. Joins sv_export to the other streams' real

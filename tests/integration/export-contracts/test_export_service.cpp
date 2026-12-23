@@ -1865,10 +1865,11 @@ TEST_CASE ("integration, SV-ENG-002: a sample that is only converted keeps the l
         const int rc = validate (outcome.report.target);
         CHECK (rc == 0);
     }
-    // An edited sound still states its recipe, not its source's chunk (SV-ENG-001).
+    // An edited sound states its recipe, not its source's loop (SV-ENG-001). Its root note is the one established in the source's own
+    // file (D-59, ADR-0037), here not moved by the edit; before, an edit stated no note.
     const auto edited = app.addVirtual ("Forward.wav", "Edited", [] (rc::Recipe& r) { r.level.gainDb = -6; });
     const auto o = exportTo (app, { edited }, 48000, 16, "Edited");
-    CHECK (svtest::exp::readSmplFully (o.report.target / "Edited.wav", app.lib.tmp.path / "smpl.txt") == "none");
+    CHECK (svtest::exp::readSmplFully (o.report.target / "Edited.wav", app.lib.tmp.path / "smpl.txt") == "48 0 0 0" + f48);
     CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
 }
 

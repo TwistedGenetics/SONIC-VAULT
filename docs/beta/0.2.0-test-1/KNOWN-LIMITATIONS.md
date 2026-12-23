@@ -76,6 +76,9 @@ it stood on 22 December 2026. Only the wording is shortened; nothing is added ex
   the code, not reproduced).
 - **MIDI input switched off in Preferences:** it is on again after a restart. Your decision is open.
 - **Unsigned build:** macOS asks for confirmation the first time it opens.
+- **Programs beside an exported pack (SFZ, Decent Sampler, MPC):** the layout, drum kit or multisample, is chosen by itself and is
+  not shown before the export. To choose it, make a drum kit in Kit builder. Several repitches of one sample are laid out as a drum
+  kit, not over the keyboard. (Save & Add stream, 23 December 2026)
 
 ## Tests that fail on purpose
 
