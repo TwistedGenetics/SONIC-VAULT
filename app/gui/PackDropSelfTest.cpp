@@ -4,6 +4,7 @@
 #include "LibraryDrop.h"
 #include "MainComponent.h"
 #include "StallMonitor.h"
+#include "Theme.h"
 #include "sv/core/Hash.h"
 #include "sv/core/Json.h"
 #include "sv/core/Util.h"
@@ -27,7 +28,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
 {
     struct Window final : juce::DocumentWindow
     {
-        Window() : juce::DocumentWindow ("SONIC-VAULT", juce::Colours::black, 0) { setUsingNativeTitleBar (true); }
+        Window() : juce::DocumentWindow ("SONIC-VAULT", theme().colour (C::panel), 0) { setUsingNativeTitleBar (true); }
         void closeButtonPressed() override {}
     };
 
