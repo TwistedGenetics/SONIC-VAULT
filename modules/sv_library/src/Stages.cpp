@@ -224,46 +224,64 @@ std::int64_t updateMetadata (db::Database& db, const MetadataFilter& filter, boo
                            " FROM sample_files s JOIN libraries l ON l.id = s.library_id LEFT JOIN sample_features f ON f.sample_id = s.id WHERE s.id = ?1");
     auto up = db.prepare ("UPDATE sample_files SET content_type = ?2, content_type_confidence = ?3, content_type_reason = ?4 WHERE id = ?1");
     std::int64_t updated = 0;
+    auto updateOne = [&] (std::int64_t id)
+    {
+        row.reset();
+        row.bind (1, id);
+        if (! row.step()) return;
+        const std::string filename = row.text (0), rel = row.text (1);
+        const auto dot = filename.rfind ('.');
+        const std::string stem = dot == std::string::npos ? filename : filename.substr (0, dot);
+        const std::string folderRel = rel.find ('/') == std::string::npos ? std::string() : rel.substr (0, rel.rfind ('/'));
+        const auto folders = folderRel.empty() ? std::vector<std::string>() : split (folderRel, '/');
+        const auto parsed = parseName (vocab, stem, folders);
+        const std::string purpose = row.text (3);
+        const auto ct = classifyContent ({ stem, &folders, row.isNull (2) ? -1.0 : (double) row.int64 (2), purpose, &parsed, row.int32 (4) != 0 });
+        up.bind (1, id).bind (2, ct.type).bind (3, ct.confidence).bind (4, ct.reason).exec();
+        const std::string user = row.text (5);
+
+        analysis::Features features;
+        const bool haveFeatures = ! row.isNull (10) && row.text (11) == "analysed";
+        if (haveFeatures)
+        {
+            features.pitchGate = row.isNull (6) ? std::string() : row.text (6);
+            if (! row.isNull (7)) features.detectedMidi = row.real (7);
+            if (! row.isNull (8)) features.f0Hz = row.real (8);
+            if (! row.isNull (9)) features.f0Confidence = row.real (9);
+        }
+        ResolveInput in { id, &parsed, nullptr, haveFeatures ? &features : nullptr, c4IsMiddleC, user.empty() ? ct.type : user };
+        in.referenceLibrary = purpose == "reference";
+        in.metadataOnly = true;
+        in.featuresProducer = haveFeatures ? row.text (10) : std::string();
+        resolveSample (db, in);
+        refreshSearchText (db, id);
+        recordStage (db, id, "filename", "complete");
+        recordStage (db, id, "folder", "complete");
+        recordStage (db, id, "content_type", ct.type == "unknown" ? "unavailable" : "complete", ct.reason);
+        ++updated;
+    };
     for (std::size_t from = 0; from < ids.size(); from += 16)
     {
         if (cancel && cancel->load()) break;
         db::Transaction t (db);
         for (std::size_t i = from; i < std::min (ids.size(), from + 16); ++i)
         {
-            const auto id = ids[i];
-            row.reset();
-            row.bind (1, id);
-            if (! row.step()) continue;
-            const std::string filename = row.text (0), rel = row.text (1);
-            const auto dot = filename.rfind ('.');
-            const std::string stem = dot == std::string::npos ? filename : filename.substr (0, dot);
-            const std::string folderRel = rel.find ('/') == std::string::npos ? std::string() : rel.substr (0, rel.rfind ('/'));
-            const auto folders = folderRel.empty() ? std::vector<std::string>() : split (folderRel, '/');
-            const auto parsed = parseName (vocab, stem, folders);
-            const std::string purpose = row.text (3);
-            const auto ct = classifyContent ({ stem, &folders, row.isNull (2) ? -1.0 : (double) row.int64 (2), purpose, &parsed, row.int32 (4) != 0 });
-            up.bind (1, id).bind (2, ct.type).bind (3, ct.confidence).bind (4, ct.reason).exec();
-            const std::string user = row.text (5);
-
-            analysis::Features features;
-            const bool haveFeatures = ! row.isNull (10) && row.text (11) == "analysed";
-            if (haveFeatures)
+            if (! filter.failed) { updateOne (ids[i]); continue; }
+            std::string why;
             {
-                features.pitchGate = row.isNull (6) ? std::string() : row.text (6);
-                if (! row.isNull (7)) features.detectedMidi = row.real (7);
-                if (! row.isNull (8)) features.f0Hz = row.real (8);
-                if (! row.isNull (9)) features.f0Confidence = row.real (9);
+                db::Transaction one (db);                       // a savepoint: this file whole, or nothing of it
+                try { updateOne (ids[i]); row.reset(); one.commit(); }
+                catch (const std::exception& e)
+                {
+                    row.reset();
+                    if (! db::belongsToOneRow (e) || ! db.inTransaction()) throw;
+                    why = *e.what() != 0 ? e.what() : "unknown error";
+                }
             }
-            ResolveInput in { id, &parsed, nullptr, haveFeatures ? &features : nullptr, c4IsMiddleC, user.empty() ? ct.type : user };
-            in.referenceLibrary = purpose == "reference";
-            in.metadataOnly = true;
-            in.featuresProducer = haveFeatures ? row.text (10) : std::string();
-            resolveSample (db, in);
-            refreshSearchText (db, id);
-            recordStage (db, id, "filename", "complete");
-            recordStage (db, id, "folder", "complete");
-            recordStage (db, id, "content_type", ct.type == "unknown" ? "unavailable" : "complete", ct.reason);
-            ++updated;
+            if (why.empty()) continue;
+            auto path = db.prepare ("SELECT rel_path FROM sample_files WHERE id = ?1");
+            path.bind (1, ids[i]);
+            filter.failed->push_back ({ ids[i], path.step() ? path.text (0) : std::string(), why });
         }
         // Found while measuring SV-BETA-009: this statement, left open over the commit, kept the connection on its old
         // snapshot. When anything else had written in between (a rating set while names are updated), SQLite then refuses

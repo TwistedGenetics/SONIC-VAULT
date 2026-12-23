@@ -3,6 +3,7 @@
 #include "Synthetic.h"
 #include "MenuSearch.h"
 #include "NameRulesCorpus.h"
+#include "FaultVfs.h"
 #include "NoteEntry.h"
 #include "sv/core/Json.h"
 #include "sv/db/Database.h"
@@ -16,6 +17,11 @@
 #include <fstream>
 #include <map>
 #include <set>
+#if ! defined (_WIN32)
+ #include <csignal>
+ #include <sys/wait.h>
+ #include <unistd.h>
+#endif
 #include <sstream>
 #include <atomic>
 #include <chrono>
@@ -548,4 +554,165 @@ TEST_CASE ("SV-ENG-010: the one-time update puts right a derived note frozen by 
     CHECK (pitchClass ("Locked_C.wav") == "5 user_override 1");
     CHECK (pitchClass ("Mine_C.wav") == "5 user_override 0");
     CHECK (roots() == before);
+}
+
+namespace {
+/** `rows` generated files whose names are due, with derived notes frozen by an earlier build on every file from `a` to `b`. */
+void frozenLibrary (const fs::path& file, int rows, int a, int b)
+{
+    auto db = sv::db::openLibraryDatabase (file);
+    svault::generateRows (*db, rows, 5);
+    const auto range = std::to_string (a) + " AND " + std::to_string (b);
+    // A third of them beside a root note the person set, the others after they had taken theirs back.
+    for (int id = a; id <= b; id += 3) lib::setUserAttribute (*db, id, "root_note", 41.0, std::nullopt, false);
+    db->exec ("DELETE FROM sample_attributes WHERE attr_key = 'pitch_class' AND sample_id BETWEEN " + range);
+    db->exec ("INSERT INTO sample_attributes (sample_id, attr_key, value_num, value_state, source, confidence, locked, has_conflict, updated_at)"
+              " SELECT id, 'pitch_class', 5, 'known', 'user_override', 1, 0, 0, 'x' FROM sample_files WHERE id BETWEEN " + range);
+    db->exec ("DELETE FROM analysis_stages WHERE stage IN ('filename', 'folder', 'content_type')");
+    db->exec ("PRAGMA wal_checkpoint(TRUNCATE)");
+}
+/** Everything the update writes about one file: labels, attributes, live evidence, type, stages, search text. */
+std::string allOf (sv::db::Database& db, std::int64_t id)
+{
+    std::string out;
+    const auto n = std::to_string (id);
+    for (const auto& sql : { "SELECT 'label ' || taxon_id || state || source || confidence || is_primary || updated_at FROM sample_labels WHERE sample_id = " + n + " ORDER BY 1",
+                             "SELECT 'attribute ' || attr_key || quote(value_num) || quote(value_text) || source || updated_at FROM sample_attributes WHERE sample_id = " + n + " ORDER BY 1",
+                             "SELECT 'evidence ' || id || subject || quote(superseded_at) FROM assertions WHERE sample_id = " + n + " ORDER BY id",
+                             "SELECT 'type ' || quote(content_type) || quote(content_type_reason) FROM sample_files WHERE id = " + n,
+                             "SELECT 'stage ' || stage || version || state || updated_at FROM analysis_stages WHERE sample_id = " + n + " ORDER BY 1",
+                             "SELECT 'word ' || term || ' ' || col || ' ' || offset FROM temp.words WHERE doc = " + n + " ORDER BY 1" })
+    {
+        if (sql.find ("temp.words") != std::string::npos) db.exec ("CREATE VIRTUAL TABLE IF NOT EXISTS temp.words USING fts5vocab (main, sample_fts, instance)");
+        auto st = db.prepare (sql);
+        while (st.step()) out += st.text (0) + "\n";
+    }
+    return out;
+}
+} // namespace
+
+#if ! defined (_WIN32)
+TEST_CASE ("SV-ENG-010: the one-time update with frozen notes among 3,000 files, its process killed twice and started again, ends as an uninterrupted one", "[library][owner]")
+{
+    TempDir t;
+    const auto whole = t.path / "whole.sqlite", killed = t.path / "killed.sqlite";
+    frozenLibrary (whole, 3000, 1400, 1600);
+    fs::copy_file (whole, killed);
+    std::vector<lib::FailedMetadata> failed;
+    lib::MetadataFilter asTheScan; asTheScan.failed = &failed;
+    std::string want;
+    {
+        auto db = sv::db::openLibraryDatabase (whole);
+        CHECK (lib::updateMetadata (*db, asTheScan, false) == 3000);
+        CHECK (failed.empty());
+        CHECK (db->scalarInt ("SELECT count(*) FROM sample_attributes WHERE attr_key = 'pitch_class' AND source LIKE 'user%'") == 0);
+        want = nameState (*db);
+    }
+    for (const std::int64_t stopAt : { (std::int64_t) 2300, (std::int64_t) 1500, (std::int64_t) -1 })        // before the frozen files, among them, never
+    {
+        const auto child = ::fork();
+        REQUIRE (child >= 0);
+        if (child == 0)
+        {
+            try { auto db = sv::db::openLibraryDatabase (killed); lib::updateMetadata (*db, asTheScan, false); } catch (...) { ::_exit (3); }
+            ::_exit (failed.empty() ? 0 : 4);
+        }
+        if (stopAt >= 0)
+        {
+            auto db = sv::db::Database::open (killed, sv::db::Database::Mode::readOnly);
+            const auto until = std::chrono::steady_clock::now() + std::chrono::seconds (120);
+            while (lib::outdatedMetadataCount (*db, 0) > stopAt && std::chrono::steady_clock::now() < until) std::this_thread::sleep_for (std::chrono::milliseconds (1));
+            ::kill (child, SIGKILL);
+        }
+        int status = 0;
+        REQUIRE (::waitpid (child, &status, 0) == child);
+        if (stopAt >= 0) CHECK (WIFSIGNALED (status));
+        else { CHECK (WIFEXITED (status)); CHECK (WEXITSTATUS (status) == 0); }
+        auto db = sv::db::openLibraryDatabase (killed);
+        const auto left = lib::outdatedMetadataCount (*db, 0);
+        if (stopAt >= 0) { CHECK (left > 0); CHECK (left <= stopAt); } else CHECK (left == 0);
+    }
+    auto db = sv::db::openLibraryDatabase (killed);
+    CHECK (nameState (*db) == want);
+    CHECK (db->checkIntegrity (false).ok);
+}
+#endif
+
+TEST_CASE ("SV-ENG-010: a file that cannot be updated keeps everything it had; the 15 others of its batch, all later files and the folder scan go on", "[library][owner]")
+{
+    TempDir t;
+    const auto root = t.path / "Lib", file = t.path / "lib.sqlite";
+    for (int i = 10; i < 50; ++i) writeWav (root / ("Pad_C_" + std::to_string (i) + ".wav"), noise (0.1, 0.3, 44100, (unsigned) i), 44100, 1);
+    { auto db = sv::db::openLibraryDatabase (file); lib::registerLibrary (*db, root); }
+    scan (file);
+    std::int64_t bad = 0;
+    std::string before;
+    {
+        auto db = sv::db::openLibraryDatabase (file);
+        auto st = db->prepare ("SELECT id FROM sample_files ORDER BY id LIMIT 1 OFFSET 23");            // the eighth of the second batch of 16
+        REQUIRE (st.step());
+        bad = st.int64 (0);
+        st.reset();
+        // Refused at the last thing written about the file, after its evidence, attributes, labels, type and search text.
+        db->exec ("CREATE TRIGGER test_refuses BEFORE UPDATE ON analysis_stages WHEN NEW.sample_id = " + std::to_string (bad) + " AND NEW.stage = 'content_type' AND NEW.version <> 'old' BEGIN SELECT RAISE (ABORT, 'refused by the test'); END");
+        db->exec ("UPDATE analysis_stages SET version = 'old' WHERE stage IN ('filename', 'content_type')");
+        CHECK (allOf (*db, bad).find ("word pad") != std::string::npos);
+        db->exec ("DELETE FROM sample_fts WHERE rowid = " + std::to_string (bad));    // so that search text written and not taken back would show
+        before = allOf (*db, bad);
+        CHECK (before.find ("word ") == std::string::npos);
+        CHECK_THROWS (lib::updateMetadata (*db, {}, false));                          // without a list (an edit), it is thrown, as before
+        CHECK (allOf (*db, bad) == before);
+        db->exec ("UPDATE analysis_stages SET version = 'old' WHERE stage IN ('filename', 'content_type')");
+    }
+    writeWav (root / "New_C.wav", noise (0.1, 0.3, 44100, 99), 44100, 1);            // the folder scan after the names must still find it
+    for (int start = 0; start < 2; ++start)                                          // and at the next start: tried once more, blocking nothing
+    {
+        lib::Scanner s (file, {});
+        s.start(); s.wait();
+        CHECK (s.progress().state == 4);
+        CHECK (s.lastError() == "");
+        CHECK (s.progress().metadataFailed == 1);
+        CHECK (s.progress().metadataTotal == (start == 0 ? 40 : 1));
+        CHECK (s.progress().metadataDone == s.progress().metadataTotal);
+        auto db = sv::db::openLibraryDatabase (file);
+        CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE filename = 'New_C.wav' AND status = 'analysed'") == 1);
+        CHECK (lib::outdatedMetadataCount (*db, 0) == 1);                             // that file alone, not marked as current
+        CHECK (allOf (*db, bad) == before);
+    }
+}
+
+TEST_CASE ("SV-ENG-010: trouble of the whole database ends the update of names and is reported; nothing is counted as one file's", "[library][owner]")
+{
+    for (const int code : { SQLITE_FULL, SQLITE_IOERR_WRITE, SQLITE_READONLY })
+    {
+        CAPTURE (code);
+        TempDir t;
+        const auto file = t.path / "lib.sqlite";
+        frozenLibrary (file, 200, 50, 60);
+        std::vector<lib::FailedMetadata> failed;
+        lib::MetadataFilter asTheScan; asTheScan.failed = &failed;
+        {
+            svtest::FaultVfs faults ([] (const std::string& name) { return name.find ("lib.sqlite") != std::string::npos; }, 40, code);
+            auto db = sv::db::Database::open (file);
+            CHECK_THROWS_AS (lib::updateMetadata (*db, asTheScan, false), sv::db::Error);
+            CHECK (faults.failed() > 0);
+        }
+        CHECK (failed.empty());
+        auto db = sv::db::openLibraryDatabase (file);
+        CHECK (db->checkIntegrity (false).ok);
+        CHECK (lib::updateMetadata (*db, asTheScan, false) > 0);                      // the next start finishes
+        CHECK (lib::outdatedMetadataCount (*db, 0) == 0);
+        CHECK (failed.empty());
+    }
+    // How each kind is told apart.
+    using sv::db::Error;
+    for (int c : { SQLITE_CONSTRAINT, SQLITE_MISMATCH, SQLITE_TOOBIG }) CHECK (sv::db::belongsToOneRow (Error ("x", c)));
+    for (int c : { SQLITE_FULL, SQLITE_IOERR, SQLITE_CORRUPT, SQLITE_BUSY, SQLITE_LOCKED, SQLITE_READONLY, SQLITE_NOMEM, SQLITE_NOTADB, SQLITE_CANTOPEN, SQLITE_INTERRUPT, (int) Error::notCompiled }) CHECK_FALSE (sv::db::belongsToOneRow (Error ("x", c)));
+    CHECK_FALSE (sv::db::belongsToOneRow (std::bad_alloc()));
+    CHECK (sv::db::belongsToOneRow (std::out_of_range ("x")));
+    auto db = sv::db::Database::openInMemory();
+    try { db->exec ("INSERT INTO nowhere VALUES (1)"); FAIL ("ran"); } catch (const Error& e) { CHECK (e.code == Error::notCompiled); }
+    db->exec ("CREATE TABLE t (a CHECK (a > 0))");
+    try { db->prepare ("INSERT INTO t VALUES (0)").exec(); FAIL ("inserted"); } catch (const Error& e) { CHECK (e.code == SQLITE_CONSTRAINT); }
+    try { (void) db->prepare ("SELECT nothing FROM nowhere"); FAIL ("compiled"); } catch (const Error& e) { CHECK (e.code == Error::notCompiled); }
 }

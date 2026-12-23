@@ -17,7 +17,17 @@ struct sqlite3_stmt;
 
 namespace sv::db {
 
-struct Error : std::runtime_error { using std::runtime_error::runtime_error; };
+struct Error : std::runtime_error
+{
+    using std::runtime_error::runtime_error;
+    Error (const std::string& message, int sqliteCode) : std::runtime_error (message), code (sqliteCode) {}
+    static constexpr int notCompiled = -1;  // the statement does not fit this schema, whatever the values
+    int code = 0;                           // SQLite's primary result code; 0 = not an error of SQLite
+};
+/** Whether an error met while one row's data was written belongs to that row (a constraint, a trigger's refusal, a value that
+    cannot be used), so that the others can go on. False for trouble of the whole database: full, I/O, corrupt, locked,
+    read-only, out of memory, a statement that does not fit the schema, and anything not known to be harmless. */
+bool belongsToOneRow (const std::exception& e);
 
 /** Compiled statements kept for reuse while a Batch is open (see Batch). */
 struct StatementStore;

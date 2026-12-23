@@ -15,7 +15,7 @@ namespace sv::db {
 static void check (sqlite3* db, int rc, std::string_view what)
 {
     if (rc != SQLITE_OK && rc != SQLITE_DONE && rc != SQLITE_ROW)
-        throw Error (std::string (what) + ": " + (db ? sqlite3_errmsg (db) : sqlite3_errstr (rc)));
+        throw Error (std::string (what) + ": " + (db ? sqlite3_errmsg (db) : sqlite3_errstr (rc)), (rc & 0xff) == SQLITE_ERROR ? Error::notCompiled : rc & 0xff);
 }
 
 /** Free compiled statements by their text, and the ones in use. Two uses of one text at a time get two statements. */
@@ -97,7 +97,16 @@ bool Statement::step()
     if (rc == SQLITE_DONE) return false;
     const std::string msg = sqlite3_errmsg (db);
     sqlite3_reset (stmt);
-    throw Error ("step: " + msg);
+    throw Error ("step: " + msg, rc & 0xff);
+}
+
+bool belongsToOneRow (const std::exception& e)
+{
+    if (const auto* d = dynamic_cast<const Error*> (&e))
+        // SQLITE_ERROR from a statement that compiled is about a value (malformed JSON, integer overflow).
+        return d->code == 0 || d->code == SQLITE_CONSTRAINT || d->code == SQLITE_MISMATCH || d->code == SQLITE_TOOBIG || d->code == SQLITE_ERROR;
+    // Standard errors about a value: std::stoi of a damaged number and the like. Not std::bad_alloc, std::system_error.
+    return dynamic_cast<const std::logic_error*> (&e) != nullptr || dynamic_cast<const std::range_error*> (&e) != nullptr;
 }
 void Statement::reset() { sqlite3_reset (stmt); sqlite3_clear_bindings (stmt); }
 bool Statement::isNull (int c) const { return sqlite3_column_type (stmt, c) == SQLITE_NULL; }
@@ -239,7 +248,8 @@ void Database::exec (std::string_view sql)
         sqlite3_free (err);
         // The statement's start and the extended result code make lock failures diagnosable.
         throw Error ("exec: " + msg + " (" + std::string (sqlite3_errstr (sqlite3_extended_errcode (db))) + ", code "
-                     + std::to_string (sqlite3_extended_errcode (db)) + ", in: " + s.substr (0, 60) + ")");
+                     + std::to_string (sqlite3_extended_errcode (db)) + ", in: " + s.substr (0, 60) + ")",
+                     (rc & 0xff) == SQLITE_ERROR ? Error::notCompiled : rc & 0xff);
     }
 }
 
