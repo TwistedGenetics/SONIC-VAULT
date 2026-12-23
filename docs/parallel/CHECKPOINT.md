@@ -3,63 +3,25 @@
 Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any interruption, read this first, then act on
 "Exact next actions". History is in `SESSION-2026-12-14.md`; the model is in `ADAPTIVE-MODEL.md`.
 
-**Updated:** 23 December 2026, 06:21 UTC. **State: PAUSED**, waiting for the owner's retest of `3e40c8d6`.
+**Updated:** 23 December 2026, 14:40 UTC. **State: RUNNING**, cycle D-59.
 
-**Newest facts (they replace older lines below):** the Mac build is ready: `3e40c8d6`, run 280 (id 51250512302), DMG SHA-256 `a69146ff...`; everything is
-in `docs/beta/0.2.0-test-1/DELIVERY-D57.md`. All five jobs show only the 4 intended failures; the
-comparison also shows the 2 screens that wait for the owner. No sanitizer report in Sonic Vault code. `main` and the Phase 1 beta are untouched; no beta
-branch. Next: corrections from the owner's retest only.
+**Baseline (never lose it):** `3e40c8d6` on `integration/2026-12-14`, owner-tested, 48 of 49 (ACCEPTANCE-REGISTER.md). Build page: run 280 (id 51250512302).
+**Direction:** [D-59](owner-instructions/2026-12-23-acceptance-groups-and-save-and-add.md). **Contract for all streams:**
+[GROUPS-SAVE-ADD-CONTRACT.md](../architecture/GROUPS-SAVE-ADD-CONTRACT.md).
 
-## Objective (D-57)
-
-Correct the owner's 22 acceptance-test defects and deliver **one** consolidated macOS corrective build of 0.2.0 Integrated Beta Test 1. Register,
-causes, ownership and rules: `docs/beta/0.2.0-test-1/DEFECT-REGISTER.md`. The owner tested `36039673` (run 27) on a real library.
-
-## Active workers (4; justified by D-57 §8: separate files, 22 entries; falls as each finishes)
-
-| Work | Agent id | Branch (base `69787c12`) | Worktree | Order |
+| Stream | Agent id | Branch (base `3e40c8d6`) | Worktree | Now |
 |---|---|---|---|---|
-| A selection, collections, pack builder | `a032969479c99a351` | `integration-work/fix-A` | `sv-wt/int-A` | 022, 014, 001, 011 |
-| B sample editor | `a4fe2ea96f8cbeb6b` | `integration-work/fix-B` | `sv-wt/int-C` | 019/021, 006, 020/003, 004, 002, 012, 016 |
-| C search, taxonomy, metadata | `ad80b60a42e472843` | `integration-work/fix-C` | `sv-wt/int-B` | 013, 009, 018, 017, 008 |
-| D MIDI, tempo, DSP-Lab evidence | `a823e6527c0ebd85f` | `integration-work/fix-D` | `sv-wt/int-D` | 005, 007, DSP-Lab, 015 |
+| Width, DSP-Lab | `a823e6527c0ebd85f` | `integration-work/d59-width` | `sv-wt/int-D` | the whole chain to the device's channels |
+| Groups model | `ad80b60a42e472843` | `integration-work/d59-groups` | `sv-wt/int-B` | area, destinations, depth, icons, preservation |
+| Save & Add model | `a4fe2ea96f8cbeb6b` | `integration-work/d59-save-add` | `sv-wt/int-C` | service, undo, end-to-end test |
+| Pack name, then Finder folders | `ac3b4d4e73e99aa48` | `integration-work/d59-export` | `sv-wt/int-F` | pack name, mixed packs |
+| Proof of concept, integration | lead | `develop` (records), `design/groups-poc` | `sonic-vault`, `sv-wt/m` | the interactive page |
 
-Second wave: `afd7632dc62239add` (`sv-wt/int-E`, `integration-work/fix-E`) has item 3 and 010, writing while the others build; items 43 and 32 are
-written by B, analyse-selected by C. A also uses the worktree `sv-wt/int-A-edit`. The export worker `ac3b4d4e73e99aa48` is active since 19:46 for SV-ENG-001
-(loop points lost in rendered WAVs; `sv-wt/int-F`, `integration-work/fix-F`). All first-wave
-corrections are written and pushed; the work now is building and testing, one build at a time.
+**Gate:** no new visible GUI in the app before the owner approves the proof of concept. **Critical path:** proof of concept, owner's approval, Groups panel and
+Save & Add sheet, integration, one CI run, owner's retest. One build at a time (`/home/claude/lead/svbuild.sh`, 2 cores).
 
-**State:** E, D and C merged into the integration worktree
-(`93724747`, builds on Linux; copy without CI on `integration-work/lead-d57-merge`). A is merged too and now works on batch edit time (`fix-A2`); B has one
-small build left; F (SV-ENG-001) waits for its first build. Scores: DEFECT-REGISTER.md, progress table.
+**Waiting on the owner:** the proof of concept (when sent); the new reference pictures of two screens. **On ChatGPT:** Review 04, short-loop tempo, slice
+sensitivity, similarity length rule, DSP-Lab report, ADR-0034 to 0036.
 
-**All of A, B, C, D, E and SV-ENG-001 are merged** on `integration-work/lead-d57-merge` (made in `sv-wt/m`, to be fast-forwarded into `sv-wt/int3` when its
-build ends). SV-ENG-002, 003 and A's `fix-A2` are merged too, and `develop`: `750bb397` was reviewed; the review and the
-sanitizer runs found SV-ENG-003 to 008 (register). `fix-A3` is merged; `fix-B2`, `fix-C2`, `fix-E2`, `fix-D2` are to follow. Running: complete local run (`/tmp/int3-final.log`), B's sanitizer runs (`fix-B2`), D's migration
-evidence (`fix-D2`), the export worker's read-only review of the merged tree. When all are clean: push `integration/2026-12-14` once, one CI run.
-
-**Combined app checks** at `93724747` (Linux, 20:48 UTC, `/home/claude/int3-run1`): editor 61, integration 121, selection 50, MIDI 7, similarity 48,
-export 47 checks, 0 failed; evidence exit 0. Screenshots: 5 of 7 within the limit; `main-grid-search` and `main-grid-analysis` differ (search mode
-control, removable filters, selection rule, root note evidence, wrapped text). Before and after sent to the owner; baselines NOT re-captured, so the
-comparison step fails in CI on these two until the owner approves.
-
-## Commits
-
-`integration/2026-12-14` remote `36039673`; local `sv-wt/int3` `69787c12` (test-only, also on `integration-work/lead-run27-fix`). `main` and
-`beta/0.1.0-phase1` untouched.
-
-## Waiting on others (stops nothing above)
-
-Owner: nothing (the eight decisions are answered, D-58). Reviewer: Review 04.
-
-## Exact next actions
-
-1. As each worker reports: read its diff for weakened checks and for the owner-confirmed behaviours, update the register, merge into `int3`.
-2. When 022 is pushed, start the second wave. A schema request comes to the lead: the next migration is 15 and must start from a populated schema 14.
-3. When all entries are FIXED, BLOCKED or explained: full local suite and self-tests, one CI run, then the D-57 §10 delivery: register, root causes,
-   commits, results, DSP-Lab report, migration evidence, DMG with SHA-256, focused retest checklist, unresolved list.
-4. If a worker stopped without reporting, message its id: "resume from your checkpoint; check git status and the queue".
-
-## One instruction to resume after any stop
-
+**To resume after any stop:** read this file, then each branch's last commit and `/home/claude/lead/queue`; message the agent ids above, never re-create them.
 Send this to the session: **"Continue from docs/parallel/CHECKPOINT.md"**.
