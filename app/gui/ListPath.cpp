@@ -30,6 +30,18 @@ const char* iconOf (virt::NodeKind k)
 }
 } // namespace
 
+Source sourceOfNode (AppModel& model, std::int64_t node)
+{
+    Source s;
+    s.kind = SourceKind::collection;                       // nothing chosen, or a node that is gone: no samples
+    const auto n = node > 0 ? model.organisation().node (virt::NodeId { node }) : sv::Result<virt::NodeInfo> (sv::Error { "not_found", "" });
+    if (! n) return s;
+    s = sourceOf (*n);
+    if (s.kind == SourceKind::smart)                       // as Sidebar::organisationClick
+        if (const auto q = model.organisation().smartQuery (n->id); q) s.smartText = q->text;
+    return s;
+}
+
 ListPath::ListPath (AppModel& m, ListId l) : model (m), which (l) {}
 
 void ListPath::updateFromModel (bool always)

@@ -94,7 +94,7 @@ MainComponent::MainComponent (AppModel& m)
     // SV-R26: the panel updates are timed so a long interface interval can be tied to them.
     model.onResults = [this] { StallScope s ("update browser"); syncChromeToSource(); browserPanel.updateFromModel(); if (groups) { lowerBrowser.updateFromModel(); upperPath.updateFromModel(); lowerPath.updateFromModel(); } top.updateFromModel(); if (packBuilder) packBuilder->repaint(); };
     model.onSelection = [this] { StallScope s ("update inspector (selection)"); if (packBuilder) packBuilder->repaint(); inspectorPanel.updateFromModel(); rack.repaint(); audition.repaint(); browserPanel.repaint(); lowerBrowser.repaint(); };
-    model.onData = [this] { StallScope s ("update inspector (data)"); sidebar.repaint(); if (groups) { groups->refresh(); upperPath.updateFromModel (true); lowerPath.updateFromModel (true); } inspectorPanel.updateFromModel(); browserPanel.repaint(); lowerBrowser.repaint(); };
+    model.onData = [this] { StallScope s ("update inspector (data)"); sidebar.repaint(); if (groups) { groups->refresh(); if (shownTab == 1) collections->refresh(); upperPath.updateFromModel (true); lowerPath.updateFromModel (true); } inspectorPanel.updateFromModel(); browserPanel.repaint(); lowerBrowser.repaint(); };
     model.onStatus = [this] { StallScope s ("update top bar"); top.updateFromModel(); };
     // Stream B, component 9: the inspector's Collection tab opens the sidebar's colour and icon popover (screen 03).
     inspectorPanel.nodeInspector().onColourAndIcon = [this] (std::int64_t node) { sidebar.showColourIcon (node); };
@@ -158,10 +158,16 @@ void MainComponent::setGroupsArea (bool on)
             else { resized(); repaint(); }                 // open only for the time of a drag: not in the settings
         };
         addAndMakeVisible (*groups);
+        collections = std::make_unique<CollectionsBar> (model);
+        collections->onChoose = [this] (std::int64_t node) { goTo (ListId::library, sourceOfNode (model, node)); };
+        collections->onEditorTileDropped = groups->onEditorTileDropped;
+        collections->onExportNode = sidebar.onExportNode;
+        groups->onExportNode = sidebar.onExportNode;
+        addChildComponent (*collections);
         groups->setOpen (! layout.groupsClosed);
         model.setGroupsListOpen (! layout.groupsClosed);
     }
-    else { model.setGroupsListOpen (false); groups.reset(); }
+    else { model.setGroupsListOpen (false); groups.reset(); collections.reset(); }
     upperPath.updateFromModel (true);
     lowerPath.updateFromModel (true);
     resized();
@@ -170,11 +176,7 @@ void MainComponent::setGroupsArea (bool on)
 
 void MainComponent::showInGroups (std::int64_t node)
 {
-    const auto n = model.organisation().node (virt::NodeId { node });
-    Source s;
-    s.kind = n && n->kind == virt::NodeKind::smartFolder ? SourceKind::smart : SourceKind::collection;
-    if (n) { s.nodeId = node; s.label = n->name; }
-    goTo (ListId::groups, s);
+    goTo (ListId::groups, sourceOfNode (model, node));
 }
 
 /** Somewhere else in one of the lists: the tree, the path and the list agree, whichever of them was clicked. */
@@ -232,6 +234,19 @@ void MainComponent::syncChromeToSource()
         default: break;              // All Samples, a library or one of its folders, Review: Libraries
     }
     if (rail.active != railIndex) { rail.active = railIndex; rail.repaint(); }
+    if (groups)
+    {
+        tab = -1;                                                 // each tab has a list of its own then
+        // A library, a folder on disk or the favourites chosen beside Collections or Review: that is Browse.
+        if ((listing == 3 && src.kind != SourceKind::review) || (listing == 1 && src.kind != SourceKind::collection && src.kind != SourceKind::smart))
+        {
+            listing = shownTab = 0;
+            top.activeTab = 0;
+            top.repaint();
+            resized();
+        }
+    }
+    if (collections) collections->setChosen (src.kind == SourceKind::collection || src.kind == SourceKind::smart ? src.nodeId : 0);
     if (top.sourceTab != tab) { top.sourceTab = tab; top.repaint(); }
 }
 
@@ -241,7 +256,7 @@ void MainComponent::showTab (int tab)
 {
     const AppModel::ListScope here (model, ListId::library);     // the tabs change the upper samples only (D-61)
     phaseMessage.clear();
-    if (tab == 1) phaseMessage = "Collections, folders and projects are in the sidebar: make one with New at the end of your groups (or the + beside a group), and drag samples onto it.";
+    if (tab == 1 && ! groups) phaseMessage = "Collections, folders and projects are in the sidebar: make one with New at the end of your groups (or the + beside a group), and drag samples onto it.";
     // Shown only where no pack builder panel is connected (makePackBuilder; the app's window always connects one)
     if (tab == 2) phaseMessage = juce::String::fromUTF8 ("Pack builder: export a collection or pack project with File \xE2\x80\xBA Export, or build a kit with File \xE2\x80\xBA Kit Builder.");
     // SV-BETA-011 (D-57): the Collections and Pack builder tabs cover the browser; they do not change what it lists. Setting
@@ -250,7 +265,23 @@ void MainComponent::showTab (int tab)
     // selection and scroll position while the other is shown. A click on Browse while in Browse goes to All Samples, as before.
     auto now = [this] { return Listed { model.source(), model.selection(), browserPanel.scrollPosition() }; };
     auto show = [this] (const Listed& l) { model.returnTo (l.source, l.selection); browserPanel.setScrollPosition (l.scroll); };
-    if (tab == 3)
+    if (groups)
+    {
+        // D-61: Browse, Collections and Review each keep what they listed; the Pack builder covers the upper samples.
+        auto& kept = [&]() -> std::optional<Listed>& { return listing == 1 ? collectionList : listing == 3 ? reviewList : browseList; }();
+        if (tab != 2 && tab != listing)
+        {
+            kept = now();
+            listing = tab;
+            Listed first;
+            if (tab == 1) first.source.kind = SourceKind::collection;     // none chosen yet
+            if (tab == 3) { first.source.kind = SourceKind::review; first.source.label = "Needs review (conflicting or weak evidence)"; }
+            show ((tab == 1 ? collectionList : tab == 3 ? reviewList : browseList).value_or (first));
+        }
+        else if (tab == 0 && shownTab == 0) model.setSource (Source());
+        if (tab == 1) collections->refresh();
+    }
+    else if (tab == 3)
     {
         if (listing != 3)
         {
@@ -424,6 +455,12 @@ void MainComponent::resized()
     lowerPath.setVisible (lowerOpen && editor == nullptr);
     lowerBrowser.setVisible (lowerOpen && editor == nullptr);
     browserPanel.setVisible (editor == nullptr && phaseMessage.isEmpty());
+    if (collections)
+    {
+        const bool shown = shownTab == 1 && editor == nullptr;
+        collections->setVisible (shown);
+        if (shown) collections->setBounds (r.removeFromTop (std::min (collections->idealHeight (r.getWidth()), r.getHeight() * 2 / 5)));
+    }
     if (halves)
     {
         upperPath.setBounds (r.removeFromTop (ListPath::height));

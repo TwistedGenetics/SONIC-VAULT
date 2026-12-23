@@ -1,5 +1,6 @@
 #pragma once
 #include "AppModel.h"
+#include "CollectionsBar.h"
 #include "GroupsPanel.h"
 #include "Inspector.h"
 #include "ListPath.h"
@@ -48,6 +49,8 @@ public:
     /** The list the keys, the inspector and the menus are about: the one a sample was chosen in last. */
     Browser& activeBrowser() { return model.activeList() == ListId::groups ? lowerBrowser : browserPanel; }
     GroupsPanel* groupsPanel() { return groups.get(); }
+    /** What the Collections tab offers, above the upper samples; nullptr while it is not shown. */
+    CollectionsBar* collectionsBar() { return collections && shownTab == 1 ? collections.get() : nullptr; }
     ListPath& pathOf (ListId l) { return l == ListId::groups ? lowerPath : upperPath; }
     /** Shows a folder of Groups in the lower half, as a click on it in the tree does. */
     void showInGroups (std::int64_t node);
@@ -111,6 +114,7 @@ private:
     Browser browserPanel, lowerBrowser;
     ListPath upperPath, lowerPath;
     std::unique_ptr<GroupsPanel> groups;            // while the Groups area is on
+    std::unique_ptr<CollectionsBar> collections;    // likewise; seen while the Collections tab is chosen
     juce::Component* editor = nullptr;
     juce::Rectangle<int> editorRoom;
     Source librarySeen;
@@ -122,7 +126,7 @@ private:
     // other of the two had, to go back to.
     struct Listed { Source source; SelectionSet selection; double scroll = 0; };
     int shownTab = 0, listing = 0;
-    std::optional<Listed> browseList, reviewList;
+    std::optional<Listed> browseList, reviewList, collectionList;
     juce::Rectangle<int> phaseArea;
     std::unique_ptr<juce::Component> packBuilder;   // Stream F hook (D-51)
     std::unique_ptr<MeasurePanel> measure;          // workstream C hook (D-57 section 5): progress of a measurement
