@@ -4,6 +4,7 @@
 #include "CollectionsBar.h"
 #include "MainComponent.h"
 #include "Synthetic.h"
+#include "Widgets.h"
 #include "sv/contracts/PcmAccess.h"
 #include "sv/core/Hash.h"
 #include "sv/core/Util.h"
@@ -255,6 +256,7 @@ void GroupsSelfTest::Impl::steps()
         check (variation > 0 && m->source().nodeId == breaks && m->resultCount() == 3, "a click on a folder shows its samples below, edited ones too (" + std::to_string (m->resultCount()) + ")");
         check (! tree().scrollBar().isVisible() && tree().treeArea().getWidth() == tree().getWidth(), "no scroll bar while everything fits");
         auto& side = main->sidebarView();
+        check (textWidth (theme().font (F::heading, Weight::semibold), "Groups") <= 174 - 32 - 67, "the heading has its whole name at the narrowest width");
         const auto headings = [&] { for (const auto& t : m->tree()) if (t.kind == TreeItem::Kind::heading) return false; return true; }();
         check (headings && side.headingHeight() == tree().headingHeight(), "Libraries has a heading like the one of Groups");
         snap ("groups-2-tree.png");

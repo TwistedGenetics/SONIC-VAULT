@@ -746,8 +746,8 @@ struct GroupsPanel::Impl
     }
 
     // ---- drawing -----------------------------------------------------------------------------------------------
-    juce::Rectangle<int> plusButton() const { const int h = self.headingHeight(); return { self.getWidth() - 74, (h - 30) / 2, 32, 30 }; }
-    juce::Rectangle<int> moreButton() const { const int h = self.headingHeight(); return { self.getWidth() - 40, (h - 30) / 2, 32, 30 }; }
+    juce::Rectangle<int> plusButton() const { const int h = self.headingHeight(); return { self.getWidth() - 66, (h - 30) / 2, 28, 30 }; }
+    juce::Rectangle<int> moreButton() const { const int h = self.headingHeight(); return { self.getWidth() - 36, (h - 30) / 2, 28, 30 }; }
     int hoverButton = 0;                                                     // 1: plus, 2: more
     /** Where the name, the count and the dots of a row are: beside each other, never touching. A name with little room left
         takes the count's place. */
@@ -823,10 +823,10 @@ struct GroupsPanel::Impl
         auto head = self.getLocalBounds().removeFromTop (self.headingHeight()).toFloat();
         if (what != What::nothing && ! open) { g.setColour (t.colour (C::dropFill)); g.fillRect (head); g.setColour (t.colour (C::sel)); g.drawRect (head, 2.0f); }
         g.setColour (t.colour (C::ink3));
-        drawChevron (g, { 12, head.getCentreY() - 8, 16, 16 }, open, 2.4f);
+        drawChevron (g, { 10, head.getCentreY() - 8, 16, 16 }, open, 2.4f);
         g.setColour (t.colour (C::ink));
         g.setFont (t.font (F::heading, Weight::semibold));
-        g.drawText ("Groups", head.withTrimmedLeft (36).withTrimmedRight (80), juce::Justification::centredLeft);
+        g.drawText ("Groups", head.withTrimmedLeft (32).withTrimmedRight (67), juce::Justification::centredLeft);
         for (const auto& [r, i] : { std::pair { plusButton(), 1 }, { moreButton(), 2 } })
             if (hoverButton == i) { g.setColour (t.colour (C::raised)); g.fillRoundedRectangle (r.toFloat(), 6); }
         t.drawIcon (g, "ui.plus", plusButton().toFloat().withSizeKeepingCentre (18, 18), t.colour (C::ink2));

@@ -735,7 +735,7 @@ void Sidebar::paintOrganisation (juce::Graphics& g)
         g.fillRect (head);
         g.setColour (t.colour (C::ink));
         g.setFont (t.font (F::heading, Weight::semibold));
-        g.drawText ("Libraries", head.withTrimmedLeft (14).withTrimmedRight (80), juce::Justification::centredLeft, true);
+        g.drawText ("Libraries", head.withTrimmedLeft (14).withTrimmedRight (67), juce::Justification::centredLeft, true);
         if (hoverButton > 0) { g.setColour (t.colour (C::raised)); g.fillRoundedRectangle ((hoverButton == 1 ? addButton() : moreButton()).toFloat(), 6); }
         t.drawIcon (g, "ui.plus", addButton().toFloat().withSizeKeepingCentre (18, 18), t.colour (C::ink2));
         g.setColour (t.colour (C::ink2));

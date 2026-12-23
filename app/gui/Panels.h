@@ -81,8 +81,8 @@ public:
     void resized() override { placeLibraryDrop(); }
     /** D-61, with Groups below: "Libraries" as a heading like the one of Groups, with "+" and a menu. 0 without Groups. */
     int headingHeight() const { return model.organisationSidebar() && model.groupsBelow() ? 42 : 0; }
-    juce::Rectangle<int> addButton() const { return { getWidth() - 74, 6, 32, 30 }; }
-    juce::Rectangle<int> moreButton() const { return { getWidth() - 40, 6, 32, 30 }; }
+    juce::Rectangle<int> addButton() const { return { getWidth() - 66, 6, 28, 30 }; }
+    juce::Rectangle<int> moreButton() const { return { getWidth() - 36, 6, 28, 30 }; }
     std::function<void()> onAddLibrary;            // as File > Add Library Folder...
     juce::PopupMenu librariesMenu();
     LibraryDrop& folderDrop() { return libraryDrop; }   // D-61: folders from Finder on Libraries (stream X)
