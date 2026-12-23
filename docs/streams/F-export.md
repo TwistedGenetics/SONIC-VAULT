@@ -449,7 +449,7 @@ approved; the open questions are answered provisionally where that is easy to ch
     `cache_pins` (ADR-0028).
   - Every device profile export and every MPC program carries a plan warning `hardware-compatibility-unverified`,
     which reaches the manifest's `issues` and the report.
-- **Automated validation (`export-verify/0.1`, `Verify.h`)**: every written file read back and checked against
+- **Automated validation (`export-verify/0.2`, `Verify.h`)**: every written file read back and checked against
   the plan: present, bytes and SHA-256 as recorded, the copy's content hash equal to its source's, container,
   rate, word length, float and channels from the file's own RIFF header, the length (copies: the source's;
   conversions: round half to even, computed independently; virtual samples: more than 0 and as decoded),
