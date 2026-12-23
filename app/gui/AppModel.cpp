@@ -488,6 +488,24 @@ std::optional<AppModel::RowIdentity> AppModel::identityAt (int index)
     return std::nullopt;
 }
 
+// ---- the two lists (D-61) --------------------------------------------------------------------------------
+AppModel::ListScope::ListScope (AppModel& m, ListId list) : model (m), before (m.scoped)
+{
+    jassert (juce::MessageManager::getInstanceWithoutCreating() == nullptr || juce::MessageManager::existsAndIsCurrentThread());
+    m.scoped = list;
+}
+AppModel::ListScope::~ListScope() { model.scoped = before; }
+
+void AppModel::notify (const std::function<void()>& f)
+{
+    if (! f) return;
+    struct Outside { std::optional<ListId>& s; std::optional<ListId> was; ~Outside() { s = was; } } outside { scoped, scoped };
+    scoped.reset();
+    f();
+}
+
+void AppModel::setGroupsListOpen (bool open) { groupsOpen = open; }
+
 // ---- which sample a row is (SV-ENG-005) ----------------------------------------------------------------
 std::string AppModel::sampleUuid (std::int64_t id)
 {
