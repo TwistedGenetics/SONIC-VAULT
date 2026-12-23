@@ -3,9 +3,10 @@
 Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any interruption, read this first, then act on
 "Exact next actions". History is in `SESSION-2026-12-14.md`; the model is in `ADAPTIVE-MODEL.md`.
 
-**Updated:** 23 December 2026, 04:29 UTC. **State: RUNNING.**
+**Updated:** 23 December 2026, 04:58 UTC. **State: RUNNING.**
 
-**Newest facts (they replace older lines below):** run 279 (id 51239648426, `b8bbeeae` on `integration/2026-12-14`) made a DMG and passed the
+**Newest facts (they replace older lines below):** run 280 (id 51250512302) of `3e40c8d6` runs since 04:50 UTC; both explanations below are proven
+(the scan tests pass on macOS in their own process). Before it: run 279 (id 51239648426, `b8bbeeae` on `integration/2026-12-14`) made a DMG and passed the
 packaged-app check, but it is not delivered: on macOS three SV-ENG-012 tests and one check of SV-BETA-013 failed beyond the four intended ones. Both
 are believed faults of the tests (a forked child that decodes audio is ended by macOS; a window on a 1024-point display). Corrected on
 `integration-work/lead-next` (worktree `sv-wt/m`, built in `sv-wt/int3`), 0 failed here. The Mac ThreadSanitizer job of run 279 runs those scan tests
