@@ -395,6 +395,20 @@ TEST_CASE ("controller: a drag is one undo step from where it began to where it 
     CHECK (c.recipe().region.startFrame == 4000);
     CHECK (c.session().undoDepth() == depth + 1);
     CHECK_FALSE (c.session().canRedo());
+    // D-59: nor does it take the redo steps away, which a drag that does change something does
+    c.apply (cmd ("undo"));
+    REQUIRE (c.session().redoLabels().size() == 1);
+    CHECK (drag (5000, false).kind == Applied::Kind::recipe);
+    CHECK_FALSE (c.session().canRedo());
+    CHECK (drag (1000, true).kind == Applied::Kind::recipe);
+    CHECK (c.session().undoDepth() == depth);
+    REQUIRE (c.session().redoLabels().size() == 1);
+    CHECK (drag (6000, true).kind == Applied::Kind::recipe);   // on again in the same drag, and back again
+    CHECK (drag (1000, true).kind == Applied::Kind::recipe);
+    REQUIRE (c.session().redoLabels().size() == 1);
+    c.apply (cmd ("redo"));
+    CHECK (c.recipe().region.startFrame == 4000);
+    CHECK (c.session().undoDepth() == depth + 1);
     // a continuing command after another command starts a new step (it does not replace the other one)
     REQUIRE (c.apply (cmd ("pitch", 2, 0, "0")).kind == Applied::Kind::recipe);
     CHECK (drag (6000, true).kind == Applied::Kind::recipe);

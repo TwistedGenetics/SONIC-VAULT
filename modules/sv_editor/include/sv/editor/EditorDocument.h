@@ -111,4 +111,10 @@ private:
     std::shared_ptr<const waveform::Levels> waveLevels;
 };
 
+/** ADR-0038: the two recipes give the same sound at the same place, so one may replace the other while it plays with an
+    equal-gain cross-fade (AuditionEngine::exchange). Only what changes a sound where it stands may differ: gain, fades, and
+    the width, equaliser and vintage stages. Another source, crop, pitch, time, direction or loop, or any other kind of stage, is
+    another signal. */
+bool sameSoundSamePlace (const recipe::Recipe& a, recipe::Recipe b);
+
 } // namespace sv::editor

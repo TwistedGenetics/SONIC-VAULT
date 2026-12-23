@@ -2,7 +2,8 @@
 // Real-time audition engine (§13, R-13.1, rule 3). The audio thread never allocates, frees, locks or
 // touches disk: clips are decoded and converted to the device rate on a loader thread, handed over
 // through a wait-free queue, and returned through a second queue to be released off the audio thread.
-// Switching samples cross-fades the outgoing sound with an equal-power curve over declickMs.
+// Switching samples cross-fades the outgoing sound with an equal-power curve over declickMs. Only an exchange for another
+// render of the same sound at the same place, which the caller declares, uses an equal-gain curve (ADR-0038).
 #include "sv/core/SpscQueue.h"
 #include <atomic>
 #include <condition_variable>
@@ -98,6 +99,12 @@ public:
 
     // ---- message thread (wait-free) -----------------------------------------------------------
     void play (ClipPtr clip, bool loop, std::int64_t startFrame = 0);
+    /** Replaces the sound that plays by another render of the SAME sound, from the same place (ADR-0038: the sample editor,
+        while a gain, a width, a fade, an equaliser or a vintage stage changes). The two add up as one signal, so their
+        gains add up to 1; the equal-power curve of play() would swell what they share by 3 dB. The caller says so; the
+        engine does not guess. The audio thread takes the place from the sound it replaces, so not a frame is repeated or left
+        out; startFrame is used only when nothing plays (then it is play()). A sound still in play()'s own fade keeps that curve. */
+    void exchange (ClipPtr clip, bool loop, std::int64_t startFrame);
     void stop();
     void setLoop (bool loop) { loopFlag.store (loop); }
     void setVolume (float linearGain) { targetGain.store (linearGain); }
@@ -181,6 +188,7 @@ private:
         std::int64_t start = 0;
         int key = 0;                  // noteOn, noteOff
         float gain = 1;               // noteOn
+        bool same = false;            // play: exchange()
     };
     struct Voice
     {
@@ -191,6 +199,7 @@ private:
         float phase = 1;              // 0..1 along the fade curve
         int fade = 0;                 // +1 fading in, -1 fading out, 0 steady
         bool loop = false, active = false, primary = false;
+        bool equalGain = false;       // this voice's fade is sin² (exchange), not sin
         int under = 0;                // underrun state: 0 steady, 1 fading down, 2 held (silent), 3 fading up
         float underGain = 1;          // 0..1 underrun ramp
     };

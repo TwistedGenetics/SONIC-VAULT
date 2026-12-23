@@ -111,8 +111,11 @@ public:
     std::string redoLabel() const { return canRedo() ? redoStack.back().label : std::string(); }
     bool undo();
     bool redo();
-    /** Drops every redo step (a gesture replaced by the controller ended where it began). */
-    void discardRedo() { redoStack.clear(); }
+    /** The redo steps, to be put back when a gesture ends where it began: that is no edit, so it takes none away. Only
+        for the state they were taken in. */
+    struct RedoSteps;
+    std::shared_ptr<const RedoSteps> redoSteps() const;
+    void restoreRedo (const std::shared_ptr<const RedoSteps>& steps);
     std::size_t undoDepth() const { return undoStack.size(); }
     /** The history for display: labels of the undo steps (oldest first) and of the redo steps (next first). */
     std::vector<std::string> undoLabels() const;
@@ -280,5 +283,7 @@ private:
     std::optional<std::int64_t> startSlice;  // the virtual sample made from the region start's slice
     std::vector<SliceMarker> savedMarkers;   // as last loaded or saved
 };
+
+struct EditSession::RedoSteps { std::vector<Entry> steps; };
 
 } // namespace sv::editor

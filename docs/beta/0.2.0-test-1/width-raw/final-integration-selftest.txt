@@ -1,16 +1,16 @@
-2026-12-23T16:35:36.272Z [info] scan started (incremental): integration self-test: a new file (Rescan New and Changed Files)
-2026-12-23T16:35:36.292Z [info] scan finished: integration self-test: a new file (Rescan New and Changed Files)
+2026-12-23T18:37:10.644Z [info] scan started (incremental): integration self-test: a new file (Rescan New and Changed Files)
+2026-12-23T18:37:10.664Z [info] scan finished: integration self-test: a new file (Rescan New and Changed Files)
 UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): no scan observed
 Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
 Audition request to play command (decode and convert, or cache hit): no auditions yet
-2026-12-23T16:35:36.295Z [info] analysing 1 selected samples
-2026-12-23T16:35:36.376Z [info] scan finished: Analyse Selected Samples
-UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 20.1 ms, p95 20.1 ms, max 20.1 ms over 4 ticks; 0 over 83 ms
+2026-12-23T18:37:10.671Z [info] analysing 1 selected samples
+2026-12-23T18:37:10.755Z [info] scan finished: Analyse Selected Samples
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 20.1 ms, p95 23.2 ms, max 23.7 ms over 4 ticks; 0 over 83 ms
 Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
 Audition request to play command (decode and convert, or cache hit): no auditions yet
-2026-12-23T16:35:36.380Z [info] scan started (incremental): Measure Suggestions (Library menu)
-2026-12-23T16:35:36.460Z [info] scan finished: Measure Suggestions (Library menu)
-UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 20.1 ms, p95 20.3 ms, max 20.4 ms over 8 ticks; 0 over 83 ms
+2026-12-23T18:37:10.759Z [info] scan started (incremental): Measure Suggestions (Library menu)
+2026-12-23T18:37:10.840Z [info] scan finished: Measure Suggestions (Library menu)
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 20.1 ms, p95 22.6 ms, max 23.7 ms over 8 ticks; 0 over 83 ms
 Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
 Audition request to play command (decode and convert, or cache hit): no auditions yet
 ok    the integrated schema has collections (migration 9)

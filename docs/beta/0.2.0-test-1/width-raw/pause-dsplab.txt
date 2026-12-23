@@ -1,0 +1,13 @@
+PASS device 0 %: expected -13.4679 dBFS in each channel; DSP-Lab L -13.4679, R -13.4679; 441.0000 and 441.0000 Hz (configuration 1.0.0, 0 overrides)
+PASS export 0 %: expected -13.4679 dBFS in each channel; DSP-Lab L -13.4679, R -13.4679; 441.0000 and 441.0000 Hz (configuration 1.0.0, 0 overrides)
+PASS device 25 %: expected -13.4005 dBFS in each channel; DSP-Lab L -13.4005, R -13.4005; 441.0000 and 441.0000 Hz (configuration 1.0.0, 0 overrides)
+PASS export 25 %: expected -13.4005 dBFS in each channel; DSP-Lab L -13.4005, R -13.4005; 441.0000 and 441.0000 Hz (configuration 1.0.0, 0 overrides)
+PASS device 50 %: expected -13.2046 dBFS in each channel; DSP-Lab L -13.2046, R -13.2046; 441.0000 and 441.0000 Hz (configuration 1.0.0, 0 overrides)
+PASS export 50 %: expected -13.2046 dBFS in each channel; DSP-Lab L -13.2046, R -13.2046; 441.0000 and 441.0000 Hz (configuration 1.0.0, 0 overrides)
+PASS device 100 %: expected -12.4988 dBFS in each channel; DSP-Lab L -12.4988, R -12.4988; 441.0000 and 441.0000 Hz (configuration 1.0.0, 0 overrides)
+PASS export 100 %: expected -12.4988 dBFS in each channel; DSP-Lab L -12.4988, R -12.4988; 441.0000 and 441.0000 Hz (configuration 1.0.0, 0 overrides)
+PASS device 150 %: expected -11.5297 dBFS in each channel; DSP-Lab L -11.5297, R -11.5297; 441.0000 and 441.0000 Hz (configuration 1.0.0, 0 overrides)
+PASS export 150 %: expected -11.5297 dBFS in each channel; DSP-Lab L -11.5297, R -11.5297; 441.0000 and 441.0000 Hz (configuration 1.0.0, 0 overrides)
+PASS device 200 %: expected -10.4576 dBFS in each channel; DSP-Lab L -10.4576, R -10.4576; frequency not asked, the two tones are equally loud (configuration 1.0.0, 0 overrides)
+PASS export 200 %: expected -10.4576 dBFS in each channel; DSP-Lab L -10.4576, R -10.4576; frequency not asked, the two tones are equally loud (configuration 1.0.0, 0 overrides)
+12 files, 0 not PASS

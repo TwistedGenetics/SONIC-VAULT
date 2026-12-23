@@ -25,7 +25,7 @@ ok    the export reused the preview's render from the render store (C6): no seco
 ok    the original was copied byte for byte (SHA-256 equal to the source's)
 ok    the source and the rendered virtual sample decode
 ok    the render has the source's rate, channels and length (249165 frames)
-ok    the render is the source reversed at -6 dB, sample by sample (largest difference 4.55e-05, within the word length's dither; limit 1e-3)
+ok    the render is the source reversed at -6 dB, sample by sample (largest difference 4.54e-05, within the word length's dither; limit 1e-3)
 ok    the MPC program says in the file that its hardware compatibility is unverified
 ok    the manifest marks the MPC program's hardware compatibility as unverified
 ok    the job is recorded in the library (export_jobs: completed, with its validation)

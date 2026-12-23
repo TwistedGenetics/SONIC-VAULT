@@ -45,6 +45,9 @@ if __name__ == "__main__":
         m, _ = drums(-24); wav(d / "W4 Twin Channels.wav", m, m)
         m, s = ends(0.45 * np.sin(2 * np.pi * 220 * t(1.5))), ends(0.5 * np.sin(2 * np.pi * 1500 * t(1.5))); wav(d / "W5 Loud Side.wav", m + s, m - s)
         wav(d / "W6 One Channel.wav", ends(0.3 * np.sin(2 * np.pi * 441 * t(1.0))))
+        tones = lambda s: (ends(0.3 * np.sin(2 * np.pi * 441 * t(s))), ends(0.15 * np.sin(2 * np.pi * 1050 * t(s))))
+        m, s = tones(10); wav(d / "W8 Long Tone.wav", m + s, m - s)
+        m, s = tones(300); wav(d / "W9 Five Minutes.wav", m + s, m - s)
         wav(d / "W7 Long Pad.wav", 0.4 * pad(21, (110, 165), 45.0), 0.4 * pad(22, (110, 165), 45.0))
     else:
         # 1, a strong side: a tone in the middle, and another in the side that comes and goes twice a second.

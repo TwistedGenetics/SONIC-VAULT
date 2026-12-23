@@ -28,6 +28,14 @@ void AuditionEngine::play (ClipPtr clip, bool loop, std::int64_t startFrame)
     commands.push (std::move (c));
 }
 
+void AuditionEngine::exchange (ClipPtr clip, bool loop, std::int64_t startFrame)
+{
+    Command c { Command::Type::play, std::move (clip), loop, startFrame };
+    c.same = true;
+    loopFlag.store (loop);
+    commands.push (std::move (c));
+}
+
 void AuditionEngine::stop() { commands.push (Command { Command::Type::stop, nullptr, false, 0 }); }
 
 bool AuditionEngine::noteOn (int key, ClipPtr clip, float gain, bool loop)
@@ -100,6 +108,18 @@ void AuditionEngine::startVoice (Command& c) noexcept
     startedAtNanos.store ((std::int64_t) std::chrono::duration_cast<std::chrono::nanoseconds> (std::chrono::steady_clock::now().time_since_epoch()).count());
     startedCount.fetch_add (1);
     // Fade out everything that is sounding, then take a free voice (or the quietest fading one).
+    // An exchange (ADR-0038) takes the equal-gain curve only from a voice where both curves agree (steady, at 1) or that has it already:
+    // changing the curve of a voice in the middle of its fade would itself be a jump.
+    // The place is taken from that voice here, not from startFrame: a block may have played since the caller read the position, and
+    // the sound would then repeat that block.
+    bool same = false;
+    std::int64_t place = -1;
+    for (auto& v : voices)
+        if (c.same && v.active && v.primary && v.fade != -1)
+        {
+            place = v.pos;
+            if (v.fade == 0 || v.equalGain) { same = true; v.equalGain = true; }
+        }
     for (auto& v : voices)
         if (v.active && v.fade != -1) { v.fade = -1; v.primary = false; v.step = 1.0f / (float) fadeFrames; }
     Voice* slot = nullptr;
@@ -114,12 +134,15 @@ void AuditionEngine::startVoice (Command& c) noexcept
     v.clip = std::move (c.clip);
     v.raw = v.clip.get();
     v.pos = std::clamp<std::int64_t> (c.start, 0, std::max<std::int64_t> (0, v.raw->frames() - 1));
+    if (place >= 0) v.pos = std::min (place, v.raw->frames());   // at the very end: process() repeats or ends, as the other would
     v.loop = c.loop;
     v.active = v.raw->frames() > 0;
     v.primary = true;
     // From the start, play the sample's own attack untouched; from a cursor, fade in.
-    v.fade = c.start > 0 ? 1 : 0;
-    v.phase = c.start > 0 ? 0.0f : 1.0f;
+    // An exchange always fades in: the sound it replaces is fading out at the same place.
+    v.equalGain = same;
+    v.fade = c.start > 0 || place >= 0 ? 1 : 0;
+    v.phase = c.start > 0 || place >= 0 ? 0.0f : 1.0f;
     v.step = 1.0f / (float) fadeFrames;
     v.under = 0;
     v.underGain = 1.0f;
@@ -324,6 +347,7 @@ void AuditionEngine::process (float* const* out, int numChannels, int numFrames)
                 if (v.phase >= 1.0f) { v.phase = 1.0f; v.fade = 0; }
                 if (v.phase <= 0.0f) { v.phase = 0.0f; v.active = false; break; }
                 fadeGain = std::sin (v.phase * halfPi);    // equal power: sin² + cos² = 1 across the pair
+                if (v.equalGain) fadeGain *= fadeGain;     // equal gain: the same 1, for the sum of two like signals (ADR-0038)
             }
             const float* s = clip.samples.data() + v.pos * cc;
             float l = s[0], r = cc > 1 ? s[1] : s[0];
