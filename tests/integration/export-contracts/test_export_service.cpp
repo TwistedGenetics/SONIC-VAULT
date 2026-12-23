@@ -11,11 +11,11 @@
 #include "RunProgram.h"
 #include "SmplReader.h"
 #include "sv/audio_io/AudioReader.h"
+#include "sv/render/Render.h"
 #include "sv/render/Renderer.h"
 #include "sv/audio_io/PcmReader.h"
 #include "sv/core/Json.h"
 #include "sv/db/Database.h"
-#include "sv/editor/EditorDocument.h"
 #include "sv/editor/RecipeStore.h"
 #include "sv/export/ExportService.h"
 #include "sv/export/Rendering.h"
@@ -2442,31 +2442,29 @@ TEST_CASE ("integration, D-59: variations of 8-bit, MP3, OGG and ADPCM sounds ar
     CHECK (fileBytes (copied.report.target / "Tone adpcm.wav") == fileBytes (app.lib.root / "Tone adpcm.wav"));
 }
 
-TEST_CASE ("integration, D-59: an edit that a person can save today and the renderer refuses: a fade, then a pitch that makes the sound shorter than the fade",
+// Until the editor fitted the fades to a pitch change (integration-work/d59-save-add), a person could save this: a fade out
+// of 15000 frames, then an octave up, which leaves 10000. Stored recipes and restored backups can still hold it.
+TEST_CASE ("integration, D-59: a stored edit whose fade is longer than its sound is refused by the check in the editor's own words",
            "[integration][export][app][refused][reachable]")
 {
     App app (clickSources());
-    auto info = sv::editor::EditorDocument::sourceInfo (*app.lib.db, app.lib.sampleId (clicks), app.lib.root / sv::utf8ToPath (clicks));
-    REQUIRE (info.ok());
-    auto decoded = sv::editor::EditorDocument::decode (*info);
-    REQUIRE (decoded.ok());
-    auto doc = sv::editor::EditorDocument::open (*app.lib.db, *info, *decoded);
-    REQUIRE (doc.ok());
-    auto& editor = (*doc)->controller();
-    CHECK (editor.apply ({ "fade-out", 15000 }).kind == sv::editor::Applied::Kind::recipe);
-    CHECK (editor.apply ({ "pitch", 12 }).kind == sv::editor::Applied::Kind::recipe);        // 20000 frames become 10000
-    REQUIRE (editor.view().refusals.size() == 1);                  // the window says it does not render ...
-    const std::string inEditor = editor.view().refusals[0];
-    CHECK (inEditor.find ("fade_out") != std::string::npos);
-    const auto saved = (*doc)->saveAs ("Fade too long");           // ... and the document still saves it
-    REQUIRE (saved.ok());
+    rc::Recipe stored;
+    const auto item = app.addVirtual (clicks, "Fade too long", [&] (rc::Recipe& r)
+    {
+        r.envelope.fadeOut.frames = 15000;
+        r.pitch.transposeSemitones = 12;
+        stored = r;
+    });
+    const auto refusals = sv::render::checkRenderable (stored);    // what the editor shows
+    REQUIRE (refusals.size() == 1);
+    CHECK (refusals[0].message.find ("fade_out") != std::string::npos);
     ex::ExportScope scope;
-    scope.items = { { ex::ItemRef::Kind::virtualSample, saved->id } };
+    scope.items = { item };
     ex::ExportOptions o;
     o.destination = app.out;
     const auto p = app.service->prepare (scope, o);
     REQUIRE (p.ok());
     CHECK_FALSE (p->canExport());
     REQUIRE (p->blockers.size() == 1);
-    CHECK (p->blockers[0] == "'Fade too long': " + inEditor);      // the check says what the editor says
+    CHECK (p->blockers[0] == "'Fade too long': " + refusals[0].message);      // the check says what the editor says
 }
