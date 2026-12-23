@@ -130,7 +130,7 @@ TEST_CASE ("exchange(): the same sound taken over in place keeps its level; play
     CHECK (worst (false, 5120) > 0.1);       // the 41 % that made the exchange audible: the measurement can see it
     // in one block with the play it follows, and from the first frame
     CHECK (worst (true, 0) < 2e-6);
-    // blocks played between the caller's look at the position and the exchange (seen once in about 60 exchanges in the app): nothing is repeated,
+    // blocks played between the caller's look at the position and the exchange (seen once in about 100 exchanges in the app): nothing is repeated,
     // on the way, at a loop's seam, and at the very end of the loop
     const auto small = sine (441, 0.3, 0.1, 48000);           // 4,800 frames
     for (const int late : { 256, 512, 2048 })

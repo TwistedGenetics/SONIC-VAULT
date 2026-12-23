@@ -1,0 +1,19 @@
+PASS sweep-short-loop: 19 steps of the side on the way from 200 to 0 %, longest gap 170 ms; values [200, 196, 185, 174, 162, 151, 140, 128, 117, 106, 95, 84, 72, 61, 53, 38, 31, 16, 4, 0]
+      sweep-short-loop: 0 exchanges change the middle, for 0.0 ms each, by at most 0.0000 = 0 % of its peak 0.300; largest step between two samples 0.0188 (the sound's own: 0.0188); above 5 kHz -129.2 dB (its own: -129.2); elsewhere 7.5e-08
+      sweep-short-loop: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.00000 = 0.0 % of the peak 0.599
+PASS sweep-break: 18 steps of the side on the way from 200 to 0 %, longest gap 180 ms; values [200, 197, 185, 174, 163, 153, 140, 126, 114, 103, 91, 80, 69, 47, 36, 24, 13, 2, 0]
+      sweep-break: 0 exchanges change the middle, for 0.0 ms each, by at most 0.0000 = 0 % of its peak 0.649; largest step between two samples 0.6922 (the sound's own: 0.6922); above 5 kHz -16.6 dB (its own: -16.6); elsewhere 6.0e-08
+      sweep-break: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.00000 = 0.0 % of the peak 0.751
+PASS sweep-tone: 18 steps of the side on the way from 200 to 0 %, longest gap 140 ms; values [200, 197, 185, 173, 161, 148, 136, 124, 112, 100, 88, 76, 64, 52, 40, 28, 16, 4, 0]
+      sweep-tone: 0 exchanges change the middle, for 0.0 ms each, by at most 0.0000 = 0 % of its peak 0.300; largest step between two samples 0.0188 (the sound's own: 0.0188); above 5 kHz -132.7 dB (its own: -132.7); elsewhere 7.5e-08
+      sweep-tone: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.00000 = 0.0 % of the peak 0.599
+PASS sweep-5min: 3 steps of the side on the way from 200 to 0 %, longest gap 1430 ms; values [200, 197, 56, 0]
+      sweep-5min: 0 exchanges change the middle, for 0.0 ms each, by at most 0.0000 = 0 % of its peak 0.300; largest step between two samples 0.0188 (the sound's own: 0.0188); above 5 kHz -132.7 dB (its own: -132.7); elsewhere 6.0e-08
+      sweep-5min: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.00000 = 0.0 % of the peak 0.599
+PASS jump-tone: 1 steps of the side on the way from 200 to 0 %, longest gap nan ms; values [200, 0]
+      jump-tone: 0 exchanges change the middle, for 0.0 ms each, by at most 0.0000 = 0 % of its peak 0.300; largest step between two samples 0.0188 (the sound's own: 0.0188); above 5 kHz -132.7 dB (its own: -132.7); elsewhere 6.0e-08
+      jump-tone: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.00000 = 0.0 % of the peak 0.599
+PASS jump-break: 1 steps of the side on the way from 200 to 0 %, longest gap nan ms; values [200, 0]
+      jump-break: 0 exchanges change the middle, for 0.0 ms each, by at most 0.0000 = 0 % of its peak 0.622; largest step between two samples 0.6827 (the sound's own: 0.6827); above 5 kHz -16.6 dB (its own: -16.6); elsewhere 3.7e-08
+      jump-break: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.00000 = 0.0 % of the peak 0.711
+6 sweeps, 0 FAIL

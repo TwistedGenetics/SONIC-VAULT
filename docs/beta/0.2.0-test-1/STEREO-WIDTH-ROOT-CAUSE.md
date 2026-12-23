@@ -10,7 +10,7 @@ For the independent reviewer (ChatGPT). Implementation-reported, Linux, 23 Decem
 | 2 | With the keys playing slices, **B (Original) played the processed slice.** A/B gave no difference there, and the edit was presented as the original | Corrected |
 | 2a | **Our first correction was not enough:** a drag from 200 % to 0 % in 2 s **without a stop** was still silent until it stopped: 0 changes heard on the way | Corrected: section 6a |
 | 2b | **Each change of the playing sound swelled it by 41 % (3 dB) for 5 ms**, because the engine's cross-fade is meant for two different sounds | Corrected for gain, width, fades, equaliser and vintage: ADR-0038, for your review |
-| 2c | **One change in about 60 repeated 512 frames** (one block of the device): the block played between reading the position and handing over the new sound | Corrected for the same stages. **Still possible for pitch, crop and A/B** |
+| 2c | **One change repeated 512 frames** (seen once in about 100; one block of the device): the block played between reading the position and handing over the new sound | Corrected for the same stages. **Still possible for pitch, crop and A/B** |
 | 3 | **A file whose two channels are the same** takes 200 % and nothing changes. The window does not say so | Not corrected: a proposal (section 7) |
 | 4 | **A file with almost no side signal** takes 200 % and hardly changes. The window does not say so | The same proposal |
 | 5 | A loud, wide file at 200 % sends samples **above full scale** to the device: 31,118 samples, up to +3.2 dBFS, in our test file. The export dialogue reports clipping for integer formats; playback says nothing | The same proposal |
@@ -115,13 +115,16 @@ gain in `EditorFixesSelfTest.cpp` (253, 638, 699, 712). They stay, as they test 
 
 ## 6a. A sweep without a stop
 While a box is dragged, the newest value is rendered every 0.1 s at most. One render runs and nothing queues: when it ends, the newest value is next, and the
-last value is always heard. A longer render sets its own pace. Other edits (typed values, the Start and End markers) wait for a pause of 0.12 s, as before.
+last value is always heard. That is about nine renders a second on short sounds. A longer render sets its own pace. Other edits (typed values, the Start and End markers) wait for a pause of 0.12 s, as before.
 
-Width dragged from 200 % to 0 % in 2 s with the mouse, measured at the device:
+Width dragged from 200 % to 0 % in 2 s with the mouse, measured at the device (two runs of the final build, the worse one where they differ):
 
 | Sound | Steps before (`pause`) | Steps now | Longest gap | Last value heard after the mouse stopped |
 |---|---:|---:|---:|---:|
-@SWEEP@
+| Loop of 1.5 s | 1, after the stop | 19 | 180 ms | 79 ms |
+| Break, 1.4 s | 1, after the stop | 14 to 18 | 270 ms | 81 ms |
+| Sustained tone, 10 s | 1, after the stop | 16 to 18 | 150 ms | 86 ms |
+| File of 5 minutes | 1, after the stop | 3: 1 on the way, 2 after | 1.4 s | 2.4 s |
 
 In the break, the side is silent between two hits, and no step can be seen there: its gap is partly the sound's own.
 
@@ -129,24 +132,45 @@ In the break, the side is silent between two hits, and no step can be seen there
 
 | | Before: equal power | Now: equal gain, place taken by the audio thread |
 |---|---|---|
-@CLICK@
+| Swell of the middle, sustained tone | 41 % (3 dB) for 5 ms, each time | 0 % (largest difference 8e-8) |
+| Swell of the middle, break | up to 14 % of the peak | 0 % (6e-8) |
+| Highest value of a channel beyond what 0 to 200 % can give at that moment, tone / break | 41 % / 12 % of the peak | 0 / 0 |
+| Largest step between two samples, tone (its own: 0.0188) | 0.0266 | 0.0188 |
+| Level above 5 kHz, tone (its own: -133 dB) | -84 dB | -133 dB |
+| Place in the sound | kept, except once (seen with the `seam-fault` build; the cause was there before): 512 frames repeated | kept, also when blocks play in between (unit test) |
 
-A change from 200 % to 0 % in one movement: @JUMP@
+A change from 200 % to 0 % in one movement: no swell and nothing outside the sound's own values, on the tone and on the break. It is
+heard 15 to 57 ms after the movement.
 
 **Which changes may use equal gain** (level above or below both sounds during the 5 ms, at worst; a break-like and pad-like signal; unit test `[adr38]`):
 
 | Change | Equal power | Equal gain | Used |
 |---|---:|---:|---|
-@KINDS@
+| Gain, 1 dB | 2.40 dB | 0.00 dB | equal gain |
+| Gain, 0 to -24 dB | 0.00 dB | 0.00 dB | equal gain |
+| Width, 200 to 185 % | 2.76 dB | 0.00 dB | equal gain |
+| Width, 200 to 0 % | 2.53 dB | 0.00 dB | equal gain |
+| Fade out, 0.5 to 0.6 s | 2.85 dB | 0.00 dB | equal gain |
+| Equaliser, 800 to 900 Hz | 2.73 dB | 0.00 dB | equal gain |
+| Equaliser, 200 to 4000 Hz | 2.15 dB | 1.53 dB | equal gain |
+| Vintage SP-1200, drive +0.1 | 2.31 dB | 0.00 dB | equal gain |
+| Vintage SP-1200, mix 0 to 1 | 1.55 dB | 0.00 dB | equal gain |
+| Vintage SP-1200 to S1000 | 2.83 dB | 0.33 dB | equal gain |
+| Pitch, 0 to 1 semitone | 2.25 dB | 2.89 dB | equal power, as before |
+| Pitch, 0 to 5 cents | 5.25 dB | 5.51 dB | equal power, as before |
+| Crop, start 0 to 1000 | 2.93 dB | 4.96 dB | equal power, as before |
 
 Two remarks. A large jump of an equaliser's frequency dips by about 1.5 dB with equal gain; that is still nearer than the 2.2 dB swell. And our test's first
 yardstick was wrong for a large change of gain: it asked for the powers to mix in proportion. It now asks whether the level leaves the range of the two sounds.
 
 **Every other path of the engine is unchanged.** A fixed script (plays, starts from a place, stops, repeat, volume, notes, sounds still loading; blocks of 512,
 128 and 37 frames, one and two channels) gives the same 49,896,000 bytes with the engine of `3e40c8d6` and with this one: `compare_engines.sh 3e40c8d6 DIR`.
-@TSAN@
+ThreadSanitizer over the engine's and the exchange's tests (25, the new ones included) reports nothing, and the hooks for allocation, locks and waiting report
+nothing on the audio thread.
 
-**Processor.** @CPU@
+**Processor.** Playing alone takes 13 to 16 % of one core on this machine (2 cores, no graphics card). The sweep takes 102 % on the loop, 132 % on the tone of
+10 s and 192 % on the 5 minute file. Most of it is the window drawing its values: without a render on the way it was 97 % already. The interface never waited
+longer than 64 ms. This says little about a Mac.
 
 ## 7. Proposal, not built: let a person see it
 It waits for the owner's approval. Text and sketch only.
@@ -178,7 +202,7 @@ While you do step 1, listen to the low steady tone as well: **it must not tick**
 If step 1 works, the app is right, and your own file decides how much there is to hear. If nothing changes in step 1, tell us which output you use.
 
 ## 9. Checks and raw results
-Failures first. Of the 828 tests of the Linux app build, **4 fail, all four known and kept failing on purpose**: the key method (key/0.3.0), the two S-5
+Failures first. Of the 832 tests of the Linux app build, **4 fail, all four known and kept failing on purpose**: the key method (key/0.3.0), the two S-5
 stretcher rows, and the AI/DSP port report. None is about width.
 
 | Run | Code | In the app | Measured rows | DSP-Lab |
@@ -187,7 +211,10 @@ stretcher rows, and the AI/DSP port report. None is about width.
 | `old` | `da6db61c`: no correction, more boxes tested | 1 failure | 16 of 126 fail | not run |
 | `old-behaviour` | the final test, old behaviour put back | 18 failures | 15 of 127 fail | 12 of 12 pass |
 | `final` | the code of `05d7b15f` | 0 failures, 233 ok | 0 of 127 fail | 12 of 12 pass |
-@NEWRUNS@
+| `pause` | the final test, pause instead of the sweep put back | 4 failures | 0 of 127 fail; 4 of 4 sweeps fail | 12 of 12 pass |
+| `rhythm` | the sweep, engine not yet changed | 6 failures, all faults of the new test or the tension boxes | 4 of 131, the same faults; 4 of 4 sweeps fail | 12 of 12 pass |
+| `seam-fault` | equal gain, place still from the editor | 0 failures | 0 of 127; 1 of 6 sweeps fails: the 512 frames | 12 of 12 pass |
+| `final2`, `final3` | the code of `1738c15f`, twice | 0 failures, 309 ok | 0 of 127; 0 of 6 sweeps fail | 12 of 12 pass |
 
 The 16th failure in `old` was the Start marker. It was a fault of our measurement (a capture that was too short), not of the app: the marker code has not
 changed, and it passes on the old behaviour with a longer capture.

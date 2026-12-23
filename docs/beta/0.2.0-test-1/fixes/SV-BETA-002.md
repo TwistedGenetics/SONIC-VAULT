@@ -7,7 +7,7 @@
 > - **Why the test did not see it:** it sent the finished command `width 0` and never dragged the box. The pause of 0.12 s was real, but nothing reached it
 >   during a drag. A check in the window gallery even required the old behaviour ("sets 4,410 frames once, on release").
 > - **"A/B are heard" was also incomplete:** with the keys playing slices, B (Original) played the processed slice.
-> - **Our first correction (`05d7b15f`) was itself not enough:** a drag without a stop was still silent until it stopped. The sound now follows about eight
+> - **Our first correction (`05d7b15f`) was itself not enough:** a drag without a stop was still silent until it stopped. The sound now follows about nine
 >   times a second, and the exchange of the sound no longer swells it (ADR-0038).
 > - **What holds:** the calculation, the preview, the export, bypass and the refusal on one channel. They are now measured at the device's two channels.
 >
