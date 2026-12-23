@@ -29,5 +29,9 @@ The obvious way is to fill the root into a copy of the recipe just before render
 ## Consequences
 
 - With no root, the key and the file are byte for byte those of `render/1.3`; renders made before stay valid.
-- Kits, programs, pack checks and the `{root}` name token still take no root from a variation. That is a separate decision.
+- Programs, pack checks and the `{root}` name token take a variation's root from the function that writes it into the file
+  (`render::recipeMetadata`), a root of the recipe's own included. So file, program and name agree (lead, 23 December 2026).
+- The automatic program layout looks at the roots before the repitch. Drum hits that share a root stay a drum kit, however each was
+  repitched; so do several repitches of one sample. The keys in a multisample are those of the moved roots.
+- An edit of a file whose own `smpl` chunk states a root now states that root too. Its source's loop is still not copied.
 - Fine cents are not stored (as in `render/1.3`); a proposal is with the reviewer.

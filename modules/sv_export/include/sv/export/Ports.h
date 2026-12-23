@@ -44,8 +44,11 @@ struct ItemInfo
     std::string sourcePcmHash;            // C1 hash text of the canonical PCM (sample_files.audio_hash, sv-pcm-f32le/1)
     std::string recipeHash;               // virtual samples: SHA-256 hex of the canonical recipe
     /** Virtual samples (D-59, ADR-0037): the established root note of the source, before the recipe moves it; what the file states when
-        the recipe holds none. Not rootMidi, which stays empty for a virtual sample (names, kits, programs and pack QA read that). */
+        the recipe holds none. rootMidi is that note as the file states it, moved by the recipe (names, kits, programs, pack QA). */
     std::optional<int> sourceRoot;
+    /** Virtual samples with a rootMidi: that note before the recipe's repitch (the recipe's own root, else sourceRoot). Only the automatic
+        program layout reads it, so that hits which share a root stay a drum kit however each was repitched (lead, 23 December 2026). */
+    std::optional<int> rootBeforeRepitch;
     std::optional<std::string> category;
     std::optional<double> tempo;
     std::optional<std::string> key;

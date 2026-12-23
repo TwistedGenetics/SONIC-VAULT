@@ -26,6 +26,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <optional>
 #include <thread>
 
@@ -851,6 +852,145 @@ TEST_CASE ("The root note of an exported variation (ADR-0037): the library's est
     auto withNone = ed::saveAndAdd (*app.org, {}, request (silent, source, "No root wanted", into (folder)));
     OK (withNone);
     CHECK_FALSE (exportOne (app, withNone->variation->id, "No root wanted", "None", targetRate).wav.unityNote.has_value());
+}
+
+namespace {
+/** A selection exported with its root in every name and all three program formats; what each of them says. */
+struct Stated { std::map<std::string, fs::path> files; std::string sfz, dspreset, xpm; };
+Stated exportPrograms (Program& app, const std::vector<ex::ItemRef>& items, const std::string& pack, const std::string& nameTemplate)
+{
+    ex::ExportScope scope;
+    scope.items = items;
+    scope.label = pack;
+    ex::ExportOptions o;
+    o.destination = app.out;
+    o.settings.fileTemplate = nameTemplate;
+    o.programs = ex::allProgramFormats();
+    auto prepared = app.service->prepare (scope, o);
+    OK (prepared);
+    for (const auto& b : prepared->blockers) UNSCOPED_INFO (b);
+    REQUIRE (prepared->canExport());
+    sv::contracts::CancelToken cancel;
+    ex::ExportProgress progress;
+    auto done = app.service->run (*prepared, cancel, progress);
+    OK (done);
+    REQUIRE (done->report.state == ex::JobState::completed);
+    CHECK (done->verify.passed());
+    Stated s;
+    for (const auto& e : fs::recursive_directory_iterator (done->report.target))
+    {
+        const auto ext = e.path().extension().string();
+        if (ext == ".wav") s.files[sv::pathToUtf8 (e.path().filename())] = e.path();
+        if (ext == ".sfz") s.sfz = bytesOf (e.path());
+        if (ext == ".dspreset") s.dspreset = bytesOf (e.path());
+        if (ext == ".xpm") s.xpm = bytesOf (e.path());
+    }
+    REQUIRE ((! s.sfz.empty() && ! s.dspreset.empty() && ! s.xpm.empty()));
+    return s;
+}
+/** The number after `key`, at the first place it stands after `file`: on the same line, except in the MPC program (one element to a line). */
+std::optional<int> numberAfter (const std::string& text, const std::string& file, const std::string& key, bool sameLine = true)
+{
+    const auto at = text.find (file);
+    if (at == std::string::npos) return std::nullopt;
+    const auto k = text.find (key, at);
+    if (k == std::string::npos || (sameLine && k > text.find ('\n', at))) return std::nullopt;
+    return std::atoi (text.c_str() + k + key.size());
+}
+/** The keycenter in the SFZ region of `file`: its opcodes stand before the sample's name, which ends the region. */
+std::optional<int> sfzKeycenter (const std::string& text, const std::string& file)
+{
+    const auto at = text.find (file), region = at == std::string::npos ? at : text.rfind ("<region>", at);
+    if (region == std::string::npos) return std::nullopt;
+    const std::string key = "pitch_keycenter=";
+    const auto k = text.find (key, region);
+    return k < at ? std::optional<int> (std::atoi (text.c_str() + k + key.size())) : std::nullopt;
+}
+/** The MPC program lays its samples on pads (a drum program) and not over key ranges (a keygroup program). */
+bool isDrumKit (const Stated& s) { return s.xpm.find ("<PadNoteMap>") != std::string::npos; }
+} // namespace
+
+TEST_CASE ("The root note of a variation: the file, the SFZ, Decent Sampler and MPC programs and the name state the same one", "[integration][save-add][root][programs][d59]")
+{
+    Program app;
+    const auto source = app.breakId();
+    const auto folder = app.make (vt::NodeKind::folder, "Breaks");
+    sv::library::setUserAttribute (app.db(), source, "root_note", 48.0, std::nullopt, false);
+    struct Row { const char* name; int transpose; std::optional<int> own; int expected; const char* note; };
+    const std::vector<Row> rows = { { "As it is", 0, {}, 48, "C2" }, { "Up three", 3, {}, 51, "D#2" }, { "Own root", 3, 60, 63, "D#3" }, { "Down five", -5, {}, 43, "G1" } };
+    std::vector<ex::ItemRef> items;
+    auto add = [&] (const std::string& name, int transpose, std::optional<int> own, bool wanted = true)
+    {
+        auto r = app.neutral (source);
+        r.region.endFrame = bar;
+        r.level.gainDb = -1;
+        r.pitch.transposeSemitones = transpose;
+        if (own) r.pitch.rootNote = rc::Nullable<rc::RootNote>::of ({ *own, rc::RootSource::user });
+        if (! wanted) r.metadataOut = rc::MetadataOut { false, std::nullopt, std::nullopt };
+        auto made = ed::saveAndAdd (*app.org, {}, request (r, source, name, into (folder)));
+        OK (made);
+        return ex::ItemRef { ex::ItemRef::Kind::virtualSample, made->variation->id };
+    };
+    for (const auto& row : rows) items.push_back (add (row.name, row.transpose, row.own));
+    const auto s = exportPrograms (app, items, "Agree", "{name} {root}");
+    CHECK (s.files.size() == rows.size());
+    for (const auto& row : rows)
+    {
+        const std::string file = std::string (row.name) + " " + row.note + ".wav";       // the name
+        INFO (file << "\n" << s.sfz);
+        REQUIRE (s.files.count (file) == 1);
+        CHECK (readWav (s.files.at (file)).unityNote == row.expected);                     // the file
+        CHECK (sfzKeycenter (s.sfz, file) == row.expected);             // the programs
+        CHECK (numberAfter (s.dspreset, file, "rootNote=\"") == row.expected);
+        CHECK (numberAfter (s.xpm, "<SampleFile>" + file, "<RootNote>", false) == row.expected + 1);   // the format counts from 1 (Programs.cpp; not verified on a device)
+    }
+    // none anywhere: forbidden by the recipe, or moved past the MIDI range
+    const auto forbidden = add ("Forbidden", 3, {}, false), past = add ("Past the range", 12, 120);
+    const auto none = exportPrograms (app, { forbidden, past }, "None", "{name}");
+    for (const char* file : { "Forbidden.wav", "Past the range.wav" })
+    {
+        INFO (file);
+        REQUIRE (none.files.count (file) == 1);
+        CHECK_FALSE (readWav (none.files.at (file)).unityNote.has_value());
+    }
+    CHECK (isDrumKit (none));
+}
+
+TEST_CASE ("The automatic program layout with root notes: variations are laid out as originals are, by the roots before their repitch", "[integration][save-add][root][programs][d59]")
+{
+    Program app;
+    const auto a = app.breakId(), b = app.lib.sampleId (hatFile);
+    const auto folder = app.make (vt::NodeKind::folder, "Hits");
+    int n = 0;
+    auto edited = [&] (std::int64_t source, int transpose)
+    {
+        auto r = app.neutral (source);
+        r.level.gainDb = -3;
+        r.pitch.transposeSemitones = transpose;
+        auto made = ed::saveAndAdd (*app.org, {}, request (r, source, "Hit " + std::to_string (++n), into (folder)));
+        OK (made);
+        return ex::ItemRef { ex::ItemRef::Kind::virtualSample, made->variation->id };
+    };
+    auto original = [] (std::int64_t id) { return ex::ItemRef { ex::ItemRef::Kind::sample, id }; };
+    auto kit = [&] (const std::vector<ex::ItemRef>& items) { return isDrumKit (exportPrograms (app, items, "Pack " + std::to_string (++n), "{name}")); };
+
+    automaticRoot (app, a, 60, "embedded");                                                // the note many programs write by default
+    automaticRoot (app, b, 60, "embedded");
+    CHECK (kit ({ original (a), original (b) }));
+    CHECK (kit ({ edited (a, 0), edited (b, 0) }));
+    CHECK (kit ({ edited (a, 2), edited (b, -3) }));                                       // repitched, each by its own amount
+    CHECK (kit ({ edited (a, 0), edited (a, 3), edited (a, 7) }));                         // several repitches of one sample: a kit, as before
+
+    sv::library::setUserAttribute (app.db(), b, "root_note", 48.0, std::nullopt, false);   // one set by the person
+    CHECK_FALSE (kit ({ original (a), original (b) }));
+    CHECK_FALSE (kit ({ edited (a, 0), edited (b, 0) }));
+    CHECK_FALSE (kit ({ edited (a, 2), edited (b, -3) }));
+    CHECK (kit ({ edited (a, 0), edited (b, 12) }));                                       // both sound 60: one key for both is no multisample
+
+    app.db().exec ("DELETE FROM sample_attributes WHERE attr_key = 'root_note'");           // one of them without any
+    automaticRoot (app, a, 60, "embedded");
+    CHECK (kit ({ original (a), original (b) }));
+    CHECK (kit ({ edited (a, 0), edited (b, 0) }));
 }
 
 TEST_CASE ("Rows of a folder with 5,000 items, every variation with a recipe of its own: one query, timed", "[integration][save-add][rows][d59]")

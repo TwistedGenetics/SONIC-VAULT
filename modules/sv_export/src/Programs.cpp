@@ -327,11 +327,11 @@ std::vector<ProgramFile> buildPrograms (const ExportPlan& plan, const std::vecto
         Program prog;
         prog.name = folder.empty() ? plan.rootName : folder.substr (folder.rfind ('/') == std::string::npos ? 0 : folder.rfind ('/') + 1);
 
-        std::set<int> roots;
+        std::set<int> roots, rootsBefore;   // as the files state them; before a variation's repitch, for the automatic layout only
         bool allRooted = true;
-        for (auto* p : items) { if (p->info.rootMidi) roots.insert (*p->info.rootMidi); else allRooted = false; }
+        for (auto* p : items) { if (p->info.rootMidi) { roots.insert (*p->info.rootMidi); rootsBefore.insert (p->info.rootBeforeRepitch.value_or (*p->info.rootMidi)); } else allRooted = false; }
         KitLayout layout = opt.layout;
-        if (layout == KitLayout::automatic) layout = (allRooted && roots.size() >= 2) ? KitLayout::multisample : KitLayout::drumKit;
+        if (layout == KitLayout::automatic) layout = (allRooted && roots.size() >= 2 && rootsBefore.size() >= 2) ? KitLayout::multisample : KitLayout::drumKit;
 
         if (layout == KitLayout::multisample)
         {
