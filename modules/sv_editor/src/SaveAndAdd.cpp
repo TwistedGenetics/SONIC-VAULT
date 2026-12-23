@@ -207,9 +207,10 @@ Result<SavedAndAdded> saveAndAdd (virt::Organiser& organiser, const virt::WriteG
             if (! added) return added.error();
             if (added->added.size() != 1) return fail (errc::database, "The reference was not added; nothing was saved.");
             out.itemId = added->added.front();
-            return virt::rememberDestination (organiser, out.node);   // for the selector; not part of what Undo takes back
+            return {};
         });
         if (! done) return done.error();
+        (void) virt::rememberDestination (organiser, out.node);   // for the selector only: the sample is saved, whether or not this is
         return out;
     }
     catch (const std::exception& e) { return fail (errc::database, e.what()); }

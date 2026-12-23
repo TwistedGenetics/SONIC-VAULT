@@ -230,11 +230,18 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         {
             check (win().standingNotice().empty() && win().content().audition == 0, "honest: with nothing refused there is no notice, and A (Processed) is selected");
             event ("effect-add", 0, 0, "Stereo width");
-            const auto& n = win().standingNotice();
+            const std::string n = win().standingNotice();
             check (n.find ("stereo width") != std::string::npos && n.find ("ORIGINAL") != std::string::npos, "honest: stereo width on a mono sample is named as refused, and the window says the original is heard: " + n);
             check (win().segmented ("A \xc2\xb7 Processed")->getSelected() == 1 && ! win().segmented ("A \xc2\xb7 Processed")->isAvailable (0), "honest: B (Original) is what is selected; A cannot be");
             check (! win().button ("Export")->isAvailable(), "honest: Export is refused, not made without the stage");
             snapshot ("fix-refused-stage.png");
+            // D-59: saving it keeps the work, and must not look as if all were well: the same notice stands after Save and Save As
+            event ("save");
+            check (! host->unsaved() && win().standingNotice() == n && win().content().audition == 1, "refused: after Save the notice still names the stage, and B (Original) is what is heard");
+            snapshot ("refused-stage-after-save.png");
+            const auto saveAsProblem = host->saveAsNow ("With a stage that is refused", false);
+            check (! saveAsProblem && win().standingNotice().find ("stereo width") != std::string::npos && ! win().button ("Export")->isAvailable(),
+                   "refused: after Save As too; Export stays refused");
             clickPlay();
         });
         until ("the original to play", [this] { return host->transportPlaying(); });

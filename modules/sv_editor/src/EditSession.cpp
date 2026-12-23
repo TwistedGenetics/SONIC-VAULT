@@ -30,9 +30,10 @@ void EditSession::pushUndo (Entry e)
     if (undoStack.size() > maxUndoSteps) undoStack.erase (undoStack.begin());
 }
 
-EditResult EditSession::commit (Recipe next, const std::string& label, EditResult result)
+EditResult EditSession::commit (Recipe next, const std::string& label, EditResult result, bool fit)
 {
     if (! result.errors.empty()) return result;
+    if (fit) fitToEdit (next, result);
     result.errors = validate (next);
     if (! result.errors.empty()) return result;
     if (canonicalJson (next) == canonicalJson (current)) return result;   // nothing changed: no new state
@@ -423,6 +424,38 @@ std::int64_t EditSession::snapped (std::int64_t frame, Snap snap, EditResult& re
 // edit (one undo step), so the recipe stays renderable. The bound is the output's length (the renderer's
 // fade_too_long rule), which is the region's unless the pitch changes it (PB: until 14 December the
 // region's length in source frames was used, refusing a valid fade on a sample pitched down).
+void EditSession::fitToEdit (Recipe& next, EditResult& result) const
+{
+    // Only what this edit makes too long: a stored recipe that has the fault already is not changed by an edit of something else.
+    if (next.region.endFrame <= next.region.startFrame) return;   // refused by commit's own check
+    if (render::outputFrames (next) < render::outputFrames (current)) fitFades (next, result);
+    const auto wanted = next.loop.crossfadeFrames.value_or (0);
+    if (next.loop.enabled && wanted > 0 && next.loop.mode.value_or (LoopMode::forward) == LoopMode::forward && current.loop.enabled
+        && current.loop.crossfadeFrames == next.loop.crossfadeFrames && fittingCrossfade (current, wanted) == wanted)
+        if (const auto fits = fittingCrossfade (next, wanted); fits < wanted)
+        {
+            next.loop.crossfadeFrames = fits;
+            result.notes.push_back (fits > 0 ? "loop crossfade shortened to fit" : "loop crossfade removed: there is no room for it");
+        }
+}
+
+std::int64_t EditSession::fittingCrossfade (Recipe r, std::int64_t wanted)
+{
+    const auto& loop = r.loop;
+    if (! loop.startFrame || ! loop.endFrame || *loop.startFrame < r.region.startFrame || *loop.endFrame > r.region.endFrame || *loop.endFrame <= *loop.startFrame)
+        return wanted;                                            // not a loop of this region: the recipe's own check says so
+    if (! r.loop.crossfadeCurve) r.loop.crossfadeCurve = Curve::linear;
+    // the recipe's rule in source frames, then the renderer's in output frames (they differ by a frame's rounding when repitched)
+    auto xf = std::min ({ wanted, *loop.startFrame - r.region.startFrame, (*loop.endFrame - *loop.startFrame) / 2 });
+    for (; xf > 0; --xf)
+    {
+        r.loop.crossfadeFrames = xf;
+        const auto why = render::checkRenderable (r);
+        if (std::none_of (why.begin(), why.end(), [] (const Error& e) { return e.code == "loop_crossfade_no_room"; })) break;
+    }
+    return std::max<std::int64_t> (xf, 0);
+}
+
 void EditSession::fitFades (Recipe& r, EditResult& result) const
 {
     if (r.region.endFrame - r.region.startFrame <= 0) return;
@@ -645,7 +678,7 @@ EditResult EditSession::replaceRecipe (Recipe next, const std::string& label)
     const bool slicesChange = keep != markers;
     const bool began = slicesChange && ! gesture;
     if (began) beginGesture (label);   // the recipe and the slices change in one step
-    res = commit (std::move (next), label, std::move (res));
+    res = commit (std::move (next), label, std::move (res), false);   // a whole recipe is loaded as it is stored
     if (res.ok() && slicesChange)
     {
         setMarkers (std::move (keep));
