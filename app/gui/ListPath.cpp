@@ -142,14 +142,14 @@ void ListPath::place()
     std::size_t first = steps.size();
     while (first > 0)
     {
-        const float w = textWidth (f, steps[first - 1].text) + 14;
+        const float w = textWidth (f, steps[first - 1].text) + 20;
         if (used + w > roomForPath && first < steps.size()) break;
         used += std::min (w, roomForPath);
         --first;
     }
     for (std::size_t i = first; i < steps.size(); ++i)
     {
-        const float w = std::min (textWidth (f, steps[i].text) + 14, roomForPath);
+        const float w = std::min (textWidth (f, steps[i].text) + 20, roomForPath);
         stepBoxes[i] = { x, y, w, h };
         x += w;
     }
@@ -205,9 +205,9 @@ void ListPath::paint (juce::Graphics& g)
         const bool here = i + 1 == steps.size();
         g.setFont (f);
         g.setColour (t.colour (here || stepBoxes[i].contains (mouse) ? C::ink : C::ink2));
-        g.drawText (steps[i].text, stepBoxes[i].withTrimmedRight (10), juce::Justification::centredLeft, true);
+        g.drawText (steps[i].text, stepBoxes[i].withTrimmedRight (16), juce::Justification::centredLeft, true);
         if (cut) { cut = false; g.setColour (t.colour (C::ink3)); g.drawText (juce::String::fromUTF8 ("\xE2\x80\xA6"), stepBoxes[i].withX (stepBoxes[i].getX() - 12).withWidth (12), juce::Justification::centredLeft); }
-        if (! here) { g.setColour (t.colour (C::ink3)); g.drawText ("/", stepBoxes[i].withLeft (stepBoxes[i].getRight() - 9), juce::Justification::centredLeft); }
+        if (! here) { g.setColour (t.colour (C::ink3)); g.drawText ("/", stepBoxes[i].withLeft (stepBoxes[i].getRight() - 12), juce::Justification::centredLeft); }
     }
     const auto bf = t.font (F::secondary, Weight::semibold);
     auto button = [&] (juce::Rectangle<float> r, const juce::String& text, const std::string& icon)
