@@ -1,5 +1,17 @@
 # SV-BETA-002: stereo width was not heard
 
+> **Correction, 23 December 2026 (D-59).** The owner still heard no significant difference in `3e40c8d6`. One statement below was **false**: "Edits and
+> A/B are heard while playing (after a pause of 0.12 s in the movement)".
+> - **What was wrong:** while the Width box was dragged with the mouse, the sound did not change at all. The value was set only when the mouse was
+>   let go. The same held for every box of the rack: gain, fades, tension, equaliser, vintage and pitch.
+> - **Why the test did not see it:** it sent the finished command `width 0` and never dragged the box. The pause of 0.12 s was real, but nothing reached it
+>   during a drag. A check in the window gallery even required the old behaviour ("sets 4,410 frames once, on release").
+> - **"A/B are heard" was also incomplete:** with the keys playing slices, B (Original) played the processed slice.
+> - **What holds:** the calculation, the preview, the export, bypass and the refusal on one channel. They are now measured at the device's two channels.
+>
+> Cause, correction, numbers and limits: [STEREO-WIDTH-ROOT-CAUSE.md](../STEREO-WIDTH-ROOT-CAUSE.md). **Not closed:** it waits for the reviewer and
+> for the owner's retest.
+
 State: **passed on Linux, macOS still to come**. Branch `integration-work/fix-B`, from `69787c12`. Implementation-reported (Linux; synthetic showcase samples).
 
 **Symptom.** Changing Width made no audible difference in the editor.

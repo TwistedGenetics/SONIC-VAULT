@@ -1,0 +1,52 @@
+diff --git a/app/gui/EditorHost.cpp b/app/gui/EditorHost.cpp
+index 3db79581..010c9b95 100644
+--- a/app/gui/EditorHost.cpp
++++ b/app/gui/EditorHost.cpp
+@@ -563,7 +563,7 @@ void EditorHost::noteOn (int note, int velocity)
+     if (plan.kind == editor::KeyPlan::Kind::slice)
+     {
+         s.recipe = slices[(std::size_t) plan.slice];
+-        if (hearsOriginal()) s.recipe = originalSlice (s.recipe);   // D-59: under B the keys play the original's slice, as Play does; it was the edit
++        if (false && hearsOriginal()) s.recipe = originalSlice (s.recipe);   // D-59: under B the keys play the original's slice, as Play does; it was the edit
+         s.audioKey = "slice " + recipe::recipeHash (s.recipe);
+     }
+     else if (! hearsOriginal() && c.refusals.empty())   // A · Processed, as Play does
+diff --git a/modules/sv_editor/gui/EditorWindowA.cpp b/modules/sv_editor/gui/EditorWindowA.cpp
+index 9470629a..40688824 100644
+--- a/modules/sv_editor/gui/EditorWindowA.cpp
++++ b/modules/sv_editor/gui/EditorWindowA.cpp
+@@ -442,7 +442,7 @@ void ParameterBody::mouseDrag (const juce::MouseEvent& e)
+     const double before = c.value;
+     c.value = c.drag (dragFrom, dy);
+     repaint();
+-    if (c.value != before && c.commit) { const auto set = c.commit; set (c.value); }   // rebuilds the cells: setCells keeps the drag
++    if (false && c.value != before && c.commit) { const auto set = c.commit; set (c.value); }   // rebuilds the cells: setCells keeps the drag
+ }
+ 
+ void ParameterBody::mouseUp (const juce::MouseEvent& e)
+@@ -458,7 +458,7 @@ void ParameterBody::mouseUp (const juce::MouseEvent& e)
+         const int i = dragging;
+         dragging = -1;
+         if (! dragged) beginTyping (i);
+-        else if (onDragging) onDragging (false);   // its values are set already
++        else { if (c.value != dragFrom && c.commit) c.commit (c.value); if (onDragging) onDragging (false); }
+         dragged = false;
+         repaint();
+         return;
+@@ -2291,7 +2291,6 @@ void EditorWindowA::mouseDrag (const juce::MouseEvent& e)
+         model.semitones = st;
+         model.cents = ct;
+         repaint();
+-        emit ({ "pitch", st, 0, fixed (ct, 0) });
+     }
+ }
+ 
+@@ -2302,7 +2301,7 @@ void EditorWindowA::mouseUp (const juce::MouseEvent& e)
+     if (pitchDrag >= 0)
+     {
+         pitchDrag = -1;
+-        if (std::exchange (pitchDragged, false)) emit ({ "value-drag", 0 });
++        if (std::exchange (pitchDragged, false)) { emit ({ "pitch", model.semitones, 0, fixed (model.cents, 0) }); emit ({ "value-drag", 0 }); }
+         return;
+     }
+     if (effectDrag >= 0 && e.mouseWasDraggedSinceMouseDown())

@@ -1,0 +1,165 @@
+# Stereo width: why no difference between narrow and wide was heard (SV-BETA-002, D-59 section 2)
+
+For the independent reviewer (ChatGPT). Implementation-reported, Linux, 23 December 2026. Base `3e40c8d6`, the build the owner tested. Correction:
+`05d7b15f` on `integration-work/d59-width`. **Not closed:** it waits for your review and the owner's retest.
+
+## 1. What is wrong, first
+| # | Fault | State |
+|---:|---|---|
+| 1 | **While the Width box was dragged with the mouse, the sound did not change.** The box showed 0 %, the device still got 200 %. The value was set only when the mouse was let go. A person who sweeps from narrow to wide and listens hears nothing during the sweep. The same held for all 13 boxes tried | Corrected for all of them |
+| 2 | With the keys playing slices, **B (Original) played the processed slice.** A/B gave no difference there, and the edit was presented as the original | Corrected |
+| 3 | **A file whose two channels are the same** takes 200 % and nothing changes. The window does not say so | Not corrected: a proposal (section 7) |
+| 4 | **A file with almost no side signal** takes 200 % and hardly changes. The window does not say so | The same proposal |
+| 5 | A loud, wide file at 200 % sends samples **above full scale** to the device: 31,118 samples, up to +3.2 dBFS, in our test file. The export dialogue reports clipping for integer formats; playback says nothing | The same proposal |
+
+**No processing fault was found.** The formula, the preview, the device output and the exported files agree.
+
+**Which of these the owner met is not proven.** Fault 1 is certain for anyone who listens while dragging. If the owner compared after letting go, the
+likeliest reason is the material (3 or 4). The file name and the way it was changed would settle it.
+
+## 2. How it was measured
+- The real model, sample editor and audition engine were run. The device is simulated, and what is kept is what it was given by
+  `AuditionEngine::process`: two channels, 44.1 kHz, volume 1. It is not the prepared clip, which is all that had been measured before.
+- The width was set as a person does it: typed into the box, or dragged with mouse events on the box.
+- Python then compared the device's channels with the signal's own formula, sample by sample, without the app's code: M = (L+R)/2 unchanged,
+  S = (L-R)/2 times the width.
+- Five generated files: two tones, a wide pad, a narrow break, two identical channels, and a loud side. A long pad and a file of one channel as well.
+
+## 3. The audio
+| Width | Side at the device, share of the original's | Left and right | Device against the formula, largest difference | Export (32-bit float) against device |
+|---:|---:|---|---:|---|
+| 0 % | 0.00000 | identical, sample for sample | 0 | identical |
+| 25 % | 0.25000 | | 3.0e-8 | identical |
+| 50 % | 0.50000 | | 3.0e-8 | identical |
+| 100 % | 1 | the original, bit for bit | 0 | identical |
+| 150 % | 1.50000 | | 6.0e-8 | identical |
+| 200 % | 2.00000 | doubled before any clipping | 6.0e-8 | identical |
+
+The file dragged out (24 bit, dithered) is within 1.2e-7 of the formula at 200 %.
+
+**DSP-Lab**, unchanged (commit `0195b443`, configuration 1.0.0, no overrides), measured the level of each channel of the two-tone file, at the device
+and in the export: 12 of 12 files pass at 0.01 dB. It has no stereo measurement (its limitation LIM-12), so mid, side and correlation are **our own
+reference, not DSP-Lab's**.
+
+| Width | Expected, each channel | DSP-Lab, device L / R | DSP-Lab, export L / R |
+|---:|---:|---:|---:|
+| 0 % | -13.4679 dBFS | -13.4679 / -13.4679 | -13.4679 / -13.4679 |
+| 25 % | -13.4005 | -13.4005 / -13.4005 | -13.4005 / -13.4005 |
+| 50 % | -13.2046 | -13.2046 / -13.2046 | -13.2046 / -13.2046 |
+| 100 % | -12.4988 | -12.4988 / -12.4988 | -12.4988 / -12.4988 |
+| 150 % | -11.5297 | -11.5297 / -11.5297 | -11.5297 / -11.5297 |
+| 200 % | -10.4576 | -10.4576 / -10.4576 | -10.4576 / -10.4576 |
+
+## 4. Every hypothesis
+| Hypothesis | Result | Evidence |
+|---|---|---|
+| The engine or the output path mixes to mono | Excluded | Section 3; also a unit test of `AuditionEngine` |
+| Gain compensation hides the change | Excluded | There is none; the middle keeps its level |
+| Dragging the box | **Proven fault** | Fault 1 |
+| A typed value, stopped or playing | Excluded | Heard, formula exact |
+| Mouse wheel | Not applicable | The boxes do not react to the wheel |
+| A/B with Play | Excluded | B is the original, A the edit, both while playing |
+| A/B with the slice keys | **Proven fault** | Fault 2 |
+| Stage off and on | Excluded | Off is the original's side; on is back at 200 % |
+| Two width stages, wrong one changed | Excluded | Each box sets its own; 200 % then 50 % is the original |
+| Width after the equaliser or the vintage stage, or before the vintage stage | Excluded | At 0 % both channels are identical in each order |
+| An older clip from the cache | Excluded | Each width gave its own output; a key pressed again has the new width |
+| A key held down | As designed | It keeps the width it was pressed with, until the next press (lead, 23 December) |
+| Save and open again | Excluded | The width is there, and the output is right |
+| Export, drag-out | Excluded | Section 3 |
+| One channel | Excluded | Refused by name; nothing is exported |
+| Little side signal in the material | **Proven to matter** | Section 5. Whether it was the owner's case is not decidable here |
+| Two identical channels | **Proven: nothing happens, nothing is said** | Fault 3 |
+| A device that opens with one channel | Not decidable here | The engine then gives the left channel only (unit test): 0 % and 200 % still differ, but no width can be heard |
+| macOS "Play stereo audio as mono", a headset in call mode, close loudspeakers | Not decidable here | Outside the app |
+
+## 5. The material decides how much can be heard
+Side below or above the middle, in dB (RMS), and the correlation of left and right.
+
+| File | 0 % | 25 % | 50 % | 100 % | 150 % | 200 % | Correlation, 100 % to 200 % |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Wide pad (ours) | none | -14.2 | -8.1 | -2.1 | +1.4 | +3.9 | 0.24 to -0.42 |
+| Real stereo drums (r8brain's test file) | none | -24.2 | -18.1 | -12.1 | -8.6 | -6.1 | 0.89 to 0.61 |
+| Narrow break (ours) | none | -36.0 | -30.0 | -24.0 | -20.5 | -18.0 | 0.99 to 0.97 |
+| Identical channels | none | none | none | none | none | none | 1 to 1 |
+
+200 % always adds 6 dB to the side. In the narrow break that is still 18 dB below the middle, and the level of the whole changes by 0.05 dB. **That such a
+change is hard to hear is our expectation, not a listening test.** We have one real stereo drum recording; the breaks here are generated.
+
+## 6. The correction, and its proof
+- Each value is set as the box moves. The sound follows after the short pause that was there already (0.12 s), with the mouse still down.
+- One undo step for a drag, and none for a drag that ends where it began.
+- On a 45 s file, 60 values with one pause asked for 1 render (the check allows up to 4); the last value is what plays. The spectrogram is rendered once, when the box is let go.
+- Typed values, the recipe, the export and what is saved are as before. Escape did nothing during a drag, and still does nothing.
+- One small change: a drag that ends where it began now empties Redo, because its first value was already a change.
+
+**It fails on the old behaviour.** The final self-test was run with the old behaviour put back: 18 checks in the app and
+15 of the 127 measured rows failed (the held width, the 13 boxes, the slice key under B, and the long file's renders in the app). With the correction,
+none fail. What was put back is in [width-raw/old-behaviour.patch.txt](width-raw/old-behaviour.patch.txt).
+
+| Dragged with the mouse while playing | Heard while held: old | Now |
+|---|---|---|
+| Width; gain; fade in and out; tension in and out | no | yes |
+| Equaliser frequency, gain and Q | no | yes |
+| Vintage drive and mix | no | yes |
+| Pitch, semitones and cents | no | yes |
+| Start and End markers | yes | yes |
+
+A slice marker and the sensitivity slider were also dragged with the mouse: each moves, in one undo step at most.
+
+**Other checks that send a finished command where a person drags:** the region in `EditorFixesSelfTest.cpp` (lines 142, 170) and `Main.cpp` (3550), and the
+gain in `EditorFixesSelfTest.cpp` (253, 638, 699, 712). They stay, as they test other things; the real drags are now in the width self-test.
+
+## 7. Proposal, not built: let a person see it
+It waits for the owner's approval. Text and sketch only.
+
+    | Width                                      |
+    |  200 %     Side  -18 dB below the middle   |     a reading of the result, made with the render
+    |            [####------------------]        |     more bar: more side
+    | (i) This file has almost no stereo signal. |     when the side is more than about 20 dB below
+    |     Width will hardly be heard.            |     the middle; the limit is to be decided
+
+- Identical channels: "Both channels are the same. Width changes nothing."
+- Clipping: "Peaks 3.2 dB above full scale: they are clipped when played or exported to 16 or 24 bit. Lower the gain."
+
+## 8. For the owner: three steps
+Files made by us, with `make_width_audio.py listen DIR`; audio is not kept in the repository, so they are handed over separately. Use headphones.
+1. **Width 1 - strong side.** Add Stereo width, press Repeat and Play. **Drag** the box slowly from 100 % to 0 % and hold it: the high pulsing tone must
+   disappear while you still hold the mouse. Drag to 200 %: it comes back louder (6 dB more than at 100 %).
+2. **Width 2 - break with a weak side.** The same. At 0 % and 200 % only the hats change a little. That is right for this file.
+3. **Width 3 - identical channels.** The same. Nothing may change at any width.
+
+| File | Side against the middle at 0 / 100 / 200 % | Level of the whole at 0 / 200 %, against 100 % |
+|---|---|---|
+| Width 1 | none / -3.1 / +3.0 dB | -1.7 / +3.0 dB: clearly different |
+| Width 2 | none / -24.0 / -18.0 dB | -0.02 / +0.05 dB: almost the same |
+| Width 3 | none / none / none | no change |
+
+If step 1 works, the app is right, and your own file decides how much there is to hear. If nothing changes in step 1, tell us which output you use.
+
+## 9. Checks and raw results
+Failures first. Of the 828 tests of the Linux app build, **4 fail, all four known and kept failing on purpose**: the key method (key/0.3.0), the two S-5
+stretcher rows, and the AI/DSP port report. None is about width.
+
+| Run | Code | In the app | Measured rows | DSP-Lab |
+|---|---|---|---|---|
+| `before` | `9abc1912` and the measuring hook | 1 failure | 3 of 111 fail | not run |
+| `old` | `da6db61c`: no correction, more boxes tested | 1 failure | 16 of 126 fail | not run |
+| `old-behaviour` | the final test, old behaviour put back | 18 failures | 15 of 127 fail | 12 of 12 pass |
+| `final` | the code of `05d7b15f` | 0 failures, 233 ok | 0 of 127 fail | 12 of 12 pass |
+
+The 16th failure in `old` was the Start marker. It was a fault of our measurement (a capture that was too short), not of the app: the marker code has not
+changed, and it passes on the old behaviour with a longer capture.
+
+The app's other self-tests (editor, integration, selection, export, MIDI) also pass on the final build: 0 failures. A real CoreMIDI port was not run.
+One check in the window gallery had required "sets once, on release". It now requires "while the mouse is still down, one undo step".
+
+Raw results: [width-raw](width-raw). The width self-test does not run in CI yet; that change belongs to the lead.
+
+Commands (from `tests/dsp/width/`): `make_width_audio.py test DIR`; `SonicVault --width-selftest OUT --db FILE --peaks FILE`;
+`measure_width_output.py OUT DIR`; `dsplab_width.py OUT --dsp-lab-bin DIR`; `material.py FILE...`.
+
+## 10. Limits
+- Linux and a simulated device. No macOS, no sound card, no listening.
+- Generated signals, and one real stereo recording. That recording is not in our repository (r8brain-free-src, MIT licence).
+- The boxes were compared by loudness over time and spectrum. That shows that the held sound is the final one, not that the change is free of clicks.

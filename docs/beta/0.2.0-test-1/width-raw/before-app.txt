@@ -1,0 +1,87 @@
+ok    width is accepted on a file of two channels
+ok    the width box of effect 1 takes 0 %
+ok    export W1-0
+ok    the width box of effect 1 takes 25 %
+ok    export W1-25
+ok    the width box of effect 1 takes 50 %
+ok    export W1-50
+ok    the width box of effect 1 takes 100 %
+ok    export W1-100
+ok    the width box of effect 1 takes 150 %
+ok    export W1-150
+ok    the width box of effect 1 takes 200 %
+ok    export W1-200
+ok    width is accepted on a file of two channels
+ok    the width box of effect 1 takes 0 %
+ok    export W2-0
+ok    the width box of effect 1 takes 25 %
+ok    export W2-25
+ok    the width box of effect 1 takes 50 %
+ok    export W2-50
+ok    the width box of effect 1 takes 100 %
+ok    export W2-100
+ok    the width box of effect 1 takes 150 %
+ok    export W2-150
+ok    the width box of effect 1 takes 200 %
+ok    export W2-200
+ok    width is accepted on a file of two channels
+ok    the width box of effect 1 takes 0 %
+ok    export W3-0
+ok    the width box of effect 1 takes 25 %
+ok    export W3-25
+ok    the width box of effect 1 takes 50 %
+ok    export W3-50
+ok    the width box of effect 1 takes 100 %
+ok    export W3-100
+ok    the width box of effect 1 takes 150 %
+ok    export W3-150
+ok    the width box of effect 1 takes 200 %
+ok    export W3-200
+FINDING  a file with almost no side takes width 200 % and nothing says how little there is to widen
+ok    width is accepted on a file of two channels
+ok    the width box of effect 1 takes 0 %
+ok    export W4-0
+ok    the width box of effect 1 takes 25 %
+ok    export W4-25
+ok    the width box of effect 1 takes 50 %
+ok    export W4-50
+ok    the width box of effect 1 takes 100 %
+ok    export W4-100
+ok    the width box of effect 1 takes 150 %
+ok    export W4-150
+ok    the width box of effect 1 takes 200 %
+ok    export W4-200
+FINDING  a file whose two channels are the same takes width 200 % and nothing says that it changes nothing
+ok    width is accepted on a file of two channels
+ok    the width box of effect 1 takes 0 %
+ok    export W5-0
+ok    the width box of effect 1 takes 25 %
+ok    export W5-25
+ok    the width box of effect 1 takes 50 %
+ok    export W5-50
+ok    the width box of effect 1 takes 100 %
+ok    export W5-100
+ok    the width box of effect 1 takes 150 %
+ok    export W5-150
+ok    the width box of effect 1 takes 200 %
+ok    export W5-200
+ok    the width box of effect 1 takes 200 %
+FAIL  while the mouse still holds the width at 0 %, the sound follows (the box shows 0 %)
+ok    the drag sets the width to 0 %
+ok    one undo takes the whole drag back
+ok    the width box of effect 1 takes 200 %
+ok    the width box of effect 2 takes 50 %
+ok    two width stages: each box sets its own
+ok    the width box of effect 2 takes 0 %
+ok    the width box of effect 1 takes 0 %
+ok    the width box of effect 2 takes 0 %
+ok    the width box of effect 2 takes 0 %
+ok    the width box of effect 1 takes 0 %
+ok    the width box of effect 1 takes 200 %
+ok    the width box of effect 1 takes 0 %
+ok    the width box of effect 1 takes 0 %
+ok    the width is saved
+ok    opened again, the width is what was saved
+ok    one channel: width is refused by name: Your edit cannot be played, exported or dragged out: stereo width applies to two channels; stage 6 has 1. Play and the keys give the ORIGINAL until that stage is switched off or undone.
+ok    one channel: nothing is exported as if it were widened
+width self-test: 1 failure(s)

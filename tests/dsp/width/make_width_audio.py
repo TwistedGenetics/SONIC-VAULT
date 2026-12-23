@@ -48,10 +48,10 @@ if __name__ == "__main__":
         wav(d / "W7 Long Pad.wav", 0.4 * pad(21, (110, 165), 45.0), 0.4 * pad(22, (110, 165), 45.0))
     else:
         # 1, a strong side: a tone in the middle, and another in the side that comes and goes twice a second.
-        on = np.convolve((np.sin(2 * np.pi * 2 * t(6)) > 0).astype(float), np.ones(441) / 441, "same")
-        m, s = ends(0.2 * np.sin(2 * np.pi * 220 * t(6))), ends(0.2 * np.sin(2 * np.pi * 880 * t(6)) * on); wav(d / "Width 1 - strong side.wav", m + s, m - s)
+        on = np.convolve((np.sin(2 * np.pi * 2 * t(4)) > 0).astype(float), np.ones(441) / 441, "same")
+        m, s = ends(0.2 * np.sin(2 * np.pi * 220 * t(4))), ends(0.2 * np.sin(2 * np.pi * 880 * t(4)) * on); wav(d / "Width 1 - strong side.wav", m + s, m - s)
         # 2, a break with a weak side, as many breaks have: hats and room 24 dB below the middle.
-        m, s = drums(-24, bars=4, bpm=172); wav(d / "Width 2 - break with a weak side.wav", m + s, m - s)
+        m, s = drums(-24, bars=2, bpm=172); wav(d / "Width 2 - break with a weak side.wav", m + s, m - s)
         # 3, two channels that are the same.
         wav(d / "Width 3 - identical channels.wav", m, m)
     print(*(p.name for p in sorted(d.glob("*.wav"))), sep="\n")

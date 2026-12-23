@@ -1,0 +1,60 @@
+ok    the library's files are hashed before the test (12 files)
+ok    the selection can be exported to the chosen folder (every check passed)
+ok    the plan copies the original and renders the virtual sample
+ok    the plan says that the MPC program's hardware compatibility is unverified
+ok    the SFZ and MPC programs are planned
+rendered export-01-settings.png (1600 x 976)
+ok    pack QA checked both items of the plan
+rendered export-05-pack-qa.png (1600 x 976)
+ok    previews: the virtual sample was rendered through C4 into the render store (C6), as the export will write it
+ok    previews: level matched by RMS, the render 6 dB quieter is brought up by 6.000 dB (expected 6.000)
+ok    previews: the file as exported plays (B)
+ok    previews: switching to the source (A) keeps playing
+ok    previews: every file of the library is unchanged after the preview and the A/B switch (rule 1)
+rendered export-04-previews.png (1600 x 976)
+ok    a destination inside the library is refused while planning (destination_inside_library)
+ok    pressing Export shows the refusals, not a running export
+rendered export-02-refusals.png (1600 x 976)
+ok    Export starts the job on a worker; the sheet shows its progress and Stop
+rendered export-04-progress.png (1600 x 976)
+rendered export-06-report.png (1600 x 976)
+ok    the export completed (completed)
+ok    the app's validation read every written file back and every check passed: 5 files read back: 5 passed, 0 checks failed, 0 errors
+ok    five files were read back: the break, the virtual sample, two programs and the manifest
+ok    the export reused the preview's render from the render store (C6): no second render
+ok    the original was copied byte for byte (SHA-256 equal to the source's)
+ok    the source and the rendered virtual sample decode
+ok    the render has the source's rate, channels and length (249165 frames)
+ok    the render is the source reversed at -6 dB, sample by sample (largest difference 4.55e-05, within the word length's dither; limit 1e-3)
+ok    the MPC program says in the file that its hardware compatibility is unverified
+ok    the manifest marks the MPC program's hardware compatibility as unverified
+ok    the job is recorded in the library (export_jobs: completed, with its validation)
+ok    both items are recorded as done (export_items)
+ok    the job's render-store pins were released (cache_pins mirrored; ADR-0028)
+ok    the render is mirrored into cache_entries
+ok    the kit (one sample per pad) can be exported with an SFZ program
+ok    pad 1 has two velocity layers (1-63, 64-127) and the kit can still be exported
+rendered export-03-kit-builder.png (1600 x 976)
+ok    a sample dropped on pad 10 of the kit builder becomes its layer
+rendered export-03-kit-drop.png (1600 x 976)
+ok    a file outside every library is refused, and the kit builder says so
+ok    Remove layer takes the dropped sample off pad 10 again
+ok    kit pads: every file of the library is unchanged after the drops (rule 1)
+ok    an MPC program refuses a round robin (the cycle mode is not known from public sources): an error, never a silent change
+rendered export-03-kit-builder-mpc-refused.png (1600 x 976)
+ok    the MPC kit can be exported, marked hardware compatibility unverified
+ok    the kit was exported and read back (11 files read back: 11 passed, 0 checks failed, 0 errors)
+ok    the kit's MPC drum program holds pad 1's two velocity layers
+rendered export-08-sidebar-export.png (1600 x 976)
+ok    right-click > Export... on a pack project in the sidebar opens the export sheet
+ok    the sheet exports that pack project (and keeps its previews for it)
+ok    an export whose destination is gone is reported as failed, with its reason: failed, destination_missing
+ok    the sheet says so: "Export ended: ", state "Failed"
+ok    the failed export left every file of the library unchanged (rule 1)
+ok    and no pack was written
+ok    the job is recorded as failed in the library
+rendered export-09-failed-report.png (1600 x 976)
+ok    the Pack builder tab shows the export panel (no placeholder message)
+rendered export-07-pack-builder-tab.png (1600 x 976)
+ok    every file of the library is unchanged after the exports (12 files; rule 1)
+export self-test: 47 of 47 checks passed
