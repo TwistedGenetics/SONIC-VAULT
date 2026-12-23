@@ -117,7 +117,7 @@ struct SaveAndAddSelfTest::Impl
     std::function<void (int)> done;
     std::unique_ptr<AppModel> m;
     Window w;
-    int checks = 0, failures = 0;
+    int checks = 0, failures = 0, notRun = 0;
     std::atomic<bool> stopping { false };
     std::thread worker;
 
@@ -147,6 +147,16 @@ struct SaveAndAddSelfTest::Impl
         std::fflush (stdout);
         ++checks;
         if (! ok) ++failures;
+    }
+    static juce::Rectangle<int> wholeDisplay() { return juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->totalArea; }
+    /** Something this display is too small for: said and counted, never as ok. Only what `anywhere` names may be left out on a laptop's display. */
+    void cannotRun (const std::string& what, const std::string& needs, bool anywhere = false)
+    {
+        const auto d = wholeDisplay();
+        if (! anywhere && d.getWidth() >= 1512 && d.getHeight() >= 982) { check (false, what + " (this display has room for it)"); return; }
+        std::fprintf (stdout, "not run: the display is %d x %d, this needs %s: %s\n", d.getWidth(), d.getHeight(), needs.c_str(), what.c_str());
+        std::fflush (stdout);
+        ++notRun;
     }
     void settle() { (void) until ([this] { return ! m->scanRunning() && ! m->countsBusy(); }, "the counts", 60000); juce::Thread::sleep (60); }
 
@@ -491,11 +501,19 @@ void SaveAndAddSelfTest::Impl::steps()
     on ([&]
     {
         w.window->setTopLeftPosition (0, 0);
-        w.window->setSize (1300, 1000);
         const auto display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userBounds.toNearestInt();
+        w.window->setSize (1300, std::min (1000, display.getHeight()));       // its folders are on the display
         const auto lists = w.main->localAreaToGlobal (juce::Rectangle<int> (0, 0, w.main->sidebarView().getRight(), w.main->getHeight()));
         const auto beside = EditorHost::placeFor (display, lists), laptop = EditorHost::placeFor ({ 0, 25, 1440, 850 }, { 0, 53, 310, 800 }), wide = EditorHost::placeFor ({ 0, 25, 1728, 1050 }, { 0, 53, 310, 950 });
-        check (beside.getX() >= lists.getRight() && display.contains (beside), "a window of its own opens beside the folder lists where the display has room");
+        const int needed = lists.getRight() + W::dockedMinimumWidth;
+        if (display.getRight() >= needed && display.getHeight() >= W::dockedMinimumHeight + 40)
+            check (beside.getX() >= lists.getRight() && display.contains (beside), "a window of its own opens beside the folder lists where the display has room");
+        else
+        {
+            cannotRun ("a window of its own opens beside the folder lists", std::to_string (needed) + " points of width and " + std::to_string (W::dockedMinimumHeight + 40) + " of height", true);
+            check (beside.getWidth() >= W::dockedMinimumWidth && beside.getHeight() >= W::dockedMinimumHeight && beside.getX() == std::max (display.getX(), display.getRight() - beside.getWidth()),
+                   "without that room it has its smallest whole layout, at the display's right edge or, wider than the display, from its left edge");
+        }
         check (laptop.getRight() == 1440 && laptop.getWidth() == W::dockedMinimumWidth && wide.getX() == 310 && wide.getRight() == 1728,
                "on a display 1728 wide it is clear of them; on one 1440 wide it is as narrow as it can be, at the right edge, over " + std::to_string (310 - laptop.getX()) + " points of them");
         editor()->setBounds (beside);
@@ -515,7 +533,32 @@ void SaveAndAddSelfTest::Impl::steps()
         check (itemsIn ("Breaks") == itemsBefore, "in its own window: Undo takes it back");
         w.main->groupsPanel()->reveal (breaks);
     });
+    // On a small display the editor covers the folder: it is moved aside, the shortest way that leaves the folder and the tile in view.
+    bool dragged = false, reachable = true;
     on ([&]
+    {
+        auto& g = *w.main->groupsPanel();
+        const auto to = g.localPointToGlobal (g.rowBounds (breaks).toFloat().getCentre());
+        const auto e = editor()->getScreenBounds();
+        if (! e.toFloat().contains (to)) return;
+        const auto shown = wholeDisplay().toFloat().reduced (4);
+        const auto tileAt = ew().wavTile().localPointToGlobal (ew().wavTile().getLocalBounds().toFloat().getCentre()) - e.getPosition().toFloat();
+        std::optional<juce::Point<int>> best;
+        for (int x = wholeDisplay().getX() - e.getWidth() + 200; x <= wholeDisplay().getRight() - 200; x += 10)
+            for (int y = wholeDisplay().getY() + 40; y <= wholeDisplay().getBottom() - 60; y += 10)
+            {
+                const juce::Point<int> p (x, y);
+                if (! shown.contains (to) || ! shown.contains (p.toFloat() + tileAt) || e.withPosition (p).expanded (4).toFloat().contains (to)) continue;
+                if (! best || p.getDistanceFrom (e.getPosition()) < best->getDistanceFrom (e.getPosition())) best = p;
+            }
+        reachable = best.has_value();
+        if (! best) return;
+        editor()->setTopLeftPosition (editor()->getPosition() + (*best - e.getPosition()));
+        std::printf ("the editor covers the folder on this display: moved aside from %d,%d to %d,%d\n", e.getX(), e.getY(), best->x, best->y);
+    });
+    juce::Thread::sleep (250);
+    if (! reachable) cannotRun ("from its own window the tile is dragged onto a folder in the main window", "room for the folder and the editor's tile side by side");
+    else on ([&]
     {
         auto& g = *w.main->groupsPanel();
         auto& tile = ew().wavTile();
@@ -526,8 +569,9 @@ void SaveAndAddSelfTest::Impl::steps()
     juce::Thread::sleep (250);
     on ([&]
     {
-        check (itemsIn ("Breaks") == itemsBefore + 1, "from its own window the tile is dragged onto a folder in the main window");
-        m->undo();
+        dragged = itemsIn ("Breaks") == itemsBefore + 1;
+        if (reachable) check (dragged, "from its own window the tile is dragged onto a folder in the main window");
+        if (dragged) m->undo();                                              // else it would take back an earlier step
         check (itemsIn ("Breaks") == itemsBefore, "(taken back)");
         w.window->setSize (1720, 1040);
     });
@@ -932,7 +976,7 @@ SaveAndAddSelfTest::SaveAndAddSelfTest (fs::path out, MakeWindow make, std::func
     {
         p->steps();
         p->on ([p] { p->stop(); });
-        std::printf ("%d check(s) failed of %d\n", p->failures, p->checks);
+        std::printf ("%d check(s) failed of %d%s\n", p->failures, p->checks, p->notRun > 0 ? ("; " + std::to_string (p->notRun) + " not run on this display").c_str() : "");
         std::fflush (stdout);
         juce::MessageManager::callAsync ([done = p->done, rc = p->failures == 0 && p->checks > 0 ? 0 : 1] { done (rc); });
     });

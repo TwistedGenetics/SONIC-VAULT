@@ -237,10 +237,12 @@ void EditorHost::fitDisplay()
     if (d == nullptr || isFullScreen()) return;
     const float k = juce::Desktop::getInstance().getGlobalScaleFactor() / getDesktopScaleFactor();   // the app's units to this window's
     const auto area = (d->userBounds.toFloat() * k).toNearestInt();
-    if (getWidth() > area.getWidth() || getHeight() > area.getHeight())
+    // never below the smallest layout: on a display smaller than that the window is larger than the display, as when it opens, and is moved
+    const auto room = area.withSize (juce::jmax (area.getWidth(), W::dockedMinimumWidth), juce::jmax (area.getHeight(), W::dockedMinimumHeight));
+    if (getWidth() > room.getWidth() || getHeight() > room.getHeight())
     {
         const juce::ScopedValueSetter<bool> own (placing, true);
-        setBounds (getBounds().constrainedWithin (area));
+        setBounds (getBounds().constrainedWithin (room));
         placedAt = juce::Time::getMillisecondCounter();
     }
 }

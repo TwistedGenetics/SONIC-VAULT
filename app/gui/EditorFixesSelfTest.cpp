@@ -632,7 +632,11 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
                 check (d != nullptr && (d->userBounds.toFloat() * (global / scale)).expanded (1.0f).contains (host->getBounds().toFloat()), "43 b: at 115 % the editor window opens inside the display" + where);
             else
                 std::printf ("NOT TESTED  43 b: this display is smaller than the editor's layout at 100 %%%s\n", where.c_str());
-            check (win().getWidth() >= W::minimumWidth && allInside (win(), win(), out1), "43 b: at 115 % every visible control is inside the window" + (out1.empty() ? std::string() : ": not " + out1));
+            // D-61: the smallest layout is 1220 x 748; the usual one is still due wherever the display holds it
+            const bool usual = dw >= (float) W::minimumWidth && dh - 32 >= (float) (W::minimumHeight - W::titleBarHeight);
+            const bool whole = win().getWidth() >= (usual ? W::minimumWidth : W::dockedMinimumWidth) && win().getHeight() >= W::dockedMinimumHeight;
+            const bool inside = allInside (win(), win(), out1);
+            check (whole && inside, "43 b: at 115 % every visible control is inside the window (" + std::to_string (win().getWidth()) + " x " + std::to_string (win().getHeight()) + ")" + (out1.empty() ? std::string() : ": not " + out1));
             snapshot ("fix-larger-interface.png");
             host.reset();
             juce::Desktop::getInstance().setGlobalScaleFactor (1.0f);
