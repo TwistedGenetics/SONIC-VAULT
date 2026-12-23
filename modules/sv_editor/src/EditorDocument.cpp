@@ -65,7 +65,7 @@ DecodedSource EditorDocument::prepare (std::shared_ptr<const render::SourcePcm> 
 }
 
 Result<std::unique_ptr<EditorDocument>> EditorDocument::open (db::Database& database, SourceInfo info, DecodedSource decoded,
-                                                              std::optional<std::int64_t> virtualId)
+                                                              std::optional<std::int64_t> virtualId, OpenRule rule)
 {
     auto pcm = decoded.pcm;
     if (! pcm) return Error { "source_unreadable", "the source is not decoded" };
@@ -74,9 +74,9 @@ Result<std::unique_ptr<EditorDocument>> EditorDocument::open (db::Database& data
     doc->waveLevels = decoded.levels;
     if (! virtualId)
     {
-        auto existing = doc->store.virtualSamplesOf (doc->src.sampleId);
-        if (! existing) return existing.error();
-        if (! existing->empty()) virtualId = existing->front().id;
+        auto opening = chooseOpening (database, doc->src.sampleId, std::nullopt, rule);
+        if (! opening) return opening.error();
+        virtualId = opening->virtualId;
     }
     recipe::Recipe r;
     if (virtualId)
@@ -105,6 +105,15 @@ Result<std::unique_ptr<EditorDocument>> EditorDocument::open (db::Database& data
     doc->ctl->setOpenedLabel (doc->current ? "Opened version " + std::to_string (doc->saved.empty() ? 1 : doc->saved.front().seq)
                                            : std::string ("New virtual sample"));
     return doc;
+}
+
+Result<Opening> chooseOpening (db::Database& database, std::int64_t sourceSampleId, std::optional<std::int64_t> virtualId, OpenRule rule)
+{
+    auto of = RecipeStore (database).virtualSamplesOf (sourceSampleId);
+    if (! of) return of.error();
+    Opening o { virtualId, *std::move (of) };
+    if (! o.virtualId && rule == OpenRule::newestVariation && ! o.variations.empty()) o.virtualId = o.variations.front().id;
+    return o;
 }
 
 Result<void> EditorDocument::reloadVersions()
