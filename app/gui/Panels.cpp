@@ -1012,7 +1012,7 @@ void Sidebar::mouseMove (const juce::MouseEvent& e)
     for (int i = 0; i < (int) items.size(); ++i)
     {
         const float h = (float) rowHeight (items[(size_t) i]);
-        if (e.position.y >= y && e.position.y < y + h && e.y >= headingHeight()) { row = i; break; }
+        if (e.position.y >= y && e.position.y < y + h && (headingHeight() == 0 || e.y >= headingHeight())) { row = i; break; }
         y += h;
     }
     const int button = headingHeight() == 0 ? 0 : addButton().contains (e.getPosition()) ? 1 : moreButton().contains (e.getPosition()) ? 2 : 0;
@@ -1043,7 +1043,7 @@ Sidebar::~Sidebar()
 
 std::optional<NodeRow> Sidebar::nodeRowAt (float py, bool wholeRow) const
 {
-    if (py < (float) headingHeight()) return std::nullopt;
+    if (headingHeight() > 0 && py < (float) headingHeight()) return std::nullopt;
     float y = organisationTop();
     for (const auto& it : const_cast<AppModel&> (model).tree())
     {
@@ -1244,7 +1244,7 @@ void Sidebar::itemDropped (const SourceDetails& d)
 
 const TreeItem* Sidebar::itemAt (float py) const
 {
-    if (py < (float) headingHeight()) return nullptr;
+    if (headingHeight() > 0 && py < (float) headingHeight()) return nullptr;
     const auto& t = theme();
     float y = model.organisationSidebar() ? organisationTop() : t.size (S::treeTop) - scroll;
     for (const auto& it : const_cast<AppModel&> (model).tree())
