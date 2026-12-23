@@ -484,7 +484,16 @@ void MainComponent::resized()
     browserPanel.setBounds (r);
     if (packBuilder) { packBuilder->setVisible (editor == nullptr); packBuilder->setBounds (phaseArea); }   // Stream F hook (D-51)
     if (measure) measure->place (browserPanel.getBounds());
-    for (auto* d : { sidebarDivider.get(), inspectorDivider.get(), rackDivider.get(), halvesDivider.get() }) d->toFront (false);
+    for (auto* d : { sidebarDivider.get(), inspectorDivider.get(), rackDivider.get(), halvesDivider.get() })
+    {
+        // Over the panels, and under a dialogue or menu that covers the window.
+        juce::Component* overlay = nullptr;
+        for (auto* c : getChildren())
+            if (c != packBuilder.get() && c != measure.get() && c != editor && c != groups.get() && c != collections.get() && dynamic_cast<Divider*> (c) == nullptr
+                && c != &top && c != &rail && c != &sidebar && c != &browserPanel && c != &lowerBrowser && c != &upperPath && c != &lowerPath && c != &inspectorPanel
+                && c != &rack && c != &audition) { overlay = c; break; }
+        if (overlay != nullptr) d->toBehind (overlay); else d->toFront (false);
+    }
     if (editor != nullptr) editor->setBounds (editorRoom);
     if (editorRoom != roomBefore && onEditorAreaChanged) onEditorAreaChanged();
 }

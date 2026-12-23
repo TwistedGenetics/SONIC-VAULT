@@ -1733,7 +1733,6 @@ void Browser::paint (juce::Graphics& g)
         }
         const auto& m = model.manualInfo();
         juce::String note = m->collection ? juce::String::fromUTF8 ("Order is yours: drag rows, or press \xE2\x8C\xA5\xE2\x8C\x98\xE2\x86\x91 / \xE2\x86\x93. Sorting by a column shows a sorted view without changing the saved order.")
-                                          : model.groupsBelow() ? juce::String ("Drag rows by the handle to change the order. Drop samples from a library here to add them; the files stay where they are.")
                                           : juce::String ("Drag rows to change the order. Drag from here or from any library into a folder in the sidebar to add a reference.");
         const auto last = itemBounds (n - 1);
         g.setColour (t.colour (C::ink2));

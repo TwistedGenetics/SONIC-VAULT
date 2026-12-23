@@ -289,6 +289,16 @@ void ListsSelfTest::Impl::measure()
     timed ("a rating with Groups closed", [&] { clickRow (L, 1); m->setRating (*m->selectedId(), 3); });
     timed ("a refresh with Groups closed", [&] { m->refresh (true); });
     timed ("Groups opened", [&] { main->groupsPanel()->setOpen (true); });
+    // The window of 3e40c8d6, with the same library: what was there before.
+    on ([&] { main->setGroupsArea (false); });
+    juce::Thread::sleep (300);
+    settle();
+    timed ("area off: a refresh, as after a scan", [&] { m->refresh (true); });
+    timed ("area off: a click", [&] { clickRow (L, 2); });
+    timed ("area off: a rating", [&] { m->setRating (*m->selectedId(), 4); });
+    timed ("area off: its Undo", [&] { m->undo(); });
+    timed ("area off: the folder of 3,000 shown", [&] { m->setSource (sourceOfNode (*m, folders[0])); });
+    timed ("area off: a refresh there", [&] { m->refresh (true); });
 }
 
 void ListsSelfTest::Impl::steps()
@@ -409,14 +419,25 @@ void ListsSelfTest::Impl::steps()
         event (to, 0);
     });
     settle();
-    if (three.size() != 3) { check (false, "three samples chosen above: the steps after this need them"); return; }
+    juce::Thread::sleep (300);                                   // JUCE takes the picture of a finished drag away at its next 200 ms tick
+    // From here on every group of steps makes the state it needs, so that one that failed hides nothing after it.
+    bool droppedOk = false;
     on ([&]
     {
         const auto s = see (G);
+        droppedOk = three.size() == 3 && s.ids.size() == 3;
         check (std::set<std::int64_t> (s.ids.begin(), s.ids.end()) == std::set<std::int64_t> (three.begin(), three.end()) && see (L).count == all, "dropped on the lower samples: all 3 are in the folder shown there, the library is unchanged");
         juce::String said;
         dropFiles (filesOf ({ a[9] }), middle (main->browser()));
         check (see (L).count == all && see (G).count == 3, "files dropped on the library's samples change nothing");
+        if (! droppedOk)
+        {
+            main->showInGroups (amen);
+            three = { a[4], a[6], a[8] };
+            m->organise ("self-test", [&]() -> sv::Result<void> { Ids there; if (auto items = m->organisation().items (virt::NodeId { amen })) for (auto& i : *items) there.push_back (i.itemId);
+                                                                 return there.empty() ? sv::Result<void>() : m->organisation().removeItems (there); });
+            put (amen, three);
+        }
         dropFiles (filesOf ({ three[0], a[9] }), middle (main->groupsBrowser()), &said);
         check (see (G).count == 4 && said.contains ("1 is already there"), "files from outside dropped below: the new one is added, the one that is there is skipped, and that is said: " + said.toStdString());
         m->undo();
@@ -434,6 +455,13 @@ void ListsSelfTest::Impl::steps()
     });
 
     // 5. results that arrive late reach the list they were made for
+    on ([&]
+    {
+        Ids there;                                              // the folder's own two, whatever happened before
+        if (auto items = m->organisation().items (virt::NodeId { breaks })) for (auto& i : *items) there.push_back (i.itemId);
+        if (there.size() != 2) { m->organise ("self-test", [&] { return m->organisation().removeItems (there); }); put (breaks, { a[0], b[0] }); }
+        m->setSource (Source());
+    });
     on ([&] { main->showInGroups (breaks); clickRow (L, 2); });
     settle();
     on ([&]
