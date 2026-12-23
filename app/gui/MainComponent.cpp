@@ -430,6 +430,7 @@ void MainComponent::resized()
     // While both halves are open and the person has not sized the rack, it starts at its smallest size: four lists need the room.
     if (lowerOpen && layout.rack < 0) rackH = std::min (rackH, juce::roundToInt ((float) t.px (S::rackHeight) * minFactor ((int) Panel::rack)));
     rackH = std::max (0, std::min (rackH, r.getHeight() - gap - (lowerOpen ? 2 * minHalfHeight + halvesGap : minBrowserHeight)));
+    if (lowerOpen && rackH < 90) rackH = 0;                        // a strip that shows nothing: the lists have it
     rack.setVisible (rackH > 0);
     rack.setBounds (r.removeFromBottom (rackH));
     const auto rackGap = editor != nullptr ? juce::Rectangle<int>() : r.removeFromBottom (gap);

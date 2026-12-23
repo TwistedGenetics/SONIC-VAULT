@@ -1451,9 +1451,23 @@ int Browser::indexAt (juce::Point<int> p) const
     return -1;
 }
 
+bool Browser::narrow() const { return model.groupsBelow() && getWidth() < 700; }
+
+Browser::Columns Browser::columnWidths (float w) const
+{
+    const float shift = manualList() ? 46.0f : 0.0f;
+    if (! model.groupsBelow() || w >= (208 + shift) / 0.30f) return { w * 0.40f, w * 0.18f, w * 0.12f, w * 0.10f };
+    const float room = std::max (80.0f, w - 34 - shift - 122);     // up to the rating
+    Columns c { 0, std::min (112.0f, room * 0.32f), room > 330 ? 68.0f : 0.0f, room > 270 ? 60.0f : 0.0f };
+    c.name = room - c.category - c.pitch - c.length;
+    return c;
+}
+
 juce::Rectangle<float> Browser::viewButton (int i) const
 {
     const auto& t = theme();
+    if (narrow())
+        return i == 0 ? juce::Rectangle<float> ((float) getWidth() - t.size (S::browserPadding) - 116, (t.size (S::browserToolbarHeight) - 26) / 2 + 3, 113, 22) : juce::Rectangle<float>();
     const auto f = t.font (F::secondary);
     float total = 6;
     for (auto* n : viewNames) total += textWidth (f, n) + 20 + 2;
@@ -1608,7 +1622,7 @@ void Browser::paint (juce::Graphics& g)
         // Screen 07: "▶ Play in order" beside the order (Stream B, D-51), in the saved order only.
         const bool playing = orderPlayer && orderPlayer->active();
         const auto playText = juce::String::fromUTF8 (playing ? "\xE2\x96\xA0 Stop" : "\xE2\x96\xB6 Play in order");
-        const float pw = model.manualViewOn() ? textWidth (t.fontPx (14, Weight::semibold), playText) + 24 : 0.0f;
+        const float pw = model.manualViewOn() && ! narrow() ? textWidth (t.fontPx (14, Weight::semibold), playText) + 24 : 0.0f;
         playBox = pw > 0 ? juce::Rectangle<float> (viewsLeft - 12 - pw, th / 2 - 15, pw, 30) : juce::Rectangle<float>();
         orderBox = { viewsLeft - 12 - (pw > 0 ? pw + 8 : 0.0f) - ow, th / 2 - 15, ow, 30 };
         if (! playBox.isEmpty())
@@ -1693,10 +1707,21 @@ void Browser::paint (juce::Graphics& g)
     }
     {
         auto first = viewButton (0), last = viewButton (4);
-        auto group = first.getUnion (last).expanded (3, 3);
+        auto group = (narrow() ? first : first.getUnion (last)).expanded (3, 3);
         g.setColour (t.colour (C::panel));
         g.fillRoundedRectangle (group, 7);
-        for (int i = 0; i < 5; ++i)
+        if (narrow())
+        {
+            g.setColour (t.colour (C::ink));
+            g.setFont (t.font (F::secondary));
+            g.drawText (viewNames[(int) model.currentView()], first.withTrimmedLeft (10), juce::Justification::centredLeft);
+            juce::Path down;
+            const float x = first.getRight() - 14, y = first.getCentreY();
+            down.startNewSubPath (x - 4, y - 2); down.lineTo (x, y + 2); down.lineTo (x + 4, y - 2);
+            g.setColour (t.colour (C::ink2));
+            g.strokePath (down, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+        else for (int i = 0; i < 5; ++i)
         {
             const bool on = (int) model.currentView() == i;
             auto r = viewButton (i);
@@ -1740,13 +1765,15 @@ void Browser::paint (juce::Graphics& g)
         g.setColour (t.colour (C::ink3));
         g.setFont (t.font (F::secondary, Weight::semibold));
         const float w = (float) c.getWidth();
+        const auto cw = columnWidths (w);
+        const bool narrowColumns = cw.name != w * 0.40f;
         const float y = (float) c.getY();
         const float shift = manualList() ? 46.0f : 0.0f;       // screen 07: the handle and # column come first
         if (shift > 0) g.drawText ("#", juce::Rectangle<float> ((float) c.getX() + 28, y, 20, 28), juce::Justification::centredRight);
-        g.drawText ("Name", juce::Rectangle<float> ((float) c.getX() + 34 + shift, y, w * 0.4f, 28), juce::Justification::centredLeft);
-        g.drawText ("Category", juce::Rectangle<float> ((float) c.getX() + 34 + shift + w * 0.40f, y, 120, 28), juce::Justification::centredLeft);
-        g.drawText ("Key / BPM", juce::Rectangle<float> ((float) c.getX() + 34 + shift + w * 0.58f, y, 90, 28), juce::Justification::centredLeft);
-        g.drawText ("Length", juce::Rectangle<float> ((float) c.getX() + 34 + shift + w * 0.70f, y, 70, 28), juce::Justification::centredLeft);
+        g.drawText ("Name", juce::Rectangle<float> ((float) c.getX() + 34 + shift, y, cw.name, 28), juce::Justification::centredLeft);
+        g.drawText ("Category", juce::Rectangle<float> ((float) c.getX() + 34 + shift + cw.name, y, 120, 28), juce::Justification::centredLeft);
+        if (cw.pitch > 0) g.drawText (cw.pitch < 80 && narrowColumns ? "Key" : "Key / BPM", juce::Rectangle<float> ((float) c.getX() + 34 + shift + cw.name + cw.category, y, 90, 28), juce::Justification::centredLeft);
+        if (cw.length > 0) g.drawText ("Length", juce::Rectangle<float> ((float) c.getX() + 34 + shift + cw.name + cw.category + cw.pitch, y, 70, 28), juce::Justification::centredLeft);
         g.drawText ("Rating", juce::Rectangle<float> ((float) c.getRight() - 96, y, 90, 28), juce::Justification::centredLeft);
         g.setColour (t.colour (C::line));
         g.fillRect ((float) c.getX(), y + 29, w, 1.0f);
@@ -2055,7 +2082,8 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
             const bool pendingRow = kindOfRow && kindOfRow->kind == AppModel::ManualRow::Kind::pending;
             g.setColour (missing || pendingRow ? t.colour (C::ink3) : t.colour (C::ink));
             g.setFont (compact ? t.font (F::secondary) : t.font (F::body));
-            g.drawText (name, in.removeFromLeft (w * 0.40f - 38), juce::Justification::centredLeft, true);
+            const auto cw = columnWidths (w);
+            g.drawText (name, in.removeFromLeft (cw.name - 38), juce::Justification::centredLeft, true);
             if (compact)
             {
                 g.setColour (t.colour (C::ink2));
@@ -2084,14 +2112,14 @@ void Browser::paintItem (juce::Graphics& g, int index, juce::Rectangle<float> r,
             }
             else
             {
-                auto catArea = in.removeFromLeft (w * 0.18f);
-                const float pw = pillWidth (cat, pf, 8);
+                auto catArea = in.removeFromLeft (cw.category);
+                const float pw = cw.name != w * 0.40f ? std::min (pillWidth (cat, pf, 8), std::max (20.0f, cw.category - 6)) : pillWidth (cat, pf, 8);
                 drawPill (g, catArea.removeFromLeft (pw).withSizeKeepingCentre (pw, 20), cat, row->categoryName.empty() ? t.colour (C::raised) : catColour,
                           row->categoryName.empty() ? t.colour (C::ink2) : t.colour (C::categoryInk), pf);
                 g.setColour (t.colour (C::ink2));
                 g.setFont (t.font (F::secondary));
-                g.drawText (pitchOrTempo, in.removeFromLeft (w * 0.12f), juce::Justification::centredLeft, true);
-                g.drawText (dur, in.removeFromLeft (w * 0.10f), juce::Justification::centredLeft, true);
+                if (cw.pitch > 0) g.drawText (pitchOrTempo, in.removeFromLeft (cw.pitch), juce::Justification::centredLeft, true);
+                if (cw.length > 0) g.drawText (dur, in.removeFromLeft (cw.length), juce::Justification::centredLeft, true);
             }
             auto fav = in.removeFromRight (22);
             if (! pendingRow) drawHeart (g, fav.withSizeKeepingCentre (14, 13), row->favourite, row->favourite ? t.colour (C::coral) : t.colour (C::ink3));
@@ -2196,6 +2224,21 @@ void Browser::mouseDown (const juce::MouseEvent& e)
             if (auto* mr = model.manualRow (i); ! mr || mr->kind != AppModel::ManualRow::Kind::pending) { reorderFrom = i; reorderRow = model.manualIdentity (i); }
             model.select (i, false); repaint(); return;
         }
+    }
+    if (narrow() && viewButton (0).contains (e.position))
+    {
+        juce::PopupMenu m;
+        for (int i = 0; i < 5; ++i) m.addItem (i + 1, viewNames[i], true, (int) model.currentView() == i);
+        juce::Component::SafePointer<Browser> safe (this);
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (viewButton (0).toNearestInt())), [safe] (int r)
+        {
+            if (safe == nullptr || r <= 0) return;
+            const AppModel::ListScope here (safe->model, safe->which);
+            safe->model.setView ((View) (r - 1));
+            safe->scrollY = 0;
+            safe->updateFromModel();
+        });
+        return;
     }
     for (int i = 0; i < 5; ++i)
         if (viewButton (i).contains (e.position)) { model.setView ((View) i); scrollY = 0; updateFromModel(); return; }

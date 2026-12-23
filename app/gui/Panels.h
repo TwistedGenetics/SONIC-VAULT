@@ -251,6 +251,11 @@ private:
     int indexAt (juce::Point<int> p) const;
     void paintItem (juce::Graphics&, int index, juce::Rectangle<float> r, bool selected);
     juce::Rectangle<float> viewButton (int i) const;
+    // D-61: with four lists in the window this one can be narrow. The columns then take what there is, the least needed ones
+    // go first, and the five views become one button with a menu. Wide lists, and the window without Groups, are as approved.
+    bool narrow() const;
+    struct Columns { float name, category, pitch, length; };       // widths, from the start of the name
+    Columns columnWidths (float width) const;
     AppModel& model;
     const ListId which;
     juce::String dropNote;
