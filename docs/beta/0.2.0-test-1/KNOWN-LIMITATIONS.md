@@ -6,7 +6,6 @@ it stood on 22 December 2026. Only the wording is shortened; nothing is added ex
 
 ## Not in this build
 
-- **Collections tab:** shows only a message. Folders, collections and projects are made in the sidebar.
 - **Edited samples and slices outside a folder or collection:** they appear only where you put them. Opening the original names them.
 - **Time stretch, and pitch shift that keeps the length:** not available. No stretcher has passed its tests.
 - **Compressor, DC removal, filter and character effects:** not available.
@@ -20,6 +19,15 @@ it stood on 22 December 2026. Only the wording is shortened; nothing is added ex
 - **Saved layouts, density settings, column reordering:** not available.
 
 ## Works, with a limit you should know
+
+- **New screens (D-61):** tested on Linux with generated sounds and simulated mouse and drag events. A real drop from Finder and a drag out of the new
+  lists have not been tried on a Mac.
+- **Small windows with large text:** at 1,280 by 800 and 150 % each half shows two whole rows, at 1,440 by 900 three. The strip with the waveform starts
+  hidden there; View brings it back. In narrow lists the rating is only in the information.
+- **Collections tab while the editor is open in the main window:** the tab is highlighted and the editor stays in front until you close it.
+- **Folders deeper than 16 levels:** the build `3e40c8d6` opens such a library, but cannot make or move folders there, nor write its organisation backup.
+- **A link inside a dropped folder that leads into another library:** its files are listed twice and shown as exact duplicates (KI-75).
+- **Changing pitch or crop, or A to B, while a sound plays:** a piece of about a hundredth of a second can be repeated, rarely (SV-ENG-018).
 
 - **Hardware:** no export has been loaded on any device. Every device profile is marked "Untested on the
   device". MPC programs are marked "hardware compatibility unverified". Do not copy an export onto a device for
