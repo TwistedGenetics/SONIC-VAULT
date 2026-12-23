@@ -3,6 +3,7 @@
 // sample browser, module rack and audition strip. The inspector is in Inspector.h.
 #include "AppModel.h"
 #include "Organisation.h"
+#include "LibraryDrop.h"
 #include "Theme.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -75,7 +76,9 @@ class Sidebar final : public juce::Component, public juce::TooltipClient, public
                       private juce::Timer
 {
 public:
-    explicit Sidebar (AppModel& m) : model (m) { setWantsKeyboardFocus (true); }   // D-51: Return renames the pressed row
+    explicit Sidebar (AppModel& m);                // D-51: Return renames the pressed row
+    void resized() override { placeLibraryDrop(); }
+    LibraryDrop& folderDrop() { return libraryDrop; }   // D-61: folders from Finder on Libraries (stream X)
     ~Sidebar() override;
     // Screen 04: drag and drop. Rows are dragged inside the sidebar; samples arrive as files (from the
     // browser, which drags the original files out, or from the Finder) and become references.
@@ -166,6 +169,9 @@ private:
     AppModel& model;
     float scroll = 0;
     std::unique_ptr<juce::FileChooser> chooser;
+    LibraryDrop libraryDrop { model };
+    juce::Rectangle<int> libraryDropArea() const;       // from below the Libraries heading to the bottom, as far as it is in view
+    void placeLibraryDrop();
 };
 
 class Browser final : public juce::Component, public juce::TooltipClient, private juce::ScrollBar::Listener

@@ -386,6 +386,27 @@ void Rail::mouseUp (const juce::MouseEvent& e)
 }
 
 // ============================================================================================ Sidebar
+Sidebar::Sidebar (AppModel& m) : model (m)
+{
+    setWantsKeyboardFocus (true);
+    libraryDrop.onResultsChanged = [this] { placeLibraryDrop(); repaint(); };
+    addAndMakeVisible (libraryDrop);
+}
+
+juce::Rectangle<int> Sidebar::libraryDropArea() const
+{
+    if (! model.organisationSidebar()) return {};
+    float y = organisationTop();
+    for (const auto& it : const_cast<AppModel&> (model).tree())
+    {
+        y += (float) rowHeight (it);
+        if (it.kind == TreeItem::Kind::heading && it.id == -1) break;
+    }
+    return getLocalBounds().withTop (juce::jlimit (0, getHeight(), juce::roundToInt (y)));
+}
+
+void Sidebar::placeLibraryDrop() { if (const auto r = libraryDropArea(); r != libraryDrop.getBounds()) libraryDrop.setBounds (r); }
+
 int Sidebar::rowHeight (const TreeItem& t) const
 {
     const auto& th = theme();
@@ -396,6 +417,8 @@ int Sidebar::rowHeight (const TreeItem& t) const
 
 void Sidebar::paint (juce::Graphics& g)
 {
+    if (libraryDrop.getBounds() != libraryDropArea())          // the rows above it changed
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<Sidebar> (this)] { if (safe != nullptr) safe->placeLibraryDrop(); });
     if (model.organisationSidebar()) { paintOrganisation (g); return; }
     const auto& t = theme();
     g.fillAll (t.colour (C::panel));
@@ -1339,10 +1362,11 @@ bool Sidebar::keyPressed (const juce::KeyPress& k)
     return false;
 }
 
-bool Sidebar::isInterestedInFileDrag (const juce::StringArray&) { return model.organisationSidebar(); }
+bool Sidebar::isInterestedInFileDrag (const juce::StringArray& files) { return libraryDrop.wants (files) || model.organisationSidebar(); }
 
 void Sidebar::fileDragMove (const juce::StringArray& files, int x, int y)
 {
+    if (libraryDrop.wants (files)) { libraryDrop.dragOver (files); return; }
     if (fileDragSamples.empty() || drag.mode == DragView::Mode::none)
     {
         fileDragSamples.clear();
@@ -1352,10 +1376,11 @@ void Sidebar::fileDragMove (const juce::StringArray& files, int x, int y)
     previewSampleDrag (fileDragSamples, first, { (float) x, (float) y });
 }
 
-void Sidebar::fileDragExit (const juce::StringArray&) { fileDragSamples.clear(); endDragPreview(); }
+void Sidebar::fileDragExit (const juce::StringArray&) { libraryDrop.dragEnded(); fileDragSamples.clear(); endDragPreview(); }
 
 void Sidebar::filesDropped (const juce::StringArray& files, int x, int y)
 {
+    if (libraryDrop.wants (files)) { libraryDrop.drop (files); return; }
     std::vector<std::int64_t> ids;
     for (auto& f : files) if (auto id = model.sampleIdForPath (f.toStdString())) ids.push_back (*id);
     const auto plan = planSampleDrop (ids, { (float) x, (float) y });
@@ -1547,7 +1572,9 @@ void Sidebar::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDet
 {
     float total = theme().size (S::treeTop);
     for (auto& it : model.tree()) total += (float) rowHeight (it);
+    total += (float) libraryDrop.resultsHeight();                 // its results never hide the last rows
     scroll = juce::jlimit (0.0f, std::max (0.0f, total - (float) getHeight() + 40), scroll - w.deltaY * 120.0f);
+    placeLibraryDrop();
     repaint();
 }
 
@@ -1556,7 +1583,7 @@ void Sidebar::scrollTo (TreeItem::Kind kind, const std::string& label)
     float y = 0;
     for (auto& it : model.tree())
     {
-        if (it.kind == kind && (label.empty() || it.label == label)) { scroll = std::max (0.0f, y - 4); repaint(); return; }
+        if (it.kind == kind && (label.empty() || it.label == label)) { scroll = std::max (0.0f, y - 4); placeLibraryDrop(); repaint(); return; }
         y += (float) rowHeight (it);
     }
 }
