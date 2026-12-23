@@ -6038,7 +6038,7 @@ public:
         }
         if (args.contains ("--lists-selftest"))   // D-61: the two sample lists
         {
-            listsTest = std::make_unique<ListsSelfTest> (sv::utf8ToPath (argValue (args, "--lists-selftest").toStdString()), [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            listsTest = std::make_unique<ListsSelfTest> (sv::utf8ToPath (argValue (args, "--lists-selftest").toStdString()), argValue (args, "--rows").getIntValue(), [this] (int rc) { setApplicationReturnValue (rc); quit(); });
             return;
         }
         if (args.contains ("--evidence-selftest"))

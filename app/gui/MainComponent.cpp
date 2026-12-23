@@ -70,7 +70,7 @@ MainComponent::MainComponent (AppModel& m)
     {
         auto startSize = std::make_shared<int> (0);
         const Panel panel = p;
-        d->onDragStart = [this, startSize, panel] { *startSize = panelHidden (panel) ? 0 : sizeOf (panel); };
+        d->onDragStart = [this, startSize, panel] { *startSize = panelHidden (panel) ? 0 : panel == Panel::rack && groups ? rack.getHeight() : sizeOf (panel); };   // as it is seen
         d->onDrag = [this, startSize, panel] (int delta) { dragPanel (panel, *startSize, delta); };
         d->onDoubleClick = [this, panel] { setPanelHidden (panel, ! panelHidden (panel)); };
         d->setTooltip ("Drag to resize. Double-click to hide or show the panel.");

@@ -7,6 +7,7 @@
 #include "sv/library/Edits.h"
 #include "sv/library/Library.h"
 #include "sv/search/SmartQuery.h"
+#include "sv/virtual/Organiser.h"
 #include <atomic>
 #include <cstdio>
 #include <set>
@@ -140,6 +141,7 @@ struct ListsSelfTest::Impl
         s.source = m->source();
         return s;
     }
+    std::int64_t countOf (ListId l) { const AppModel::ListScope here (*m, l); return m->resultCount(); }
     bool pending (ListId l) { const AppModel::ListScope here (*m, l); return m->resultsPending(); }
     int ratingShown (ListId l, std::int64_t id)
     {
@@ -177,7 +179,105 @@ struct ListsSelfTest::Impl
         return v;
     }
     void steps();
+
+    // ---- times (--rows) ---------------------------------------------------------------------------------------
+    /** The longest time the message thread did not come back to a 5 ms timer. */
+    struct Beat final : juce::Timer
+    {
+        double last = 0, longest = 0;
+        void start() { last = juce::Time::getMillisecondCounterHiRes(); longest = 0; startTimer (5); }
+        void timerCallback() override { const auto now = juce::Time::getMillisecondCounterHiRes(); longest = std::max (longest, now - last); last = now; }
+    };
+    std::unique_ptr<Beat> beat;
+    int rows = 0;
+    void timed (const std::string& what, const std::function<void()>& f, int limitMs = 50);
+    void measure();
 };
+
+void ListsSelfTest::Impl::timed (const std::string& what, const std::function<void()>& f, int limitMs)
+{
+    double own = 0, longest = 0;
+    on ([&] { if (! beat) beat = std::make_unique<Beat>(); beat->start(); });
+    juce::Thread::sleep (30);
+    on ([&] { const auto t = juce::Time::getMillisecondCounterHiRes(); f(); own = juce::Time::getMillisecondCounterHiRes() - t; });
+    juce::Thread::sleep (150);
+    settle();
+    juce::Thread::sleep (150);
+    on ([&] { beat->stopTimer(); longest = beat->longest; });
+    char text[400];
+    std::snprintf (text, sizeof text, "%s: the action %.1f ms, the longest hold with everything after it %.1f ms", what.c_str(), own, longest);
+    check (longest <= limitMs, text);
+}
+
+void ListsSelfTest::Impl::measure()
+{
+    const auto L = ListId::library, G = ListId::groups;
+    std::vector<std::int64_t> folders, ids;
+    on ([&]
+    {
+        std::error_code ec;
+        fs::remove_all (out / "library", ec);
+        fs::create_directories (out / "library" / "data");
+        AppModel::Options o;
+        o.database = out / "library" / "data" / "library.sqlite"; o.peaks = out / "library" / "data" / "peaks.sqlite";
+        o.audio = false; o.simulatedAudio = true; o.watchFolders = false; o.autoUpdate = false;
+        {
+            auto db = db::openLibraryDatabase (o.database);
+            (void) svault::generateRows (*db, rows, 1);
+            virt::Organiser org (*db);
+            auto st = db->prepare ("SELECT id FROM sample_files ORDER BY id LIMIT 3000");
+            while (st.step()) ids.push_back (st.int64 (0));
+            (void) org.batch ("5,000 folders", [&]() -> sv::Result<void>
+            {
+                for (int d = 0; d < 20; ++d)
+                {
+                    virt::NewNode n; n.kind = virt::NodeKind::group; n.name = "Divider " + std::to_string (d);
+                    const auto top = org.create (n);
+                    if (! top) return top.error();
+                    for (int f = 0; f < 249; ++f)
+                    {
+                        virt::NewNode k; k.kind = virt::NodeKind::folder; k.name = "Folder " + std::to_string (f); k.parent = *top;
+                        const auto r = org.create (k);
+                        if (! r) return r.error();
+                        folders.push_back (r->value);
+                    }
+                }
+                std::vector<virt::ItemRef> refs;
+                for (auto id : ids) refs.push_back ({ virt::ItemRef::Kind::sample, id });
+                if (auto r = org.addItems (virt::NodeId { folders[0] }, refs); ! r) return r.error();
+                refs.resize (40);
+                if (auto r = org.addItems (virt::NodeId { folders[1] }, refs); ! r) return r.error();
+                return {};
+            });
+        }
+        m = std::make_unique<AppModel> (o);
+        m->setOrganisationSidebar (true);
+        main = std::make_unique<MainComponent> (*m);
+        main->setSize (1600, 1000);
+        main->setGroupsArea (true);
+        main->addToDesktop (0);
+        main->setVisible (true);
+        for (const auto x : { L, G }) { const AppModel::ListScope here (*m, x); m->setView (View::list); }
+    });
+    juce::Thread::sleep (500);
+    settle();
+    on ([&] { std::fprintf (stdout, "%lld samples, %d folders in 20 dividers; the first folder holds %d samples, the second 40\n", (long long) (std::int64_t) countOf (L), (int) folders.size(), (int) ids.size()); });
+    if (folders.size() < 2) { check (false, "the folders were made"); return; }
+    timed ("a folder of 40 samples shown below", [&] { main->showInGroups (folders[1]); });
+    timed ("a folder of 3,000 samples shown below", [&] { main->showInGroups (folders[0]); });
+    timed ("a click above", [&] { clickRow (L, 2); });
+    timed ("a click below", [&] { clickRow (G, 1); });
+    timed ("a rating of a sample that both lists show", [&] { m->setRating (*m->selectedId(), 4); });
+    timed ("its Undo", [&] { m->undo(); });
+    timed ("a refresh, as after a scan", [&] { m->refresh (true); });
+    timed ("the bar dragged", [&] { const auto b = main->halvesBar().toFloat().getCentre(); drag (b, b + juce::Point<float> (0, -80)); });
+    timed ("the wheel over the lower list", [&] { bring (G, 200); });
+    timed ("back to the folder of 40", [&] { main->showInGroups (folders[1]); });
+    timed ("three samples dragged onto the folder", [&] { clickRow (L, 1); clickRow (L, 3, cmd); clickRow (L, 4, cmd); drag (rowAt (L, 3), middle (main->groupsBrowser())); });
+    timed ("Groups closed", [&] { main->groupsPanel()->setOpen (false); });
+    timed ("a rating with Groups closed", [&] { clickRow (L, 1); m->setRating (*m->selectedId(), 3); });
+    timed ("Groups opened", [&] { main->groupsPanel()->setOpen (true); });
+}
 
 void ListsSelfTest::Impl::steps()
 {
@@ -546,14 +646,15 @@ void ListsSelfTest::Impl::steps()
         }
 }
 
-ListsSelfTest::ListsSelfTest (fs::path out, std::function<void (int)> done) : impl (new Impl)
+ListsSelfTest::ListsSelfTest (fs::path out, int rows, std::function<void (int)> done) : impl (new Impl)
 {
+    impl->rows = rows;
     impl->out = fs::absolute (std::move (out));
     fs::create_directories (impl->out);
     impl->done = std::move (done);
     impl->worker = std::thread ([p = impl.get()]
     {
-        p->steps();
+        if (p->rows > 0) p->measure(); else p->steps();
         if (p->stopping) return;
         std::fprintf (stdout, "%d of %d check(s) failed\n", p->failures, p->checks);
         std::fflush (stdout);
@@ -565,6 +666,7 @@ ListsSelfTest::~ListsSelfTest()
 {
     impl->stopping = true;
     if (impl->worker.joinable()) impl->worker.join();
+    impl->beat.reset();
     impl->main.reset();
     impl->m.reset();
 }
