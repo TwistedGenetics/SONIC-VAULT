@@ -3,7 +3,7 @@
 Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any interruption, read this first, then act on
 "Exact next actions". History is in `SESSION-2026-12-14.md`; the model is in `ADAPTIVE-MODEL.md`.
 
-**Updated:** 23 December 2026, 14:40 UTC. **State: RUNNING**, cycle D-59.
+**Updated:** 23 December 2026, 14:40 UTC. **State: RUNNING**, cycle D-59. Proof of concept made and sent to the owner; four workers active.
 
 **Baseline (never lose it):** `3e40c8d6` on `integration/2026-12-14`, owner-tested, 48 of 49 (ACCEPTANCE-REGISTER.md). Build page: run 280 (id 51250512302).
 **Direction:** [D-59](owner-instructions/2026-12-23-acceptance-groups-and-save-and-add.md). **Contract for all streams:**
@@ -20,7 +20,15 @@ Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any inter
 **Gate:** no new visible GUI in the app before the owner approves the proof of concept. **Critical path:** proof of concept, owner's approval, Groups panel and
 Save & Add sheet, integration, one CI run, owner's retest. One build at a time (`/home/claude/lead/svbuild.sh`, 2 cores).
 
-**Waiting on the owner:** the proof of concept (when sent); the new reference pictures of two screens. **On ChatGPT:** Review 04, short-loop tempo, slice
+**Proof of concept:** `docs/beta/0.2.0-test-1/poc/` (page <https://claude.ai/artifact/13q66w4TdAGJxRQJwgGWd2>, made by `build.sh`), sent 14:40 UTC, six choices.
+
+**Decided for the streams:** `NewFolder` is a list of names (a new divider needs a folder below it); one home for each node by `areaOf`; PNGs up to 8192 pixels and 20 MB,
+interlaced too, stored at 1024 at most; unused icons are listed, not deleted; ChangeSet stays.
+
+**Estimate:** the last cycle took 11 hours from the directive to the delivered DMG (22 Dec 18:25 to 23 Dec 05:30), 4 of them for merging, checks and three CI runs. This one:
+about the same from the owner's approval, because the parts below the GUI go on meanwhile.
+
+**Waiting on the owner:** the proof of concept; the new reference pictures of two screens. **On ChatGPT:** Review 04, short-loop tempo, slice
 sensitivity, similarity length rule, DSP-Lab report, ADR-0034 to 0036.
 
 **To resume after any stop:** read this file, then each branch's last commit and `/home/claude/lead/queue`; message the agent ids above, never re-create them.
