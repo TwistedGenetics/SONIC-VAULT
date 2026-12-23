@@ -14,7 +14,16 @@ Found by reading 750bb397. Corrected on `integration-work/fix-C2`.
 
 **Limit.** A file deleted or moved since the last scan is still offered; the program it is dropped on has to report it. Before, such a file was left out without a word.
 
-@@RESULTS@@
+**Results** (implementation-reported, development workspace, Linux; merged tree 59022a02). Selection self-test 68 checks and integration self-test 121 checks, 0 failed; `sv_tests` for the owner's findings, selection and edits, 28 cases, and `sv_tests_organisation`, 117 cases, passed. On the code of 750bb397 the checks for 1 and 3 fail. The first form of the check for 5 passed there and so proved nothing; the corrected one fails with the old `acceptReview`.
+
+| Message thread, 13,012 files | Before | After |
+|---|---|---|
+| Files for a drag | 344 to 351 ms | 63 to 64 ms |
+| Tags of the selection | 91 to 92 ms | 4.7 to 4.8 ms |
+| The whole selection menu | 114 to 118 ms | 44 to 49 ms |
+| Start of Analyse Selected Samples, 100,000 ids | 840 ms | 6.5 ms |
+
+One check failed in the timed run only: "Space and Return play the sample shown". Repeated 8 times on each build, it failed 7 times on the old one and 7 times on the new one, so it does not come from these corrections. The clip there is 0.1 s long and the check looks every 0.1 s, which is the likely cause, not a proven one.
 
 **Commits.** 80612e67 (checks and timings), fbc950b0 (corrections), f2266d1d (check 5 corrected).
 
