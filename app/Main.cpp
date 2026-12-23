@@ -1956,20 +1956,24 @@ const char* const buildStatusText =
     "or use the View menu. Sizes, window position, view and volume are remembered.\n"
     "- Evidence: Help > Run Performance Check, Help > Run 100,000-Sample Search Benchmark and\n"
     "  Help > Export Health and Engineering Report.\n\n"
-    "Organisation (the sidebar)\n"
-    "- The sidebar shows All Samples, your groups with their folders, collections, song and sample pack projects and "
-    "smart folders, then your libraries and their folders.\n"
-    "- Make groups, folders, collections, projects and smart folders with the + beside a group. Right-click a row to "
-    "rename it, give it a colour, an icon (built in, or a PNG of your own) or a description, duplicate, move or delete it.\n"
-    "- Drag rows to reorder or nest them (Option copies). Drag samples from the browser or the Finder onto a folder or collection.\n"
+    "Libraries, Groups and Collections\n"
+    "- Libraries, with their folders, are at the top left and their samples beside them. Groups are below, with the samples of "
+    "the folder you chose there. Drag the bar between the two halves up or down; double-click it for equal halves.\n"
+    "- Drag folders from the Finder onto Libraries to add them. The files stay where they are.\n"
+    "- In Groups, + makes a divider or a folder. A divider is a heading that you can close; it holds folders, and folders hold "
+    "folders and samples. Right-click a row to rename it, give it a colour, an icon (built in, or a PNG of your own) or a "
+    "description, duplicate, move or delete it.\n"
+    "- Drag rows to reorder or nest them. Drag samples onto a folder in Groups: from a library they are added, from another "
+    "folder in Groups they are moved (Option copies). Closed dividers and folders open while you drag over them.\n"
+    "- The Collections tab has your collections, smart folders, song projects and pack projects.\n"
     "- Smart folders: rules (category, tempo, root note, genre, rating, words, where) matching all or any of them, with a live count and preview.\n"
     "- Saved searches: the magnifier at the left of the search field.\n"
     "- Every organisation change is one step of Edit > Undo and Redo. Organising never changes, moves or copies your audio files.\n"
     "- File > Back Up Organisation and Restore Organisation. A restore is added as a new group unless you choose to replace.\n"
     "- In a folder or collection, right-click a sample: Remove from it (or press Delete), Move to or Copy to another; an edited sample "
     "can also be added elsewhere as a linked reference (one edited sample in both places), and made independent again. Removing "
-    "never deletes audio. Play in order (beside Order: Manual) plays the rows one after another. After you click a sidebar "
-    "row, Return renames it.\n"
+    "never deletes audio. Play in order (beside Order: Manual) plays the rows one after another. After you click a row "
+    "in Groups, Return renames it.\n"
     "- File > Export Collection and Import Collection: a collection as a file to share (without the audio).\n"
     "- Edited samples and slices (virtual samples) in a folder or collection: listed with their own name, length, root and tempo "
     "and marked Virtual (Source offline when their source's drive is offline). Click one or press Space to hear it (it is rendered "
@@ -1992,8 +1996,8 @@ const char* const buildStatusText =
     "- Play the processed result (A) or the original (B), with loop.\n"
     "- The Spectrogram tab shows the processed result (A) or the original (B) as a spectrogram. Its design is not approved "
     "by you yet.\n"
-    "- Drag the tile under Save as new variation onto a folder or collection in the sidebar to put the edited sample there; "
-    "with unsaved changes it asks to save first. One step of Edit > Undo.\n"
+    "- Save & Add: give the edited sample a name, choose a folder in Groups, a collection or a pack, and it is saved there as a sample "
+    "of its own. Or drag its tile onto a folder in Groups. One step of Edit > Undo.\n"
     "- Slicing: markers by Transients, Beat grid or Equal division, or placed by hand. Detecting again keeps the markers "
     "you placed. Markers are saved with the sample. \"Slices -> N virtual samples\" makes one edited sample per slice and can "
     "put them in a folder or collection; Edit > Undo in the main window takes them away again.\n"
@@ -6034,7 +6038,8 @@ public:
         // destroyed while a background job still runs fails the run instead of passing by luck.
         for (const auto& a : args)
             if (a.endsWith ("-selftest") || a == "--screenshot" || a == "--measure-interface") AppModel::abortOnTeardownViolation = true;
-        if (args.contains ("--groups-area")) MainComponent::startWithGroupsArea = true;   // D-61
+        // D-61: the window with Groups below the libraries is the app's. Without it only for the pictures of 3e40c8d6.
+        MainComponent::startWithGroupsArea = ! args.contains ("--without-groups-area");
         if (args.contains ("--groups-selftest"))   // D-61: the Groups tree
         {
             groupsTest = std::make_unique<GroupsSelfTest> (sv::utf8ToPath (argValue (args, "--groups-selftest").toStdString()), [this] (int rc) { setApplicationReturnValue (rc); quit(); });
