@@ -530,8 +530,61 @@ void SaveAndAddSelfTest::Impl::steps()
         check (h.channels == 2 && std::abs ((double) h.frames - expected) < 50 && std::abs ((double) h.frames - 2.0 * bar / std::pow (2.0, 3 / 12.0)) < 1100 && h.peak > 0.2, "the edited sample is written cropped and repitched");
         check (! copied.empty() && bytesOf (copied) == otherBefore, "the original in the pack is a copy, byte for byte");
         check (bytesOf (file) == before && bytesOf (other) == otherBefore, "the library's own files are unchanged, byte for byte");
-        stop();
+        sheet->close();
     });
+
+    // ---- 13. with 5,000 folders the list of places stays quick: the message thread is never held for 50 ms ---------------------------
+    on ([&]
+    {
+        auto& org = m->organisation();
+        m->organise ("self-test", [&]() -> Result<void>
+        {
+            return org.batch ("many folders", [&]() -> Result<void>
+            {
+                for (int d = 0; d < 50; ++d)
+                {
+                    virt::NewNode n;
+                    n.kind = virt::NodeKind::group;
+                    n.name = "Divider " + std::to_string (d + 1);
+                    auto parent = org.create (n);
+                    if (! parent) return parent.error();
+                    for (int i = 0; i < 100; ++i)
+                    {
+                        virt::NewNode f;
+                        f.kind = virt::NodeKind::folder;
+                        f.name = "Folder " + std::to_string (d * 100 + i + 1);
+                        f.parent = *parent;
+                        if (auto r = org.create (f); ! r) return r.error();
+                    }
+                }
+                return {};
+            });
+        });
+        doubleClickRow (L, rowNamed (L, "Amen_170", false));
+    });
+    if (until ([&] { return editor() != nullptr; }, "the editor beside 5,000 folders"))
+        on ([&]
+        {
+            double worst = 0;
+            auto timed = [&] (const char* what, const std::function<void()>& f)
+            {
+                const auto t = juce::Time::getMillisecondCounterHiRes();
+                f();
+                const auto ms = juce::Time::getMillisecondCounterHiRes() - t;
+                worst = std::max (worst, ms);
+                std::printf ("5,000 folders: %s %.1f ms\n", what, ms);
+            };
+            auto& p = ew().placePicker();
+            timed ("the list opens in", [&] { ew().openPlacePicker(); });
+            timed ("a letter typed (\"f\")", [&] { (void) p.rowsFor ("f"); });
+            timed ("two words (\"divider 4777\")", [&] { (void) p.rowsFor ("divider 4777"); });
+            timed ("a painted frame of the list", [&] { (void) p.createComponentSnapshot (p.getLocalBounds()); });
+            const auto found = p.rowsFor ("divider 4777");
+            check (std::any_of (found.begin(), found.end(), [] (const auto& r) { return r.kind == Picker::Row::Kind::place && r.text == "Folder 4777"; }), "one of 5,000 folders is found by its divider's word and its own number");
+            check (worst < 50, "no step of it takes 50 ms (this machine, this build)");
+            p.dismiss();
+        });
+    on ([&] { stop(); });
 }
 
 SaveAndAddSelfTest::SaveAndAddSelfTest (fs::path out, MakeWindow make, std::function<void (int)> done) : impl (std::make_unique<Impl>())
