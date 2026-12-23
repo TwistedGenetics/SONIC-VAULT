@@ -68,3 +68,12 @@ Result<std::vector<DestinationRow>> destinations (std::string_view search, std::
 | Export | `modules/sv_export/*`; later `ExportSheets.*` |
 | Folders from Finder | `sv_library` registration rules (overlap, duplicates); later the Libraries part of `Panels.cpp` |
 | Lead | this page, schema, `AppModel.*`, `Main.cpp` wiring, the proof of concept, integration |
+
+## 7. Found while building (23 December 2026)
+
+- **Going back to `3e40c8d6` with folders deeper than 16 levels:** the library opens and no row changes; that build cannot make or move folders into them, shows no
+  path from level 18, and **cannot write its organisation backup** while they exist. For KNOWN-LIMITATIONS.md of the next build.
+- `AppModel::buildOrganisationTree` takes 29 ms at 5,000 open nodes (a timing program with its loop, not the app); the lead replaces it by `areaTree` (4 to 5 ms)
+  when the Groups panel is built.
+- NewFolder is a list of names; without a parent the first is a new divider and at least two are needed.
+- C4 becomes render/1.4: the source's established root travels in the render settings (SV-ENG-014).
