@@ -16,7 +16,9 @@ if(TARGET sv_virtual)
     ${CMAKE_CURRENT_LIST_DIR}/organisation/test_backup_acceptance.cpp
     ${CMAKE_CURRENT_LIST_DIR}/organisation/test_sorted_view.cpp
     ${CMAKE_CURRENT_LIST_DIR}/organisation/test_undo_property.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/organisation/test_removed_samples.cpp)
+    ${CMAKE_CURRENT_LIST_DIR}/organisation/test_removed_samples.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/organisation/test_groups.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/organisation/test_icon_import.cpp)
   # sv_editor: Stream C's real recipe store behind the slice commands' adapter (test_slices.cpp, D-40).
   target_link_libraries(sv_tests_organisation PRIVATE sv_virtual sv_editor sv_recipe sv_search sv_library sv_db sv_core sv_synthetic Catch2::Catch2 sv_build_flags)
   target_compile_definitions(sv_tests_organisation PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

@@ -6,6 +6,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <optional>
+#include <utility>
 
 namespace sv::virt::png {
 
@@ -125,17 +127,33 @@ constexpr std::uint16_t distBase[] = { 1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 
                                        4097, 6145, 8193, 12289, 16385, 24577 };
 constexpr std::uint8_t distExtra[] = { 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13 };
 
-Result<void> inflateBlock (Bits& in, const Code& lit, const Code& dist, std::vector<std::uint8_t>& out, std::size_t limit)
+/** Where inflated bytes go: all of them in one vector. RowsOut (below) keeps only the last 32 KB. */
+struct VectorOut
+{
+    std::vector<std::uint8_t>& v;
+    std::size_t size() const { return v.size(); }
+    void push (std::uint8_t b) { v.push_back (b); }
+    void copy (std::size_t distance, std::size_t length)
+    {
+        const std::size_t from = v.size() - distance;
+        for (std::size_t k = 0; k < length; ++k) v.push_back (v[from + k]);      // may overlap: byte by byte
+    }
+    bool stopped() const { return false; }
+};
+
+template <typename Out>
+Result<void> inflateBlock (Bits& in, const Code& lit, const Code& dist, Out& out, std::size_t limit)
 {
     while (true)
     {
+        if (out.stopped()) return {};
         const int sym = decodeSymbol (in, lit);
         if (sym == -1) return damaged ("the image data ends in the middle of a block");
         if (sym < 0) return damaged ("the image data contains an invalid code");
         if (sym < 256)
         {
             if (out.size() >= limit) return damaged ("the image data is longer than the image");
-            out.push_back ((std::uint8_t) sym);
+            out.push ((std::uint8_t) sym);
             continue;
         }
         if (sym == 256) return {};
@@ -151,8 +169,7 @@ Result<void> inflateBlock (Bits& in, const Code& lit, const Code& dist, std::vec
         const std::size_t distance = distBase[ds] + extra;
         if (distance > out.size()) return damaged ("the image data refers back before its start");
         if (out.size() + length > limit) return damaged ("the image data is longer than the image");
-        const std::size_t from = out.size() - distance;
-        for (std::size_t k = 0; k < length; ++k) out.push_back (out[from + k]);   // may overlap: byte by byte
+        out.copy (distance, length);
     }
 }
 
@@ -180,7 +197,8 @@ const Code& fixedDistanceCode()
 }
 
 // A stored block (BTYPE 0): byte-aligned LEN, its complement NLEN, then LEN bytes.
-Result<void> inflateStored (Bits& in, std::vector<std::uint8_t>& out, std::size_t limit)
+template <typename Out>
+Result<void> inflateStored (Bits& in, Out& out, std::size_t limit)
 {
     in.alignToByte();
     std::uint8_t b[4];
@@ -194,14 +212,15 @@ Result<void> inflateStored (Bits& in, std::vector<std::uint8_t>& out, std::size_
     {
         std::uint8_t x;
         if (! in.byte (x)) return damaged ("the image data ends early");
-        out.push_back (x);
+        out.push (x);
     }
     return {};
 }
 
 // A dynamic Huffman block (BTYPE 2): HLIT, HDIST, HCLEN, the code-length code, the literal/length and
 // distance code lengths (with repeat codes 16, 17 and 18), then the data. One read per statement.
-Result<void> inflateDynamic (Bits& in, std::vector<std::uint8_t>& out, std::size_t limit)
+template <typename Out>
+Result<void> inflateDynamic (Bits& in, Out& out, std::size_t limit)
 {
     std::uint32_t hlit = 0, hdist = 0, hclen = 0;
     if (! in.get (5, hlit)) return damaged ("the image data ends early");
@@ -266,9 +285,10 @@ Result<void> inflateDynamic (Bits& in, std::vector<std::uint8_t>& out, std::size
     if (! buildCode (dist, lengths.data() + hlit, (int) hdist)) return damaged ("a compressed block's distance code is damaged");
     return inflateBlock (in, lit, dist, out, limit);
 }
-} // namespace
 
-Result<std::vector<std::uint8_t>> inflateZlib (std::string_view zlib, std::size_t expected)
+/** A whole zlib stream of exactly `expected` bytes into `out`; `sum()` is the Adler-32 of what went in. */
+template <typename Out, typename Sum>
+Result<void> inflateTo (std::string_view zlib, std::size_t expected, Out& out, Sum sum)
 {
     const auto* p = reinterpret_cast<const std::uint8_t*> (zlib.data());
     if (zlib.size() < 6) return damaged ("the image data is too short");
@@ -277,8 +297,6 @@ Result<std::vector<std::uint8_t>> inflateZlib (std::string_view zlib, std::size_
     if (((cmf << 8) | flg) % 31 != 0) return damaged ("the image data's header is damaged");
     if (flg & 0x20) return damaged ("the image data needs a preset dictionary, which PNG does not allow");
 
-    std::vector<std::uint8_t> out;
-    out.reserve (expected);
     Bits in (p + 2, zlib.size() - 2);
     bool last = false;
     while (! last)
@@ -300,15 +318,26 @@ Result<std::vector<std::uint8_t>> inflateZlib (std::string_view zlib, std::size_
             default: return damaged ("the image data uses an invalid block type");
         }
         if (! block) return block.error();
+        if (out.stopped()) return {};
     }
     if (out.size() != expected) return damaged ("the image data ends before the image is complete");
     in.alignToByte();
     std::uint8_t a[4];
     for (auto& x : a) if (! in.byte (x)) return damaged ("the image data's checksum is missing");
     const std::uint32_t want = ((std::uint32_t) a[0] << 24) | ((std::uint32_t) a[1] << 16) | ((std::uint32_t) a[2] << 8) | a[3];
-    if (want != adler32 (out.data(), out.size())) return damaged ("the image data fails its checksum");
+    if (want != sum()) return damaged ("the image data fails its checksum");
     if (in.remaining() != 0) return damaged ("there is extra data after the image data");
-    return out;
+    return {};
+}
+} // namespace
+
+Result<std::vector<std::uint8_t>> inflateZlib (std::string_view zlib, std::size_t expected)
+{
+    std::vector<std::uint8_t> bytes;
+    bytes.reserve (expected);
+    VectorOut out { bytes };
+    if (auto r = inflateTo (zlib, expected, out, [&] { return adler32 (bytes.data(), bytes.size()); }); ! r) return r.error();
+    return bytes;
 }
 
 // ---- PNG -------------------------------------------------------------------------------------------
@@ -346,7 +375,11 @@ int paeth (int a, int b, int c)
 }
 } // namespace
 
-Result<Image> decode (std::string_view bytes, const Limits& limits)
+/** The chunks of a PNG, checked: the header (pixels stay empty) and the compressed image data. Nothing is inflated, and no
+    memory is taken for the image. */
+struct Parsed { Image img; std::string compressed; bool interlaced = false; };
+
+static Result<Parsed> parse (std::string_view bytes, const Limits& limits, bool acceptInterlaced)
 {
     if (bytes.size() > limits.maxFileBytes)
         return fail (errc::tooLarge, "The file is " + mb (bytes.size()) + "; icons can be up to " + mb (limits.maxFileBytes) + ".");
@@ -357,10 +390,11 @@ Result<Image> decode (std::string_view bytes, const Limits& limits)
     const auto* p = reinterpret_cast<const std::uint8_t*> (bytes.data());
     const std::size_t n = bytes.size();
     std::size_t pos = 8;
-    Image img;
+    Parsed parsed;
+    auto& img = parsed.img;
+    auto& compressed = parsed.compressed;
     bool haveHeader = false, havePalette = false, haveTransparency = false, inData = false, dataDone = false, haveEnd = false;
     int chunks = 0;
-    std::string compressed;
     while (pos < n)
     {
         if (n - pos < 12) return damaged ("The PNG is damaged: it ends in the middle of a chunk.");
@@ -401,7 +435,8 @@ Result<Image> decode (std::string_view bytes, const Limits& limits)
             if (! combo) return damaged ("The PNG is damaged: colour type " + std::to_string (img.colourType) + " with bit depth " + std::to_string (d) + " is not valid.");
             if (data[10] != 0 || data[11] != 0) return damaged ("The PNG is damaged: it names an unknown compression or filter method.");
             if (data[12] > 1) return damaged ("The PNG is damaged: it names an unknown interlace method.");
-            if (data[12] == 1) return fail (errc::unsupported, "This PNG is interlaced, which icons do not support yet. Save it again without interlacing.");
+            parsed.interlaced = data[12] == 1;
+            if (parsed.interlaced && ! acceptInterlaced) return fail (errc::unsupported, "This PNG is interlaced, which icons do not support yet. Save it again without interlacing.");
             const std::string size = std::to_string (w) + " × " + std::to_string (h) + " px";
             if ((int) std::min<std::uint32_t> (w, 1u << 30) > limits.maxSide || (int) std::min<std::uint32_t> (h, 1u << 30) > limits.maxSide)
                 return fail (errc::tooLarge, "The image is " + size + "; icons can be up to " + std::to_string (limits.maxSide) + " × " + std::to_string (limits.maxSide) + " px.");
@@ -457,6 +492,15 @@ Result<Image> decode (std::string_view bytes, const Limits& limits)
     }
     if (! haveEnd) return damaged ("The PNG is damaged: it has no end marker, so it may be incomplete.");
     if (compressed.empty()) return damaged ("The PNG is damaged: it has no image data.");
+    return parsed;
+}
+
+Result<Image> decode (std::string_view bytes, const Limits& limits)
+{
+    auto parsed = parse (bytes, limits, false);
+    if (! parsed) return parsed.error();
+    Image img = std::move (parsed->img);
+    const std::string compressed = std::move (parsed->compressed);
 
     const std::size_t stride = img.rowBytes + 1;
     auto raw = inflateZlib (compressed, stride * (std::size_t) img.height);
@@ -506,10 +550,9 @@ Result<Image> decode (std::string_view bytes, const Limits& limits)
 }
 
 // ---- canonical RGBA 8-bit re-encoding ----------------------------------------------------------------
-std::vector<std::uint8_t> toRgba8 (const Image& img)
+/** `w` pixels of one unfiltered row, in the image's own format, as RGBA. */
+static void rowToRgba8 (const Image& img, const std::uint8_t* row, std::size_t w, std::uint8_t* o)
 {
-    const std::size_t w = (std::size_t) img.width, h = (std::size_t) img.height;
-    std::vector<std::uint8_t> out (w * h * 4, 0);
     const int d = img.bitDepth;
     const unsigned maxSample = d == 16 ? 65535u : (1u << d) - 1u;
     auto to8 = [&] (unsigned v) -> std::uint8_t
@@ -519,7 +562,7 @@ std::vector<std::uint8_t> toRgba8 (const Image& img)
         return (std::uint8_t) (v * 255u / maxSample);
     };
     // The k-th sample of a row (samples of 1, 2, 4, 8 or 16 bits, most significant first).
-    auto sample = [&] (const std::uint8_t* row, std::size_t k) -> unsigned
+    auto sample = [&] (std::size_t k) -> unsigned
     {
         if (d == 8) return row[k];
         if (d == 16) return ((unsigned) row[2 * k] << 8) | row[2 * k + 1];
@@ -527,45 +570,47 @@ std::vector<std::uint8_t> toRgba8 (const Image& img)
         return (row[bit / 8] >> (8 - d - (int) (bit % 8))) & maxSample;
     };
     const auto& t = img.transparency;
-    for (std::size_t y = 0; y < h; ++y)
+    for (std::size_t x = 0; x < w; ++x, o += 4)
     {
-        const std::uint8_t* row = img.pixels.data() + y * img.rowBytes;
-        std::uint8_t* o = out.data() + y * w * 4;
-        for (std::size_t x = 0; x < w; ++x, o += 4)
+        switch (img.colourType)
         {
-            switch (img.colourType)
+            case 0:
             {
-                case 0:
-                {
-                    const unsigned g = sample (row, x);
-                    o[0] = o[1] = o[2] = to8 (g);
-                    o[3] = (t.size() == 2 && g == (((unsigned) t[0] << 8) | t[1])) ? 0 : 255;
-                    break;
-                }
-                case 2:
-                {
-                    const unsigned r = sample (row, 3 * x), g = sample (row, 3 * x + 1), b = sample (row, 3 * x + 2);
-                    o[0] = to8 (r); o[1] = to8 (g); o[2] = to8 (b);
-                    o[3] = (t.size() == 6 && r == (((unsigned) t[0] << 8) | t[1]) && g == (((unsigned) t[2] << 8) | t[3]) && b == (((unsigned) t[4] << 8) | t[5])) ? 0 : 255;
-                    break;
-                }
-                case 3:
-                {
-                    const unsigned i = sample (row, x);         // the decoder checked every index against the palette
-                    o[0] = img.palette[3 * i]; o[1] = img.palette[3 * i + 1]; o[2] = img.palette[3 * i + 2];
-                    o[3] = i < t.size() ? t[i] : 255;
-                    break;
-                }
-                case 4:
-                    o[0] = o[1] = o[2] = to8 (sample (row, 2 * x));
-                    o[3] = to8 (sample (row, 2 * x + 1));
-                    break;
-                default:
-                    for (int c = 0; c < 4; ++c) o[c] = to8 (sample (row, 4 * x + (std::size_t) c));
-                    break;
+                const unsigned g = sample (x);
+                o[0] = o[1] = o[2] = to8 (g);
+                o[3] = (t.size() == 2 && g == (((unsigned) t[0] << 8) | t[1])) ? 0 : 255;
+                break;
             }
+            case 2:
+            {
+                const unsigned r = sample (3 * x), g = sample (3 * x + 1), b = sample (3 * x + 2);
+                o[0] = to8 (r); o[1] = to8 (g); o[2] = to8 (b);
+                o[3] = (t.size() == 6 && r == (((unsigned) t[0] << 8) | t[1]) && g == (((unsigned) t[2] << 8) | t[3]) && b == (((unsigned) t[4] << 8) | t[5])) ? 0 : 255;
+                break;
+            }
+            case 3:
+            {
+                const unsigned i = sample (x);         // the decoder checked every index against the palette
+                o[0] = img.palette[3 * i]; o[1] = img.palette[3 * i + 1]; o[2] = img.palette[3 * i + 2];
+                o[3] = i < t.size() ? t[i] : 255;
+                break;
+            }
+            case 4:
+                o[0] = o[1] = o[2] = to8 (sample (2 * x));
+                o[3] = to8 (sample (2 * x + 1));
+                break;
+            default:
+                for (int c = 0; c < 4; ++c) o[c] = to8 (sample (4 * x + (std::size_t) c));
+                break;
         }
     }
+}
+
+std::vector<std::uint8_t> toRgba8 (const Image& img)
+{
+    const std::size_t w = (std::size_t) img.width, h = (std::size_t) img.height;
+    std::vector<std::uint8_t> out (w * h * 4, 0);
+    for (std::size_t y = 0; y < h; ++y) rowToRgba8 (img, img.pixels.data() + y * img.rowBytes, w, out.data() + y * w * 4);
     return out;
 }
 
@@ -775,6 +820,207 @@ Result<Canonical> canonicalise (std::string_view bytes, const Limits& limits)
     if (! back || toRgba8 (*back) != rgba)
         return fail (errc::damaged, "The icon could not be stored: its re-encoded copy did not read back the same.");
     return c;
+}
+
+// ---- any PNG of a person, as an icon ------------------------------------------------------------------
+namespace {
+/** Averages an image of sw x sh pixels, given pixel by pixel in any order, into tw x th (not larger). Every pixel counts by
+    the area it covers, colours by their alpha as well, so nothing transparent bleeds into an edge. Whole numbers only: the
+    same picture gives the same icon on every computer. */
+class Shrink
+{
+public:
+    Shrink (int sourceWidth, int sourceHeight, int width, int height)
+        : tw ((std::size_t) width), area ((std::uint64_t) sourceWidth * (std::uint64_t) sourceHeight), xs (spread (sourceWidth, width)), ys (spread (sourceHeight, height)),
+          sums (tw * (std::size_t) height * 4, 0) {}
+    void put (int x, int y, const std::uint8_t* rgba)
+    {
+        const std::uint64_t a = rgba[3];
+        if (a == 0) return;
+        const auto& h = xs[(std::size_t) x];
+        const auto& v = ys[(std::size_t) y];
+        for (int j = 0; j < 2; ++j)
+            for (int i = 0; i < 2; ++i)
+            {
+                const std::uint64_t w = a * h.weight[i] * v.weight[j];
+                if (w == 0) continue;
+                auto* cell = sums.data() + ((v.first + (std::size_t) j) * tw + h.first + (std::size_t) i) * 4;
+                for (int c = 0; c < 3; ++c) cell[c] += w * rgba[c];
+                cell[3] += w;
+            }
+    }
+    std::vector<std::uint8_t> finish() const
+    {
+        std::vector<std::uint8_t> out (sums.size(), 0);
+        for (std::size_t k = 0; k < sums.size(); k += 4)
+        {
+            const auto a = sums[k + 3];
+            if (a == 0) continue;
+            for (std::size_t c = 0; c < 3; ++c) out[k + c] = (std::uint8_t) ((sums[k + c] + a / 2) / a);
+            out[k + 3] = (std::uint8_t) ((a + area / 2) / area);
+        }
+        return out;
+    }
+
+private:
+    struct Share { std::size_t first = 0; std::uint64_t weight[2] = { 0, 0 }; };
+    /** For each source pixel, the one or two target pixels it lies in and how much of it, in parts of the source's length. */
+    static std::vector<Share> spread (int from, int to)
+    {
+        std::vector<Share> out ((std::size_t) from);
+        const auto f = (std::uint64_t) from, t = (std::uint64_t) to;
+        for (std::uint64_t k = 0; k < f; ++k)
+        {
+            auto& s = out[(std::size_t) k];
+            const auto begin = k * t, end = begin + t, cell = begin / f, edge = (cell + 1) * f;
+            s.first = (std::size_t) cell;
+            s.weight[0] = std::min (end, edge) - begin;
+            s.weight[1] = end - begin - s.weight[0];
+        }
+        return out;
+    }
+    std::size_t tw;
+    std::uint64_t area;
+    std::vector<Share> xs, ys;
+    std::vector<std::uint64_t> sums;             // at most 2^26 x 255 x 255: far from 2^64
+};
+
+/** Inflated bytes as rows: the last 32 KB for back references, one row and the one above it, and nothing else. Gives every
+    pixel to `put`, whole images and the seven passes of interlaced ones. */
+template <typename Put>
+class RowsOut
+{
+public:
+    RowsOut (const Image& image, bool interlaced, Put pixel) : img (image), put (std::move (pixel)), window (windowSize, 0)
+    {
+        static constexpr Pass seven[] = { { 0, 0, 8, 8 }, { 4, 0, 8, 8 }, { 0, 4, 4, 8 }, { 2, 0, 4, 4 }, { 0, 2, 2, 4 }, { 1, 0, 2, 2 }, { 0, 1, 1, 2 } };
+        if (interlaced) { for (const auto& p : seven) if (img.width > p.x && img.height > p.y) passes.push_back (p); }
+        else passes.push_back ({ 0, 0, 1, 1 });
+        for (const auto& p : passes) expectedBytes += (rowBytes (p) + 1) * (std::size_t) rows (p);
+        start();
+    }
+    std::size_t expected() const { return expectedBytes; }
+    std::size_t size() const { return total; }
+    void push (std::uint8_t b)
+    {
+        window[total % windowSize] = b;
+        ++total;
+        row[fill] = b;
+        a += b; sum += a;
+        if (++reduce == 5552) { a %= 65521u; sum %= 65521u; reduce = 0; }
+        if (++fill == row.size()) finishRow();
+    }
+    void copy (std::size_t distance, std::size_t length) { for (std::size_t k = 0; k < length; ++k) push (window[(total - distance) % windowSize]); }
+    bool stopped() const { return problem.has_value(); }
+    std::uint32_t adler() const { return ((sum % 65521u) << 16) | (a % 65521u); }
+    std::optional<Error> problem;
+
+private:
+    struct Pass { int x, y, dx, dy; };
+    static constexpr std::size_t windowSize = 32768;
+    int columns (const Pass& p) const { return (img.width - p.x + p.dx - 1) / p.dx; }
+    int rows (const Pass& p) const { return (img.height - p.y + p.dy - 1) / p.dy; }
+    std::size_t rowBytes (const Pass& p) const { return ((std::size_t) columns (p) * (std::size_t) img.channels * (std::size_t) img.bitDepth + 7) / 8; }
+    void start()
+    {
+        if (pass == passes.size()) { row.assign (1, 0); return; }          // all done: anything more is refused by its length
+        row.assign (rowBytes (passes[pass]) + 1, 0);
+        above.assign (row.size(), 0);
+        rgba.resize ((std::size_t) columns (passes[pass]) * 4);
+        y = 0;
+    }
+    void finishRow()
+    {
+        fill = 0;
+        if (pass == passes.size() || problem) return;
+        const auto& p = passes[pass];
+        const std::size_t bpp = std::max<std::size_t> (1, (std::size_t) img.channels * (std::size_t) img.bitDepth / 8);
+        const int filter = row[0];
+        if (filter > 4) { problem = damaged ("The PNG is damaged: row " + std::to_string (p.y + y * p.dy + 1) + " uses an unknown filter."); return; }
+        for (std::size_t x = 1; x < row.size(); ++x)
+        {
+            const int left = x > bpp ? row[x - bpp] : 0, up = above[x], corner = x > bpp ? above[x - bpp] : 0;
+            const int add = filter == 1 ? left : filter == 2 ? up : filter == 3 ? (left + up) / 2 : filter == 4 ? paeth (left, up, corner) : 0;
+            row[x] = (std::uint8_t) (row[x] + add);
+        }
+        const int n = columns (p);
+        if (img.colourType == 3)
+        {
+            const int entries = (int) img.palette.size() / 3, perByte = 8 / img.bitDepth;
+            for (int x = 0; x < n; ++x)
+            {
+                const int index = (row[1 + (std::size_t) (x / perByte)] >> (8 - img.bitDepth * (1 + x % perByte))) & ((1 << img.bitDepth) - 1);
+                if (index >= entries) { problem = damaged ("The PNG is damaged: a pixel uses colour " + std::to_string (index) + ", which its palette does not have."); return; }
+            }
+        }
+        rowToRgba8 (img, row.data() + 1, (std::size_t) n, rgba.data());
+        for (int x = 0; x < n; ++x) put (p.x + x * p.dx, p.y + y * p.dy, rgba.data() + (std::size_t) x * 4);
+        row.swap (above);
+        if (++y == rows (p)) { ++pass; start(); }
+    }
+
+    const Image& img;
+    Put put;
+    std::vector<Pass> passes;
+    std::vector<std::uint8_t> window, row, above, rgba;
+    std::size_t total = 0, fill = 0, pass = 0, expectedBytes = 0;
+    int y = 0, reduce = 0;
+    std::uint32_t a = 1, sum = 0;
+};
+
+int scaled (int side, int longest, int target) { return (int) (((std::int64_t) side * target * 2 + longest) / (2 * (std::int64_t) longest)); }
+} // namespace
+
+Result<Canonical> iconFrom (std::string_view bytes, const Limits& accepted, const Limits& stored)
+{
+    auto parsed = parse (bytes, accepted, true);
+    if (! parsed) return parsed.error();
+    const auto& img = parsed->img;
+    int w = img.width, h = img.height;
+    const int longest = std::max (w, h);
+    if (longest > stored.maxSide) { w = scaled (w, longest, stored.maxSide); h = scaled (h, longest, stored.maxSide); }
+    const std::string was = std::to_string (img.width) + " × " + std::to_string (img.height) + " px";
+    auto tooNarrow = [&] { return fail (errc::tooSmall, "The image is " + was + "; made smaller to be an icon, its short side would be less than " + std::to_string (stored.minSide) + " px."); };
+    if (std::min (w, h) < stored.minSide) return tooNarrow();
+
+    std::vector<std::uint8_t> rgba;
+    std::optional<Shrink> shrink;
+    if (longest <= stored.maxSide) rgba.assign ((std::size_t) w * (std::size_t) h * 4, 0);     // at most the stored size: kept exactly
+    else shrink.emplace (img.width, img.height, w, h);
+    {
+        auto put = [&] (int x, int y, const std::uint8_t* pixel)
+        {
+            if (shrink) shrink->put (x, y, pixel);
+            else std::memcpy (rgba.data() + ((std::size_t) y * (std::size_t) w + (std::size_t) x) * 4, pixel, 4);
+        };
+        RowsOut<decltype (put)> out (img, parsed->interlaced, put);
+        auto r = inflateTo (parsed->compressed, out.expected(), out, [&] { return out.adler(); });
+        if (out.problem) return *out.problem;
+        if (! r) return damaged ("The PNG is damaged: " + r.error().message + ".");
+    }
+    if (shrink) { rgba = shrink->finish(); shrink.reset(); }
+    // A picture with much detail can be larger than a stored icon may be: then smaller still.
+    while (true)
+    {
+        Canonical c;
+        c.png = encodeRgba8 (w, h, rgba);
+        c.width = w;
+        c.height = h;
+        if (c.png.size() <= stored.maxFileBytes)
+        {
+            auto back = decode (c.png, stored);
+            if (! back || toRgba8 (*back) != rgba) return fail (errc::damaged, "The icon could not be stored: its re-encoded copy did not read back the same.");
+            return c;
+        }
+        const int from = std::max (w, h), to = from * 3 / 4;
+        const int nw = scaled (w, from, to), nh = scaled (h, from, to);
+        if (std::min (nw, nh) < stored.minSide) return tooNarrow();
+        Shrink again (w, h, nw, nh);
+        for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) again.put (x, y, rgba.data() + ((std::size_t) y * (std::size_t) w + (std::size_t) x) * 4);
+        rgba = again.finish();
+        w = nw;
+        h = nh;
+    }
 }
 
 // ---- screen 09: how a refusal reads ----------------------------------------------------------------

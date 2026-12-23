@@ -193,14 +193,14 @@ TEST_CASE ("Organiser: nesting refuses cycles and the depth limit, and changes n
     CHECK (o.move (chain[3], chain[3], {}).error().code == errc::cycle);
     CHECK (o.move (chain[3], chain[7], {}).error().code == errc::cycle);
     CHECK (o.move (chain[0], chain.back(), {}).error().code == errc::cycle);
-    // A two-level subtree moved under level 15 would reach depth 17.
+    // A two-level subtree moved under the last level but one would reach one level more than there may be.
     const auto side = make (o, NodeKind::folder, "Side");
     const auto sideChild = make (o, NodeKind::folder, "Side child", side);
     (void) sideChild;
     const auto tables2 = orgtest::dumpTables (*t.db);
-    CHECK (o.move (side, chain[14], {}).error().code == errc::depthLimit);
+    CHECK (o.move (side, chain[(std::size_t) maxDepth - 2], {}).error().code == errc::depthLimit);
     CHECK (orgtest::dumpTables (*t.db) == tables2);
-    ORG_REQUIRE_OK (o.move (side, chain[13], {}));              // depth 15 + 1 = 16: allowed
+    ORG_REQUIRE_OK (o.move (side, chain[(std::size_t) maxDepth - 3], {}));   // one level less: allowed
     CHECK (*o.depth (sideChild) == maxDepth);
     ORG_REQUIRE_OK (o.undo());
     ORG_REQUIRE_OK (o.undo());

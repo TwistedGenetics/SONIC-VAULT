@@ -9,34 +9,41 @@ file as evidence arrives.
 **States:** OPEN (not started) · CAUSE FOUND (read in the code, not yet reproduced by a test) · INVESTIGATE (cause not known) · FIXED (corrected
 with a regression test on a branch) · VERIFIED (passes in CI on macOS) · OWNER CONFIRMED · BLOCKED. Only the owner sets OWNER CONFIRMED.
 
+**Run 280 (`3e40c8d6`, 23 December 2026, 05:20 UTC):** the tests of 001 to 006, 008 to 014 and 016 to 022 pass on macOS, unit tests and the checks in
+the app; VERIFIED means that and no more. Not possible there: dropping a file into another program (016), a real MIDI keyboard (005, tested with
+simulated and virtual inputs) and what the owner hears. 007 is built and off; 015 needs the owner's Mac.
+
+**Owner's retest of `3e40c8d6`, 23 December 2026 (D-59): 48 of 49 checks pass.** All entries below except 002 and 007 are owner-accepted within the
+tested workflows; **002 is open again** (no audible difference between narrow and wide; workstream C). 007 stays built and off.
+
 ## 1. The 22 entries
 
 "Cause" was read by the lead at `36039673`. Each worker reproduces the defect with a failing test before changing anything.
 
 | ID | Defect | Work | State | Cause as far as known |
 |---|---|---|---|---|
-| 001 | No collection groups or way to make one | A | FIXED | New items are added only with the "+" on an existing group's heading. Only the demonstration data creates groups, so a real library has none and no "+" |
-| 002 | Stereo width makes no audible difference | B | FIXED | The formula is a correct mid/side one. Two suspects: the stage starts at 100 % (no change), and Play falls back to the **original** without saying so when a stage is refused, as width is on a mono file. **Confirmed by B:** changes made during playback were not heard until Play was pressed again, and after a refused stage was removed the window stayed on "B Original". The width calculation itself measures correctly (0 to 200 %, four known signals; SONIC-VAULT's own test, DSP-Lab still to measure) |
-| 003 | Region Start/End tabs hard to drag | B | FIXED | |
-| 004 | Slice markers cannot be moved | B | FIXED | |
-| 005 | MIDI device change needs a restart | D | FIXED | MIDI inputs are opened once, at launch; the editor shows the first one opened |
-| 006 | Equal slicing does nothing at first | B | FIXED | "Equal" makes as many slices as there already are; with none there is nothing to divide, and there is no count control. Also open: Sensitivity did not change the number of transients on a clean sample (18 at 5, 30, 60 and 95) |
+| 001 | No collection groups or way to make one | A | ACCEPTED | New items are added only with the "+" on an existing group's heading. Only the demonstration data creates groups, so a real library has none and no "+" |
+| 002 | Stereo width makes no audible difference | B | INVESTIGATE (reopened, D-59) | The formula is a correct mid/side one. Two suspects: the stage starts at 100 % (no change), and Play falls back to the **original** without saying so when a stage is refused, as width is on a mono file. **Confirmed by B:** changes made during playback were not heard until Play was pressed again, and after a refused stage was removed the window stayed on "B Original". The width calculation itself measures correctly (0 to 200 %, four known signals; SONIC-VAULT's own test, DSP-Lab still to measure) |
+| 003 | Region Start/End tabs hard to drag | B | ACCEPTED | |
+| 004 | Slice markers cannot be moved | B | ACCEPTED | |
+| 005 | MIDI device change needs a restart | D | ACCEPTED | MIDI inputs are opened once, at launch; the editor shows the first one opened |
+| 006 | Equal slicing does nothing at first | B | ACCEPTED | "Equal" makes as many slices as there already are; with none there is nothing to divide, and there is no count control. Also open: Sensitivity did not change the number of transients on a clean sample (18 at 5, 30, 60 and 95) |
 | 007 | One-bar breaks refused for tempo | D | BLOCKED (built, off; waits for the independent reviewer) | The tempo method refuses anything under 2.0 seconds. A bar at 172 BPM is about 1.4 s |
-| 008 | Conflicting root notes, embedded C3 shown | C | FIXED | Embedded WAV root outranks other evidence; no review or accept control |
-| 009 | Generic FX filed as Vocal effect | C | FIXED | The taxonomy node `vocals.fx` lets the bare word "fx" mean "Vocal effect" |
-| 010 | Duplicates hard to find; odd high similarity | E, second wave | FIXED | |
-| 011 | Pack builder shows the wrong sample | A | FIXED | Opening the Pack builder tab went back to All Samples and re-ran the list, which selected its first row (`MainComponent::showTab`). The same first sample therefore always appeared |
-| 012 | Save As and Export Audio in the editor | B | FIXED | Not built |
-| 013 | Search turns names into filters | C | FIXED | Names are split into tokens first: "Test123" becomes 123 → Tempo 118–128; "808_Bass_01_F" gives F → Note F |
-| 014 | Double-click does not open the editor | A | FIXED | Double-click opens only edited samples and slices |
-| 015 | Ableton and Sonic Vault audio together | D | INVESTIGATE | Not established as a defect |
-| 016 | Drag processed audio out of the editor | B | FIXED | The drag tile is not connected to a renderer |
-| 017 | Type-to-search in long menus | C | FIXED | Not built |
-| 018 | Root note cannot be set when empty | C | FIXED | A note without an octave was refused in silence. The owner's exact case was not reproduced |
-| 019 | Play shown active before playing | B | FIXED | The Play button's state starts as "on" |
-| 020 | Fit does not show the End marker | B | FIXED | |
-| 021 | Loop works only after off and on | B | FIXED | The Loop button starts as "on" while the player's loop starts "off" |
-| 022 | No multiple selection | A | FIXED | Never built: the browser holds one selected row |
+| 008 | Conflicting root notes, embedded C3 shown | C | ACCEPTED | Embedded WAV root outranks other evidence; no review or accept control |
+| 009 | Generic FX filed as Vocal effect | C | ACCEPTED | The taxonomy node `vocals.fx` lets the bare word "fx" mean "Vocal effect" |
+| 010 | Duplicates hard to find; odd high similarity | E, second wave | ACCEPTED | |
+| 011 | Pack builder shows the wrong sample | A | ACCEPTED | Opening the Pack builder tab went back to All Samples and re-ran the list, which selected its first row (`MainComponent::showTab`). The same first sample therefore always appeared |
+| 012 | Save As and Export Audio in the editor | B | ACCEPTED | Not built |
+| 013 | Search turns names into filters | C | ACCEPTED | Names are split into tokens first: "Test123" becomes 123 → Tempo 118–128; "808_Bass_01_F" gives F → Note F |
+| 014 | Double-click does not open the editor | A | ACCEPTED | Double-click opens only edited samples and slices |
+| 015 | Ableton and Sonic Vault audio together | D | ACCEPTED | The owner heard both together (D-59); no defect was found |
+| 016 | Drag processed audio out of the editor | B | ACCEPTED | The drag tile is not connected to a renderer |
+| 017 | Type-to-search in long menus | C | ACCEPTED | Not built |
+| 018 | Root note cannot be set when empty | C | ACCEPTED | A note without an octave was refused in silence. The owner's exact case was not reproduced |
+| 019 | Play shown active before playing | B | ACCEPTED | The Play button's state starts as "on" |
+| 020 | Fit does not show the End marker | B | ACCEPTED | |
+| 021 | Loop works only after off and on | B | ACCEPTED | The Loop button starts as "on" while the player's loop starts "off" |
+| 022 | No multiple selection | A | ACCEPTED | Never built: the browser holds one selected row |
 
 ### Found by our own testing in this round
 
