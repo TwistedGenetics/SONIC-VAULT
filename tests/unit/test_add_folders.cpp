@@ -262,3 +262,24 @@ TEST_CASE ("D-59 folders: one scan for all of them says how far it is, can be ca
     }
     CHECK (d.indexed() == std::pair<std::size_t, std::size_t> { 44, 44 });
 }
+
+#if ! defined(_WIN32)
+TEST_CASE ("D-59 folders, LIMITATION as it is today: a link inside a new folder that leads into a registered library indexes those files a second time, as exact duplicates",
+           "[library][addfolders][links][limitation]")
+{
+    Disk d;
+    lib::registerLibrary (*d.db, d.root / "Breaks");
+    d.scan();
+    const auto first = d.number ("SELECT id FROM sample_files WHERE filename = 'Amen.wav'");
+    fs::create_directory_symlink (d.root / "Breaks", d.root / "Bass" / "My breaks");
+    CHECK (codes (lib::addFolders (*d.db, { d.root / "Bass" })) == "added");       // the link is not looked for
+    d.scan();
+    CHECK (d.indexed() == std::pair<std::size_t, std::size_t> { 3, 2 });           // three entries for two files
+    CHECK (d.number ("SELECT count(*) FROM sample_files WHERE rel_path = 'My breaks/Amen.wav' AND status = 'analysed'") == 1);
+    CHECK (d.number ("SELECT count(DISTINCT content_hash) FROM sample_files WHERE filename = 'Amen.wav'") == 1);
+    const auto health = lib::healthReport (*d.db);                                 // both are shown, as one duplicate group
+    CHECK (health.duplicateGroups == 1);
+    CHECK (health.duplicateFiles == 2);
+    CHECK (d.number ("SELECT id FROM sample_files WHERE library_id = 1") == first);  // the first entry is untouched
+}
+#endif

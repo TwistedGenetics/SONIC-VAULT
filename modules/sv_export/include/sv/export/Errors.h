@@ -11,6 +11,7 @@
 #include "sv/core/Result.h"
 
 #include <string>
+#include <vector>
 
 namespace sv::exp {
 
@@ -53,6 +54,15 @@ inline constexpr const char* caseProbeFailed = "case_probe_failed";            /
 
 /** An sv::Error, for `return fail (errc::x, "...")` from functions returning any sv::Result. */
 inline Error fail (std::string code, std::string message) { return Error { std::move (code), std::move (message) }; }
+
+/** What a code means, in plain words that follow a file's name ("the source file is missing"): the one table of every
+ *  code an export can end with, this module's and those of the reader, the renderer and the recipes. Empty for a code it
+ *  does not know (a test looks for codes in the sources and finds none). Manifests and reports keep the code itself. */
+std::string errorInWords (const std::string& code);
+/** Every code of the table. */
+std::vector<std::string> codesWithWords();
+/** The words, then the detail (a path, a rate): "the source file is missing: /Volumes/...". */
+std::string errorText (const std::string& code, const std::string& detail);
 
 /** The "no problem" value of report fields. */
 inline Error none() { return {}; }

@@ -336,7 +336,7 @@ const char* qaTitle (exp::QaCheck c)
     return "Finding";
 }
 
-const char* refusalTitle (const std::string& code)
+juce::String refusalTitle (const std::string& code)
 {
     namespace e = exp::errc;
     if (code == e::notEnoughSpace) return "Not enough space";
@@ -349,6 +349,8 @@ const char* refusalTitle (const std::string& code)
     if (code == e::nameNotAccepted) return "The destination does not take these names";
     if (code == e::caseProbeFailed) return "How the destination compares names is not known";
     if (code == e::permissionDenied) return "The destination cannot be written";
+    if (code == e::invalidPlan) return "The export cannot start";
+    if (const auto words = u8 (exp::errorInWords (code)); words.isNotEmpty()) return words.substring (0, 1).toUpperCase() + words.substring (1);
     return "The export cannot start";
 }
 
@@ -1223,7 +1225,7 @@ void ExportSheet::paintRefusals (juce::Graphics& g, juce::Rectangle<float> body)
     y += bh + 16;
     if (! plan) return;
     const auto& pf = plan->preflight;
-    struct Card { juce::String title, code, reason; std::vector<juce::String> paths; std::vector<Seg> actions; };
+    struct Card { juce::String title, code, reason; std::vector<juce::String> paths; std::vector<Seg> actions; std::size_t count = 1; };
     std::vector<Card> cards;
     std::set<std::string> covered;
     if (! exp::isNone (pf.status))
@@ -1250,22 +1252,63 @@ void ExportSheet::paintRefusals (juce::Graphics& g, juce::Rectangle<float> body)
         cards.push_back (std::move (c));
         covered.insert (pf.status.message);
     }
+    // Samples refused for the same reason share a card, in the order of the first of each.
+    std::map<std::string, std::pair<std::string, std::string>> ofSample;      // a blocker's line -> the sample's name, the reason
+    for (const auto& i : plan->plan.issues)
+        if (i.severity == exp::PlanIssue::Severity::error && i.item && *i.item < plan->plan.items.size())
+        {
+            const auto& name = plan->plan.items[*i.item].info.name;
+            ofSample["'" + name + "': " + i.detail] = { name, i.detail };
+        }
+    std::map<std::string, std::vector<std::string>> sameReason;
+    for (const auto& b : plan->blockers)
+        if (const auto it = ofSample.find (b); it != ofSample.end() && ! covered.count (b)) sameReason[it->second.second].push_back (it->second.first);
     for (const auto& b : plan->blockers)
     {
         if (covered.count (b)) continue;
         if (b.rfind ("pack QA: ", 0) == 0) continue;
+        if (const auto it = ofSample.find (b); it != ofSample.end() && sameReason[it->second.second].size() > 1)
+        {
+            const auto& names = sameReason[it->second.second];
+            if (names.front() != it->second.first || ! covered.insert (it->second.second).second) continue;   // on the first one's card
+            constexpr std::size_t shown = 4;
+            juce::StringArray first;
+            for (std::size_t k = 0; k < std::min (shown, names.size()); ++k) first.add ("'" + u8 (names[k]) + "'");
+            juce::String who = plural (names.size(), "sample", "samples") + " (" + first.joinIntoString (", ")
+                             + (names.size() > shown ? " and " + plural (names.size() - shown, "more", "more") : juce::String()) + "): ";
+            cards.push_back ({ "The plan cannot be written as it is", "invalid_plan", who + u8 (it->second.second), {}, {}, names.size() });
+            continue;
+        }
         cards.push_back ({ "The plan cannot be written as it is", "invalid_plan", u8 (b), {}, {} });
     }
     std::size_t qaErrors = 0;
     for (const auto& f : plan->qa.findings) if (f.severity == exp::QaFinding::Severity::error) ++qaErrors;
     if (qaErrors && options.qaErrorsBlock)
         cards.push_back ({ "Pack QA found " + plural (qaErrors, "error", "errors"), "pack_qa", "Errors block the export until they are fixed (owner question F-4, provisional).", {},
-                           { { juce::String::fromUTF8 ("Pack QA\xE2\x80\xA6"), false, true, [this] { showPage (Page::qa); } } } });
-    for (const auto& c : cards)
+                           { { juce::String::fromUTF8 ("Pack QA\xE2\x80\xA6"), false, true, [this] { showPage (Page::qa); } } }, qaErrors });
+    refusalsSaid = 0;
+    std::size_t total = 0;
+    for (const auto& c : cards) total += c.count;
+    for (std::size_t k = 0; k < cards.size(); ++k)
     {
+        auto& c = cards[k];
         const float rh = paraHeight (c.reason, w - 190, 15.5f);
-        const float h = 22 + 30 + rh + 10 + (float) c.paths.size() * 46 + (c.actions.empty() ? 0 : 52) + 14;
-        if (y + h > body.getBottom() - 10) break;
+        const auto height = [&] { return 22 + 30 + rh + 10 + (float) c.paths.size() * 46 + (c.actions.empty() ? 0 : 52) + 14; };
+        const float bottom = body.getBottom() - 10 - (k + 1 < cards.size() ? 34 : 0);      // room for the last line
+        if (k == 0 && y + height() > bottom && c.paths.size() > 1)       // one card longer than the page: its list is shortened, and says so
+        {
+            const auto all = c.paths.size();
+            while (c.paths.size() > 1 && y + height() > bottom) c.paths.pop_back();
+            c.paths.back() = "and " + plural (all - c.paths.size() + 1, "more name", "more names");
+        }
+        const float h = height();
+        if (y + h > bottom)
+        {
+            text (g, "and " + plural (total - refusalsSaid, "more problem", "more problems"), { x, y, w, 26 }, 15.5f, Weight::bold, col (C::coral));
+            refusalsSaid = total;
+            break;
+        }
+        refusalsSaid += c.count;
         boxFill (g, { x, y, w, h }, col (C::well), col (C::dangerBorder));
         badge (g, x + 20, y + 20, "Refused", Tone::err);
         text (g, c.title, { x + 140, y + 18, w - 330, 30 }, 18, Weight::bold, col (C::ink));
@@ -1320,7 +1363,24 @@ void ExportSheet::paintRefusals (juce::Graphics& g, juce::Rectangle<float> body)
     const float sh = 130;
     const juce::Rectangle<float> sum (x, body.getBottom() - sh - 80, w, sh);
     boxFill (g, sum, col (C::well), col (C::line));
-    std::size_t refused = pf.clashes.size() + pf.longPaths.size();
+    // Every file that a check refuses, once each: by the pre-flight, by the plan's own errors and by pack QA.
+    std::set<std::string> refusedFiles;
+    const auto refuse = [&] (const std::optional<std::size_t>& item, const std::string& path)
+    { refusedFiles.insert (item && *item < plan->plan.items.size() ? "item " + std::to_string (*item) : path); };
+    std::map<std::string, std::size_t> itemAt;
+    for (std::size_t i = 0; i < plan->plan.items.size(); ++i) itemAt.emplace (plan->plan.rootName + "/" + plan->plan.items[i].relativePath, i);
+    for (const auto& c : pf.clashes) refuse (c.item, c.path);
+    for (const auto& l : pf.longPaths) refuse (l.item, l.path);
+    for (const auto& i : plan->plan.issues) if (i.severity == exp::PlanIssue::Severity::error && i.item) refuse (i.item, {});
+    if (options.qaErrorsBlock)
+        for (const auto& f : plan->qa.findings)
+            if (f.severity == exp::QaFinding::Severity::error)
+            {
+                const auto it = itemAt.find (f.path);
+                refuse (it == itemAt.end() ? std::nullopt : std::optional<std::size_t> (it->second), f.path);
+            }
+    const std::size_t refused = refusedFiles.size();
+    refusedCount = refused;
     const std::pair<juce::String, std::size_t> rows[] = { { "Items in the plan", plan->plan.items.size() }, { "Refused by these checks", refused }, { "Written so far", 0 } };
     for (int i = 0; i < 3; ++i)
     {
@@ -1777,7 +1837,9 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
         if (o.state == exp::ItemState::done) continue;
         if (ly + 28 * 2 > list.getBottom() - 6 && said + 1 < notWritten)
         {
-            text (g, "and " + plural (notWritten - said, "more file", "more files") + " not written",
+            const auto rest = "and " + plural (notWritten - said, "more file", "more files") + " not written";
+            reportRows.add (rest);
+            text (g, rest,
                   { list.getX() + 46, ly, list.getWidth() - 62, 26 }, 15.5f, Weight::bold, col (C::coral));
             ly = list.getBottom();
             break;
@@ -1786,7 +1848,7 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
         cross (g, { list.getX() + 14, ly + 3, 20, 20 }, col (C::coral));
         const auto& item = plan->plan.items[o.index];
         const juce::String why = o.code.empty() ? juce::String (o.state == exp::ItemState::cancelled ? "not written: the export did not complete" : "not written")
-                                                : juce::String (exp::itemStateName (o.state)) + ": " + u8 (o.code) + " " + u8 (o.detail);
+                                                : u8 (exp::errorText (o.code, o.detail));
         reportRows.add (u8 (item.info.name));
         text (g, u8 (item.info.name) + juce::String::fromUTF8 (" \xE2\x80\x94 ") + why,
               { list.getX() + 46, ly, list.getWidth() - 62, 26 }, 15.5f, Weight::regular, col (C::coral));

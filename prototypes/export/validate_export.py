@@ -196,6 +196,16 @@ def validate(export_path, manifest_path=None, source_map=None, require_ffprobe=F
             except ValueError as e:
                 fail(f'{rel}: {e}')
                 continue
+            if riff['format_tag'] not in (1, 3) and item['method'] == 'copy':
+                # A copy in a format this script does not read (ADPCM and others): its bytes against the source, when given.
+                src_path = sources.get(str(item['item_id']))
+                if src_path:
+                    counts['source_bytes'] += 1
+                    if Path(src_path).read_bytes() != data:
+                        fail(f'{rel}: differs from its source {src_path}')
+                notes.append(f'{rel}: a copy in WAV format {riff["format_tag"]}, which is not checked (size and SHA-256 as the manifest says'
+                             + (', and the same bytes as its source)' if src_path else '; no source was given to compare)'))
+                continue
             is_float = riff['format_tag'] == 3
             expect = {'rate': int(round(want['sample_rate'])), 'channels': want['channels'], 'bits': want['bit_depth'], 'float': want['float']}
             got = {'rate': riff['rate'], 'channels': riff['channels'], 'bits': riff['bits'], 'float': is_float}

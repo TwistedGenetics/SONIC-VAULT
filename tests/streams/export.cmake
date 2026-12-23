@@ -2,6 +2,7 @@
 add_executable(sv_tests_export ${PROJECT_SOURCE_DIR}/tests/unit/test_main.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_unicode.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_naming.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/export/test_error_words.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_planner.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_folder_export.cpp
   ${CMAKE_CURRENT_LIST_DIR}/export/test_zip_export.cpp

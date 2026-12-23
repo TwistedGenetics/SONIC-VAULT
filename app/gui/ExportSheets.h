@@ -103,6 +103,11 @@ public:
     /** What the report says about reading the files back, and the names in its list as last painted, in order. */
     juce::String readBackWord() const;
     const juce::StringArray& reportRowsPainted() const { return reportRows; }
+    /** How many of the plan's problems the refusals page accounted for when it was last painted: on its cards, and in
+        its last line. It must be all of them. */
+    std::size_t refusalsAccountedFor() const { return refusalsSaid; }
+    /** "Refused by these checks", as last painted. */
+    std::size_t refusedFilesShown() const { return refusedCount; }
 
     // ---- previews (screen 04) ----
     /** Makes (or takes from the render store) item `index`'s preview on a worker and selects it; with
@@ -150,6 +155,7 @@ private:
     bool keepAudio = true;
     std::shared_ptr<contracts::CancelToken> cancel;
     std::shared_ptr<exp::ExportProgress> progress;
+    std::size_t refusalsSaid = 0, refusedCount = 0;
     juce::StringArray reportRows;          // reportRowsPainted
     std::optional<exp::ExportOutcome> result;
     std::optional<exp::QaReport> writtenQa;

@@ -2743,7 +2743,7 @@ std::int64_t AppModel::addLibrary (const fs::path& folder, const std::string& pu
     treeDirty = true;
     sidebarCountsWanted = true;
     startWatching();
-    rescan (false, 0, "library added");
+    scanAdded ("library added");
     return id;
 }
 
@@ -2760,9 +2760,14 @@ std::vector<library::FolderResult> AppModel::addLibraries (const std::vector<fs:
     treeDirty = true;
     sidebarCountsWanted = true;
     startWatching();
-    if (scanRunning()) pendingScanReason = "libraries added";       // that scan may have passed them already
-    else rescan (false, 0, "libraries added");
+    scanAdded ("libraries added");
     return results;
+}
+
+void AppModel::scanAdded (const std::string& reason)
+{
+    if (scanRunning()) pendingScanReason = reason;       // that scan took its list of libraries when it began
+    else rescan (false, 0, reason);
 }
 
 void AppModel::renameLibrary (std::int64_t id, const std::string& name) { if (refuseWhileOrganisationJob ("Could not rename the library")) return; library::renameLibrary (*db, id, name); treeDirty = true; refresh (true); notify (onData); }
