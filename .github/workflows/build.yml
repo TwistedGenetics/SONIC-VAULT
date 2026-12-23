@@ -128,6 +128,15 @@ jobs:
           APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
           cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/export-data"
           "$APP" --export-selftest build/macos-arm64/export-selftest --db "$RUNNER_TEMP/export-data/library.sqlite" --peaks "$RUNNER_TEMP/export-data/peaks.sqlite"
+      - name: Groups, lists, pack name, folders from Finder, and Save & Add self-tests in the app (D-61; real mouse and drag events)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('app/gui/GroupsPanel.h') != '') }}
+        run: |
+          APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault; rc=0
+          for t in groups lists pack-drop save-add; do
+            cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/$t-data"
+            "$APP" --$t-selftest build/macos-arm64/$t-selftest --db "$RUNNER_TEMP/$t-data/library.sqlite" --peaks "$RUNNER_TEMP/$t-data/peaks.sqlite" || { echo "::error::$t self-test failed"; rc=1; }
+          done
+          exit $rc
       - uses: actions/setup-python@v5
         if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('app/gui/WidthSelfTest.h') != '') }}
         with:
@@ -415,6 +424,16 @@ jobs:
           cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/export-data"
           xvfb-run -a build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault --export-selftest build/linux-gui/export-selftest \
             --db "$RUNNER_TEMP/export-data/library.sqlite" --peaks "$RUNNER_TEMP/export-data/peaks.sqlite"
+      - name: Groups, lists, pack name, folders from Finder, and Save & Add self-tests in the app (D-61)
+        if: ${{ !cancelled() && hashFiles('app/gui/GroupsPanel.h') != '' }}
+        run: |
+          rc=0
+          for t in groups lists pack-drop save-add; do
+            cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/$t-data"
+            xvfb-run -a -s "-screen 0 1920x1200x24" build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault --$t-selftest build/linux-gui/$t-selftest \
+              --db "$RUNNER_TEMP/$t-data/library.sqlite" --peaks "$RUNNER_TEMP/$t-data/peaks.sqlite" || { echo "::error::$t self-test failed"; rc=1; }
+          done
+          exit $rc
       - uses: actions/setup-python@v5
         if: ${{ !cancelled() && hashFiles('app/gui/WidthSelfTest.h') != '' }}
         with:
