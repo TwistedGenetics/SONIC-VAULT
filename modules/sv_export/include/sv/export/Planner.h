@@ -91,6 +91,7 @@ struct PlanIssue
     std::string code;                       // e.g. missing-value, name-changed, collision, path-too-long, source-offline
     std::string detail;
     std::optional<std::size_t> item;
+    std::string technical = {};             // the technical text, when `detail` says it in plain words (for logs)
 };
 
 struct ExportPlan

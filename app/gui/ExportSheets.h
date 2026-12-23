@@ -75,8 +75,23 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseUp (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     bool keyPressed (const juce::KeyPress&) override;
     void close();
+
+    // ---- the pack's name (D-59 section 6, D-61) ----
+    /** The field at the top of the settings. Its text is the pack's name, as typed into the manifest. */
+    juce::TextEditor& packNameField() { return nameField; }
+    /** "Will be written as": the folder's or the archive's name, a dash when the name cannot be used. */
+    juce::String writtenAs() const { return shownOutput; }
+    /** The line under it: what was changed in the name, what is wrong with it, or that the pack is there already. */
+    juce::String nameNote() const { return shownNote; }
+    bool nameRefused() const { return shownBad; }
+    /** The rows of "What will be written" as last laid out: "Original" or "Edited", the file's name, how it is made. */
+    struct WrittenRow { juce::String kind, name, how; int indent = 0; bool bold = false; float below = 0; };   // below: the height of `how` under the name; 0: beside it
+    const std::vector<WrittenRow>& writtenRows() const { return written; }
+    juce::Button& exportButtonForTests() { return exportButton; }
+    juce::Button& cancelButtonForTests() { return cancelButton; }
 
     // ---- for the self-test and the screenshots (the same calls the controls make) ----
     void setProfile (const std::string& id);
@@ -130,6 +145,13 @@ private:
     void timerCallback() override;
     void paintHeader (juce::Graphics&, juce::Rectangle<float> b, const juce::String& title, const juce::String& sub);
     void paintSettings (juce::Graphics&, juce::Rectangle<float> body);
+    void paintWritten (juce::Graphics&, juce::Rectangle<float> area, float clipTop, float clipBottom);
+    float layoutWritten (float width);      // the rows for this width (kept until the plan, the name or the width changes); their height
+    void nameTyped();
+    void updateNameNote();
+    struct SettingsColumns { juce::Rectangle<float> left, middle, right; bool two = false; };
+    SettingsColumns settingsColumns (juce::Rectangle<float> body) const;
+    juce::Rectangle<float> settingsBody() const;
     void paintRefusals (juce::Graphics&, juce::Rectangle<float> body);
     void paintQa (juce::Graphics&, juce::Rectangle<float> body);
     void paintRunning (juce::Graphics&, juce::Rectangle<float> body);
@@ -152,6 +174,18 @@ private:
     std::shared_ptr<const exp::PreparedExport> plan;
     std::uint64_t generation = 0;
     bool planningNow = false;
+    juce::TextEditor nameField;
+    bool nameKnown = false;                // prefilled, or typed by the person (never overwritten then)
+    double replanAtMs = 0;                 // typing: the checks run again when it pauses (0: nothing waits)
+    juce::String shownOutput, shownNote;
+    bool shownBad = false;
+    std::vector<WrittenRow> written;
+    juce::String writtenFor;               // what the rows were laid out for
+    // The settings' columns, when the window is too small for them, and (3) the list of what will be written.
+    float scrolled[4] = {}, contentHeight[4] = {};
+    juce::Rectangle<float> columnView[4];
+    float audioHeight = 380;               // the choices under the list, as last painted
+    void fitName();                        // a long name in smaller letters, so that it is seen whole
     bool keepAudio = true;
     std::shared_ptr<contracts::CancelToken> cancel;
     std::shared_ptr<exp::ExportProgress> progress;
