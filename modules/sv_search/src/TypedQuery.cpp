@@ -156,6 +156,9 @@ ParsedQuery parseTyped (const library::Vocabulary& vocab, std::string_view text,
             if (! removed (id)) { q.bpmMin = low; q.bpmMax = high; tempoChip = Chip { "tempo", "Tempo " + fmt (low) + "\xE2\x80\x93" + fmt (high), id }; }
             i = last;
         }
+        std::vector<library::Token> all;
+        for (const auto& w : words) all.insert (all.end(), w.tokens.begin(), w.tokens.end());
+        const bool voice = library::saysVoice (all);
         // Words of the taxonomy, longest phrase first.
         for (std::size_t i = 0; i < words.size(); ++i)
         {
@@ -175,6 +178,14 @@ ParsedQuery parseTyped (const library::Vocabulary& vocab, std::string_view text,
                 if (! terms && p.size() > 3 && p.back() == 's') terms = vocab.lookup (p.substr (0, p.size() - 1));
                 if (! terms) continue;
                 if (removed ("word:" + p)) { for (int k = 0; k < len; ++k) words[i + (std::size_t) k].plain = true; break; }
+                if (p == "fx")         // SV-ENG-009
+                {
+                    for (auto& t : fxMeaning (vocab, voice, false))
+                        if (std::find (q.categories.begin(), q.categories.end(), t.taxonId) == q.categories.end())
+                        { q.categories.push_back (t.taxonId); categories.push_back ({ "category", t.name, "word:" + p }); }
+                    words[i].used = true;
+                    break;
+                }
                 bool took = false, named = false;
                 for (auto& t : *terms)
                     if (t.kind == "category" && std::find (q.categories.begin(), q.categories.end(), t.taxonId) == q.categories.end())

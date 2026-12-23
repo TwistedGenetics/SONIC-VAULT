@@ -27,6 +27,14 @@ std::string ftsExpression (std::string_view words)
 
 static std::string fmt (double v) { std::ostringstream o; o << v; return o.str(); }
 
+std::vector<library::Term> fxMeaning (const library::Vocabulary& vocab, bool besideVoice, bool stored)
+{
+    std::vector<library::Term> out;
+    if (! besideVoice) if (auto t = vocab.bySlug ("category", "fx")) out.push_back (*t);
+    if (besideVoice || stored) if (auto t = vocab.bySlug ("category", "vocals.fx")) out.push_back (*t);
+    return out;
+}
+
 ParsedQuery parseQueryText (const library::Vocabulary& vocab, std::string_view text)
 {
     ParsedQuery pq;
@@ -74,6 +82,7 @@ ParsedQuery parseQueryText (const library::Vocabulary& vocab, std::string_view t
     }
     if (pq.query.bpmMin) pq.chips.push_back ({ "tempo", "Tempo " + fmt (*pq.query.bpmMin) + "\xE2\x80\x93" + fmt (*pq.query.bpmMax) });
 
+    const bool voice = library::saysVoice (tokens);
     // Taxonomy phrases (longest first).
     for (std::size_t i = 0; i < tokens.size(); ++i)
     {
@@ -91,6 +100,14 @@ ParsedQuery parseQueryText (const library::Vocabulary& vocab, std::string_view t
             if (! terms && phrase.size() > 3 && phrase.back() == 's') terms = vocab.lookup (phrase.substr (0, phrase.size() - 1));
             if (! terms) continue;
             bool took = false, named = false;
+            if (phrase == "fx")        // SV-ENG-009
+            {
+                for (auto& t : fxMeaning (vocab, voice, true))
+                    if (std::find (pq.query.categories.begin(), pq.query.categories.end(), t.taxonId) == pq.query.categories.end())
+                    { pq.query.categories.push_back (t.taxonId); catNames.push_back (t.name); }
+                used[i] = true;
+                break;
+            }
             for (auto& t : *terms)
             {
                 if (t.kind == "category" && std::find (pq.query.categories.begin(), pq.query.categories.end(), t.taxonId) == pq.query.categories.end())

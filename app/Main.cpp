@@ -5538,6 +5538,40 @@ private:
         model->undo();
         check (saved && value() == was, "D-57 review 5: Accept saves the value and the answer; one Undo takes the value back");
         db.exec ("DELETE FROM label_feedback WHERE old_value = 'review-test/1'");
+        checkDerivedNote();
+    }
+    /** SV-ENG-010: the list and the inspector show the right note after each step, also when the names are read again between. */
+    void checkDerivedNote()
+    {
+        auto& db = model->database();
+        const auto id = model->row (0)->id;
+        auto seen = [&]
+        {
+            sv::library::MetadataFilter again; again.sampleId = id; again.force = true;
+            (void) sv::library::updateMetadata (db, again, model->c4IsMiddleC());
+            model->refresh (true);
+            const auto d = model->detail (id);
+            const auto* r = model->row (rowOf (id));
+            auto text = [] (std::optional<int> midi, std::optional<int> pc) { return midi ? "midi " + std::to_string (*midi) : pc ? "class " + std::to_string (*pc) : std::string ("none"); };
+            const auto mode = d.fieldMode.count ("root_note") ? d.fieldMode.at ("root_note") : sv::library::UserFieldState::Mode::automatic;
+            const auto inspector = text (d.row.rootMidi, mode == sv::library::UserFieldState::Mode::automatic ? d.pitchClass : std::nullopt);
+            const auto list = r != nullptr ? text (r->rootMidi, r->pitchClassOnly) : std::string ("not listed");
+            return inspector == list ? list : "inspector " + inspector + ", list " + list;
+        };
+        std::vector<std::string> got { seen() };
+        const auto automatic = got[0];
+        model->setUserNumber (id, "root_note", 41.0); got.push_back (seen());
+        model->setUserNumber (id, "root_note", 43.0); got.push_back (seen());
+        model->undo(); got.push_back (seen());
+        model->undo(); got.push_back (seen());
+        model->redo(); got.push_back (seen());
+        model->clearField (id, "root_note"); got.push_back (seen());
+        model->resetField (id, "root_note"); got.push_back (seen());
+        for (int k = 0; k < 3; ++k) model->undo();
+        const std::vector<std::string> want { automatic, "midi 41", "midi 43", "midi 41", automatic, "midi 41", "none", automatic };
+        std::string all;
+        for (const auto& g : got) all += (all.empty() ? "" : "; ") + g;
+        check (got == want, "SV-ENG-010: automatic, F1 set, G1, Undo, Undo, Redo, Clear, Reset: list and inspector show " + all);
     }
     void measureMergeReview (const std::vector<std::int64_t>& ids)
     {

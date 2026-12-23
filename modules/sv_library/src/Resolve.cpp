@@ -199,15 +199,23 @@ void resolveSample (db::Database& db, const ResolveInput& in)
         auto ex = db.prepare ("SELECT source, locked FROM sample_attributes WHERE sample_id = ?1 AND attr_key = ?2");
         ex.bind (1, in.sampleId).bind (2, key);
         const bool exists = ex.step();
-        if (exists && (isUserSource (ex.text (0)) || ex.int32 (1) == 1)) continue;   // I-7
-
         const bool pitchClassKey = std::string (key) == "pitch_class";
+        if (exists && ex.int32 (1) == 1) continue;                                   // I-7
+        if (exists && isUserSource (ex.text (0)))
+        {
+            // SV-ENG-010: the pitch class is derived. Earlier builds took a root note the person had set as evidence for it, source
+            // and all, and then never worked it out again. It is theirs only when they set the pitch class itself.
+            if (! pitchClassKey) continue;                                            // I-7
+            if (db.prepare ("SELECT 1 FROM assertions WHERE sample_id = ?1 AND subject = 'pitch_class' AND producer = 'user' AND superseded_at IS NULL").bind (1, in.sampleId).step()) continue;
+        }
         // SV-R34: the pitch class is resolved from every pitch evidence: notes in the name and every
-        // absolute root note (sampler metadata, measured pitch), reduced to its pitch class.
+        // absolute root note (sampler metadata, measured pitch), reduced to its pitch class. Never from a root note the person set:
+        // their value is shown itself, and what is under it must be right when they take it back.
         const bool rootKey = std::string (key) == "root_note";
         auto c = db.prepare (pitchClassKey
             ? std::string ("SELECT CASE WHEN subject = 'root_note' THEN CAST(round(value_num) AS INTEGER) % 12 ELSE value_num END, value_text, source, confidence"
                            " FROM assertions WHERE sample_id = ?1 AND subject IN ('pitch_class', 'root_note') AND value_num IS NOT NULL"
+                           " AND producer <> 'user' AND source NOT IN ('user_confirmed', 'user_override')"
                            " AND superseded_at IS NULL ORDER BY confidence DESC, ") + sourcePriority + " DESC"
             : rootKey
             // SV-R41: explicit octave evidence first (sampler metadata, then an octave written in the

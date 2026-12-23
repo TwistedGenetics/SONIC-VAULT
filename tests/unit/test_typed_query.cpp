@@ -229,3 +229,36 @@ TEST_CASE ("SV-BETA-013: a search saved now lists what the search field listed; 
     CHECK_FALSE (parseSmartQuery ("{\"version\":2,\"text\":\"a\",\"textMode\":\"exact\"}").query);
     CHECK_FALSE (parseSmartQuery ("{\"version\":3,\"text\":\"a\",\"textMode\":\"other\"}").query);
 }
+
+// SV-ENG-009: the bare word "fx" meant Vocal effect in every query up to build 36039673 (the first category the word named).
+TEST_CASE ("SV-ENG-009: fx beside a word for a voice means Vocal effect; without one Sound effects, and stored rules keep Vocal effect too", "[search][owner]")
+{
+    Fixture f;
+    auto slugs = [&] (const Query& q)
+    {
+        std::vector<std::string> v;
+        for (auto id : q.categories) for (auto& t : f.vocab->all()) if (t.taxonId == id) v.push_back (t.slug);
+        std::sort (v.begin(), v.end());
+        std::string s;
+        for (auto& x : v) s += (s.empty() ? "" : ",") + x;
+        return s + (q.text.empty() ? "" : " \"" + q.text + "\"");
+    };
+    auto stored = [&] (const char* text) { SmartQuery q; q.text = text; return slugs (compile (q, *f.db, *f.vocab).query); };
+    auto typed = [&] (const char* text) { return slugs (parseTyped (*f.vocab, text).query); };
+    // Beside a voice, stored: exactly what build 36039673 read (written down from that build).
+    const std::pair<const char*, const char*> voice[] = { { "vocal fx", "vocals,vocals.fx" }, { "vox fx", "vocals,vocals.fx" }, { "fx vocals", "vocals,vocals.fx" }, { "choir fx", "vocals.fx \"choir\"" },
+                                                          { "vocal chop fx", "vocals.chop,vocals.fx" }, { "vocal", "vocals" }, { "vocal effect", "vocals.fx" } };
+    for (auto& [text, want] : voice) { CAPTURE (text); CHECK (stored (text) == want); CHECK (typed (text) == want); }
+    // Without one.
+    CHECK (typed ("fx") == "fx");
+    CHECK (typed ("sound fx") == "fx \"sound\"");
+    CHECK (typed ("mc fx") == "fx,vocals.shout");                                 // "mc" is not a word for a voice (SV-BETA-009)
+    CHECK (stored ("fx") == "fx,vocals.fx");                                        // what was listed for the word stays listed
+    CHECK (stored ("sound fx") == "fx,vocals.fx \"sound\"");
+    CHECK (stored ("sfx") == "fx");
+    // A typed "fx" that is saved is saved as what it listed.
+    const auto saved = storedForm (*f.vocab, {}, parseTyped (*f.vocab, "fx"));
+    CHECK (slugs (compile (saved, *f.db, *f.vocab).query) == "fx");
+    CHECK (readsTheSame (*f.vocab, "vocal fx"));
+    CHECK_FALSE (readsTheSame (*f.vocab, "fx"));
+}

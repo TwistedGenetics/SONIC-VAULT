@@ -54,6 +54,10 @@ struct Query
 struct Chip { std::string kind, label, id = {}; };   // id: names the filter, for removing it (TypedQuery.h)
 struct ParsedQuery { Query query; std::vector<Chip> chips; };
 ParsedQuery parseQueryText (const library::Vocabulary& vocab, std::string_view text);
+/** SV-ENG-009: what the bare word "fx" means in a query. Beside a word for a voice (library::saysVoice): Vocal effect. Alone:
+    Sound effects. Up to build 36039673 it always meant Vocal effect, so in stored rules (`stored`) the word alone keeps that
+    category as well: what a stored search listed because of it stays listed. */
+std::vector<library::Term> fxMeaning (const library::Vocabulary& vocab, bool besideVoice, bool stored);
 
 struct Row
 {
