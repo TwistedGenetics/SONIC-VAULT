@@ -609,7 +609,8 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
             }
             if (refused.empty() && ! item.info.sourcePcmHash.empty() && item.info.sourcePcmHash != r->source.audioHash)
                 p.plan.issues.push_back ({ PlanIssue::Severity::error, "source-changed",
-                                           "its source's audio has changed since this variation was saved", item.index });
+                                           "this edit was made on another version of \"" + item.info.originalFileName + "\" (the file's audio has changed since); "
+                                           "it is not rendered from the version that is there now", item.index });
             p.recipes[item.info.ref.id] = std::make_shared<const recipe::Recipe> (std::move (*r));
         }
 

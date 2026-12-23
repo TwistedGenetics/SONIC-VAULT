@@ -2080,7 +2080,7 @@ TEST_CASE ("integration, D-59: a variation that cannot be rendered, or whose sou
         REQUIRE (p.ok());
         INFO (blockers (*p));
         CHECK_FALSE (p->canExport());
-        CHECK (anyBlocker (*p, "Fine", "changed"));
+        CHECK (anyBlocker (*p, "Fine", "made on another version of \"Clicks 44k1 16 mono.wav\""));
     }
     CHECK (emptyFolder (app.out));
 }
@@ -2227,6 +2227,15 @@ TEST_CASE ("integration, D-59 pack name: the field starts with the pack project'
     folder.kind = ex::ExportScope::Kind::libraryFolder;
     folder.libraryId = app.lib.libraryId;
     CHECK (suggested (folder) == "Integration Samples");
+    {   // the folder's own subfolders are folders of the pack (the generic profile's layout, as before D-59)
+        ex::ExportOptions o;
+        o.destination = app.out;
+        const auto p = app.service->prepare (folder, o);
+        REQUIRE (p.ok());
+        std::set<std::string> paths;
+        for (const auto& i : p->plan.items) paths.insert (i.relativePath);
+        CHECK (paths == std::set<std::string> { "Breaks/Amen 32k 16 mono.wav", "Drums/Kick 44k1 16 mono.wav", "Drums/Snare 48k 24 mono.wav", "Tones/Pad 96k 24 stereo.wav" });
+    }
     folder.relPath = "Drums/";
     CHECK (suggested (folder) == "Drums");
     ex::ExportScope items;

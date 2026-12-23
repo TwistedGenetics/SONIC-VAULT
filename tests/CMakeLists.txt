@@ -20,6 +20,7 @@ add_executable(sv_tests
   unit/test_edits.cpp
   unit/test_typed_query.cpp
   unit/test_owner_findings.cpp
+  unit/test_add_folders.cpp
   ${PROJECT_SOURCE_DIR}/app/gui/StallMonitor.cpp)
 target_link_libraries(sv_tests PRIVATE sv_synthetic sv_core sv_db sv_audio_io sv_analysis sv_platform sv_library sv_search sv_engine sv_waveform Catch2::Catch2 sv_build_flags)
 target_compile_definitions(sv_tests PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

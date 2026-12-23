@@ -2746,6 +2746,24 @@ std::int64_t AppModel::addLibrary (const fs::path& folder, const std::string& pu
     return id;
 }
 
+std::vector<library::FolderResult> AppModel::addLibraries (const std::vector<fs::path>& folders, const std::string& purpose)
+{
+    if (refuseWhileOrganisationJob ("Could not add the folders"))   // SV-R26 (writesBlocked)
+    {
+        std::vector<library::FolderResult> none (folders.size());
+        for (std::size_t i = 0; i < folders.size(); ++i) { none[i].given = folders[i]; none[i].reason = editError; }
+        return none;
+    }
+    auto results = library::addFolders (*db, folders, purpose, middleC4);
+    if (std::none_of (results.begin(), results.end(), [] (const auto& r) { return r.outcome == library::FolderOutcome::added; })) return results;
+    treeDirty = true;
+    sidebarCountsWanted = true;
+    startWatching();
+    if (scanRunning()) pendingScanReason = "libraries added";       // that scan may have passed them already
+    else rescan (false, 0, "libraries added");
+    return results;
+}
+
 void AppModel::renameLibrary (std::int64_t id, const std::string& name) { if (refuseWhileOrganisationJob ("Could not rename the library")) return; library::renameLibrary (*db, id, name); treeDirty = true; refresh (true); notify (onData); }
 void AppModel::setLibraryEnabled (std::int64_t id, bool on) { if (refuseWhileOrganisationJob ("Could not change the library")) return; library::setLibraryEnabled (*db, id, on); treeDirty = true; refresh (true); notify (onData); }
 void AppModel::setLibraryPurpose (std::int64_t id, const std::string& purpose)
