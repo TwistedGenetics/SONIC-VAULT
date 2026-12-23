@@ -212,7 +212,7 @@ struct GroupsPanel::Impl
 
     void sync()
     {
-        const auto version = model.treeVersion();
+        const auto version = model.organisationVersion();
         const auto typed = find.getText().trim();
         if (! stale && version == built && typed == builtText) return;
         stale = false;

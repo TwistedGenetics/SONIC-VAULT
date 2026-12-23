@@ -1619,7 +1619,7 @@ void Browser::paint (juce::Graphics& g)
             g.drawText (playText, playBox, juce::Justification::centred);
         }
         float x = pad;
-        if (model.groupsBelow())
+        if (model.groupsBelow() && which == ListId::groups)
         {
             // D-61: the path stands above the list (ListPath), so the toolbar says how many there are.
             const auto n = m->originals + m->virtualItems;

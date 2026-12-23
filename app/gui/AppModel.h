@@ -437,12 +437,15 @@ public:
     /** D-61: Groups has its own tree below the Sidebar (GroupsPanel), and collections, smart folders, projects and loose
         folders are in the bar of the Collections tab: tree() then has only All Samples, Recently deleted and Libraries. The one
         switch between the two arrangements; the main window sets it (MainComponent::setGroupsArea). Off: the rows of 3e40c8d6. */
-    void setGroupsBelow (bool on) { if (groupsApart != on) { groupsApart = on; treeDirty = true; } }
+    void setGroupsBelow (bool on) { if (groupsApart != on) { groupsApart = on; treeDirty = nodesDirty = true; } }
     bool groupsBelow() const { return groupsApart; }
     /** The rows of an area (sv/virtual/Destinations.h), closed branches included; made when first asked for after a change. */
     const std::vector<virt::AreaRow>& areaRows (virt::Area area);
     /** Another number whenever tree(), areaRows() or a node's count may have changed. */
     std::uint64_t treeVersion() { (void) tree(); return treeBuilt; }
+    /** Goes up only when dividers, folders, collections or their order, names, pictures or open state may have changed: not
+        with every count or refresh, as treeVersion does. What draws nodes alone (areaRows) follows this one. */
+    std::uint64_t organisationVersion() { if (nodesDirty) { nodesDirty = false; ++nodesRead; } return nodesRead; }
     /** Samples in the node and everything in it, as the worker counted last; -1 when it has not (dividers have none). */
     std::int64_t nodeCount (std::int64_t node) const { const auto c = nodeCounts.nodes.find (node); return c == nodeCounts.nodes.end() ? -1 : c->second; }
     void toggleCollapsed (const TreeItem& item);
@@ -451,7 +454,7 @@ public:
     void setOrganisationSidebar (bool on) { organisationUi = on; treeDirty = true; sidebarCountsWanted = true; }
     bool organisationSidebar() const { return organisationUi; }
     /** Where custom icons are stored (<icons>/<sha256>.png, Sonic Vault's canonical re-encodings). */
-    void setIconFolder (std::filesystem::path folder) { icons = std::move (folder); treeDirty = true; }
+    void setIconFolder (std::filesystem::path folder) { icons = std::move (folder); treeDirty = nodesDirty = true; }
     const std::filesystem::path& iconFolder() const { return icons; }
     /** The "+" of a group heading: a new node of this kind inside the group, named "New <kind>"; one undo step. */
     std::optional<std::int64_t> createNode (std::optional<std::int64_t> parentGroup, virt::NodeKind kind);   // nothing: the top level (SV-BETA-001)
@@ -515,7 +518,7 @@ public:
         std::map<std::int64_t, std::int64_t> nodes, libraries, folders;
         std::int64_t all = -1;
     };
-    void rebuildTree() { treeDirty = true; }
+    void rebuildTree() { treeDirty = nodesDirty = true; }
     /** SV-R26 (Stream A, 14 December 2026): the Review badge and the sidebar's numbers are counted on a
         worker with its own read-only connection; the interface shows the last counts until new ones
         arrive. One count runs at a time; data that changes meanwhile is counted again when it ends; closing
@@ -527,7 +530,7 @@ public:
     int countsArrivedFromWorker() const { return workerCountRuns; }
     /** SV-R26: result counts (a refresh's count of the browser's results) that arrived from the worker. */
     int resultCountsArrived() const { return resultCountRuns; }
-    bool countsBusy() const { return countsRunning || sidebarCountsWanted || reviewCountWanted || lists[0].resultCountRunning || lists[0].resultCountWanted || lists[1].resultCountRunning || lists[1].resultCountWanted; }
+    bool countsBusy() const { return groupsRefreshPosted || countsRunning || sidebarCountsWanted || reviewCountWanted || lists[0].resultCountRunning || lists[0].resultCountWanted || lists[1].resultCountRunning || lists[1].resultCountWanted; }
     /** The browser's current query (for the self-test's direct count). */
     const search::Query& currentQuery() const { return list().parsed.query; }
 
@@ -923,6 +926,9 @@ private:
     static Found findRows (search::Engine& engine, const search::Query& q, const Wanted& w, const std::function<bool()>& stop);
     std::vector<TreeItem> treeItems;
     bool treeDirty = true;
+    bool nodesDirty = true;                          // organisationVersion
+    std::uint64_t nodesRead = 0;
+    bool groupsRefreshPosted = false;
     bool groupsApart = false;                        // setGroupsBelow
     std::uint64_t treeBuilt = 0;                     // treeVersion
     struct AreaRows { std::uint64_t built = 0; std::vector<virt::AreaRow> rows; };

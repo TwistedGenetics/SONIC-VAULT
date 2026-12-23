@@ -3980,6 +3980,8 @@ private:
                 {
                     auto& browser = main.browser();
                     const auto viewBefore = model->currentView();
+                    const auto sizesBefore = main.panelLayout();
+                    if (main.groupsArea()) { auto l = sizesBefore; l.upperShare = 0.9; main.setPanelLayout (l); }   // D-61: the rows and the pointer under them in view
                     model->setView (View::list);                 // the saved order is a list (the test was in Grid)
                     browser.updateFromModel();
                     const int rows = (int) model->resultCount();
@@ -4000,6 +4002,7 @@ private:
                     check (drawn && gone && snapshotState().collectionItems == beforeOrder,
                            "D-51 (screen 07 deviation 5): a row dragged in the saved order shows its chip at the pointer (" + std::to_string ((int) chip.getWidth())
                            + " x " + std::to_string ((int) chip.getHeight()) + " px, " + std::to_string (rows) + " rows); the preview moves nothing and leaves no chip");
+                    main.setPanelLayout (sizesBefore);
                     model->setView (viewBefore);
                     browser.updateFromModel();
                 }

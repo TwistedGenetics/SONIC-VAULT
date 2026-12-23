@@ -473,11 +473,13 @@ void MainComponent::resized()
         const bool shown = collectionsBar() != nullptr && editor == nullptr;
         if (shown && ! collections->isVisible()) collections->refresh();
         collections->setVisible (shown);
-        if (shown) collections->setBounds (r.removeFromTop (std::min (collections->idealHeight (r.getWidth()), r.getHeight() * 2 / 5)));
+        if (shown) collections->setBounds (r.removeFromTop (std::min (collections->idealHeight (r.getWidth()), std::max (72, r.getHeight() * 3 / 10))));
     }
     if (halves)
     {
-        upperPath.setBounds (r.removeFromTop (ListPath::height));
+        // While the bar of the Collections tab is there, it says where one is: the path would only take room from the samples.
+        if (collections->isVisible()) upperPath.setVisible (false);
+        else upperPath.setBounds (r.removeFromTop (ListPath::height));
         lowerPath.setBounds (lower.removeFromTop (std::min (ListPath::height, lower.getHeight())));
         lowerBrowser.setBounds (lower);
     }

@@ -782,7 +782,26 @@ void AppModel::refresh (bool keepSelection)
     treeDirty = true;
     sidebarCountsWanted = true;      // SV-R26: the sidebar's numbers again, on the worker (startCounts)
     clearSmartCounts();
-    forEachList ([&] { refreshList (keepSelection); });
+    // The Groups list one message later (once for several refreshes): a scan refreshes every 1.5 s, and two long lists made
+    // again in one go would hold the interface for both.
+    { const ListScope here (*this, ListId::library); refreshList (keepSelection); }
+    if (groupsOpen)
+    {
+        if (synchronousCounts) { const ListScope here (*this, ListId::groups); refreshList (keepSelection); }
+        else if (! std::exchange (groupsRefreshPosted, true))
+            juce::MessageManager::callAsync ([this, flag = alive]
+            {
+                if (! flag->load()) return;
+                groupsRefreshPosted = false;
+                if (! groupsOpen) return;
+                StallScope scope ("refresh the Groups list");
+                const ListScope here (*this, ListId::groups);
+                refreshList (true);
+                startResultCount();
+                notify (onResults);
+                selectionShown();
+            });
+    }
     // While a scan adds files, the Review badge is recounted at most every 10 s; at once otherwise.
     const double nowS = StallMonitor::nowMs() / 1000.0;
     if (! scanRunning() || nowS - lastReviewCount > 10.0) { reviewCountWanted = true; lastReviewCount = nowS; }
@@ -1229,13 +1248,13 @@ void AppModel::toggleCollapsed (const TreeItem& item)
     }
     // SV-R26 (Stream A): the Phase 1 sidebar does not count a folded library's folders; expanded, it does.
     if (item.kind == TreeItem::Kind::library) sidebarCountsWanted = true;
-    treeDirty = true;
+    treeDirty = nodesDirty = true;
     notify (onData);
 }
 
 const std::vector<virt::AreaRow>& AppModel::areaRows (virt::Area area)
 {
-    const auto version = treeVersion();
+    const auto version = organisationVersion();      // not every count and refresh: 5,000 rows take 18 ms to read
     auto& a = areasRead[area];
     if (a.built == version) return a.rows;
     StallScope scope ("read the Groups tree");
@@ -1407,7 +1426,7 @@ std::optional<std::int64_t> AppModel::createNode (std::optional<std::int64_t> pa
         if (created) n.parent = *created;            // remember the new id
         return created ? sv::Result<void>() : sv::Result<void> (created.error());
     });
-    treeDirty = true;
+    treeDirty = nodesDirty = true;
     notify (onData);
     if (! r) return std::nullopt;
     return n.parent->value;
@@ -1485,7 +1504,7 @@ bool AppModel::organise (const std::string& what, const std::function<sv::Result
     {
         editError = what + ": " + r.error().message;
         log::error (editError);
-        treeDirty = true;
+        treeDirty = nodesDirty = true;
         notify (onStatus);
         notify (onData);
         return false;
@@ -2748,7 +2767,7 @@ void AppModel::applyLargeStepLater (std::int64_t journalId, bool redo)
 void AppModel::afterOrganisationChange()
 {
     editError.clear();
-    treeDirty = true;
+    treeDirty = nodesDirty = true;
     sidebarCountsWanted = true;      // SV-R26: the Phase 1 sidebar's numbers (a collection, an undone fold) on the worker
     clearSmartCounts();
     forEachList ([this] { list().pages.clear(); });
@@ -2781,7 +2800,7 @@ void AppModel::undo()
         editError = "Could not undo: " + r.error().message;
         log::error (editError);
         notify (onStatus);
-        treeDirty = true;
+        treeDirty = nodesDirty = true;
         notify (onData);
         return;
     }
