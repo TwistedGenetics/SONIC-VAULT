@@ -2,6 +2,7 @@
 #include "AppModel.h"
 #include "MainComponent.h"
 #include "Settings.h"
+#include "StallMonitor.h"
 #include "Synthetic.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
@@ -58,6 +59,7 @@ struct ListsSelfTest::Impl
     void event (juce::Point<float> at, int mods)
     {
         clock = std::max (clock + 12, juce::Time::currentTimeMillis());
+        juce::ModifierKeys::currentModifiers = juce::ModifierKeys (mods);         // the system's window code sets the keys held, then tells of the mouse
         if (auto* peer = main->getPeer())
             peer->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, at, juce::ModifierKeys (mods), juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation, clock);
     }
@@ -198,7 +200,7 @@ struct ListsSelfTest::Impl
 void ListsSelfTest::Impl::timed (const std::string& what, const std::function<void()>& f, int limitMs)
 {
     double own = 0, longest = 0;
-    on ([&] { if (! beat) beat = std::make_unique<Beat>(); beat->start(); });
+    on ([&] { if (! beat) beat = std::make_unique<Beat>(); StallMonitor::get().reset(); beat->start(); });
     juce::Thread::sleep (30);
     on ([&] { const auto t = juce::Time::getMillisecondCounterHiRes(); f(); own = juce::Time::getMillisecondCounterHiRes() - t; });
     juce::Thread::sleep (150);
@@ -208,6 +210,12 @@ void ListsSelfTest::Impl::timed (const std::string& what, const std::function<vo
     char text[400];
     std::snprintf (text, sizeof text, "%s: the action %.1f ms, the longest hold with everything after it %.1f ms", what.c_str(), own, longest);
     check (longest <= limitMs, text);
+    if (longest > limitMs)
+        on ([&]
+        {
+            for (const auto& t : StallMonitor::get().totals())
+                if (t.maxMs >= 5) std::fprintf (stdout, "        %-44s %3lld times, longest %.1f ms\n", t.name.c_str(), (long long) t.count, t.maxMs);
+        });
 }
 
 void ListsSelfTest::Impl::measure()
@@ -271,12 +279,15 @@ void ListsSelfTest::Impl::measure()
     timed ("a rating of a sample that both lists show", [&] { m->setRating (*m->selectedId(), 4); });
     timed ("its Undo", [&] { m->undo(); });
     timed ("a refresh, as after a scan", [&] { m->refresh (true); });
+    timed ("a refresh with the folder of 40", [&] { main->showInGroups (folders[1]); m->refresh (true); });
+    timed ("the folder of 3,000 again", [&] { main->showInGroups (folders[0]); });
     timed ("the bar dragged", [&] { const auto b = main->halvesBar().toFloat().getCentre(); drag (b, b + juce::Point<float> (0, -80)); });
     timed ("the wheel over the lower list", [&] { bring (G, 200); });
     timed ("back to the folder of 40", [&] { main->showInGroups (folders[1]); });
     timed ("three samples dragged onto the folder", [&] { clickRow (L, 1); clickRow (L, 3, cmd); clickRow (L, 4, cmd); drag (rowAt (L, 3), middle (main->groupsBrowser())); });
     timed ("Groups closed", [&] { main->groupsPanel()->setOpen (false); });
     timed ("a rating with Groups closed", [&] { clickRow (L, 1); m->setRating (*m->selectedId(), 3); });
+    timed ("a refresh with Groups closed", [&] { m->refresh (true); });
     timed ("Groups opened", [&] { main->groupsPanel()->setOpen (true); });
 }
 
