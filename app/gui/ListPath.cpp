@@ -2,6 +2,7 @@
 #include "StallMonitor.h"
 #include "Theme.h"
 #include "Widgets.h"
+#include "sv/db/Database.h"
 #include "sv/virtual/Organiser.h"
 #include <algorithm>
 
