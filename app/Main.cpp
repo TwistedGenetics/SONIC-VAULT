@@ -4810,6 +4810,22 @@ private:
         ++checks;
         if (! ok) ++failures;
     }
+    /** After a key that plays: true once the engine started something since `startedBefore` (or after 10 s without), one tick
+        later, so that the block that started it is complete and names it. */
+    bool keyStarted()
+    {
+        if (startSeen) { startSeen = false; return true; }
+        if (model->clipsStarted() == startedBefore && ++waits < 100) return false;
+        waits = 0;
+        startSeen = true;
+        return false;
+    }
+    /** "1 sound, NAME": how many the engine started since `startedBefore`, and which was the last. */
+    std::string whatStarted()
+    {
+        const auto n = model->clipsStarted() - startedBefore;
+        return n == 0 ? std::string ("nothing") : std::to_string (n) + (n == 1 ? " sound, " : " sounds, the last ") + nameOf (model->playingClipId());
+    }
     void snap (const std::string& name)
     {
         auto& c = window->mainContent();
@@ -5084,30 +5100,32 @@ private:
                 check (shownId != 0 && model->selectedId() == shownId && ! model->isSelected (model->selectedIndex()) && model->selectedSampleIds() == picked
                            && browser().selectionText() == "3 selected, not in this list",
                        "a search that hides all 3 selected samples shows its first result (" + nameOf (shownId) + "), outlined and not selected");
+                startedBefore = model->clipsStarted();
                 browser().keyPressed (juce::KeyPress (juce::KeyPress::spaceKey));
                 step = 34;
                 return;
             }
             case 34:
-                if (! model->playing() && ++waits < 100) return;
-                waits = 0;
-                spaceRight = model->playing() && model->playingClipId() == shownId;
+                // Judged by what the engine started, not by playing(): a clip of 0.1 s starts and ends between two ticks.
+                if (! keyStarted()) return;
+                spaceStarted = whatStarted();
                 model->stop();
                 step = 35;
                 return;
             case 35:
                 if (model->playing() && ++waits < 100) return;
                 waits = 0;
+                startedBefore = model->clipsStarted();
                 browser().keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
                 step = 36;
                 return;
             case 36:
             {
-                if (! model->playing() && ++waits < 100) return;
-                waits = 0;
-                const bool returnRight = model->playing() && model->playingClipId() == shownId;
+                if (! keyStarted()) return;
+                const auto returnStarted = whatStarted(), wanted = "1 sound, " + nameOf (shownId);
                 model->stop();
-                check (spaceRight && returnRight, "in that state Space and Return play the sample shown, not a hidden selected one");
+                check (spaceStarted == wanted && returnStarted == wanted, "in that state Space and Return play the sample shown, not a hidden selected one (Space started "
+                       + spaceStarted + "; Return started " + returnStarted + ")");
                 const auto was = metadata();
                 browser().keyPressed (juce::KeyPress (juce::KeyPress::deleteKey));
                 main.selectTab (2);
@@ -5770,7 +5788,9 @@ private:
     std::map<std::int64_t, std::string> sortedBefore;
     std::vector<int> rowsWere;
     std::int64_t rootCollection = 0, pack = 0, nodesMade = 0, hiddenListed = 0;
-    bool measureBatch = false, spaceRight = false;
+    bool measureBatch = false, startSeen = false;
+    std::uint64_t startedBefore = 0;
+    std::string spaceStarted;
     std::vector<std::int64_t> others;
     std::int64_t shownId = 0;
     int editorsBefore = 0;
