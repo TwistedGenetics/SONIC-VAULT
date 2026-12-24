@@ -560,6 +560,9 @@ struct PackDropSelfTest::Impl final : private juce::Timer
                 s.kind = ex::ExportScope::Kind::node; s.node = { node }; s.label = std::move (name);
                 sheet = ExportSheet::show (*content, *exports, std::move (s));
             };
+            // The window no wider than the display: on a small one the choices and the checks share a column that scrolls.
+            window->setContentComponentSize (std::min (1440, selftest::usableDisplay().getWidth()), content->getHeight());
+            window->setTopLeftPosition (selftest::usableDisplay().getPosition());
             content->setGroupsArea (true);
             destination = out / "group-exports";
             fs::remove_all (destination);

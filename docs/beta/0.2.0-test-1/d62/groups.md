@@ -26,7 +26,22 @@ Branch `integration-work/d62-groups`, base `1c54aa3e`. Measured in the lead's Li
 "best: square, transparent PNG, 512 × 512 px · up to 8192 px, 20 MB". The limits are unchanged.
 
 ## Tests
-@@TESTS@@
+Linux, `gui` build, 24 December 2026. "Large" is a 1920 x 1200 display; "small" pretends 1024 x 768 with 1024 x 677 usable.
+
+| Test | Large | Small |
+|---|---|---|
+| `--groups-selftest` (plus, one undo step, drags, icon words) | 157 of 157 | 157 of 157 |
+| `--pack-drop-selftest` (right button to written files) | 63 of 63 | 63 of 63 (window 1024 x 644) |
+| `--export-selftest` | 58 of 58 | not run |
+| `--lists-selftest` | 95 of 95 | not run |
+| `--save-add-selftest` | 115 of 115 | not run |
+| `--integration-selftest`, `--selection-selftest` | no failure; 70 of 70 | not run |
+
+Whole ctest suite: 901 tests, 893 passed, 4 failed, 4 skipped. The 4 failures are the intended ones (key/0.3.0, S-5 harness, S-5 finding H1, `ai_dsp_port_validation_report`). Other self-tests (editor, width, MIDI, similarity, interaction, evidence) were not run. The large figures of lists, save-add, integration and selection are of the build before the last two changes, which touch only self-test files.
+
+New tests of real files (`test_export_service.cpp`, "integration, D-62"): a divider with folders three deep, folders kept and flat, as folder and as ZIP: originals byte for byte (folder), both edits within 1.6 steps of the word length of `renderSource` on their saved recipes (folder), names, `verifyExport` and the independent Python validator (both); an empty folder; one sample in two folders; one name in two folders; two folders of one name; a destination with files of the same names, unchanged; the same pack again refused; stopped in the middle; one file missing; a library not connected; left out by choice. All library files are hashed before and after, and the stored tree, items and edits compared.
+
+Red runs, with the old drag code and the old count put back and the new tests kept: Groups 3 of 157 failed (slow movement; the words; the wrong folder, "Breaks 104" instead of "Hats 102"), pack 1 of 63 (the clash count). Logs, pictures: `/home/claude/keep/d62/groups/` (workspace only).
 
 Assertions of accepted tests: none removed or weakened. `partsApart()` also requires the plus to touch nothing, and the words of its two checks say so.
 
@@ -37,6 +52,8 @@ Pictures that change (none re-captured): every picture with Groups in view (plus
 - The folder window behind "Choose…" cannot be worked by a test; the destination was set directly.
 - A library on a drive pulled out was imitated by renaming its folder.
 - Stopping a ZIP was tested once the archive was begun, not at a later entry.
+
+- A menu fault left as it is: in a window 644 points high the divider's menu is one line too tall; its last grey note is cut off, every entry can be reached. `OrgMenu` is not this stream's.
 
 ## Owner retest
 1. In Groups, click the plus at the right of any divider or folder, type a name, press Return. The new folder is in that row. Edit > Undo takes it back.
