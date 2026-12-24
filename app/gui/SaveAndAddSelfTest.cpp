@@ -339,11 +339,205 @@ struct SaveAndAddSelfTest::Impl
             s += m->database().scalarText (q) + "\n";
         return s;
     }
+    /** Every table Save & Add writes in, row by row, those marked as removed too. After Undo a version stays in Recently deleted (D-59), so
+        what is there for the person is told apart by `live`. */
+    std::string everything (bool live = false)
+    {
+        std::string s = rows();
+        if (live)
+            s = m->database().scalarText ("SELECT group_concat(id || name, ';') FROM virtual_samples WHERE trashed_at IS NULL") + "\n" + m->database().scalarText ("SELECT group_concat(id || name, ';') FROM collection_nodes WHERE trashed_at IS NULL")
+                + "\n" + m->database().scalarText ("SELECT group_concat(id || ':' || node_id, ';') FROM collection_items") + "\n" + m->database().scalarText ("SELECT count(*) FROM command_journal WHERE undone = 0");
+        else for (const char* t : { "virtual_samples", "collection_nodes", "collection_items", "recipes", "virtual_slices", "command_journal", "app_meta" }) s += std::string (t) + " " + std::to_string (number (std::string ("SELECT count(*) FROM ") + t)) + "\n";
+        return s;
+    }
+    /** A press of the mouse on a part of the chooser, brought under it first, as a step of its own. */
+    void onChooser (const std::function<juce::Rectangle<int> (Picker&)>& part, int times = 1)
+    {
+        on ([&] { auto& p = ew().placePicker(); const auto r = part (p); check (! r.isEmpty() && p.getLocalBounds().contains (r), "(that part of the chooser is there)"); });
+        bring ([&] { auto& p = ew().placePicker(); return selftest::Target { &p, part (p).toFloat().getCentre() }; });
+        on ([&] { auto& p = ew().placePicker(); click (p, part (p).toFloat().getCentre(), times); });
+    }
+    void onButton (const std::function<juce::Component&()>& b)
+    {
+        bring ([&] { return selftest::Target { &b() }; });
+        on ([&] { click (b()); });
+    }
+    /** The row of that name in the tree (not the one under "Recently used"), scrolled into view. */
+    int inTree (const std::string& name)
+    {
+        auto& p = ew().placePicker();
+        for (int i = 0; i < (int) p.rows().size(); ++i)
+            if (const auto& r = p.rows()[(std::size_t) i]; r.kind == Picker::Row::Kind::place && r.depth > 0 && r.text == name) { p.scrollTo (i); return i; }
+        return -1;
+    }
+    void typeKeys (juce::Component& in, const std::string& text) { for (const char c : text) key (in, juce::KeyPress (c, juce::ModifierKeys::noModifiers, (juce::juce_wchar) c)); }
+    void chooserSteps (const std::string& where);
     juce::AlertWindow* question() { return dynamic_cast<juce::AlertWindow*> (juce::ModalComponentManager::getInstance()->getModalComponent (0)); }
     /** The main window as large as the scenario has it, or as the system allows. */
     void largest() { w.window->setTopLeftPosition (selftest::usableDisplay().getPosition()); w.window->setSize (1720, 1040); selftest::HeldWindows::hold (*w.window); }
     void steps();
 };
+
+/** D-62: the chooser as the tree of Groups, folders that are only planned, and nothing left behind; as a person does it, with the mouse and
+    with the keyboard, in the place the editor has now. */
+void SaveAndAddSelfTest::Impl::chooserSteps (const std::string& where)
+{
+    const auto arrow = std::string (" \u203a ");
+    const juce::ModifierKeys newFolder (juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
+    std::string start, startLive, recent;
+    std::optional<std::int64_t> placeWas;
+    const std::string tag = where.substr (0, where.find (':')) == "docked" ? "docked" : "window";
+    // A folder of its own look, closed in Groups, with two levels in it; a collection and a pack project
+    on ([&]
+    {
+        placeWas = editor()->place() && editor()->place()->node ? std::optional (editor()->place()->node->value) : std::nullopt;
+        const bool made = m->organise ("self-test", [&]() -> Result<void>
+        {
+            auto& org = m->organisation();
+            return org.batch ("a tree to choose in", [&]() -> Result<void>
+            {
+                auto add = [&] (virt::NodeKind kind, const char* name, std::optional<virt::NodeId> parent) { virt::NewNode n; n.kind = kind; n.name = name; n.parent = parent; return org.create (n); };
+                auto drums = add (virt::NodeKind::folder, "Drums", virt::NodeId { nodeId ("Next Track") });
+                if (! drums) return drums.error();
+                auto tops = add (virt::NodeKind::folder, "Tops and hats", *drums);
+                if (! tops) return tops.error();
+                if (auto r = add (virt::NodeKind::folder, "Shakers", *tops); ! r) return r.error();
+                if (auto r = add (virt::NodeKind::collection, "Best of 1994", std::nullopt); ! r) return r.error();
+                if (auto r = add (virt::NodeKind::packProject, "Jungle Volume 1", std::nullopt); ! r) return r.error();
+                if (auto r = org.setColour (*drums, std::string ("#F2AE45")); ! r) return r.error();
+                return org.setCollapsed (*drums, true);
+            });
+        });
+        check (made, "(a folder closed in Groups, with two levels in it, a collection and a pack project)");
+        m->rebuildTree();
+        start = everything();
+        startLive = everything (true);
+        ew().saveAndAdd().setName ("Chosen in the tree");
+    });
+
+    // ---- with the mouse: the tree as Groups has it
+    onButton ([&]() -> juce::Component& { return ew().saveAndAdd().placeField(); });
+    on ([&]
+    {
+        auto& p = ew().placePicker();
+        const auto& tree = m->areaRows (virt::Area::groups);
+        std::string groups, chooser;
+        int closed = 1 << 30;
+        for (const auto& r : tree) { if (r.depth > closed) continue; closed = r.collapsed ? r.depth : 1 << 30; groups += std::to_string (r.depth) + r.name + (r.depth == 1 ? "/" : ",");  }
+        for (const auto& r : p.rows()) { if (r.kind == Picker::Row::Kind::createDivider) break; if (r.depth > 0) chooser += std::to_string (r.depth) + r.text + (r.divider ? "/" : ","); }
+        check (p.isVisible() && ! groups.empty() && groups == chooser, where + "the chooser has the tree of Groups, its dividers, order, levels and closed folders: " + chooser);
+        check (p.searchField().hasKeyboardFocus (true), where + "the keyboard is in its search field");
+        const auto area = selftest::usableDisplay();
+        const auto seen = p.getScreenBounds();
+        std::printf ("the chooser is %d x %d at %d,%d; the display's free part %s\n", seen.getWidth(), seen.getHeight(), seen.getX(), seen.getY(), area.toString().toRawUTF8());
+        check (ew().getLocalBounds().contains (p.getBounds()) && p.listArea().getHeight() >= 150, where + "it lies inside the editor, with room for its list");
+        check (inTree ("Tops and hats") < 0 && inTree ("Drums") >= 0, where + "a folder closed in Groups opens closed");
+    });
+    onChooser ([&] (Picker& p) { return p.chevronBounds (inTree ("Drums")); });
+    on ([&]
+    {
+        check (inTree ("Tops and hats") == inTree ("Drums") + 1 && inTree ("Shakers") == inTree ("Tops and hats") + 1, where + "its chevron opens it");
+        check (number ("SELECT collapsed FROM collection_nodes WHERE name = 'Drums' AND trashed_at IS NULL") == 1, where + "Groups keeps it closed: the chooser writes nothing");
+    });
+    onChooser ([&] (Picker& p) { return p.rowBounds (inTree ("Tops and hats")); });
+    on ([&]
+    {
+        auto& p = ew().placePicker();
+        const auto now = editor()->place() && editor()->place()->node ? std::optional (editor()->place()->node->value) : std::nullopt;
+        check (p.isVisible() && p.isChosen (p.rows()[(std::size_t) inTree ("Tops and hats")]) && p.chosenPath() == "Next Track" + arrow + "Drums" + arrow + "Tops and hats", where + "a click highlights a folder and shows its whole path: " + p.chosenPath());
+        check (now == placeWas && everything() == start, where + "and changes neither the section nor the library");
+        snap ("save-add-d62-tree-" + tag + ".png");
+    });
+    // ---- a new folder with its plus, and one in it: names, nothing made
+    onChooser ([&] (Picker& p) { return p.plusBounds (inTree ("Tops and hats")); });
+    on ([&]
+    {
+        auto& p = ew().placePicker();
+        check (p.asksForName() && p.folderNameField().hasKeyboardFocus (true), where + "the plus of a nested folder asks for the new folder's name");
+        typeKeys (p, "Ghost hats");
+        snap ("save-add-d62-name-" + tag + ".png");
+    });
+    onButton ([&]() -> juce::Component& { return ew().placePicker().createButton(); });
+    onChooser ([&] (Picker& p) { return p.plusBounds (inTree ("Ghost hats")); });
+    on ([&] { typeKeys (ew().placePicker(), "Rolls"); key (ew().placePicker(), juce::KeyPress (juce::KeyPress::returnKey)); });
+    on ([&]
+    {
+        auto& p = ew().placePicker();
+        check (inTree ("Ghost hats") == inTree ("Shakers") + 1 && inTree ("Rolls") == inTree ("Ghost hats") + 1 && p.chosenPath() == "Next Track" + arrow + "Drums" + arrow + "Tops and hats" + arrow + "Ghost hats" + arrow + "Rolls",
+               where + "both are in the tree where they will be, the last one highlighted: " + p.chosenPath());
+        check (everything() == start, where + "nothing is made yet");
+        snap ("save-add-d62-planned-" + tag + ".png");
+    });
+    onButton ([&]() -> juce::Component& { return ew().placePicker().cancelButton(); });
+    on ([&]
+    {
+        const auto now = editor()->place() && editor()->place()->node ? std::optional (editor()->place()->node->value) : std::nullopt;
+        check (! ew().placePicker().isVisible() && now == placeWas && everything() == start, where + "Cancel: the place is the one it was, no folder, no edited sample, no reference, no step");
+    });
+    // ---- planned again and left by a click beside the chooser
+    onButton ([&]() -> juce::Component& { return ew().saveAndAdd().placeField(); });
+    onChooser ([&] (Picker& p) { return p.plusBounds (inTree ("Drums")); });
+    on ([&] { typeKeys (ew().placePicker(), "Left"); key (ew().placePicker(), juce::KeyPress (juce::KeyPress::returnKey)); check (inTree ("Left") >= 0, where + "(planned in a closed folder, which opens)"); });
+    on ([&] { auto& e = ew(); auto& p = e.placePicker(); const int x = p.getX() > 30 ? p.getX() - 15 : p.getRight() + 15; click (e, juce::Point<int> (x, p.getY() + 20).toFloat()); });
+    on ([&] { check (! ew().placePicker().isVisible() && everything() == start, where + "a click beside the chooser closes it and leaves nothing"); });
+
+    // ---- all of it with the keyboard: opened, searched, two folders planned, chosen
+    on ([&]
+    {
+        ew().saveAndAdd().placeField().grabKeyboardFocus();
+        key (ew(), juce::KeyPress (juce::KeyPress::returnKey));
+        auto& p = ew().placePicker();
+        check (p.isVisible() && p.searchField().hasKeyboardFocus (true), where + "Return on \"Add to\" opens the chooser");
+        typeKeys (p, "hats tops");
+        key (p, juce::KeyPress ('N', newFolder, 0));
+        check (p.asksForName(), where + "typed words find a folder; Shift-Command-N asks for a new one in it");
+        typeKeys (p, "Ghost hats");
+        key (p, juce::KeyPress (juce::KeyPress::returnKey));
+        key (p, juce::KeyPress ('N', newFolder, 0));
+        typeKeys (p, "Rolls");
+        key (p, juce::KeyPress (juce::KeyPress::returnKey));
+        check (p.isVisible() && p.searchField().hasKeyboardFocus (true) && p.chosenPath() == "Next Track" + arrow + "Drums" + arrow + "Tops and hats" + arrow + "Ghost hats" + arrow + "Rolls", where + "named with the keyboard, a folder in a folder: " + p.chosenPath());
+        const int at = p.cursor();
+        key (p, juce::KeyPress (juce::KeyPress::upKey));
+        check (p.cursor() == at - 1 && p.chosenPath().find ("Rolls") == std::string::npos, where + "the arrow keys go from row to row");
+        key (p, juce::KeyPress (juce::KeyPress::downKey));
+        key (p, juce::KeyPress (juce::KeyPress::returnKey));
+        const auto& s = ew().saveAndAdd().state();
+        check (! p.isVisible() && s.place && s.place->isNew && s.place->name == "Rolls" && s.place->path == "Next Track" + arrow + "Drums" + arrow + "Tops and hats" + arrow + "Ghost hats" && everything() == start,
+               where + "Return hands it to the section, with its path; nothing is made or saved yet");
+        snap ("save-add-d62-section-" + tag + ".png");
+    });
+
+    // ---- the save fails at its last write: everything it did before that is taken back, and the plan is kept
+    on ([&] { m->database().exec ("CREATE TEMP TRIGGER selftest_refuses BEFORE INSERT ON collection_items BEGIN SELECT RAISE (ABORT, 'refused by the self-test'); END"); });
+    onButton ([&]() -> juce::Component& { return ew().saveAndAdd().saveButton(); });
+    on ([&]
+    {
+        const auto& s = ew().saveAndAdd().state();
+        check (s.done && s.done->error && everything() == start, where + "a save that fails leaves no folder, no edited sample, no recipe, no reference and no step, and says so: " + (s.done ? s.done->text : std::string ("nothing said")));
+        check (editor()->place() && editor()->place()->create && editor()->unsaved(), where + "the edit and the planned folders are still here");
+        m->database().exec ("DROP TRIGGER selftest_refuses");
+    });
+
+    // ---- saved: two folders, one version, one reference, one step; one Undo takes away all of it
+    onButton ([&]() -> juce::Component& { return ew().saveAndAdd().saveButton(); });
+    on ([&]
+    {
+        const auto& s = ew().saveAndAdd().state();
+        auto count = [&] (const char* sql) { return number (sql); };
+        check (s.done && ! s.done->error && itemsIn ("Rolls") == 1 && nodeId ("Ghost hats") != 0 && everything (true) != startLive, where + "Save & Add makes both folders and saves into the last: " + (s.done ? s.done->text : std::string ("no result")));
+        check (count ("SELECT n.name = 'Ghost hats' FROM collection_nodes c JOIN collection_nodes n ON n.id = c.parent_id WHERE c.name = 'Rolls' AND c.trashed_at IS NULL") == 1, where + "one inside the other");
+        m->undo();
+        const auto now = everything (true);
+        check (now == startLive, where + "one Undo takes away the folders, the edited sample and the reference");
+        if (now != startLive) std::printf ("before:\n%s\nafter:\n%s\n", startLive.c_str(), now.c_str());
+        m->undo();                                      // the tree made for these steps
+        check (nodeId ("Drums") == 0 && nodeId ("Best of 1994") == 0, "(the tree for these steps is taken away again)");
+        if (placeWas) editor()->choosePlace (*placeWas); else editor()->clearPlace();
+        m->rebuildTree();
+    });
+    juce::Thread::sleep (600);                          // the editor looks for changes in the main window twice a second
+}
 
 void SaveAndAddSelfTest::Impl::steps()
 {
@@ -429,6 +623,11 @@ void SaveAndAddSelfTest::Impl::steps()
         type (p.folderNameField(), "Breaks");
     });
     on ([&] { click (ew().placePicker().createButton()); });
+    on ([&]
+    {
+        check (ew().placePicker().isVisible() && ew().placePicker().chosenPath() == "Next Track \u203a Breaks" && ! ew().saveAndAdd().state().place, "named, it is highlighted in the chooser with its path; the section has nothing yet");
+        click (ew().placePicker().selectButton());
+    });
     on ([&]
     {
         const auto& s = ew().saveAndAdd().state();
@@ -567,6 +766,9 @@ void SaveAndAddSelfTest::Impl::steps()
         check (w.editors().size() == was, where + "Command-E does not open what is selected behind the editor");
     });
 
+    // ---- 6a. D-62: the chooser, in the place the editor has now ---------------------------------------------------------------------------
+    chooserSteps (where);
+
     bring ([&] { return selftest::Target { &ew(), ew().pitchBoxBounds (0).toFloat().getCentre() }; });
     // ---- 6b. Command-Z in the docked editor is the editor's; Edit > Undo is the main window's ----------------------------------------------
     on ([&]
@@ -673,6 +875,8 @@ void SaveAndAddSelfTest::Impl::steps()
         check (itemsIn ("Breaks") == itemsBefore, "(taken back)");
     });
 
+    if (docks) { keyboard (true); chooserSteps ("in its own window: "); on ([&] { editor()->toFront (true); w.main->groupsPanel()->reveal (breaks); }); juce::Thread::sleep (250); }
+
     // SV-ENG-023: the tile let go on a divider, the editor lying over the middle of the main window: the question comes to the front with the
     // keyboard in its field, answered with keys and with the mouse, and then the editor comes forward again. Nothing here helps with windows.
     check (makeRoom (divider), "(the divider and the editor's tile can both be in view)");
@@ -705,10 +909,14 @@ void SaveAndAddSelfTest::Impl::steps()
             });
             if (create)      // the window told late that it is in front: the keyboard goes to the window itself, and comes back to the field
             {
+                // a slow system tells it a second and more after the question has opened (run 284 on GitHub's Mac)
+                juce::Thread::sleep (1300);
+                const auto told = juce::Time::getMillisecondCounter();
                 on ([&] { w.window->grabKeyboardFocus(); });
                 const bool kept = steady ([&] { auto* f = questionField(); return f != nullptr && f->hasKeyboardFocus (true); }, "the keyboard back in the question's field, for " + how);
                 on ([&]
                 {
+                    std::printf ("the question's field kept the keyboard for 300 ms, %u ms after the window was told\n", (unsigned) (juce::Time::getMillisecondCounter() - told));
                     auto* f = questionField();
                     check (kept && f->getText() == "Fi" && f->getHighlightedRegion().isEmpty() && f->getCaretPosition() == 2, "a window told late that it is in front: the field has the keyboard again, and what was typed is as it was");
                     for (const char c : std::string ("lls")) key (*folderQuestion(), juce::KeyPress (c, juce::ModifierKeys::noModifiers, (juce::juce_wchar) c));
@@ -1188,6 +1396,18 @@ void SaveAndAddSelfTest::Impl::steps()
     (void) until ([&] { return ! m->organisationJobRunning(); }, "the folder of 3,000 undone", 120000);
     on ([&] { check (nodeId ("Many edits") == 0, "the folder of 3,000 edits is undone"); });
 
+    // the window comparison, with the numbers of run 284: a window larger than the display is cut by the system at a height JUCE does not know of
+    on ([&]
+    {
+        using R = juce::Rectangle<float>;
+        using selftest::sameWindow;
+        check (sameWindow ({ 0, 63, 1720, 1040 }, { 0, 31, 1720, 760 }, 708), "the main window, larger than a small display, is known by its content's place and width");
+        check (sameWindow ({ 0, 63, 1300, 728 }, { 0, 31, 1300, 760 }, 708) && sameWindow ({ 313, 198, 260, 180 }, { 313, 198, 260, 180 }, 708), "one that fits is known by its bottom edge");
+        const R content (0, 63, 1300, 600);                               // on the display whole: its height must agree
+        check (! sameWindow (content, { 0, 31, 1300, 760 }, 708) && ! sameWindow ({ 0, 63, 1720, 1040 }, { 0, 31, 1300, 760 }, 708) && ! sameWindow ({ 0, 263, 1720, 1040 }, { 0, 31, 1720, 760 }, 708)
+               && ! sameWindow ({ 40, 63, 1720, 1040 }, { 0, 31, 1720, 760 }, 708), "another height, width or place is another window");
+    });
+
     // ---- 13. with 5,000 folders the list of places stays quick: the message thread is never held for 50 ms ---------------------------
     // As a system's alert would: something that stays in front lies over the row. The window is moved, and the mouse reaches it.
     {
@@ -1251,12 +1471,12 @@ void SaveAndAddSelfTest::Impl::steps()
         on ([&]
         {
             double worst = 0;
-            auto timed = [&] (const char* what, const std::function<void()>& f)
+            auto timed = [&] (const char* what, const std::function<void()>& f, bool counts = true)
             {
                 const auto t = juce::Time::getMillisecondCounterHiRes();
                 f();
                 const auto ms = juce::Time::getMillisecondCounterHiRes() - t;
-                worst = std::max (worst, ms);
+                if (counts) worst = std::max (worst, ms);
                 std::printf ("5,000 folders: %s %.1f ms\n", what, ms);
             };
             auto& p = ew().placePicker();
@@ -1266,9 +1486,50 @@ void SaveAndAddSelfTest::Impl::steps()
             timed ("a painted frame of the list", [&] { (void) p.createComponentSnapshot (p.getLocalBounds()); });
             const auto found = p.rowsFor ("divider 4777");
             check (std::any_of (found.begin(), found.end(), [] (const auto& r) { return r.kind == Picker::Row::Kind::place && r.text == "Folder 4777"; }), "one of 5,000 folders is found by its divider's word and its own number");
+            // the same as a person does it: typed, scrolled with the wheel to the end, opened and closed
+            timed ("\"divider\" typed with the keyboard", [&] { typeKeys (p, "divider"); });
+            timed ("and the rest of \"divider 4777\"", [&] { typeKeys (p, " 4777"); key (p, juce::KeyPress (juce::KeyPress::pageDownKey)); });
+            check (p.chosenPath() == "Divider 48 \u203a Folder 4777", "typed, it is highlighted: " + p.chosenPath());
+            timed ("the search taken back", [&] { for (int i = 0; i < 12; ++i) key (p, juce::KeyPress (juce::KeyPress::backspaceKey)); key (p, juce::KeyPress (juce::KeyPress::upKey)); });
+            juce::MouseWheelDetails wheel {};
+            wheel.deltaY = -40;
+            int seenLast = 0;
+            timed ("scrolled by the wheel and painted, 60 times", [&]
+            {
+                double slowest = 0;
+                for (int i = 0; i < 60; ++i)
+                {
+                    const auto t = juce::Time::getMillisecondCounterHiRes();
+                    p.mouseWheelMove (juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), p.listArea().getCentre().toFloat(), {}, 0.f, 0.f, 0.f, 0.f, 0.f, &p, &p, juce::Time::getCurrentTime(), {}, juce::Time::getCurrentTime(), 1, false), wheel);
+                    (void) p.createComponentSnapshot (p.getLocalBounds());
+                    slowest = std::max (slowest, juce::Time::getMillisecondCounterHiRes() - t);
+                }
+                std::printf ("5,000 folders: one wheel step with its painting takes %.1f ms at most\n", slowest);
+                check (slowest < 50, "no step of the wheel takes 50 ms (this machine, this build)");
+                worst = std::max (worst, slowest);
+                for (int i = 0; i < (int) p.rows().size(); ++i) if (p.listArea().intersects (p.rowBounds (i))) seenLast = i;
+            }, false);
+            check (seenLast == (int) p.rows().size() - 1, "the wheel reaches the last row");
+            timed ("a divider closed and opened", [&] { const int d = inTree ("Divider 25"); p.choose (d); p.choose (d); });
             check (worst < 50, "no step of it takes 50 ms (this machine, this build)");
             p.dismiss();
         });
+    // ---- 14. D-62: the editor closed with a folder planned in the chooser, and with one in the section: nothing is left -------------------
+    std::string rowsAtClose;
+    on ([&]
+    {
+        rowsAtClose = everything();
+        editor()->chooseNewFolder (nodeId ("Divider 7"), { "Never made" });
+        ew().openPlacePicker();
+        auto& p = ew().placePicker();
+        key (p, juce::KeyPress ('N', juce::ModifierKeys (juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier), 0));
+        typeKeys (p, "Nor this");
+        key (p, juce::KeyPress (juce::KeyPress::returnKey));
+        check (p.chosenPath() == "Divider 7 \u203a Never made \u203a Nor this", "a folder planned in the section, and one more in the chooser: " + p.chosenPath());
+        editor()->closeButtonPressed();
+    });
+    (void) until ([&] { return w.editors().empty(); }, "the editor to close");
+    on ([&] { check (everything() == rowsAtClose && nodeId ("Never made") == 0, "the editor closed: no folder, no edited sample, no reference, no step"); });
     on ([&] { stop(); });
 }
 

@@ -242,6 +242,37 @@ std::vector<std::size_t> findRows (const std::vector<AreaRow>& rows, std::string
     return out;
 }
 
+std::vector<PlaceRow> placeRows (const std::vector<AreaRow>& rows, std::string_view search)
+{
+    const auto words = searchWords (search);
+    std::vector<int> match (rows.size(), -1);                  // -1: not shown
+    struct Above { std::size_t index; std::vector<bool> has; };
+    std::vector<Above> way;                                    // by depth: the words that a row and what it is inside have
+    for (std::size_t i = 0; i < rows.size(); ++i)
+    {
+        const bool shown = rows[i].kind != NodeKind::smartFolder;
+        if (words.empty()) { if (shown) match[i] = 0; continue; }
+        way.resize (std::min (way.size(), (std::size_t) std::max (1, rows[i].depth) - 1));
+        Above here { i, way.empty() ? std::vector<bool> (words.size(), false) : way.back().has };
+        const auto key = searchKey (rows[i].name), where = rows[i].pathText.empty() ? std::string() : searchKey (rows[i].pathText);
+        std::size_t own = 0;
+        for (std::size_t w = 0; w < words.size(); ++w)
+        {
+            if (key.find (words[w]) != std::string::npos) { ++own; here.has[w] = true; }
+            else if (where.find (words[w]) != std::string::npos) here.has[w] = true;
+        }
+        if (shown && std::find (here.has.begin(), here.has.end(), false) == here.has.end())
+        {
+            match[i] = own == words.size() ? 3 : own > 0 ? 2 : 1;
+            for (const auto& above : way) match[above.index] = std::max (match[above.index], 0);
+        }
+        way.push_back (std::move (here));
+    }
+    std::vector<PlaceRow> out;
+    for (std::size_t i = 0; i < rows.size(); ++i) if (match[i] >= 0) out.push_back ({ i, match[i] });
+    return out;
+}
+
 Result<std::vector<NodeId>> unreachableNodes (const Organiser& o)
 {
     try

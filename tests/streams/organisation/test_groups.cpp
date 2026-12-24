@@ -239,6 +239,36 @@ TEST_CASE ("Find in Groups: words of the row's own name and of what it is inside
     CHECK (names ("nothing like this").empty());
 }
 
+TEST_CASE ("The chooser of a place: the tree without smart folders; a search shows what has the words, what is inside it, and the way to it", "[organisation][groups][destinations]")
+{
+    OrgDb t (true, 0);
+    Organiser o (*t.db);
+    const auto w = example (o);
+    make (o, NodeKind::folder, "Bässe", w.next);
+    ORG_REQUIRE_OK (o.createSmartFolder ("Fast breaks", w.next, orgtest::textQuery ("breaks 170")));
+    const auto rows = tree (o, Area::groups);
+    auto names = [&] (std::string_view search) { std::string s; for (const auto& p : placeRows (rows, search)) s += rows[p.index].name + ":" + std::to_string (p.match) + ","; return s; };
+    std::string all;
+    for (const auto& r : rows) if (r.kind != NodeKind::smartFolder) all += r.name + ":0,";
+    CHECK (names ("") == all);
+    CHECK (names ("  ") == all);
+    CHECK (names ("basse") == "Next Track:0,Bässe:3,");
+    CHECK (names ("next breaks") == "Next Track:0,Breaks:2,");
+    CHECK (names ("nothing like this").empty());
+    // a divider cannot be chosen: finding it shows the folders in it. Every row destinations() finds in Groups is here, with the same rank.
+    for (const char* search : { "breaks", "NEXT", "amen jun", "jungle", "Next Track \u203A Breaks" })
+    {
+        INFO (search);
+        auto same = destinations (o, search, 1000);
+        ORG_REQUIRE_OK (same);
+        std::set<std::int64_t> wanted, got;
+        for (const auto& d : *same) if (d.area == Area::groups) wanted.insert (d.id.value);
+        for (const auto& p : placeRows (rows, search)) if (p.match > 0 && ! rows[p.index].elsewhere) got.insert (rows[p.index].id.value);
+        CHECK (got == wanted);
+        CHECK (! got.empty());
+    }
+}
+
 TEST_CASE ("Destinations: exactly one place; never a divider or a smart folder; new folders and a new divider are made in one step or not at all", "[organisation][groups][destinations]")
 {
     OrgDb t (true, 3);

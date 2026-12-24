@@ -29,6 +29,11 @@ double numberOf (CFDictionaryRef d, CFStringRef key)
 #endif
 } // namespace
 
+bool sameWindow (juce::Rectangle<float> s, juce::Rectangle<float> box, float)
+{
+    return std::abs (s.getX() - box.getX()) < 3 && std::abs (s.getWidth() - box.getWidth()) < 3 && std::abs (s.getBottom() - box.getBottom()) < 3;
+}
+
 WindowsThere windowsAt (juce::Point<float> p, const juce::Component* wanted)
 {
     WindowsThere r;
@@ -66,7 +71,7 @@ WindowsThere windowsAt (juce::Point<float> p, const juce::Component* wanted)
             if (known)
             {
                 known = false;
-                for (const auto& s : seen) known = known || (std::abs (s.getX() - box.getX()) < 3 && std::abs (s.getWidth() - box.getWidth()) < 3 && std::abs (s.getBottom() - box.getBottom()) < 3);
+                for (const auto& s : seen) known = known || sameWindow (s, box, (float) usableDisplay().getBottom() * k);
             }
             if (! known && r.leftover.empty()) r.leftover = "a window of this app that nobody can see lies at " + rect (box) + ", layer " + std::to_string ((int) numberOf (w, kCGWindowLayer)) + ", alpha " + std::to_string (alpha);
         }

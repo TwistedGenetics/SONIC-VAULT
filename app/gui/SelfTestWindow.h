@@ -85,6 +85,9 @@ inline bool reached (juce::Component& top, juce::Point<float> at)
 /** Every window at a place of the display, from front to back: ours as JUCE knows them, and on macOS all windows of the system with their
     owners. `leftover` names a window of this app that is there and that no person can see: it would take their clicks. */
 struct WindowsThere { std::string text, leftover; };
+/** Whether a window of the system (its title bar included) is the one JUCE knows by its content; usableBottom: where the part of the display
+    that windows can use ends. All in points of the display. */
+bool sameWindow (juce::Rectangle<float> content, juce::Rectangle<float> ofSystem, float usableBottom);
 WindowsThere windowsAt (juce::Point<float> onDisplay, const juce::Component* wanted);
 
 /** A place on a component that the mouse reaches: its middle, or the nearest one that is in view. Moves nothing. */

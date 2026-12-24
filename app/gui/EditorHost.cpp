@@ -816,12 +816,7 @@ void EditorHost::addToOrganisation (std::int64_t node)
     // D-61: a divider holds folders only: the new folder is named first, then gets the edit
     window.openPlacePicker();
     saveOnCreate = true;
-    auto& p = window.placePicker();
-    for (int i = 0; i < (int) p.rows().size(); ++i)
-    {
-        const auto& row = p.rows()[(std::size_t) i];
-        if (row.kind == editor::gui::DestinationPicker::Row::Kind::create && row.node == node) { p.choose (i); return; }
-    }
+    window.placePicker().askIn (node);               // D-62 (stream S)
 }
 
 void EditorHost::addTo (const virt::Destination& where)
