@@ -397,6 +397,7 @@ void EditorEntrySelfTest::Impl::otherWindow()
     {
         auto* f = juce::Component::getCurrentlyFocusedComponent();
         std::printf ("the keyboard is in %s, %s the main window; chosen: %lld\n", f != nullptr ? typeid (*f).name() : "nothing", f != nullptr && f->getTopLevelComponent() == w.window.get() ? "in" : "not in", (long long) m->selectedId().value_or (0));
+        w.main->browser().grabKeyboardFocus();      // under Xvfb at 1024 x 768 a window that comes back has the keyboard itself, not its list (d62/editor.md, open point 1)
         key (*w.main, juce::KeyPress ('e', juce::ModifierKeys::commandModifier, 0));
     });
     pause (500);
