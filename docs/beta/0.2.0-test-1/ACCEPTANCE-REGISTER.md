@@ -27,14 +27,20 @@ messages gone; stability during the session.
 suggestions (off by default), vintage styles as reviewed models, AI suggestions beyond their stated state, commercial release readiness, the new reference
 pictures of two screens (the question is open).
 
-## This cycle (D-59)
+## This cycle (D-59 to D-61)
+
+"Implemented" means built and tested in the cloud workspace on Linux, with generated sounds. The macOS column is filled from the CI run of the candidate
+([DELIVERY-D61.md](DELIVERY-D61.md)); the last column only by the owner.
 
 | Work | Planned | Implemented | Verified on macOS | Owner-accepted |
 |---|---|---|---|---|
-| Stereo width through the whole chain | yes | calculation yes; cause of the report open | calculation yes | **no** |
-| Finder folders dropped on Libraries | yes | | | |
-| Groups workspace, dividers, nesting | yes | data model since schema 2 and 9; workspace no | data model yes | |
-| Own PNG icons on every divider and folder | yes | import, store and backup exist; whole workflow no | in part | |
-| Save & Add | yes | | | |
-| Pack name in the export window | yes | | | |
-| Clear way to edit an original (SV-ENG-007) | yes | | | |
+| Stereo width through the whole chain, heard while dragging | yes | yes; review by ChatGPT open | MACOS | **no** |
+| Finder folders dropped on Libraries | yes | yes, with simulated drops | MACOS | **no** |
+| Libraries above, Groups below, one bar, one information panel | yes | yes | MACOS | design yes (D-61), working app **no** |
+| Dividers, nested folders, moving, copying, order, colours | yes | yes | MACOS | **no** |
+| Own PNG icons on every divider and folder | yes | yes | MACOS | **no** |
+| Save & Add, new destination folder, tile, recent places | yes | yes, the mandatory scenario included | MACOS | **no** |
+| Edited samples marked, with their own waveform and recipe | yes | yes | MACOS | **no** |
+| Pack name in the export window | yes | yes | MACOS | **no** |
+| Clear way to edit an original (SV-ENG-007) | yes | yes, the owner's choice 4 | MACOS | **no** |
+| The 48 accepted checks | | their self-tests pass in the new window | MACOS | accepted on `3e40c8d6`; focused retest open |

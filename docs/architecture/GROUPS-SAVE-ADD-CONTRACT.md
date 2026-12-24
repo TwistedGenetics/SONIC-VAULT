@@ -21,14 +21,14 @@ sample rows. Schema stays 14 unless a stream shows the lead that it cannot.** A 
 
 - The area is derived from the tree (`areaOf(node)`), not stored: nothing to migrate, and the build `3e40c8d6` can still open the library.
 - A divider holds folders and further dividers. **It holds no samples itself.** A drop on a divider offers a new folder inside it.
-- Folders nest. `maxDepth = 16` becomes a technical limit with a reason (recursion, path length), measured, not a small arbitrary one.
+- Folders nest up to `maxDepth = 256` (was 16): SQLite cannot delete a chain of more than 1,000 levels; a quarter of that is kept.
 - Nothing is made by itself: no example names, no default dividers.
 
 ## 3. Destinations
 
 ```
 struct Destination { std::optional<NodeId> node; std::optional<NewFolder> create; };   // exactly one
-struct NewFolder   { std::optional<NodeId> parent; std::string name; bool divider; };
+struct NewFolder   { std::optional<NodeId> parent; std::vector<std::string> names; };   // each inside the one before; no parent: the first is a new divider, at least two names
 struct DestinationRow { NodeId id; NodeKind kind; Area area; std::string name, pathText; bool holdsItems; std::optional<IconRef> icon; };
 Result<std::vector<DestinationRow>> destinations (std::string_view search, std::size_t limit) const;
 ```
@@ -68,3 +68,30 @@ Result<std::vector<DestinationRow>> destinations (std::string_view search, std::
 | Export | `modules/sv_export/*`; later `ExportSheets.*` |
 | Folders from Finder | `sv_library` registration rules (overlap, duplicates); later the Libraries part of `Panels.cpp` |
 | Lead | this page, schema, `AppModel.*`, `Main.cpp` wiring, the proof of concept, integration |
+
+## 7. Found while building (23 December 2026)
+
+- **Going back to `3e40c8d6` with folders deeper than 16 levels:** the library opens and no row changes; that build cannot make or move folders into them, shows no
+  path from level 18, and **cannot write its organisation backup** while they exist. For KNOWN-LIMITATIONS.md of the next build.
+- `AppModel::buildOrganisationTree` takes 29 ms at 5,000 open nodes (a timing program with its loop, not the app); the lead replaces it by `areaTree` (4 to 5 ms)
+  when the Groups panel is built.
+- NewFolder is a list of names; without a parent the first is a new divider and at least two are needed.
+- C4 becomes render/1.4: the source's established root travels in the render settings (SV-ENG-014).
+- Program layout "automatic" (drum kit or multisample) is decided by the roots **before** the repitch, so that repitched drum hits stay a drum kit; zones, file and name
+  use the moved root. The export window shows neither the layout nor a choice today: a visible line is proposed to the owner with the pack name.
+
+## 8. Two halves, one bar (owner, 23 December 2026, 17:17 UTC; replaces the panel of version 2)
+
+- **Upper half:** Libraries (left) and its samples (right). **Lower half:** Groups (left) and the samples of the folder chosen there (right). All four are in view at once;
+  Groups is no longer a tab, and nothing in Groups closes or replaces Libraries or its samples.
+- **One horizontal bar across both sides** shares the height between the halves; moving it on either side moves both. What does not fit scrolls, each of the
+  four areas by itself. The width of the two folder lists is shared too. Sizes are kept across restarts.
+- The samples of the lower half are the same component as the library's: selection, menu, double-click to edit, dragging, columns, export.
+- **The info panel does not change** and follows the sample chosen last in either half. One selection at a time across the halves.
+- Library folders are gone into and out of in the tree, by the folder buttons, the path and Up.
+- Collections and Pack builder change only the upper samples; Libraries and Groups stay.
+- **The Collections tab stays** (owner, 23 December 2026, 17:26 UTC). Merging it into Groups was considered and not taken; nothing is converted or moved.
+- Groups can be closed to its heading; it opens by itself while something is dragged onto it, as closed dividers and folders do, and closes again.
+- Dropping on the lower samples adds to the folder shown there.
+- Large trees: only visible rows are drawn, the divider in view stays at the top, "Find in Groups". To be measured with 5,000 folders.
+- While a sample is edited the two folder lists stay in view (approved with the mock-up, D-61).

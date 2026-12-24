@@ -1,0 +1,68 @@
+# Delivery: new layout, Groups, Save & Add, Pack Name, stereo width (D-59 section 11, D-61)
+
+STATUSLINE
+
+| # | Item (D-59, section 11) | Where |
+|---|---|---|
+| 1 | Roadmap | [roadmap.md](../../registers/roadmap.md) |
+| 2 | Acceptance register | [ACCEPTANCE-REGISTER.md](ACCEPTANCE-REGISTER.md) |
+| 3 | Defect and feature registers | [DEFECT-REGISTER.md](DEFECT-REGISTER.md); [feature-register.md](../../registers/feature-register.md) |
+| 4 | Interactive proof of concept | [poc/](poc/) (`groups-save-and-add.html`), approved 23 December 2026, 17:28 UTC |
+| 5 | Architecture and data model | [GROUPS-SAVE-ADD-CONTRACT.md](../../architecture/GROUPS-SAVE-ADD-CONTRACT.md), [GROUPS-SAVE-ADD-GUI.md](../../architecture/GROUPS-SAVE-ADD-GUI.md); ADR-0037 and 0038 in the candidate. The database stays at schema 14 |
+| 6 | Stereo width, root cause | `STEREO-WIDTH-ROOT-CAUSE.md` in the candidate |
+| 7 | DSP-Lab evidence | `DSP-LAB-VERIFICATION.md`, `width-raw/` in the candidate; section 1 |
+| 8 | Virtual variation workflow | `d59/SAVE-AND-ADD.md`, `d61/SAVE-AND-ADD-GUI.md` in the candidate |
+| 9 | Migration and recovery | Section 2; [groups-raw/](groups-raw/) |
+| 10 | Regression results | Section 1 |
+| 11 | Commits | Section 4 |
+| 12 | Independent review package | [review-05](../../parallel/review-05/README.md) |
+| 13, 14 | Mac DMG and SHA-256 | Section 3 |
+| 15 | Focused retest | `OWNER-RETEST-D61.md` in the candidate |
+
+## 1. Regression results
+
+Linux, cloud workspace, night of 23 to 24 December 2026, candidate code `8d08928c`; the commits after it change only tests, tools and documents.
+
+| Check | Result |
+|---|---|
+| Full suite, 896 tests | 892 pass; the 4 intended failures |
+| App self-tests at 1920x1200, 1512x982 and 1024x768 | editor 160 (159 at the smallest, 1 not testable there), integration 122, similarity 98, selection 70, export 58, MIDI 7, Groups 99, lists 95, pack name and Finder 50, Save & Add 82: 0 failed |
+| Stereo width at the device's two channels | 127 rows and 6 sweeps: WIDTHRESULT |
+| DSP-Lab, algorithms and limits unchanged | 122 pass, 4 fail; reference 76 pass, 2 fail: the same six as before, explained in the report |
+| Memory checker (AddressSanitizer, UBSan) on the new screens | ASANRESULT |
+| Mac's C++ library, 73 changed files | 0 errors |
+| 100,000 samples and 5,000 folders | all 15 times under 50 ms on the longest hold (`cf1d0a4f`) |
+| Reference pictures, old window | 5 of 7; `main-grid-search` and `main-grid-analysis` as before. The new window changes all of them: new references need the owner's approval |
+
+CIRESULT
+
+## 2. Migration and recovery
+
+A library made by the owner's build `36039673`, opened by the new one: 177 checks, 0 failed. Schema 14 before and after, no value of the person lost or changed, source files
+byte for byte the same, stops during the first start recovered, going back to the old build works. Organisation: preserved from `3e40c8d6` and back
+([groups-raw/](groups-raw/)). Limit: folders deeper than 16 levels cannot be changed by `3e40c8d6`. Not covered: the owner's real library.
+
+## 3. The Mac build
+
+DMGRESULT
+
+## 4. Commits
+
+Base `3e40c8d6` (owner-tested, unchanged). Streams, all merged: `d59-width`, `d59-groups`, `d59-save-add`, `d59-export`, `d59-gui-groups`, `d59-gui-lists`, `d59-gui-save-add`,
+`d59-gui-export`, `d59-gui-edited-waves` (all `integration-work/`), joined on `integration-work/d59-lead`. `main` and `beta/0.1.0-phase1` are untouched.
+
+## 5. Changed in the look, for the owner
+
+- The two halves with one bar; the heading Libraries; a path with folder buttons above each list.
+- The strip with the waveform starts low, or hidden in small windows; a height you set is kept.
+- In narrow lists the name comes first and the rating is only in the information.
+- Save & Add in the place of "Save as new variation"; the editor inside the main window where it fits.
+- The pack's name at the top left of the export window, and what will be written in the middle.
+- Deleting a folder still asks first (the mock-up deleted at once).
+
+## 6. Open
+
+- **Owner:** the retest; new reference pictures (this window, search, Analysis, wording); screen and interface size; a Window menu that lists the open editors; the layout line (drum
+  kit or instrument) in the export window; which sample was used for width.
+- **Independent reviewer:** [review-05](../../parallel/review-05/README.md).
+- **Not proven:** a real drop from Finder, dragging out of the new lists, Ableton, and the feel of width on real speakers: only on the owner's Mac.

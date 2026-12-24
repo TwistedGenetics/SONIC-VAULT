@@ -1,0 +1,42 @@
+ok    Libraries, Groups and both sample lists in view at once
+ok    the halves line up on both sides
+ok    into a library folder
+ok    and deeper
+ok    up again
+ok    Groups did not change
+ok    a Groups folder shows its samples below; Libraries stays
+ok    info from the library half
+ok    info from the Groups half; the panel does not move
+ok    one selection at a time
+ok    double-click in Groups edits; both folder lists stay
+ok    and in the library half
+ok    same menu on a right click
+ok    several selected in Groups
+ok    bar up, held on the sample side: [391, 391, 391, 391] to [171, 171, 611, 611]
+ok    the smaller library half scrolls
+ok    bar down, held on the folder side; Groups scrolls
+ok    double-click: half and half
+ok    closed divider and folder open during the drag
+ok    dropped: the lower half shows it there, the library is unchanged
+ok    dropped straight on the Groups samples
+ok    moved to another folder
+ok    undo
+ok    Groups closed: the library has the room
+ok    closed Groups opens during a drag
+ok    and closes again
+ok    Libraries and Groups stay in collections
+ok    Libraries and Groups stay in packs
+ok    Libraries and Groups stay in review
+ok    many groups scroll inside [8780, 279]
+ok    only Groups scrolled
+ok    Find in Groups
+ok    folder lists made wider together
+ok    sizes kept after a restart
+ok    folders from Finder still work
+ok    the workflow ends in a pack: Pack ready | Twisted Genetics Jungle Vol 01.zip |  | 2 files: 1 copied, 1 rendered. The original files were not changed.
+ok    no sideways scroll at 1280
+ok    no sideways scroll at 1000
+ok    no sideways scroll at 720
+ok    no sideways scroll at 390
+ok    no script errors []
+0 failed of 41
