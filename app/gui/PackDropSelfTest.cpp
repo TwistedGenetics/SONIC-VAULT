@@ -317,7 +317,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
                    "and shows what it becomes: \"" + sheet->writtenAs().toStdString() + "\", " + sheet->nameNote().toStdString());
             typeName ("Twisted Genetics Jungle Vol 01");
         });
-        pause (60);                                             // the field tells of a change with the next message
+        until ("the field told of the change", [this] { return sheet->writtenAs() == "Twisted Genetics Jungle Vol 01/"; });     // with one of the next messages
         now ([this]
         {
             check (sheet->packNameField().getText() == "Twisted Genetics Jungle Vol 01", "a name typed over it");
@@ -346,6 +346,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
         {
             now ([this, bad] { typeName (bad); });
             pause (60);
+            until ("the field told of the change to \"" + bad + "\"", [this] { return ! sheet->writtenAs().contains ("Twisted") && ! sheet->nameNote().contains ("manifest"); });
             now ([this, bad]
             {
                 check (sheet->nameRefused() && ! sheet->exportButtonForTests().isEnabled() && sheet->nameNote().isNotEmpty(),
@@ -353,7 +354,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
             });
         }
         now ([this] { snap ("pack-02-refused.png"); typeName ("Jungle 90/91"); });
-        pause (60);
+        until ("the field told of the change", [this] { return sheet->writtenAs().contains ("Jungle 90"); });
         now ([this]
         {
             check (! sheet->nameRefused() && sheet->writtenAs() == "Jungle 90_91.zip", "a character a file name cannot have: \"" + sheet->writtenAs().toStdString() + "\"");
