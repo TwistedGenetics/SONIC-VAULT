@@ -74,6 +74,16 @@ struct PackDropSelfTest::Impl final : private juce::Timer
             return true;
         });
     }
+    /** The same for a place on a component, which the window draws itself. */
+    void bringPlace (std::function<selftest::Target()> what)
+    {
+        until ("its place to be in view", [this, what, b = std::make_shared<selftest::Bring>()]
+        {
+            if (b->ask (what()) != selftest::Bring::State::done) return false;
+            if (! b->leftover.empty()) check (false, b->leftover);
+            return true;
+        });
+    }
     void bringName() { bring ([this]() -> juce::Component* { return sheet != nullptr ? &sheet->packNameField() : nullptr; }); }
     void pause (int ms) { until ("time", [this, ms] { return juce::Time::getMillisecondCounter() - began > (juce::uint32) ms; }); }
     void check (bool ok, const std::string& what)
@@ -473,12 +483,13 @@ struct PackDropSelfTest::Impl final : private juce::Timer
             if (sheet == nullptr) return false;
             content->createComponentSnapshot (content->getLocalBounds());
             const auto r = sheet->choiceArea (words);
-            if (r.getHeight() >= 20 && selftest::reached (*window, at (*sheet, r.toFloat().getCentre()))) return true;
+            if (r.getHeight() >= 20) return true;
             juce::MouseWheelDetails w;
             w.deltaX = 0; w.deltaY = -0.1f; w.isReversed = w.isInertial = false; w.isSmooth = true;
             peer()->handleMouseWheel (juce::MouseInputSource::InputSourceType::mouse, at (*sheet, wheelAt (words)), juce::Time::currentTimeMillis(), w);
             return false;
         });
+        bringPlace ([this, words] { return sheet == nullptr ? selftest::Target() : selftest::Target { sheet.getComponent(), sheet->choiceArea (words).toFloat().getCentre() }; });
         now ([this, words] { const auto p = at (*sheet, sheet->choiceArea (words).toFloat().getCentre()); mouse (p, false); mouse (p, true); mouse (p, false); });
     }
     /** A place of the column where the choice stands, over none of its own lists. */
@@ -492,6 +503,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
     void openFromMenu (std::int64_t& which)                          // made by an earlier step: known when this one runs
     {
         until ("the row to be in view", [this, &which] { const auto node = which; (void) content->groupsPanel()->scrollToRow (node); return ! content->groupsPanel()->rowBounds (node).isEmpty(); });
+        bringPlace ([this, &which] { auto& t = *content->groupsPanel(); return selftest::Target { &t, t.rowBounds (which).toFloat().getCentre() }; });
         now ([this, &which]
         {
             const auto node = which;
@@ -507,11 +519,18 @@ struct PackDropSelfTest::Impl final : private juce::Timer
             check (i >= 0, "the right button on it opens its menu, with \"Export as sample pack\"");
             if (i < 0) return;
             snap ("group-01-menu.png");
-            const auto q = at (*menu, { (float) menu->panel().getX() + 60, (float) menu->itemTop (i) + 14 });
-            mouse (q, false); mouse (q, true); mouse (q, false);
         });
+        const auto entry = [this]
+        {
+            OrgMenu* menu = nullptr;
+            for (auto* c : content->getChildren()) if (auto* m = dynamic_cast<OrgMenu*> (c); m != nullptr && m->isVisible()) menu = m;
+            const int i = menu != nullptr ? menu->indexOfText (juce::String::fromUTF8 ("Export as sample pack\xE2\x80\xA6")) : -1;
+            return i < 0 ? selftest::Target() : selftest::Target { menu, juce::Point<float> ((float) menu->panel().getX() + 60, (float) menu->itemTop (i) + 14) };
+        };
+        bringPlace (entry);
+        now ([this, entry] { const auto t = entry(); if (t.c == nullptr) return; const auto q = at (*t.c, *t.at); mouse (q, false); mouse (q, true); mouse (q, false); });
         until ("the export window opened and planned", [this] { return planned(); });
-        now ([this] { sheet->setDestination (destination); });                // the system's own folder window cannot be worked by a test
+        now ([this] { if (sheet == nullptr) noKeyboard = true; else sheet->setDestination (destination); });     // without it the rest has nothing to work on; the system's own folder window cannot be worked by a test
         until ("the destination was checked", [this] { return planned(); });
     }
     std::string checksText() { content->createComponentSnapshot (content->getLocalBounds()); std::string s; for (const auto& l : sheet->checksPainted()) s += "\n        " + l.replace ("\t", " | ").toStdString(); return s; }

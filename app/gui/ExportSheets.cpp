@@ -1526,7 +1526,13 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
         juce::String renamed;
         for (const auto& i : plan->plan.issues)
             if (i.code == "collision-renamed" || i.code == "collision-skipped" || i.code == "collision")
-                if (++collisions <= 2) renamed << (renamed.isEmpty() ? "" : "; ") << u8 (i.detail);
+                if (++collisions <= 2)
+                {
+                    const auto* of = i.item && *i.item < plan->plan.items.size() ? &plan->plan.items[*i.item] : nullptr;
+                    renamed << (renamed.isEmpty() ? "" : "; ")
+                            << (of == nullptr ? "a folder is written as " + u8 (i.detail).fromLastOccurrenceOf ("written as ", false, false)
+                                : of->skipped ? "\"" + u8 (of->info.name) + "\" is left out" : "\"" + u8 (of->info.name) + "\" is written as \"" + u8 (of->fileName) + "\"");
+                }
         if (collisions > 2) renamed << "; and " << plural (collisions - 2, "more", "more");
         check (pf.clashes.empty() ? (collisions ? 0 : 1) : -1, pf.clashes.empty() ? (collisions ? plural (collisions, "name clash", "name clashes") + " in the pack" : juce::String ("No name clashes")) : juce::String ("Names clash"),
                pf.clashes.empty() ? collisions ? renamed : plural (plan->plan.items.size(), "name", "names") + ", compared the way the target compares them"

@@ -324,7 +324,7 @@ TEST_CASE ("SV-ENG-005: a step the application finds it can no longer apply to a
 
 TEST_CASE ("D-62: the name typed for a node just made belongs to making it: one Undo takes both back, Redo brings both", "[organisation][undo][d62]")
 {
-    OrgDb t;
+    OrgDb t (true, 0);
     Organiser o (*t.db);
     MetadataStack metadata;
     UndoSession session (o, metadata.hooks());

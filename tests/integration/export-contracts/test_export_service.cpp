@@ -514,7 +514,7 @@ TEST_CASE ("integration, export in the app: previews asked for on several worker
     REQUIRE (finished.load() == workers);
     CHECK (reads.load() > 0);
     CHECK_FALSE (tooMany.load());                                   // never more than one entry for the owner
-   
+    int made = 0;
     std::filesystem::path file;
     for (auto& r : results)
     {
@@ -2538,7 +2538,7 @@ struct GroupPack
         return std::move (*p);
     }
     /** The written edit is its saved recipe's own render, within the word length's rounding and dither. */
-    void checkEdit (const fs::path& file, ex::ItemRef edit, const std::string& source)
+    void checkEdit (const fs::path& file, ex::ItemRef edit, const std::string& source, int bits)
     {
         sv::editor::RecipeStore store (*app.lib.db);
         const auto v = store.virtualSample (edit.id);
@@ -2562,9 +2562,9 @@ struct GroupPack
         double worst = 0, loudest = 0;
         for (std::size_t ch = 0; ch < got.size(); ++ch)
             for (std::size_t i = 0; i < got[ch].size(); ++i) { worst = std::max (worst, std::abs ((double) got[ch][i] - own->channels[ch][i])); loudest = std::max (loudest, std::abs (own->channels[ch][i])); }
-        INFO ("largest difference " << worst << ", " << info.bitDepth << "-bit, peak " << loudest);
+        INFO ("largest difference " << worst << ", " << bits << "-bit, peak " << loudest);
         CHECK (loudest > 0.05);
-        CHECK (worst <= 1.6 / std::pow (2.0, info.bitDepth - 1));
+        CHECK (worst <= 1.6 / std::pow (2.0, bits - 1));
     }
 };
 std::set<std::string> writtenPaths (const ex::PreparedExport& p, const ex::ExportOutcome& o)
@@ -2620,8 +2620,8 @@ TEST_CASE ("integration, D-62: a divider as a pack: every folder below it, origi
         CHECK (fileBytes (dir / (together ? "Amen 32k 16 mono.wav" : "Breaks/Amen/Amen 32k 16 mono.wav")) == source (g.loop));
         CHECK (fileBytes (dir / (together ? "Pad 96k 24 stereo.wav" : "Breaks/Amen/Deep/Pad 96k 24 stereo.wav")) == source (g.pad));
         CHECK (fileBytes (dir / (together ? "Snare 48k 24 mono.wav" : "Breaks_2/Snare 48k 24 mono.wav")) == source (g.snare));
-        g.checkEdit (dir / (together ? "Amen, half.wav" : "Breaks/Amen, half.wav"), g.half, g.loop);
-        g.checkEdit (dir / (together ? "Kick 44k1 16 mono_2.wav" : "Breaks/Amen/Kick 44k1 16 mono.wav"), g.same, g.pad);
+        g.checkEdit (dir / (together ? "Amen, half.wav" : "Breaks/Amen, half.wav"), g.half, g.loop, 16);
+        g.checkEdit (dir / (together ? "Kick 44k1 16 mono_2.wav" : "Breaks/Amen/Kick 44k1 16 mono.wav"), g.same, g.pad, 24);
         CHECK_FALSE (fs::exists (dir / "Empty"));
     }
     // What was there is as it was, and the same name again is refused, not replaced.

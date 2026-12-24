@@ -592,6 +592,11 @@ void GroupsSelfTest::Impl::steps()
         click (rowAt (jungle), right);
         check (pick (u8 ("Icon\xE2\x80\xA6")) && open<ColourIconPopover>() != nullptr, "the menu opens colour and picture");
         auto* p = open<ColourIconPopover>();
+        snap ("groups-16-icon.png");
+        const auto advice = ColourIconPopover::pngAdviceText();
+        check (advice.contains (u8 ("512 \xC3\x97 512")) && advice.contains ("transparent") && advice.contains ("8192") && advice.contains ("20 MB")
+                   && textWidth (theme().fontPx (14.5f, Weight::medium), advice) <= 560 - 8 - textWidth (theme().fontPx (14.5f, Weight::semibold), "Your icons"),
+               "it says what a good PNG is, and the limits, in one line that fits: " + advice.toStdString());
         check (p != nullptr && press (*p, "Remove icon") && iconOf (jungle).empty(), "the picture can be taken away: the standard one is back");
         if (p != nullptr) (void) press (*p, "Done");
     });
@@ -701,7 +706,7 @@ void GroupsSelfTest::Impl::springs (std::int64_t jungle, std::int64_t breaks, st
         before = stored();
         main->browser().setScrollPosition (0);
         click (listRow (ListId::library, 1));
-        event (listRow (ListId::library, 3), cmd); event (hand, left | cmd); event (hand, cmd); event (hand, 0);
+        event (listRow (ListId::library, 0), cmd); event (hand, left | cmd); event (hand, cmd); event (hand, 0);
     });
     settle();
     on ([&] { shut(); { const AppModel::ListScope l (*m, ListId::library); for (const auto& r : m->selection().items()) two.push_back (r.id); } check (two.size() == 2, "(two samples selected)"); event (listRow (ListId::library, 1), 0); event (hand, left); });
@@ -1054,7 +1059,7 @@ void GroupsSelfTest::Impl::large()
         while (t.rowBounds (102).isEmpty()) t.scrollBar().setCurrentRangeStart (t.scrollBar().getCurrentRangeStart() + 20, juce::sendNotificationSync);
         t.scrollBar().setCurrentRangeStart (t.scrollBar().getCurrentRangeStart() + t.rowBounds (102).getBottom() - a.getBottom() + 24, juce::sendNotificationSync);
         whole = stored();
-        const auto r = t.rowBounds (102), from = t.rowBounds (96);
+        const auto r = t.rowBounds (102), from = t.rowBounds (100);
         check (! r.isEmpty() && ! from.isEmpty() && r.getBottom() <= a.getBottom() - 22, "(a closed folder near the lower edge)");
         event (in (t, from.toFloat().getCentre()), 0); event (hand, left); glide (in (t, r.toFloat().getCentre()), left);
         scrolledTo = (float) t.scrollBar().getCurrentRangeStart();
@@ -1071,7 +1076,7 @@ void GroupsSelfTest::Impl::large()
         check (t.dropText().contains (juce::String (nameOf (low))), "what a drop does has not changed: " + t.dropText().toStdString());
         snap ("groups-15-rows-moved.png");
         event (hand, 0);
-        const auto parent = m->organisation().node (virt::NodeId { 96 })->parent;
+        const auto parent = m->organisation().node (virt::NodeId { 100 })->parent;
         check (parent && parent->value == low, "let go without moving: it is in the folder that was aimed at (" + (parent ? nameOf (parent->value) : std::string ("top")) + ")");
         m->undo();
         check (stored() == whole, "(and back)");
