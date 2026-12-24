@@ -71,6 +71,7 @@ tested workflows; **002 is open again** (no audible difference between narrow an
 | SV-ENG-020 | An edited sample had no waveform; the strip said "Drawing the waveform" for ever and "Original (never modified)". In `3e40c8d6` too | Editor stream | CORRECTED in the D-61 candidate | Drawn from its rendered sound: 0 of 1,340 columns differ from the exported file by more than 1.5 px |
 | SV-ENG-021 | A drag that ends where it began emptied Redo. In `3e40c8d6` too | Width stream | CORRECTED in the D-61 candidate | All 13 boxes tested with the mouse |
 | SV-ENG-022 | On a display narrower than 1,220 points the editor's window could be made smaller than its smallest layout | Editor stream | CORRECTED in the D-61 candidate | Self-test at 1024x768 and 150 % |
+| SV-ENG-023 | With the editor in its own window, its tile dropped on a divider: the question for the new folder's name opens in the main window, behind the editor. Nothing is lost or saved | Editor worker, while correcting the tests for GitHub's Mac | IN CORRECTION | The main window is not brought to the front before asking. Not in `3e40c8d6` (new in D-61); in the first Mac build `b576c818` |
 
 Also from D-57 §5: analyse selected samples, progress and cancel (after 022); legible inspector; visible measured BPM, pitch and key with
 accept and reject (C); clear unavailable / experimental / validated marks.
