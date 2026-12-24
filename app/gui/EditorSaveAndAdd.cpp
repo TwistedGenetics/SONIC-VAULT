@@ -50,6 +50,15 @@ juce::Rectangle<int> EditorHost::placeFor (juce::Rectangle<int> display, juce::R
     return { beside >= smallestW ? lists.getRight() : juce::jmax (display.getX(), display.getRight() - w), y, w, h };
 }
 
+juce::Rectangle<int> EditorHost::heldOn (juce::Rectangle<int> display, juce::Rectangle<int> wanted)
+{
+    constexpr int title = 32;                                                                         // as in scaleFor
+    const auto free = display.withTrimmedTop (title);
+    const int w = juce::jmax (W::dockedMinimumWidth, juce::jmin (wanted.getWidth(), free.getWidth()));
+    const int h = juce::jmax (W::dockedMinimumHeight, juce::jmin (wanted.getHeight(), free.getHeight()));
+    return { juce::jmax (free.getX(), juce::jmin (wanted.getX(), free.getRight() - w)), juce::jmax (free.getY(), juce::jmin (wanted.getY(), free.getBottom() - h)), w, h };
+}
+
 void EditorHost::placeWindow()
 {
     const juce::ScopedValueSetter<bool> own (placing, true);
@@ -59,7 +68,7 @@ void EditorHost::placeWindow()
         lists = (dock.folderLists().toFloat() * (juce::Desktop::getInstance().getGlobalScaleFactor() / getDesktopScaleFactor())).toNearestInt();
     auto at = placeFor (display, lists);
     if (! windowPlace.isEmpty())
-        at = windowPlace.withSize (juce::jmax (windowPlace.getWidth(), W::dockedMinimumWidth), juce::jmax (windowPlace.getHeight(), W::dockedMinimumHeight)).constrainedWithin (display);
+        at = heldOn (display, windowPlace);
     setBounds (at);
     placedAt = juce::Time::getMillisecondCounter();
 }

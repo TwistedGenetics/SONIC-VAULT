@@ -88,6 +88,10 @@ public:
     /** The place for a window on a display: beside the folder lists when its smallest size fits there, else over as little of them as
         possible; never outside the display. */
     static juce::Rectangle<int> placeFor (juce::Rectangle<int> display, juce::Rectangle<int> folderLists);
+    /** SV-ENG-022: the one rule for a window of its own on a display (both in this window's units; the scale is chosen before, by scaleFor):
+        as wanted where that fits; never below the smallest layout, also where the display is smaller; its title bar and the left edge,
+        with the system's Close button, always inside the display, so that it can be moved and closed. */
+    static juce::Rectangle<int> heldOn (juce::Rectangle<int> display, juce::Rectangle<int> wanted);
     void moved() override;
     void resized() override;
 
