@@ -686,11 +686,36 @@ void SaveAndAddSelfTest::Impl::steps()
                 }
                 check (asked && rows() == rowsBefore, "the question is in front with the keyboard in its field, and nothing is made or saved yet: " + how);
                 auto& q = *folderQuestion();
-                if (create)
+                if (create) { key (q, juce::KeyPress ('a', juce::ModifierKeys::commandModifier, 0)); for (const char c : std::string ("Fi")) key (q, juce::KeyPress (c, juce::ModifierKeys::noModifiers, (juce::juce_wchar) c)); }
+            });
+            if (create)      // the window told late that it is in front: the keyboard goes to the window itself, and comes back to the field
+            {
+                on ([&] { w.window->grabKeyboardFocus(); });
+                const bool kept = until ([&] { auto* f = questionField(); return f != nullptr && f->hasKeyboardFocus (true); }, "the keyboard back in the question's field, for " + how, 3000);
+                on ([&]
                 {
-                    key (q, juce::KeyPress ('a', juce::ModifierKeys::commandModifier, 0));
-                    for (const char c : std::string ("Fills")) key (q, juce::KeyPress (c, juce::ModifierKeys::noModifiers, (juce::juce_wchar) c));
-                }
+                    auto* f = questionField();
+                    check (kept && f->getText() == "Fi" && f->getHighlightedRegion().isEmpty() && f->getCaretPosition() == 2, "a window told late that it is in front: the field has the keyboard again, and what was typed is as it was");
+                    for (const char c : std::string ("lls")) key (*folderQuestion(), juce::KeyPress (c, juce::ModifierKeys::noModifiers, (juce::juce_wchar) c));
+                });
+            }
+            else if (! keys) // the person clicks on the editor meanwhile: the question leaves the keyboard there
+            {
+                on ([&] { editor()->toFront (true); });
+                juce::Thread::sleep (1300);
+                on ([&]
+                {
+                    auto* has = juce::Component::getCurrentlyFocusedComponent();
+                    const bool active = editor()->getPeer()->isFocused(), open = folderQuestion() != nullptr, inEditor = editor()->hasKeyboardFocus (true);
+                    check (active && open && inEditor, "the editor clicked while the question is open keeps the keyboard"
+                           + (active && open && inEditor ? std::string() : " (window " + std::to_string (active) + ", question " + std::to_string (open) + ", the keyboard is in " + (has != nullptr ? typeid (*has).name() : "nothing") + ")"));
+                    w.window->toFront (true);
+                });
+                bring ([&] { return selftest::Target { folderQuestion() }; });
+            }
+            on ([&]
+            {
+                auto& q = *folderQuestion();
                 if (keys) key (q, juce::KeyPress (create ? juce::KeyPress::returnKey : juce::KeyPress::escapeKey));
                 else check (press (q, create ? "Create and add" : "Cancel"), "(" + how + ")");
             });
