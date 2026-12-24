@@ -13,6 +13,7 @@
 #include "gui/MidiSelfTest.h"
 #include "gui/WidthSelfTest.h"
 #include "gui/EditorEntrySelfTest.h"
+#include "gui/SavedStateSelfTest.h"
 #include "gui/StorageInfo.h"
 #include "gui/EditorFixesSelfTest.h"
 #include "gui/SimilaritySelfTest.h"
@@ -2275,6 +2276,13 @@ public:
             for (auto& e : editors) if (e->docked()) { if (toggle) e->togglePlay(); else e->stopPlaying(); return true; }
             return false;
         };
+        model.beforeLibraryGoes = [this] (std::int64_t library, std::function<void (bool)> then)     // D-63
+        {
+            std::vector<juce::Component::SafePointer<EditorHost>> of;
+            for (auto& e : editors)
+                if (model.database().scalarInt ("SELECT library_id FROM sample_files WHERE id = " + std::to_string (e->sampleId())) == library) of.emplace_back (e.get());
+            EditorHost::confirmQuit (std::move (of), std::move (then));
+        };
         content->onChosenBehindEditor = [this]
         {
             for (auto& e : editors) if (e->docked()) e->editorWindow().showHint ("The lists show it when you close the sample editor.");
@@ -2295,6 +2303,7 @@ public:
     ~MainWindow() override
     {
         model.editorTransport = nullptr;
+        model.beforeLibraryGoes = nullptr;
         editors.clear();
         health.reset();
         duplicateReview.reset();
@@ -6276,6 +6285,25 @@ public:
                 [this] (int rc) { setApplicationReturnValue (rc); quit(); });
             return;
         }
+        if (args.contains ("--saved-state-selftest"))   // D-63, stream I: closing and quitting after what was saved was undone
+        {
+            MainComponent::startWithGroupsArea = true;
+            savedStateTest = std::make_unique<SavedStateSelfTest> (sv::utf8ToPath (argValue (args, "--saved-state-selftest").toStdString()),
+                [this] (AppModel& on, const juce::File& file)
+                {
+                    saveAddSettings = std::make_unique<Settings> (sv::utf8ToPath (file.getFullPathName().toStdString()));
+                    auto made = std::make_unique<MainWindow> (getApplicationName(), on, *saveAddSettings);
+                    auto* mw = made.get();
+                    SaveAndAddSelfTest::Window w;
+                    w.main = &mw->mainContent();
+                    w.editors = [mw] { return mw->openEditors(); };
+                    w.showExport = [mw] (sv::exp::ExportScope scope) { return mw->showExport (std::move (scope)); };
+                    w.window = std::move (made);
+                    return w;
+                },
+                [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
         if (args.contains ("--lists-selftest"))   // D-61: the two sample lists
         {
             listsTest = std::make_unique<ListsSelfTest> (sv::utf8ToPath (argValue (args, "--lists-selftest").toStdString()), argValue (args, "--rows").getIntValue(), [this] (int rc) { setApplicationReturnValue (rc); quit(); });
@@ -6429,6 +6457,7 @@ public:
         midiTest.reset();
         widthTest.reset();
         editorEntryTest.reset();
+        savedStateTest.reset();
         editorTest.reset();
         editorFixesTest.reset();
         listsTest.reset();
@@ -6464,6 +6493,7 @@ private:
     std::unique_ptr<MidiSelfTest> midiTest;
     std::unique_ptr<WidthSelfTest> widthTest;   // D-59
     std::unique_ptr<EditorEntrySelfTest> editorEntryTest;   // D-62
+    std::unique_ptr<SavedStateSelfTest> savedStateTest;   // D-63
     std::unique_ptr<EditorSelfTest> editorTest;
     std::unique_ptr<EditorFixesSelfTest> editorFixesTest;   // D-57
     std::unique_ptr<ListsSelfTest> listsTest;   // D-61

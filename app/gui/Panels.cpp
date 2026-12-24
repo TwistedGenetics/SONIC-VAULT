@@ -1358,8 +1358,15 @@ void Sidebar::showLibraryMenu (std::int64_t id)
                 juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::WarningIcon, "Remove \"" + juce::String::fromUTF8 (info->name.c_str()) + "\"?", msg,
                     "Remove", "Cancel", this, juce::ModalCallbackFunction::create ([this, id] (int ok)
                     {
-                        if (ok) try { model.removeLibrary (id); repaint(); }
-                                catch (const std::exception& e) { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Library", e.what()); }
+                        if (! ok) return;
+                        // D-63 (stream I): an edit of one of its samples that is not saved could not be saved afterwards
+                        auto remove = [safe = juce::Component::SafePointer<Sidebar> (this), id] (bool go)
+                        {
+                            if (! go || safe == nullptr) return;
+                            try { safe->model.removeLibrary (id); safe->repaint(); }
+                            catch (const std::exception& e) { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Library", e.what()); }
+                        };
+                        if (model.beforeLibraryGoes) model.beforeLibraryGoes (id, remove); else remove (true);
                     }));
             }
         }

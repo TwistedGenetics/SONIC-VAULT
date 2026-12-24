@@ -302,7 +302,8 @@ void EditorHost::showIdentity()
         c.slicesToMake = (int) std::count_if (ids.begin(), ids.end(), [] (const auto& id) { return ! id.has_value(); });
     }
     window.setContent (std::move (c));
-    setName (juce::String::fromUTF8 ((window.windowTitle() + (unsaved() ? " \xe2\x80\x94 Edited" : "")).c_str()));
+    unsavedShown = unsaved();
+    setName (juce::String::fromUTF8 ((window.windowTitle() + (unsavedShown ? " \xe2\x80\x94 Edited" : "")).c_str()));
 }
 
 void EditorHost::connectExport (std::function<void (std::int64_t, std::string)> f)   // Stream F hook (D-51)
@@ -887,7 +888,8 @@ void EditorHost::addTo (const virt::Destination& where)
         }
         return;
     }
-    if (! doc->modified() && ! doc->controller().session().slicesModified()) { add(); return; }
+    if (ownInLibrary().same()) { add(); return; }
+    holdEdit();
     // the folder or collection gets the saved virtual sample: nothing is saved without asking (rule 4)
     const std::string name = doc->name();
     const std::string text = doc->virtualSample()
@@ -929,9 +931,53 @@ void EditorHost::revealOriginal()
 // ------------------------------------------------------------------------------------------ D-40: slices
 bool EditorHost::unsaved() const
 {
-    if (! doc->modified() && ! doc->controller().session().slicesModified()) return false;
-    // D-61: what Save & Add has just put in a folder is saved, though this window goes on as it was
-    return ! (added && added->virtualId != 0 && added->recipeHash == doc->controller().session().recipeHash() && added->markers == markerFrames());
+    const auto& session = doc->controller().session();
+    if (! doc->virtualSample() && ! doc->modified() && ! session.slicesModified()) return false;
+    if (ownInLibrary().same()) return false;
+    if (kept.empty()) return true;
+    // D-61: what Save & Add has put in a folder is saved, though this window goes on as it was
+    const auto hash = session.recipeHash();
+    return std::none_of (kept.rbegin(), kept.rend(), [&] (const auto& k) { return editor::inLibrary (model.database(), k.first, k.second, session.recipe(), hash, session.sliceMarkers()).same(); });
+}
+
+editor::InLibrary EditorHost::ownInLibrary() const
+{
+    const auto& session = doc->controller().session();
+    if (! doc->virtualSample()) return { editor::InLibrary::State::gone, {} };
+    return editor::inLibrary (model.database(), doc->virtualSample()->id, doc->virtualSample()->uuid, session.recipe(), session.recipeHash(), session.sliceMarkers());
+}
+
+void EditorHost::takeSavedState()
+{
+    if (! doc->virtualSample()) return;
+    if (const auto own = ownInLibrary(); own.state != editor::InLibrary::State::unreadable) doc->controller().session().savedRecipeIs (own.recipeHash);
+}
+
+void EditorHost::holdEdit()
+{
+    takeSavedState();
+    if (! doc->virtualSample()) return;
+    const auto own = ownInLibrary();
+    if (own.state == editor::InLibrary::State::unreadable) return;
+    std::vector<virt::SliceMarker> stored;
+    if (own.there())
+    {
+        auto now = virt::sliceMarkers (model.database(), doc->virtualSample()->id);
+        if (! now) return;
+        stored = *std::move (now);
+    }
+    auto& session = doc->controller().session();
+    const auto& r = session.recipe().region;
+    std::vector<editor::SliceMarker> inner;
+    storedStart.reset();
+    for (const auto& m : stored)
+    {
+        if (m.startFrame == r.startFrame) storedStart = m;
+        else if (m.startFrame > r.startFrame && m.startFrame < r.endFrame) inner.push_back ({ m.startFrame, m.detector, m.sensitivity, m.strength, m.sliceVirtualId });
+    }
+    session.savedMarkersAre (std::move (inner));
+    lastStored = std::move (stored);
+    refreshSliceLinks();
 }
 
 namespace {
@@ -978,7 +1024,9 @@ void EditorHost::loadSlices()
 
 void EditorHost::refreshSliceLinks()
 {
-    if (! doc->virtualSample()) return;
+    const auto own = ownInLibrary();
+    if (! own.there()) return;                                                       // D-63: nothing is taken over from one that was deleted
+    if (own.same()) doc->controller().session().markSlicesSaved();                   // put back or redone meanwhile
     auto stored = virt::sliceMarkers (model.database(), doc->virtualSample()->id);
     if (! stored) return;
     auto& session = doc->controller().session();
@@ -1114,6 +1162,13 @@ std::vector<std::string> EditorHost::movedSliceNames() const
 std::optional<std::string> EditorHost::saveNow (bool keepOutside)
 {
     if (auto why = model.writesBlocked()) return *why;   // SV-R26
+    if (doc->virtualSample())                            // D-63: as the library has it now
+    {
+        const auto own = ownInLibrary();
+        if (own.state == editor::InLibrary::State::unreadable) return std::string ("The library cannot be read now. Your edit is still here.");
+        if (! own.there()) return saveAsNow (freeName (doc->name()), false);     // deleted meanwhile: a new one; the deleted one stays where it is
+        takeSavedState();
+    }
     const auto versions = movedSlices();
     if (doc->modified() || ! doc->virtualSample())
     {
@@ -1211,7 +1266,7 @@ std::optional<std::string> EditorHost::makeSlicesNow (std::size_t& made, std::op
     // to its stored marker, and refuses a marker without one); saving also stores the region start's marker.
     // Stored markers outside the region make no slice: they are removed first (the question says so).
     refreshSliceLinks();
-    if (unsaved() || ! doc->virtualSample() || ! storedStart || ! outsideMarkers (false).empty())
+    if (! ownInLibrary().same() || ! storedStart || ! outsideMarkers (false).empty())
     {
         if (auto why = saveNow (false)) return why;
         if (! storedStart)
@@ -1282,7 +1337,7 @@ void EditorHost::askMakeSlices()
     const auto moved = movedSliceNames();
     std::string text = "Make " + std::to_string (n) + (n == 1 ? " virtual sample" : " virtual samples") + " from the slices of " + doc->name()
                        + "? Each is made from the same source with its own recipe, named \xe2\x80\x9c" + doc->name() + " S01\xe2\x80\x9d and on (a provisional name).";
-    if (unsaved() || ! doc->virtualSample()) text += " " + doc->name() + " and its slice markers are saved first.";
+    if (! ownInLibrary().same()) text += " " + doc->name() + " and its slice markers are saved first.";
     if (! moved.empty()) text += " Slices whose markers changed get a new version.";
     if (const auto outside = outsideMarkers (false).size(); outside > 0)
         text += " " + std::to_string (outside) + (outside == 1 ? " stored marker lies" : " stored markers lie") + " outside the region and "
@@ -1391,7 +1446,7 @@ void EditorHost::askExport()
     if (exportHook)
     {
         m.addSectionHeader ("Export screen: packs and other formats");
-        const bool saved = doc->virtualSample() && ! doc->modified();
+        const bool saved = ! doc->modified() && ownInLibrary().there();
         m.addItem (4, saved ? juce::String::fromUTF8 ("Export the saved version\xe2\x80\xa6") : juce::String ("Export the saved version (save your changes first)"), saved);
     }
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (window.button ("Export")), [safe = juce::Component::SafePointer<EditorHost> (this)] (int r)
@@ -1524,10 +1579,11 @@ void EditorHost::closeButtonPressed()
 
 void EditorHost::askToSave (std::function<void (bool)> then)
 {
-    watchOrganisation();                              // D-62 (stream S): a Save & Add undone just now is not saved any more
     if (! unsaved()) { then (true); return; }
+    holdEdit();
+    showIdentity();
     juce::Component::SafePointer<EditorHost> safe (this);
-    auto* w = new juce::AlertWindow ("Save changes?", juce::String::fromUTF8 ((doc->name() + " has changes that are not saved.").c_str()),
+    auto* w = new juce::AlertWindow ("Save changes?", juce::String::fromUTF8 (unsavedText().c_str()),
                                      juce::MessageBoxIconType::QuestionIcon, &window);
     w->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton ("Don't Save", 2);
@@ -1542,16 +1598,35 @@ void EditorHost::askToSave (std::function<void (bool)> then)
 
 void EditorHost::confirmQuit (std::vector<juce::Component::SafePointer<EditorHost>> editors, std::function<void (bool)> done)
 {
-    while (! editors.empty() && (editors.front() == nullptr || ! editors.front()->unsaved())) editors.erase (editors.begin());
-    if (editors.empty()) { done (true); return; }
-    auto* next = editors.front().getComponent();
-    editors.erase (editors.begin());
-    next->bringForward();
-    next->askToSave ([editors, done] (bool proceed)
+    std::vector<std::pair<juce::Component::SafePointer<EditorHost>, bool>> all;
+    for (auto& e : editors) all.emplace_back (e, false);
+    askEach (std::move (all), std::move (done));
+}
+
+void EditorHost::askEach (std::vector<std::pair<juce::Component::SafePointer<EditorHost>, bool>> editors, std::function<void (bool)> done)
+{
+    // From the first again after every answer: while a question was open, or by its answer, another editor's edit may have come to be not saved.
+    const auto next = std::find_if (editors.begin(), editors.end(), [] (const auto& e) { return ! e.second && e.first != nullptr && e.first->unsaved(); });
+    if (next == editors.end()) { done (true); return; }
+    next->second = true;
+    auto* e = next->first.getComponent();
+    e->holdEdit();                       // before the window comes forward and reads the markers again
+    e->bringForward();
+    e->askToSave ([editors, done] (bool proceed)
     {
         if (! proceed) { done (false); return; }
-        confirmQuit (editors, done);
+        askEach (editors, done);
     });
+}
+
+std::string EditorHost::unsavedText() const
+{
+    using State = editor::InLibrary::State;
+    const auto own = ownInLibrary().state;
+    const auto name = "\u201c" + doc->name() + "\u201d";
+    if (own == State::unreadable) return name + ": the library cannot be read now, so it is not known whether this edit is saved.";
+    if (doc->virtualSample() && own == State::gone) return name + " was deleted. Save keeps this edit as a new edited sample.";
+    return doc->name() + " has changes that are not saved.";
 }
 
 } // namespace sv::gui

@@ -103,6 +103,10 @@ public:
     /** Differs from the recipe last saved (or opened). */
     bool isModified() const;
     void markSaved();
+    /** What the library has now, when that changed under the editor (D-63): the recipe's hash, empty when the sample is no longer there; and its
+        markers. The edit itself stays as it is, and so does the history. */
+    void savedRecipeIs (std::string hash) { savedHash = std::move (hash); }
+    void savedMarkersAre (std::vector<SliceMarker> m) { savedMarkers = std::move (m); }
 
     // ---- undo and redo -------------------------------------------------------------------------
     bool canUndo() const { return ! undoStack.empty(); }

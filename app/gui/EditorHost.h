@@ -35,6 +35,7 @@
 #include "EditorWindowA.h"
 #include "sv/editor/EditorDocument.h"
 #include "sv/editor/SaveAndAdd.h"
+#include "sv/editor/SavedState.h"
 #include "sv/editor/KeyboardAudition.h"
 #include "sv/virtual/Slices.h"
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -115,7 +116,8 @@ public:
         `then (false)` after Cancel or a failed save. Without, `then (true)` at once. */
     void askToSave (std::function<void (bool proceed)> then);
     /** Before quitting: asks each editor with unsaved changes in turn (askToSave); `done (true)` when every
-        one may close, `done (false)` at the first Cancel (rule 4: the user's work wins). */
+        one may close, `done (false)` at the first Cancel (rule 4: the user's work wins). D-63: each editor is looked at again after every
+        answer, against the library as it is then; none is asked twice. */
     static void confirmQuit (std::vector<juce::Component::SafePointer<EditorHost>> editors, std::function<void (bool quit)> done);
 
     std::int64_t sampleId() const { return doc->source().sampleId; }
@@ -204,7 +206,9 @@ public:
     static constexpr std::size_t keyClipBudget = 256u << 20;
 
     // ---- D-40: slices ------------------------------------------------------------------------------
-    /** Unsaved changes: the recipe, or the slice markers. */
+    /** Unsaved changes: the recipe, or the slice markers. D-63: read from the library now (sv/editor/SavedState.h), never from what was read
+        or saved before. Not saved: neither this window's edited sample nor one that Save & Add made from here has exactly this recipe and these
+        markers, or the library cannot be read. An original with nothing edited has nothing to save. */
     bool unsaved() const;
     /** Saves the recipe (when changed) and the slice markers, with new versions of the made slices whose
         markers changed, without asking (the window's Save asks first about those and about stored markers
@@ -267,6 +271,13 @@ private:
     void watchOrganisation();            // folders, versions or undo changed in the main window
     editor::SaveAndAddRequest addRequest();
     bool addedIsLastStep() const;
+    bool addedThere() const;             // what the last Save & Add put in the folder is there (read now)
+    // D-63: the library as it is now. Every way out of the editor goes through unsaved(); the half-second look serves the display only.
+    editor::InLibrary ownInLibrary() const;      // this window's edited sample against what the window shows
+    void takeSavedState();               // the session's "saved" is the library's: another version, or none
+    void holdEdit();                     // before a question: what is shown stays, also markers whose saving was undone
+    std::string unsavedText() const;
+    static void askEach (std::vector<std::pair<juce::Component::SafePointer<EditorHost>, bool>> editors, std::function<void (bool)> done);   // second: asked already
     void leaveDock();                    // out of the main window, not shown anywhere yet
     std::vector<std::int64_t> markerFrames() const;
     EditorDock dock;
@@ -279,9 +290,12 @@ private:
     std::optional<virt::Destination> to;
     editor::gui::SaveAndAddSection::Place toShown;
     std::optional<editor::gui::SaveAndAddSection::State::Done> done;
-    struct Added { std::string recipeHash; std::vector<std::int64_t> markers; std::int64_t virtualId = 0; std::int64_t node = 0; virt::ItemRef item;
-                   std::optional<std::int64_t> step; std::string stepLabel; };
-    std::optional<Added> added;          // the last Save & Add
+    struct Added { std::int64_t virtualId = 0; std::int64_t node = 0; virt::ItemRef item;
+                   std::optional<std::int64_t> step; std::string stepLabel; std::int64_t itemId = 0; std::string uuid; };
+    std::optional<Added> added;          // the last Save & Add, also when it is undone: Redo brings the same one back
+    std::vector<std::pair<std::int64_t, std::string>> kept;   // the edited samples Save & Add made from here: id and uuid; whether they are there is asked
+    bool addedShown = false, unsavedShown = false;
+    std::uint64_t changesSeen = 0;
     std::vector<editor::gui::EditorWindowA::Content::Variation> variations;
     std::int64_t organisationSeen = -1;
     int addShows = 0, polls10 = 0;
