@@ -204,6 +204,7 @@ struct GroupsSelfTest::Impl
     /** The whole tree and the rows of one list are drawn: how long, in ms. */
     double drawn (juce::Component& c) { juce::Image img (juce::Image::ARGB, c.getWidth(), c.getHeight(), true); juce::Graphics g (img); const auto a = nowMs(); c.paintEntireComponent (g, true); return nowMs() - a; }
     void steps();
+    void pluses (std::int64_t jungle, std::int64_t breaks, std::int64_t amen, std::int64_t pads, std::int64_t next, std::int64_t drums);
     void collections (std::int64_t jungle, std::int64_t sample, std::int64_t variation);
     void large();
 };
@@ -293,6 +294,8 @@ void GroupsSelfTest::Impl::steps()
         check (asked == 1, "its plus adds a library, the way the File menu does");
         side.onAddLibrary = nullptr;
     });
+
+    pluses (jungle, breaks, amen, pads, next, drums);
 
     // open and closed, kept
     on ([&]
@@ -635,9 +638,100 @@ void GroupsSelfTest::Impl::steps()
             {
                 const auto name = std::to_string (w) + "x" + std::to_string (h) + "-" + std::to_string (percent);
                 snap ("groups-" + name + ".png", (float) percent / 100.0f);
-                check (tree().treeArea().getHeight() >= 60 && tree().getWidth() >= 170 && tree().partsApart(), "at " + name + " %: the tree has room, and in each row name, count and dots do not touch (" + std::to_string (tree().getWidth()) + " x " + std::to_string (tree().treeArea().getHeight()) + ")");
+                check (tree().treeArea().getHeight() >= 60 && tree().getWidth() >= 170 && tree().partsApart(), "at " + name + " %: the tree has room, and in each row name, count, plus and dots do not touch (" + std::to_string (tree().getWidth()) + " x " + std::to_string (tree().treeArea().getHeight()) + ")");
             });
         }
+}
+
+/** D-62 item 1: the plus of every divider and folder. */
+void GroupsSelfTest::Impl::pluses (std::int64_t jungle, std::int64_t breaks, std::int64_t amen, std::int64_t pads, std::int64_t next, std::int64_t drums)
+{
+    using K = virt::NodeKind;
+    const auto plus = [&] (std::int64_t n) { (void) tree().scrollToRow (n); return in (tree(), tree().plusOf (n).toFloat()); };
+    std::string before;
+    std::size_t steps = 0;
+    std::int64_t held = 0;
+    on ([&]
+    {
+        held = node (K::collection, "Best of June", jungle);
+        m->rebuildTree();
+        bool all = true;
+        for (auto n : { jungle, breaks, amen, pads, next, drums }) { (void) tree().scrollToRow (n); all = all && tree().plusOf (n) != juce::Point<int>() && tree().rowBounds (n).contains (tree().plusOf (n)); }
+        (void) tree().scrollToRow (held);
+        check (all && shown (held) && tree().plusOf (held) == juce::Point<int>(), "every divider and folder has a plus on its row; a collection, which holds no folders, has none");
+        check (tree().partsApart(), "and the plus touches neither the name, the count nor the dots");
+        m->undo();
+        before = stored(); steps = m->organisation().undoCount();
+        click (rowAt (pads));                                              // something else is chosen
+        event (plus (next), 0);
+    });
+    settle();
+    on ([&]
+    {
+        snap ("groups-13-plus.png");
+        check (tree().tipAt (tree().plusOf (next)) == u8 ("New folder in \xE2\x80\x9CNext Track\xE2\x80\x9D") && tree().tipAt (tree().plusOf (pads)) == u8 ("New folder in \xE2\x80\x9CPads\xE2\x80\x9D (\xE2\x87\xA7\xE2\x8C\x98N)"),
+               "the tooltip names the place, and for the chosen row the keys (" + tree().tipAt (tree().plusOf (pads)).toStdString() + ")");
+        click (plus (next));
+        check (tree().renameField() != nullptr && kids (next).size() == 2 && kids (pads).empty(), "a click on a divider's plus makes a folder in that divider, not in what is chosen, and asks for its name");
+        type ("Tops"); key (juce::KeyPress::returnKey);
+    });
+    rest();
+    on ([&]
+    {
+        const auto k = kids (next);
+        check (k.size() == 2 && nameOf (k[1]) == "Tops" && tree().chosen() == k[1] && shown (k[1]), "named, shown and chosen");
+        check (m->organisation().undoCount() == steps + 1, "making and naming it are one undo step");
+        m->undo();
+        check (stored() == before, "one Undo takes it back, name and all");
+        m->redo();
+        check (kids (next).size() == 2 && nameOf (kids (next)[1]) == "Tops", "Redo brings it back with its name");
+        m->undo();
+        // a folder in a closed folder in a closed divider: the way to it opens
+        (void) m->organisation().setCollapsed (virt::NodeId { drums }, true);
+        m->rebuildTree();
+    });
+    rest();
+    const auto edited = ask ([&] { return kids (drums).size() == 1; });
+    on ([&]
+    {
+        check (edited && closed (drums), "(a closed folder)");
+        click (plus (drums));
+        type ("Kicks"); key (juce::KeyPress::returnKey);
+    });
+    rest();
+    on ([&]
+    {
+        const auto k = kids (drums);
+        check (k.size() == 2 && nameOf (k[1]) == "Kicks" && ! closed (drums) && shown (k[1]), "a closed folder's plus opens it and makes the folder inside");
+        m->undo();
+        click (plus (amen));
+        key (juce::KeyPress::escapeKey);
+    });
+    rest();
+    on ([&]
+    {
+        const auto k = kids (amen);
+        check (k.size() == 1 && nameOf (k[0]) == "New folder", "deeper too; Escape keeps the first name");
+        m->undo();
+        check (stored() == before, "(and Undo)");
+        event (plus (pads), 0); event (hand, left); glide (rowAt (next), left); event (hand, 0);
+        check (stored() == before && ! tree().dropText().isNotEmpty(), "pressed and let go elsewhere, the plus makes nothing and drags nothing");
+        click (plus (pads), left, 2);
+        check (kids (pads).size() == 1 && tree().renameField() != nullptr, "a double-click makes one folder, not two, and its name is asked for");
+        type ("Warm"); key (juce::KeyPress::returnKey);
+    });
+    rest();
+    on ([&]
+    {
+        check (kids (pads).size() == 1 && nameOf (kids (pads)[0]) == "Warm", "(named)");
+        while (stored() != before && m->canUndo()) m->undo();
+        check (stored() == before, "(and back)");
+        click (plus (jungle), right);                                      // the other button anywhere on the row is the menu
+        check (open<OrgMenu>() != nullptr && stored() == before, "the right button on the plus is the row's menu");
+        key (juce::KeyPress::escapeKey);
+        click (rowAt (breaks));
+    });
+    settle();
 }
 
 /** The Collections tab: everything that is not a divider's folder, also what is inside dividers. */
@@ -788,7 +882,7 @@ void GroupsSelfTest::Impl::large()
             if (width == 174) { juce::Image img (juce::Image::ARGB, t.getWidth(), t.getHeight(), true); { juce::Graphics g (img); t.paintEntireComponent (g, true); }
                                 juce::File file (juce::String::fromUTF8 (pathToUtf8 (out / "groups-narrow.png").c_str())); file.deleteFile(); juce::FileOutputStream f (file); juce::PNGImageFormat().writeImageToStream (img, f); }
             t.setBounds (was);
-            check (apart, "5,000 rows up to 10 deep at a width of " + std::to_string (width) + ": name, count and dots do not touch");
+            check (apart, "5,000 rows up to 10 deep at a width of " + std::to_string (width) + ": name, count, plus and dots do not touch");
         }
     });
     bring ([&] { return selftest::Target { main.get(), rowAt (55) }; });

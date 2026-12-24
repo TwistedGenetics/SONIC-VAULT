@@ -757,6 +757,33 @@ Result<void> Organiser::rename (NodeId id, std::string_view name)
     });
 }
 
+Result<void> Organiser::nameNew (NodeId id, std::string_view name)
+{
+    if (auto r = checkName (name); ! r) return r;
+    const auto info = node (id);
+    if (! info) return info.error();
+    if (info->name == name) return {};
+    if (batchRecorder || redoTopId() || info->kind == NodeKind::smartFolder) return rename (id, name);     // a smart folder's saved search has the name too
+    auto cs = lastChange();
+    if (! cs) return rename (id, name);
+    try
+    {
+        const auto step = undoTopId();
+        const auto made = std::find_if (cs->rows.begin(), cs->rows.end(), [&] (const RowChange& r) { return r.table == "collection_nodes" && r.rowid == id.value && ! r.before && r.after; });
+        // A row that changed since without a step of its own: the step stays as it is.
+        if (! step || made == cs->rows.end() || readRow (db, "collection_nodes", id.value) != made->after) return rename (id, name);
+        db::Transaction t (db);
+        db.prepare ("UPDATE collection_nodes SET name = ?1, updated_at = ?2 WHERE id = ?3").bind (1, name).bind (2, nowIso()).bind (3, id.value).exec();
+        made->after = readRow (db, "collection_nodes", id.value);
+        const auto kind = std::string (kindLabel (info->kind));
+        if (cs->label == "New " + kind + " " + quote (info->name)) cs->label = "New " + kind + " " + quote (name);
+        db.prepare ("UPDATE command_journal SET payload_json = ?1 WHERE id = ?2").bind (1, json::write (cs->toJson())).bind (2, *step).exec();
+        t.commit();
+        return {};
+    }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
+}
+
 Result<void> Organiser::setDescription (NodeId id, std::optional<std::string> description)
 {
     if (description && description->size() > maxDescriptionLength) return fail (errc::invalidArgument, "The description is too long.");

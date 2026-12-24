@@ -69,16 +69,21 @@ public:
     juce::Rectangle<int> treeArea() const;
     /** Where the open-close mark of a row is. */
     juce::Point<int> chevronOf (std::int64_t node);
+    /** Where the row's own plus is (D-62): a new folder in that divider or folder. 0, 0 when it has none: no folder can go there. */
+    juce::Point<int> plusOf (std::int64_t node);
+    /** What the tooltip says at a place of this component. */
+    juce::String tipAt (juce::Point<int>);
     /** How many rows the list has as it is open now, and the text beside the search field. */
     int rowCount();
-    /** Whether in every row icon, name, count and dots are beside each other without touching, at the width there is now. */
+    /** Whether in every row icon, name, count, plus and dots are beside each other without touching, at the width there is now. */
     bool partsApart();
     juce::String foundText();
     /** What the words at the pointer say a drop will do now; empty when nothing is dragged over the tree or it goes between rows. */
     juce::String dropText() const;
     /** What the plus offers. */
     juce::PopupMenu newMenu();
-    /** Makes a node in `parent` (nothing: a divider) in one undo step, shows it and asks for its name in place. */
+    /** Makes a node in `parent` (nothing: a divider), shows it and asks for its name in place. The name typed then belongs to the same
+        undo step (D-62). */
     std::optional<std::int64_t> create (std::optional<std::int64_t> parent, virt::NodeKind kind);
 
     void paint (juce::Graphics&) override;

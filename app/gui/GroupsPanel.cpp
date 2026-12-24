@@ -5,10 +5,11 @@
 #include "sv/core/Util.h"
 #include <algorithm>
 #include <set>
+#include <utility>
 
 namespace sv::gui {
 namespace {
-constexpr float rowPad = 6.0f, rowStep = 18.0f, slot = 14.0f, gapX = 7.0f, moreWidth = 24.0f, dividerGap = 6.0f;
+constexpr float rowPad = 6.0f, rowStep = 18.0f, slot = 14.0f, gapX = 7.0f, moreWidth = 24.0f, plusWidth = 24.0f, dividerGap = 6.0f;
 constexpr int findHeight = 42, barWidth = 12, edge = 22;
 constexpr juce::uint32 springAfter = 740, springShown = 90, panelAfter = 350, leaveAfter = 450;   // the approved mock-up's times, in ms
 
@@ -189,6 +190,7 @@ struct GroupsPanel::Impl
     // ---- renaming in place
     std::unique_ptr<juce::TextEditor> rename;
     std::int64_t renaming = 0;
+    std::int64_t fresh = 0;                    // just made: the name typed now belongs to making it, one undo step
     // ---- a drag over the tree, whatever is dragged
     enum class What { nothing, node, files, items, tile, picture };
     What what = What::nothing;
@@ -333,7 +335,7 @@ struct GroupsPanel::Impl
         return { 0, a.getY() + l.y - scroll, a.getWidth(), l.h };
     }
     const virt::AreaRow& rowOf (int line) { return rows()[(std::size_t) lines[(std::size_t) line].index]; }
-    float padOf (const virt::AreaRow& r) const { return rowPad + std::min ((float) (r.depth - 1) * rowStep, std::max (0.0f, (float) area().getWidth() - 138.0f)); }
+    float padOf (const virt::AreaRow& r) const { return rowPad + std::min ((float) (r.depth - 1) * rowStep, std::max (0.0f, (float) area().getWidth() - 144.0f)); }
     float lineEnd (int line)
     {
         // Where the row and everything shown inside it end.
@@ -346,11 +348,14 @@ struct GroupsPanel::Impl
     std::optional<NodeRow> nodeRow (juce::Point<float> p)
     {
         const auto h = hit (p);
-        if (! h) return std::nullopt;
-        const auto& r = rowOf (h->first);
+        return h ? std::optional<NodeRow> (nodeRowAt (h->first, h->second)) : std::nullopt;
+    }
+    NodeRow nodeRowAt (int line, juce::Rectangle<float> bounds)
+    {
+        const auto& r = rowOf (line);
         NodeRow n;
-        n.id = r.id.value; n.groups = true; n.heading = divider (r); n.collapsed = ! isOpenRow (r); n.hasChildren = r.hasChildren;
-        n.top = h->second.getY(); n.height = h->second.getHeight(); n.lineX = padOf (r) + (divider (r) ? 8.0f : 0.0f);
+        n.id = r.id.value; n.groups = true; n.heading = divider (r); n.collapsed = ! isOpenRow (r) && builtText.isEmpty(); n.hasChildren = r.hasChildren;
+        n.top = bounds.getY(); n.height = bounds.getHeight(); n.lineX = padOf (r) + (divider (r) ? 8.0f : 0.0f);
         return n;
     }
 
@@ -503,6 +508,7 @@ struct GroupsPanel::Impl
         if (rename == nullptr) return;
         const auto node = renaming;
         const auto text = trim (rename->getText().toStdString());
+        const bool justMade = std::exchange (fresh, 0) == node;
         renaming = 0;
         const bool hadFocus = rename->hasKeyboardFocus (true);
         auto gone = std::move (rename);                                      // deleted after this call, never inside its own callback
@@ -510,7 +516,7 @@ struct GroupsPanel::Impl
         juce::MessageManager::callAsync ([e = std::shared_ptr<juce::TextEditor> (gone.release())] {});
         if (keep && ! text.empty())
             if (const auto info = model.organisation().node (virt::NodeId { node }); info && info->name != text)
-                model.organise ("Could not rename it", [&] { return model.organisation().rename (virt::NodeId { node }, text); });
+                model.organise ("Could not rename it", [&] { return justMade ? model.organisation().nameNew (virt::NodeId { node }, text) : model.organisation().rename (virt::NodeId { node }, text); });
         if (hadFocus && self.isShowing()) self.grabKeyboardFocus();
         self.repaint();
     }
@@ -755,16 +761,20 @@ struct GroupsPanel::Impl
     juce::Rectangle<int> plusButton() const { const int h = self.headingHeight(); return { self.getWidth() - 66, (h - 30) / 2, 28, 30 }; }
     juce::Rectangle<int> moreButton() const { const int h = self.headingHeight(); return { self.getWidth() - 36, (h - 30) / 2, 28, 30 }; }
     int hoverButton = 0;                                                     // 1: plus, 2: more
-    /** Where the name, the count and the dots of a row are: beside each other, never touching. A name with little room left
-        takes the count's place. */
-    struct Parts { juce::Rectangle<float> icon, name, count, dots; juce::String countText; };
+    std::int64_t hoverPlus = 0, pressedPlus = 0, madeByPlus = 0;            // the row whose own plus is under the pointer, pressed, and what it made
+    /** A row has a plus where a folder may go into it. */
+    static bool holdsFolders (const virt::AreaRow& r) { return r.depth < virt::maxDepth && virt::childAllowed (r.kind, virt::NodeKind::folder); }
+    /** Where the name, the count, the plus and the dots of a row are: beside each other, never touching. A name with little
+        room left takes the count's place. No plus: its place is empty, so that the counts stay under each other. */
+    struct Parts { juce::Rectangle<float> icon, name, count, plus, dots; juce::String countText; };
     Parts partsOf (const virt::AreaRow& row, juce::Rectangle<float> r) const
     {
         Parts p;
         const float size = divider (row) ? 24.0f : 18.0f;
         p.icon = { padOf (row) + slot + gapX, r.getCentreY() - size / 2, size, size };
         p.dots = r.withLeft (r.getRight() - moreWidth - 2);
-        const float x = p.icon.getRight() + gapX, right = p.dots.getX() - 4;
+        if (holdsFolders (row)) p.plus = r.withLeft (p.dots.getX() - plusWidth).withRight (p.dots.getX());
+        const float x = p.icon.getRight() + gapX, right = p.dots.getX() - plusWidth - 3;
         const auto n = model.nodeCount (row.id.value);
         if (n >= 0) p.countText = withThousands (n);
         float cw = p.countText.isEmpty() ? 0.0f : textWidth (theme().font (F::secondary), p.countText) + 2;
@@ -819,7 +829,14 @@ struct GroupsPanel::Impl
         g.setColour (t.colour (C::ink3));
         g.setFont (t.font (F::secondary));
         g.drawText (parts.countText, parts.count, juce::Justification::centredRight, false);
-        if (line == hover || isChosen) { g.setColour (t.colour (C::ink2)); drawDots (g, parts.dots); }
+        const auto marks = t.colour (line == hover || isChosen ? C::ink : C::ink2);
+        if (! parts.plus.isEmpty())
+        {
+            if (hoverPlus == id || pressedPlus == id) { g.setColour (t.colour (pressedPlus == id ? C::line : C::raised).brighter (hoverPlus == id && isChosen ? 0.12f : 0.0f)); g.fillRoundedRectangle (parts.plus.withSizeKeepingCentre (plusWidth - 1, 26), 6); }
+            t.drawIcon (g, "ui.plus", parts.plus.withSizeKeepingCentre (17, 17), marks);
+        }
+        g.setColour (marks);
+        drawDots (g, parts.dots);
         if (what == What::node && id == view.dragged) { g.setColour (t.colour (C::panel).withAlpha (0.6f)); g.fillRect (r); }
     }
     void paint (juce::Graphics& g)
@@ -890,6 +907,12 @@ struct GroupsPanel::Impl
         }
     }
     int drawn = 0;
+    /** The row whose plus is at a point of it; 0: none. */
+    std::int64_t plusAt (const std::pair<int, juce::Rectangle<float>>& h, juce::Point<float> p)
+    {
+        const auto& row = rowOf (h.first);
+        return partsOf (row, h.second).plus.contains (p) ? row.id.value : 0;
+    }
     juce::PopupMenu newMenu()
     {
         juce::PopupMenu m;
@@ -1011,13 +1034,15 @@ void GroupsPanel::mouseMove (const juce::MouseEvent& e)
     const int button = impl->plusButton().contains (e.getPosition()) ? 1 : impl->moreButton().contains (e.getPosition()) ? 2 : 0;
     const auto h = impl->hit (e.position);
     const int row = h ? h->first : -1;
-    if (row != impl->hover || button != impl->hoverButton) { impl->hover = row; impl->hoverButton = button; repaint(); }
+    const auto plus = h ? impl->plusAt (*h, e.position) : 0;
+    if (row != impl->hover || button != impl->hoverButton || plus != impl->hoverPlus) { impl->hover = row; impl->hoverButton = button; impl->hoverPlus = plus; repaint(); }
 }
-void GroupsPanel::mouseExit (const juce::MouseEvent&) { if (impl->hover != -1 || impl->hoverButton != 0) { impl->hover = -1; impl->hoverButton = 0; repaint(); } }
+void GroupsPanel::mouseExit (const juce::MouseEvent&) { if (impl->hover != -1 || impl->hoverButton != 0) { impl->hover = -1; impl->hoverButton = 0; impl->hoverPlus = 0; repaint(); } }
 
 void GroupsPanel::mouseDown (const juce::MouseEvent& e)
 {
-    impl->pressed = 0;
+    impl->pressed = impl->pressedPlus = 0;
+    if (e.getNumberOfClicks() < 2) impl->madeByPlus = 0;
     grabKeyboardFocus();
     const auto h = impl->hit (e.position);
     if (! h) return;
@@ -1028,6 +1053,7 @@ void GroupsPanel::mouseDown (const juce::MouseEvent& e)
         showNodeMenu (id, o != nullptr ? std::optional<juce::Point<int>> (o->getLocalPoint (this, e.getPosition())) : std::nullopt);
         return;
     }
+    if (impl->plusAt (*h, e.position) != 0) { impl->pressedPlus = id; repaint(); return; }     // a button: it is not dragged
     impl->pressed = id;
 }
 
@@ -1042,6 +1068,16 @@ void GroupsPanel::mouseUp (const juce::MouseEvent& e)
 {
     const auto node = impl->pressed;
     impl->pressed = 0;
+    if (const auto plus = std::exchange (impl->pressedPlus, 0); plus != 0)
+    {
+        repaint();
+        const auto h = impl->hit (e.position);
+        if (! h || impl->plusAt (*h, e.position) != plus) return;           // let go somewhere else: nothing
+        // The second click of a double-click makes no second folder: the name is asked for again.
+        if (e.getNumberOfClicks() > 1 && impl->madeByPlus != 0) { impl->fresh = std::exchange (impl->madeByPlus, 0); startRename (impl->fresh); return; }
+        impl->madeByPlus = create (plus, virt::NodeKind::folder).value_or (0);
+        return;
+    }
     if (impl->dragging()) { impl->copying = e.mods.isAltDown(); impl->at = e.position; impl->replan(); impl->drop(); return; }
     if (e.mods.isPopupMenu() || e.mouseWasDraggedSinceMouseDown()) return;
     if (impl->plusButton().contains (e.getPosition())) { newMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (impl->plusButton()))); return; }
@@ -1051,7 +1087,7 @@ void GroupsPanel::mouseUp (const juce::MouseEvent& e)
     if (! h || node == 0 || impl->rowOf (h->first).id.value != node) return;
     const auto row = impl->rowOf (h->first);                                 // a copy: what follows makes the rows again
     const float pad = impl->padOf (row);
-    if (e.position.x >= h->second.getRight() - moreWidth - 4) { showNodeMenu (node); return; }
+    if (e.position.x >= h->second.getRight() - moreWidth - 2) { showNodeMenu (node); return; }
     if (row.hasChildren && e.position.x >= pad - 6 && e.position.x < pad + slot + 4) { impl->toggle (row); return; }
     if (e.getNumberOfClicks() == 2) { impl->toggle (row); return; }
     impl->choose (node);
@@ -1128,11 +1164,19 @@ bool GroupsPanel::keyPressed (const juce::KeyPress& k)
 
 juce::String GroupsPanel::getTooltip()
 {
-    const auto p = getMouseXYRelative();
+    return tipAt (getMouseXYRelative());
+}
+
+juce::String GroupsPanel::tipAt (juce::Point<int> p)
+{
     if (impl->plusButton().contains (p)) return "New divider or folder";
     if (impl->moreButton().contains (p)) return "Open or close all";
     const auto h = impl->hit (p.toFloat());
     if (! h) return {};
+    if (impl->plusAt (*h, p.toFloat()) != 0)
+        return "New folder in " + juce::String::fromUTF8 (("\xE2\x80\x9C" + impl->rowOf (h->first).name + "\xE2\x80\x9D").c_str())
+             + (impl->rowOf (h->first).id.value == impl->chosen ? juce::String::fromUTF8 (" (\xE2\x87\xA7\xE2\x8C\x98N)") : juce::String());
+    if (p.x >= h->second.getRight() - moreWidth - 2) return "More for " + juce::String::fromUTF8 (("\xE2\x80\x9C" + impl->rowOf (h->first).name + "\xE2\x80\x9D").c_str());
     juce::StringArray path;
     std::optional<virt::NodeId> up = impl->rowOf (h->first).id;
     const auto& all = impl->rows();
@@ -1191,6 +1235,14 @@ juce::Point<int> GroupsPanel::chevronOf (std::int64_t node)
     const int i = impl->lineOf (node);
     return i < 0 ? juce::Point<int>() : juce::Point<int> ((int) (impl->padOf (impl->rowOf (i)) + slot / 2), r.getCentreY());
 }
+juce::Point<int> GroupsPanel::plusOf (std::int64_t node)
+{
+    const auto r = rowBounds (node);
+    const int i = impl->lineOf (node);
+    if (i < 0 || r.isEmpty()) return {};
+    const auto plus = impl->partsOf (impl->rowOf (i), r.toFloat()).plus;
+    return plus.isEmpty() ? juce::Point<int>() : plus.getCentre().roundToInt();
+}
 bool GroupsPanel::partsApart()
 {
     impl->sync();
@@ -1200,7 +1252,8 @@ bool GroupsPanel::partsApart()
         const auto p = impl->partsOf (impl->rowOf (i), r);
         const auto cf = theme().font (F::secondary);
         const float dotsLeft = p.dots.getCentreX() - 7.7f;                   // the first of the three dots
-        const bool ok = p.name.getWidth() >= 24 && p.name.getRight() <= p.count.getX() && p.count.getWidth() >= (p.countText.isEmpty() ? 0.0f : textWidth (cf, p.countText)) && p.count.getRight() + 3 <= dotsLeft
+        const bool ok = p.name.getWidth() >= 24 && p.name.getRight() <= p.count.getX() && p.count.getWidth() >= (p.countText.isEmpty() ? 0.0f : textWidth (cf, p.countText)) && p.count.getRight() + 3 <= (p.plus.isEmpty() ? dotsLeft : p.plus.getX())
+                        && p.plus.isEmpty() == ! Impl::holdsFolders (impl->rowOf (i)) && (p.plus.isEmpty() || (p.name.getRight() < p.plus.getX() && p.plus.getRight() <= dotsLeft && p.plus.getWidth() >= 20))
                         && p.dots.getRight() <= r.getRight() && p.icon.getRight() < p.name.getX();
         if (! ok) return false;
     }
@@ -1274,6 +1327,8 @@ std::optional<std::int64_t> GroupsPanel::create (std::optional<std::int64_t> par
     impl->openWay (*made);
     impl->choose (*made);
     impl->bringIntoView (*made, 8);
+    impl->finishRename (true);                                              // of another one still being named
+    impl->fresh = *made;
     startRename (*made);
     return made;
 }

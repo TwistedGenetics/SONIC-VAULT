@@ -321,3 +321,42 @@ TEST_CASE ("SV-ENG-005: a step the application finds it can no longer apply to a
     CHECK_FALSE (session.canUndo());
     CHECK (session.redoLabel() == "A");
 }
+
+TEST_CASE ("D-62: the name typed for a node just made belongs to making it: one Undo takes both back, Redo brings both", "[organisation][undo][d62]")
+{
+    OrgDb t;
+    Organiser o (*t.db);
+    MetadataStack metadata;
+    UndoSession session (o, metadata.hooks());
+    const auto divider = make (o, NodeKind::group, "Jungle Samples");
+    const auto start = orgtest::dumpTables (*t.db);
+    const auto steps = o.undoCount();
+    NodeId made;
+    REQUIRE (session.organisation ([&]() -> Result<void> { auto r = o.create (folderNamed ("New folder")); if (! r) return r.error(); made = *r; return {}; }).ok());
+    ORG_REQUIRE_OK (session.organisation ([&] { return o.nameNew (made, "Breaks"); }));
+    CHECK (o.node (made)->name == "Breaks");
+    CHECK (o.undoCount() == steps + 1);
+    CHECK (session.undoLabel().find ("Breaks") != std::string::npos);
+    REQUIRE (session.undo().ok());
+    CHECK (orgtest::dumpTables (*t.db) == start);
+    REQUIRE (session.redo().ok());
+    CHECK (o.node (made)->name == "Breaks");
+
+    // Anything after it: an ordinary rename, a step of its own.
+    ORG_REQUIRE_OK (o.setColour (divider, "#FF0000"));
+    ORG_REQUIRE_OK (o.nameNew (made, "Tops"));
+    CHECK (o.undoCount() == steps + 3);
+    REQUIRE (o.undo().ok());
+    CHECK (o.node (made)->name == "Breaks");
+    // With something to redo, too: it joins no older step.
+    REQUIRE (o.undo().ok());
+    ORG_REQUIRE_OK (o.nameNew (made, "Kicks"));
+    CHECK (o.undoCount() == steps + 2);
+    REQUIRE (o.undo().ok());
+    CHECK (o.node (made)->name == "Breaks");
+    // The same name, no name, a node that is not there.
+    CHECK (o.nameNew (made, "Breaks").ok());
+    CHECK (o.undoCount() == steps + 1);
+    CHECK_FALSE (o.nameNew (made, "  ").ok());
+    CHECK_FALSE (o.nameNew (NodeId { 999999 }, "x").ok());
+}
