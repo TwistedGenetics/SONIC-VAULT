@@ -2869,7 +2869,7 @@ private:
         if (virtualId)
         {
             for (auto& e : editors)
-                if (e->document().virtualSample() && e->document().virtualSample()->id == *virtualId) { e->bringForward(); return; }
+                if (e->document().virtualSample() && e->document().virtualSample()->id == *virtualId) { e->enter(); return; }
             id = model.virtualSampleSource (*virtualId);
             if (! id)
             {
@@ -2891,7 +2891,7 @@ private:
         if (! virtualId && ! another)
             for (auto& e : editors)
                 if (e->sampleId() == id && ! e->openedVirtualId() && ! e->document().virtualSample()   // saved meanwhile: that editor is about its own version now, the original starts a new edit (D-61)
-                    && model.stillThere ({ id, RowKind::original, e->document().source().sampleUuid })) { e->bringForward(); return; }   // SV-ENG-005
+                    && model.stillThere ({ id, RowKind::original, e->document().source().sampleUuid })) { e->enter(); return; }   // SV-ENG-005
         // A second request while the first is still decoding (two quick double-clicks) opens one editor, not two.
         const auto key = std::make_pair (id, virtualId.value_or (0));
         if (! opening.insert (key).second) return;
@@ -2986,7 +2986,7 @@ private:
     void openOriginal (EditorHost& from)
     {
         if (from.untouched()) { from.editorWindow().showHint ("This is the original. Nothing is edited yet."); return; }
-        for (auto& e : editors) if (e->sampleId() == from.sampleId() && ! e->openedVirtualId() && e->untouched()) { e->bringForward(); return; }
+        for (auto& e : editors) if (e->sampleId() == from.sampleId() && ! e->openedVirtualId() && e->untouched()) { e->enter(); return; }
         openEditorOn (from.sampleId(), std::nullopt, true);
     }
     /** D-62, Locate Original: its row in the library's list, chosen and in view. An editor that lies over the list goes to a window of its own. */
@@ -3012,7 +3012,7 @@ private:
             const auto source = editor->sampleId();
             if (replace) { editor->giveUpDock(); if (editor->onClosed) editor->onClosed (editor.getComponent()); }
             for (auto& e : safe->editors)
-                if (e->document().virtualSample() && e->document().virtualSample()->id == virtualId) { e->bringForward(); return; }
+                if (e->document().virtualSample() && e->document().virtualSample()->id == virtualId) { e->enter(); return; }
             safe->openEditorOn (source, virtualId);
         };
     }

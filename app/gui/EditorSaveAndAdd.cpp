@@ -144,6 +144,12 @@ void EditorHost::dockAreaChanged()
     else showPlacement();
 }
 
+void EditorHost::enter()
+{
+    model.stopEverySound();
+    bringForward();
+}
+
 void EditorHost::bringForward()
 {
     model.stopBrowserSound();            // D-62

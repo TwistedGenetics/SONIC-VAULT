@@ -13,6 +13,7 @@
 #include <fstream>
 #include <map>
 #include <thread>
+#include <typeinfo>
 
 namespace sv::gui {
 namespace fs = std::filesystem;
@@ -217,6 +218,27 @@ struct EditorEntrySelfTest::Impl
         on ([&] { ew().openParameters ("fx0"); check (ew().parameterBody().typeInto ("width", percent), where + "the width box takes " + percent + " %"); });
         pause (700);
     }
+    /** On a small display the open width box may lie below the display's edge: the rack is scrolled with the wheel, as a person does. */
+    void scrollToWidthBox()
+    {
+        for (int i = 0; i < 20; ++i)
+        {
+            auto there = std::make_shared<bool> (true);
+            on ([&, there]
+            {
+                auto& b = ew().parameterBody();
+                auto* top = b.getTopLevelComponent();
+                if (selftest::reached (*top, top->getLocalPoint (&b, widthBox()))) return;
+                *there = false;
+                juce::MouseWheelDetails d { 0, -0.1f, false, false, false };
+                clock = std::max (clock + 12, juce::Time::currentTimeMillis());
+                const auto over = juce::Point<float> ((float) ew().getWidth() - 60, 300);          // a place on the rack
+                if (auto* peer = top->getPeer()) peer->handleMouseWheel (juce::MouseInputSource::InputSourceType::mouse, top->getLocalPoint (&ew(), over), clock, d);
+            });
+            if (*there) return;
+            pause (30);
+        }
+    }
     juce::Point<float> widthBox() { return ew().parameterBody().cell ("width")->bounds.getCentre(); }
     void reach (juce::Component& c, juce::Point<float> at) { keyboardEditor(); bring ([&c, at] { return selftest::Target { &c, at }; }); }
     void playInEditor() { reach (ew().transportView(), { 23.f, 21.f }); on ([&] { click (ew().transportView(), { 23.f, 21.f }); }); (void) until ([&] { return editor()->transportPlaying(); }, "the editor's Play"); pause (150); }
@@ -224,8 +246,9 @@ struct EditorEntrySelfTest::Impl
     void quiet() { on ([&] { m->stop(); }); pause (150); }
     void closeEditor()
     {
-        on ([&] { auto* e = editor(); if (e == nullptr) return; e->giveUpDock(); e->onClosed (e); });
-        (void) until ([&] { return editor() == nullptr; }, "the editor to close");
+        std::size_t left = 0;
+        on ([&] { auto* e = editor(); if (e == nullptr) return; left = w.editors().size() - 1; e->giveUpDock(); e->onClosed (e); });
+        (void) until ([&] { return w.editors().size() == left; }, "the editor to close");
         quiet();
     }
     void start (double deviceRate = 44100, int channels = 2)
@@ -262,6 +285,7 @@ struct EditorEntrySelfTest::Impl
     void devices();
     void files();
     void originals (bool docked);
+    void twoEditors (bool docked);
     void storage();
     void smallest();
     void steps();
@@ -288,6 +312,7 @@ void EditorEntrySelfTest::Impl::entering (bool docked)
         h = listen (n + "typed-" + p, wide, std::string ("silence or width ") + p);
         check (h.silent || isWidth (h, std::atof (p)), where + "width " + p + " % typed, nothing pressed: never the original: " + h.text);
     }
+    scrollToWidthBox();
     reach (ew().parameterBody(), widthBox());
     on ([&] { auto& b = ew().parameterBody(); const auto at = widthBox(); event (b, at, 0); event (b, at, left); for (int y = 20; y <= 200; y += 20) event (b, at.translated (0, (float) y), left); });
     pause (700);
@@ -368,18 +393,16 @@ void EditorEntrySelfTest::Impl::otherWindow()
     clickRow (ListId::library, wide.file, 1);
     (void) until ([&] { return m->playing(); }, "the sample to play from the list");
     keyboardMain();
-    on ([&] { key (*w.main, juce::KeyPress ('e', juce::ModifierKeys::commandModifier, 0)); });
+    on ([&]
+    {
+        auto* f = juce::Component::getCurrentlyFocusedComponent();
+        std::printf ("the keyboard is in %s, %s the main window; chosen: %lld\n", f != nullptr ? typeid (*f).name() : "nothing", f != nullptr && f->getTopLevelComponent() == w.window.get() ? "in" : "not in", (long long) m->selectedId().value_or (0));
+        key (*w.main, juce::KeyPress ('e', juce::ModifierKeys::commandModifier, 0));
+    });
     pause (500);
     h = listen ("window-forward", wide, "silence");
     on ([&] { check (w.editors().size() == 1, where + "Command-E on a sample whose new edit is open opens no second editor"); });
     check (h.silent, where + "an editor that is open and is brought forward: the list's sound has ended: " + h.text);
-    // its own sound is not taken away by coming forward
-    playInEditor();
-    on ([&] { editor()->bringForward(); });
-    pause (300);
-    h = listen ("window-own", wide, "width 0");
-    check (isWidth (h, 0), where + "the editor's own sound goes on when it is brought forward: " + h.text);
-    stopInEditor();
 }
 
 /** The list's sound is still being loaded when the editor opens: held in the loader until then. */
@@ -624,6 +647,60 @@ void EditorEntrySelfTest::Impl::originals (bool docked)
     closeEditor();
 }
 
+/** Two editors: opening one, or asking for one, ends every sound; going from one window to the other ends nothing. */
+void EditorEntrySelfTest::Impl::twoEditors (bool docked)
+{
+    const std::string n = docked ? "docked-two-" : "window-two-";
+    openByDoubleClick (ListId::library, wide.file);
+    if (editor() == nullptr) return;
+    addWidth();
+    typeWidth ("0");
+    playInEditor();
+    EditorHost* first = editor();
+    check (isWidth (listen (n + "first", wide, "width 0"), 0), where + "the first editor plays its edit at 0 %");
+    reach (*ew().button ("Open Original"), ew().button ("Open Original")->getLocalBounds().toFloat().getCentre());
+    on ([&] { click (*ew().button ("Open Original")); });
+    if (! until ([&] { return w.editors().size() == 2; }, "the second editor")) return;
+    pause (400);
+    auto h = listen (n + "opened", wide, "silence");
+    check (h.silent, where + "Open Original while the first editor plays: every sound ends: " + h.text);
+    addWidth();
+    typeWidth ("200");
+    h = listen (n + "typed", wide, "silence or width 200");
+    check (h.silent || isWidth (h, 200), where + "the second's width is moved: never the first editor's sound: " + h.text);
+    playInEditor();
+    EditorHost* second = editor();
+    auto to = [&] (EditorHost* e)
+    {
+        on ([&] { e->editorWindow().getTopLevelComponent()->toFront (true); });
+        keyboard ([e]() -> juce::Component* { return e->editorWindow().getTopLevelComponent(); });
+        on ([&] { e->editorWindow().grabKeyboardFocus(); });
+        pause (400);
+    };
+    to (first);
+    h = listen (n + "to-first", wide, "width 200");
+    check (isWidth (h, 200), where + "going to the first editor's window ends nothing: " + h.text);
+    to (second);
+    h = listen (n + "back", wide, "width 200");
+    check (isWidth (h, 200), where + "nor going back: " + h.text);
+    // the first asks for a render and, before it is ready, the other is asked for
+    on ([&] { m->stop(); });
+    pause (100);
+    on ([&] { first->editorWindow().transportView().onPlay (true); second->enter(); });
+    pause (900);
+    h = listen (n + "pending", wide, "silence");
+    check (h.silent, where + "a sound the first editor was still rendering does not start under the one asked for: " + h.text);
+    // an open editor asked for again
+    on ([&] { first->editorWindow().transportView().onPlay (true); });
+    (void) until ([&] { return first->transportPlaying(); }, "the first editor to play");
+    on ([&] { second->enter(); });
+    pause (300);
+    h = listen (n + "asked", wide, "silence");
+    check (h.silent, where + "an open editor asked for again: every sound ends, the other editor's too: " + h.text);
+    closeEditor();
+    closeEditor();
+}
+
 /** What is kept where: said as it is, and nothing touched. */
 void EditorEntrySelfTest::Impl::storage()
 {
@@ -668,6 +745,42 @@ void EditorEntrySelfTest::Impl::storage()
     (void) until ([&] { return panel == nullptr; }, "the storage window to close");
     check (listing() == before, where + "nothing in the folder is changed or deleted");
     closeEditor();
+    // Audio, MIDI and Preferences has the same window behind its button
+    on ([&] { if (auto* menu = dynamic_cast<juce::MenuBarModel*> (w.window.get())) menu->menuItemSelected (7, 0); });
+    juce::Component::SafePointer<juce::DialogWindow> preferences;
+    juce::TextButton* button = nullptr;
+    (void) until ([&]
+    {
+        for (int i = juce::TopLevelWindow::getNumTopLevelWindows(); --i >= 0;)
+            if (auto* d = dynamic_cast<juce::DialogWindow*> (juce::TopLevelWindow::getTopLevelWindow (i)); d != nullptr && d->getContentComponent() != nullptr)
+                for (auto* c : d->getContentComponent()->getChildren())
+                    if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && b->getButtonText().startsWith ("Storage")) { preferences = d; button = b; }
+        return button != nullptr;
+    }, "Storage in the preferences");
+    if (preferences == nullptr) return;
+    on ([&]
+    {
+        auto& c = *preferences->getContentComponent();
+        const auto img = c.createComponentSnapshot (c.getLocalBounds(), true, 1.0f);
+        juce::File file (juce::String::fromUTF8 (pathToUtf8 (out / "preferences.png").c_str())); file.deleteFile();
+        juce::FileOutputStream f (file); juce::PNGImageFormat().writeImageToStream (img, f);
+        button->onClick();
+    });
+    (void) until ([&]
+    {
+        panel = nullptr;
+        for (int i = juce::TopLevelWindow::getNumTopLevelWindows(); --i >= 0;)
+            if (auto* d = dynamic_cast<juce::DialogWindow*> (juce::TopLevelWindow::getTopLevelWindow (i))) if (auto* p = dynamic_cast<StoragePanel*> (d->getContentComponent())) panel = p;
+        return panel != nullptr && panel->figures().has_value();
+    }, "the storage window from the preferences");
+    on ([&]
+    {
+        check (panel != nullptr && panel->text().contains (juce::String::fromUTF8 (pathToUtf8 (draggedAudioFolder()).c_str())), where + "the preferences open it too, with the app's own folder for dragged audio");
+        if (panel != nullptr) if (auto* d = panel->findParentComponentOfClass<juce::DialogWindow>()) d->exitModalState (0);
+    });
+    pause (200);
+    on ([&] { if (preferences != nullptr) preferences->exitModalState (0); });
+    pause (200);
 }
 
 /** Other devices: one that runs at 48 kHz, and one with a single channel. */
@@ -780,6 +893,7 @@ void EditorEntrySelfTest::Impl::steps()
         lateSound (docked);
         fromGroups (docked);
         originals (docked);
+        twoEditors (docked);
     }
     where = "Play in order: ";
     inOrder();

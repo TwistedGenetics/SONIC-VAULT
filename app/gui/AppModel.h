@@ -730,6 +730,9 @@ public:
     /** D-62 (SV-BETA-002): the sounds of the lists, of Play in order, of the Similar tab and of the duplicate review end: what sounds, and what
         is still being loaded or rendered. The sample editor calls it when a person comes to it; an editor's own sound goes on. */
     void stopBrowserSound();
+    /** An editor opens, or an open one is asked for (lead, D-62): every sound ends, also another editor's, its keys, and one it is still rendering. */
+    void stopEverySound() { ++soundStops; stopBrowserSound(); engine.allNotesOff(); stop(); }
+    std::uint64_t everySoundStops() const { return soundStops; }
     /** How often that has happened (Play in order ends with it). */
     std::uint64_t browserStops() const { return browserSerial; }
     /** While an editor covers the lists, the strip below it plays that editor's sound, not the original that is chosen behind it (Main.cpp).
@@ -981,7 +984,7 @@ private:
     // D-62: whose sound the engine was given last, and the lists' requests up to now
     void playBrowserClip (engine::ClipPtr clip, const char* what);
     void dropPendingBrowserSounds();
-    std::uint64_t browserSerial = 0, browserRequests = 0;
+    std::uint64_t browserSerial = 0, browserRequests = 0, soundStops = 0;
     bool browserSounds = false;
     std::string lastPlayed = "nothing yet";
     std::thread simulatedOutput;      // Options::simulatedAudio

@@ -209,8 +209,8 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d, 
         window.grabKeyboardFocus();
     }
 
-    // D-62: the editor opens stopped, and a list's sound ends, also one started since this was asked for. Another editor's own sound goes on (SV-BETA-019)
-    model.stopBrowserSound();
+    // D-62: the editor opens stopped, and whatever sounded ends: a list's sample, also one started since this was asked for, or another editor's edit
+    model.stopEverySound();
     // P-11: MIDI reaches the editor active last, polled from the app's note state
     midiTarget = this;
     midiSource = [this] (int note) { return model.noteVelocity (note); };
@@ -460,7 +460,7 @@ void EditorHost::play (int slice, bool keepPosition)
     replayAt = juce::Time::getMillisecondCounter();
     auto gen = renderGeneration;
     juce::Component::SafePointer<EditorHost> safe (this);
-    model.startUrgent ([safe, gen, generation, processed, slice, keepPosition, editsBefore, rhythmic, load = renderLoad, rec = r, pcm = doc->pcm(), rate, clipId]
+    model.startUrgent ([safe, gen, generation, stops = model.everySoundStops(), processed, slice, keepPosition, editsBefore, rhythmic, load = renderLoad, rec = r, pcm = doc->pcm(), rate, clipId]
     {
         engine::ClipPtr clip;
         std::string error;
@@ -480,11 +480,12 @@ void EditorHost::play (int slice, bool keepPosition)
         }
         else clip = editor::EditorDocument::originalClip (*pcm, rate, clipId);
         --load->now;
-        juce::MessageManager::callAsync ([safe, gen, generation, clip, error, processed, slice, keepPosition, editsBefore, rhythmic, rec]
+        juce::MessageManager::callAsync ([safe, gen, generation, stops, clip, error, processed, slice, keepPosition, editsBefore, rhythmic, rec]
         {
             if (safe != nullptr && safe->replayRunning == generation) safe->replayRunning = 0;
             if (safe == nullptr || gen->load() != generation) return;   // closed, or a newer play replaced it
             safe->renderPending = false;
+            if (stops != safe->model.everySoundStops()) { safe->showTransport(); return; }   // D-62: another editor was opened meanwhile
             if (! clip) { safe->showTransport(); safe->failed ("Could not play", error); return; }
             std::int64_t from = 0;
             bool same = false, keepsPlace = true;

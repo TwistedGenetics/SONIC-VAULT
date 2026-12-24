@@ -80,6 +80,8 @@ public:
     void giveUpDock() { leaveDock(); }
     /** To the front, wherever it is. */
     void bringForward();
+    /** The same, asked for from a list or another editor: as when it opens, every sound ends (D-62). */
+    void enter();
     /** Play as the window's button does, or Stop when something sounds (D-62: the main window's strip, for an editor inside it). */
     void togglePlay();
     void stopPlaying();                  // Stop, and Play when lit: off at once
