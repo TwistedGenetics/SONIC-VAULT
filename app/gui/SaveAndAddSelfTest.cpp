@@ -291,6 +291,9 @@ struct SaveAndAddSelfTest::Impl
     Browser& list (ListId l) { return l == ListId::groups ? w.main->groupsBrowser() : w.main->browser(); }
     /** The middle of the part of a row that its list shows. */
     static juce::Point<float> inView (Browser& b, int row) { return b.boundsOfRow (row).toFloat().getIntersection (b.getLocalBounds().toFloat()).getCentre(); }
+    /** Nothing lies over the middle of it: the mouse there is in its window. */
+    static bool inFront (juce::Component& c) { auto* top = c.getTopLevelComponent(); return top->contains (top->getLocalPoint (&c, c.getLocalBounds().getCentre())); }
+    juce::TextEditor* questionField() { if (auto* q = folderQuestion()) for (auto* k : q->getChildren()) if (auto* t = dynamic_cast<juce::TextEditor*> (k)) return t; return nullptr; }
     void doubleClickRow (ListId l, int row) { click (list (l), inView (list (l), row), 2); }
     OrgDialog* folderQuestion()
     {
@@ -489,18 +492,16 @@ void SaveAndAddSelfTest::Impl::steps()
     {
         on ([&]
         {
-            auto* q = folderQuestion();                                         // in the main window; the editor's own may lie over it
-            if (q != nullptr && ! w.window->contains (w.window->getLocalPoint (q, q->getLocalBounds().getCentre())))
-                std::printf ("FINDING  the question for the folder's name lies behind the editor's window: the main window is not brought forward for it\n");
+            check (inFront (*folderQuestion()), "the question is in front, also of an editor in a window of its own");
         });
-        keyboard (false);
+        if (docks) keyboard (false);
         on ([&] { check (rows() == rowsBefore, "the tile on a divider: the folder's name is asked for, and nothing is made or saved yet"); check (press (*folderQuestion(), "Cancel"), "(Cancel)"); });
         keyboard (true);
         juce::Thread::sleep (700);      // JUCE keeps the last drag's picture for its fade, and starts no drag from the same place until it is gone
         on ([&] { check (folderQuestion() == nullptr && rows() == rowsBefore, "Cancel leaves nothing behind: no folder, no saved version, no step to undo"); tileOntoDivider(); });
         if (until ([&] { return folderQuestion() != nullptr; }, "the question again"))
         {
-            keyboard (false);
+            if (docks) keyboard (false);
             on ([&] { for (auto* k : folderQuestion()->getChildren()) if (auto* t = dynamic_cast<juce::TextEditor*> (k)) { type (*t, "Tops"); break; } });
             on ([&] { check (press (*folderQuestion(), "Create and add"), "(Create and add)"); });
             juce::Thread::sleep (150);
@@ -641,8 +642,52 @@ void SaveAndAddSelfTest::Impl::steps()
         if (reachable) check (dragged, "from its own window the tile is dragged onto a folder in the main window");
         if (dragged) m->undo();                                              // else it would take back an earlier step
         check (itemsIn ("Breaks") == itemsBefore, "(taken back)");
-        largest();
     });
+
+    // SV-ENG-023: the tile let go on a divider, the editor lying over the middle of the main window: the question comes to the front with the
+    // keyboard in its field, answered with keys and with the mouse, and then the editor comes forward again. Nothing here helps with windows.
+    check (makeRoom (divider), "(the divider and the editor's tile can both be in view)");
+    for (const bool create : { false, true })
+        for (const bool keys : { true, false })
+        {
+            const std::string how = std::string (create ? "\"Create and add\"" : "Cancel") + (keys ? " with the keyboard" : " with the mouse");
+            std::int64_t versions = 0;
+            juce::Thread::sleep (700);                                           // the last drag's picture, as above
+            on ([&]
+            {
+                rowsBefore = rows();
+                versions = number ("SELECT count(*) FROM virtual_samples WHERE trashed_at IS NULL");
+                if (! create && keys) check (! inFront (*w.main) && inFront (ew()), "(the editor's window lies over the middle of the main window)");
+                tileOntoDivider();
+            });
+            if (! until ([&] { return folderQuestion() != nullptr; }, "the question, for " + how)) continue;
+            const bool asked = until ([&] { auto* f = questionField(); return f != nullptr && inFront (*folderQuestion()) && f->hasKeyboardFocus (true) && w.window->getPeer()->isFocused(); }, "the question in front, with the keyboard, for " + how);
+            on ([&]
+            {
+                check (asked && rows() == rowsBefore, "the question is in front with the keyboard in its field, and nothing is made or saved yet: " + how);
+                auto& q = *folderQuestion();
+                if (create)
+                {
+                    key (q, juce::KeyPress ('a', juce::ModifierKeys::commandModifier, 0));
+                    for (const char c : std::string ("Fills")) key (q, juce::KeyPress (c, juce::ModifierKeys::noModifiers, (juce::juce_wchar) c));
+                }
+                if (keys) key (q, juce::KeyPress (create ? juce::KeyPress::returnKey : juce::KeyPress::escapeKey));
+                else check (press (q, create ? "Create and add" : "Cancel"), "(" + how + ")");
+            });
+            const bool back = until ([&] { return folderQuestion() == nullptr && editor() != nullptr && inFront (ew()) && editor()->getPeer()->isFocused(); }, "the editor in front again, after " + how);
+            on ([&]
+            {
+                if (create)
+                {
+                    check (back && itemsIn ("Fills") == 1 && number ("SELECT count(*) FROM virtual_samples WHERE trashed_at IS NULL") == versions + 1, how + ": the folder is made with the new version in it, and the editor is in front again");
+                    m->undo();
+                    check (nodeId ("Fills") == 0 && number ("SELECT count(*) FROM virtual_samples WHERE trashed_at IS NULL") == versions, "(taken back)");
+                }
+                else check (back && rows() == rowsBefore, how + " leaves nothing: no folder, no saved version, no step to undo; the editor is in front again");
+            });
+        }
+    juce::Thread::sleep (700);
+    on ([&] { choose ("Breaks"); largest(); });
     juce::Thread::sleep (300);
     if (docks) on ([&] { if (auto* b = ew().button ("Main window")) click (*b); });
     juce::Thread::sleep (100);
@@ -748,6 +793,61 @@ void SaveAndAddSelfTest::Impl::steps()
     if (until ([&] { return editor() != nullptr && editor()->document().virtualSample(); }, "the version clicked"))
         on ([&] { check (w.editors().size() == 1, "a click on a version's name opens it in place of the untouched new edit"); editor()->closeButtonPressed(); });
     (void) until ([&] { return w.editors().empty(); }, "the editor to close");
+
+    // ---- 11b. SV-ENG-022: on any display, at 100 % and 150 %, a window of its own has its smallest whole layout, and its title bar in view ----
+    on ([&]
+    {
+        const auto small = EditorHost::heldOn ({ 0, 23, 1024, 677 }, { 700, -50, 900, 500 }), laptop = EditorHost::heldOn ({ 0, 25, 1512, 919 }, { 900, 500, 1400, 1000 }), wide = EditorHost::heldOn ({ 0, 25, 1920, 1100 }, { 200, 100, 1400, 900 });
+        check (small == juce::Rectangle<int> (0, 55, W::dockedMinimumWidth, W::dockedMinimumHeight) && laptop == juce::Rectangle<int> (112, 57, 1400, 887) && wide == juce::Rectangle<int> (200, 100, 1400, 900),
+               "the one rule: larger than a small display from its top left corner, made to fit a laptop's, left alone where it fits");
+    });
+    {
+        std::unique_ptr<EditorHost> own;
+        bool opened = false;
+        const auto amen = [&] { return number ("SELECT id FROM sample_files WHERE filename = 'Amen_170.wav'"); };
+        auto held = [&] (const std::string& how)
+        {
+            juce::Thread::sleep (600);
+            on ([&]
+            {
+                if (own == nullptr) { check (false, how + ": an editor"); return; }
+                const float global = juce::Desktop::getInstance().getGlobalScaleFactor(), scale = own->getDesktopScaleFactor();
+                const auto user = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userBounds.toFloat();
+                const auto d = (user * (global / scale)).toNearestInt();
+                const auto b = own->getBounds();
+                // the system's own limit on a low display (GitHub's Mac): as tall as it can be, every control in it
+                const float tall = (float) selftest::usableDisplay().getHeight() * global - 32;
+                bool inside = true;
+                auto& e = own->editorWindow();
+                for (auto* c : e.getChildren()) inside = inside && (! c->isVisible() || c->getWidth() == 0 || e.getLocalBounds().contains (c->getBounds()));
+                const bool whole = b.getWidth() >= W::dockedMinimumWidth && (b.getHeight() >= W::dockedMinimumHeight || (tall < (float) W::dockedMinimumHeight && (float) b.getHeight() * scale >= tall)) && inside;
+                const bool title = b.getX() >= d.getX() && b.getX() + 80 <= d.getRight() && b.getY() - 28 >= d.getY() && b.getY() < d.getBottom();
+                const bool fits = (d.getWidth() < W::dockedMinimumWidth || b.getRight() <= d.getRight() + 1) && (d.getHeight() - 32 < W::dockedMinimumHeight || b.getBottom() <= d.getBottom() + 1);
+                check (whole && title && fits && std::abs (scale - EditorHost::scaleFor (global, user.getWidth() * global, user.getHeight() * global)) < 1e-4f,
+                       how + ": " + b.toString().toStdString() + " on a display of " + d.toString().toStdString() + " (scale " + std::to_string (scale) + "): its whole layout, its title bar and Close in view, inside where that fits");
+            });
+        };
+        const auto placeWas = EditorHost::windowPlace;
+        for (const float scale : { 1.0f, 1.5f })
+        {
+            const std::string percent = std::to_string ((int) std::lround (scale * 100)) + " %";
+            on ([&]
+            {
+                juce::Desktop::getInstance().setGlobalScaleFactor (scale);
+                const auto u = selftest::usableDisplay();
+                EditorHost::windowPlace = { u.getRight() - 100, u.getY() - 60, 1500, 1000 };      // as from a larger display
+                opened = false;
+                EditorHost::openAsync (*m, amen(), [&] (std::unique_ptr<EditorHost> h, std::string) { own = std::move (h); opened = true; });
+            });
+            (void) until ([&] { return opened; }, "an editor at " + percent);
+            held ("opened at a place chosen earlier, at " + percent);
+            on ([&] { juce::Desktop::getInstance().setGlobalScaleFactor (scale > 1.0f ? 1.0f : 1.5f); });
+            held (scale > 1.0f ? "open while the interface goes back to 100 %" : "open while the interface goes to 150 %");
+            on ([&] { own.reset(); juce::Desktop::getInstance().setGlobalScaleFactor (1.0f); });
+        }
+        on ([&] { EditorHost::windowPlace = placeWas; largest(); });
+        juce::Thread::sleep (300);
+    }
 
     // ---- 12. exported in a pack beside the original ---------------------------------------------------------------------------------------
     ExportSheet* sheet = nullptr;
