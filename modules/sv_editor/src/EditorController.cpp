@@ -740,7 +740,7 @@ EditorView EditorController::view() const
     // stages 1-4
     const bool whole = r.region.startFrame == 0 && r.region.endFrame == r.source.frames;
     const std::string channels = r.source.channels == 2 ? "stereo" : r.source.channels == 1 ? "mono" : std::to_string (r.source.channels) + " channels";
-    v.stagesBefore.push_back ({ "1", "Source", info.pcmHash == r.source.audioHash ? "verified, unchanged" : "changed: not the recipe's audio", true, false, {} });
+    v.stagesBefore.push_back ({ "1", "Source", info.pcmHash == r.source.audioHash ? sourceNote : std::string ("changed: not the recipe's audio"), true, false, {} });
     v.stagesBefore.push_back ({ "2", "Region", whole ? "whole file" : groupedNumber (r.region.startFrame) + " " + kDash + " " + groupedNumber (r.region.endFrame),
                                 ! whole, true, {} });
     v.stagesBefore.push_back ({ "3", "DC removal", r.region.dcRemove.value_or (false) ? "region mean" : kNone, r.region.dcRemove.value_or (false), true,

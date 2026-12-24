@@ -331,10 +331,12 @@ TEST_CASE ("editor document: the source is called unchanged only where it was co
     };
     auto first = open();
     CHECK (first->sourceCheck() == Check::notKnown);            // the library has not measured it: nothing to compare with
+    CHECK (first->controller().view().stagesBefore[0].value == "read-only");
     const auto hash = first->controller().recipe().source.audioHash;
     REQUIRE (hash.size() == 9 + 32);
     lib.db->exec ("UPDATE sample_files SET audio_hash = x'" + hash.substr (9) + "' WHERE id = 7");
     CHECK (open()->sourceCheck() == Check::same);
+    CHECK (open()->controller().view().stagesBefore[0].value == "verified, unchanged");
     REQUIRE (first->controller().apply (cmd ("region", 2000, 40000)).kind == Applied::Kind::recipe);
     REQUIRE (first->save());
     const auto edit = first->virtualSample()->id;
@@ -342,6 +344,8 @@ TEST_CASE ("editor document: the source is called unchanged only where it was co
     // other audio of the same length in the file: neither a new edit nor the saved one calls it unchanged
     svtest::editor::writeWav16 (lib.wav, svtest::editor::integerSignal ("lcg", 44100, 2, 18), 44100, 2);
     CHECK (open()->sourceCheck() == Check::differs);
+    CHECK (open()->controller().view().stagesBefore[0].value == "changed since it was measured");
+    CHECK (open (edit)->controller().view().stagesBefore[0].value == "changed: not the recipe's audio");
     CHECK (open (edit)->sourceCheck() == Check::differs);
     // the library measures it again: the file is as it knows it, and still not what the edit was made from
     const auto now = open()->controller().recipe().source.audioHash;

@@ -104,6 +104,7 @@ Result<std::unique_ptr<EditorDocument>> EditorDocument::open (db::Database& data
                                          "(rate, channels or length differ); relink or accept the changed source first" };
     }
     if (auto ok = doc->reloadVersions(); ! ok) return ok.error();
+    if (doc->checked != SourceCheck::same) doc->ctl->setSourceNote (doc->checked == SourceCheck::notKnown ? "read-only" : "changed since it was measured");
     doc->ctl->setSourceTempo (doc->src.bpm);   // the beat grid's tempo when the recipe sets none
     doc->ctl->setOpenedLabel (doc->current ? "Opened version " + std::to_string (doc->saved.empty() ? 1 : doc->saved.front().seq)
                                            : std::string ("New virtual sample"));

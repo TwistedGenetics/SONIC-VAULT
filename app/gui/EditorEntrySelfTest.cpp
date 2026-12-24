@@ -218,8 +218,9 @@ struct EditorEntrySelfTest::Impl
         pause (700);
     }
     juce::Point<float> widthBox() { return ew().parameterBody().cell ("width")->bounds.getCentre(); }
-    void playInEditor() { on ([&] { click (ew().transportView(), { 23.f, 21.f }); }); (void) until ([&] { return editor()->transportPlaying(); }, "the editor's Play"); pause (150); }
-    void stopInEditor() { on ([&] { click (ew().transportView(), { 75.f, 21.f }); }); pause (150); }
+    void reach (juce::Component& c, juce::Point<float> at) { keyboardEditor(); bring ([&c, at] { return selftest::Target { &c, at }; }); }
+    void playInEditor() { reach (ew().transportView(), { 23.f, 21.f }); on ([&] { click (ew().transportView(), { 23.f, 21.f }); }); (void) until ([&] { return editor()->transportPlaying(); }, "the editor's Play"); pause (150); }
+    void stopInEditor() { reach (ew().transportView(), { 75.f, 21.f }); on ([&] { click (ew().transportView(), { 75.f, 21.f }); }); pause (150); }
     void quiet() { on ([&] { m->stop(); }); pause (150); }
     void closeEditor()
     {
@@ -262,6 +263,7 @@ struct EditorEntrySelfTest::Impl
     void files();
     void originals (bool docked);
     void storage();
+    void smallest();
     void steps();
 };
 
@@ -286,6 +288,7 @@ void EditorEntrySelfTest::Impl::entering (bool docked)
         h = listen (n + "typed-" + p, wide, std::string ("silence or width ") + p);
         check (h.silent || isWidth (h, std::atof (p)), where + "width " + p + " % typed, nothing pressed: never the original: " + h.text);
     }
+    reach (ew().parameterBody(), widthBox());
     on ([&] { auto& b = ew().parameterBody(); const auto at = widthBox(); event (b, at, 0); event (b, at, left); for (int y = 20; y <= 200; y += 20) event (b, at.translated (0, (float) y), left); });
     pause (700);
     h = listen (n + "held-0", wide, "silence or width 0");
@@ -364,6 +367,7 @@ void EditorEntrySelfTest::Impl::otherWindow()
     check (h.silent, where + "back in the editor, the list's sound has ended: " + h.text);
     clickRow (ListId::library, wide.file, 1);
     (void) until ([&] { return m->playing(); }, "the sample to play from the list");
+    keyboardMain();
     on ([&] { key (*w.main, juce::KeyPress ('e', juce::ModifierKeys::commandModifier, 0)); });
     pause (500);
     h = listen ("window-forward", wide, "silence");
@@ -484,6 +488,28 @@ void EditorEntrySelfTest::Impl::inOrder()
     for (int i = 0; i < 5; ++i) { const auto h = listen ("in-order-" + std::to_string (i), i % 2 ? other : wide, "silence", 1000); silent = silent && h.silent; }
     check (silent, where + "Play in order ends when the editor opens: nothing starts by itself for 5 s");
     on ([&] { check (! player->active(), where + "and it says so"); player.reset(); m->setLoop (true); });
+    closeEditor();
+}
+
+/** The line about the original together with the one that names the edited versions, in the smallest window with every control. */
+void EditorEntrySelfTest::Impl::smallest()
+{
+    where = "smallest window: ";
+    openByDoubleClick (ListId::library, wide.file);
+    if (editor() == nullptr) return;
+    on ([&] { if (editor()->docked()) editor()->setDocked (false); editor()->setSize (W::dockedMinimumWidth, W::dockedMinimumHeight); });
+    pause (300);
+    on ([&]
+    {
+        auto& e = ew();
+        check (! e.content().variations.empty(), where + "(the file has edited versions)");
+        const auto line = e.variationBounds (0);
+        const auto open = e.button ("Open Original")->getBounds(), store = e.button ("Storage")->getBounds(), reveal = e.button ("Reveal Original")->getBounds();
+        check (! line.isEmpty() && open.getBottom() <= line.getY() && reveal.getRight() < store.getX() && store.getRight() <= e.getWidth(), where + "the buttons, and the versions below them, each have their place");
+        check (e.waveform().getHeight() >= 60 && e.waveform().getBottom() <= e.button ("Play slice")->getY() && e.overviewStrip().getBottom() <= e.waveform().getY() && ! e.overviewStrip().getBounds().intersects (e.waveform().getBounds()),
+               where + "overview, waveform and slices do not overlap (waveform " + std::to_string (e.waveform().getHeight()) + " high)");
+        picture ("smallest.png");
+    });
     closeEditor();
 }
 
@@ -759,6 +785,7 @@ void EditorEntrySelfTest::Impl::steps()
     inOrder();
     files();
     storage();
+    smallest();
     devices();
     where.clear();
     on ([&] { stop(); for (const auto& [f, b] : before) check (bytesOf (lib / f) == b, "the original is unchanged: " + f); });

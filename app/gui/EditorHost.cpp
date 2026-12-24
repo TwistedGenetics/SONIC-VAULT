@@ -209,9 +209,8 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d, 
         window.grabKeyboardFocus();
     }
 
-    // D-62: the editor opens stopped, whatever sounded: a list's sample, also one started since this was asked for, or another editor
+    // D-62: the editor opens stopped, and a list's sound ends, also one started since this was asked for. Another editor's own sound goes on (SV-BETA-019)
     model.stopBrowserSound();
-    model.stop();
     // P-11: MIDI reaches the editor active last, polled from the app's note state
     midiTarget = this;
     midiSource = [this] (int note) { return model.noteVelocity (note); };

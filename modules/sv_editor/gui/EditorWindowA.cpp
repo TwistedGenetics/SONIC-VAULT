@@ -1448,9 +1448,11 @@ EditorWindowA::Geometry EditorWindowA::geometry() const
     const float y1 = ys + (model.variations.empty() ? 0.f : 38.f);      // the line that names the edited versions
     g.variations = { g.cx, ys + 6, g.cw, y1 - ys - 6 };
     g.whead = { g.centre.getX(), y1, centreW, 48 };
-    g.overview = { g.cx, y1 + 48, g.cw, 62 };
-    g.ruler = { g.cx, y1 + 116, g.cw, 30 };
-    g.main = { g.cx, y1 + 146, g.cw, juce::jmax (60.f, bottom - 222 - (y1 + 146)) };
+    // in the lowest window with both lines above, the overview gives the waveform what it lacks
+    const float lacks = juce::jlimit (0.f, 24.f, 60 - (bottom - 222 - (y1 + 146)));
+    g.overview = { g.cx, y1 + 48, g.cw, 62 - lacks };
+    g.ruler = { g.cx, y1 + 116 - lacks, g.cw, 30 };
+    g.main = { g.cx, y1 + 146 - lacks, g.cw, juce::jmax (60.f, bottom - 222 - (y1 + 146 - lacks)) };
     g.strip = { g.centre.getX(), bottom - 222, centreW, 176 };
     g.zbar = { g.centre.getX(), bottom - 46, centreW, 46 };
     // the strip: the slicer keeps 620 px; the sample view takes up to 318 px of the rest, and below 180 px it is hidden
