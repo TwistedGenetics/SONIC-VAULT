@@ -9,13 +9,13 @@ on:
     branches: [main, develop, 'beta/**', 'phase-1/**']
   pull_request:
     branches: [main, develop]
-  # By hand: everything, or the macOS app job alone (a correction already proven on the other systems; spares hosted minutes).
+  # By hand: everything, the self-tests of the new screens on macOS alone (macos-screens, about 20 minutes), or the macOS app job alone (a correction already proven on the other systems; spares hosted minutes).
   workflow_dispatch:
     inputs:
       only:
         description: Which jobs to run
         type: choice
-        options: [all, macos]
+        options: [all, macos, macos-screens]
         default: all
 
 permissions:
@@ -26,8 +26,47 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The self-tests of the new screens (D-61) alone, with the windows under a missed press and a backtrace for a crash in the log.
+  macos-screens:
+    name: macOS arm64 (self-tests of the new screens)
+    if: ${{ inputs.only == 'macos-screens' }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ninja
+        run: brew install ninja
+      - uses: actions/cache@v4
+        with:
+          path: build/macos-arm64/_deps
+          key: deps-macos-${{ hashFiles('cmake/SvDependencies.cmake') }}
+      - name: Configure
+        run: cmake --preset macos-arm64
+      - name: Build the app and svault only
+        run: cmake --build --preset macos-arm64 --parallel --target SonicVaultApp svault
+      - name: Showcase data
+        run: |
+          SV=build/macos-arm64/tools/svault/svault; S="$RUNNER_TEMP/showcase"; mkdir -p "$S/data"
+          "$SV" gen-showcase "$S/Samples"
+          "$SV" --db "$S/data/library.sqlite" add-library "$S/Samples" --name "Samples SSD"
+          "$SV" --db "$S/data/library.sqlite" scan --threads 2
+          "$SV" --db "$S/data/library.sqlite" seed-showcase
+      - name: Groups, lists, pack name, folders from Finder, and Save & Add self-tests in the app
+        run: |
+          tools/ci/mac_screens_selftests.sh build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault \
+            "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/screens" build/macos-arm64/screens
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-screens-results
+          path: |
+            build/macos-arm64/screens/**/*.png
+            ${{ runner.temp }}/screens/*.lldb.txt
+          if-no-files-found: ignore
+
   macos:
     name: macOS arm64 (app + tests)
+    if: ${{ inputs.only != 'macos-screens' }}
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
@@ -138,12 +177,8 @@ jobs:
       - name: Groups, lists, pack name, folders from Finder, and Save & Add self-tests in the app (D-61; real mouse and drag events)
         if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('app/gui/GroupsPanel.h') != '') }}
         run: |
-          APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault; rc=0
-          for t in groups lists pack-drop save-add; do
-            cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/$t-data"
-            "$APP" --$t-selftest build/macos-arm64/$t-selftest --db "$RUNNER_TEMP/$t-data/library.sqlite" --peaks "$RUNNER_TEMP/$t-data/peaks.sqlite" || { echo "::error::$t self-test failed"; rc=1; }
-          done
-          exit $rc
+          tools/ci/mac_screens_selftests.sh build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault \
+            "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/screens" build/macos-arm64/screens
       - uses: actions/setup-python@v5
         if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('app/gui/WidthSelfTest.h') != '') }}
         with:
@@ -241,7 +276,7 @@ jobs:
     # interface-wait timing checks (SV-R03, SV-R26) and the long-MP3 start-time check (SV-R18),
     # because TSan slows code 5 to 15 times (KI-44); they run unchanged in every normal build above.
     name: macOS arm64 ThreadSanitizer (libraries + tests)
-    if: ${{ inputs.only != 'macos' }}
+    if: ${{ inputs.only != 'macos' && inputs.only != 'macos-screens' }}
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
@@ -265,7 +300,7 @@ jobs:
 
   windows:
     name: Windows x64 (libraries + tests, D-08)
-    if: ${{ inputs.only != 'macos' }}
+    if: ${{ inputs.only != 'macos' && inputs.only != 'macos-screens' }}
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -297,7 +332,7 @@ jobs:
 
   linux:
     name: Linux x64 (libraries + tests, sanitizers)
-    if: ${{ inputs.only != 'macos' }}
+    if: ${{ inputs.only != 'macos' && inputs.only != 'macos-screens' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -366,7 +401,7 @@ jobs:
 
   linux-gui:
     name: Linux GUI build and screenshot regression
-    if: ${{ inputs.only != 'macos' }}
+    if: ${{ inputs.only != 'macos' && inputs.only != 'macos-screens' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
