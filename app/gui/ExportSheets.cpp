@@ -261,7 +261,7 @@ void checkBox (juce::Graphics& g, float x, float y, const juce::String& s, bool 
     g.drawRoundedRectangle (c.reduced (1), 4, 2);
     if (on) g.fillRoundedRectangle (c.reduced (4.5f), 2);
     text (g, s, { x + 28, y, textWidth (fnt (15.5f), s) + 4, 26 }, 15.5f, Weight::regular, enabled ? col (C::ink) : col (C::ink3));
-    hot.push_back ({ { x, y, textWidth (fnt (15.5f), s) + 32, 26 }, std::move (act), enabled, reason });
+    hot.push_back ({ { x, y, textWidth (fnt (15.5f), s) + 32, 26 }, std::move (act), enabled, reason, s });
 }
 
 /** A field (`.field`: 38 px, well, 1 px line); main text, an optional dim note after it, a caret. */
@@ -308,6 +308,14 @@ juce::String bytesText (std::uint64_t b)
 }
 
 juce::String plural (std::size_t n, const char* one, const char* many) { return juce::String ((int) n) + " " + (n == 1 ? one : many); }
+/** Names as a person reads them, the first few and how many more. */
+juce::String namesText (const std::vector<std::string>& names, std::size_t most)
+{
+    juce::String s;
+    for (std::size_t i = 0; i < std::min (most, names.size()); ++i) s << (i == 0 ? "" : ", ") << "\"" << u8 (names[i]) << "\"";
+    if (names.size() > most) s << " and " << plural (names.size() - most, "more", "more");
+    return s;
+}
 
 const char* qaTitle (exp::QaCheck c)
 {
@@ -382,7 +390,7 @@ ExportSheet::ExportSheet (ExportHost& h, exp::ExportScope sc) : host (h), scope 
     releaseButton.onClick = [this] { releasePreviews(); };
     qaButton.onClick = [this] { showPage (Page::qa); };
     exportButton.onClick = [this] { pressExport(); };
-    backButton.onClick = [this] { showPage (Page::settings); };
+    backButton.onClick = [this] { if (current == Page::report) replan(); showPage (Page::settings); };   // after a failure the checks run again
     saveButton.onClick = [this] { saveQaReport(); };
     stopButton.onClick = [this] { pressStop(); };
     revealButton.onClick = [this] { if (result && ! result->report.target.empty()) juce::File (u8 (pathToUtf8 (result->report.target))).revealToUser(); };
@@ -455,6 +463,7 @@ void ExportSheet::setProfile (const std::string& id)
 {
     exp::ExportSettings base;
     base.pack.name = scope.label;
+    base.identicalOnce = options.settings.identicalOnce;     // the person's choice, not the profile's
     auto s = exp::settingsForProfile (id, base);
     if (! s) { status = "The profile cannot be used: " + u8 (s.error().message); repaint(); return; }
     options.profileId = id;
@@ -963,6 +972,7 @@ void ExportSheet::layoutFooter()
             break;
         case Page::report:
             place (doneButton);
+            if (! result || result->report.count (exp::ItemState::done) == 0) place (backButton);      // failed or stopped: check again, choose anew
             revealButton.setEnabled (result && ! result->report.target.empty() && fs::exists (result->report.target));
             place (revealButton);
             break;
@@ -1168,6 +1178,7 @@ float ExportSheet::layoutWritten (float width)
                     how = "rendered: " + what + ", " + juce::String (seconds, 2) + " s" + how.fromFirstOccurrenceOf ("rendered from its recipe", false, false);
                 }
                 const auto gone = plan->unavailable.find (item->index);
+                if (item->sameAs) how = "not written again: the same sample as " + u8 (p.items[*item->sameAs].fileName);
                 if (gone != plan->unavailable.end()) how = (item->skipped ? "left out: " : "not available: ") + u8 (gone->second);
                 row (depth + (f.empty() ? 0 : 1), edited ? "Edited" : "Original", u8 (item->skipped ? item->info.name : item->fileName), how, false);
                 written.back().bad = gone != plan->unavailable.end();
@@ -1379,6 +1390,12 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
         if (layout == exp::Hierarchy::sections) ways.push_back ({ "First level only", true, true, {} });              // what some devices take: their profile asks for it
         segs (g, x, y, ways, hot);
         y += 44;
+        if (layout == exp::Hierarchy::flat)           // D-63 (R06-04); with folders kept every place has its file, so there is nothing to choose
+        {
+            checkBox (g, x, y, "Write each sample once", options.settings.identicalOnce, true, [this] { options.settings.identicalOnce = ! options.settings.identicalOnce; replan(); }, hot);
+            y += 28;
+            y += para (g, "For a sample that is in several folders. Edited samples stay separate files.", x + 28, y, w - 28, 15, col (C::ink3)) + 12;
+        }
     }
     {
         // The room the choices below leave, and at least 190 px; the rows scroll in it when they are more.
@@ -1490,10 +1507,10 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
             std::size_t gone = 0, edited = 0;
             for (const auto& i : plan->plan.items)
             {
-                if (i.info.ref.kind == exp::ItemRef::Kind::virtualSample) ++edited;
+                if (i.info.ref.kind == exp::ItemRef::Kind::virtualSample && ! i.sameAs) ++edited;
             }
             gone = plan->unavailable.size();
-            const auto n = plan->plan.items.size();
+            const auto n = plan->plan.items.size() - plan->writtenOnce;
             juce::String which;                                  // the first few by name; all of them stand in the list
             std::size_t named = 0;
             for (const auto& [k, why] : plan->unavailable)
@@ -1515,6 +1532,15 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
             else check (1, n == 1 ? juce::String ("The source is available") : "All " + juce::String ((int) n) + " sources are available",
                         edited == 0 ? juce::String ("originals only") : plural (edited, "edited sample is", "edited samples are") + " rendered with " + (edited == 1 ? "its" : "their") + " processing");
         }
+        if (plan->writtenOnce > 0)
+        {
+            juce::String places;                                 // the first few; all of them stand in the list and in the manifest
+            std::size_t named = 0;
+            for (const auto& i : plan->plan.issues)
+                if (i.code == exp::writtenOnceIssueCode && ++named <= 2) places << (named == 1 ? "" : "; ") << u8 (i.detail);
+            if (plan->writtenOnce > 2) places << "; and " << plural (plan->writtenOnce - 2, "more", "more");
+            check (0, plural (plan->writtenOnce, "copy is", "copies are") + " not written again", places);
+        }
         const bool checked = code != e::destinationMissing;   // the pre-flight stops before the destination's checks
         const bool spaceOk = code != e::notEnoughSpace;
         if (checked) check (spaceOk ? 1 : -1, "Space: " + bytesText (pf.requiredBytes) + " needed, " + bytesText (pf.availableBytes) + " free", "the estimate plus 10 %");
@@ -1535,9 +1561,11 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
                 }
         if (collisions > 2) renamed << "; and " << plural (collisions - 2, "more", "more");
         check (pf.clashes.empty() ? (collisions ? 0 : 1) : -1, pf.clashes.empty() ? (collisions ? plural (collisions, "name clash", "name clashes") + " in the pack" : juce::String ("No name clashes")) : juce::String ("Names clash"),
-               pf.clashes.empty() ? collisions ? renamed : plural (plan->plan.items.size(), "name", "names") + ", compared the way the target compares them"
+               pf.clashes.empty() ? collisions ? renamed : plural (plan->plan.items.size() - plan->writtenOnce, "name", "names") + ", compared the way the target compares them"
                                   : plural (pf.clashes.size(), "clash", "clashes") + " on this destination");
-        if (plan->plan.emptyFolders > 0) check (0, plural (plan->plan.emptyFolders, "empty folder is", "empty folders are") + " not written", "no sample goes into " + juce::String (plan->plan.emptyFolders == 1 ? "it" : "them"));
+        if (plan->plan.emptyFolders > 0) check (0, plural (plan->plan.emptyFolders, "empty folder is", "empty folders are") + " not written", namesText (plan->plan.emptyFolderNames, 3) + ": no sample goes into " + juce::String (plan->plan.emptyFolders == 1 ? "it" : "them"));
+        for (const auto& i : plan->plan.issues)
+            if (i.code == exp::tooDeepIssueCode) check (-1, "Too many folders inside each other", u8 (i.detail));
         std::size_t longest = 0;
         for (const auto& i : plan->plan.items) longest = std::max (longest, (std::size_t) juce::String::fromUTF8 ((plan->plan.rootName + "/" + i.relativePath).c_str()).length());
         if (checked)
@@ -1645,7 +1673,11 @@ void ExportSheet::paintRefusals (juce::Graphics& g, juce::Rectangle<float> body)
             cards.push_back ({ "The plan cannot be written as it is", "invalid_plan", who + u8 (it->second.second), {}, {}, names.size() });
             continue;
         }
-        cards.push_back ({ "The plan cannot be written as it is", "invalid_plan", u8 (b), {}, {} });
+        const auto deep = std::any_of (plan->plan.issues.begin(), plan->plan.issues.end(), [&] (const exp::PlanIssue& i) { return i.code == exp::tooDeepIssueCode && i.detail == b; });
+        if (deep)
+            cards.push_back ({ "Too many folders inside each other", "too_deep", u8 (b), {},
+                               { { "All in one folder", false, true, [this] { options.settings.hierarchy = exp::Hierarchy::flat; replan(); showPage (Page::settings); } } } });
+        else cards.push_back ({ "The plan cannot be written as it is", "invalid_plan", u8 (b), {}, {} });
     }
     std::size_t qaErrors = 0;
     for (const auto& f : plan->qa.findings) if (f.severity == exp::QaFinding::Severity::error) ++qaErrors;
@@ -2190,7 +2222,7 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
     y += 44;
     text (g, "Written to", { x, y, w, 22 }, 15, Weight::bold, col (C::ink2));
     y += 26;
-    field (g, { x, y, w, 42 }, rep.target.empty() ? juce::String ("nothing was written") : u8 (pathToUtf8 (rep.target)), {}, false);
+    field (g, { x, y, w, 42 }, rep.target.empty() || nothingWritten ? juce::String ("nothing was written") : u8 (pathToUtf8 (rep.target)), {}, false);
     y += 60;
     if (! exp::isNone (rep.destinationError))
     {
@@ -2207,11 +2239,14 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
     float ly = list.getY() + 10;
     reportRows.clear();
     // What was not written comes first, so that it is never cut off by the files that were (D-59).
-    const auto notWritten = rep.items.size() - rep.count (exp::ItemState::done);
+    // What was left out by choice stands at the end, with its reason: it is no failure.
+    // Where files are named as the reason, the others that were stopped with them (cancelled) are one line, not one each.
+    const auto failed = rep.count (exp::ItemState::failed), stopped = rep.count (exp::ItemState::cancelled);
+    const auto notWritten = failed > 0 ? failed : rep.items.size() - rep.count (exp::ItemState::done) - rep.count (exp::ItemState::skipped);
     std::size_t said = 0;
     for (const auto& o : rep.items)
     {
-        if (o.state == exp::ItemState::done) continue;
+        if (o.state == exp::ItemState::done || o.state == exp::ItemState::skipped || (failed > 0 && o.state == exp::ItemState::cancelled)) continue;
         if (ly + 28 * 2 > list.getBottom() - 6 && said + 1 < notWritten)
         {
             const auto rest = "and " + plural (notWritten - said, "more file", "more files") + " not written";
@@ -2229,6 +2264,14 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
         reportRows.add (u8 (item.info.name));
         text (g, u8 (item.info.name) + juce::String::fromUTF8 (" \xE2\x80\x94 ") + why,
               { list.getX() + 46, ly, list.getWidth() - 62, 26 }, 15.5f, Weight::regular, col (C::coral));
+        ly += 28;
+    }
+    if (failed > 0 && stopped > 0 && ly + 28 <= list.getBottom() - 6)
+    {
+        const auto rest = juce::String (stopped == 1 ? "The other file was" : "The other " + juce::String ((int) stopped) + " files were") + " not written either: a pack is written whole or not at all";
+        reportRows.add (rest);
+        dash (g, { list.getX() + 14, ly + 3, 20, 20 }, col (C::ink3));
+        text (g, rest, { list.getX() + 46, ly, list.getWidth() - 62, 26 }, 15.5f, Weight::regular, col (C::ink2));
         ly += 28;
     }
     for (const auto& f : r.verify.files)
@@ -2259,10 +2302,30 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
             }
     }
 
+    for (const auto& o : rep.items)
+    {
+        if (o.state != exp::ItemState::skipped) continue;
+        if (ly + 28 > list.getBottom() - 6)
+        {
+            if (ly < list.getBottom()) text (g, juce::String::fromUTF8 ("\xE2\x80\xA6"), { list.getX() + 16, ly, 40, 24 }, 15, Weight::regular, col (C::ink3));
+            break;
+        }
+        const auto& item = plan->plan.items[o.index];
+        juce::String line = u8 (item.info.name);
+        if (! item.nodePath.empty()) { line << " in "; for (std::size_t k = 0; k < item.nodePath.size(); ++k) line << (k == 0 ? "" : "/") << u8 (item.nodePath[k]); }
+        line << juce::String::fromUTF8 (" \xE2\x80\x94 not written: ") << u8 (o.detail);
+        reportRows.add (line);
+        dash (g, { list.getX() + 14, ly + 3, 20, 20 }, col (C::ink3));
+        text (g, line, { list.getX() + 46, ly, list.getWidth() - 62, 26 }, 15.5f, Weight::regular, col (C::ink2));
+        ly += 28;
+    }
+
     x = right.getX() + 30; y = body.getY() + 22; w = rightW - 60;
     text (g, "Summary", { x, y, w, 24 }, 18, Weight::bold, col (C::ink));
     y += 40;
-    const juce::Rectangle<float> sum (x, y, w, 37 * 6 + 24);
+    const auto once = nothingWritten ? 0 : plan->writtenOnce;
+    const int lines = once > 0 ? 7 : 6;
+    const juce::Rectangle<float> sum (x, y, w, 37 * (float) lines + 24);
     boxFill (g, sum, col (C::well), col (C::line));
     std::size_t copies = 0, conversions = 0, renders = 0;
     for (const auto& item : plan->plan.items)
@@ -2277,15 +2340,19 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
         { "Copied as they are", juce::String ((int) copies) },
         { "Converted", juce::String ((int) conversions) },
         { "Rendered from recipes", juce::String ((int) renders) },
-        { "Not written", juce::String ((int) (rep.items.size() - rep.count (exp::ItemState::done))) },
-        { "Programs", juce::String ((int) rep.extraFiles.size()) } };
-    for (int i = 0; i < 6; ++i)
+        { "Not written", juce::String ((int) (rep.items.size() - rep.count (exp::ItemState::done) - once)) },
+        { "Programs", juce::String ((int) rep.extraFiles.size()) },
+        { "Copies not written again", juce::String ((int) once) } };
+    for (int i = 0; i < lines; ++i)
     {
         const float ry = sum.getY() + 12 + i * 37;
         text (g, rows[i].first, { sum.getX() + 22, ry, sum.getWidth() - 110, 30 }, 16.5f, Weight::regular, col (C::ink));
         text (g, rows[i].second, { sum.getRight() - 110, ry, 88, 30 }, 16.5f, Weight::bold, col (C::ink), juce::Justification::centredRight);
     }
     y = sum.getBottom() + 22;
+    if (! nothingWritten && plan->plan.emptyFolders > 0)
+        y += para (g, namesText (plan->plan.emptyFolderNames, 3) + ".", x, y, w, 15.5f, col (C::ink2), Weight::regular,
+                   plural (plan->plan.emptyFolders, "empty folder", "empty folders") + " not written: ", col (C::ink)) + 14;
     text (g, "Validation", { x, y, w, 24 }, 18, Weight::bold, col (C::ink));
     y += 36;
     y += para (g, u8 (r.verify.summary()) + " (" + u8 (r.verify.version) + ").", x, y, w, 15.5f, col (C::ink2)) + 8;

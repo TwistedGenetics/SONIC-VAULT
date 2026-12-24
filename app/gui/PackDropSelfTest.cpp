@@ -216,6 +216,9 @@ struct PackDropSelfTest::Impl final : private juce::Timer
         dropSteps();
         nameSteps();
         groupSteps();
+        onceSteps();
+        goneSteps();
+        deepSteps();
         now ([this]
         {
             for (const auto& t : StallMonitor::get().totals())
@@ -518,6 +521,9 @@ struct PackDropSelfTest::Impl final : private juce::Timer
             const int i = menu != nullptr ? menu->indexOfText (words) : -1;
             check (i >= 0, "the right button on it opens its menu, with \"Export as sample pack\"");
             if (i < 0) return;
+            const auto last = menu->indexOfText ("Delete divider");
+            check (last > 0 && menu->panel().getBottom() <= content->getHeight() && menu->panel().getY() >= 0,
+                   "every line of the menu is in the window (" + std::to_string (menu->panel().getHeight()) + " of " + std::to_string (content->getHeight()) + " px)");
             snap ("group-01-menu.png");
         });
         const auto entry = [this]
@@ -605,7 +611,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
             check (rows == std::vector<std::string> { "Jungle Samples/", ">Breaks/", ">>" + originalName, ">>Amen up 2.wav", ">>Amen/", ">>>Vinyl 1.wav", ">>>Deep/", ">>>>" + originalName, ">>>>Vinyl 2.wav", ">" + std::string (ex::manifestFileName) },
                    "before anything is written: every folder and file, the folders kept" + all);
             const auto said = checksText();
-            check (says ("All 5 sources are available") && says ("No name clashes") && says ("1 empty folder is not written") && sheet->exportButtonForTests().getButtonText() == "Export 5 files",
+            check (says ("All 5 sources are available") && says ("No name clashes") && says ("1 empty folder is not written") && says ("\"Empty\"") && sheet->exportButtonForTests().getButtonText() == "Export 5 files",
                    "the checks say how many files, clashes and empty folders there are:" + said);
             snap ("group-02-kept.png");
         });
@@ -669,6 +675,139 @@ struct PackDropSelfTest::Impl final : private juce::Timer
         until ("the report closed", [this] { return sheet == nullptr; });
     }
 
+    /** Types another name for the pack, and waits until it was checked. */
+    void rename (const juce::String& name)
+    {
+        bringName();
+        now ([this, name] { typeName (name); });
+        pause (60);
+        until ("the new name was checked", [this, name] { return sheet->writtenAs() == name + "/" && planned(); });
+    }
+    void press (std::function<juce::Button&()> button) { bring ([this, button]() -> juce::Component* { return sheet != nullptr ? &button() : nullptr; }); now ([this, button] { click (button()); }); }
+
+    /** D-63 (R06-04): all in one folder, each sample once: from the choice to the files. */
+    void onceSteps()
+    {
+        openFromMenu (divider);
+        rename ("Once");
+        now ([this]
+        {
+            content->createComponentSnapshot (content->getLocalBounds());
+            check (sheet->choiceArea ("Write each sample once").isEmpty() && ! sheet->prepared()->plan.settings.identicalOnce, "with the folders kept there is no choice to write a sample once");
+        });
+        choose ("All in one folder");
+        until ("the flat pack was planned", [this] { return planned() && sheet->prepared()->plan.folders.empty(); });
+        now ([this] { (void) checksText(); check (sheet->prepared()->writtenOnce == 0 && sheet->exportButtonForTests().getButtonText() == "Export 5 files", "all in one folder: every place is written, until something else is chosen"); });
+        choose ("Write each sample once");
+        until ("the pack was planned with each sample once", [this] { return planned() && sheet->prepared()->writtenOnce == 1; });
+        now ([this]
+        {
+            const auto said = checksText();
+            check (says ("1 copy is not written again") && says ("Breaks/Amen/Deep") && says ("All 4 sources are available") && says ("No name clashes") && sheet->exportButtonForTests().getButtonText() == "Export 4 files",
+                   "the checks say which copy is left out, and where it was:" + said);
+            const auto& rows = sheet->writtenRows();
+            check (std::count_if (rows.begin(), rows.end(), [&] (const auto& r) { return r.how == "not written again: the same sample as " + juce::String (originalName); }) == 1, "and it stands in the list of files");
+            snap ("once-01-chosen.png");
+        });
+        press ([this]() -> juce::Button& { return sheet->exportButtonForTests(); });
+        until ("the pack was written", [this] { return sheet->page() == ExportSheet::Page::report; }, 60);
+        now ([this]
+        {
+            const auto& o = sheet->outcome();
+            const auto pack = destination / "Once";
+            check (o && o->report.state == ex::JobState::completed && o->verify.passed(), "written, and read back");
+            check (fs::exists (pack) && filesIn (pack) == std::set<std::string> { originalName, "Amen up 2.wav", "Vinyl 1.wav", "Vinyl 2.wav", ex::manifestFileName }, "the sample of two folders is there once; the edited sample made from it is there too");
+            std::ifstream f (pack / ex::manifestFileName, std::ios::binary);
+            const std::string manifest ((std::istreambuf_iterator<char> (f)), std::istreambuf_iterator<char>());
+            check (manifest.find ("in 'Breaks/Amen/Deep' is not written again") != std::string::npos && manifest.find ("empty folder") == std::string::npos, "the manifest says where the other place was");
+            snap ("once-02-report.png");
+            const auto& rows = sheet->reportRowsPainted();
+            check (rows.size() > 0 && rows[rows.size() - 1].contains ("in Breaks/Amen/Deep") && rows[rows.size() - 1].contains ("written once"), "and the report: " + (rows.isEmpty() ? std::string() : rows[rows.size() - 1].toStdString()));
+            sheet->close();
+        });
+        until ("the report closed", [this] { return sheet == nullptr; });
+    }
+
+    /** D-63 (finding 4): a file that goes away between the check and the press on Export. */
+    void goneSteps()
+    {
+        const auto file = [this] { return disk / "Vinyl" / "Vinyl 2.wav"; };
+        const auto away = [this] { return out / "Vinyl 2 elsewhere.wav"; };
+        openFromMenu (divider);
+        rename ("Stopped");
+        now ([this, file, away]
+        {
+            (void) checksText();
+            check (says ("All 5 sources are available") && sheet->exportButtonForTests().isEnabled(), "every source is there when it is checked");
+            fs::rename (file(), away());                                       // and then it is not
+        });
+        press ([this]() -> juce::Button& { return sheet->exportButtonForTests(); });
+        until ("the export ended", [this] { return sheet->page() == ExportSheet::Page::report; }, 60);
+        now ([this]
+        {
+            snap ("gone-01-report.png");
+            const auto& o = sheet->outcome();
+            const auto& rows = sheet->reportRowsPainted();
+            check (o && o->report.state == ex::JobState::failed && sheet->reportStateWord() == "Failed" && o->report.destinationError.message.find ("'Vinyl 2'") != std::string::npos,
+                   "a file that went away after the check ends the export, which names it: " + (o ? o->report.destinationError.message : std::string()));
+            check (rows.size() > 0 && rows[0] == "Vinyl 2", "it is the first in the list");
+            check (! fs::exists (destination / "Stopped") && std::distance (fs::directory_iterator (destination), fs::directory_iterator()) == 3, "and nothing was written: the two packs and the file of before are all there is");
+        });
+        press ([this]() -> juce::Button& { return sheet->backButtonForTests(); });
+        until ("the checks ran again", [this] { return planned() && sheet->page() == ExportSheet::Page::settings; });
+        now ([this, file, away]
+        {
+            const auto said = checksText();
+            check (says ("1 source is not available") && says ("Vinyl 2: its file is missing"), "back in the settings the checks have run again:" + said);
+            fs::rename (away(), file());
+            sheet->close();
+        });
+        until ("the window closed", [this] { return sheet == nullptr; });
+    }
+
+    /** D-63 (finding 6): 65 folders one inside the other. */
+    void deepSteps()
+    {
+        now ([this]
+        {
+            model->organise ("self-test", [this]() -> sv::Result<void>
+            {
+                std::optional<virt::NodeId> at;
+                for (int i = 0; i <= 65; ++i)
+                {
+                    virt::NewNode n;
+                    n.kind = i == 0 ? virt::NodeKind::group : virt::NodeKind::folder;
+                    n.name = i == 0 ? "Deep down" : "Level " + std::to_string (i);
+                    n.parent = at;
+                    auto r = model->organisation().create (n);
+                    if (! r) return r.error();
+                    at = *r;
+                    if (i == 0) deepest = r->value;
+                }
+                auto r = model->organisation().addItems (*at, { { virt::ItemRef::Kind::sample, packed } });
+                if (! r) return r.error();
+                return {};
+            });
+            model->rebuildTree();
+        });
+        pause (300);
+        openFromMenu (deepest);
+        now ([this] { const auto said = checksText(); check (says ("Too many folders inside each other") && says ("Level 65"), "65 folders one inside the other: the folder is named before anything is written:" + said); snap ("deep-01-checks.png"); });
+        press ([this]() -> juce::Button& { return sheet->exportButtonForTests(); });
+        now ([this]
+        {
+            check (sheet->page() == ExportSheet::Page::refusals && ! fs::exists (destination / "Deep down"), "Export is refused, and nothing is written");
+            snap ("deep-02-refused.png");
+            check (sheet->refusalsAccountedFor() == sheet->prepared()->blockers.size(), "the one problem is on the page once");
+        });
+        choose ("All in one folder");
+        until ("the flat pack was planned", [this] { return planned() && sheet->prepared()->canExport(); });
+        press ([this]() -> juce::Button& { return sheet->exportButtonForTests(); });
+        until ("the pack was written", [this] { return sheet->page() == ExportSheet::Page::report; }, 60);
+        now ([this] { check (filesIn (destination / "Deep down") == std::set<std::string> { "Vinyl 1.wav", ex::manifestFileName }, "all in one folder, as the page offers, it is written"); sheet->close(); });
+        until ("the report closed", [this] { return sheet == nullptr; });
+    }
+
     bool planned() { return sheet != nullptr && ! sheet->planning() && sheet->prepared() != nullptr; }
 
     /** The export window at the three window sizes, at 100 % and 150 %: the field, the note and the buttons are inside it. */
@@ -705,7 +844,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
     std::vector<fs::path> roots;
     std::map<std::string, std::string> before;
     std::string libraryName;
-    std::int64_t libraryRows = 0, original = 0, packed = 0, going = 0, divider = 0;
+    std::int64_t libraryRows = 0, original = 0, packed = 0, going = 0, divider = 0, deepest = 0;
     std::string originalName;
     std::unique_ptr<AppModel> model;
     std::unique_ptr<ExportHost> exports;

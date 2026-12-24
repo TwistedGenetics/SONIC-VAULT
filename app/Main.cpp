@@ -5000,8 +5000,8 @@ private:
             {
                 if (waiting (sheet->page() == ExportSheet::Page::report, 300, "the export with errors reached its report")) return;
                 const auto& o = sheet->outcome();
-                check (o && o->report.state == ex::JobState::completedWithErrors && o->verify.passed() && o->report.count (ex::ItemState::failed) == 1,
-                       "a file that is gone when the export reaches it: the export ends with errors, the others are written and read back");
+                check (o && o->report.state == ex::JobState::failed && o->report.count (ex::ItemState::done) == 0 && o->report.count (ex::ItemState::failed) == 1 && ! fs::exists (o->report.target),
+                       "a file that is gone when Export is pressed: the export stops, names it and writes no pack (D-63)");
                 snap ("export-10-report-with-errors.png");
                 const auto& rows = sheet->reportRowsPainted();
                 check (rows.size() > 0 && rows[0] == "Tone " + juce::String (100 + manyCount),
@@ -5080,7 +5080,7 @@ private:
             {
                 if (waiting (sheet->page() == ExportSheet::Page::report, 300, "the export with many errors reached its report")) return;
                 const auto& o = sheet->outcome();
-                check (o && o->report.state == ex::JobState::completedWithErrors && o->report.count (ex::ItemState::failed) == 30, "30 files that are gone are reported as not written");
+                check (o && o->report.state == ex::JobState::failed && o->report.count (ex::ItemState::failed) == 30 && ! fs::exists (o->report.target), "30 files that are gone are each reported, and no pack is written (D-63)");
                 snap ("export-12-report-with-many-errors.png");
                 const auto& rows = sheet->reportRowsPainted();
                 const auto last = rows.isEmpty() ? juce::String() : rows[rows.size() - 1];
