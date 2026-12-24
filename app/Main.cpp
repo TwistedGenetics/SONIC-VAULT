@@ -12,6 +12,8 @@
 #include "gui/SimilarPanel.h"
 #include "gui/MidiSelfTest.h"
 #include "gui/WidthSelfTest.h"
+#include "gui/EditorEntrySelfTest.h"
+#include "gui/StorageInfo.h"
 #include "gui/EditorFixesSelfTest.h"
 #include "gui/SimilaritySelfTest.h"
 #include "gui/ExportSheets.h"   // Stream F (D-51)
@@ -1848,6 +1850,12 @@ public:
         larger.setEnabled (onScale != nullptr);
         addAndMakeVisible (larger);
 
+        // D-62: where the edits and the audio dragged out are kept
+        storageLabel.setText ("Your edits are kept in the app's library file, without a copy of the audio.", juce::dontSendNotification);
+        addAndMakeVisible (storageLabel);
+        storage.onClick = [this] { showStorage (model, draggedAudioFolder()); };
+        addAndMakeVisible (storage);
+
         // D-24: scroll bars follow the macOS setting unless chosen here.
         scrollLabel.setText ("Scroll bars", juce::dontSendNotification);
         addAndMakeVisible (scrollLabel);
@@ -1876,7 +1884,7 @@ public:
             dc[i].onFocusLost = dc[i].onReturnKey = [this] { applyDc(); };
             addAndMakeVisible (dc[i]);
         }
-        setSize (620, selector ? 578 : 218);
+        setSize (620, selector ? 614 : 254);
     }
     void resized() override
     {
@@ -1893,6 +1901,10 @@ public:
         larger.setBounds (r.removeFromBottom (32));
         r.removeFromBottom (6);
         naming.setBounds (r.removeFromBottom (32));
+        r.removeFromBottom (6);
+        auto stRow = r.removeFromBottom (30);
+        storage.setBounds (stRow.removeFromRight (110));
+        storageLabel.setBounds (stRow);
         if (selector) selector->setBounds (r);
     }
 private:
@@ -1919,7 +1931,8 @@ private:
     std::function<void (float)> onScale;
     std::unique_ptr<juce::AudioDeviceSelectorComponent> selector;
     juce::ToggleButton naming, larger;
-    juce::Label scrollLabel, dcLabel;
+    juce::Label scrollLabel, dcLabel, storageLabel;
+    juce::TextButton storage { juce::String::fromUTF8 ("Storage\xE2\x80\xA6") };
     juce::ComboBox scroll;
     juce::TextEditor dc[4];
 };
@@ -2005,6 +2018,10 @@ const char* const buildStatusText =
     "- The editor opens inside the main window, beside your folders, when there is room for all its controls; else in a window of its own. "
     "A button moves it from one to the other.\n"
     "- Play the processed result (A) or the original (B), with loop.\n"
+    "- The editor opens stopped: a sample that was playing in the lists ends. While the editor lies over the lists, Play and Stop in the "
+    "strip below it are the editor's.\n"
+    "- Open Original starts a new edit of the original file and leaves this one open as it is. Locate Original shows its row in the "
+    "library's list. Reveal Original in Finder shows the file. Storage says where your edits and the audio dragged out are kept.\n"
     "- The Spectrogram tab shows the processed result (A) or the original (B) as a spectrogram. Its design is not approved "
     "by you yet.\n"
     "- Drag the tile under Save & Add onto a folder in Groups or a collection to put the edited sample there. A saved edited sample with "
@@ -2253,6 +2270,11 @@ public:
                 for (auto& e : safe->editors) e->dockAreaChanged();
             });
         };
+        model.editorTransport = [this] (bool toggle)       // D-62: the strip below an editor inside this window is that editor's
+        {
+            for (auto& e : editors) if (e->docked()) { if (toggle) e->togglePlay(); else e->stopPlaying(); return true; }
+            return false;
+        };
         content->onChosenBehindEditor = [this]
         {
             for (auto& e : editors) if (e->docked()) e->editorWindow().showHint ("The lists show it when you close the sample editor.");
@@ -2272,6 +2294,7 @@ public:
     }
     ~MainWindow() override
     {
+        model.editorTransport = nullptr;
         editors.clear();
         health.reset();
         duplicateReview.reset();
@@ -2846,7 +2869,7 @@ private:
         if (virtualId)
         {
             for (auto& e : editors)
-                if (e->document().virtualSample() && e->document().virtualSample()->id == *virtualId) { e->bringForward(); return; }
+                if (e->document().virtualSample() && e->document().virtualSample()->id == *virtualId) { e->enter(); return; }
             id = model.virtualSampleSource (*virtualId);
             if (! id)
             {
@@ -2863,15 +2886,16 @@ private:
         openEditorOn (*id, virtualId);
     }
     /** Opens the editor on a catalogue sample by its id (SV-ENG-004: it need not be listed), or on a virtual sample made from it. */
-    void openEditorOn (std::int64_t id, std::optional<std::int64_t> virtualId)
+    void openEditorOn (std::int64_t id, std::optional<std::int64_t> virtualId, bool another = false)   // another: a new edit beside the one there is (D-62)
     {
-        if (! virtualId)
+        if (! virtualId && ! another)
             for (auto& e : editors)
                 if (e->sampleId() == id && ! e->openedVirtualId() && ! e->document().virtualSample()   // saved meanwhile: that editor is about its own version now, the original starts a new edit (D-61)
-                    && model.stillThere ({ id, RowKind::original, e->document().source().sampleUuid })) { e->bringForward(); return; }   // SV-ENG-005
+                    && model.stillThere ({ id, RowKind::original, e->document().source().sampleUuid })) { e->enter(); return; }   // SV-ENG-005
         // A second request while the first is still decoding (two quick double-clicks) opens one editor, not two.
         const auto key = std::make_pair (id, virtualId.value_or (0));
         if (! opening.insert (key).second) return;
+        model.stopBrowserSound();       // D-62: at once, not when the file has been decoded
         juce::Component::SafePointer<MainWindow> safe (this);
         EditorHost::openAsync (model, id, [safe, key] (std::unique_ptr<EditorHost> host, std::string error)
         {
@@ -2958,9 +2982,28 @@ private:
     }
     std::optional<int> listsBefore;      // the folder lists' width (PanelLayout::sidebar) while an editor has them narrower
     int listsNarrowed = 0;
+    /** D-62, Open Original: a new edit of the file `from` is made from; `from` stays open as it is, with what is not saved. */
+    void openOriginal (EditorHost& from)
+    {
+        if (from.untouched()) { from.editorWindow().showHint ("This is the original. Nothing is edited yet."); return; }
+        for (auto& e : editors) if (e->sampleId() == from.sampleId() && ! e->openedVirtualId() && e->untouched()) { e->enter(); return; }
+        openEditorOn (from.sampleId(), std::nullopt, true);
+    }
+    /** D-62, Locate Original: its row in the library's list, chosen and in view. An editor that lies over the list goes to a window of its own. */
+    void locateOriginal (EditorHost& from)
+    {
+        if (! showInBrowser (from.sampleId())) return;                    // it has said why
+        if (from.docked()) from.setDocked (false);
+        toFront (true);
+        content->browser().ensureSelectionVisible();
+        content->browser().grabKeyboardFocus();
+    }
     void connectSaveAndAdd (EditorHost& host)
     {
         juce::Component::SafePointer<MainWindow> safe (this);
+        const juce::Component::SafePointer<EditorHost> itself (&host);
+        host.connectOriginal ([safe, itself] { if (safe != nullptr && itself != nullptr) safe->openOriginal (*itself); },
+                              [safe, itself] { if (safe != nullptr && itself != nullptr) safe->locateOriginal (*itself); });
         host.onShowThere = [safe] (std::int64_t node, sv::virt::ItemRef item) { if (safe != nullptr) { safe->toFront (true); safe->showInFolder (node, item, 0); } };
         host.onPlacementChosen = [safe] { if (safe != nullptr) { safe->settings.setEditorInWindow (EditorHost::prefersWindow); safe->settings.setEditorWindowPlace (EditorHost::windowPlace); } };
         host.onOpenVariation = [safe, editor = juce::Component::SafePointer<EditorHost> (&host)] (std::int64_t virtualId, bool replace)
@@ -2969,7 +3012,7 @@ private:
             const auto source = editor->sampleId();
             if (replace) { editor->giveUpDock(); if (editor->onClosed) editor->onClosed (editor.getComponent()); }
             for (auto& e : safe->editors)
-                if (e->document().virtualSample() && e->document().virtualSample()->id == virtualId) { e->bringForward(); return; }
+                if (e->document().virtualSample() && e->document().virtualSample()->id == virtualId) { e->enter(); return; }
             safe->openEditorOn (source, virtualId);
         };
     }
@@ -6214,6 +6257,25 @@ public:
                 [this] (int rc) { setApplicationReturnValue (rc); quit(); });
             return;
         }
+        if (args.contains ("--editor-entry-selftest"))   // D-62, stream E: what the device gets when the editor opens and while a person edits
+        {
+            MainComponent::startWithGroupsArea = true;
+            editorEntryTest = std::make_unique<EditorEntrySelfTest> (sv::utf8ToPath (argValue (args, "--editor-entry-selftest").toStdString()),
+                [this] (AppModel& on, const juce::File& file)
+                {
+                    saveAddSettings = std::make_unique<Settings> (sv::utf8ToPath (file.getFullPathName().toStdString()));
+                    auto made = std::make_unique<MainWindow> (getApplicationName(), on, *saveAddSettings);
+                    auto* mw = made.get();
+                    SaveAndAddSelfTest::Window w;
+                    w.main = &mw->mainContent();
+                    w.editors = [mw] { return mw->openEditors(); };
+                    w.showExport = [mw] (sv::exp::ExportScope scope) { return mw->showExport (std::move (scope)); };
+                    w.window = std::move (made);
+                    return w;
+                },
+                [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
         if (args.contains ("--lists-selftest"))   // D-61: the two sample lists
         {
             listsTest = std::make_unique<ListsSelfTest> (sv::utf8ToPath (argValue (args, "--lists-selftest").toStdString()), argValue (args, "--rows").getIntValue(), [this] (int rc) { setApplicationReturnValue (rc); quit(); });
@@ -6366,6 +6428,7 @@ public:
         interactionTest.reset();
         midiTest.reset();
         widthTest.reset();
+        editorEntryTest.reset();
         editorTest.reset();
         editorFixesTest.reset();
         listsTest.reset();
@@ -6400,6 +6463,7 @@ private:
     std::unique_ptr<InteractionSelfTest> interactionTest;
     std::unique_ptr<MidiSelfTest> midiTest;
     std::unique_ptr<WidthSelfTest> widthTest;   // D-59
+    std::unique_ptr<EditorEntrySelfTest> editorEntryTest;   // D-62
     std::unique_ptr<EditorSelfTest> editorTest;
     std::unique_ptr<EditorFixesSelfTest> editorFixesTest;   // D-57
     std::unique_ptr<ListsSelfTest> listsTest;   // D-61

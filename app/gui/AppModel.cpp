@@ -169,7 +169,7 @@ AppModel::AppModel (Options o) : opts (std::move (o))
     }
     else if (opts.simulatedAudio)
     {
-        engine.prepare (44100.0, 512);
+        engine.prepare (opts.simulatedRate, 512);
         simulatedRunning = true;
         simulatedOutput = std::thread ([this]
         {
@@ -178,9 +178,9 @@ AppModel::AppModel (Options o) : opts (std::move (o))
             auto next = std::chrono::steady_clock::now();
             while (simulatedRunning)
             {
-                engine.process (outs, 2, 512);
-                if (opts.outputTapForTests) opts.outputTapForTests (outs, 2, 512);
-                next += std::chrono::microseconds (11610);   // 512 frames at 44.1 kHz
+                engine.process (outs, opts.simulatedChannels, 512);
+                if (opts.outputTapForTests) opts.outputTapForTests (outs, opts.simulatedChannels, 512);
+                next += std::chrono::microseconds ((int) (512e6 / opts.simulatedRate));
                 std::this_thread::sleep_until (next);
             }
         });
@@ -3347,7 +3347,7 @@ std::string AppModel::statusText() const
 std::string AppModel::healthText()
 {
     library::refreshVolumeStates (*db);
-    return library::healthReport (*db).text() + "\n" + measurementsText()
+    return library::healthReport (*db).text() + "\n" + measurementsText() + "\n" + soundText()
          + "\n\nTo save these figures with the performance measurements, use Help > Export Health and Engineering Report.";
 }
 
@@ -3550,13 +3550,13 @@ void AppModel::revalidateAfterFailedLoad (std::int64_t id)
     revalidatedAuditionId = id;
     const auto flag = alive;
     const fs::path file = opts.database;
-    background.push_back (std::async (std::launch::async, [this, flag, file, id]
+    background.push_back (std::async (std::launch::async, [this, flag, file, id, asked = browserRequests]
     {
         library::Revalidation r;
         std::string error;
         try { auto conn = db::Database::open (file); r = library::revalidateSamplePath (*conn, id); }
         catch (const std::exception& e) { error = e.what(); }
-        juce::MessageManager::callAsync ([this, flag, id, r, error]
+        juce::MessageManager::callAsync ([this, flag, id, r, error, asked]
         {
             if (! *flag) return;
             if (! error.empty()) { log::warning ("alias check after a failed load: " + error); return; }
@@ -3565,7 +3565,7 @@ void AppModel::revalidateAfterFailedLoad (std::int64_t id)
             forgetPaths();
             refresh (true);
             notify (onData);
-            if (r.present && selectedId() == id) auditionSelected();     // tried once more (revalidatedAuditionId stops a loop)
+            if (r.present && selectedId() == id && asked == browserRequests) auditionSelected();     // tried once more (revalidatedAuditionId stops a loop)
         });
     }));
 }
@@ -3594,6 +3594,26 @@ std::string AppModel::measurementsText() const
         if (auto* d = devices->getCurrentAudioDevice())
             o << "\nOutput device latency: " << fmt1 (1000.0 * (d->getOutputLatencyInSamples() + d->getCurrentBufferSizeSamples()) / d->getCurrentSampleRate())
               << " ms (" << d->getName() << ", " << d->getCurrentBufferSizeSamples() << " samples at " << (int) d->getCurrentSampleRate() << " Hz)";
+    return o.str();
+}
+
+std::string AppModel::soundText() const
+{
+    std::ostringstream o;
+    o << "Sound output: ";
+    if (auto* d = devices ? devices->getCurrentAudioDevice() : nullptr)
+    {
+        const auto names = d->getOutputChannelNames();
+        const auto on = d->getActiveOutputChannels();
+        o << d->getName() << " (" << d->getTypeName() << "), " << names.size() << (names.size() == 1 ? " output channel, " : " output channels, ") << (int) d->getCurrentSampleRate() << " Hz; in use: ";
+        juce::StringArray used;
+        for (int i = 0; i < names.size(); ++i) if (on[i]) used.add (names[i]);
+        o << (used.isEmpty() ? juce::String ("none") : used.joinIntoString (", ")) << ". ";
+        o << (used.size() >= 2 ? "Left goes to the first, right to the second" : used.size() == 1 ? "One channel only: it gets the left channel, so no stereo width can be heard" : "Nothing is heard");
+    }
+    else if (simulatedRunning) o << "none (a test's own, " << opts.simulatedChannels << (opts.simulatedChannels == 1 ? " channel, " : " channels, ") << (int) opts.simulatedRate << " Hz)";
+    else o << "none open";
+    o << "\nPlayed last: " << lastPlayed << "\n";
     return o.str();
 }
 
@@ -3690,7 +3710,7 @@ void AppModel::auditionSelected()
         rec.cacheHit = true;
         playCommandNs = steadyNs();
         pendingAudition = rec;
-        engine.play (c, loop);
+        playBrowserClip (c, "the lists: the original");
         auditionLatencyMs.push_back (juce::Time::getMillisecondCounterHiRes() - auditionRequestedAt);
         notify (onTransport);
         return;
@@ -3705,24 +3725,24 @@ void AppModel::auditionSelected()
         return;
     }
     const auto flag = alive;
-    loader.request (id, where.path, engine.deviceRate(), [this, flag, id] (engine::ClipPtr clip, std::string)
+    loader.request (id, where.path, engine.deviceRate(), [this, flag, id, asked = browserRequests] (engine::ClipPtr clip, std::string)
     {
         if (! clip)
         {
             // Closeout: a failed load is recorded (the reason only; the loader's message can name the file).
             // Review 02: a file found through an alias may have had its target moved or renamed; it is
             // checked on a worker and, if found again, auditioned once more.
-            juce::MessageManager::callAsync ([this, flag, id]
+            juce::MessageManager::callAsync ([this, flag, id, asked]
             {
-                if (! *flag) return;
+                if (! *flag || asked != browserRequests) return;          // D-62: an editor has the sound since
                 if (pendingAudition && pendingAudition->sampleId == id) auditionNotPlayed ("the file could not be loaded");
                 revalidateAfterFailedLoad (id);
             });
             return;
         }
-        juce::MessageManager::callAsync ([this, flag, clip, id]
+        juce::MessageManager::callAsync ([this, flag, clip, id, asked]
         {
-            if (! *flag) return;
+            if (! *flag || asked != browserRequests) return;              // D-62: an editor has the sound since
             if (selectedId() != id)
             {
                 if (pendingAudition && pendingAudition->sampleId == id && playCommandNs == 0)
@@ -3742,7 +3762,7 @@ void AppModel::auditionSelected()
                     p.progressive = tm.progressive;
                     p.limited = clip->limitedForAudition;
                 }
-                engine.play (clip, loop);
+                playBrowserClip (clip, "the lists: the original");
                 auditionLatencyMs.push_back (juce::Time::getMillisecondCounterHiRes() - auditionRequestedAt);
                 notify (onTransport);
             }
@@ -3759,20 +3779,20 @@ void AppModel::auditionSample (std::int64_t id)
     auditionNotPlayed ("replaced by a sound played from the Similar tab before it played");
     if (auto c = loader.cached (id, engine.deviceRate()))
     {
-        engine.play (c, loop);
+        playBrowserClip (c, "the lists: the original");
         notify (onTransport);
         return;
     }
     const auto where = samplePath (id);
     if (! where.available()) return;
     const auto flag = alive;
-    loader.request (id, where.path, engine.deviceRate(), [this, flag] (engine::ClipPtr clip, std::string)
+    loader.request (id, where.path, engine.deviceRate(), [this, flag, asked = browserRequests] (engine::ClipPtr clip, std::string)
     {
         if (! clip) return;
-        juce::MessageManager::callAsync ([this, flag, clip]
+        juce::MessageManager::callAsync ([this, flag, clip, asked]
         {
-            if (! *flag) return;
-            engine.play (clip, loop);
+            if (! *flag || asked != browserRequests) return;
+            playBrowserClip (clip, "the lists: the original");
             notify (onTransport);
         });
     });
@@ -3838,7 +3858,7 @@ bool AppModel::selectSample (std::int64_t id)
     return true;
 }
 
-void AppModel::togglePlay() { if (engine.isPlaying()) stop(); else auditionSelected(); }
+void AppModel::togglePlay() { if (editorTransport && editorTransport (true)) return; if (engine.isPlaying()) stop(); else auditionSelected(); }
 
 // ------------------------------------------------------------------------- virtual samples (doc 10)
 std::optional<std::int64_t> AppModel::selectedVirtualId()
@@ -4071,7 +4091,7 @@ void AppModel::auditionVirtual (std::int64_t virtualId)
         if (it->key == cacheKey)
         {
             virtualRenders.splice (virtualRenders.begin(), virtualRenders, it);
-            engine.play (it->clip, loop);
+            playBrowserClip (it->clip, "the lists: an edited sample as it is saved");
             notify (onTransport);
             return;
         }
@@ -4124,12 +4144,35 @@ void AppModel::auditionVirtual (std::int64_t virtualId)
             if (! clip) { playProblem = "Cannot play \xE2\x80\x9C" + name + "\xE2\x80\x9D: " + error; notify (onStatus); return; }
             notify (onStatus);
             if (selectedVirtualId() != virtualId) return;
-            engine.play (clip, loop);
+            playBrowserClip (clip, "the lists: an edited sample as it is saved");
             notify (onTransport);
         });
     }, true);
 }
-void AppModel::stop() { engine.stop(); notify (onTransport); }
+void AppModel::stop() { browserSounds = false; engine.stop(); notify (onTransport); }
+
+void AppModel::playBrowserClip (engine::ClipPtr clip, const char* what)
+{
+    browserSounds = true;
+    lastPlayed = what;
+    engine.play (std::move (clip), loop);
+}
+
+void AppModel::dropPendingBrowserSounds()
+{
+    ++browserRequests;                                  // a file that is being loaded
+    virtualAuditionGeneration->fetch_add (1);           // an edited sample that is being rendered
+    if (! playPending.empty()) { playPending.clear(); notify (onStatus); }
+}
+
+void AppModel::stopBrowserSound()
+{
+    ++browserSerial;
+    dropPendingBrowserSounds();
+    completeAuditionIfStarted();
+    auditionNotPlayed ("the sample editor was opened before it played");
+    if (browserSounds) stop();                          // asked of what was given to the engine, not of the engine: it takes a new clip at its next block
+}
 double AppModel::positionSeconds() const { return engine.deviceRate() > 0 ? (double) engine.positionFrames() / engine.deviceRate() : 0; }
 double AppModel::lengthSeconds() const { return engine.deviceRate() > 0 ? (double) engine.lengthFrames() / engine.deviceRate() : 0; }
 double AppModel::cpuPercent() const { return devices ? devices->getCpuUsage() * 100.0 : 0.0; }

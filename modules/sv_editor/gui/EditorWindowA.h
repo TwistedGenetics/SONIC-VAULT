@@ -170,7 +170,7 @@ public:
     };
     struct Content
     {
-        std::string sampleName, sourceFile, titleDetail = "(virtual sample)", lockText = "Source read-only \xc2\xb7 unchanged";
+        std::string sampleName, sourceFile, titleDetail = "(virtual sample)", lockText = "Source read-only \xc2\xb7 unchanged", lockTooltip;
         std::string sourceFormat;                     // e.g. "16-bit" (the source file's word length; the PCM is float)
         /** Why this recipe does not render in this renderer (checkRenderable), empty when it renders. */
         std::vector<std::string> refusals;
@@ -276,6 +276,13 @@ public:
     /** The toolbar's button that moves the editor between the main window and one of its own: its words, or nothing for no button. */
     void setPlacementButton (std::string text, std::string tooltip);
     std::function<void()> onPlacement;
+    /** D-62, approved design 4: the line about the original file, with its three buttons and the way to what is kept where. Set all, or none
+        for no line (a window without the app's library). */
+    struct SourceActions { std::function<void()> open, locate, reveal, storage; };
+    void setSourceActions (SourceActions);
+    /** The chip beside the name, and its tooltip: what has been checked about the original file, and nothing that has not. */
+    void setSourceState (std::string text, std::string tooltip);
+    juce::Rectangle<float> sourceChipBounds() const { return chipBounds; }
     /** "Sample Editor — <name> <detail>", the title bar's text (for the system title bar). */
     std::string windowTitle() const;
     static constexpr int titleBarHeight = 36;
@@ -390,7 +397,7 @@ private:
     struct Geometry
     {
         juce::Rectangle<float> titleBar, toolbar, left, centre, rack, dockTransport, dockKeys;
-        juce::Rectangle<float> history, versionsHeader, newVariation, variations, whead, overview, ruler, main, strip, zbar;
+        juce::Rectangle<float> history, versionsHeader, newVariation, sourceLine, variations, whead, overview, ruler, main, strip, zbar;
         float cx = 0, cw = 0;          // the centre's content column
         float insetW = 318, sx = 0, sw = 0;   // the strip: sample view (0 when hidden), slicer x and width
         float rx = 0, rw = 0;          // the rack's content column
@@ -459,6 +466,10 @@ private:
     UiButton save { "Save", UiButton::Style::primary, "\xe2\x8c\x98S" }, saveAs { "Save As\xe2\x80\xa6" }, render { "Render to store", UiButton::Style::normal, "\xe2\x8c\x98R" };
     UiButton exportButton { "Export\xe2\x80\xa6" }, close { "\xe2\x9c\x95 Close", UiButton::Style::ghost };
     UiButton placement { "Separate window" };
+    UiButton openOriginal { "Open Original", UiButton::Style::small }, locateOriginal { "Locate Original", UiButton::Style::small };
+    UiButton revealOriginal { "Reveal Original in Finder", UiButton::Style::small }, storage { "Storage\xe2\x80\xa6", UiButton::Style::small };
+    SourceActions sourceActions;
+    juce::Rectangle<float> chipBounds;
     // left
     HistoryList history;
     VersionList versions;

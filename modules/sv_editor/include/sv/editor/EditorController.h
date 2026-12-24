@@ -170,6 +170,9 @@ public:
     /** The source's tempo from the library (its known `bpm` attribute), for the beat grid when the recipe
         sets none (recipe.time.sourceBpm comes first). */
     void setSourceTempo (std::optional<double> bpm) { sourceTempo = bpm; }
+    /** The Source stage's words when the audio is the recipe's. A new edit is always made from the audio just read, so that alone proves
+        nothing about the file: the document says what it compared (D-62). */
+    void setSourceNote (std::string note) { sourceNote = std::move (note); }
     /** The beat grid's tempo: the recipe's source tempo, else the library's; none = no beat grid. */
     std::optional<double> beatGridTempo() const;
 
@@ -190,6 +193,7 @@ private:
     std::string opened = "Opened";
     render::PcmInfo info;
     std::optional<double> sourceTempo;
+    std::string sourceNote = "verified, unchanged";
     // values remembered when a stage without a switch in the recipe is switched off (interface state)
     std::optional<std::pair<std::int64_t, std::int64_t>> savedRegion;
     std::optional<std::pair<std::int64_t, double>> savedPitch;

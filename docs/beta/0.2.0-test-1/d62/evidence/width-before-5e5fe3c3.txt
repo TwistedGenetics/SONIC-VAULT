@@ -1,0 +1,302 @@
+2026-12-24T14:31:09.966Z [info] scan started (incremental): libraries added
+2026-12-24T14:31:10.896Z [info] scan finished: libraries added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 33.1 ms, p95 34.0 ms, max 35.0 ms over 26 ticks; 0 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): p50 17.1 ms, p95 17.1 ms, max 17.1 ms over 1 auditions
+Audition request to play command (decode and convert, or cache hit): p50 2.2 ms, p95 2.2 ms over 1 auditions
+HEARD docked: docked-list: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+ok    docked: a click in the list plays the original
+ok    docked: the editor is where this part of the test wants it
+HEARD docked: docked-opened: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+FAIL  docked: the editor opens stopped, with the list's sound ended: the device got the middle at 1.000 of the original's and the side at 100.0 %
+ok    docked: the edit has a stereo width
+ok    docked: the width box takes 0 %
+HEARD docked: docked-typed-0: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+FAIL  docked: width 0 % typed, nothing pressed: never the original: the device got the middle at 1.000 of the original's and the side at 100.0 %
+ok    docked: the width box takes 200 %
+HEARD docked: docked-typed-200: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+FAIL  docked: width 200 % typed, nothing pressed: never the original: the device got the middle at 1.000 of the original's and the side at 100.0 %
+HEARD docked: docked-held-0: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+FAIL  docked: the width box held at 0 % with the mouse: never the original: the device got the middle at 1.000 of the original's and the side at 100.0 %
+ok    docked: the drag sets 0 %
+HEARD docked: docked-play-0: the device got the middle at 1.000 of the original's and the side at 0.0 % (volume 1.00)
+ok    docked: Play in the editor, 0 %: the device got the middle at 1.000 of the original's and the side at 0.0 %
+ok    docked: the width box takes 200 %
+HEARD docked: docked-play-200-live: the device got the middle at 1.000 of the original's and the side at 200.0 % (volume 1.00)
+ok    docked: 200 % while it plays: the device got the middle at 1.000 of the original's and the side at 200.0 %
+ok    docked: the width box takes 100 %
+HEARD docked: docked-play-100-live: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+ok    docked: 100 % while it plays: the device got the middle at 1.000 of the original's and the side at 100.0 %
+ok    docked: the width box takes 0 %
+HEARD docked: docked-play-0-live: the device got the middle at 1.000 of the original's and the side at 0.0 % (volume 1.00)
+ok    docked: 0 % while it plays: the device got the middle at 1.000 of the original's and the side at 0.0 %
+HEARD docked: docked-stopped: the device got silence (volume 1.00)
+ok    docked: Stop: the device got silence
+ok    docked: the width box takes 0 %
+HEARD docked: docked-strip-play: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+FAIL  docked: Play in the strip below the editor, the edit at 0 %: the device got the middle at 1.000 of the original's and the side at 100.0 %
+rendered strip-play.png
+ok    docked: the width box takes 200 %
+HEARD docked: docked-strip-live-200: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+FAIL  docked: and 200 % while that sounds: the device got the middle at 1.000 of the original's and the side at 100.0 %
+ok    docked: the width box takes 0 %
+HEARD docked: docked-strip-stop: the device got silence (volume 1.00)
+ok    docked: Stop in the strip: the device got silence
+HEARD docked: docked-editor-Space: the device got silence (volume 1.00)
+ok    docked: Space with the keyboard in the editor: never the original: the device got silence
+ok    docked: Space chooses nothing in the list that lies behind the editor
+HEARD docked: docked-editor-Return: the device got silence (volume 1.00)
+ok    docked: Return with the keyboard in the editor: never the original: the device got silence
+ok    docked: Return chooses nothing in the list that lies behind the editor
+HEARD docked: docked-editor-Down: the device got silence (volume 1.00)
+ok    docked: Down with the keyboard in the editor: never the original: the device got silence
+ok    docked: Down chooses nothing in the list that lies behind the editor
+HEARD docked: docked-folders-Space: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+FAIL  docked: Space with the keyboard in the folder list: never the original: the device got the middle at 1.000 of the original's and the side at 100.0 %
+ok    docked: Space chooses nothing in the list that lies behind the editor
+HEARD docked: docked-folders-Return: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+FAIL  docked: Return with the keyboard in the folder list: never the original: the device got the middle at 1.000 of the original's and the side at 100.0 %
+ok    docked: Return chooses nothing in the list that lies behind the editor
+HEARD docked: docked-folders-Down: the device got silence (volume 1.00)
+ok    docked: Down with the keyboard in the folder list: never the original: the device got silence
+ok    docked: Down chooses nothing in the list that lies behind the editor
+ok    docked: (the list's sound is still being loaded when the editor opens)
+ok    docked: the edit has a stereo width
+ok    docked: the width box takes 0 %
+HEARD docked: docked-late: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+FAIL  docked: a sound of the list that was still being loaded does not start under the editor: the device got the middle at 1.000 of the original's and the side at 100.0 %
+ok    docked: the edit has a stereo width
+ok    docked: the width box takes 0 %
+ok    docked: the edit at 0 % is saved into a new folder
+ok    docked: a double-click in Groups opens the edited sample
+HEARD docked: docked-groups-opened: the device got the middle at 1.000 of the original's and the side at 0.0 % (volume 1.00)
+FAIL  docked: opened from Groups, stopped: the device got the middle at 1.000 of the original's and the side at 0.0 %
+HEARD docked: docked-groups-0: the device got the middle at 1.000 of the original's and the side at 0.0 % (volume 1.00)
+ok    docked: its saved width is what plays: the device got the middle at 1.000 of the original's and the side at 0.0 %
+ok    docked: the width box takes 200 %
+HEARD docked: docked-groups-200: the device got the middle at 1.000 of the original's and the side at 200.0 % (volume 1.00)
+ok    docked: and another one while it plays: the device got the middle at 1.000 of the original's and the side at 200.0 %
+HEARD own window: window-list: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+ok    own window: a click in the list plays the original
+ok    own window: the editor is where this part of the test wants it
+HEARD own window: window-opened: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+FAIL  own window: the editor opens stopped, with the list's sound ended: the device got the middle at 1.000 of the original's and the side at 100.0 %
+ok    own window: the edit has a stereo width
+ok    own window: the width box takes 0 %
+HEARD own window: window-typed-0: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+FAIL  own window: width 0 % typed, nothing pressed: never the original: the device got the middle at 1.000 of the original's and the side at 100.0 %
+ok    own window: the width box takes 200 %
+HEARD own window: window-typed-200: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+FAIL  own window: width 200 % typed, nothing pressed: never the original: the device got the middle at 1.000 of the original's and the side at 100.0 %
+HEARD own window: window-held-0: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+FAIL  own window: the width box held at 0 % with the mouse: never the original: the device got the middle at 1.000 of the original's and the side at 100.0 %
+ok    own window: the drag sets 0 %
+HEARD own window: window-play-0: the device got the middle at 1.000 of the original's and the side at 0.0 % (volume 1.00)
+ok    own window: Play in the editor, 0 %: the device got the middle at 1.000 of the original's and the side at 0.0 %
+ok    own window: the width box takes 200 %
+HEARD own window: window-play-200-live: the device got the middle at 1.000 of the original's and the side at 200.0 % (volume 1.00)
+ok    own window: 200 % while it plays: the device got the middle at 1.000 of the original's and the side at 200.0 %
+ok    own window: the width box takes 100 %
+HEARD own window: window-play-100-live: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+ok    own window: 100 % while it plays: the device got the middle at 1.000 of the original's and the side at 100.0 %
+ok    own window: the width box takes 0 %
+HEARD own window: window-play-0-live: the device got the middle at 1.000 of the original's and the side at 0.0 % (volume 1.00)
+ok    own window: 0 % while it plays: the device got the middle at 1.000 of the original's and the side at 0.0 %
+HEARD own window: window-stopped: the device got silence (volume 1.00)
+ok    own window: Stop: the device got silence
+ok    own window: the width box takes 0 %
+HEARD own window: window-other: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+ok    own window: with the editor open, a click in the list still plays that sample: the device got the middle at 1.000 of the original's and the side at 100.0 %
+HEARD own window: window-back: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+FAIL  own window: back in the editor, the list's sound has ended: the device got the middle at 1.000 of the original's and the side at 100.0 %
+HEARD own window: window-forward: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+ok    own window: Command-E on a sample whose new edit is open opens no second editor
+FAIL  own window: an editor that is open and is brought forward: the list's sound has ended: the device got the middle at 1.000 of the original's and the side at 100.0 %
+HEARD own window: window-own: the device got the middle at 1.000 of the original's and the side at 0.0 % (volume 1.00)
+ok    own window: the editor's own sound goes on when it is brought forward: the device got the middle at 1.000 of the original's and the side at 0.0 %
+ok    own window: (the list's sound is still being loaded when the editor opens)
+ok    own window: the edit has a stereo width
+ok    own window: the width box takes 0 %
+HEARD own window: window-late: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+FAIL  own window: a sound of the list that was still being loaded does not start under the editor: the device got the middle at 1.000 of the original's and the side at 100.0 %
+ok    own window: the edit has a stereo width
+ok    own window: the width box takes 0 %
+ok    own window: the edit at 0 % is saved into a new folder
+ok    own window: a double-click in Groups opens the edited sample
+HEARD own window: window-groups-opened: the device got the middle at 1.000 of the original's and the side at 0.0 % (volume 1.00)
+FAIL  own window: opened from Groups, stopped: the device got the middle at 1.000 of the original's and the side at 0.0 %
+HEARD own window: window-groups-0: the device got the middle at 1.000 of the original's and the side at 0.0 % (volume 1.00)
+ok    own window: its saved width is what plays: the device got the middle at 1.000 of the original's and the side at 0.0 %
+ok    own window: the width box takes 200 %
+HEARD own window: window-groups-200: the device got the middle at 1.000 of the original's and the side at 200.0 % (volume 1.00)
+ok    own window: and another one while it plays: the device got the middle at 1.000 of the original's and the side at 200.0 %
+ok    Play in order: (two originals in the folder)
+ok    Play in order: (Play in order runs)
+FAIL  Play in order: waited 20 s for the editor
+HEARD Play in order: in-order-0: the device got silence (volume 1.00)
+HEARD Play in order: in-order-1: the device got silence (volume 1.00)
+HEARD Play in order: in-order-2: the device got silence (volume 1.00)
+HEARD Play in order: in-order-3: the device got silence (volume 1.00)
+HEARD Play in order: in-order-4: the device got silence (volume 1.00)
+ok    Play in order: Play in order ends when the editor opens: nothing starts by itself for 5 s
+ok    Play in order: and it says so
+ok    files: the edit has a stereo width
+ok    files: the width box takes 0 %
+ok    files: the width box takes 100 %
+ok    files: the width box takes 200 %
+ok    files: the edit has a stereo width
+ok    files: the width box takes 0 %
+ok    files: the width box takes 100 %
+ok    files: the width box takes 200 %
+ok    files: exported at 0, 100 and 200 % (measured outside: measure_exports.py)
+ok    device 48k: the edit has a stereo width
+ok    device 48k: the width box takes 0 %
+ok    device 48k: the width box takes 0 %
+HEARD device 48k: 48k-0: the device got the middle at 1.000 of the original's and the side at 0.0 % (volume 1.00)
+ok    device 48k: 0 %: the device got the middle at 1.000 of the original's and the side at 0.0 %
+ok    device 48k: the width box takes 100 %
+HEARD device 48k: 48k-100: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+ok    device 48k: 100 %: the device got the middle at 1.000 of the original's and the side at 100.0 %
+ok    device 48k: the width box takes 200 %
+HEARD device 48k: 48k-200: the device got the middle at 1.000 of the original's and the side at 200.0 % (volume 1.00)
+ok    device 48k: 200 %: the device got the middle at 1.000 of the original's and the side at 200.0 %
+ok    device one-channel: the edit has a stereo width
+ok    device one-channel: the width box takes 0 %
+ok    device one-channel: the width box takes 0 %
+HEARD device one-channel: one-channel-0: the device got the middle at 1.000 of the original's and the side at 0.0 % (volume 1.00)
+ok    device one-channel: 0 %: the device got the middle at 1.000 of the original's and the side at 0.0 % (the left channel, which is all this device has)
+ok    device one-channel: the width box takes 100 %
+HEARD device one-channel: one-channel-100: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+ok    device one-channel: 100 %: the device got the middle at 1.000 of the original's and the side at 100.0 % (the left channel, which is all this device has)
+ok    device one-channel: the width box takes 200 %
+HEARD device one-channel: one-channel-200: the device got the middle at 1.000 of the original's and the side at 200.0 % (volume 1.00)
+ok    device one-channel: 200 %: the device got the middle at 1.000 of the original's and the side at 200.0 % (the left channel, which is all this device has)
+ok    the original is unchanged: Other Tones.wav
+ok    the original is unchanged: Wide Noise.wav
+ok    the original is unchanged: Wide Tones.wav
+19 check(s) failed of 117
+PASS docked-list: allowed width 100; the device got width 100.00 %, middle 1.0000
+FAIL docked-opened: allowed silence; the device got width 100.00 %, middle 1.0000
+FAIL docked-typed-0: allowed silence or width 0; the device got width 100.00 %, middle 1.0000
+FAIL docked-typed-200: allowed silence or width 200; the device got width 100.00 %, middle 1.0000
+FAIL docked-held-0: allowed silence or width 0; the device got width 100.00 %, middle 1.0000
+PASS docked-play-0: allowed width 0; the device got width   0.00 %, middle 1.0000
+PASS docked-play-200-live: allowed width 200; the device got width 200.00 %, middle 1.0000
+PASS docked-play-100-live: allowed width 100; the device got width 100.00 %, middle 1.0000
+PASS docked-play-0-live: allowed width 0; the device got width   0.00 %, middle 1.0000
+PASS docked-stopped: allowed silence; the device got silence
+FAIL docked-strip-play: allowed width 0; the device got width 100.00 %, middle 1.0000
+FAIL docked-strip-live-200: allowed width 200; the device got width 100.00 %, middle 1.0000
+PASS docked-strip-stop: allowed silence; the device got silence
+PASS docked-editor-Space: allowed silence or width 0; the device got silence
+PASS docked-editor-Return: allowed silence or width 0; the device got silence
+PASS docked-editor-Down: allowed silence or width 0; the device got silence
+FAIL docked-folders-Space: allowed silence or width 0; the device got width 100.00 %, middle 1.0000
+FAIL docked-folders-Return: allowed silence or width 0; the device got width 100.00 %, middle 1.0000
+PASS docked-folders-Down: allowed silence or width 0; the device got silence
+FAIL docked-late: allowed silence; the device got width 100.00 %, middle 1.0000
+FAIL docked-groups-opened: allowed silence; the device got width   0.00 %, middle 1.0000
+PASS docked-groups-0: allowed width 0; the device got width   0.00 %, middle 1.0000
+PASS docked-groups-200: allowed width 200; the device got width 200.00 %, middle 1.0000
+PASS window-list: allowed width 100; the device got width 100.00 %, middle 1.0000
+FAIL window-opened: allowed silence; the device got width 100.00 %, middle 1.0000
+FAIL window-typed-0: allowed silence or width 0; the device got width 100.00 %, middle 1.0000
+FAIL window-typed-200: allowed silence or width 200; the device got width 100.00 %, middle 1.0000
+FAIL window-held-0: allowed silence or width 0; the device got width 100.00 %, middle 1.0000
+PASS window-play-0: allowed width 0; the device got width   0.00 %, middle 1.0000
+PASS window-play-200-live: allowed width 200; the device got width 200.00 %, middle 1.0000
+PASS window-play-100-live: allowed width 100; the device got width 100.00 %, middle 1.0000
+PASS window-play-0-live: allowed width 0; the device got width   0.00 %, middle 1.0000
+PASS window-stopped: allowed silence; the device got silence
+PASS window-other: allowed width 100; the device got width 100.00 %, middle 1.0000
+FAIL window-back: allowed silence; the device got width 100.00 %, middle 1.0000
+FAIL window-forward: allowed silence; the device got width 100.00 %, middle 1.0000
+PASS window-own: allowed width 0; the device got width   0.00 %, middle 1.0000
+FAIL window-late: allowed silence; the device got width 100.00 %, middle 1.0000
+FAIL window-groups-opened: allowed silence; the device got width   0.00 %, middle 1.0000
+PASS window-groups-0: allowed width 0; the device got width   0.00 %, middle 1.0000
+PASS window-groups-200: allowed width 200; the device got width 200.00 %, middle 1.0000
+PASS in-order-0: allowed silence; the device got silence
+PASS in-order-1: allowed silence; the device got silence
+PASS in-order-2: allowed silence; the device got silence
+PASS in-order-3: allowed silence; the device got silence
+PASS in-order-4: allowed silence; the device got silence
+PASS 48k-0: allowed width 0; the device got width   0.00 %, middle 1.0000
+PASS 48k-100: allowed width 100; the device got width 100.00 %, middle 1.0000
+PASS 48k-200: allowed width 200; the device got width 200.00 %, middle 1.0000
+PASS one-channel-0: allowed width 0; the device got width   0.00 %, middle 1.0000
+PASS one-channel-100: allowed width 100; the device got width 100.00 %, middle 1.0000
+PASS one-channel-200: allowed width 200; the device got width 200.00 %, middle 1.0000
+52 captures, 18 FAIL
+PASS tones-0-float32.wav: float32, source side 0.1414 rms, peak 0.2000: nothing clips
+PASS tones-0-float32.wav: the middle is the source's: largest difference 0.00e+00 (limit 1.00e-06)
+PASS tones-0-float32.wav: 0 %: left minus right at most 0.00e+00 (limit 1.00e-06)
+PASS tones-0-int24.wav: int24, source side 0.1414 rms, peak 0.2000: nothing clips
+PASS tones-0-int24.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS tones-0-int24.wav: 0 %: left minus right at most 2.38e-07 (limit 3.58e-07)
+PASS tones-0-int16.wav: int16, source side 0.1414 rms, peak 0.2000: nothing clips
+PASS tones-0-int16.wav: the middle is the source's: largest difference 4.23e-05 (limit 4.58e-05)
+PASS tones-0-int16.wav: 0 %: left minus right at most 6.10e-05 (limit 9.16e-05)
+PASS tones-0-dragged.wav: int24, source side 0.1414 rms, peak 0.2000: nothing clips
+PASS tones-0-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS tones-0-dragged.wav: 0 %: left minus right at most 2.38e-07 (limit 3.58e-07)
+PASS tones-100-float32.wav: float32, source side 0.1414 rms, peak 0.3994: nothing clips
+PASS tones-100-float32.wav: the middle is the source's: largest difference 0.00e+00 (limit 1.00e-06)
+PASS tones-100-float32.wav: 100 %: every sample is the source’s; side differs by 0.00e+00
+PASS tones-100-int24.wav: int24, source side 0.1414 rms, peak 0.3994: nothing clips
+PASS tones-100-int24.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS tones-100-int24.wav: 100 %: the samples are not all the same; side differs by 1.19e-07
+PASS tones-100-int16.wav: int16, source side 0.1414 rms, peak 0.3995: nothing clips
+PASS tones-100-int16.wav: the middle is the source's: largest difference 3.82e-05 (limit 4.58e-05)
+PASS tones-100-int16.wav: 100 %: the samples are not all the same; side differs by 3.89e-05
+PASS tones-100-dragged.wav: int24, source side 0.1414 rms, peak 0.3994: nothing clips
+PASS tones-100-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS tones-100-dragged.wav: 100 %: the samples are not all the same; side differs by 1.19e-07
+PASS tones-200-float32.wav: float32, source side 0.1414 rms, peak 0.5989: nothing clips
+PASS tones-200-float32.wav: the middle is the source's: largest difference 0.00e+00 (limit 1.00e-06)
+PASS tones-200-float32.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 0.00e+00
+PASS tones-200-int24.wav: int24, source side 0.1414 rms, peak 0.5989: nothing clips
+PASS tones-200-int24.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS tones-200-int24.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 1.19e-07
+PASS tones-200-int16.wav: int16, source side 0.1414 rms, peak 0.5989: nothing clips
+PASS tones-200-int16.wav: the middle is the source's: largest difference 3.83e-05 (limit 4.58e-05)
+PASS tones-200-int16.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 3.56e-05
+PASS tones-200-dragged.wav: int24, source side 0.1414 rms, peak 0.5989: nothing clips
+PASS tones-200-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS tones-200-dragged.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 1.19e-07
+PASS noise-0-float32.wav: float32, source side 0.1156 rms, peak 0.2000: nothing clips
+PASS noise-0-float32.wav: the middle is the source's: largest difference 0.00e+00 (limit 1.00e-06)
+PASS noise-0-float32.wav: 0 %: left minus right at most 0.00e+00 (limit 1.00e-06)
+PASS noise-0-int24.wav: int24, source side 0.1156 rms, peak 0.2000: nothing clips
+PASS noise-0-int24.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS noise-0-int24.wav: 0 %: left minus right at most 2.38e-07 (limit 3.58e-07)
+PASS noise-0-int16.wav: int16, source side 0.1156 rms, peak 0.2000: nothing clips
+PASS noise-0-int16.wav: the middle is the source's: largest difference 4.22e-05 (limit 4.58e-05)
+PASS noise-0-int16.wav: 0 %: left minus right at most 6.10e-05 (limit 9.16e-05)
+PASS noise-0-dragged.wav: int24, source side 0.1156 rms, peak 0.2000: nothing clips
+PASS noise-0-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS noise-0-dragged.wav: 0 %: left minus right at most 2.38e-07 (limit 3.58e-07)
+PASS noise-100-float32.wav: float32, source side 0.1156 rms, peak 0.3990: nothing clips
+PASS noise-100-float32.wav: the middle is the source's: largest difference 0.00e+00 (limit 1.00e-06)
+PASS noise-100-float32.wav: 100 %: every sample is the source’s; side differs by 0.00e+00
+PASS noise-100-int24.wav: int24, source side 0.1156 rms, peak 0.3990: nothing clips
+PASS noise-100-int24.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS noise-100-int24.wav: 100 %: the samples are not all the same; side differs by 1.19e-07
+PASS noise-100-int16.wav: int16, source side 0.1156 rms, peak 0.3990: nothing clips
+PASS noise-100-int16.wav: the middle is the source's: largest difference 4.11e-05 (limit 4.58e-05)
+PASS noise-100-int16.wav: 100 %: the samples are not all the same; side differs by 4.15e-05
+PASS noise-100-dragged.wav: int24, source side 0.1156 rms, peak 0.3990: nothing clips
+PASS noise-100-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS noise-100-dragged.wav: 100 %: the samples are not all the same; side differs by 1.19e-07
+PASS noise-200-float32.wav: float32, source side 0.1156 rms, peak 0.5988: nothing clips
+PASS noise-200-float32.wav: the middle is the source's: largest difference 0.00e+00 (limit 1.00e-06)
+PASS noise-200-float32.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 0.00e+00
+PASS noise-200-int24.wav: int24, source side 0.1156 rms, peak 0.5988: nothing clips
+PASS noise-200-int24.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS noise-200-int24.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 1.19e-07
+PASS noise-200-int16.wav: int16, source side 0.1156 rms, peak 0.5988: nothing clips
+PASS noise-200-int16.wav: the middle is the source's: largest difference 3.96e-05 (limit 4.58e-05)
+PASS noise-200-int16.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 3.91e-05
+PASS noise-200-dragged.wav: int24, source side 0.1156 rms, peak 0.5988: nothing clips
+PASS noise-200-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS noise-200-dragged.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 1.19e-07
+24 files, 0 checks FAIL

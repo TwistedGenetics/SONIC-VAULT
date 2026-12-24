@@ -193,6 +193,8 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             open (monoId != 0 ? monoId : stereoId, second);   // another sample while this one plays
         });
         until ("the second editor to open", [this] { return second != nullptr; });
+        now ([this] { clickPlay(); });      // D-62: opening the second ended every sound; the first is played again, so that the second can take the engine from it
+        until ("the first editor to play again", [this] { return host->transportPlaying() && win().transportView().isPlaying(); });
         now ([this]
         {
             check (! second->editorWindow().transportView().isPlaying() && second->editorWindow().transportView().isLooping() && win().transportView().isPlaying(),

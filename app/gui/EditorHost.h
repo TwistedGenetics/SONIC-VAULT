@@ -80,6 +80,11 @@ public:
     void giveUpDock() { leaveDock(); }
     /** To the front, wherever it is. */
     void bringForward();
+    /** The same, asked for from a list or another editor: as when it opens, every sound ends (D-62). */
+    void enter();
+    /** Play as the window's button does, or Stop when something sounds (D-62: the main window's strip, for an editor inside it). */
+    void togglePlay();
+    void stopPlaying();                  // Stop, and Play when lit: off at once
     /** The person's choice, for editors opened from now on: a window of their own even where there is room. */
     static bool prefersWindow;
     std::function<void()> onPlacementChosen;                 // prefersWindow or windowPlace was changed by the person (the app keeps them)
@@ -149,6 +154,15 @@ public:
     std::function<void (std::int64_t node, virt::ItemRef item)> onShowThere;
     /** One of the edited versions named above the waveform. replace: nothing here is unsaved, so it takes this editor's place. */
     std::function<void (std::int64_t virtualId, bool replace)> onOpenVariation;
+    // ---- D-62: the original file (approved design 4) -------------------------------------------------------------------
+    /** The line with Open, Locate and Reveal Original and Storage. open: a new edit of it, this one staying as it is; locate: its row in the
+        library's list. Both are the main window's. */
+    void connectOriginal (std::function<void()> open, std::function<void()> locate);
+    /** As a press on "Reveal Original in Finder": looked for on a worker; one that is not there is said over the waveform, with the reason. */
+    void revealOriginal();
+    std::function<void (const juce::File&)> revealFile = [] (const juce::File& f) { f.revealToUser(); };     // replaced by tests
+    /** Nothing was edited since this new edit was opened, whatever was saved from it. */
+    bool untouched() const { return ! doc->virtualSample() && ! doc->modified() && ! doc->controller().session().slicesModified(); }
     editor::gui::EditorWindowA& editorWindow() { return window; }
     editor::EditorDocument& document() { return *doc; }
 
@@ -280,7 +294,6 @@ private:
     void play (int slice = -1, bool keepPosition = false);
     bool hearsOriginal() const { return window.content().audition == 1; }   // what the A/B control shows is what is heard
     void showHonestly();                 // D-58: the notice while the edit cannot be played
-    void stopPlaying();                  // Stop, and Play when lit: off at once
     void recipeChangedWhilePlaying();    // SV-BETA-002: the edit is heard while it plays
     void replayInRhythm();               // D-59: and while a rack box is dragged, on its way
     void failed (const std::string& what, const std::string& why);
@@ -375,6 +388,7 @@ private:
     bool noOutputSaid = false;
     std::optional<virt::SliceMarker> storedStart;    // the stored marker at the region start
     std::vector<virt::SliceMarker> lastStored;       // the library's markers as last read or saved here
+    bool focusInside = false;            // docked: the keyboard is in the editor, not elsewhere in the main window
     static EditorHost* midiTarget;       // the editor active last takes MIDI
 };
 
