@@ -16,6 +16,7 @@
 #include <ctime>
 #include <deque>
 #include <fstream>
+#include "SelfTestWindow.h"
 
 namespace sv::gui {
 
@@ -448,8 +449,10 @@ private:
             for (auto* c : win().getChildren()) if (dynamic_cast<editor::gui::SliderBar*> (c) != nullptr && c->isVisible()) slider = c;
             check (slider != nullptr, "sensitivity: there is a slider");
             if (slider == nullptr) return;
-            depth = steps_(); const int asked = win().content().sensitivity; const float y = (float) slider->getHeight() / 2, w0 = (float) slider->getWidth();
-            press (*slider, { w0 * 0.2f, y }); for (int i = 1; i <= 7; ++i) moveTo (*slider, { w0 * (0.2f + 0.1f * (float) i), y }); letGo (*slider, { w0 * 0.9f, y });
+            depth = steps_(); const int asked = win().content().sensitivity; const float y = (float) slider->getHeight() / 2;
+            // its width as it is at every step: with the number of slices the words beside it change, and the slider takes their room
+            const auto part = [&] (float share) { return juce::Point<float> ((float) slider->getWidth() * share, y); };
+            press (*slider, part (0.2f)); for (int i = 1; i <= 7; ++i) moveTo (*slider, part (0.2f + 0.1f * (float) i)); letGo (*slider, part (0.9f));
             check (win().content().sensitivity > 80 && win().content().sensitivity != asked && steps_() <= depth + 1, "sensitivity: dragged with the mouse it follows (" + std::to_string (win().content().sensitivity) + "), as one undo step at most");
         });
     }
@@ -538,6 +541,7 @@ private:
     std::filesystem::path out;
     std::function<void (int)> done;
     std::ofstream list;
+    selftest::HeldWindows system;
     Tap tap;                               // outlives the model, whose device thread writes it
     std::unique_ptr<AppModel> model;
     std::unique_ptr<EditorHost> host;

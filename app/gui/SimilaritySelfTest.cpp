@@ -122,7 +122,7 @@ struct SimilaritySelfTest::Impl final : private juce::Timer
 {
     Impl (const juce::StringArray& args, MakeMainWindow make, std::function<void (int)> onDone) : done (std::move (onDone)), makeMainWindow (std::move (make))
     {
-        out = argumentAfter (args, "--similarity-selftest").toStdString();
+        out = fs::absolute (fs::path (argumentAfter (args, "--similarity-selftest").toStdString()));
         fs::create_directories (out);
         lib = out / "similarity-library";
         std::error_code ec;

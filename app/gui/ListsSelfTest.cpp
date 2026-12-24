@@ -1,4 +1,5 @@
 #include "ListsSelfTest.h"
+#include "SelfTestWindow.h"
 #include "AppModel.h"
 #include "GroupsPanel.h"
 #include "Inspector.h"
@@ -33,6 +34,10 @@ struct ListsSelfTest::Impl
     int checks = 0, failures = 0, savedLayouts = 0;
     std::atomic<bool> stopping { false };
     std::thread worker;
+    selftest::HeldWindows system;
+    selftest::Hand mouse;
+    /** The window has the keyboard, or the self-test ends. */
+    void keyboard() { selftest::needKeyboard ([this] (std::function<void()> f) { on (std::move (f)); }, [this] { return main.get(); }, stopping); }
 
     // ---- the worker's side -----------------------------------------------------------------------------------
     /** Runs f on the message thread and waits for it. */
@@ -65,8 +70,9 @@ struct ListsSelfTest::Impl
     void event (juce::Point<float> at, int mods)
     {
         clock = std::max (clock + 12, juce::Time::currentTimeMillis());
+        const bool goes = mouse.goes (*main, at, juce::ModifierKeys (mods).isAnyMouseButtonDown());
         juce::ModifierKeys::currentModifiers = juce::ModifierKeys (mods);         // the system's window code sets the keys held, then tells of the mouse
-        if (auto* peer = main->getPeer())
+        if (auto* peer = main->getPeer(); peer != nullptr && goes)
             peer->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, at, juce::ModifierKeys (mods), juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation, clock);
     }
     juce::Point<float> in (juce::Component& c, juce::Point<float> p) { return main->getLocalPoint (&c, p); }
@@ -385,12 +391,14 @@ void ListsSelfTest::Impl::steps()
         main->setSize (1600, 1000);
         main->onLayoutChanged = [this] { ++savedLayouts; };
         main->setGroupsArea (true);
+        main->setTopLeftPosition (selftest::usableDisplay().getPosition());
         main->addToDesktop (0);
         main->setVisible (true);
         (void) m->addLibraries ({ out / "library" / "First", out / "library" / "Second" });
         first = m->database().scalarInt ("SELECT id FROM libraries WHERE name = 'First'");
         second = m->database().scalarInt ("SELECT id FROM libraries WHERE name = 'Second'");
     });
+    keyboard();
     juce::Thread::sleep (100);
     settle();
     on ([&]
@@ -1004,7 +1012,8 @@ ListsSelfTest::ListsSelfTest (fs::path out, int rows, std::function<void (int)> 
     impl->done = std::move (done);
     impl->worker = std::thread ([p = impl.get()]
     {
-        if (p->rows > 0) p->measure(); else p->steps();
+        try { if (p->rows > 0) p->measure(); else p->steps(); }
+        catch (const selftest::NoKeyboard& no) { p->on ([p, no] { std::printf ("FAIL  %s\n", no.why.c_str()); ++p->checks; ++p->failures; }); }
         if (p->stopping) return;
         std::fprintf (stdout, "%d of %d check(s) failed\n", p->failures, p->checks);
         std::fflush (stdout);

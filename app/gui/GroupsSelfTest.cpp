@@ -1,6 +1,7 @@
 #include "GroupsSelfTest.h"
 #include "AppModel.h"
 #include "GroupsPanel.h"
+#include "SelfTestWindow.h"
 #include "CollectionsBar.h"
 #include "MainComponent.h"
 #include "Synthetic.h"
@@ -35,6 +36,10 @@ struct GroupsSelfTest::Impl
     int checks = 0, failures = 0;
     std::atomic<bool> stopping { false };
     std::thread worker;
+    selftest::HeldWindows system;
+    selftest::Hand mouse;
+    /** The window has the keyboard, or the self-test ends. */
+    void keyboard() { selftest::needKeyboard ([this] (std::function<void()> f) { on (std::move (f)); }, [this] { return main.get(); }, stopping); }
 
     // ---- the worker's side
     void on (std::function<void()> f)
@@ -82,8 +87,9 @@ struct GroupsSelfTest::Impl
     {
         clock = std::max (clock + 12, juce::Time::currentTimeMillis());
         hand = at; held = mods;
+        const bool goes = mouse.goes (*main, at, juce::ModifierKeys (mods).isAnyMouseButtonDown());
         juce::ModifierKeys::currentModifiers = juce::ModifierKeys (mods);         // the system sets the keys held, then tells of the mouse
-        if (auto* peer = main->getPeer())
+        if (auto* peer = main->getPeer(); peer != nullptr && goes)
             peer->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, at, juce::ModifierKeys (mods), juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation, clock);
     }
     juce::Point<float> in (juce::Component& c, juce::Point<float> p) { return main->getLocalPoint (&c, p); }
@@ -172,6 +178,7 @@ struct GroupsSelfTest::Impl
         main = std::make_unique<MainComponent> (*m);
         main->setSize (1600, 1180);
         main->setGroupsArea (true);
+        main->setTopLeftPosition (selftest::usableDisplay().getPosition());
         main->addToDesktop (0);
         main->setVisible (true);
     }
@@ -188,6 +195,7 @@ void GroupsSelfTest::Impl::steps()
     using K = virt::NodeKind;
     using Kind = virt::ItemRef::Kind;
     on ([&] { start ("library", true); });
+    keyboard();
     rest (100);
     settle();
     Ids s;
@@ -281,6 +289,7 @@ void GroupsSelfTest::Impl::steps()
         click (in (tree(), tree().chevronOf (breaks).toFloat()));
         check (shown (amen), "and they open again");
     });
+    keyboard();                                                            // a new window
     settle();
 
     // finding
@@ -729,6 +738,7 @@ void GroupsSelfTest::Impl::large()
         firstDivider = 1; last = 5000;
         main->setSize (1440, 900);
     });
+    keyboard();
     settle();
     on ([&]
     {
@@ -781,8 +791,8 @@ GroupsSelfTest::GroupsSelfTest (fs::path out, std::function<void (int)> done) : 
     impl->done = std::move (done);
     impl->worker = std::thread ([p = impl.get()]
     {
-        p->steps();
-        if (! p->stopping) p->large();
+        try { p->steps(); if (! p->stopping) p->large(); }
+        catch (const selftest::NoKeyboard& no) { p->on ([p, no] { std::printf ("FAIL  %s\n", no.why.c_str()); ++p->checks; ++p->failures; }); }
         if (p->stopping) return;
         std::fprintf (stdout, "%d of %d check(s) failed\n", p->failures, p->checks);
         std::fflush (stdout);
