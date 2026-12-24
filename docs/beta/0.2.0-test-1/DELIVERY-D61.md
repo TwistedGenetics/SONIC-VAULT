@@ -1,6 +1,7 @@
 # Delivery: new layout, Groups, Save & Add, Pack Name, stereo width (D-59 section 11, D-61)
 
-STATUSLINE
+**Mac build ready, 24 December 2026, 05:37 UTC (section 3).** An engineering test build, not an approved beta. Nothing was merged into `main`, no beta branch was made and nothing was
+run on the owner's computers.
 
 | # | Item (D-59, section 11) | Where |
 |---|---|---|
@@ -34,7 +35,20 @@ Linux, cloud workspace, night of 23 to 24 December 2026, first the joint code `8
 | 100,000 samples and 5,000 folders | all 15 times under 50 ms on the longest hold (`cf1d0a4f`) |
 | Reference pictures, old window | 5 of 7; `main-grid-search` and `main-grid-analysis` as before. The new window changes all of them: new references need the owner's approval |
 
-CIRESULT
+GitHub Actions, 24 December 2026:
+
+| Run | Commit | Jobs | Result |
+|---|---|---|---|
+| 281 | `b576c818` | all five | macOS 901, macOS ThreadSanitizer 898, Windows 877, Linux with sanitizers 896 tests: only the 4 intended failures, no sanitizer report. Older app self-tests and width pass on the Mac. The four new self-tests could not type there: they never brought the app to the front |
+| 282 | `420cd3ed` | Mac app | the same 4; layout 95 of 95. The pack-name self-test stopped the process (SV-ENG-024: the test's helper, proven with a backtrace) |
+| 283 | `e6126b2a` | new screens only | no crash; Groups 99 of 99, layout 95 of 95, pack name 48 of 52, Save & Add 102 of 106; the 8 are faults of the tests |
+| **284** | **`1c54aa3e`** | Mac app | the same 4 of 901; editor, integration, selection 68, similarity, MIDI, export 58, Groups 99, layout 95, pack name and Finder 50, width 127 rows and 6 sweeps: 0 failed. **Save & Add: 98 of 113** |
+
+**Save & Add in run 284, stated plainly.** The self-test takes the keyboard away from the folder's question on purpose and expects it back; the app gives it back only within the question's first second, and
+that Mac was slower than that. The question stayed open and 13 checks followed from it; the fifteenth took the main window for an unknown one, because macOS keeps it 760 points high on a
+768-point display. Runs 283 and 284 have the same product code (their difference is three self-test files), and every failed check of each passed in the other, except the wrong window
+comparison, which is no check of the app. So each Save & Add check has passed on a Mac, but not all in one run. To be corrected in the test with the next build; not worth another run by itself.
+Not testable on that display (1024 x 768): the editor docked inside the main window, and its window beside the folder lists. Those have passed on Linux only.
 
 ## 2. Migration and recovery
 
@@ -44,12 +58,17 @@ byte for byte the same, stops during the first start recovered, going back to th
 
 ## 3. The Mac build
 
-DMGRESULT
+- **File:** `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-1c54aa3e-macOS.dmg`
+- **SHA-256:** `678e858cb04cd0bba95b94e4b5e1cc44e65851f3f6d9bb5e851e9710183e51d0`
+- **Where:** <https://github.com/TwistedGenetics/SONIC-VAULT/actions/runs/51512085855>, "Artifacts", `SONIC-VAULT-macOS-test-build` (a ZIP with the DMG in it; the SHA-256 is that of the DMG)
+- **Commit shown by the app:** `1c54aa3e2af7`. Schema 14. Apple silicon. Unsigned: macOS asks at the first start.
+- The packaged app was started from the DMG in CI, upgraded libraries of schemas 2 to 7 with a backup, opened schema 14 and refused a newer one unchanged.
+- The files of runs 281 and 282 are superseded: they lack SV-ENG-022 (second route) and 023.
 
 ## 4. Commits
 
 Base `3e40c8d6` (owner-tested, unchanged). Streams, all merged: `d59-width`, `d59-groups`, `d59-save-add`, `d59-export`, `d59-gui-groups`, `d59-gui-lists`, `d59-gui-save-add`,
-`d59-gui-export`, `d59-gui-edited-waves` (all `integration-work/`), joined on `integration-work/d59-lead`. `main` and `beta/0.1.0-phase1` are untouched.
+`d59-gui-export`, `d59-gui-edited-waves` (all `integration-work/`), joined on `integration-work/d59-lead`; `integration-work/d61-mac-tests` for the Mac. `main` and `beta/0.1.0-phase1` are untouched.
 
 ## 5. Changed in the look, for the owner
 

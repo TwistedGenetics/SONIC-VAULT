@@ -270,6 +270,8 @@ macOS, including the kill inside each migration and the folder-permission case t
 17 tests whose names mention the export transaction or dither pass on macOS, Windows and Linux. The three drive-removal tests are skipped on Windows. DMG `SONIC-VAULT-0.2.0-Integrated-Beta-Test-1-36039673-macOS.dmg`, SHA-256
 `a432095e75f142eba3618e68f757b5a28938ce6447018d6dfd303a5203842a77`.
 
+**GitHub runs 281 to 284 (24 Dec 2026, D-61):** see [DELIVERY-D61.md](../beta/0.2.0-test-1/DELIVERY-D61.md), section 1. All five jobs on `b576c818`, then the Mac alone; only the four intended test failures.
+
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks
 (rows "Rendering" and "Organisation and editor GUI" above), and the migration register updated.

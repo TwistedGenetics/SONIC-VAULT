@@ -34,13 +34,13 @@ pictures of two screens (the question is open).
 
 | Work | Planned | Implemented | Verified on macOS | Owner-accepted |
 |---|---|---|---|---|
-| Stereo width through the whole chain, heard while dragging | yes | yes; review by ChatGPT open | MACOS | **no** |
-| Finder folders dropped on Libraries | yes | yes, with simulated drops | MACOS | **no** |
-| Libraries above, Groups below, one bar, one information panel | yes | yes | MACOS | design yes (D-61), working app **no** |
-| Dividers, nested folders, moving, copying, order, colours | yes | yes | MACOS | **no** |
-| Own PNG icons on every divider and folder | yes | yes | MACOS | **no** |
-| Save & Add, new destination folder, tile, recent places | yes | yes, the mandatory scenario included | MACOS | **no** |
-| Edited samples marked, with their own waveform and recipe | yes | yes | MACOS | **no** |
-| Pack name in the export window | yes | yes | MACOS | **no** |
-| Clear way to edit an original (SV-ENG-007) | yes | yes, the owner's choice 4 | MACOS | **no** |
-| The 48 accepted checks | | their self-tests pass in the new window | MACOS | accepted on `3e40c8d6`; focused retest open |
+| Stereo width through the whole chain, heard while dragging | yes | yes; review by ChatGPT open | yes | **no** |
+| Finder folders dropped on Libraries | yes | yes, with simulated drops | yes, with simulated drops | **no** |
+| Libraries above, Groups below, one bar, one information panel | yes | yes | yes | design yes (D-61), working app **no** |
+| Dividers, nested folders, moving, copying, order, colours | yes | yes | yes | **no** |
+| Own PNG icons on every divider and folder | yes | yes | yes | **no** |
+| Save & Add, new destination folder, tile, recent places | yes | yes, the mandatory scenario included | yes, over two runs; docked editor not testable there | **no** |
+| Edited samples marked, with their own waveform and recipe | yes | yes | yes | **no** |
+| Pack name in the export window | yes | yes | yes | **no** |
+| Clear way to edit an original (SV-ENG-007) | yes | yes, the owner's choice 4 | yes | **no** |
+| The 48 accepted checks | | their self-tests pass in the new window | yes | accepted on `3e40c8d6`; focused retest open |
