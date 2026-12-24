@@ -323,10 +323,11 @@ void SavedStateSelfTest::Impl::undoAndQuit()
     on ([&, closed] { m->redo(); m->undo(); e->askToSave ([closed] (bool go) { *closed = go; }); check (question() != nullptr && ! *closed, "undone, then the editor's Close at once: it asks"); });
     (void) press ("Cancel");
     // a click on Save
-    quitAfter ("undone, Quit at once", [&] { m->redo(); m->undo(); }, true, "Save");
+    std::int64_t alike = 0;                                      // with this recipe, from earlier parts of this test
+    quitAfter ("undone, Quit at once", [&] { m->redo(); m->undo(); alike = liveWith (hash (*e)); }, true, "Save");
     on ([&]
     {
-        check (live() == liveBefore + 1 && all() == allBefore + 1 && liveWith (hash (*e)) == 1 && items() == itemsBefore, "Save writes one edited sample with exactly this recipe, and nothing else: " + std::to_string (live()) + ", " + std::to_string (all()));
+        check (live() == liveBefore + 1 && all() == allBefore + 1 && liveWith (hash (*e)) == alike + 1 && items() == itemsBefore, "Save writes one edited sample with exactly this recipe, and nothing else: " + std::to_string (live()) + ", " + std::to_string (all()));
         before = stored();
     });
     quitAfter ("saved, Quit", {}, false);
@@ -442,7 +443,9 @@ void SavedStateSelfTest::Impl::several()
         on ([&] { check (*answer == 0 && now() == edits && stored() == before, "Cancel in the second: the app stays, all three editors keep their edits, the first one's too, and nothing was written"); });
     }
     std::int64_t was = 0;
-    on ([&] { was = live(); answer = quitNow(); check (asks (answer), "Quit again asks again"); });
+    std::vector<std::int64_t> alike;
+    auto counts = [&] { return std::vector<std::int64_t> { liveWith (hash (*a)), liveWith (hash (*b)), liveWith (hash (*c)) }; };
+    on ([&] { was = live(); alike = counts(); answer = quitNow(); check (asks (answer), "Quit again asks again"); });
     if (press ("Save"))
     {
         (void) until ([&] { return asks (answer) || *answer != -1; }, "the next question");
@@ -450,7 +453,7 @@ void SavedStateSelfTest::Impl::several()
         on ([&]
         {
             check (*answer == 1 && live() == was + 2, "Save and Save: two more edited samples, and the app may quit");
-            check (now() == edits && liveWith (hash (*a)) == 1 && liveWith (hash (*b)) == 1 && liveWith (hash (*c)) == 1, "each edit is in the library once, with its own recipe");
+            check (now() == edits && counts() == std::vector<std::int64_t> { alike[0], alike[1] + 1, alike[2] + 1 }, "each of the two is in the library once more, with its own recipe; the one saved before is not saved again");
         });
         quitAfter ("three editors, all saved, Quit", {}, false);
     }
@@ -470,11 +473,11 @@ void SavedStateSelfTest::Impl::deleted()
     auto remove = [&] { check (m->organise ("Could not delete it", [&] { return virt::moveVirtualSamplesToRecentlyDeleted (m->organisation(), {}, { id }); }), "(moved to Recently Deleted in the main window)"); };
     quitAfter ("the open edited sample deleted, Quit at once", remove, true);
     quitAfter ("the deletion undone, Quit at once", [&] { m->undo(); }, false);
-    std::int64_t was = 0;
-    quitAfter ("deleted again, Quit at once", [&] { m->redo(); was = live(); }, true, "Save");
+    std::int64_t was = 0, alike = 0;
+    quitAfter ("deleted again, Quit at once", [&] { m->redo(); was = live(); alike = liveWith (recipe); }, true, "Save");
     on ([&]
     {
-        check (live() == was + 1 && liveWith (recipe) == 1 && number ("SELECT count(*) FROM virtual_samples WHERE trashed_at IS NOT NULL AND id = " + std::to_string (id)) == 1,
+        check (live() == was + 1 && liveWith (recipe) == alike + 1 && number ("SELECT count(*) FROM virtual_samples WHERE trashed_at IS NOT NULL AND id = " + std::to_string (id)) == 1,
                "Save keeps the edit as an edited sample that is there; the deleted one stays in Recently Deleted");
     });
     quitAfter ("saved again, Quit", {}, false);
@@ -486,9 +489,10 @@ void SavedStateSelfTest::Impl::deleted()
         const bool gone = m->organise ("x", [&] { return virt::moveVirtualSamplesToRecentlyDeleted (m->organisation(), {}, { now }); }) && virt::deleteVirtualSamplesNow (m->organisation(), {}, { now }).ok();
         check (gone, "(deleted for good)");
         was = live();
+        alike = liveWith (recipe);
     });
     quitAfter ("deleted for good, Quit", {}, true, "Save");
-    on ([&] { check (live() == was + 1 && liveWith (recipe) == 2, "Save makes it again (" + std::to_string (live()) + ", " + std::to_string (liveWith (recipe)) + " with this recipe)"); });
+    on ([&] { check (live() == was + 1 && liveWith (recipe) == alike + 1, "Save makes it again (" + std::to_string (live()) + ", " + std::to_string (liveWith (recipe)) + " with this recipe)"); });
     closeAll();
 }
 
@@ -503,10 +507,11 @@ void SavedStateSelfTest::Impl::otherVersion()
     auto save = [&] (int semitones) { auto r = e->document().controller().recipe(); r.pitch.transposeSemitones = semitones; check (editor::RecipeStore (m->database()).save (id, r, "from elsewhere").ok(), "(another version saved elsewhere)"); };
     quitAfter ("another version of the open sample saved elsewhere, Quit at once", [&] { save (7); }, true);
     quitAfter ("this version saved again elsewhere, Quit at once", [&] { save (4); }, false);
-    quitAfter ("another version again, Quit at once", [&] { save (9); }, true, "Save");
+    std::int64_t alike = 0;
+    quitAfter ("another version again, Quit at once", [&] { save (9); alike = liveWith (hash (*e)); }, true, "Save");
     on ([&]
     {
-        check (number ("SELECT count(*) FROM virtual_recipe_history WHERE virtual_id = " + std::to_string (id)) == 5 && liveWith (hash (*e)) == 1, "Save adds a version with this edit; all the others stay in the list of versions");
+        check (number ("SELECT count(*) FROM virtual_recipe_history WHERE virtual_id = " + std::to_string (id)) == 5 && liveWith (hash (*e)) == alike + 1, "Save adds a version with this edit; all the others stay in the list of versions");
     });
     quitAfter ("saved, Quit", {}, false);
     closeAll();
