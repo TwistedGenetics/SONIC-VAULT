@@ -1472,6 +1472,8 @@ const IconWord interfaceIcons[] = {
     { "ui.colour", "Colour" }, { "ui.restore", "Restore" }, { "ui.pending", "Pending" }, { "ui.duplicates", "Duplicates" } };
 const char* tabNames[] = { "Instruments", "Categories", "Genres", "Interface" };
 constexpr int popW = 600, popH = 627;
+// D-62: a good size, and the limits as they are (virt::png::importLimits).
+constexpr const char* pngAdvice = "best: square, transparent PNG, 512 \xC3\x97 512 px \xC2\xB7 up to 8192 px, 20 MB";
 
 juce::String hexOf (juce::Colour c) { return "#" + c.toDisplayString (false).toUpperCase(); }
 
@@ -1723,6 +1725,8 @@ bool ColourIconPopover::keyPressed (const juce::KeyPress& k)
     return false;
 }
 
+juce::String ColourIconPopover::pngAdviceText() { return juce::String::fromUTF8 (pngAdvice); }
+
 void ColourIconPopover::paint (juce::Graphics& g)
 {
     const auto& t = theme();
@@ -1840,7 +1844,7 @@ void ColourIconPopover::paint (juce::Graphics& g)
     g.drawText ("Your icons", juce::Rectangle<float> (x0, y0 + 382, 120, 18), juce::Justification::centredLeft);
     g.setColour (t.colour (C::ink3));
     g.setFont (t.fontPx (14.5f, Weight::medium));
-    g.drawText (juce::String::fromUTF8 ("PNG \xC2\xB7 up to 8192 \xC3\x97 8192 px \xC2\xB7 20 MB"), juce::Rectangle<float> (x0 + textWidth (lf, "Your icons") + 8, y0 + 382, 400, 18), juce::Justification::centredLeft);
+    g.drawText (juce::String::fromUTF8 (pngAdvice), juce::Rectangle<float> (x0 + textWidth (lf, "Your icons") + 8, y0 + 382, 560 - textWidth (lf, "Your icons") - 8, 18), juce::Justification::centredLeft, true);
     for (auto& u : userIcons)
     {
         const bool current = icon && icon->kind == virt::IconRef::Kind::custom && icon->id == u.id;

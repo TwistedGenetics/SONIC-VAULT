@@ -102,6 +102,9 @@ struct ExportOptions
     QaOptions qa;                            // content limits: none set (owner question F-3)
     /** Owner question F-4 (provisional answer, easy to change): pack-QA errors block the export. */
     bool qaErrorsBlock = true;
+    /** D-62: samples whose file cannot be read now (PreparedExport::unavailable) refuse the export. True, by the person's own choice:
+     *  they are left out instead, and the plan, the manifest and the report say so. */
+    bool leaveOutUnavailable = false;
     /** False: plan and pack QA only, no pre-flight (nothing at any destination is touched, not even the case
      *  probe); the kit builder plans this way while the kit is edited. Such a preparation cannot be run. */
     bool preflightChecks = true;
@@ -138,6 +141,9 @@ struct PreparedExport
     std::optional<KitPlan> kit;                           // a kit's plan (pads to plan items) and its issues
     std::string packProjectUuid;                          // the pack project's node uuid when the scope is one (previews are kept for it)
     std::size_t copies = 0, conversions = 0, renders = 0, skipped = 0;
+    /** Samples whose file is not there now: the item's index, and why in plain words. Looked for on the disk, not only in the
+     *  library's last scan. They refuse the export (as pack QA errors), or are left out (ExportOptions::leaveOutUnavailable). */
+    std::map<std::size_t, std::string> unavailable;
     std::string profileName;                              // as shown
     /** Why the export cannot start, one line each (plan errors, pre-flight refusals, QA errors when they
      *  block); empty when it can. */

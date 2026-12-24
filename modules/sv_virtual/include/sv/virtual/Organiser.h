@@ -167,6 +167,10 @@ public:
     // ---- nodes --------------------------------------------------------------------------------------
     Result<NodeId> create (const NewNode& n);
     Result<void> rename (NodeId id, std::string_view name);
+    /** D-62: the name a person types for a node just made belongs to making it: the name goes into the step that
+        made the node, so that one Undo takes both back. Only while that step is the one undo() would revert and
+        nothing can be redone; else an ordinary rename, a step of its own. */
+    Result<void> nameNew (NodeId id, std::string_view name);
     Result<void> setDescription (NodeId id, std::optional<std::string> description);
     Result<void> setColour (NodeId id, std::optional<std::string> colour);
     Result<void> setIcon (NodeId id, std::optional<std::int64_t> iconId);

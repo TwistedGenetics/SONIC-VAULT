@@ -440,8 +440,10 @@ std::vector<OrgMenu::Item> nodeMenuItems (AppModel& model, std::int64_t node, No
         };
         items.push_back (move);
     }
-    if (v.exportNode && kind != virt::NodeKind::group)   // Stream F hook (D-51)
-        action ("ui.pack-project", juce::String::fromUTF8 ("Export\xE2\x80\xA6"), {}, [v, &model, node, name] { v.exportNode (node, name); });
+    // Stream F hook (D-51). A divider or a folder goes out as a pack, with everything in it (D-62).
+    const bool asPack = kind == virt::NodeKind::group || kind == virt::NodeKind::folder;
+    if (v.exportNode)
+        action ("ui.pack-project", juce::String::fromUTF8 (asPack ? "Export as sample pack\xE2\x80\xA6" : "Export\xE2\x80\xA6"), {}, [v, &model, node, name] { v.exportNode (node, name); });
     action ({}, "Duplicate " + juce::String (word), juce::String::fromUTF8 ("\xE2\x8C\x98" "D"), [v, &model, id]
     {
         model.organise ("Could not duplicate it", [&]() -> sv::Result<void> { auto r = model.organisation().duplicate (id); if (! r) return r.error(); return {}; });

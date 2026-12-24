@@ -204,6 +204,8 @@ struct GroupsSelfTest::Impl
     /** The whole tree and the rows of one list are drawn: how long, in ms. */
     double drawn (juce::Component& c) { juce::Image img (juce::Image::ARGB, c.getWidth(), c.getHeight(), true); juce::Graphics g (img); const auto a = nowMs(); c.paintEntireComponent (g, true); return nowMs() - a; }
     void steps();
+    void pluses (std::int64_t jungle, std::int64_t breaks, std::int64_t amen, std::int64_t pads, std::int64_t next, std::int64_t drums);
+    void springs (std::int64_t jungle, std::int64_t breaks, std::int64_t pads, std::int64_t next, std::int64_t drums, std::int64_t edited, std::int64_t variation);
     void collections (std::int64_t jungle, std::int64_t sample, std::int64_t variation);
     void large();
 };
@@ -293,6 +295,8 @@ void GroupsSelfTest::Impl::steps()
         check (asked == 1, "its plus adds a library, the way the File menu does");
         side.onAddLibrary = nullptr;
     });
+
+    pluses (jungle, breaks, amen, pads, next, drums);
 
     // open and closed, kept
     on ([&]
@@ -513,6 +517,8 @@ void GroupsSelfTest::Impl::steps()
     });
     rest();
 
+    springs (jungle, breaks, pads, next, drums, edited, variation);
+
     // ---- the closed panel
     int low = 0;
     on ([&] { click (in (tree(), { 80, 12 })); low = tree().getHeight(); check (! tree().isOpen() && low == tree().headingHeight(), "a click on the heading closes Groups to the heading"); over (file (s[7]), in (tree(), { 80, 14 })); });
@@ -586,6 +592,11 @@ void GroupsSelfTest::Impl::steps()
         click (rowAt (jungle), right);
         check (pick (u8 ("Icon\xE2\x80\xA6")) && open<ColourIconPopover>() != nullptr, "the menu opens colour and picture");
         auto* p = open<ColourIconPopover>();
+        snap ("groups-16-icon.png");
+        const auto advice = ColourIconPopover::pngAdviceText();
+        check (advice.contains (u8 ("512 \xC3\x97 512")) && advice.contains ("transparent") && advice.contains ("8192") && advice.contains ("20 MB")
+                   && textWidth (theme().fontPx (14.5f, Weight::medium), advice) <= 560 - 8 - textWidth (theme().fontPx (14.5f, Weight::semibold), "Your icons"),
+               "it says what a good PNG is, and the limits, in one line that fits: " + advice.toStdString());
         check (p != nullptr && press (*p, "Remove icon") && iconOf (jungle).empty(), "the picture can be taken away: the standard one is back");
         if (p != nullptr) (void) press (*p, "Done");
     });
@@ -635,9 +646,250 @@ void GroupsSelfTest::Impl::steps()
             {
                 const auto name = std::to_string (w) + "x" + std::to_string (h) + "-" + std::to_string (percent);
                 snap ("groups-" + name + ".png", (float) percent / 100.0f);
-                check (tree().treeArea().getHeight() >= 60 && tree().getWidth() >= 170 && tree().partsApart(), "at " + name + " %: the tree has room, and in each row name, count and dots do not touch (" + std::to_string (tree().getWidth()) + " x " + std::to_string (tree().treeArea().getHeight()) + ")");
+                check (tree().treeArea().getHeight() >= 60 && tree().getWidth() >= 170 && tree().partsApart(), "at " + name + " %: the tree has room, and in each row name, count, plus and dots do not touch (" + std::to_string (tree().getWidth()) + " x " + std::to_string (tree().treeArea().getHeight()) + ")");
             });
         }
+}
+
+/** Stands where the editor's tile is: a drag with the tile's own data, begun by the mouse and carried by the window as the editor's is. */
+struct TileStandIn final : juce::Component
+{
+    juce::var data;
+    void paint (juce::Graphics& g) override { g.fillAll (theme().colour (C::raised)); }
+    void mouseDrag (const juce::MouseEvent&) override
+    {
+        if (auto* c = juce::DragAndDropContainer::findParentDragContainerFor (this); c != nullptr && ! c->isDragAndDropActive())
+            c->startDragging (data, this, juce::ScaledImage (juce::Image (juce::Image::ARGB, 8, 8, true)), true);
+    }
+};
+
+/** D-62 item 3: closed dividers and folders open while something is held over them, whatever is dragged. */
+void GroupsSelfTest::Impl::springs (std::int64_t jungle, std::int64_t breaks, std::int64_t pads, std::int64_t next, std::int64_t drums, std::int64_t edited, std::int64_t variation)
+{
+    using Kind = virt::ItemRef::Kind;
+    auto listRow = [&] (ListId l, int row) { auto& b = l == ListId::groups ? main->groupsBrowser() : main->browser(); return in (b, b.boundsOfRow (row).getCentre()); };
+    std::string before;
+    auto shut = [&] { for (auto n : { next, drums, jungle }) (void) m->organisation().setCollapsed (virt::NodeId { n }, true); m->rebuildTree(); };
+    /** Held over the closed divider, then over the closed folder in it, nothing let go. Says how long each took. */
+    auto wayIn = [&] (const std::string& what, const std::function<void (juce::Point<float>)>& to)
+    {
+        double at = 0;
+        on ([&] { to (rowAt (next)); at = nowMs(); });
+        rest (450);
+        check (ask ([&] { return ! shown (drums); }), what + " held over a closed divider: still closed after 0.45 s, so that passing over it opens nothing");
+        const bool first = until ([&] { return shown (drums); }, 3000);
+        const double one = nowMs() - at;
+        on ([&] { to (rowAt (drums)); at = nowMs(); });
+        const bool second = until ([&] { return shown (edited); }, 3000);
+        const double two = nowMs() - at;
+        check (first && second && one >= 700 && two >= 700, what + ": the divider opens, then the closed folder in it (" + std::to_string ((int) one) + " and " + std::to_string ((int) two) + " ms)");
+        check (ask ([&] { return closed (next) && closed (drums); }), "(for the drag only)");
+    };
+    auto held1 = [&] (juce::Point<float> p) { glide (p, left); };
+    auto after = [&] (const std::string& what, const std::function<bool()>& there)
+    {
+        check (until (there, 2000), what + ", let go in the folder inside: it is there");
+        on ([&]
+        {
+            check (! closed (next) && ! closed (drums) && shown (edited) && closed (jungle), "the way there stays open; the other divider stays closed");
+            while (stored() != before && m->canUndo()) m->undo();
+            check (stored() == before, "(one step back)");
+        });
+        settle();
+        rest (300);                                                        // JUCE keeps the image of the last drag for a moment
+    };
+
+    // several samples of the library
+    std::vector<std::int64_t> two;
+    on ([&]
+    {
+        before = stored();
+        main->browser().setScrollPosition (0);
+        click (listRow (ListId::library, 1));
+        event (listRow (ListId::library, 0), cmd); event (hand, left | cmd); event (hand, cmd); event (hand, 0);
+    });
+    settle();
+    on ([&] { shut(); { const AppModel::ListScope l (*m, ListId::library); for (const auto& r : m->selection().items()) two.push_back (r.id); } check (two.size() == 2, "(two samples selected)"); event (listRow (ListId::library, 1), 0); event (hand, left); });
+    wayIn ("two samples", held1);
+    on ([&] { glide (rowAt (edited), left); });
+    rest (80);
+    on ([&] { check (tree().dropText().startsWith ("Add 2 samples to Edited"), "the words say where: " + tree().dropText().toStdString()); snap ("groups-14-opened-two.png"); event (hand, 0); });
+    after ("two samples", [&] { const auto r = refs (edited); int n = 0; for (auto id : two) for (const auto& x : r) n += x == virt::ItemRef { Kind::sample, id }; return n == 2; });
+
+    // an edited sample, from a Groups folder
+    on ([&] { click (rowAt (jungle)); if (closed (jungle)) click (in (tree(), tree().chevronOf (jungle).toFloat())); click (rowAt (breaks)); });
+    settle();
+    on ([&] { click (listRow (ListId::groups, 2)); });
+    settle();
+    on ([&] { shut(); event (listRow (ListId::groups, 2), 0); event (hand, left); });
+    wayIn ("an edited sample", held1);
+    on ([&] { glide (rowAt (edited), left); });
+    rest (80);
+    on ([&] { event (hand, 0); });
+    after ("the edited sample", [&] { const auto r = refs (edited); return std::find (r.begin(), r.end(), virt::ItemRef { Kind::virtualSample, variation }) != r.end(); });
+
+    // the editor's tile
+    TileStandIn tile;
+    std::int64_t token = 0, where = 0;
+    const auto was = tree().onEditorTileDropped;
+    const auto wasTo = tree().onEditorTileTo;
+    on ([&]
+    {
+        auto* o = new juce::DynamicObject();
+        o->setProperty ("sonicVaultEditorTile", 7); o->setProperty ("virtualId", (juce::int64) 0); o->setProperty ("name", "Amen up 3"); o->setProperty ("unsaved", true);
+        tile.data = juce::var (o);
+        tree().onEditorTileTo = nullptr;
+        tree().onEditorTileDropped = [&] (std::int64_t a, std::int64_t b) { token = a; where = b; };
+        shut();
+        const auto b = main->getLocalArea (&main->browser(), main->browser().getLocalBounds());
+        tile.setBounds (b.getCentreX() - 60, b.getCentreY() - 20, 120, 40);
+        main->addAndMakeVisible (tile);
+        event (tile.getBounds().toFloat().getCentre(), 0); event (hand, left);
+    });
+    wayIn ("the editor's tile", held1);
+    on ([&] { glide (rowAt (edited), left); });
+    rest (80);
+    on ([&] { event (hand, 0); });
+    after ("the tile", [&] { return token == 7 && where == edited; });
+    on ([&] { main->removeChildComponent (&tile); tree().onEditorTileDropped = was; tree().onEditorTileTo = wasTo; });
+
+    // a folder of the tree
+    on ([&]
+    {
+        shut();
+        (void) m->organisation().setCollapsed (virt::NodeId { jungle }, false); m->rebuildTree();
+        event (rowAt (pads), 0); event (hand, left);
+    });
+    wayIn ("a folder", held1);
+    on ([&] { glide (rowAt (edited), left); event (hand, 0); (void) m->organisation().setCollapsed (virt::NodeId { jungle }, true); m->rebuildTree(); });
+    after ("the folder", [&] { return kids (edited) == std::vector<std::int64_t> { pads }; });
+
+    // opened on the way and not used: closed again; and Escape
+    on ([&]
+    {
+        shut();
+        (void) m->organisation().setCollapsed (virt::NodeId { jungle }, false); m->rebuildTree();
+        event (rowAt (pads), 0); event (hand, left); glide (rowAt (next), left);
+    });
+    (void) until ([&] { return shown (drums); }, 3000);
+    on ([&] { glide (rowAt (breaks), left); event (hand, 0); });
+    rest();
+    on ([&]
+    {
+        check (kids (breaks).back() == pads && closed (next) && ! shown (drums), "let go in another folder: the divider opened on the way closes again");
+        m->undo();
+        shut();
+        (void) m->organisation().setCollapsed (virt::NodeId { jungle }, false); m->rebuildTree();
+        event (rowAt (pads), 0); event (hand, left); glide (rowAt (next), left);
+    });
+    (void) until ([&] { return shown (drums); }, 3000);
+    on ([&] { key (juce::KeyPress::escapeKey); event (hand, 0); check (! shown (drums) && closed (next) && stored() == before, "Escape: it closes, and nothing has moved"); });
+
+    // slowly, a pixel at a time: the next one opens as well
+    on ([&] { shut(); (void) m->organisation().setCollapsed (virt::NodeId { jungle }, false); m->rebuildTree(); event (rowAt (pads), 0); event (hand, left); glide (rowAt (next), left); });
+    (void) until ([&] { return shown (drums); }, 3000);
+    on ([&] { const auto to = rowAt (drums); while (hand.y < to.y) event (hand.translated (0, 1), left); });
+    check (until ([&] { return shown (edited); }, 3000), "moved on slowly, one point at a time: the folder below opens as well");
+    on ([&]
+    {
+        key (juce::KeyPress::escapeKey); event (hand, 0);
+        for (auto n : { jungle, next, drums }) (void) m->organisation().setCollapsed (virt::NodeId { n }, false);
+        m->rebuildTree();
+        check (stored() == before, "(nothing has moved)");
+        click (rowAt (breaks));
+    });
+    settle();
+}
+
+/** D-62 item 1: the plus of every divider and folder. */
+void GroupsSelfTest::Impl::pluses (std::int64_t jungle, std::int64_t breaks, std::int64_t amen, std::int64_t pads, std::int64_t next, std::int64_t drums)
+{
+    using K = virt::NodeKind;
+    const auto plus = [&] (std::int64_t n) { (void) tree().scrollToRow (n); return in (tree(), tree().plusOf (n).toFloat()); };
+    std::string before;
+    std::size_t steps = 0;
+    std::int64_t held = 0;
+    on ([&]
+    {
+        held = node (K::collection, "Best of June", jungle);
+        m->rebuildTree();
+        bool all = true;
+        for (auto n : { jungle, breaks, amen, pads, next, drums }) { (void) tree().scrollToRow (n); all = all && tree().plusOf (n) != juce::Point<int>() && tree().rowBounds (n).contains (tree().plusOf (n)); }
+        (void) tree().scrollToRow (held);
+        check (all && shown (held) && tree().plusOf (held) == juce::Point<int>(), "every divider and folder has a plus on its row; a collection, which holds no folders, has none");
+        check (tree().partsApart(), "and the plus touches neither the name, the count nor the dots");
+        m->undo();
+        before = stored(); steps = m->organisation().undoCount();
+        click (rowAt (pads));                                              // something else is chosen
+        event (plus (next), 0);
+    });
+    settle();
+    on ([&]
+    {
+        snap ("groups-13-plus.png");
+        check (tree().tipAt (tree().plusOf (next)) == u8 ("New folder in \xE2\x80\x9CNext Track\xE2\x80\x9D") && tree().tipAt (tree().plusOf (pads)) == u8 ("New folder in \xE2\x80\x9CPads\xE2\x80\x9D (\xE2\x87\xA7\xE2\x8C\x98N)"),
+               "the tooltip names the place, and for the chosen row the keys (" + tree().tipAt (tree().plusOf (pads)).toStdString() + ")");
+        click (plus (next));
+        check (tree().renameField() != nullptr && kids (next).size() == 2 && kids (pads).empty(), "a click on a divider's plus makes a folder in that divider, not in what is chosen, and asks for its name");
+        type ("Tops"); key (juce::KeyPress::returnKey);
+    });
+    rest();
+    on ([&]
+    {
+        const auto k = kids (next);
+        check (k.size() == 2 && nameOf (k[1]) == "Tops" && tree().chosen() == k[1] && shown (k[1]), "named, shown and chosen");
+        check (m->organisation().undoCount() == steps + 1, "making and naming it are one undo step");
+        m->undo();
+        check (stored() == before, "one Undo takes it back, name and all");
+        m->redo();
+        check (kids (next).size() == 2 && nameOf (kids (next)[1]) == "Tops", "Redo brings it back with its name");
+        m->undo();
+        // a folder in a closed folder in a closed divider: the way to it opens
+        (void) m->organisation().setCollapsed (virt::NodeId { drums }, true);
+        m->rebuildTree();
+    });
+    rest();
+    const auto edited = ask ([&] { return kids (drums).size() == 1; });
+    on ([&]
+    {
+        check (edited && closed (drums), "(a closed folder)");
+        click (plus (drums));
+        type ("Kicks"); key (juce::KeyPress::returnKey);
+    });
+    rest();
+    on ([&]
+    {
+        const auto k = kids (drums);
+        check (k.size() == 2 && nameOf (k[1]) == "Kicks" && ! closed (drums) && shown (k[1]), "a closed folder's plus opens it and makes the folder inside");
+        m->undo();
+        click (plus (amen));
+        key (juce::KeyPress::escapeKey);
+    });
+    rest();
+    on ([&]
+    {
+        const auto k = kids (amen);
+        check (k.size() == 1 && nameOf (k[0]) == "New folder", "deeper too; Escape keeps the first name");
+        m->undo();
+        check (stored() == before, "(and Undo)");
+        event (plus (pads), 0); event (hand, left); glide (rowAt (next), left); event (hand, 0);
+        check (stored() == before && ! tree().dropText().isNotEmpty(), "pressed and let go elsewhere, the plus makes nothing and drags nothing");
+        click (plus (pads), left, 2);
+        check (kids (pads).size() == 1 && tree().renameField() != nullptr, "a double-click makes one folder, not two, and its name is asked for");
+        type ("Warm"); key (juce::KeyPress::returnKey);
+    });
+    rest();
+    on ([&]
+    {
+        check (kids (pads).size() == 1 && nameOf (kids (pads)[0]) == "Warm", "(named)");
+        while (stored() != before && m->canUndo()) m->undo();
+        check (stored() == before, "(and back)");
+        click (plus (jungle), right);                                      // the other button anywhere on the row is the menu
+        check (open<OrgMenu>() != nullptr && stored() == before, "the right button on the plus is the row's menu");
+        key (juce::KeyPress::escapeKey);
+        click (rowAt (breaks));
+    });
+    settle();
 }
 
 /** The Collections tab: everything that is not a divider's folder, also what is inside dividers. */
@@ -788,8 +1040,67 @@ void GroupsSelfTest::Impl::large()
             if (width == 174) { juce::Image img (juce::Image::ARGB, t.getWidth(), t.getHeight(), true); { juce::Graphics g (img); t.paintEntireComponent (g, true); }
                                 juce::File file (juce::String::fromUTF8 (pathToUtf8 (out / "groups-narrow.png").c_str())); file.deleteFile(); juce::FileOutputStream f (file); juce::PNGImageFormat().writeImageToStream (img, f); }
             t.setBounds (was);
-            check (apart, "5,000 rows up to 10 deep at a width of " + std::to_string (width) + ": name, count and dots do not touch");
+            check (apart, "5,000 rows up to 10 deep at a width of " + std::to_string (width) + ": name, count, plus and dots do not touch");
         }
+    });
+    // D-62: a closed folder at the lower edge opens, the rows move, and what was aimed at stays the target; then the edges scroll.
+    std::int64_t low = 0;
+    float scrolledTo = 0;
+    std::string whole;
+    on ([&]
+    {
+        auto& t = tree();
+        (void) m->organisation().setCollapsed (virt::NodeId { 102 }, true);
+        m->rebuildTree();
+        (void) t.scrollToRow (103); (void) t.scrollToRow (112);
+        t.scrollBar().setCurrentRangeStart (0, juce::sendNotificationSync);
+        // the closed folder (with nine in it) as the last row that is wholly in view
+        const auto a = t.treeArea();
+        while (t.rowBounds (102).isEmpty()) t.scrollBar().setCurrentRangeStart (t.scrollBar().getCurrentRangeStart() + 20, juce::sendNotificationSync);
+        t.scrollBar().setCurrentRangeStart (t.scrollBar().getCurrentRangeStart() + t.rowBounds (102).getBottom() - a.getBottom() + 24, juce::sendNotificationSync);
+        whole = stored();
+        const auto r = t.rowBounds (102), from = t.rowBounds (100);
+        check (! r.isEmpty() && ! from.isEmpty() && r.getBottom() <= a.getBottom() - 22, "(a closed folder near the lower edge)");
+        event (in (t, from.toFloat().getCentre()), 0); event (hand, left); glide (in (t, r.toFloat().getCentre()), left);
+        scrolledTo = (float) t.scrollBar().getCurrentRangeStart();
+        low = 102;
+    });
+    check (until ([&] { return tree().rowCount() == 5000; }, 3000), "it opens");
+    rest (200);
+    on ([&]
+    {
+        auto& t = tree();
+        const auto r = t.rowBounds (low);
+        check (t.scrollBar().getCurrentRangeStart() > scrolledTo + 20 && shown (105), "and the rows move up to show what is in it");
+        check (! r.contains (t.getLocalPoint (main.get(), hand).toInt()), "(the pointer is over another row now)");
+        check (t.dropText().contains (juce::String (nameOf (low))), "what a drop does has not changed: " + t.dropText().toStdString());
+        snap ("groups-15-rows-moved.png");
+        event (hand, 0);
+        const auto parent = m->organisation().node (virt::NodeId { 100 })->parent;
+        check (parent && parent->value == low, "let go without moving: it is in the folder that was aimed at (" + (parent ? nameOf (parent->value) : std::string ("top")) + ")");
+        m->undo();
+        check (stored() == whole, "(and back)");
+        t.scrollBar().setCurrentRangeStart (4000, juce::sendNotificationSync);
+        const auto a = t.treeArea();
+        event (in (t, a.toFloat().getCentre()), 0); event (hand, left);
+        glide (in (t, { a.getCentreX() * 1.0f, a.getBottom() - 6.0f }), left);
+    });
+    rest (600);
+    double down = 0;
+    on ([&]
+    {
+        auto& t = tree();
+        down = t.scrollBar().getCurrentRangeStart();
+        check (down > 4030, "held at the lower edge, the list scrolls down (" + std::to_string ((int) down - 4000) + " points in 0.6 s)");
+        const auto a = t.treeArea();
+        glide (in (t, { a.getCentreX() * 1.0f, a.getY() + 6.0f }), left);
+    });
+    rest (600);
+    on ([&]
+    {
+        check (tree().scrollBar().getCurrentRangeStart() < down - 30, "and at the upper edge up");
+        key (juce::KeyPress::escapeKey); event (hand, 0);
+        check (stored() == whole, "Escape: nothing has moved");
     });
     bring ([&] { return selftest::Target { main.get(), rowAt (55) }; });
     on ([&]
