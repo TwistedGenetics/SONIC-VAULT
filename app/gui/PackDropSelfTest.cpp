@@ -305,6 +305,10 @@ struct PackDropSelfTest::Impl final : private juce::Timer
 
     void nameSteps()
     {
+        // From here on the lower part of the window is used too: as low as the display allows. A window of a fixed size keeps its size on macOS,
+        // and what lies below the display is out of the mouse's reach there (run 283: Cancel and Export at y 903 of 768).
+        now ([this] { window->setContentComponentSize (1440, std::min (900, selftest::usableDisplay().getHeight() - selftest::titleBar - 4)); window->setTopLeftPosition (selftest::usableDisplay().getPosition()); });
+        pause (300);
         now ([this]
         {
             destination = out / "exports";

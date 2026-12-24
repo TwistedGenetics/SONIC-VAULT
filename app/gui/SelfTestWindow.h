@@ -2,7 +2,9 @@
 // What the app's self-tests need of the system they run on, and nothing of the app: the keyboard, the display's room, and whether the
 // mouse reaches a place. Written after run 281 on GitHub's Mac (display 1024 x 768, 1024 x 677 of it free), where
 //  - a process started from a shell is not the active app, so nothing typed arrives until it is made so;
-//  - a window with a title bar is never taller than the display below the menu bar (content 716 there; its width is left alone);
+//  - a window with a title bar that can be resized is never taller than the display below the menu bar (content 716 there; its width is
+//    left alone); one of a fixed size keeps it, and its lower part is out of reach (run 283);
+//  - a window is shown, raised and taken away by the system a little after the call: what follows waits for it;
 //  - JUCE asks the system which window lies under the pointer, so a press beyond the display, or under another window, reaches nothing.
 // SV_SELFTEST_DISPLAY="1024x768,23,68" (width x height, menu bar, Dock) makes any system behave like that; only self-tests read it.
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -62,7 +64,8 @@ public:
         const float k = c.getDesktopScaleFactor();
         const int tallest = (int) ((float) (pretended()->h - pretended()->menuBar - titleBar) / k), top = (int) std::ceil ((float) (pretended()->menuBar + titleBar) / k);
         const auto b = c.getBounds();
-        const auto held = b.withY (std::max (b.getY(), top)).withHeight (std::min (b.getHeight(), tallest));
+        const auto* w = dynamic_cast<const juce::ResizableWindow*> (&c);
+        const auto held = b.withY (std::max (b.getY(), top)).withHeight (w != nullptr && w->isResizable() ? std::min (b.getHeight(), tallest) : b.getHeight());
         if (held != b) c.setBounds (held);
     }
 private:

@@ -178,6 +178,20 @@ struct SaveAndAddSelfTest::Impl
         std::fflush (stdout);
         ++notRun;
     }
+    /** f is true and stays so for 300 ms, as long as a person needs at least to see it and act: a system tells a window in messages of its own
+        that it has the keyboard, on Linux also some time after it has it. */
+    bool steady (const std::function<bool()>& f, const std::string& what)
+    {
+        for (int tries = 0; tries < 20; ++tries)
+        {
+            if (! until (f, what)) return false;
+            bool held = true;
+            for (int i = 0; i < 20 && held; ++i) { juce::Thread::sleep (15); auto ok = std::make_shared<bool> (false); on ([f, ok] { *ok = f(); }); held = *ok; }
+            if (held) return true;
+        }
+        check (false, "not for 300 ms without a break: " + what);
+        return false;
+    }
     void settle() { (void) until ([this] { return ! m->scanRunning() && ! m->countsBusy(); }, "the counts", 60000); juce::Thread::sleep (60); }
 
     // ---- hands ------------------------------------------------------------------------------------------------------------
@@ -503,9 +517,10 @@ void SaveAndAddSelfTest::Impl::steps()
     on ([&] { rowsBefore = rows(); tileOntoDivider(); });
     if (until ([&] { return folderQuestion() != nullptr; }, "the question for the folder's name"))
     {
+        const bool asked = steady ([&] { return folderQuestion() != nullptr && inFront (*folderQuestion()); }, "the question in front");
         on ([&]
         {
-            check (inFront (*folderQuestion()), "the question is in front, also of an editor in a window of its own");
+            check (asked, "the question is in front, also of an editor in a window of its own");
         });
         if (docks) keyboard (false);
         on ([&] { check (rows() == rowsBefore, "the tile on a divider: the folder's name is asked for, and nothing is made or saved yet"); check (press (*folderQuestion(), "Cancel"), "(Cancel)"); });
@@ -675,7 +690,7 @@ void SaveAndAddSelfTest::Impl::steps()
                 tileOntoDivider();
             });
             if (! until ([&] { return folderQuestion() != nullptr; }, "the question, for " + how)) continue;
-            const bool asked = until ([&] { auto* f = questionField(); return f != nullptr && inFront (*folderQuestion()) && f->hasKeyboardFocus (true) && w.window->getPeer()->isFocused(); }, "the question in front, with the keyboard, for " + how);
+            const bool asked = steady ([&] { auto* f = questionField(); return f != nullptr && inFront (*folderQuestion()) && f->hasKeyboardFocus (true) && w.window->getPeer()->isFocused(); }, "the question in front, with the keyboard, for " + how);
             on ([&]
             {
                 if (! asked)
@@ -691,7 +706,7 @@ void SaveAndAddSelfTest::Impl::steps()
             if (create)      // the window told late that it is in front: the keyboard goes to the window itself, and comes back to the field
             {
                 on ([&] { w.window->grabKeyboardFocus(); });
-                const bool kept = until ([&] { auto* f = questionField(); return f != nullptr && f->hasKeyboardFocus (true); }, "the keyboard back in the question's field, for " + how, 3000);
+                const bool kept = steady ([&] { auto* f = questionField(); return f != nullptr && f->hasKeyboardFocus (true); }, "the keyboard back in the question's field, for " + how);
                 on ([&]
                 {
                     auto* f = questionField();
@@ -719,7 +734,7 @@ void SaveAndAddSelfTest::Impl::steps()
                 if (keys) key (q, juce::KeyPress (create ? juce::KeyPress::returnKey : juce::KeyPress::escapeKey));
                 else check (press (q, create ? "Create and add" : "Cancel"), "(" + how + ")");
             });
-            const bool back = until ([&] { return folderQuestion() == nullptr && editor() != nullptr && inFront (ew()) && editor()->getPeer()->isFocused(); }, "the editor in front again, after " + how);
+            const bool back = steady ([&] { return folderQuestion() == nullptr && editor() != nullptr && inFront (ew()) && editor()->getPeer()->isFocused(); }, "the editor in front again, after " + how);
             on ([&]
             {
                 if (create)
@@ -795,10 +810,19 @@ void SaveAndAddSelfTest::Impl::steps()
             const auto r = m->identityAt (rowNamed (G, "Amen third", true));
             check (w.main->groupsBrowser().isShowing() && m->selection().size() == 1 && r && m->selection().contains (*r), docks ? "\"Show it there\": the editor closes, the folder shows below, the new sample is chosen"
                                                                                                                                      : "\"Show it there\": the main window comes forward, the folder shows below, the new sample is chosen; the editor keeps its window");
-            if (! docks) check (w.window->contains (w.window->getLocalPoint (&w.main->groupsBrowser(), w.main->groupsBrowser().getLocalBounds().getCentre())), "(the folder's list is not under the editor)");
             snap ("save-add-6-shown.png");
-            if (! docks) editor()->closeButtonPressed();
         });
+    if (! docks)
+    {
+        const bool forward = steady ([&] { return selftest::placeOn (w.main->groupsBrowser()).has_value(); }, "the main window to come forward");
+        on ([&]
+        {
+            auto& b = w.main->groupsBrowser();
+            if (! forward) std::printf ("%s", selftest::windowsAt (b.localPointToGlobal (b.getLocalBounds().toFloat().getCentre()), w.window.get()).text.c_str());
+            check (forward, "(the folder's list is not under the editor)");
+            if (editor() != nullptr) editor()->closeButtonPressed();
+        });
+    }
     (void) until ([&] { return w.editors().empty(); }, "the editor to close");
     keyboard (false);
 
@@ -1179,10 +1203,16 @@ void SaveAndAddSelfTest::Impl::steps()
             alert->setBounds (at.x - 130, at.y - 90, 260, 180);
             alert->addToDesktop (juce::ComponentPeer::windowIgnoresKeyPresses);
             alert->setVisible (true);
-            check (! selftest::reached (*w.window, w.window->getLocalPoint (t.c, *t.at)), "(a row lies under something that stays in front)");
         });
+        const auto reachesRow = [&] { const auto t = row(); return selftest::reached (*w.window, w.window->getLocalPoint (t.c, *t.at)); };
+        const bool covered = steady ([&] { return ! reachesRow(); }, "something in front of the row");
+        juce::Point<int> placeWas;
+        on ([&] { check (covered, "(a row lies under something that stays in front)"); placeWas = w.window->getPosition(); });
         bring (row);
-        on ([&] { const auto t = row(); check (selftest::reached (*w.window, w.window->getLocalPoint (t.c, *t.at)), "the window is moved aside from it, and the mouse reaches the row"); alert.reset(); });
+        const bool aside = steady (reachesRow, "the row beside it");
+        on ([&] { check (aside, "the window is moved aside from it, and the mouse reaches the row"); alert.reset(); w.window->setTopLeftPosition (placeWas); });
+        const bool gone = steady (reachesRow, "the row again where it was");
+        on ([&] { check (gone, "(taken away again, nothing lies over the row)"); });
     }
     keyboard (false);
     bring ([&] { return selftest::Target { &list (L), this->inView (list (L), rowNamed (L, "Amen_170", false)) }; });
@@ -1213,8 +1243,10 @@ void SaveAndAddSelfTest::Impl::steps()
             });
         });
         check (made, "5,000 folders in 50 dividers are made");
-        doubleClickRow (L, rowNamed (L, "Amen_170", false));
     });
+    settle();                                                                // the click in a step of its own, after the system has caught up
+    bring ([&] { return selftest::Target { &list (L), this->inView (list (L), rowNamed (L, "Amen_170", false)) }; });
+    on ([&] { doubleClickRow (L, rowNamed (L, "Amen_170", false)); });
     if (until ([&] { return editor() != nullptr; }, "the editor beside 5,000 folders"))
         on ([&]
         {
