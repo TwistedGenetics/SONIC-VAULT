@@ -146,6 +146,7 @@ void EditorHost::dockAreaChanged()
 
 void EditorHost::bringForward()
 {
+    model.stopBrowserSound();            // D-62
     if (! docked()) { toFront (true); return; }
     if (auto* top = dockView->getTopLevelComponent()) top->toFront (true);
     window.grabKeyboardFocus();
@@ -163,6 +164,10 @@ void EditorHost::showPlacement()
 void EditorHost::globalFocusChanged (juce::Component* focused)
 {
     if (docked() && focused != nullptr && focused->getTopLevelComponent() == dockView->getTopLevelComponent()) midiTarget = this;
+    if (focused == nullptr) return;
+    const bool inside = docked() && (focused == dockView.get() || dockView->isParentOf (focused));
+    if (inside && ! focusInside) model.stopBrowserSound();       // D-62: back from another part of the app, such as the duplicate review
+    focusInside = inside;
 }
 
 // ------------------------------------------------------------------------------------------ Save & Add

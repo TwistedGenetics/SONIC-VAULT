@@ -3032,7 +3032,7 @@ void AuditionBar::paint (juce::Graphics& g)
 void AuditionBar::mouseUp (const juce::MouseEvent& e)
 {
     if (transportButton (0).contains (e.position)) model.togglePlay();
-    else if (transportButton (1).contains (e.position)) model.stop();
+    else if (transportButton (1).contains (e.position)) model.stopPressed();
     else if (transportButton (2).contains (e.position)) model.setLoop (! model.looping());
     repaint();
 }

@@ -2254,6 +2254,11 @@ public:
                 for (auto& e : safe->editors) e->dockAreaChanged();
             });
         };
+        model.editorTransport = [this] (bool toggle)       // D-62: the strip below an editor inside this window is that editor's
+        {
+            for (auto& e : editors) if (e->docked()) { if (toggle) e->togglePlay(); else e->stopPlaying(); return true; }
+            return false;
+        };
         content->onChosenBehindEditor = [this]
         {
             for (auto& e : editors) if (e->docked()) e->editorWindow().showHint ("The lists show it when you close the sample editor.");
@@ -2273,6 +2278,7 @@ public:
     }
     ~MainWindow() override
     {
+        model.editorTransport = nullptr;
         editors.clear();
         health.reset();
         duplicateReview.reset();
@@ -2873,6 +2879,7 @@ private:
         // A second request while the first is still decoding (two quick double-clicks) opens one editor, not two.
         const auto key = std::make_pair (id, virtualId.value_or (0));
         if (! opening.insert (key).second) return;
+        model.stopBrowserSound();       // D-62: at once, not when the file has been decoded
         juce::Component::SafePointer<MainWindow> safe (this);
         EditorHost::openAsync (model, id, [safe, key] (std::unique_ptr<EditorHost> host, std::string error)
         {

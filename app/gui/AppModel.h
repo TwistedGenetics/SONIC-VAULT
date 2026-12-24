@@ -725,6 +725,18 @@ public:
     void auditionSelected();
     void togglePlay();
     void stop();
+    /** D-62 (SV-BETA-002): the sounds of the lists, of Play in order, of the Similar tab and of the duplicate review end: what sounds, and what
+        is still being loaded or rendered. The sample editor calls it when a person comes to it; an editor's own sound goes on. */
+    void stopBrowserSound();
+    /** How often that has happened (Play in order ends with it). */
+    std::uint64_t browserStops() const { return browserSerial; }
+    /** While an editor covers the lists, the strip below it plays that editor's sound, not the original that is chosen behind it (Main.cpp).
+        toggle: Play, or Stop when something sounds; else Stop. False: no editor there. */
+    std::function<bool (bool toggle)> editorTransport;
+    /** The strip's Stop. */
+    void stopPressed() { if (! editorTransport || ! editorTransport (false)) stop(); }
+    /** What was given to the engine last, in words, for the health report. */
+    const std::string& playedLast() const { return lastPlayed; }
     void setLoop (bool l) { loop = l; engine.setLoop (l); notify (onTransport); }
     bool looping() const { return loop; }
     void setVolume (float v) { volume = v; engine.setVolume (v); }
@@ -756,24 +768,30 @@ public:
     void startUrgent (std::function<void()> job) { startWorker (std::move (job), true); }
     std::shared_ptr<const std::atomic<bool>> aliveFlag() const { return alive; }
     bool canAudition() const { return audioAvailable(); }
-    void playEditorClip (engine::ClipPtr clip, bool loopIt, std::int64_t startFrame = 0)   // startFrame: Stream F hook (D-51), the previews' A/B switch
+    void playEditorClip (engine::ClipPtr clip, bool loopIt, std::int64_t startFrame = 0, const char* what = "an export preview")   // startFrame: Stream F hook (D-51), the previews' A/B switch
     {
         if (! clip || ! audioAvailable()) return;
+        dropPendingBrowserSounds();                              // one that is still being loaded must not replace it
+        browserSounds = false;
+        lastPlayed = what;
         engine.play (std::move (clip), loopIt, startFrame);
         notify (onTransport);
     }
     /** ADR-0038: another render of the sound that plays, from the same place of it (AuditionEngine::exchange). */
-    void exchangeEditorClip (engine::ClipPtr clip, bool loopIt, std::int64_t startFrame)
+    void exchangeEditorClip (engine::ClipPtr clip, bool loopIt, std::int64_t startFrame, const char* what)
     {
         if (! clip || ! audioAvailable()) return;
+        lastPlayed = what;
         engine.exchange (std::move (clip), loopIt, startFrame);
         notify (onTransport);
     }
     /** P-11 (GUI-DEVIATIONS K-1, K-2): the editor's keyboard plays on the engine's note voices, beside the
         single sound above (which these never stop or replace): `key` is the caller's (one voice per key),
         `gain` linear (AuditionEngine::velocityGain). False when there is no output or the clip is refused. */
-    bool playEditorNote (int key, engine::ClipPtr clip, float gain, bool loopIt)
+    bool playEditorNote (int key, engine::ClipPtr clip, float gain, bool loopIt, const char* what)
     {
+        dropPendingBrowserSounds();
+        lastPlayed = what;
         return clip && audioAvailable() && engine.noteOn (key, std::move (clip), gain, loopIt);
     }
     void releaseEditorNote (int key) { engine.noteOff (key); }
@@ -958,6 +976,12 @@ private:
     VirtualSource lastVirtualSource;  // the source decoded last (the slices of one break share it), when small
     static constexpr std::size_t virtualSourceBudget = 64u << 20;
     std::string playProblem, playPending;
+    // D-62: whose sound the engine was given last, and the lists' requests up to now
+    void playBrowserClip (engine::ClipPtr clip, const char* what);
+    void dropPendingBrowserSounds();
+    std::uint64_t browserSerial = 0, browserRequests = 0;
+    bool browserSounds = false;
+    std::string lastPlayed = "nothing yet";
     std::thread simulatedOutput;      // Options::simulatedAudio
     std::atomic<bool> simulatedRunning { false };
     bool audioAvailable() const { return devices != nullptr || simulatedRunning.load(); }

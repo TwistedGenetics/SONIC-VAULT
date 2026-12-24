@@ -4018,6 +4018,7 @@ void OrderPlayer::start()
     const auto& m = model.manualInfo();
     if (! m || ! model.manualOrder()) return;
     node = m->node;
+    stops = model.browserStops();
     if (! play (std::max (0, model.selectedIndex()))) { stop(); return; }
     startTimer (40);
 }
@@ -4035,8 +4036,9 @@ void OrderPlayer::stop()
 void OrderPlayer::timerCallback()
 {
     const auto& m = model.manualInfo();
-    // The person moved on (another source, another row, or the sorted view): the player stops, the sound plays on.
-    if (! m || ! model.manualOrder() || m->node != node || model.selectedIndex() != index)
+    // The person moved on (another source, another row, or the sorted view): the player stops, the sound plays on. Or to the sample
+    // editor, which has ended the sound (D-62): nothing more starts by itself.
+    if (model.browserStops() != stops || ! m || ! model.manualOrder() || m->node != node || model.selectedIndex() != index)
     {
         stopTimer(); node = 0; index = -1;
         if (onChange) onChange();

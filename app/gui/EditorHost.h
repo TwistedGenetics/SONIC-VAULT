@@ -80,6 +80,9 @@ public:
     void giveUpDock() { leaveDock(); }
     /** To the front, wherever it is. */
     void bringForward();
+    /** Play as the window's button does, or Stop when something sounds (D-62: the main window's strip, for an editor inside it). */
+    void togglePlay();
+    void stopPlaying();                  // Stop, and Play when lit: off at once
     /** The person's choice, for editors opened from now on: a window of their own even where there is room. */
     static bool prefersWindow;
     std::function<void()> onPlacementChosen;                 // prefersWindow or windowPlace was changed by the person (the app keeps them)
@@ -281,7 +284,6 @@ private:
     void play (int slice = -1, bool keepPosition = false);
     bool hearsOriginal() const { return window.content().audition == 1; }   // what the A/B control shows is what is heard
     void showHonestly();                 // D-58: the notice while the edit cannot be played
-    void stopPlaying();                  // Stop, and Play when lit: off at once
     void recipeChangedWhilePlaying();    // SV-BETA-002: the edit is heard while it plays
     void replayInRhythm();               // D-59: and while a rack box is dragged, on its way
     void failed (const std::string& what, const std::string& why);
@@ -376,6 +378,7 @@ private:
     bool noOutputSaid = false;
     std::optional<virt::SliceMarker> storedStart;    // the stored marker at the region start
     std::vector<virt::SliceMarker> lastStored;       // the library's markers as last read or saved here
+    bool focusInside = false;            // docked: the keyboard is in the editor, not elsewhere in the main window
     static EditorHost* midiTarget;       // the editor active last takes MIDI
 };
 

@@ -191,9 +191,13 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d, 
         window.grabKeyboardFocus();
     }
 
+    // D-62: the editor opens stopped, whatever sounded: a list's sample, also one started since this was asked for, or another editor
+    model.stopBrowserSound();
+    model.stop();
     // P-11: MIDI reaches the editor active last, polled from the app's note state
     midiTarget = this;
     midiSource = [this] (int note) { return model.noteVelocity (note); };
+    for (int n = 0; n < 128; ++n) midiDown[(size_t) n] = midiSource (n) > 0;   // a key held since before is not a note for this editor
     midiPoll.tick = [this] { pollMidi(); };
     midiPoll.startTimer (10);
     showTransport();
@@ -352,6 +356,13 @@ void EditorHost::stopPlaying()
     showTransport();
 }
 
+void EditorHost::togglePlay()
+{
+    if (model.playing() || renderPending || transportPlaying()) stopPlaying();
+    else play();
+    showTransport();
+}
+
 void EditorHost::recipeChangedWhilePlaying()
 {
     if (! transportPlaying() && ! renderPending) return;
@@ -474,8 +485,9 @@ void EditorHost::play (int slice, bool keepPosition)
             safe->playingOriginal = ! processed;
             safe->playingClipId = clip->sampleId;
             safe->playingSeconds = clip->sampleRate > 0 ? (double) clip->frames() / clip->sampleRate : 0;
-            if (same) { ++safe->exchangesMade; safe->model.exchangeEditorClip (clip, safe->model.looping(), from); }
-            else safe->model.playEditorClip (clip, safe->model.looping(), from);
+            const char* what = processed ? "the sample editor: A, processed" : "the sample editor: B, the original";
+            if (same) { ++safe->exchangesMade; safe->model.exchangeEditorClip (clip, safe->model.looping(), from, what); }
+            else safe->model.playEditorClip (clip, safe->model.looping(), from, what);
             safe->startSeen = false;
             safe->startWaitTicks = 0;
             safe->startTimerHz (30);
@@ -558,6 +570,7 @@ void EditorHost::activeWindowStatusChanged()
     juce::DocumentWindow::activeWindowStatusChanged();
     if (! isActiveWindow()) return;
     midiTarget = this;
+    model.stopBrowserSound();   // D-62: back from the lists. While their sound went on, edits here changed nothing that was heard
     refreshSliceLinks();   // D-40: Edit > Undo in the main window may have removed slices made here
 }
 
@@ -768,7 +781,8 @@ void EditorHost::startNote (int note, engine::ClipPtr clip)
     if (model.playing()) model.stop(); // a key takes over from Play (or the browser's preview), as before the voices
     const double seconds = clip->sampleRate > 0 ? (double) clip->frames() / clip->sampleRate : 0;
     // the note's voice, at its velocity (a note already sounding on this key is faded out by the engine)
-    if (! model.playEditorNote (keyBase + note, std::move (clip), engine::AuditionEngine::velocityGain (down->second), model.looping())) return;
+    if (! model.playEditorNote (keyBase + note, std::move (clip), engine::AuditionEngine::velocityGain (down->second), model.looping(),
+                                hearsOriginal() || ! window.content().refusals.empty() ? "the sample editor's keys: B, the original" : "the sample editor's keys: A, processed")) return;
     sounding.erase (std::remove_if (sounding.begin(), sounding.end(), [note] (const auto& n) { return n.first == note; }), sounding.end());
     sounding.emplace_back (note, seconds);
 }

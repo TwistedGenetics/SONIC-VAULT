@@ -452,6 +452,7 @@ private:
     AppModel& model;
     std::int64_t node = 0;
     int index = -1;
+    std::uint64_t stops = 0;                     // AppModel::browserStops() when it began
     bool started = false;
     double requestedMs = 0;
 };
