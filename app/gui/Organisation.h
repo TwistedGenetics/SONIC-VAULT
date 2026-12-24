@@ -151,6 +151,8 @@ public:
     void mouseMove (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
     bool keyPressed (const juce::KeyPress&) override;
+    /** What the popover says about a good picture, beside "Your icons". */
+    static juce::String pngAdviceText();
 private:
     struct Cell { std::string key; juce::String word; juce::Rectangle<float> r; };
     struct UserIcon { std::int64_t id; std::string sha; juce::Image image; juce::Rectangle<float> r; };
