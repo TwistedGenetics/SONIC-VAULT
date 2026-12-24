@@ -100,7 +100,7 @@ Values for the project's sounds and 21 cases: [side-limit.md](evidence/side-limi
 
 Each is also said once over the waveform. **What is played and exported goes on being made from the audio read at opening**, so the edit is never lost and never mixed with another sound; two exports, one
 while the file was changed and one after, were the same byte for byte. A change that keeps size and date is not seen by Play, and Play claims no more than the opening. An export sees it.
-A look at a file runs beside the render, not before it: the sound does not wait for a slow drive.
+An export waits for that reading. A look at a file runs beside the render, not before it: the sound does not wait for a slow drive.
 
 ## 5. Tests
 TESTS_HERE
@@ -111,7 +111,8 @@ TESTS_HERE
 3. `EditorEntrySelfTest.cpp` and `test_editor_document.cpp`: "unchanged" and "verified, unchanged" are now "verified at opening".
 4. `measure_exports.py`: 36 files expected, not 24.
 
-Two faults of the new test itself were corrected on the way: it clicked a row that lay below the list's edge, and it guessed from the sound at which frame the device lost a channel.
+Two faults of the new test itself were corrected on the way: it clicked a row that lay below the list's edge, and the
+measuring script took the whole capture of the device change for one channel (it failed twice for that reason; the captures kept from the second run pass with the script corrected).
 
 ## 6. Pictures
 Would change: every picture that shows the Source stage ("verified at opening"), and an editor with a stereo width on a narrow sound or a mono output. **No reference picture was changed.**

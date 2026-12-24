@@ -23,7 +23,7 @@ for l in (out / "independent.tsv").read_text().splitlines():
     name, channels, want = l.split("\t"); cap = np.fromfile(out / "cap" / f"{name}.f32", "<f4").reshape(-1, 2).astype(float); L, R = cap.T; row = dict(name=name, want=want)
     if want == "silence": note(np.max(np.abs(cap)) < 1e-4, name, "silence"); continue
     if np.max(np.abs(cap)) < 1e-3 or len(cap) < 20000: note(False, name, "the device got silence, or too little"); continue
-    one = np.zeros(len(L), bool) if channels == "2" else np.ones(len(L), bool)
+    one = np.zeros(len(L), bool) if channels[0] == "2" else np.ones(len(L), bool)
     if channels.startswith("2-1@"): first = int(channels[4:]); one[first:] = True; channels = "2-1"      # the frame is the device's own word
     m, s = np.where(one, L, (L + R) / 2), (L - R) / 2; idx = (place(m) + np.arange(len(m))) % N; M, S = M0[idx], S0[idx]; d = float(np.max(np.abs(m - M))); row["middle_off"] = d
     if channels != "2":
