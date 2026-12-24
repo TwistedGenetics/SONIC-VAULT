@@ -1469,6 +1469,7 @@ void EditorHost::closeButtonPressed()
 
 void EditorHost::askToSave (std::function<void (bool)> then)
 {
+    watchOrganisation();                              // D-62 (stream S): a Save & Add undone just now is not saved any more
     if (! unsaved()) { then (true); return; }
     juce::Component::SafePointer<EditorHost> safe (this);
     auto* w = new juce::AlertWindow ("Save changes?", juce::String::fromUTF8 ((doc->name() + " has changes that are not saved.").c_str()),

@@ -3,6 +3,7 @@
 #include "Organisation.h"
 #include "SelfTestWindow.h"
 #include "sv/core/Util.h"
+#include "sv/virtual/Icons.h"
 #include "sv/db/Database.h"
 #include "sv/contracts/PcmAccess.h"
 #include "sv/recipe/RecipeIO.h"
@@ -285,6 +286,7 @@ struct SaveAndAddSelfTest::Impl
         o.audio = false; o.simulatedAudio = true; o.watchFolders = false; o.autoUpdate = false;
         m = std::make_unique<AppModel> (o);
         m->setOrganisationSidebar (true);
+        m->setIconFolder (out / "data" / "icons");
         w = make (*m, juce::File (juce::String::fromUTF8 (pathToUtf8 (out / "data" / "settings.xml").c_str())));
     }
     void stop() { w = {}; m.reset(); }
@@ -404,7 +406,13 @@ void SaveAndAddSelfTest::Impl::chooserSteps (const std::string& where)
                 if (auto r = add (virt::NodeKind::folder, "Shakers", *tops); ! r) return r.error();
                 if (auto r = add (virt::NodeKind::collection, "Best of 1994", std::nullopt); ! r) return r.error();
                 if (auto r = add (virt::NodeKind::packProject, "Jungle Volume 1", std::nullopt); ! r) return r.error();
-                if (auto r = org.setColour (*drums, std::string ("#F2AE45")); ! r) return r.error();
+                // a picture of the person's own: a square in one colour, 512 x 512
+                juce::Image pink (juce::Image::ARGB, 512, 512, true, juce::SoftwareImageType());
+                { juce::Graphics g (pink); g.setColour (col (C::coral)); g.fillRect (40, 40, 432, 432); }
+                const auto png = out / "data" / "own.png";
+                { juce::File f (juce::String::fromUTF8 (pathToUtf8 (png).c_str())); f.deleteFile(); juce::FileOutputStream to (f); (void) juce::PNGImageFormat().writeImageToStream (pink, to); }
+                if (auto r = virt::assignIcon (org, *tops, png, out / "data" / "icons"); ! r) return r.error();
+                if (auto r = org.setColour (*drums, "#" + col (C::amber).toDisplayString (false).toStdString()); ! r) return r.error();
                 return org.setCollapsed (*drums, true);
             });
         });
@@ -414,6 +422,11 @@ void SaveAndAddSelfTest::Impl::chooserSteps (const std::string& where)
         startLive = everything (true);
         ew().saveAndAdd().setName ("Chosen in the tree");
     });
+
+    // it looks for what was undone in the main window twice a second, less often while these steps hold the message thread
+    const auto undone = juce::Time::getMillisecondCounter();
+    (void) until ([&] { return editor()->unsaved(); }, "the editor to know that its last Save & Add was undone");
+    std::printf ("the editor knew it after %u ms\n", (unsigned) (juce::Time::getMillisecondCounter() - undone));
 
     // ---- with the mouse: the tree as Groups has it
     onButton ([&]() -> juce::Component& { return ew().saveAndAdd().placeField(); });
@@ -438,6 +451,20 @@ void SaveAndAddSelfTest::Impl::chooserSteps (const std::string& where)
     on ([&]
     {
         check (inTree ("Tops and hats") == inTree ("Drums") + 1 && inTree ("Shakers") == inTree ("Tops and hats") + 1, where + "its chevron opens it");
+        {
+            auto& p = ew().placePicker();
+            const auto img = p.createComponentSnapshot (p.getLocalBounds(), true, 1.0f);
+            const auto near = [&] (int row, juce::Colour c)              // how many points of the row's left half have that colour
+            {
+                int n = 0;
+                const auto b = p.rowBounds (row).withWidth (110);
+                for (int y = b.getY(); y < b.getBottom(); ++y) for (int x = b.getX(); x < b.getRight(); ++x)
+                { const auto q = img.getPixelAt (x, y); if (std::abs (q.getRed() - c.getRed()) + std::abs (q.getGreen() - c.getGreen()) + std::abs (q.getBlue() - c.getBlue()) < 60) ++n; }
+                return n;
+            };
+            const int own = near (inTree ("Tops and hats"), col (C::coral)), tinted = near (inTree ("Drums"), col (C::amber)), neither = near (inTree ("Shakers"), col (C::coral));
+            check (own > 200 && tinted > 20 && neither == 0, where + "a folder's own picture and a folder's colour are drawn (" + std::to_string (own) + " and " + std::to_string (tinted) + " points)");
+        }
         check (number ("SELECT collapsed FROM collection_nodes WHERE name = 'Drums' AND trashed_at IS NULL") == 1, where + "Groups keeps it closed: the chooser writes nothing");
     });
     onChooser ([&] (Picker& p) { return p.rowBounds (inTree ("Tops and hats")); });
@@ -880,7 +907,12 @@ void SaveAndAddSelfTest::Impl::steps()
         if (reachable) check (dragged, "from its own window the tile is dragged onto a folder in the main window");
         if (dragged) m->undo();                                              // else it would take back an earlier step
         check (itemsIn ("Breaks") == itemsBefore, "(taken back)");
+        // closed in the same moment, before the editor has looked again: the edit is in no folder now
+        const auto closes = std::make_shared<bool> (false);
+        if (reachable) { editor()->askToSave ([closes] (bool) { *closes = true; }); check (! *closes, "Save & Add undone in the main window: the editor asks before it closes, at once"); }
     });
+    if (reachable && until ([&] { return question() != nullptr; }, "that question")) on ([&] { question()->exitModalState (0); });
+    juce::Thread::sleep (200);
 
     if (docks) { keyboard (true); chooserSteps ("in its own window: "); on ([&] { editor()->toFront (true); w.main->groupsPanel()->reveal (breaks); }); juce::Thread::sleep (250); }
 

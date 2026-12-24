@@ -318,7 +318,7 @@ void EditorHost::connectSaveAndAdd()
             if (auto why = saveAndAddNow()) { done = Section::State::Done { *why, true }; showSaveAndAdd(); }
     };
     p.onClosed = [this, closed = p.onClosed] { saveOnCreate = false; if (closed) closed(); };
-    window.onOpenVariation = [this] (std::int64_t id) { if (onOpenVariation) onOpenVariation (id, ! unsaved()); };
+    window.onOpenVariation = [this] (std::int64_t id) { watchOrganisation(); if (onOpenVariation) onOpenVariation (id, ! unsaved()); };
     window.onPlacement = [this]
     {
         prefersWindow = docked();
