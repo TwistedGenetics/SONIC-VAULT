@@ -262,6 +262,24 @@ struct EditorEntrySelfTest::Impl
     {
         if (! until ([&] { return rowNamed (l, part) >= 0; }, "the row " + part)) return;
         on ([&] { w.window->toFront (true); });
+        // D-63: the list has more rows than fit: the row is brought into view with the wheel over the list, as a person does
+        on ([&]
+        {
+            auto& c = browser (l);
+            auto* top = c.getTopLevelComponent();
+            for (int i = 0; i < 200; ++i)
+            {
+                const auto r = c.boundsOfRow (rowNamed (l, part));
+                const bool above = r.getY() < 90, below = r.getBottom() > (float) c.getHeight() - 14;
+                if (! above && ! below) return;
+                const double was = c.scrollPosition();
+                juce::MouseWheelDetails d {};
+                d.deltaY = above ? 0.1f : -0.1f;
+                clock = std::max (clock + 12, juce::Time::currentTimeMillis());
+                if (auto* peer = top->getPeer()) peer->handleMouseWheel (juce::MouseInputSource::InputSourceType::mouse, top->getLocalPoint (&c, c.getLocalBounds().getCentre().toFloat()), clock, d);
+                if (c.scrollPosition() == was) return;             // at an end
+            }
+        });
         bring ([&] { return selftest::Target { &browser (l), rowPlace (l, part) }; });
         on ([&] { click (browser (l), rowPlace (l, part), times); });
     }
