@@ -55,6 +55,11 @@ jobs:
         run: |
           tools/ci/mac_screens_selftests.sh build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault \
             "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/screens" build/macos-arm64/screens
+      - name: What is heard on the way into the sample editor (D-62, SV-BETA-002)
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/entry-venv" && "$RUNNER_TEMP/entry-venv/bin/pip" install --quiet -r tests/dsp/width/requirements.txt
+          tests/dsp/width/run_entry_selftest.sh "$RUNNER_TEMP/entry-venv/bin/python" build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault "$RUNNER_TEMP/entry-out"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -191,6 +196,9 @@ jobs:
           "${{ steps.width-python.outputs.python-path }}" -m venv "$RUNNER_TEMP/width-venv" && "$RUNNER_TEMP/width-venv/bin/pip" install --quiet -r tests/dsp/width/requirements.txt
           tests/dsp/width/run_selftest.sh "$RUNNER_TEMP/width-venv/bin/python" build/macos-arm64/tools/svault/svault \
             build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault "$RUNNER_TEMP/width" "$RUNNER_TEMP/width-out"
+      - name: What is heard on the way into the sample editor (D-62, SV-BETA-002; measured at the device's two channels, and the exported files)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: tests/dsp/width/run_entry_selftest.sh "$RUNNER_TEMP/width-venv/bin/python" build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault "$RUNNER_TEMP/entry-out"
       - name: Interface during a scan with scripted use (SV-R26; GitHub VM, reported, not a pass/fail threshold)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
@@ -492,6 +500,9 @@ jobs:
           "${{ steps.width-python.outputs.python-path }}" -m venv "$RUNNER_TEMP/width-venv" && "$RUNNER_TEMP/width-venv/bin/pip" install --quiet -r tests/dsp/width/requirements.txt
           xvfb-run -a tests/dsp/width/run_selftest.sh "$RUNNER_TEMP/width-venv/bin/python" build/linux-gui/tools/svault/svault \
             build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault "$RUNNER_TEMP/width" "$RUNNER_TEMP/width-out"
+      - name: What is heard on the way into the sample editor (D-62, SV-BETA-002)
+        if: ${{ !cancelled() }}
+        run: xvfb-run -a -s "-screen 0 1920x1200x24" tests/dsp/width/run_entry_selftest.sh "$RUNNER_TEMP/width-venv/bin/python" build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault "$RUNNER_TEMP/entry-out"
       - name: Compare with baselines
         if: ${{ !cancelled() }}
         run: python3 tools/gui/compare_screenshots.py tests/gui/baselines/linux build/linux-gui/screenshots --report build/linux-gui/screenshots/compare.json
