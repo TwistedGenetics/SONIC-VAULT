@@ -95,7 +95,8 @@ public:
         wait for the database lock, background transactions (scanner, metadata pass) hold back before
         starting their next transaction, so the interface gets the lock as soon as the current one
         commits instead of being starved by back-to-back background transactions. Waits are still
-        limited to 5 s. */
+        limited to 5 s. Its commits never run a WAL checkpoint (wal_autocheckpoint = 0, D-42): the
+        background connections checkpoint instead. */
     void setInteractive();
     bool isInteractive() const { return interactive; }
 

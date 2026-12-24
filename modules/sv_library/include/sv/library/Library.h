@@ -35,7 +35,15 @@ struct LibraryRow
 /** Registers a folder as a library (volume identified by UUID where the OS provides one). Throws
     if the folder is missing, already registered, or inside / around an existing library. */
 std::int64_t registerLibrary (db::Database& db, const std::filesystem::path& root, const std::string& name = {});
-std::vector<LibraryRow> listLibraries (db::Database& db);
+/** The registered libraries. With checkDisk (the default), `online` is checked on disk for each library
+    (rootOnline: a sleeping or slow drive can take seconds). Without it nothing on disk is touched and
+    `online` is the recorded state (refreshVolumeStates: not 'offline'). The interface lists them without
+    the disk and takes the disk check from a worker (SV-R26, Stream A, 14 December 2026). */
+std::vector<LibraryRow> listLibraries (db::Database& db, bool checkDisk = true);
+/** Whether a library's root folder is reachable now (fs::is_directory). It may block on a slow drive. */
+bool rootOnline (const std::filesystem::path& root);
+/** Tests only: every rootOnline call first waits this long (a slow or sleeping drive). 0: none. */
+void setRootCheckDelayForTests (int milliseconds);
 
 // ---- library management (SV-R19). None of these touches a file on disk. -----------------------------
 void renameLibrary (db::Database& db, std::int64_t libraryId, const std::string& name);

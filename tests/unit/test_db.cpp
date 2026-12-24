@@ -162,3 +162,36 @@ TEST_CASE ("The build contains every migration script in schema/, and its schema
     auto db = sv::db::openLibraryDatabase (t.path / "library.sqlite");
     CHECK (sv::db::schemaVersion (*db) == highest);
 }
+
+TEST_CASE ("The interface's connection never runs a WAL checkpoint in its commits; a background connection does (D-42, SV-R26)", "[db]")
+{
+    // A checkpoint syncs the WAL, copies its pages into the database file and syncs that, inside the
+    // COMMIT that triggers it. The interface's connection must never do that work in its writes
+    // (setInteractive). Measured: the frames left in the WAL after 1,200 one-page commits, read by a
+    // passive checkpoint from a second connection. Automatic checkpoints (every 1,000 frames) let the
+    // WAL restart, so fewer than 1,000 remain; with none, every frame is still there.
+    TempDir t;
+    const auto file = t.path / "library.sqlite";
+    { auto db = sv::db::openLibraryDatabase (file); }
+    auto framesLeft = [&] (bool interactive)
+    {
+        auto w = sv::db::Database::open (file);
+        if (interactive) w->setInteractive();
+        w->exec ("CREATE TABLE IF NOT EXISTS d42_frames (k INTEGER PRIMARY KEY, v BLOB)");
+        w->exec ("PRAGMA wal_checkpoint(TRUNCATE)");                   // start from an empty WAL
+        for (int i = 0; i < 1200; ++i)
+        {
+            sv::db::Transaction tx (*w);
+            w->exec ("INSERT OR REPLACE INTO d42_frames (k, v) VALUES (1, randomblob(100))");
+            tx.commit();
+        }
+        auto other = sv::db::Database::open (file);
+        auto st = other->prepare ("PRAGMA wal_checkpoint(PASSIVE)");   // columns: busy, frames in the WAL, frames checkpointed
+        REQUIRE (st.step());
+        return st.int64 (1);
+    };
+    const auto interfaceFrames = framesLeft (true), backgroundFrames = framesLeft (false);
+    INFO ("frames left in the WAL: interface connection " << interfaceFrames << ", background connection " << backgroundFrames);
+    CHECK (interfaceFrames >= 1200);         // no commit of the interface's checkpointed
+    CHECK (backgroundFrames < 1000);         // control: the same commits on a background connection did
+}
