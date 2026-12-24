@@ -439,6 +439,7 @@ OrgDialog::OrgDialog (Setup s) : setup (std::move (s)), confirm (setup.confirm, 
         if (setup.multiLine) field.setJustification (juce::Justification::topLeft);
         field.setText (setup.text, false);
         field.onReturnKey = [this] { if (! setup.multiLine && setup.onConfirm) { auto f = setup.onConfirm; auto text = field.getText(); close(); f (text); } };
+        field.onFocusLost = [this] { keepKeyboard(); };
         field.onEscapeKey = [this] { cancel.onClick(); };                        // SV-ENG-023: a text field keeps Escape to itself
         addAndMakeVisible (field);
     }
@@ -453,8 +454,26 @@ OrgDialog* OrgDialog::show (juce::Component& owner, Setup setup)
     auto* d = new OrgDialog (std::move (setup));
     d->setBounds (owner.getLocalBounds());
     owner.addAndMakeVisible (d);
-    if (d->setup.textField) d->field.grabKeyboardFocus(); else d->grabKeyboardFocus();
+    d->opened = juce::Time::getMillisecondCounter();
+    if (d->setup.textField) { d->field.grabKeyboardFocus(); d->keepKeyboard(); } else d->grabKeyboardFocus();
     return d;
+}
+
+/** SV-ENG-023: a window that has just come to the front may be told so only now, and JUCE then gives the keyboard to the window itself,
+    after the field had it. In the question's first second the field asks for it again; only while the question is open in the active window
+    and the keyboard is nowhere in it, so nothing is taken from what the person has clicked. What is typed and selected stays as it is. */
+void OrgDialog::keepKeyboard()
+{
+    juce::MessageManager::callAsync ([self = juce::Component::SafePointer<OrgDialog> (this)]
+    {
+        if (self == nullptr || ! self->isShowing() || juce::Time::getMillisecondCounter() - self->opened > 1000) return;
+        auto* peer = self->getPeer();
+        if (peer == nullptr || ! peer->isFocused() || self->hasKeyboardFocus (true)) return;
+        const auto selected = self->field.getHighlightedRegion();
+        const int caret = self->field.getCaretPosition();
+        self->field.grabKeyboardFocus();
+        if (selected.isEmpty()) self->field.setCaretPosition (caret); else self->field.setHighlightedRegion (selected);
+    });
 }
 
 void OrgDialog::close()
