@@ -771,6 +771,15 @@ Result<void> writeWholeFile (ExportFs& fs, const fs::path& p, const std::string&
 }
 } // namespace
 
+namespace {
+/** "'Kick': the source file is missing", for a job that ends because of it. The hashes of a changed file stay with the item. */
+std::string stoppedBy (const ExportPlan& plan, const ItemOutcome& o, std::size_t more)
+{
+    return "'" + plan.items[o.index].info.name + "': " + errorText (o.code, o.code == errc::sourceChanged ? std::string() : o.detail)
+         + (more > 0 ? "; and " + std::to_string (more) + " more" : std::string()) + ". The export was stopped and no pack was written.";
+}
+} // namespace
+
 ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, ExportFs& fs, ItemSource& source)
 {
     ExportReport rep;
@@ -821,6 +830,21 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
     }
     if (! isUuid (req.jobId)) return failJob (fail (errc::ioError, "the job id must be a UUID (export_jobs.uuid)"));
 
+    if (req.sourceProblem)
+    {
+        for (const auto& p : plan.items)
+            if (! p.skipped)
+                if (auto why = req.sourceProblem (p))
+                {
+                    auto& o = rep.items[p.index];
+                    o.state = ItemState::failed;
+                    o.code = why->code;
+                    o.detail = why->message;
+                }
+        const auto first = std::find_if (rep.items.begin(), rep.items.end(), [] (const ItemOutcome& o) { return o.state == ItemState::failed; });
+        if (first != rep.items.end()) return failJob (fail (first->code, stoppedBy (plan, *first, rep.count (ItemState::failed) - 1)));
+    }
+
     const fs::path parent = pf.target.parent_path();
     const fs::path staging = parent / utf8ToPath (stagingPrefix + req.jobId);
     if (fs.exists (staging)) return failJob (fail (errc::ioError, "staging path already exists: " + pathToUtf8 (staging)));
@@ -859,6 +883,15 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
     };
     auto cancelled = [&] { return req.cancel && req.cancel->cancelled(); };
 
+    // The pack is whole or not there (req.sourceProblem): this item ends the job.
+    auto stopAt = [&] (const PlannedItem& p)
+    {
+        auto& o = rep.items[p.index];
+        if (cancelled()) { o = { p.index, ItemState::pending, {}, {}, {}, 0 }; return abort (fail (errc::cancelled, "cancelled"), JobState::cancelled); }
+        if (auto why = req.sourceProblem (p)) { o.code = why->code; o.detail = why->message; }
+        return abort (fail (o.code, stoppedBy (plan, o, 0)));
+    };
+
     if (auto s = sink->open(); ! s.ok()) return abort (s.error());
 
     std::vector<char> buffer (std::max<std::size_t> (req.chunkBytes, 4096));
@@ -877,12 +910,16 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
         if (p.method == PlannedItem::Method::copy && req.requireSourceHash && ! contracts::isHashText (p.info.sourceContentHash))
         {
             o.state = ItemState::failed; o.code = errc::sourceChanged; o.detail = "no pinned content hash (C1 hash text) to verify the source against";
+            if (req.sourceProblem) return stopAt (p);
             continue;
         }
+        if (req.sourceProblem)
+            if (auto why = req.sourceProblem (p)) { o.state = ItemState::failed; o.code = why->code; o.detail = why->message; return stopAt (p); }
         auto in = source.open (p);
         if (! in)
         {
             o.state = ItemState::failed; o.code = in.error().code; o.detail = in.error().message;
+            if (req.sourceProblem) return stopAt (p);
             continue;
         }
         if (auto s = sink->beginItem (p.relativePath); ! s.ok()) return abort (s.error());
@@ -907,6 +944,7 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
             bytes += *n;
             if (auto s = sink->write (buffer.data(), *n); ! s.ok()) { sink->abandonItem(); return abort (s.error()); }
         }
+        if (itemFailed && req.sourceProblem) return stopAt (p);
         if (itemFailed) continue;
         const std::string copiedHash = contracts::hashText (xh.digest().hex());
         if (p.method == PlannedItem::Method::copy && contracts::isHashText (p.info.sourceContentHash)
@@ -915,6 +953,7 @@ ExportReport runExport (const ExportPlan& plan, const ExportRequest& req, Export
             sink->abandonItem();
             o.state = ItemState::failed; o.code = errc::sourceChanged;
             o.detail = "content hash " + copiedHash + " differs from the planned " + p.info.sourceContentHash;
+            if (req.sourceProblem) return stopAt (p);
             continue;
         }
         if (auto s = sink->endItem(); ! s.ok()) { sink->abandonItem(); return abort (s.error()); }

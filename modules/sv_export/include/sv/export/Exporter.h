@@ -197,6 +197,10 @@ struct ExportRequest
      *  extra file is also checked before it is written; one over the limit fails the job (path_too_long),
      *  and nothing reaches the target. */
     std::vector<std::string> plannedExtraFiles;
+    /** D-63: why this item's source cannot be used now (none: it can). Set, the pack is written whole or not at all: every source is asked
+     *  about before the first file is created, and the first file that cannot be written ends the job, with this reason where it has one.
+     *  Unset: an item that fails is reported and the others are written. */
+    std::function<std::optional<Error> (const PlannedItem&)> sourceProblem;
 };
 
 struct ItemOutcome

@@ -141,6 +141,7 @@ struct PreparedExport
     std::optional<KitPlan> kit;                           // a kit's plan (pads to plan items) and its issues
     std::string packProjectUuid;                          // the pack project's node uuid when the scope is one (previews are kept for it)
     std::size_t copies = 0, conversions = 0, renders = 0, skipped = 0;
+    std::size_t writtenOnce = 0;                          // of the skipped: further places of a sample that is written once (identicalOnce)
     /** Samples whose file is not there now: the item's index, and why in plain words. Looked for on the disk, not only in the
      *  library's last scan. They refuse the export (as pack QA errors), or are left out (ExportOptions::leaveOutUnavailable). */
     std::map<std::size_t, std::string> unavailable;
@@ -242,7 +243,8 @@ public:
     /** Plans the scope with the options, then the pre-flight and pack QA (F-21, plan checks). Any thread. */
     Result<PreparedExport> prepare (const ExportScope&, const ExportOptions&) const;
     /** Writes the prepared export: renders through C4 into C6 (pinned for the job), writes the pack,
-     *  programs and manifest, reads every written file back (verifyExport, C1's decoder), records the job
+     *  programs and manifest. Every source is looked for again first, and compared as it is read; one that went away or changed since
+     *  prepare() ends the job (failed, with the reason of each) and nothing is left at the destination (D-63). Then it reads every written file back (verifyExport, C1's decoder), records the job
      *  (export_jobs, export_items) and mirrors the render store into the database. Refuses a preparation
      *  that cannot export. Any thread; one run at a time per preparation. */
     Result<ExportOutcome> run (const PreparedExport&, const contracts::CancelToken&, ExportProgress&);

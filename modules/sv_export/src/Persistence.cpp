@@ -60,6 +60,7 @@ std::string exportSettingsJson (const ExportSettings& s, TargetKind kind)
     Value programs = Value::array();
     for (const auto& f : s.programFormats) programs.push (f);
     v.set ("program_formats", std::move (programs));
+    if (s.identicalOnce && s.hierarchy == Hierarchy::flat) v.set ("identical_once", true);
     Value audio = Value::object();
     audio.set ("mode", s.audio.mode == AudioTarget::Mode::convert ? "convert" : "keep");
     audio.set ("container", s.audio.container);

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <map>
 #include <set>
+#include <tuple>
 
 namespace sv::exp {
 
@@ -174,13 +175,16 @@ struct Entry
     std::int64_t n = 0, count = 0;
 };
 
+/** A guard for the recursion only: Groups allows 256 levels, and what a pack can hold is maxPackFolders. */
+constexpr int maxWalk = 256;
+
 struct Walker
 {
     const CollectionStore& view;
     const ExportSettings& s;
     std::string rootNodeName;
     std::vector<Entry> entries;
-    std::vector<std::vector<std::string>> dirs;   // every output folder, pre-order
+    std::vector<std::vector<std::string>> dirs, rawDirs;   // every output folder, pre-order; the same as the tree calls them
     std::vector<PlanIssue> issues;
     std::set<std::int64_t> visiting;
 
@@ -192,9 +196,10 @@ struct Walker
     void walk (NodeId node, const std::string& nodeName, const std::vector<std::string>& rawPath,
                const std::vector<std::string>& outDir, int depth)
     {
-        if (depth > 64 || visiting.count (node.value))
+        if (depth > maxWalk || visiting.count (node.value))
         {
-            issues.push_back ({ PlanIssue::Severity::error, "tree-invalid", "collection tree has a cycle or is deeper than 64 levels at '" + nodeName + "'", {} });
+            issues.push_back ({ PlanIssue::Severity::error, "tree-invalid", depth > maxWalk ? "'" + nodeName + "' is more than " + std::to_string (maxWalk) + " levels down"
+                                                                                            : "'" + nodeName + "' is inside itself", {} });
             return;
         }
         visiting.insert (node.value);
@@ -245,12 +250,36 @@ struct Walker
             {
                 childOut.push_back (cands[i].name);
                 dirs.push_back (childOut);
+                rawDirs.push_back (childRaw);
             }
             walk ((*children)[i], infos[i].name, childRaw, childOut, depth + 1);
         }
         visiting.erase (node.value);
     }
 };
+
+/** The folders that are one too deep for a pack and lead to something that would be written. */
+void refuseTooDeep (const Walker& w, bool emptyToo, std::vector<PlanIssue>& issues)
+{
+    std::vector<std::pair<std::string, std::string>> found;      // the folder, the one it is in
+    std::set<std::vector<std::string>> seen;
+    const auto look = [&] (const std::vector<std::string>& out, const std::vector<std::string>& raw)
+    {
+        constexpr auto most = (std::size_t) maxPackFolders;
+        if (out.size() <= most || ! seen.insert ({ out.begin(), out.begin() + maxPackFolders + 1 }).second) return;
+        found.push_back ({ raw[most], raw[most - 1] });
+    };
+    for (const auto& e : w.entries) look (e.outDir, e.rawPath);
+    if (emptyToo) for (std::size_t i = 0; i < w.dirs.size(); ++i) look (w.dirs[i], w.rawDirs[i]);
+    if (found.empty()) return;
+    const auto most = std::to_string (maxPackFolders);
+    issues.push_back ({ PlanIssue::Severity::error, tooDeepIssueCode,
+                        "The folder '" + found[0].first + "' (in '" + found[0].second + "') "
+                        + (found.size() == 1 ? "is" : "and " + std::to_string (found.size() - 1) + " more are") + " too deep: a pack can have " + most
+                        + " folders one inside the other. Write all files in one folder, or move " + (found.size() == 1 ? "it" : "them") + " up.", {} });
+}
+
+std::string placeOf (const PlannedItem& p) { return p.nodePath.empty() ? std::string ("the pack itself") : "'" + joinPath (p.nodePath) + "'"; }
 
 std::string lowerAscii (std::string s)
 {
@@ -303,12 +332,15 @@ Result<ExportPlan> planExport (const CollectionStore& view, const ItemCatalogue&
             plan.issues.push_back ({ PlanIssue::Severity::warning, "name-changed", "export root: " + n, {} });
     }
 
-    Walker w { view, s, rootInfo->name, {}, {}, {}, {} };
+    Walker w { view, s, rootInfo->name, {}, {}, {}, {}, {} };
     w.walk (root, rootInfo->name, {}, {}, 0);
     for (auto& i : w.issues) plan.issues.push_back (std::move (i));
+    refuseTooDeep (w, s.keepEmptyFolders, plan.issues);
 
     const std::string packShort = s.pack.shortName.empty() ? s.pack.name : s.pack.shortName;
     std::int64_t global = 0;
+    const bool once = s.identicalOnce && s.hierarchy == Hierarchy::flat;
+    std::map<std::tuple<ItemRef::Kind, std::int64_t, std::string>, std::size_t> firstOf;      // what a sample is, by the library: never by its sound or name
     for (std::size_t idx = 0; idx < w.entries.size(); ++idx)
     {
         const Entry& e = w.entries[idx];
@@ -316,8 +348,20 @@ Result<ExportPlan> planExport (const CollectionStore& view, const ItemCatalogue&
         p.index = idx;
         p.nodePath = e.rawPath;
         p.folder = joinPath (e.outDir);
-        ++global;
         auto info = catalogue.describe (e.ref);
+        if (info && once)
+        {
+            const auto [at, fresh] = firstOf.emplace (std::tuple { e.ref.kind, e.ref.id, info->recipeHash }, idx);
+            if (! fresh)                               // its reason is given below, when the name of the one written is known
+            {
+                p.info = *info;
+                p.skipped = true;
+                p.sameAs = at->second;
+                plan.items.push_back (std::move (p));
+                continue;
+            }
+        }
+        ++global;
         if (! info)
         {
             p.info.ref = e.ref;
@@ -427,6 +471,15 @@ Result<ExportPlan> planExport (const CollectionStore& view, const ItemCatalogue&
     }
     for (auto& p : plan.items)
         if (p.skipped && p.fileName.empty()) p.relativePath.clear();
+    for (auto& p : plan.items)
+    {
+        if (! p.sameAs) continue;
+        const auto& kept = plan.items[*p.sameAs];
+        if (kept.skipped) { p.skipReason = kept.skipReason; p.sameAs.reset(); continue; }        // the collision policy left that one out
+        p.skipReason = "the same sample is written once, as '" + kept.relativePath + "'";
+        plan.issues.push_back ({ PlanIssue::Severity::warning, writtenOnceIssueCode,
+                                 "'" + p.info.name + "' in " + placeOf (p) + " is not written again: it is the same sample as '" + kept.relativePath + "', from " + placeOf (kept), p.index });
+    }
 
     // Folders: every node folder if asked, otherwise only those that lead to a written item.
     std::set<std::string> needed;
@@ -442,11 +495,12 @@ Result<ExportPlan> planExport (const CollectionStore& view, const ItemCatalogue&
             ++pos;
         }
     }
-    for (const auto& d : w.dirs)
+    for (std::size_t i = 0; i < w.dirs.size(); ++i)
     {
-        const auto path = joinPath (d);
-        if (s.keepEmptyFolders || needed.count (path)) plan.folders.push_back (path);
-        else ++plan.emptyFolders;
+        const auto path = joinPath (w.dirs[i]);
+        if (s.keepEmptyFolders || needed.count (path)) { plan.folders.push_back (path); continue; }
+        ++plan.emptyFolders;
+        plan.emptyFolderNames.push_back (joinPath (w.rawDirs[i]));
     }
 
     // Path limits and the estimate.

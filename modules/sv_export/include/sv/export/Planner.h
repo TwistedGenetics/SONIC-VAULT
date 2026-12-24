@@ -30,6 +30,12 @@ struct AudioTarget
 };
 
 enum class Hierarchy { tree, flat, sections };
+/** How many folders a pack can have one inside the other, below its own (D-63). Groups goes deeper (virt::maxDepth, 256): a plan that would
+ *  write a file deeper is refused and names the folder; Hierarchy::flat writes it, as it makes no folders. */
+inline constexpr int maxPackFolders = 64;
+inline constexpr const char* tooDeepIssueCode = "too-deep";
+inline constexpr const char* writtenOnceIssueCode = "written-once";       // a further place of a sample, not written again
+inline constexpr const char* emptyFolderIssueCode = "empty-folder";       // folders not written because they are empty
 /** Where the manifest goes: inside the pack (default), beside it (devices that list every file), or not
  *  written (the job report still holds it). */
 enum class ManifestPlacement { inside, beside, none };
@@ -57,6 +63,9 @@ struct ExportSettings
     TemplateOptions templateOptions;
     Hierarchy hierarchy = Hierarchy::tree;
     bool keepEmptyFolders = false;
+    /** D-63 (R06-04): with Hierarchy::flat, a sample that is in several folders is written once: the same original, or the same edited sample
+     *  at the same recipe. Never by sound or by name, and never two edited samples. Off by default; the other layouts ignore it. */
+    bool identicalOnce = false;
     CollisionPolicy collisions = CollisionPolicy::suffix;
     std::string collisionSeparator = "_";
     bool strictTemplate = false;   // a missing token value is an error instead of a warning
@@ -80,6 +89,7 @@ struct PlannedItem
     int outputChannels = 0;
     bool skipped = false;
     std::string skipReason;
+    std::optional<std::size_t> sameAs;      // skipped because this item is the same sample and is written (identicalOnce)
     std::vector<std::string> notes;         // name changes, conversions
     std::uint64_t estimatedBytes = 0;
 };
@@ -103,6 +113,7 @@ struct ExportPlan
     ExportSettings settings;
     std::uint64_t estimatedBytes = 0;
     std::size_t emptyFolders = 0;           // folders of the tree that are not written because no file goes into them (D-62)
+    std::vector<std::string> emptyFolderNames;   // those folders, '/'-separated, as they are called in the tree (D-63)
     bool hasErrors() const;
 };
 
