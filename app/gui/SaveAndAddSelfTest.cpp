@@ -431,6 +431,8 @@ void SaveAndAddSelfTest::Impl::chooserSteps (const std::string& where)
         const auto seen = p.getScreenBounds();
         std::printf ("the chooser is %d x %d at %d,%d; the display's free part %s\n", seen.getWidth(), seen.getHeight(), seen.getX(), seen.getY(), area.toString().toRawUTF8());
         check (ew().getLocalBounds().contains (p.getBounds()) && p.listArea().getHeight() >= 150, where + "it lies inside the editor, with room for its list");
+        const auto* d = juce::Desktop::getInstance().getDisplays().getDisplayForRect (editor()->docked() ? w.window->getScreenBounds() : editor()->getScreenBounds());
+        check (d != nullptr && d->userBounds.contains (seen.toFloat()), where + "and inside the display, also where the editor is larger than that");
         check (inTree ("Tops and hats") < 0 && inTree ("Drums") >= 0, where + "a folder closed in Groups opens closed");
     });
     onChooser ([&] (Picker& p) { return p.chevronBounds (inTree ("Drums")); });
@@ -614,7 +616,12 @@ void SaveAndAddSelfTest::Impl::steps()
         check (p.isVisible() && p.searchField().hasKeyboardFocus (true), "a click on \"Add to\" opens the list with the keyboard on its search field");
         snap ("save-add-2-places-empty.png");
         for (int i = 0; i < (int) p.rows().size(); ++i)
-            if (p.rows()[(std::size_t) i].kind == Picker::Row::Kind::createDivider) { p.scrollTo (i); click (p, p.rowBounds (i).toFloat().getCentre()); break; }
+            if (p.rows()[(std::size_t) i].kind == Picker::Row::Kind::createDivider) { p.scrollTo (i); break; }
+    });
+    onChooser ([&] (Picker& p)
+    {
+        for (int i = 0; i < (int) p.rows().size(); ++i) if (p.rows()[(std::size_t) i].kind == Picker::Row::Kind::createDivider) return p.rowBounds (i);
+        return juce::Rectangle<int>();
     });
     on ([&]
     {
@@ -622,20 +629,20 @@ void SaveAndAddSelfTest::Impl::steps()
         type (p.dividerNameField(), "Next Track");
         type (p.folderNameField(), "Breaks");
     });
-    on ([&] { click (ew().placePicker().createButton()); });
+    onButton ([&]() -> juce::Component& { return ew().placePicker().createButton(); });
     on ([&]
     {
         check (ew().placePicker().isVisible() && ew().placePicker().chosenPath() == "Next Track \u203a Breaks" && ! ew().saveAndAdd().state().place, "named, it is highlighted in the chooser with its path; the section has nothing yet");
-        click (ew().placePicker().selectButton());
     });
+    onButton ([&]() -> juce::Component& { return ew().placePicker().selectButton(); });
     on ([&]
     {
         const auto& s = ew().saveAndAdd().state();
         check (s.place && s.place->name == "Breaks" && s.place->isNew && nodeId ("Next Track") == 0 && number ("SELECT count(*) FROM virtual_samples") == 0,
                "Next Track / Breaks is chosen as a new folder; nothing is made or saved yet");
         snap ("save-add-3-place-chosen.png");
-        click (ew().saveAndAdd().saveButton());
     });
+    onButton ([&]() -> juce::Component& { return ew().saveAndAdd().saveButton(); });
 
     // ---- 4. saved and added, one step; Undo and again; the original as it was ----------------------------------------------------------
     on ([&]
