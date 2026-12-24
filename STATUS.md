@@ -1,6 +1,6 @@
 # SONIC-VAULT status
 
-**Checkpoint (resume from it):** [docs/parallel/CHECKPOINT.md](docs/parallel/CHECKPOINT.md), 24 December 2026, 18:55. The owner's retest and Review 05: ([record](docs/parallel/review-05/INDEPENDENT-REVIEW-D61-OWNER-RETEST.md)).
+**Checkpoint (resume from it):** [docs/parallel/CHECKPOINT.md](docs/parallel/CHECKPOINT.md), 24 December 2026, 18:42. The owner's retest and Review 05: ([record](docs/parallel/review-05/INDEPENDENT-REVIEW-D61-OWNER-RETEST.md)).
 Everything this file said before 24 December is kept word for word in [STATUS-ARCHIVE-2026-12-24.md](docs/parallel/STATUS-ARCHIVE-2026-12-24.md); its open items still stand unless a register closes them.
 
 ## Now
