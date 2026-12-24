@@ -2313,7 +2313,7 @@ void ExportSheet::paintReport (juce::Graphics& g, juce::Rectangle<float> body)
         const auto& item = plan->plan.items[o.index];
         juce::String line = u8 (item.info.name);
         if (! item.nodePath.empty()) { line << " in "; for (std::size_t k = 0; k < item.nodePath.size(); ++k) line << (k == 0 ? "" : "/") << u8 (item.nodePath[k]); }
-        line << juce::String::fromUTF8 (" \xE2\x80\x94 not written: ") << u8 (o.detail);
+        line << juce::String::fromUTF8 (" \xE2\x80\x94 ") << u8 (o.detail);
         reportRows.add (line);
         dash (g, { list.getX() + 14, ly + 3, 20, 20 }, col (C::ink3));
         text (g, line, { list.getX() + 46, ly, list.getWidth() - 62, 26 }, 15.5f, Weight::regular, col (C::ink2));
