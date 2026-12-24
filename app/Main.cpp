@@ -12,6 +12,7 @@
 #include "gui/SimilarPanel.h"
 #include "gui/MidiSelfTest.h"
 #include "gui/WidthSelfTest.h"
+#include "gui/EditorEntrySelfTest.h"
 #include "gui/EditorFixesSelfTest.h"
 #include "gui/SimilaritySelfTest.h"
 #include "gui/ExportSheets.h"   // Stream F (D-51)
@@ -6214,6 +6215,25 @@ public:
                 [this] (int rc) { setApplicationReturnValue (rc); quit(); });
             return;
         }
+        if (args.contains ("--editor-entry-selftest"))   // D-62, stream E: what the device gets when the editor opens and while a person edits
+        {
+            MainComponent::startWithGroupsArea = true;
+            editorEntryTest = std::make_unique<EditorEntrySelfTest> (sv::utf8ToPath (argValue (args, "--editor-entry-selftest").toStdString()),
+                [this] (AppModel& on, const juce::File& file)
+                {
+                    saveAddSettings = std::make_unique<Settings> (sv::utf8ToPath (file.getFullPathName().toStdString()));
+                    auto made = std::make_unique<MainWindow> (getApplicationName(), on, *saveAddSettings);
+                    auto* mw = made.get();
+                    SaveAndAddSelfTest::Window w;
+                    w.main = &mw->mainContent();
+                    w.editors = [mw] { return mw->openEditors(); };
+                    w.showExport = [mw] (sv::exp::ExportScope scope) { return mw->showExport (std::move (scope)); };
+                    w.window = std::move (made);
+                    return w;
+                },
+                [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
         if (args.contains ("--lists-selftest"))   // D-61: the two sample lists
         {
             listsTest = std::make_unique<ListsSelfTest> (sv::utf8ToPath (argValue (args, "--lists-selftest").toStdString()), argValue (args, "--rows").getIntValue(), [this] (int rc) { setApplicationReturnValue (rc); quit(); });
@@ -6366,6 +6386,7 @@ public:
         interactionTest.reset();
         midiTest.reset();
         widthTest.reset();
+        editorEntryTest.reset();
         editorTest.reset();
         editorFixesTest.reset();
         listsTest.reset();
@@ -6400,6 +6421,7 @@ private:
     std::unique_ptr<InteractionSelfTest> interactionTest;
     std::unique_ptr<MidiSelfTest> midiTest;
     std::unique_ptr<WidthSelfTest> widthTest;   // D-59
+    std::unique_ptr<EditorEntrySelfTest> editorEntryTest;   // D-62
     std::unique_ptr<EditorSelfTest> editorTest;
     std::unique_ptr<EditorFixesSelfTest> editorFixesTest;   // D-57
     std::unique_ptr<ListsSelfTest> listsTest;   // D-61

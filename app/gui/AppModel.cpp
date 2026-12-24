@@ -169,7 +169,7 @@ AppModel::AppModel (Options o) : opts (std::move (o))
     }
     else if (opts.simulatedAudio)
     {
-        engine.prepare (44100.0, 512);
+        engine.prepare (opts.simulatedRate, 512);
         simulatedRunning = true;
         simulatedOutput = std::thread ([this]
         {
@@ -178,9 +178,9 @@ AppModel::AppModel (Options o) : opts (std::move (o))
             auto next = std::chrono::steady_clock::now();
             while (simulatedRunning)
             {
-                engine.process (outs, 2, 512);
-                if (opts.outputTapForTests) opts.outputTapForTests (outs, 2, 512);
-                next += std::chrono::microseconds (11610);   // 512 frames at 44.1 kHz
+                engine.process (outs, opts.simulatedChannels, 512);
+                if (opts.outputTapForTests) opts.outputTapForTests (outs, opts.simulatedChannels, 512);
+                next += std::chrono::microseconds ((int) (512e6 / opts.simulatedRate));
                 std::this_thread::sleep_until (next);
             }
         });

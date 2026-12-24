@@ -1,0 +1,622 @@
+#include "EditorEntrySelfTest.h"
+#include "GroupsPanel.h"
+#include "Organisation.h"
+#include "Panels.h"
+#include "SelfTestWindow.h"
+#include "sv/core/Util.h"
+#include "sv/db/Database.h"
+#include <atomic>
+#include <cmath>
+#include <complex>
+#include <cstdio>
+#include <fstream>
+#include <map>
+#include <thread>
+
+namespace sv::gui {
+namespace fs = std::filesystem;
+using W = editor::gui::EditorWindowA;
+
+namespace {
+constexpr double pi = 3.14159265358979323846;
+/** A sound with a strong side: one tone in the middle, another as loud in the side. Nothing clips at 200 %. */
+struct Tones { const char* file; double middle, side; };
+constexpr Tones wide { "Wide Tones.wav", 441, 1050 }, other { "Other Tones.wav", 315, 1575 };
+constexpr double level = 0.2;
+
+constexpr const char* noise = "Wide Noise.wav";                  // left and right independent: middle and side equally strong
+
+void writeTones (const fs::path& file, const Tones& t)            // middle 0: the noise
+{
+    std::uint32_t seed = 62;
+    auto random = [&] { seed = seed * 1664525u + 1013904223u; return level * ((double) (seed >> 8) / 8388608.0 - 1.0); };
+    constexpr std::uint32_t frames = 84000;                       // whole periods of all four tones
+    std::string data;
+    auto put = [&] (std::uint32_t v, int n) { for (int i = 0; i < n; ++i) data += (char) (v >> (8 * i) & 255); };
+    data += "RIFF"; put (36 + frames * 6, 4); data += "WAVEfmt "; put (16, 4); put (1, 2); put (2, 2); put (44100, 4); put (44100 * 6, 4); put (6, 2); put (24, 2);
+    data += "data"; put (frames * 6, 4);
+    for (std::uint32_t i = 0; i < frames; ++i)
+    {
+        const double m = t.middle == 0 ? random() : level * std::sin (2 * pi * t.middle * i / 44100), s = t.middle == 0 ? random() : level * std::sin (2 * pi * t.side * i / 44100);
+        for (const double v : { m + s, m - s }) put ((std::uint32_t) (std::int32_t) std::lround (v * 8388607), 3);
+    }
+    fs::create_directories (file.parent_path());
+    std::ofstream (file, std::ios::binary) << data;
+}
+std::string bytesOf (const fs::path& p) { std::ifstream f (p, std::ios::binary); return { std::istreambuf_iterator<char> (f), std::istreambuf_iterator<char>() }; }
+} // namespace
+
+struct EditorEntrySelfTest::Impl
+{
+    struct Tap { std::vector<float> data = std::vector<float> (48000 * 2 * 10); std::atomic<std::size_t> used { 0 }; std::atomic<bool> on { false }; std::atomic<int> blocks { 0 }, channels { 2 }; };
+    /** What the device got, from the two tones of a file: the side as a share of the original's, in percent. */
+    struct Heard { bool silent = true; double middle = 0, width = 0; std::string text; };
+
+    fs::path out;
+    MakeWindow make;
+    std::function<void (int)> done;
+    Tap tap;                                     // outlives the model, whose device thread writes it
+    std::unique_ptr<AppModel> m;
+    SaveAndAddSelfTest::Window w;
+    std::ofstream list;
+    int checks = 0, failures = 0, notRun = 0;
+    double rate = 44100;
+    std::atomic<bool> stopping { false };
+    std::thread worker;
+    selftest::HeldWindows system;
+    selftest::Hand mouse;
+    bool stepRunning = false;
+    juce::int64 clock = 0;
+    std::string where;
+
+    // ---- the worker's side, as in SaveAndAddSelfTest -----------------------------------------------------------------------
+    void on (std::function<void()> f)
+    {
+        if (stopping) return;
+        auto ready = std::make_shared<juce::WaitableEvent>();
+        juce::MessageManager::callAsync ([this, f = std::move (f), ready] { { const selftest::OneStep one (stepRunning); if (one.alone()) f(); else check (false, one.fault); } ready->signal(); });
+        while (! ready->wait (50)) if (stopping) return;
+    }
+    bool until (const std::function<bool()>& f, const std::string& what, int ms = 20000)
+    {
+        for (int waited = 0; waited < ms && ! stopping; waited += 15)
+        {
+            auto r = std::make_shared<bool> (false);
+            on ([f, r] { *r = f(); });
+            if (*r) return true;
+            juce::Thread::sleep (15);
+        }
+        check (false, where + "waited " + std::to_string (ms / 1000) + " s for " + what);
+        return false;
+    }
+    void check (bool ok, const std::string& what)
+    {
+        std::printf ("%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
+        std::fflush (stdout);
+        ++checks;
+        if (! ok) ++failures;
+    }
+    void pause (int ms) { juce::Thread::sleep (ms); }
+    void bring (std::function<selftest::Target()> t)
+    {
+        const auto leftover = selftest::bringThere ([this] (std::function<void()> f) { on (std::move (f)); }, t, stopping);
+        if (! leftover.empty()) on ([&] { check (false, leftover); });
+    }
+    void keyboard (std::function<juce::Component*()> window) { selftest::needKeyboard ([this] (std::function<void()> f) { on (std::move (f)); }, window, stopping); }
+    void keyboardMain() { keyboard ([this]() -> juce::Component* { return w.window.get(); }); }
+    void keyboardEditor() { keyboard ([this]() -> juce::Component* { return ew().getTopLevelComponent(); }); }
+
+    // ---- hands
+    void event (juce::Component& c, juce::Point<float> p, int mods)
+    {
+        clock = std::max (clock + 12, juce::Time::currentTimeMillis());
+        auto* top = c.getTopLevelComponent();
+        const bool goes = mouse.goes (*top, top->getLocalPoint (&c, p), juce::ModifierKeys (mods).isAnyMouseButtonDown());
+        if (auto* peer = top->getPeer(); peer != nullptr && goes)
+            peer->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, top->getLocalPoint (&c, p), juce::ModifierKeys (mods),
+                                    juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation, clock);
+    }
+    static constexpr int left = juce::ModifierKeys::leftButtonModifier;
+    void click (juce::Component& c, juce::Point<float> p, int times = 1)
+    {
+        clock = std::max (clock, juce::Time::currentTimeMillis()) + 1000;
+        juce::Component::SafePointer<juce::Component> safe (&c);
+        for (int i = 0; i < times && safe != nullptr; ++i) { event (c, p, 0); event (c, p, left); if (safe != nullptr) event (c, p, 0); }
+    }
+    void click (juce::Component& c) { click (c, selftest::placeOn (c).value_or (c.getLocalBounds().toFloat().getCentre())); }
+    void key (juce::Component& in, juce::KeyPress k) { if (auto* p = in.getTopLevelComponent()->getPeer()) (void) p->handleKeyPress (k); }
+    void picture (const std::string& name)
+    {
+        auto& c = editor() != nullptr && ! editor()->docked() ? (juce::Component&) ew() : (juce::Component&) *w.main;
+        const auto img = c.createComponentSnapshot (c.getLocalBounds(), true, 1.0f);
+        juce::File file (juce::String::fromUTF8 (pathToUtf8 (out / name).c_str()));
+        file.deleteFile();
+        juce::FileOutputStream f (file);
+        std::printf ("%s %s\n", f.openedOk() && juce::PNGImageFormat().writeImageToStream (img, f) ? "rendered" : "COULD NOT RENDER", name.c_str());
+    }
+
+    // ---- ears: what the device is given for `ms` from now
+    Heard listen (const std::string& name, const Tones& t, const std::string& expected, int ms = 1100)
+    {
+        tap.used = 0; tap.on = true;
+        pause (ms);
+        tap.on = false;
+        const int seen = tap.blocks;
+        while (tap.blocks <= seen && ! stopping) pause (2);
+        const std::size_t n = tap.used / 2;
+        {
+            std::ofstream f (out / "cap" / (name + ".f32"), std::ios::binary);
+            f.write (reinterpret_cast<const char*> (tap.data.data()), (std::streamsize) (n * 2 * sizeof (float)));
+            list << name << '\t' << rate << '\t' << tap.channels << '\t' << t.middle << '\t' << t.side << '\t' << expected << '\n' << std::flush;
+        }
+        auto tone = [&] (std::size_t at, double hz, double a, double b)
+        {
+            constexpr std::size_t len = 8192;
+            std::complex<double> sum; double norm = 0;
+            for (std::size_t i = 0; i < len; ++i)
+            {
+                const double h = 0.5 - 0.5 * std::cos (2 * pi * (double) i / len), x = a * tap.data[2 * (at + i)] + b * tap.data[2 * (at + i) + 1];
+                sum += h * x * std::polar (1.0, -2 * pi * hz * (double) i / rate); norm += h;
+            }
+            return 2 * std::abs (sum) / norm;
+        };
+        std::vector<double> mid, side;
+        const bool one = tap.channels == 1;       // left only: both tones are in it
+        for (std::size_t at = 0; at + 8192 <= n; at += 4096)
+        {
+            mid.push_back (one ? tone (at, t.middle, 1, 0) : tone (at, t.middle, 0.5, 0.5));
+            side.push_back (one ? tone (at, t.side, 1, 0) : tone (at, t.side, 0.5, -0.5));
+        }
+        std::sort (mid.begin(), mid.end()); std::sort (side.begin(), side.end());
+        Heard h;
+        if (mid.empty()) { h.text = "no capture"; return h; }
+        h.middle = mid[mid.size() / 2] / level;
+        h.width = 100 * side[side.size() / 2] / level;
+        h.silent = mid.back() < 1e-4 && side.back() < 1e-4;
+        char s[160];
+        if (h.silent) std::snprintf (s, sizeof s, "the device got silence");
+        else std::snprintf (s, sizeof s, "the device got the middle at %.3f of the original's and the side at %.1f %%", h.middle, h.width);
+        h.text = s;
+        std::printf ("HEARD %s: %s (volume %.2f)\n", (where + name).c_str(), s, (double) m->getVolume());
+        return h;
+    }
+    static bool isWidth (const Heard& h, double percent) { return ! h.silent && std::abs (h.middle - 1) < 0.02 && std::abs (h.width - percent) < 2; }
+
+    // ---- the app
+    EditorHost* editor() { auto v = w.editors(); return v.empty() ? nullptr : v.back(); }
+    W& ew() { return editor()->editorWindow(); }
+    Browser& browser (ListId l) { return l == ListId::groups ? w.main->groupsBrowser() : w.main->browser(); }
+    AuditionBar& bar()
+    {
+        for (auto* c : w.main->getChildren()) if (auto* b = dynamic_cast<AuditionBar*> (c)) return *b;
+        std::abort();
+    }
+    int rowNamed (ListId l, const std::string& part)
+    {
+        const AppModel::ListScope here (*m, l);
+        for (int i = 0; i < (int) m->resultCount(); ++i) if (const auto* r = m->row (i); r != nullptr && r->filename.find (part) != std::string::npos) return i;
+        return -1;
+    }
+    juce::Point<float> rowPlace (ListId l, const std::string& part) { auto& b = browser (l); return b.boundsOfRow (rowNamed (l, part)).toFloat().getIntersection (b.getLocalBounds().toFloat()).getCentre(); }
+    void clickRow (ListId l, const std::string& part, int times)
+    {
+        if (! until ([&] { return rowNamed (l, part) >= 0; }, "the row " + part)) return;
+        on ([&] { w.window->toFront (true); });
+        bring ([&] { return selftest::Target { &browser (l), rowPlace (l, part) }; });
+        on ([&] { click (browser (l), rowPlace (l, part), times); });
+    }
+    void openByDoubleClick (ListId l, const std::string& part)
+    {
+        clickRow (l, part, 2);
+        (void) until ([&] { return editor() != nullptr; }, "the editor");
+    }
+    void addWidth() { on ([&] { ew().onEvent ({ "effect-add", 0, 0, "Stereo width" }); check (ew().content().effects.size() == 1 && ew().standingNotice().empty(), where + "the edit has a stereo width"); }); }
+    void typeWidth (const std::string& percent)
+    {
+        on ([&] { ew().openParameters ("fx0"); check (ew().parameterBody().typeInto ("width", percent), where + "the width box takes " + percent + " %"); });
+        pause (700);
+    }
+    juce::Point<float> widthBox() { return ew().parameterBody().cell ("width")->bounds.getCentre(); }
+    void playInEditor() { on ([&] { click (ew().transportView(), { 23.f, 21.f }); }); (void) until ([&] { return editor()->transportPlaying(); }, "the editor's Play"); pause (150); }
+    void stopInEditor() { on ([&] { click (ew().transportView(), { 75.f, 21.f }); }); pause (150); }
+    void quiet() { on ([&] { m->stop(); }); pause (150); }
+    void closeEditor()
+    {
+        on ([&] { auto* e = editor(); if (e == nullptr) return; e->giveUpDock(); e->onClosed (e); });
+        (void) until ([&] { return editor() == nullptr; }, "the editor to close");
+        quiet();
+    }
+    void start (double deviceRate = 44100, int channels = 2)
+    {
+        AppModel::Options o;
+        o.database = out / "data" / "library.sqlite"; o.peaks = out / "data" / "peaks.sqlite";
+        o.audio = false; o.simulatedAudio = true; o.watchFolders = false; o.autoUpdate = false;
+        o.simulatedRate = rate = deviceRate; o.simulatedChannels = channels; tap.channels = channels;
+        o.outputTapForTests = [this] (const float* const* x, int n, int frames)
+        {
+            if (tap.on)
+            {
+                auto at = tap.used.load();
+                for (int i = 0; i < frames && at + 1 < tap.data.size(); ++i) { tap.data[at++] = x[0][i]; tap.data[at++] = n > 1 ? x[1][i] : 0.0f; }
+                tap.used = at;
+            }
+            ++tap.blocks;
+        };
+        m = std::make_unique<AppModel> (o);
+        m->setOrganisationSidebar (true);
+        w = make (*m, juce::File (juce::String::fromUTF8 (pathToUtf8 (out / "data" / "settings.xml").c_str())));
+        m->setVolume (1.0f);
+        w.window->setTopLeftPosition (selftest::usableDisplay().getPosition()); w.window->setSize (1720, 1040); selftest::HeldWindows::hold (*w.window);
+    }
+    void stop() { w = {}; m.reset(); }
+
+    // ---- what is done
+    void entering (bool docked);
+    void barAndKeys();
+    void otherWindow();
+    void lateSound (bool docked);
+    void fromGroups (bool docked);
+    void inOrder();
+    void devices();
+    void files();
+    void steps();
+};
+
+/** The owner's way: Repeat on, a double-click on a sample (the first click plays it), then the width. */
+void EditorEntrySelfTest::Impl::entering (bool docked)
+{
+    const std::string n = docked ? "docked-" : "window-";
+    on ([&] { m->setLoop (true); });
+    clickRow (ListId::library, wide.file, 1);
+    (void) until ([&] { return m->playing(); }, "the sample to play from the list");
+    check (isWidth (listen (n + "list", wide, "width 100"), 100), where + "a click in the list plays the original");
+    openByDoubleClick (ListId::library, wide.file);
+    if (editor() == nullptr) return;
+    on ([&] { check (editor()->docked() == docked, where + "the editor is where this part of the test wants it"); });
+    pause (500);
+    auto h = listen (n + "opened", wide, "silence");
+    check (h.silent, where + "the editor opens stopped, with the list's sound ended: " + h.text);
+    addWidth();
+    for (const char* p : { "0", "200" })
+    {
+        typeWidth (p);
+        h = listen (n + "typed-" + p, wide, std::string ("silence or width ") + p);
+        check (h.silent || isWidth (h, std::atof (p)), where + "width " + p + " % typed, nothing pressed: never the original: " + h.text);
+    }
+    on ([&] { auto& b = ew().parameterBody(); const auto at = widthBox(); event (b, at, 0); event (b, at, left); for (int y = 20; y <= 200; y += 20) event (b, at.translated (0, (float) y), left); });
+    pause (700);
+    h = listen (n + "held-0", wide, "silence or width 0");
+    check (h.silent || isWidth (h, 0), where + "the width box held at 0 % with the mouse: never the original: " + h.text);
+    on ([&] { event (ew().parameterBody(), widthBox().translated (0, 200), 0); check (*ew().content().effects[0].width == 0.0, where + "the drag sets 0 %"); });
+    pause (300);
+    playInEditor();
+    h = listen (n + "play-0", wide, "width 0");
+    check (isWidth (h, 0), where + "Play in the editor, 0 %: " + h.text);
+    for (const char* p : { "200", "100", "0" })
+    {
+        typeWidth (p);
+        h = listen (n + "play-" + p + "-live", wide, std::string ("width ") + p);
+        check (isWidth (h, std::atof (p)), where + p + " % while it plays: " + h.text);
+    }
+    stopInEditor();
+    h = listen (n + "stopped", wide, "silence", 500);
+    check (h.silent, where + "Stop: " + h.text);
+}
+
+/** Docked: the audition strip below the editor and the keys that the hidden list would take. The edit is at 0 % throughout. */
+void EditorEntrySelfTest::Impl::barAndKeys()
+{
+    quiet();
+    typeWidth ("0");
+    on ([&] { click (bar(), bar().transportButton (0).getCentre()); });
+    pause (700);
+    auto h = listen ("docked-strip-play", wide, "width 0");
+    check (isWidth (h, 0), where + "Play in the strip below the editor, the edit at 0 %: " + h.text);
+    on ([&] { picture ("strip-play.png"); });
+    typeWidth ("200");
+    h = listen ("docked-strip-live-200", wide, "width 200");
+    check (isWidth (h, 200), where + "and 200 % while that sounds: " + h.text);
+    typeWidth ("0");
+    on ([&] { click (bar(), bar().transportButton (1).getCentre()); });
+    pause (200);
+    h = listen ("docked-strip-stop", wide, "silence", 500);
+    check (h.silent, where + "Stop in the strip: " + h.text);
+    const std::pair<const char*, juce::KeyPress> keys[] = { { "Space", juce::KeyPress (juce::KeyPress::spaceKey) }, { "Return", juce::KeyPress (juce::KeyPress::returnKey) },
+                                                            { "Down", juce::KeyPress (juce::KeyPress::downKey) } };
+    for (const bool inEditor : { true, false })
+        for (const auto& [name, k] : keys)
+        {
+            quiet();
+            keyboardMain();
+            int row = 0;
+            on ([&, press = k]
+            {
+                if (inEditor) ew().grabKeyboardFocus(); else w.main->sidebarView().grabKeyboardFocus();
+                row = m->selectedIndex();
+                key (*w.main, press);
+            });
+            pause (700);
+            h = listen (std::string ("docked-") + (inEditor ? "editor-" : "folders-") + name, wide, "silence or width 0");
+            check (h.silent || isWidth (h, 0), where + name + " with the keyboard in " + (inEditor ? "the editor" : "the folder list") + ": never the original: " + h.text);
+            on ([&] { check (m->selectedIndex() == row, where + name + " chooses nothing in the list that lies behind the editor"); });
+        }
+    quiet();
+}
+
+/** A window of its own beside the main window: a sound started in the list, then back to the editor. */
+void EditorEntrySelfTest::Impl::otherWindow()
+{
+    quiet();
+    typeWidth ("0");
+    clickRow (ListId::library, other.file, 1);
+    (void) until ([&] { return m->playing(); }, "the other sample to play");
+    auto h = listen ("window-other", other, "width 100");
+    check (isWidth (h, 100), where + "with the editor open, a click in the list still plays that sample: " + h.text);
+    on ([&] { editor()->toFront (true); });
+    keyboardEditor();
+    bring ([&] { return selftest::Target { &ew().parameterBody() }; });
+    pause (300);
+    h = listen ("window-back", other, "silence");
+    check (h.silent, where + "back in the editor, the list's sound has ended: " + h.text);
+    clickRow (ListId::library, wide.file, 1);
+    (void) until ([&] { return m->playing(); }, "the sample to play from the list");
+    on ([&] { key (*w.main, juce::KeyPress ('e', juce::ModifierKeys::commandModifier, 0)); });
+    pause (500);
+    h = listen ("window-forward", wide, "silence");
+    on ([&] { check (w.editors().size() == 1, where + "Command-E on a sample whose new edit is open opens no second editor"); });
+    check (h.silent, where + "an editor that is open and is brought forward: the list's sound has ended: " + h.text);
+    // its own sound is not taken away by coming forward
+    playInEditor();
+    on ([&] { editor()->bringForward(); });
+    pause (300);
+    h = listen ("window-own", wide, "width 0");
+    check (isWidth (h, 0), where + "the editor's own sound goes on when it is brought forward: " + h.text);
+    stopInEditor();
+}
+
+/** The list's sound is still being loaded when the editor opens: held in the loader until then. */
+void EditorEntrySelfTest::Impl::lateSound (bool docked)
+{
+    auto gate = std::make_shared<juce::WaitableEvent> (true);
+    auto begun = std::make_shared<std::atomic<bool>> (false);
+    on ([&]
+    {
+        stop();
+        auto seams = std::make_shared<engine::ClipLoader::TestSeams>();
+        seams->loadBegun = [gate, begun] (std::int64_t) { *begun = true; gate->wait (20000); };
+        engine::ClipLoader::seamsForTests = seams;
+        start();
+        EditorHost::prefersWindow = ! docked;
+        m->setLoop (true);
+    });
+    keyboardMain();
+    openByDoubleClick (ListId::library, wide.file);
+    if (editor() == nullptr) { gate->signal(); return; }
+    check (*begun && ! m->playing(), where + "(the list's sound is still being loaded when the editor opens)");
+    addWidth();
+    typeWidth ("0");
+    gate->signal();
+    pause (900);
+    auto h = listen (docked ? "docked-late" : "window-late", wide, "silence");
+    check (h.silent, where + "a sound of the list that was still being loaded does not start under the editor: " + h.text);
+    // and it takes nothing from the editor's own
+    closeEditor();
+    on ([&] { stop(); engine::ClipLoader::seamsForTests.reset(); start(); EditorHost::prefersWindow = ! docked; m->setLoop (true); });
+    keyboardMain();
+}
+
+/** An edited sample, opened from its folder in Groups: the first click renders and plays it. */
+void EditorEntrySelfTest::Impl::fromGroups (bool docked)
+{
+    const std::string n = docked ? "docked-" : "window-", folder = docked ? "Docked" : "Window";
+    openByDoubleClick (ListId::library, wide.file);
+    if (editor() == nullptr) return;
+    addWidth();
+    typeWidth ("0");
+    std::int64_t node = 0;
+    on ([&]
+    {
+        editor()->chooseNewFolder (std::nullopt, { folder + " divider", folder });
+        const auto why = editor()->saveAndAddNow();
+        check (! why, where + "the edit at 0 % is saved into a new folder" + (why ? ": " + *why : std::string()));
+        node = m->database().scalarInt (("SELECT COALESCE(max(id), 0) FROM collection_nodes WHERE name = '" + folder + "' AND trashed_at IS NULL").c_str());
+    });
+    closeEditor();
+    on ([&] { w.main->showInGroups (node); });
+    const std::string name = "Wide Tones_edit";
+    if (! until ([&] { return rowNamed (ListId::groups, name) >= 0; }, "the edited sample in its folder")) return;
+    openByDoubleClick (ListId::groups, name);
+    if (editor() == nullptr) return;
+    on ([&] { check (editor()->openedVirtualId().has_value(), where + "a double-click in Groups opens the edited sample"); });
+    pause (900);
+    auto h = listen (n + "groups-opened", wide, "silence");
+    check (h.silent, where + "opened from Groups, stopped: " + h.text);
+    playInEditor();
+    h = listen (n + "groups-0", wide, "width 0");
+    check (isWidth (h, 0), where + "its saved width is what plays: " + h.text);
+    typeWidth ("200");
+    h = listen (n + "groups-200", wide, "width 200");
+    check (isWidth (h, 200), where + "and another one while it plays: " + h.text);
+    stopInEditor();
+    closeEditor();
+}
+
+/** Screen 07's Play in order goes on by itself from sample to sample. */
+void EditorEntrySelfTest::Impl::inOrder()
+{
+    quiet();
+    std::int64_t node = 0;
+    on ([&]
+    {
+        m->setLoop (false);
+        node = m->database().scalarInt ("SELECT COALESCE(max(id), 0) FROM collection_nodes WHERE name = 'Docked' AND trashed_at IS NULL");
+        if (node == 0) node = m->database().scalarInt ("SELECT COALESCE(max(id), 0) FROM collection_nodes WHERE name = 'Window' AND trashed_at IS NULL");
+        const auto a = m->database().scalarInt ("SELECT id FROM sample_files WHERE filename = 'Wide Tones.wav'"), b = m->database().scalarInt ("SELECT id FROM sample_files WHERE filename = 'Other Tones.wav'");
+        const bool ok = m->organise ("add", [&]() -> Result<void> { auto r = m->organisation().addItems (virt::NodeId { node }, { { virt::ItemRef::Kind::sample, a }, { virt::ItemRef::Kind::sample, b } }); if (! r) return r.error(); return {}; });
+        check (ok, where + "(two originals in the folder)");
+        w.main->showInGroups (node);
+    });
+    if (! until ([&] { return rowNamed (ListId::groups, other.file) >= 0; }, "the folder's rows")) return;
+    std::unique_ptr<OrderPlayer> player;
+    on ([&]
+    {
+        const AppModel::ListScope here (*m, ListId::groups);
+        m->select (0, false);
+        player = std::make_unique<OrderPlayer> (*m);
+        player->start();
+        check (player->active(), where + "(Play in order runs)");
+    });
+    (void) until ([&] { return m->playing(); }, "the first of the order");
+    on ([&] { key (*w.main, juce::KeyPress ('e', juce::ModifierKeys::commandModifier, 0)); });
+    (void) until ([&] { return editor() != nullptr; }, "the editor");
+    pause (400);
+    bool silent = true;
+    for (int i = 0; i < 5; ++i) { const auto h = listen ("in-order-" + std::to_string (i), i % 2 ? other : wide, "silence", 1000); silent = silent && h.silent; }
+    check (silent, where + "Play in order ends when the editor opens: nothing starts by itself for 5 s");
+    on ([&] { check (! player->active(), where + "and it says so"); player.reset(); m->setLoop (true); });
+    closeEditor();
+}
+
+/** Other devices: one that runs at 48 kHz, and one with a single channel. */
+void EditorEntrySelfTest::Impl::devices()
+{
+    for (const auto& [name, deviceRate, channels] : { std::tuple { "48k", 48000.0, 2 }, std::tuple { "one-channel", 44100.0, 1 } })
+    {
+        where = std::string ("device ") + name + ": ";
+        on ([&, r = deviceRate, c = channels] { stop(); start (r, c); EditorHost::prefersWindow = true; m->setLoop (true); });
+        keyboardMain();
+        openByDoubleClick (ListId::library, wide.file);
+        if (editor() == nullptr) return;
+        quiet();
+        addWidth();
+        typeWidth ("0");
+        playInEditor();
+        for (const char* p : { "0", "100", "200" })
+        {
+            typeWidth (p);
+            const auto h = listen (std::string (name) + "-" + p, wide, std::string ("width ") + p);
+            check (isWidth (h, std::atof (p)), where + p + " %: " + h.text + (channels == 1 ? " (the left channel, which is all this device has)" : ""));
+        }
+        stopInEditor();
+        closeEditor();
+    }
+}
+
+/** Review 05 section 3, step 2: the files a person gets at 0, 100 and 200 %, for tests/dsp/width/measure_exports.py. */
+void EditorEntrySelfTest::Impl::files()
+{
+    where = "files: ";
+    std::ofstream made (out / "exports.tsv");
+    for (const char* file : { wide.file, noise })
+    {
+        openByDoubleClick (ListId::library, file);
+        if (editor() == nullptr) return;
+        quiet();
+        addWidth();
+        const std::string id = file == noise ? "noise" : "tones";
+        for (const char* p : { "0", "100", "200" })
+        {
+            typeWidth (p);
+            std::string hash;
+            for (const auto& [kind, format] : { std::pair { "float32", EditorAudioFormat { 32, true } }, std::pair { "int24", EditorAudioFormat { 24, false } }, std::pair { "int16", EditorAudioFormat { 16, false } } })
+            {
+                auto ended = std::make_shared<std::atomic<bool>> (false);
+                const std::string name = id + "-" + p + "-" + kind;
+                on ([&, ended, f = format]
+                {
+                    hash = editor()->document().controller().session().recipeHash();
+                    editor()->exportAudio (out / "exp", name, f, true, [this, ended, name] (Result<EditorAudioFile> r)
+                    {
+                        if (! r) check (false, where + name + ": " + r.error().message);
+                        else if (r->clippedSamples > 0) check (false, where + name + ": the fixture is to clip nowhere");
+                        *ended = true;
+                    });
+                });
+                (void) until ([ended] { return ended->load(); }, name);
+                made << name << ".wav\t" << file << '\t' << p << '\t' << kind << '\t' << hash << '\n';
+            }
+            on ([&] { editor()->prepareDragFile(); });
+            if (! until ([&] { editor()->prepareDragFile(); return editor()->dragFile().has_value(); }, "the file to drag out")) continue;
+            on ([&]
+            {
+                const std::string name = id + "-" + p + "-dragged";
+                fs::copy_file (*editor()->dragFile(), out / "exp" / (name + ".wav"), fs::copy_options::overwrite_existing);
+                made << name << ".wav\t" << file << '\t' << p << "\tdragged\t" << hash << '\n';
+            });
+        }
+        closeEditor();
+    }
+    on ([&] { check (true, where + "exported at 0, 100 and 200 % (measured outside: measure_exports.py)"); });
+}
+
+void EditorEntrySelfTest::Impl::steps()
+{
+    const fs::path lib = out / "library";
+    std::map<std::string, std::string> before;
+    bool docks = false;
+    on ([&]
+    {
+        std::error_code ec;
+        for (const char* d : { "library", "data", "cap", "exp" }) fs::remove_all (out / d, ec);
+        for (const char* d : { "data", "cap", "exp" }) fs::create_directories (out / d);
+        list.open (out / "captures.tsv");
+        for (const auto& t : { wide, other, Tones { noise, 0, 0 } }) { writeTones (lib / t.file, t); before[t.file] = bytesOf (lib / t.file); }
+        start();
+        docks = w.main->editorArea().getWidth() >= W::dockedMinimumWidth && w.main->editorArea().getHeight() >= W::dockedMinimumHeight;
+        (void) m->addLibraries ({ lib });
+    });
+    keyboardMain();
+    (void) until ([&] { return ! m->scanRunning() && ! m->countsBusy(); }, "the scan", 60000);
+    for (const bool docked : { true, false })
+    {
+        where = docked ? "docked: " : "own window: ";
+        if (docked && ! docks)
+        {
+            const auto d = selftest::wholeDisplay();
+            std::printf ("not run: the display is %d x %d: the editor inside the main window\n", d.getWidth(), d.getHeight());
+            if (d.getWidth() >= 1512 && d.getHeight() >= 982) check (false, "the editor inside the main window (this display has room for it)");
+            ++notRun;
+            continue;
+        }
+        on ([&] { EditorHost::prefersWindow = ! docked; });
+        entering (docked);
+        if (editor() == nullptr) continue;
+        if (docked) barAndKeys(); else otherWindow();
+        closeEditor();
+        lateSound (docked);
+        fromGroups (docked);
+    }
+    where = "Play in order: ";
+    inOrder();
+    files();
+    devices();
+    where.clear();
+    on ([&] { stop(); for (const auto& [f, b] : before) check (bytesOf (lib / f) == b, "the original is unchanged: " + f); });
+}
+
+EditorEntrySelfTest::EditorEntrySelfTest (fs::path out, MakeWindow make, std::function<void (int)> done) : impl (std::make_unique<Impl>())
+{
+    impl->out = fs::absolute (std::move (out));
+    impl->make = std::move (make);
+    impl->done = std::move (done);
+    std::error_code ec;
+    fs::create_directories (impl->out, ec);
+    impl->worker = std::thread ([p = impl.get()]
+    {
+        try { p->steps(); }
+        catch (const selftest::NoKeyboard& no) { p->on ([p, no] { p->check (false, no.why); }); }
+        p->on ([p] { p->stop(); });
+        std::printf ("%d check(s) failed of %d%s\n", p->failures, p->checks, p->notRun > 0 ? ("; " + std::to_string (p->notRun) + " not run on this display").c_str() : "");
+        std::fflush (stdout);
+        juce::MessageManager::callAsync ([done = p->done, rc = p->failures == 0 && p->checks > 0 ? 0 : 1] { done (rc); });
+    });
+}
+
+EditorEntrySelfTest::~EditorEntrySelfTest()
+{
+    impl->stopping = true;
+    if (impl->worker.joinable()) impl->worker.join();
+    impl->stop();
+}
+
+} // namespace sv::gui

@@ -324,8 +324,8 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseUp (const juce::MouseEvent&) override;
+    juce::Rectangle<float> transportButton (int i) const;      // 0 Play, 1 Stop, 2 Repeat
 private:
-    juce::Rectangle<float> transportButton (int i) const;
     juce::Rectangle<float> keyboardArea() const;
     juce::Rectangle<float> midiArea() const;
     AppModel& model;

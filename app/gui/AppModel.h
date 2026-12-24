@@ -235,6 +235,7 @@ public:
         bool simulatedAudio = false;
         /** Tests (width stream, D-59): with simulatedAudio, what the device is given, block by block, on the device's thread. */
         std::function<void (const float* const* channels, int numChannels, int frames)> outputTapForTests;
+        double simulatedRate = 44100; int simulatedChannels = 2;      // D-62: a device of another rate, or with one channel
         /** Self-tests (SV-BETA-005): MIDI ports without devices, when `audio` is off. Outlives the model. */
         MidiInputBackend* midiForTests = nullptr;
         /** Owner question D-11, option b: the provisional default (owner package Q72, Music Production Protection;
