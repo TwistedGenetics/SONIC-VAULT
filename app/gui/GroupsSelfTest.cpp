@@ -655,7 +655,7 @@ void GroupsSelfTest::Impl::steps()
 struct TileStandIn final : juce::Component
 {
     juce::var data;
-    void paint (juce::Graphics& g) override { g.fillAll (juce::Colours::grey); }
+    void paint (juce::Graphics& g) override { g.fillAll (theme().colour (C::raised)); }
     void mouseDrag (const juce::MouseEvent&) override
     {
         if (auto* c = juce::DragAndDropContainer::findParentDragContainerFor (this); c != nullptr && ! c->isDragAndDropActive())
