@@ -446,6 +446,7 @@ Result<ExportPlan> planExport (const CollectionStore& view, const ItemCatalogue&
     {
         const auto path = joinPath (d);
         if (s.keepEmptyFolders || needed.count (path)) plan.folders.push_back (path);
+        else ++plan.emptyFolders;
     }
 
     // Path limits and the estimate.

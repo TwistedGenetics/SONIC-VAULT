@@ -61,6 +61,7 @@ struct Hotspot
     std::function<void()> action;
     bool enabled = true;
     juce::String reason;   // why it is off (shown in the status line when clicked)
+    juce::String name {};  // its words, where a self-test looks for it
 };
 
 class ExportSheet final : public juce::Component, private juce::Timer
@@ -88,8 +89,12 @@ public:
     juce::String nameNote() const { return shownNote; }
     bool nameRefused() const { return shownBad; }
     /** The rows of "What will be written" as last laid out: "Original" or "Edited", the file's name, how it is made. */
-    struct WrittenRow { juce::String kind, name, how; int indent = 0; bool bold = false; float below = 0; };   // below: the height of `how` under the name; 0: beside it
+    struct WrittenRow { juce::String kind, name, how; int indent = 0; bool bold = false; float below = 0; bool bad = false; };   // below: the height of `how` under the name; 0: beside it
     const std::vector<WrittenRow>& writtenRows() const { return written; }
+    /** Where a choice with these words was last drawn, as far as it can be seen; empty: not in view. */
+    juce::Rectangle<int> choiceArea (const juce::String& words) const;
+    /** The lines under "Checks before anything is written", as last painted: the title, a tab, what stands under it. */
+    const juce::StringArray& checksPainted() const { return checkLines; }
     juce::Button& exportButtonForTests() { return exportButton; }
     juce::Button& cancelButtonForTests() { return cancelButton; }
 
@@ -185,6 +190,9 @@ private:
     float scrolled[4] = {}, contentHeight[4] = {};
     juce::Rectangle<float> columnView[4];
     float audioHeight = 380;               // the choices under the list, as last painted
+    juce::StringArray checkLines;
+    float paintChoice (juce::Graphics&, float x, float y, const juce::String& words, std::function<void()> action);
+    void leaveOutUnavailable (bool on);
     void fitName();                        // a long name in smaller letters, so that it is seen whole
     bool keepAudio = true;
     std::shared_ptr<contracts::CancelToken> cancel;

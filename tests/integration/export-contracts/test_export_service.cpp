@@ -514,7 +514,7 @@ TEST_CASE ("integration, export in the app: previews asked for on several worker
     REQUIRE (finished.load() == workers);
     CHECK (reads.load() > 0);
     CHECK_FALSE (tooMany.load());                                   // never more than one entry for the owner
-    int made = 0;
+   
     std::filesystem::path file;
     for (auto& r : results)
     {
@@ -2475,4 +2475,258 @@ TEST_CASE ("integration, D-59: a stored edit whose fade is longer than its sound
     CHECK (p->blockers[0] == "'Fade too long': " + sv::render::inPlainWords (refusals[0], stored));
     REQUIRE (p->plan.issues[0].code == "fade-too-long");
     CHECK (p->plan.issues[0].technical == refusals[0].message);
+}
+
+// ---- D-62: a divider or a folder of Groups as a pack ------------------------------------------------------------
+
+namespace {
+/** "Jungle Samples": Breaks (an original, an edit) > Amen (an original, an edit with the name of the first original) > Deep (the first
+    original again, a stereo one); Empty; a second Breaks (an original). */
+struct GroupPack
+{
+    App app;
+    sv::virt::Organiser organiser { *app.lib.db };
+    std::int64_t divider = 0, breaks = 0, amen = 0;
+    ex::ItemRef half, same;
+    const std::string kick = "Drums/Kick 44k1 16 mono.wav", snare = "Drums/Snare 48k 24 mono.wav", loop = "Breaks/Amen 32k 16 mono.wav", pad = "Tones/Pad 96k 24 stereo.wav";
+    std::string organisation;                       // the tree as stored, to see that an export changes none of it
+    GroupPack()
+    {
+        divider = node (ex::NodeKind::group, "Jungle Samples", 0);
+        breaks = node (ex::NodeKind::folder, "Breaks", divider);
+        amen = node (ex::NodeKind::folder, "Amen", breaks);
+        const auto deep = node (ex::NodeKind::folder, "Deep", amen);
+        (void) node (ex::NodeKind::folder, "Empty", divider);
+        const auto second = node (ex::NodeKind::folder, "Breaks", divider);
+        half = app.addVirtual (loop, "Amen, half", [] (rc::Recipe& r) { r.region.endFrame = r.source.frames / 2; r.pitch.transposeSemitones = 3; });
+        same = app.addVirtual (pad, "Kick 44k1 16 mono", [] (rc::Recipe& r) { r.region.reverse = true; r.level.gainDb = -6; });
+        put (breaks, { app.sample (kick), half });
+        put (amen, { app.sample (loop), same });
+        put (deep, { app.sample (kick), app.sample (pad) });
+        put (second, { app.sample (snare) });
+        organisation = tree();
+    }
+    std::int64_t node (ex::NodeKind kind, const std::string& name, std::int64_t parent)
+    {
+        sv::virt::NewNode n;
+        n.kind = kind; n.name = name;
+        if (parent) n.parent = sv::virt::NodeId { parent };
+        const auto r = organiser.create (n);
+        REQUIRE (r.ok());
+        return r->value;
+    }
+    void put (std::int64_t where, const std::vector<ex::ItemRef>& refs) { REQUIRE (organiser.addItems (sv::virt::NodeId { where }, refs).ok()); }
+    std::string tree()
+    {
+        return app.lib.db->scalarText ("SELECT group_concat(x, '|') FROM (SELECT id || ':' || COALESCE(parent_id, 0) || ':' || name || ':' || sort_key AS x FROM collection_nodes ORDER BY id)") + "#"
+             + app.lib.db->scalarText ("SELECT group_concat(x, '|') FROM (SELECT node_id || ':' || COALESCE(sample_id, 0) || ':' || COALESCE(virtual_id, 0) || ':' || sort_key AS x FROM collection_items ORDER BY id)") + "#"
+             + app.lib.db->scalarText ("SELECT group_concat(x, '|') FROM (SELECT id || ':' || name || ':' || recipe_id AS x FROM virtual_samples ORDER BY id)");
+    }
+    ex::ExportScope scope (std::int64_t n) const { ex::ExportScope s; s.kind = ex::ExportScope::Kind::node; s.node = { n }; return s; }
+    ex::ExportOptions options (ex::Hierarchy h, ex::TargetKind kind = ex::TargetKind::folder) const
+    {
+        ex::ExportOptions o;
+        o.destination = app.out;
+        o.settings.hierarchy = h;
+        o.kind = kind;
+        return o;
+    }
+    ex::PreparedExport prepare (std::int64_t n, const ex::ExportOptions& o)
+    {
+        auto p = app.service->prepare (scope (n), o);
+        REQUIRE (p.ok());
+        return std::move (*p);
+    }
+    /** The written edit is its saved recipe's own render, within the word length's rounding and dither. */
+    void checkEdit (const fs::path& file, ex::ItemRef edit, const std::string& source)
+    {
+        sv::editor::RecipeStore store (*app.lib.db);
+        const auto v = store.virtualSample (edit.id);
+        REQUIRE (v.ok());
+        const auto recipe = store.recipe (v->recipeId);
+        REQUIRE (recipe.ok());
+        auto in = sv::audio::PcmReader::open (app.lib.root / sv::utf8ToPath (source));
+        REQUIRE (in.ok());
+        const auto own = sv::render::renderSource (**in, *recipe);
+        REQUIRE (own.ok());
+        auto out = sv::audio::PcmReader::open (file);
+        INFO (sv::pathToUtf8 (file));
+        REQUIRE (out.ok());
+        const auto info = (*out)->info();
+        REQUIRE (info.channels == (int) own->channels.size());
+        REQUIRE (info.frames == (std::int64_t) own->channels[0].size());
+        std::vector<std::vector<float>> got ((std::size_t) info.channels, std::vector<float> ((std::size_t) info.frames));
+        std::vector<float*> to;
+        for (auto& ch : got) to.push_back (ch.data());
+        REQUIRE ((*out)->read (0, info.frames, to.data()).ok());
+        double worst = 0, loudest = 0;
+        for (std::size_t ch = 0; ch < got.size(); ++ch)
+            for (std::size_t i = 0; i < got[ch].size(); ++i) { worst = std::max (worst, std::abs ((double) got[ch][i] - own->channels[ch][i])); loudest = std::max (loudest, std::abs (own->channels[ch][i])); }
+        INFO ("largest difference " << worst << ", " << info.bitDepth << "-bit, peak " << loudest);
+        CHECK (loudest > 0.05);
+        CHECK (worst <= 1.6 / std::pow (2.0, info.bitDepth - 1));
+    }
+};
+std::set<std::string> writtenPaths (const ex::PreparedExport& p, const ex::ExportOutcome& o)
+{
+    std::set<std::string> s;
+    for (const auto& i : o.report.items) if (i.state == ex::ItemState::done) s.insert (p.plan.items[i.index].relativePath);
+    return s;
+}
+std::size_t issuesOf (const ex::PreparedExport& p, const std::string& code)
+{ return (std::size_t) std::count_if (p.plan.issues.begin(), p.plan.issues.end(), [&] (const ex::PlanIssue& i) { return i.code == code; }); }
+} // namespace
+
+TEST_CASE ("integration, D-62: a divider as a pack: every folder below it, originals byte for byte, edits from their saved recipes", "[integration][export][app][group]")
+{
+    GroupPack g;
+    REQUIRE (g.app.service->suggestedPackName (g.scope (g.divider)).ok());
+    CHECK (*g.app.service->suggestedPackName (g.scope (g.divider)) == "Jungle Samples");
+    const std::set<std::string> kept { "Breaks/Kick 44k1 16 mono.wav", "Breaks/Amen, half.wav", "Breaks/Amen/Amen 32k 16 mono.wav", "Breaks/Amen/Kick 44k1 16 mono.wav",
+                                       "Breaks/Amen/Deep/Kick 44k1 16 mono.wav", "Breaks/Amen/Deep/Pad 96k 24 stereo.wav", "Breaks_2/Snare 48k 24 mono.wav" };
+    // Together: the first original keeps its name; the edit of the same name and the original's second place get the next ones.
+    const std::set<std::string> flat { "Kick 44k1 16 mono.wav", "Amen, half.wav", "Amen 32k 16 mono.wav", "Kick 44k1 16 mono_2.wav", "Kick 44k1 16 mono_3.wav", "Pad 96k 24 stereo.wav", "Snare 48k 24 mono.wav" };
+    const bool zip = GENERATE (false, true), together = GENERATE (false, true);
+    INFO ((zip ? "ZIP, " : "folder, ") << (together ? "all in one folder" : "folders kept"));
+    // The destination has files of the person's own, one of them with the name of a file of the pack.
+    std::ofstream (g.app.out / "Kick 44k1 16 mono.wav") << "mine";
+    fs::create_directories (g.app.out / "Breaks");
+    std::ofstream (g.app.out / "Breaks" / "notes.txt") << "mine too";
+    const auto mine = hashTree (g.app.out);
+
+    const auto p = g.prepare (g.divider, g.options (together ? ex::Hierarchy::flat : ex::Hierarchy::tree, zip ? ex::TargetKind::zip : ex::TargetKind::folder));
+    INFO (blockers (p));
+    REQUIRE (p.canExport());
+    CHECK (p.plan.items.size() == 7);
+    CHECK (p.copies == 5);
+    CHECK (p.renders == 2);
+    CHECK (issuesOf (p, "collision-renamed") == (together ? 2u : 1u));      // kept: only the second folder "Breaks"
+    CHECK (p.plan.emptyFolders == (together ? 0u : 1u));
+    CHECK (hashTree (g.app.out) == mine);                                   // planning wrote nothing
+    c::CancelToken go;
+    const auto o = g.app.exportOnWorker (p, go);
+    INFO (verifyText (o.verify));
+    REQUIRE (o.report.state == ex::JobState::completed);
+    CHECK (o.verify.passed());
+    CHECK (writtenPaths (p, o) == (together ? flat : kept));
+    CHECK (o.report.target.filename() == (zip ? "Jungle Samples.zip" : "Jungle Samples"));
+    if (validate (o.report.target) != -1) CHECK (validate (o.report.target) == 0);
+    if (! zip)
+    {
+        const auto dir = o.report.target;
+        const auto source = [&] (const std::string& rel) { return fileBytes (g.app.lib.root / sv::utf8ToPath (rel)); };
+        CHECK (fileBytes (dir / (together ? "Kick 44k1 16 mono.wav" : "Breaks/Kick 44k1 16 mono.wav")) == source (g.kick));
+        CHECK (fileBytes (dir / (together ? "Kick 44k1 16 mono_3.wav" : "Breaks/Amen/Deep/Kick 44k1 16 mono.wav")) == source (g.kick));
+        CHECK (fileBytes (dir / (together ? "Amen 32k 16 mono.wav" : "Breaks/Amen/Amen 32k 16 mono.wav")) == source (g.loop));
+        CHECK (fileBytes (dir / (together ? "Pad 96k 24 stereo.wav" : "Breaks/Amen/Deep/Pad 96k 24 stereo.wav")) == source (g.pad));
+        CHECK (fileBytes (dir / (together ? "Snare 48k 24 mono.wav" : "Breaks_2/Snare 48k 24 mono.wav")) == source (g.snare));
+        g.checkEdit (dir / (together ? "Amen, half.wav" : "Breaks/Amen, half.wav"), g.half, g.loop);
+        g.checkEdit (dir / (together ? "Kick 44k1 16 mono_2.wav" : "Breaks/Amen/Kick 44k1 16 mono.wav"), g.same, g.pad);
+        CHECK_FALSE (fs::exists (dir / "Empty"));
+    }
+    // What was there is as it was, and the same name again is refused, not replaced.
+    auto after = hashTree (g.app.out);
+    const auto top = zip ? std::string ("Jungle Samples.zip") : std::string ("Jungle Samples");
+    std::erase_if (after, [&] (const auto& e) { return e.first == top || e.first.rfind (top + "/", 0) == 0; });
+    CHECK (after == mine);
+    const auto again = g.prepare (g.divider, g.options (together ? ex::Hierarchy::flat : ex::Hierarchy::tree, zip ? ex::TargetKind::zip : ex::TargetKind::folder));
+    CHECK_FALSE (again.canExport());
+    CHECK (again.preflight.status.code == ex::errc::destinationExists);
+    CHECK (g.tree() == g.organisation);
+    CHECK (hashTree (g.app.lib.root) == g.app.lib.sourcesBefore);
+}
+
+TEST_CASE ("integration, D-62: a folder of a divider as a pack holds what is in it, not the way to it", "[integration][export][app][group]")
+{
+    GroupPack g;
+    CHECK (*g.app.service->suggestedPackName (g.scope (g.amen)) == "Amen");
+    const auto p = g.prepare (g.amen, g.options (ex::Hierarchy::tree));
+    REQUIRE (p.canExport());
+    c::CancelToken go;
+    const auto o = g.app.exportOnWorker (p, go);
+    REQUIRE (o.report.state == ex::JobState::completed);
+    CHECK (writtenPaths (p, o) == std::set<std::string> { "Amen 32k 16 mono.wav", "Kick 44k1 16 mono.wav", "Deep/Kick 44k1 16 mono.wav", "Deep/Pad 96k 24 stereo.wav" });
+}
+
+TEST_CASE ("integration, D-62: a divider's pack stopped in the middle leaves nothing of it, and nothing else is touched", "[integration][export][app][group]")
+{
+    GroupPack g;
+    std::ofstream (g.app.out / "mine.txt") << "mine";
+    const auto mine = hashTree (g.app.out);
+    const bool zip = GENERATE (false, true);
+    INFO ((zip ? "ZIP" : "folder"));
+    const auto p = g.prepare (g.divider, g.options (ex::Hierarchy::tree, zip ? ex::TargetKind::zip : ex::TargetKind::folder));
+    REQUIRE (p.canExport());
+    c::CancelToken cancel;
+    // A folder: at the third sample's file. An archive is one file: once it is begun.
+    ex::ExportProgress progress;
+    std::vector<std::string> samples;
+    g.app.faults->onCreateFile = [&] (const fs::path& f)
+    {
+        const auto name = sv::pathToUtf8 (f.filename());
+        if (zip ? name.find (".zip") != std::string::npos : name.find (".wav") != std::string::npos) samples.push_back (name);
+        if (samples.size() == (zip ? 1u : 3u)) cancel.cancel();
+    };
+    std::optional<sv::Result<ex::ExportOutcome>> r;
+    std::thread worker ([&] { r.emplace (g.app.service->run (p, cancel, progress)); });
+    worker.join();
+    REQUIRE (r->ok());
+    INFO (samples.size() << " file(s) begun, " << ex::jobStateName ((*r)->report.state));
+    REQUIRE (cancel.cancelled());
+    CHECK ((*r)->report.state == ex::JobState::cancelled);
+    CHECK (samples.size() == (zip ? 1u : 3u));
+    CHECK (hashTree (g.app.out) == mine);
+    CHECK (g.app.lib.db->scalarText ("SELECT state FROM export_jobs ORDER BY id DESC LIMIT 1") == "cancelled");
+    CHECK (g.tree() == g.organisation);
+    CHECK (hashTree (g.app.lib.root) == g.app.lib.sourcesBefore);
+}
+
+TEST_CASE ("integration, D-62: a file that is gone, or a library that is not connected, is said by name before anything is written; it can be left out",
+           "[integration][export][app][group][refused]")
+{
+    GroupPack g;
+    const auto away = g.app.lib.tmp.path / "Unplugged";
+    const bool wholeLibrary = GENERATE (false, true);
+    INFO ((wholeLibrary ? "the library is not connected" : "one file is missing"));
+    if (wholeLibrary) fs::rename (g.app.lib.root, away);
+    else fs::rename (g.app.lib.root / sv::utf8ToPath (g.loop), g.app.lib.tmp.path / "elsewhere.wav");
+    const auto left = g.app.lib.sourcesBefore;
+    g.app.lib.sourcesBefore.clear();                                        // checked here: this test moves them itself
+
+    auto o = g.options (ex::Hierarchy::tree);
+    const auto p = g.prepare (g.divider, o);                                // the last scan saw every file: it is the disk that is asked
+    INFO (blockers (p));
+    CHECK_FALSE (p.canExport());
+    // The loop itself, and the edit made from it.
+    CHECK (p.unavailable.size() == (wholeLibrary ? 7u : 2u));
+    for (const auto& [k, why] : p.unavailable) CHECK (why == (wholeLibrary ? "its library is not connected" : "its file is missing"));
+    CHECK (anyBlocker (p, "Amen 32k 16 mono", ""));
+    CHECK (anyBlocker (p, "Amen, half", ""));
+    c::CancelToken go;
+    ex::ExportProgress progress;
+    CHECK_FALSE (g.app.service->run (p, go, progress).ok());
+    CHECK (emptyFolder (g.app.out));
+
+    o.leaveOutUnavailable = true;
+    const auto q = g.prepare (g.divider, o);
+    INFO (blockers (q));
+    CHECK (q.unavailable == p.unavailable);
+    CHECK (q.skipped == q.unavailable.size());
+    CHECK (q.canExport() == ! wholeLibrary);                                // nothing is left of it otherwise
+    if (! wholeLibrary)
+    {
+        const auto out = g.app.exportOnWorker (q, go);
+        INFO (verifyText (out.verify));
+        CHECK (out.report.state == ex::JobState::completed);
+        CHECK (out.verify.passed());
+        CHECK (writtenPaths (q, out) == std::set<std::string> { "Breaks/Kick 44k1 16 mono.wav", "Breaks/Amen/Kick 44k1 16 mono.wav", "Breaks/Amen/Deep/Kick 44k1 16 mono.wav",
+                                                           "Breaks/Amen/Deep/Pad 96k 24 stereo.wav", "Breaks_2/Snare 48k 24 mono.wav" });
+        CHECK (out.report.count (ex::ItemState::skipped) == 2);
+        const auto manifest = fileBytes (out.report.target / ex::manifestFileName);
+        CHECK (manifest.find ("its file is missing") != std::string::npos);
+        fs::rename (g.app.lib.tmp.path / "elsewhere.wav", g.app.lib.root / sv::utf8ToPath (g.loop));
+    }
+    else { CHECK (emptyFolder (g.app.out)); fs::rename (away, g.app.lib.root); }
+    CHECK (hashTree (g.app.lib.root) == left);
+    CHECK (g.tree() == g.organisation);
 }

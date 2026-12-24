@@ -1,6 +1,7 @@
 #include "PackDropSelfTest.h"
 #include "AppModel.h"
 #include "ExportSheets.h"
+#include "GroupsPanel.h"
 #include "LibraryDrop.h"
 #include "MainComponent.h"
 #include "SelfTestWindow.h"
@@ -20,6 +21,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <set>
 
 namespace sv::gui {
 namespace fs = std::filesystem;
@@ -203,6 +205,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
         prepareDisk();
         dropSteps();
         nameSteps();
+        groupSteps();
         now ([this]
         {
             for (const auto& t : StallMonitor::get().totals())
@@ -462,6 +465,188 @@ struct PackDropSelfTest::Impl final : private juce::Timer
         });
         until ("the report closed", [this] { return sheet == nullptr; });
     }
+    /** Presses one of the sheet's drawn choices, by its words, where a person sees it; the column is scrolled until it is in view. */
+    void choose (const juce::String& words)
+    {
+        until ("\"" + words.toStdString() + "\" to be in view", [this, words]
+        {
+            if (sheet == nullptr) return false;
+            content->createComponentSnapshot (content->getLocalBounds());
+            const auto r = sheet->choiceArea (words);
+            if (r.getHeight() >= 20 && selftest::reached (*window, at (*sheet, r.toFloat().getCentre()))) return true;
+            juce::MouseWheelDetails w;
+            w.deltaX = 0; w.deltaY = -0.1f; w.isReversed = w.isInertial = false; w.isSmooth = true;
+            peer()->handleMouseWheel (juce::MouseInputSource::InputSourceType::mouse, at (*sheet, wheelAt (words)), juce::Time::currentTimeMillis(), w);
+            return false;
+        });
+        now ([this, words] { const auto p = at (*sheet, sheet->choiceArea (words).toFloat().getCentre()); mouse (p, false); mouse (p, true); mouse (p, false); });
+    }
+    /** A place of the column where the choice stands, over none of its own lists. */
+    juce::Point<float> wheelAt (const juce::String& words)
+    {
+        const auto b = sheet->getLocalBounds().toFloat();
+        const bool two = b.getWidth() - 60 < 1080;                          // the choices and the checks share a column
+        juce::ignoreUnused (words);
+        return { b.getRight() - (two ? 48.0f : 120.0f), b.getCentreY() };
+    }
+    void openFromMenu (std::int64_t& which)                          // made by an earlier step: known when this one runs
+    {
+        until ("the row to be in view", [this, &which] { const auto node = which; (void) content->groupsPanel()->scrollToRow (node); return ! content->groupsPanel()->rowBounds (node).isEmpty(); });
+        now ([this, &which]
+        {
+            const auto node = which;
+            auto& t = *content->groupsPanel();
+            const auto p = at (t, t.rowBounds (node).toFloat().getCentre());
+            const juce::ModifierKeys right (juce::ModifierKeys::rightButtonModifier);
+            for (const auto mods : { juce::ModifierKeys(), right, juce::ModifierKeys() })
+                if (mouseHand.goes (*window, p, mods.isAnyMouseButtonDown())) peer()->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, p, mods, 0.0f, 0.0f, juce::Time::currentTimeMillis());
+            OrgMenu* menu = nullptr;
+            for (auto* c : content->getChildren()) if (auto* m = dynamic_cast<OrgMenu*> (c); m != nullptr && m->isVisible()) menu = m;
+            const auto words = juce::String::fromUTF8 ("Export as sample pack\xE2\x80\xA6");
+            const int i = menu != nullptr ? menu->indexOfText (words) : -1;
+            check (i >= 0, "the right button on it opens its menu, with \"Export as sample pack\"");
+            if (i < 0) return;
+            snap ("group-01-menu.png");
+            const auto q = at (*menu, { (float) menu->panel().getX() + 60, (float) menu->itemTop (i) + 14 });
+            mouse (q, false); mouse (q, true); mouse (q, false);
+        });
+        until ("the export window opened and planned", [this] { return planned(); });
+        now ([this] { sheet->setDestination (destination); });                // the system's own folder window cannot be worked by a test
+        until ("the destination was checked", [this] { return planned(); });
+    }
+    std::string checksText() { content->createComponentSnapshot (content->getLocalBounds()); std::string s; for (const auto& l : sheet->checksPainted()) s += "\n        " + l.replace ("\t", " | ").toStdString(); return s; }
+    bool says (const juce::String& words) { for (const auto& l : sheet->checksPainted()) if (l.contains (words)) return true; return false; }
+    std::vector<std::string> writtenNames()
+    {
+        content->createComponentSnapshot (content->getLocalBounds());
+        std::vector<std::string> v;
+        for (const auto& r : sheet->writtenRows()) v.push_back (std::string ((std::size_t) r.indent, '>') + r.name.toStdString());
+        return v;
+    }
+    static std::set<std::string> filesIn (const fs::path& dir)
+    {
+        std::set<std::string> s;
+        for (const auto& e : fs::recursive_directory_iterator (dir)) if (e.is_regular_file()) s.insert (relativeUtf8 (e.path(), dir));
+        return s;
+    }
+
+    /** D-62 item 2: a divider with folders three deep, from the right button to the files. */
+    void groupSteps()
+    {
+        now ([this]
+        {
+            content->sidebarView().onExportNode = [this] (std::int64_t node, std::string name)      // as the app's window does
+            {
+                ex::ExportScope s;
+                s.kind = ex::ExportScope::Kind::node; s.node = { node }; s.label = std::move (name);
+                sheet = ExportSheet::show (*content, *exports, std::move (s));
+            };
+            content->setGroupsArea (true);
+            destination = out / "group-exports";
+            fs::remove_all (destination);
+            fs::create_directories (destination);
+            std::ofstream (destination / "mine.txt") << "mine";
+            auto make = [this] (virt::NodeKind kind, const std::string& name, std::int64_t parent)
+            {
+                virt::NewNode n;
+                n.kind = kind; n.name = name;
+                if (parent) n.parent = virt::NodeId { parent };
+                std::int64_t id = 0;
+                model->organise ("self-test", [&]() -> sv::Result<void> { auto r = model->organisation().create (n); if (! r) return r.error(); id = r->value; return {}; });
+                return id;
+            };
+            auto put = [this] (std::int64_t node, std::vector<virt::ItemRef> refs)
+            { model->organise ("self-test", [&]() -> sv::Result<void> { auto r = model->organisation().addItems (virt::NodeId { node }, refs); if (! r) return r.error(); return {}; }); };
+            using K = virt::NodeKind;
+            using R = virt::ItemRef::Kind;
+            const auto edited = number ("SELECT max(id) FROM virtual_samples");
+            packed = number ("SELECT id FROM sample_files WHERE filename = 'Vinyl 1.wav'");
+            going = number ("SELECT id FROM sample_files WHERE filename = 'Vinyl 2.wav'");
+            divider = make (K::group, "Jungle Samples", 0);
+            const auto breaks = make (K::folder, "Breaks", divider), amen = make (K::folder, "Amen", breaks), deep = make (K::folder, "Deep", amen);
+            (void) make (K::folder, "Empty", divider);
+            put (breaks, { { R::sample, original }, { R::virtualSample, edited } });
+            put (amen, { { R::sample, packed } });
+            put (deep, { { R::sample, original }, { R::sample, going } });
+            originalName = model->absolutePath (original).filename().string();
+            model->rebuildTree();
+        });
+        pause (300);
+        openFromMenu (divider);
+        now ([this]
+        {
+            check (sheet->packNameField().getText() == "Jungle Samples", "the pack's name is the divider's, to be changed as one likes");
+            const auto stem = fs::path (originalName).stem().string();
+            const auto rows = writtenNames();
+            std::string all;
+            for (const auto& n : rows) all += "\n        " + n;
+            check (rows == std::vector<std::string> { "Jungle Samples/", ">Breaks/", ">>" + originalName, ">>Amen up 2.wav", ">>Amen/", ">>>Vinyl 1.wav", ">>>Deep/", ">>>>" + originalName, ">>>>Vinyl 2.wav", ">" + std::string (ex::manifestFileName) },
+                   "before anything is written: every folder and file, the folders kept" + all);
+            const auto said = checksText();
+            check (says ("All 5 sources are available") && says ("No name clashes") && says ("1 empty folder is not written") && sheet->exportButtonForTests().getButtonText() == "Export 5 files",
+                   "the checks say how many files, clashes and empty folders there are:" + said);
+            snap ("group-02-kept.png");
+        });
+        choose ("All in one folder");
+        until ("the flat pack was planned", [this] { return planned() && sheet->prepared()->plan.folders.empty(); });
+        now ([this]
+        {
+            const auto stem = fs::path (originalName).stem().string(), ext = fs::path (originalName).extension().string();
+            const auto rows = writtenNames();
+            check (rows == std::vector<std::string> { "Jungle Samples/", ">" + originalName, ">Amen up 2.wav", ">Vinyl 1.wav", ">" + stem + "_2" + ext, ">Vinyl 2.wav", ">" + std::string (ex::manifestFileName) }, "all in one folder: no folders, and the second of the same name gets _2");
+            const auto said = checksText();
+            check (says ("1 name clash in the pack") && says (juce::String (stem + "_2")), "and the checks name it:" + said);
+            snap ("group-03-flat.png");
+            fs::rename (disk / "Vinyl" / "Vinyl 2.wav", out / "Vinyl 2 elsewhere.wav");       // this test's own file, put back below
+        });
+        choose ("Keep the folders");
+        until ("the pack was planned again", [this] { return planned() && ! sheet->prepared()->plan.folders.empty(); });
+        now ([this]
+        {
+            const auto said = checksText();
+            check (says ("1 source is not available") && says ("Vinyl 2: its file is missing"), "a file that went away since the scan is named before anything is written:" + said);
+            snap ("group-04-missing.png");
+        });
+        bring ([this] { return sheet != nullptr ? &sheet->exportButtonForTests() : nullptr; });
+        now ([this]
+        {
+            click (sheet->exportButtonForTests());
+            check (sheet->page() == ExportSheet::Page::refusals && ! fs::exists (destination / "Jungle Samples"), "Export is refused then, and nothing is written");
+            snap ("group-05-refused.png");
+            check (sheet->refusalsAccountedFor() == sheet->prepared()->blockers.size(), "every problem is on the page (" + std::to_string (sheet->refusalsAccountedFor()) + ")");
+        });
+        choose ("Leave it out");
+        until ("the pack without it was planned", [this] { return planned() && sheet->prepared()->canExport(); });
+        now ([this]
+        {
+            const auto said = checksText();
+            check (sheet->page() == ExportSheet::Page::settings && says ("1 sample is left out") && sheet->exportButtonForTests().getButtonText() == "Export 4 files", "left out by the person's own choice, it is still said:" + said);
+            snap ("group-06-left-out.png");
+        });
+        choose ("Do not leave out");
+        until ("the pack was planned with it", [this] { return planned() && ! sheet->prepared()->canExport(); });
+        now ([this] { fs::rename (out / "Vinyl 2 elsewhere.wav", disk / "Vinyl" / "Vinyl 2.wav"); });
+        choose ("ZIP archive");
+        until ("the archive was planned", [this] { return planned() && sheet->prepared()->canExport() && sheet->writtenAs().endsWith (".zip"); });
+        choose ("Folder");
+        until ("the folder was planned", [this] { return planned() && sheet->prepared()->canExport() && sheet->writtenAs().endsWith ("/"); });
+        bring ([this] { return sheet != nullptr ? &sheet->exportButtonForTests() : nullptr; });
+        now ([this] { click (sheet->exportButtonForTests()); });
+        until ("the pack was written", [this] { return sheet->page() == ExportSheet::Page::report; }, 60);
+        now ([this]
+        {
+            const auto& o = sheet->outcome();
+            const auto pack = destination / "Jungle Samples";
+            check (o && o->report.state == ex::JobState::completed && o->verify.passed(), "written, and read back");
+            check (fs::exists (pack) && filesIn (pack) == std::set<std::string> { "Breaks/" + originalName, "Breaks/Amen up 2.wav", "Breaks/Amen/Vinyl 1.wav", "Breaks/Amen/Deep/" + originalName, "Breaks/Amen/Deep/Vinyl 2.wav", ex::manifestFileName },
+                   "the files stand in their folders, three deep");
+            check (hashes ({ destination }).size() == 7 && fs::file_size (destination / "mine.txt") == 4, "and what was in the destination before is as it was");
+            snap ("group-07-report.png");
+            sheet->close();
+        });
+        until ("the report closed", [this] { return sheet == nullptr; });
+    }
+
     bool planned() { return sheet != nullptr && ! sheet->planning() && sheet->prepared() != nullptr; }
 
     /** The export window at the three window sizes, at 100 % and 150 %: the field, the note and the buttons are inside it. */
@@ -498,7 +683,8 @@ struct PackDropSelfTest::Impl final : private juce::Timer
     std::vector<fs::path> roots;
     std::map<std::string, std::string> before;
     std::string libraryName;
-    std::int64_t libraryRows = 0, original = 0;
+    std::int64_t libraryRows = 0, original = 0, packed = 0, going = 0, divider = 0;
+    std::string originalName;
     std::unique_ptr<AppModel> model;
     std::unique_ptr<ExportHost> exports;
     std::unique_ptr<MainComponent> content;

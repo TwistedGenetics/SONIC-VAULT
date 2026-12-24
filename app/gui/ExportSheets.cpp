@@ -237,7 +237,7 @@ float segs (juce::Graphics& g, float x, float y, const std::vector<Seg>& options
         if (i + 1 < options.size()) { g.setColour (col (C::line)); g.fillRect (r.getRight() - 1, y, 1.0f, 34.0f); }
         text (g, o.label, r, 15, o.on ? Weight::bold : Weight::regular, o.on ? col (C::selInk) : o.enabled ? col (C::ink2) : col (C::ink3),
               juce::Justification::centred);
-        hot.push_back ({ r, o.action, o.enabled, o.reason });
+        hot.push_back ({ r, o.action, o.enabled, o.reason, o.label });
         cx += sw;
     }
     return w;
@@ -421,6 +421,29 @@ void ExportSheet::close()
     setVisible (false);
     juce::Component::SafePointer<ExportSheet> self (this);
     juce::MessageManager::callAsync ([self] { if (self != nullptr) delete self.getComponent(); });
+}
+
+juce::Rectangle<int> ExportSheet::choiceArea (const juce::String& words) const
+{
+    for (const auto& h : hot) if (h.name == words && h.enabled) return h.area.toNearestInt();
+    return {};
+}
+
+/** A small button drawn with the rest; returns its height. */
+float ExportSheet::paintChoice (juce::Graphics& g, float x, float y, const juce::String& words, std::function<void()> action)
+{
+    const juce::Rectangle<float> r (x, y, textWidth (fnt (15.5f, Weight::semibold), words) + 30, 34);
+    boxFill (g, r, col (C::raised), col (C::line));
+    text (g, words, r, 15.5f, Weight::semibold, col (C::ink), juce::Justification::centred);
+    hot.push_back ({ r, std::move (action), true, {}, words });
+    return r.getHeight();
+}
+
+void ExportSheet::leaveOutUnavailable (bool on)
+{
+    options.leaveOutUnavailable = on;
+    replan();
+    showPage (Page::settings);
 }
 
 juce::Rectangle<int> ExportSheet::box() const
@@ -1120,13 +1143,16 @@ float ExportSheet::layoutWritten (float width)
         for (const auto& i : p.items) byFolder[i.folder].push_back (&i);
         std::vector<std::string> folders { std::string() };
         for (const auto& f : p.folders) folders.push_back (f);
+        for (const auto& [f, in] : byFolder)                           // folders of which every sample is left out
+            if (! f.empty() && std::find (p.folders.begin(), p.folders.end(), f) == p.folders.end()) folders.push_back (f);
         std::size_t shown = 0;
         for (const auto& f : folders)
         {
             const auto it = byFolder.find (f);
-            const auto n = it == byFolder.end() ? 0 : it->second.size();
+            const auto n = it == byFolder.end() ? 0 : (std::size_t) std::count_if (it->second.begin(), it->second.end(), [] (const auto* i) { return ! i->skipped; });
+            const bool notMade = ! f.empty() && std::find (p.folders.begin(), p.folders.end(), f) == p.folders.end();
             const int depth = f.empty() ? 1 : 1 + (int) std::count (f.begin(), f.end(), '/');
-            if (! f.empty()) row (depth, "", u8 (f.substr (f.rfind ('/') == std::string::npos ? 0 : f.rfind ('/') + 1)) + "/", plural (n, "file", "files"), true);
+            if (! f.empty()) row (depth, "", u8 (notMade ? f : f.substr (f.rfind ('/') == std::string::npos ? 0 : f.rfind ('/') + 1)) + "/", notMade ? juce::String ("not made") : plural (n, "file", "files"), true);
             if (it == byFolder.end()) continue;
             for (const auto* item : it->second)
             {
@@ -1141,7 +1167,10 @@ float ExportSheet::layoutWritten (float width)
                     const double seconds = r->second->source.sampleRate > 0 ? (double) render::outputFrames (*r->second) / (double) r->second->source.sampleRate : 0;
                     how = "rendered: " + what + ", " + juce::String (seconds, 2) + " s" + how.fromFirstOccurrenceOf ("rendered from its recipe", false, false);
                 }
+                const auto gone = plan->unavailable.find (item->index);
+                if (gone != plan->unavailable.end()) how = (item->skipped ? "left out: " : "not available: ") + u8 (gone->second);
                 row (depth + (f.empty() ? 0 : 1), edited ? "Edited" : "Original", u8 (item->skipped ? item->info.name : item->fileName), how, false);
+                written.back().bad = gone != plan->unavailable.end();
                 ++shown;
             }
         }
@@ -1179,8 +1208,9 @@ void ExportSheet::paintWritten (juce::Graphics& g, juce::Rectangle<float> tree, 
             }
             const float nw = std::min (textWidth (fnt (15.5f, r.bold ? Weight::bold : Weight::regular), r.name) + 4, right - x);
             text (g, r.name, { x, ty, nw, writtenLine }, 15.5f, r.bold ? Weight::bold : Weight::regular, col (C::ink));
-            if (r.below > 0) para (g, r.how, x, ty + writtenLine - 3, right - x, 15, col (C::ink3));
-            else if (r.how.isNotEmpty()) text (g, r.how, { x + nw + 8, ty, right - x - nw - 8, writtenLine }, 15, Weight::regular, col (C::ink3));
+            const auto ink = col (r.bad ? C::dangerInk : C::ink3);
+            if (r.below > 0) para (g, r.how, x, ty + writtenLine - 3, right - x, 15, ink);
+            else if (r.how.isNotEmpty()) text (g, r.how, { x + nw + 8, ty, right - x - nw - 8, writtenLine }, 15, Weight::regular, ink);
         }
         ty += h;
     }
@@ -1339,9 +1369,20 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
     const bool narrow = w < 440;        // the two rows of choices one under the other
     text (g, "What will be written", { x, y, w, 22 }, 17, Weight::bold, col (C::ink));
     y += 30;
+    if (scope.kind == exp::ExportScope::Kind::node || scope.kind == exp::ExportScope::Kind::libraryFolder)
+    {
+        // D-62: the folders inside a divider or folder, kept as they are or all files together.
+        const auto layout = options.settings.hierarchy;
+        const auto choose = [this] (exp::Hierarchy h) { return [this, h] { options.settings.hierarchy = h; replan(); }; };
+        std::vector<Seg> ways { { "Keep the folders", layout == exp::Hierarchy::tree, true, choose (exp::Hierarchy::tree) },
+                                { "All in one folder", layout == exp::Hierarchy::flat, true, choose (exp::Hierarchy::flat) } };
+        if (layout == exp::Hierarchy::sections) ways.push_back ({ "First level only", true, true, {} });              // what some devices take: their profile asks for it
+        segs (g, x, y, ways, hot);
+        y += 44;
+    }
     {
         // The room the choices below leave, and at least 190 px; the rows scroll in it when they are more.
-        const juce::Rectangle<float> tree (x, y, w, std::max (190.0f, mid.getHeight() - 52 - audioHeight - 24));
+        const juce::Rectangle<float> tree (x, y, w, std::max (190.0f, mid.getBottom() - y - audioHeight - 24 - scrolled[1]));
         boxFill (g, tree, col (C::well), col (C::line));
         const auto rows = tree.reduced (1, 4);
         contentHeight[3] = layoutWritten (w);
@@ -1414,8 +1455,10 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
     y = cols.two ? y + 6 : open (2, right) + 22;
     text (g, "Checks before anything is written", { x, y, w, 24 }, 18, Weight::bold, col (C::ink));
     y += 44;
+    checkLines.clear();
     auto check = [&] (int state, const juce::String& title, const juce::String& sub)   // 1 ok, 0 warn, -1 refused, 2 not run
     {
+        checkLines.add (title + "\t" + sub);
         const juce::Rectangle<float> icon (x, y, 22, 22);
         if (state == 1) tick (g, icon, col (C::sel));
         else if (state == -1) cross (g, icon, col (C::coral));
@@ -1448,12 +1491,29 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
             for (const auto& i : plan->plan.items)
             {
                 if (i.info.ref.kind == exp::ItemRef::Kind::virtualSample) ++edited;
-                if (! i.info.online || i.skipped) ++gone;
             }
+            gone = plan->unavailable.size();
             const auto n = plan->plan.items.size();
-            check (gone == 0 ? 1 : -1, gone == 0 ? (n == 1 ? juce::String ("The source is available") : "All " + juce::String ((int) n) + " sources are available")
-                                                 : plural (gone, "source is", "sources are") + " not available",
-                   edited == 0 ? juce::String ("originals only") : plural (edited, "edited sample is", "edited samples are") + " rendered with " + (edited == 1 ? "its" : "their") + " processing");
+            juce::String which;                                  // the first few by name; all of them stand in the list
+            std::size_t named = 0;
+            for (const auto& [k, why] : plan->unavailable)
+            {
+                if (named == 3) { which += "; and " + plural (gone - named, "more", "more"); break; }
+                const auto& i = plan->plan.items[k].info;
+                which += (named++ == 0 ? "" : "; ") + (i.name.empty() ? juce::String ("a sample") : u8 (i.name)) + ": " + u8 (why);
+            }
+            if (gone > 0 && options.leaveOutUnavailable)
+            {
+                check (0, plural (gone, "sample is", "samples are") + " left out", which);
+                y += paintChoice (g, x + 36, y, "Do not leave out", [this] { leaveOutUnavailable (false); }) + 12;
+            }
+            else if (gone > 0)
+            {
+                check (-1, plural (gone, "source is", "sources are") + " not available", which);
+                if (scope.kind != exp::ExportScope::Kind::kit) y += paintChoice (g, x + 36, y, gone == 1 ? "Leave it out" : "Leave them out", [this] { leaveOutUnavailable (true); }) + 12;
+            }
+            else check (1, n == 1 ? juce::String ("The source is available") : "All " + juce::String ((int) n) + " sources are available",
+                        edited == 0 ? juce::String ("originals only") : plural (edited, "edited sample is", "edited samples are") + " rendered with " + (edited == 1 ? "its" : "their") + " processing");
         }
         const bool checked = code != e::destinationMissing;   // the pre-flight stops before the destination's checks
         const bool spaceOk = code != e::notEnoughSpace;
@@ -1462,11 +1522,16 @@ void ExportSheet::paintSettings (juce::Graphics& g, juce::Rectangle<float> body)
         if (pf.destinationCaseInsensitive)
             check (1, "Name case checked on the destination", *pf.destinationCaseInsensitive ? "it treats Kick and KICK as one name; a test file was written and removed"
                                                                                                : "it keeps Kick and KICK apart; a test file was written and removed");
-        std::size_t collisions = pf.clashes.size();
-        for (const auto& i : plan->plan.issues) if (i.code == "collision") ++collisions;
-        check (pf.clashes.empty() ? (collisions ? 0 : 1) : -1, pf.clashes.empty() ? (collisions ? "Names changed to stay apart" : "No name clashes") : "Names clash",
-               pf.clashes.empty() ? plural (plan->plan.items.size(), "name", "names") + ", compared the way the target compares them"
+        std::size_t collisions = 0;                               // names changed, or files left out, because another has the name
+        juce::String renamed;
+        for (const auto& i : plan->plan.issues)
+            if (i.code == "collision-renamed" || i.code == "collision-skipped" || i.code == "collision")
+                if (++collisions <= 2) renamed << (renamed.isEmpty() ? "" : "; ") << u8 (i.detail);
+        if (collisions > 2) renamed << "; and " << plural (collisions - 2, "more", "more");
+        check (pf.clashes.empty() ? (collisions ? 0 : 1) : -1, pf.clashes.empty() ? (collisions ? plural (collisions, "name clash", "name clashes") + " in the pack" : juce::String ("No name clashes")) : juce::String ("Names clash"),
+               pf.clashes.empty() ? collisions ? renamed : plural (plan->plan.items.size(), "name", "names") + ", compared the way the target compares them"
                                   : plural (pf.clashes.size(), "clash", "clashes") + " on this destination");
+        if (plan->plan.emptyFolders > 0) check (0, plural (plan->plan.emptyFolders, "empty folder is", "empty folders are") + " not written", "no sample goes into " + juce::String (plan->plan.emptyFolders == 1 ? "it" : "them"));
         std::size_t longest = 0;
         for (const auto& i : plan->plan.items) longest = std::max (longest, (std::size_t) juce::String::fromUTF8 ((plan->plan.rootName + "/" + i.relativePath).c_str()).length());
         if (checked)
@@ -1578,6 +1643,17 @@ void ExportSheet::paintRefusals (juce::Graphics& g, juce::Rectangle<float> body)
     }
     std::size_t qaErrors = 0;
     for (const auto& f : plan->qa.findings) if (f.severity == exp::QaFinding::Severity::error) ++qaErrors;
+    if (const auto gone = options.leaveOutUnavailable ? 0 : plan->unavailable.size(); gone > 0 && qaErrors >= gone && options.qaErrorsBlock)
+    {
+        // Each of them is one of pack QA's errors; said here by name, with what can be done (D-62).
+        Card c { plural (gone, "sample is", "samples are") + " not available", "missing_source", "Connect the library or put the file back, or leave " + juce::String (gone == 1 ? "it" : "them") + " out of the pack.", {}, {}, gone };
+        for (const auto& [k, why] : plan->unavailable) c.paths.push_back (u8 (plan->plan.items[k].info.name) + ": " + u8 (why));
+        constexpr std::size_t most = 5;
+        if (c.paths.size() > most) { c.paths.resize (most - 1); c.paths.push_back ("and " + plural (gone - (most - 1), "more", "more")); }
+        if (scope.kind != exp::ExportScope::Kind::kit) c.actions.push_back ({ gone == 1 ? "Leave it out" : "Leave them out", false, true, [this] { leaveOutUnavailable (true); } });
+        cards.insert (cards.begin() + (exp::isNone (pf.status) ? 0 : 1), std::move (c));
+        qaErrors -= gone;
+    }
     if (qaErrors && options.qaErrorsBlock)
         cards.push_back ({ "Pack QA found " + plural (qaErrors, "error", "errors"), "pack_qa", "Errors block the export until they are fixed (owner question F-4, provisional).", {},
                            { { juce::String::fromUTF8 ("Pack QA\xE2\x80\xA6"), false, true, [this] { showPage (Page::qa); } } }, qaErrors });
@@ -1623,7 +1699,7 @@ void ExportSheet::paintRefusals (juce::Graphics& g, juce::Rectangle<float> body)
             const juce::Rectangle<float> r (ax, cy + 4, aw, 38);
             boxFill (g, r, col (C::raised), col (C::line));
             text (g, a.label, r, 15.5f, Weight::semibold, col (C::ink), juce::Justification::centred);
-            hot.push_back ({ r, a.action, true, {} });
+            hot.push_back ({ r, a.action, true, {}, a.label });
             ax += aw + 12;
         }
         y += h + 14;
@@ -1653,8 +1729,8 @@ void ExportSheet::paintRefusals (juce::Graphics& g, juce::Rectangle<float> body)
     check (checked ? (pf.longPaths.empty() ? 1 : 0) : 2, "Path lengths", ! checked ? juce::String ("not checked: no usable destination")
                                                                           : pf.longPaths.empty() ? juce::String ("within the limits") : plural (pf.longPaths.size(), "path", "paths") + " over the limit");
     std::size_t offline = 0;
-    for (const auto& i : plan->plan.items) if (! i.info.online) ++offline;
-    check (offline == 0 ? 1 : 0, "Sources", offline ? plural (offline, "source is", "sources are") + " offline" : plural (plan->plan.items.size(), "source", "sources") + " online");
+    if (! options.leaveOutUnavailable) offline = plan->unavailable.size();
+    check (offline == 0 ? 1 : 0, "Sources", offline ? plural (offline, "source is", "sources are") + " not available" : plural (plan->plan.items.size(), "source", "sources") + " online");
     const float sh = 130;
     const juce::Rectangle<float> sum (x, body.getBottom() - sh - 80, w, sh);
     boxFill (g, sum, col (C::well), col (C::line));

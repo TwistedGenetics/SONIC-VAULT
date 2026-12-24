@@ -287,6 +287,54 @@ std::vector<ProgramOptions> programOptions (const std::vector<ProgramFormat>& fo
     return v;
 }
 
+/** The samples whose file is not there now, and why. `roots`: the registered libraries. */
+std::map<std::size_t, std::string> unavailableItems (const ExportPlan& plan, const std::vector<fs::path>& roots, ExportFs& fsys)
+{
+    std::map<std::size_t, std::string> out;
+    std::map<std::string, bool> connected;
+    for (std::size_t k = 0; k < plan.items.size(); ++k)
+    {
+        const auto& item = plan.items[k];
+        if (item.skipped)
+        {
+            if (item.skipReason.rfind ("item unavailable", 0) == 0) out[k] = "it is no longer in the library";
+            continue;
+        }
+        const bool there = fsys.exists (item.info.sourcePath);
+        if (there && item.info.online) continue;
+        std::string why = there ? "the last scan did not find it; scan its library again" : "its file is missing";
+        if (! there)
+            for (const auto& root : roots)
+            {
+                if (! pathWithin (item.info.sourcePath, root, plan.settings.rules)) continue;
+                const auto key = pathToUtf8 (root);
+                if (! connected.count (key)) connected[key] = fsys.exists (root);
+                if (! connected[key]) why = "its library is not connected";
+            }
+        out[k] = why;
+    }
+    return out;
+}
+
+/** Takes them out of the plan: nothing is written for them, and the manifest and the report say why. */
+void leaveOut (ExportPlan& plan, const std::map<std::size_t, std::string>& which)
+{
+    plan.issues.erase (std::remove_if (plan.issues.begin(), plan.issues.end(), [&] (const PlanIssue& i) { return i.item && which.count (*i.item) && i.severity == PlanIssue::Severity::warning; }), plan.issues.end());
+    for (const auto& [k, why] : which)
+    {
+        auto& item = plan.items[k];
+        if (! item.skipped) plan.estimatedBytes -= std::min (plan.estimatedBytes, item.estimatedBytes);
+        item.skipped = true;
+        item.skipReason = why + " (left out)";
+        plan.issues.push_back ({ PlanIssue::Severity::warning, "left-out", "'" + (item.info.name.empty() ? std::string ("a sample") : item.info.name) + "' is left out: " + why, k });
+    }
+    if (plan.settings.keepEmptyFolders) return;
+    plan.folders.erase (std::remove_if (plan.folders.begin(), plan.folders.end(), [&] (const std::string& folder)
+    {
+        return std::none_of (plan.items.begin(), plan.items.end(), [&] (const PlannedItem& i) { return ! i.skipped && (i.folder == folder || i.folder.rfind (folder + "/", 0) == 0); });
+    }), plan.folders.end());
+}
+
 /** Counts the items the exporter opens (each is written next), for the progress. */
 class CountingSource final : public ItemSource
 {
@@ -597,6 +645,10 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
             p.plan = std::move (*plan);
         }
 
+        auto fsys = newFs();
+        p.unavailable = unavailableItems (p.plan, p.libraryRoots, *fsys);
+        if (options.leaveOutUnavailable && ! p.kit) leaveOut (p.plan, p.unavailable);
+
         // D-59: what is refused by name, stage or format. Joined to the plan's issues after the pre-flight, which then
         // still says what it finds at the destination instead of repeating the first of these.
         std::vector<PlanIssue> refusals;
@@ -660,7 +712,6 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
             for (const auto& o : programOptions (options.programs))
                 for (auto& path : programPaths (p.plan, o)) p.programPaths.push_back (std::move (path));
 
-        auto fsys = newFs();
         LibraryGuard guard { p.libraryRoots };
         // An export goes only where the person chose (rule 1): no destination, or a relative one (which would
         // resolve against the process's current folder), is refused here, before the pre-flight looks at it.

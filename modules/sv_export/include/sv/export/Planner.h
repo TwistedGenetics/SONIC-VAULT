@@ -102,6 +102,7 @@ struct ExportPlan
     std::vector<PlanIssue> issues;
     ExportSettings settings;
     std::uint64_t estimatedBytes = 0;
+    std::size_t emptyFolders = 0;           // folders of the tree that are not written because no file goes into them (D-62)
     bool hasErrors() const;
 };
 
