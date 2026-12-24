@@ -672,7 +672,7 @@ struct GroupsPanel::Impl
         }
         self.repaint();
     }
-    void askFolder (std::int64_t divider, const juce::String& confirm, std::function<void (const std::string&)> done, std::function<void()> no)
+    void askFolder (std::int64_t divider, const juce::String& confirm, std::function<void (const std::string&)> done, std::function<void()> no, std::function<void()> cancelled = {})
     {
         auto* o = owner();
         const auto info = model.organisation().node (virt::NodeId { divider });
@@ -684,6 +684,7 @@ struct GroupsPanel::Impl
         s.textField = true;
         s.text = "New folder";
         s.onConfirm = [done] (const juce::String& t) { const auto name = trim (t.toStdString()); done (name.empty() ? std::string ("New folder") : name); };
+        s.onCancel = std::move (cancelled);
         OrgDialog::show (*o, s);
         no();
     }
@@ -728,7 +729,12 @@ struct GroupsPanel::Impl
                 if (ask && ! me.model.organise ("Could not make the folder", [&]() -> sv::Result<void> { auto r = virt::openDestination (me.model.organisation(), d); if (! r) return r.error(); where = r->value; return {}; })) return;
                 if (safe != nullptr && safe->onEditorTileDropped) safe->onEditorTileDropped (token, where);
             };
-            if (p.askFolder) askFolder (to, "Create and add", give, [&] { settle (to); }); else give ({});
+            if (! p.askFolder) { give ({}); return; }
+            // SV-ENG-023: an editor in a window of its own may lie over this one. This window comes forward to ask, and gets the keyboard;
+            // answered, the editor does, before anything that it may ask in turn.
+            auto back = [safe, token] { if (safe != nullptr && safe->onEditorTileAnswered) safe->onEditorTileAnswered (token); };
+            if (auto* top = self.getTopLevelComponent()) top->toFront (true);
+            askFolder (to, "Create and add", [give, back] (const std::string& name) { back(); give (name); }, [&] { settle (to); }, back);
             return;
         }
         auto put = [safe, dragged, p, to] (const std::string& name)

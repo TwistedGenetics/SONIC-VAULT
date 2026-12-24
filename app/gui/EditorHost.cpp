@@ -237,12 +237,14 @@ void EditorHost::fitDisplay()
     if (d == nullptr || isFullScreen()) return;
     const float k = juce::Desktop::getInstance().getGlobalScaleFactor() / getDesktopScaleFactor();   // the app's units to this window's
     const auto area = (d->userBounds.toFloat() * k).toNearestInt();
-    // never below the smallest layout: on a display smaller than that the window is larger than the display, as when it opens, and is moved
-    const auto room = area.withSize (juce::jmax (area.getWidth(), W::dockedMinimumWidth), juce::jmax (area.getHeight(), W::dockedMinimumHeight));
-    if (getWidth() > room.getWidth() || getHeight() > room.getHeight())
+    // held when it is larger than the display, or when its title bar's beginning is on none of the displays (it may be on another one)
+    bool titleSeen = false;
+    for (const auto& other : juce::Desktop::getInstance().getDisplays().displays)
+        titleSeen = titleSeen || (other.userBounds.toFloat() * k).contains (getBounds().toFloat().getTopLeft().translated (0, -1));
+    if (getWidth() > area.getWidth() || getHeight() > area.getHeight() || ! titleSeen)
     {
         const juce::ScopedValueSetter<bool> own (placing, true);
-        setBounds (getBounds().constrainedWithin (room));
+        setBounds (heldOn (area, getBounds()));
         placedAt = juce::Time::getMillisecondCounter();
     }
 }

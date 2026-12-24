@@ -439,9 +439,10 @@ OrgDialog::OrgDialog (Setup s) : setup (std::move (s)), confirm (setup.confirm, 
         if (setup.multiLine) field.setJustification (juce::Justification::topLeft);
         field.setText (setup.text, false);
         field.onReturnKey = [this] { if (! setup.multiLine && setup.onConfirm) { auto f = setup.onConfirm; auto text = field.getText(); close(); f (text); } };
+        field.onEscapeKey = [this] { cancel.onClick(); };                        // SV-ENG-023: a text field keeps Escape to itself
         addAndMakeVisible (field);
     }
-    cancel.onClick = [this] { close(); };
+    cancel.onClick = [this] { auto f = setup.onCancel; close(); if (f) f(); };
     confirm.onClick = [this] { auto f = setup.onConfirm; auto text = field.getText(); close(); if (f) f (text); };
     addAndMakeVisible (cancel);
     addAndMakeVisible (confirm);
@@ -502,7 +503,7 @@ void OrgDialog::paint (juce::Graphics& g)
 
 bool OrgDialog::keyPressed (const juce::KeyPress& k)
 {
-    if (k == juce::KeyPress::escapeKey) { close(); return true; }
+    if (k == juce::KeyPress::escapeKey) { auto f = setup.onCancel; close(); if (f) f(); return true; }
     return true;
 }
 

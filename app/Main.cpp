@@ -723,7 +723,7 @@ class EditorSelfTest final : private juce::Timer
 public:
     EditorSelfTest (const juce::StringArray& args, std::function<void (int)> finish) : done (std::move (finish))
     {
-        out = argValue (args, "--editor-selftest").toStdString();
+        out = fs::absolute (sv::utf8ToPath (argValue (args, "--editor-selftest").toStdString()));
         if (args.contains ("--larger-text-preview")) largerTextOut = argValue (args, "--larger-text-preview").toStdString();   // owner item 43, hidden
         AppModel::Options o;
         o.database = argValue (args, "--db").toStdString();
@@ -1411,7 +1411,7 @@ class InteractionSelfTest final : private juce::Timer
 public:
     InteractionSelfTest (const juce::StringArray& args, std::function<void (int)> finish) : done (std::move (finish))
     {
-        out = argValue (args, "--interaction-selftest").toStdString();
+        out = fs::absolute (sv::utf8ToPath (argValue (args, "--interaction-selftest").toStdString()));
         AppModel::Options o;
         o.database = argValue (args, "--db").toStdString();
         o.peaks = argValue (args, "--peaks").toStdString();
@@ -1517,7 +1517,7 @@ class EvidenceSelfTest final : private juce::Timer
 public:
     EvidenceSelfTest (const juce::StringArray& args, std::function<void (int)> finish) : done (std::move (finish))
     {
-        out = argValue (args, "--evidence-selftest").toStdString();
+        out = fs::absolute (sv::utf8ToPath (argValue (args, "--evidence-selftest").toStdString()));
         AppModel::Options o;
         o.database = argValue (args, "--db").toStdString();
         o.peaks = argValue (args, "--peaks").toStdString();
@@ -2235,6 +2235,11 @@ public:
             groups->onEditorTileTo = [this] (std::int64_t token, sv::virt::Destination where)
             {
                 for (auto& e : editors) if (e->tileToken() == token) { e->addTo (where); return; }
+            };
+        if (auto* groups = content->groupsPanel())                  // SV-ENG-023
+            groups->onEditorTileAnswered = [this] (std::int64_t token)
+            {
+                for (auto& e : editors) if (e->tileToken() == token && ! e->docked()) { e->bringForward(); return; }
             };
         EditorHost::prefersWindow = settings.editorInWindow();      // D-61
         EditorHost::windowPlace = settings.editorWindowPlace();
@@ -3038,7 +3043,7 @@ class IntegrationSelfTest final : private juce::Timer
 public:
     IntegrationSelfTest (const juce::StringArray& args, std::function<void (int)> finish) : done (std::move (finish))
     {
-        out = argValue (args, "--integration-selftest").toStdString();
+        out = fs::absolute (sv::utf8ToPath (argValue (args, "--integration-selftest").toStdString()));
         fs::create_directories (out);
         AppModel::Options o;
         o.database = argValue (args, "--db").toStdString();

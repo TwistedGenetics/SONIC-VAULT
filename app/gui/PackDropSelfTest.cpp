@@ -3,6 +3,7 @@
 #include "ExportSheets.h"
 #include "LibraryDrop.h"
 #include "MainComponent.h"
+#include "SelfTestWindow.h"
 #include "StallMonitor.h"
 #include "Theme.h"
 #include "sv/core/Hash.h"
@@ -51,7 +52,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
         content->setSize (1440, 900);
         window = std::make_unique<Window>();
         window->setContentNonOwned (content.get(), true);
-        window->setTopLeftPosition (0, 0);
+        window->setTopLeftPosition (selftest::usableDisplay().getPosition());
         window->setVisible (true);
         plan();
         startTimer (20);
@@ -82,6 +83,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
         if (! started) { started = true; began = juce::Time::getMillisecondCounter(); }
         auto& s = steps.front();
         const bool ready = s.run();
+        if (noKeyboard) { steps.clear(); return; }
         if (! ready && juce::Time::getMillisecondCounter() - began < (juce::uint32) s.limitMs) return;
         if (! ready) check (false, s.what + " (timed out)");
         steps.pop_front();
@@ -93,12 +95,12 @@ struct PackDropSelfTest::Impl final : private juce::Timer
     juce::Point<float> at (juce::Component& c, juce::Point<float> p) { return window->getLocalPoint (&c, p); }
     void mouse (juce::Point<float> p, bool down)
     {
-        peer()->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, p, down ? juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier) : juce::ModifierKeys(),
+        if (mouseHand.goes (*window, p, down)) peer()->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, p, down ? juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier) : juce::ModifierKeys(),
                                   0.0f, 0.0f, juce::Time::currentTimeMillis());
     }
     void click (juce::Component& c)
     {
-        const auto p = at (c, c.getLocalBounds().toFloat().getCentre());
+        const auto p = at (c, selftest::placeOn (c).value_or (c.getLocalBounds().toFloat().getCentre()));     // where it is in view
         mouse (p, false);
         mouse (p, true);
         mouse (p, false);
@@ -177,6 +179,14 @@ struct PackDropSelfTest::Impl final : private juce::Timer
     // ---- the steps
     void plan()
     {
+        steps.push_back ({ "the window to have the keyboard", [this]
+        {
+            using State = selftest::Keyboard::State;
+            const auto s = keyboard.ask (window.get());
+            if (s != State::refused) return s == State::here;
+            check (false, keyboard.refusal());
+            return noKeyboard = true;                                           // said once; the rest would only follow from it
+        }, 60000 });
         prepareDisk();
         dropSteps();
         nameSteps();
@@ -431,6 +441,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
     /** The export window at the three window sizes, at 100 % and 150 %: the field, the note and the buttons are inside it. */
     void sizes (const std::string& name)
     {
+        const auto contentWas = content->getBounds();
         for (const float scale : { 1.0f, 1.5f })
             for (const auto& [w, h] : { std::pair { 1280, 800 }, std::pair { 1440, 900 }, std::pair { 1920, 1200 } })
             {
@@ -443,12 +454,16 @@ struct PackDropSelfTest::Impl final : private juce::Timer
                            && area.contains (sheet->cancelButtonForTests().getBounds()) && ! sheet->packNameField().getBounds().intersects (sheet->exportButtonForTests().getBounds()),
                        "at " + at + " % the name, Cancel and Export are in view");
             }
-        content->setSize (1440, 900);
+        content->setBounds (contentWas);                                    // as the window holds it: on a small display less than 1440 x 900
         sheet->setBounds (content->getLocalBounds());
     }
 
     struct Step { std::string what; std::function<bool()> run; int limitMs; };
     std::deque<Step> steps;
+    selftest::HeldWindows system;
+    selftest::Hand mouseHand;
+    selftest::Keyboard keyboard;
+    bool noKeyboard = false;
     bool started = false;
     juce::uint32 began = 0;
     int checks = 0, failures = 0;

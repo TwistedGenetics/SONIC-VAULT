@@ -107,6 +107,7 @@ public:
         juce::String text;                     // the field's text
         std::string icon = "ui.folder";
         std::function<void (const juce::String&)> onConfirm;
+        std::function<void()> onCancel;        // Cancel or Escape, once it is closed
     };
     static OrgDialog* show (juce::Component& owner, Setup setup);
     explicit OrgDialog (Setup setup);

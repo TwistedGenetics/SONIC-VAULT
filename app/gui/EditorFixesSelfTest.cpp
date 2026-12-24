@@ -2,6 +2,7 @@
 #include "AppModel.h"
 #include "EditorHost.h"
 #include "Organisation.h"
+#include "SelfTestWindow.h"
 #include "sv/audio_io/PcmReader.h"
 #include "sv/core/Util.h"
 #include "sv/dsp/ZeroCrossing.h"
@@ -24,7 +25,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
     Impl (const juce::StringArray& args, std::function<void (int)> finish) : done (std::move (finish))
     {
         auto value = [&] (const char* name) { const int i = args.indexOf (name); return i >= 0 && i + 1 < args.size() ? args[i + 1].toStdString() : std::string(); };
-        out = utf8ToPath (value (args.contains ("--editor-fixes-selftest") ? "--editor-fixes-selftest" : "--editor-selftest"));
+        out = fs::absolute (utf8ToPath (value (args.contains ("--editor-fixes-selftest") ? "--editor-fixes-selftest" : "--editor-selftest")));
         fs::create_directories (out);
         AppModel::Options o;
         o.database = value ("--db");
@@ -58,6 +59,8 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         std::fflush (stdout);
         if (! ok) ++failures;
     }
+    int notRun = 0;                                             // what this display cannot show, said and counted
+    selftest::HeldWindows system;
     void timerCallback() override
     {
         if (steps.empty()) { end(); return; }
@@ -75,7 +78,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             juce::MemoryBlock after;
             check (file.loadFileAsData (after) && after == bytes, "the source file is unchanged, byte for byte: " + file.getFileName().toStdString());
         }
-        std::printf ("editor fixes: %d check(s) failed\n", failures);
+        std::printf ("editor fixes: %d check(s) failed%s\n", failures, notRun > 0 ? ("; " + std::to_string (notRun) + " not run on this display").c_str() : "");
         juce::MessageManager::callAsync ([d = done, rc = failures == 0 ? 0 : 1] { d (rc); });
     }
     void remember (std::int64_t id)
@@ -631,10 +634,16 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             if (dw >= (float) W::minimumWidth && dh - 32 >= (float) (W::minimumHeight - W::titleBarHeight))
                 check (d != nullptr && (d->userBounds.toFloat() * (global / scale)).expanded (1.0f).contains (host->getBounds().toFloat()), "43 b: at 115 % the editor window opens inside the display" + where);
             else
-                std::printf ("NOT TESTED  43 b: this display is smaller than the editor's layout at 100 %%%s\n", where.c_str());
+            {
+                std::printf ("not run: the display is %d x %d, this needs %d x %d: 43 b: at 115 %% the editor window opens inside the display\n", (int) dw, (int) dh, W::minimumWidth, W::minimumHeight - W::titleBarHeight + 32);
+                ++notRun;
+            }
             // D-61: the smallest layout is 1220 x 748; the usual one is still due wherever the display holds it
             const bool usual = dw >= (float) W::minimumWidth && dh - 32 >= (float) (W::minimumHeight - W::titleBarHeight);
-            const bool whole = win().getWidth() >= (usual ? W::minimumWidth : W::dockedMinimumWidth) && win().getHeight() >= W::dockedMinimumHeight;
+            // Below that height the system makes the window as tall as the display allows; it must be that tall, and every control still inside.
+            const float room = std::min (dh, (float) selftest::usableDisplay().getHeight() * global);
+            const bool low = room - 32 < (float) W::dockedMinimumHeight;
+            const bool whole = win().getWidth() >= (usual ? W::minimumWidth : W::dockedMinimumWidth) && (float) win().getHeight() * scale >= (low ? room - 32 : (float) W::dockedMinimumHeight * scale);
             const bool inside = allInside (win(), win(), out1);
             check (whole && inside, "43 b: at 115 % every visible control is inside the window (" + std::to_string (win().getWidth()) + " x " + std::to_string (win().getHeight()) + ")" + (out1.empty() ? std::string() : ": not " + out1));
             snapshot ("fix-larger-interface.png");
