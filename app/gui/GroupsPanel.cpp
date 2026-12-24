@@ -205,6 +205,9 @@ struct GroupsPanel::Impl
     std::set<std::int64_t> sprung;             // opened only for this drag: not stored
     bool panelSprung = false, holdSpring = false, copying = false;
     std::int64_t waitNode = 0;
+    /** What just opened: it stays the target while the pointer rests where it was, also when the rows moved to show what is in it (D-62). */
+    std::int64_t justOpened = 0;
+    juce::Point<float> openedAt;
     juce::uint32 waitSince = 0, headSince = 0, leftSince = 0;
 
     const std::vector<virt::AreaRow>& rows() { return model.areaRows (virt::Area::groups); }
@@ -525,16 +528,23 @@ struct GroupsPanel::Impl
     bool dragging() const { return what != What::nothing; }
     void dragTo (What w, juce::Point<float> p, bool copy)
     {
-        if (what == What::nothing) { sprung.clear(); holdSpring = false; }
-        if (holdSpring && p.getDistanceFrom (at) > 1.0f) holdSpring = false;
+        if (what == What::nothing) { sprung.clear(); holdSpring = false; justOpened = 0; }
+        // Counted from where it opened, not from the last event: moved slowly, each of them is one point or less.
+        if (holdSpring && p.getDistanceFrom (openedAt) > 3.0f) { holdSpring = false; justOpened = 0; }
         what = w; at = p; copying = copy; leftSince = 0;
         replan();
         if (! self.isTimerRunning()) self.startTimer (30);
     }
+    std::optional<NodeRow> targetRow()
+    {
+        sync();
+        if (justOpened != 0) if (const int i = lineOf (justOpened); i >= 0) return nodeRowAt (i, boundsOf (i));
+        return nodeRow (at);
+    }
     void replan()
     {
         plan = {};
-        const auto row = nodeRow (at);
+        const auto row = targetRow();
         const auto now = juce::Time::getMillisecondCounter();
         const bool onHeading = ! open && self.getLocalBounds().toFloat().contains (at);
         headSince = onHeading ? (headSince == 0 ? now : headSince) : 0;
@@ -549,7 +559,7 @@ struct GroupsPanel::Impl
             {
                 if (row)
                 {
-                    plan = planNodeOn (model, view.dragged, *row, at.y, copying);
+                    plan = planNodeOn (model, view.dragged, *row, justOpened != 0 ? row->top + row->height / 2 : at.y, copying);
                     if (plan.mode == DragView::Mode::insert && plan.after)
                         if (const auto h = hit (at)) plan.lineY = std::min (lineEnd (h->first), (float) area().getBottom());
                 }
@@ -624,7 +634,9 @@ struct GroupsPanel::Impl
             waitNode = 0;
             sprung.insert (node);
             stale = true;
-            holdSpring = true;                                              // nothing more opens until the pointer moves
+            holdSpring = true;                                              // nothing more opens, and nothing scrolls, until the pointer moves
+            justOpened = node;
+            openedAt = at;
             sync();
             int kids = 0;
             for (int i = lineOf (node) + 1; i > 0 && i < (int) lines.size() && rowOf (i).depth > rowOf (lineOf (node)).depth && kids < 5; ++i) ++kids;
@@ -634,7 +646,7 @@ struct GroupsPanel::Impl
         }
         if (waitNode != 0 && now - waitSince >= springShown) self.repaint();
         const auto a = area().toFloat();
-        if (a.withTrimmedTop (-8).expanded (0, 8).contains (at))
+        if (justOpened == 0 && a.withTrimmedTop (-8).expanded (0, 8).contains (at))
         {
             const float by = at.y > a.getBottom() - edge ? 7.0f : at.y < a.getY() + 18 ? -7.0f : 0.0f;
             if (by != 0) { const float before = scroll; scrollTo (scroll + by); if (scroll != before) replan(); }
@@ -643,6 +655,7 @@ struct GroupsPanel::Impl
     void endPreview()
     {
         what = What::nothing;
+        justOpened = 0;
         plan = {}; view = {};
         waitNode = 0; headSince = 0;
         if (overlay != nullptr) { overlay->setView ({}); if (auto* p = overlay->getParentComponent()) p->removeChildComponent (overlay.get()); }
@@ -1078,7 +1091,7 @@ void GroupsPanel::mouseUp (const juce::MouseEvent& e)
         impl->madeByPlus = create (plus, virt::NodeKind::folder).value_or (0);
         return;
     }
-    if (impl->dragging()) { impl->copying = e.mods.isAltDown(); impl->at = e.position; impl->replan(); impl->drop(); return; }
+    if (impl->dragging()) { impl->dragTo (Impl::What::node, e.position, e.mods.isAltDown()); impl->drop(); return; }
     if (e.mods.isPopupMenu() || e.mouseWasDraggedSinceMouseDown()) return;
     if (impl->plusButton().contains (e.getPosition())) { newMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (impl->plusButton()))); return; }
     if (impl->moreButton().contains (e.getPosition())) { impl->moreMenu(); return; }
