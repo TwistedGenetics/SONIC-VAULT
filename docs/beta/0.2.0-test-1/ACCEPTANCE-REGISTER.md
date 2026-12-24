@@ -34,13 +34,15 @@ pictures of two screens (the question is open).
 
 | Work | Planned | Implemented | Verified on macOS | Owner-accepted |
 |---|---|---|---|---|
-| Stereo width through the whole chain, heard while dragging | yes | yes; review by ChatGPT open | yes | **no** |
-| Finder folders dropped on Libraries | yes | yes, with simulated drops | yes, with simulated drops | **no** |
-| Libraries above, Groups below, one bar, one information panel | yes | yes | yes | design yes (D-61), working app **no** |
-| Dividers, nested folders, moving, copying, order, colours | yes | yes | yes | **no** |
-| Own PNG icons on every divider and folder | yes | yes | yes | **no** |
-| Save & Add, new destination folder, tile, recent places | yes | yes, the mandatory scenario included | yes, over two runs; docked editor not testable there | **no** |
-| Edited samples marked, with their own waveform and recipe | yes | yes | yes | **no** |
-| Pack name in the export window | yes | yes | yes | **no** |
+| Stereo width through the whole chain, heard while dragging | yes | yes; formula accepted by ChatGPT | simulated device only | **FAILED, 24 December: 0 %, 200 % and live change.** No clicks: pass |
+| Finder folders dropped on Libraries | yes | yes, with simulated drops | yes, with simulated drops | yes, 24 December |
+| Libraries above, Groups below, one bar, one information panel | yes | yes | yes | yes, 24 December |
+| Dividers, nested folders, moving, copying, order, colours | yes | yes | yes | yes, 24 December; folders opening by themselves during a drag **not tested** |
+| Own PNG icons on every divider and folder | yes | yes | yes | yes, 24 December |
+| Save & Add, new destination folder, tile, recent places | yes | yes, the mandatory scenario included | yes, over two runs; docked editor not testable there | yes, 24 December |
+| Edited samples marked, with their own waveform and recipe | yes | yes | yes | reopening: yes, 24 December; the marking itself was not reported separately |
+| Pack name in the export window | yes | yes | yes | yes, 24 December, folder and ZIP |
 | Clear way to edit an original (SV-ENG-007) | yes | yes, the owner's choice 4 | yes | **no** |
 | The 48 accepted checks | | their self-tests pass in the new window | yes | accepted on `3e40c8d6`; focused retest open |
+
+**Owner's retest of `1c54aa3e`, 24 December 2026:** 20 of 24 passed, 3 failed (all stereo width, SV-BETA-002 stays open), 1 not tested. Recorded by ChatGPT in [Review 05](../../parallel/review-05/INDEPENDENT-REVIEW-D61-OWNER-RETEST.md); the owner points to that review in D-62.

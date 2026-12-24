@@ -6,7 +6,7 @@ Everything this file said before 24 December is kept word for word in [STATUS-AR
 ## Now
 - Milestone: 0.2.0 Integrated Beta Test 1. Engineering test build `1c54aa3e` on `integration/2026-12-14` (draft PR #15), Mac run 284, DMG SHA-256 `678e858c…83e51d0`, schema 14: [DELIVERY-D61.md](docs/beta/0.2.0-test-1/DELIVERY-D61.md).
 - **Owner's retest, 24 December: 20 of 24 pass, 3 fail (all stereo width), 1 not tested** (folders opening by themselves during a drag). Fallback build: `3e40c8d6` (48 of 49).
-- No worker and no job is running. Joint code: `integration-work/d59-lead`.
+- **Cycle D-62 is running** (Jamie, 24 December): three streams from `1c54aa3e`, `integration-work/d62-groups`, `-destination`, `-editor`: [contract](docs/architecture/D62-WORKFLOWS-CONTRACT.md).
 
 ## Implemented, awaiting review (built and tested by Claude; not accepted)
 - Width heard while dragging, equal-gain exchange (ADR-0038), root note in render settings (ADR-0037): conditional rulings in Review 05, sections 3 to 5.
@@ -27,11 +27,11 @@ Everything this file said before 24 December is kept word for word in [STATUS-AR
 - Owner, 23 December: 48 of 49 checks on `3e40c8d6` ([ACCEPTANCE-REGISTER.md](docs/beta/0.2.0-test-1/ACCEPTANCE-REGISTER.md)). ChatGPT, 24 December: the width formula.
 
 ## Decided (all: [decision-register.md](docs/registers/decision-register.md))
-- Jamie: D-59 to D-61; the Collections tab stays; the [four workflow designs](docs/parallel/review-05/owner-approved-designs/README.md) of 24 December (direction only; no build authorised).
+- Jamie: D-59 to D-62; the Collections tab stays; the [four workflow designs](docs/parallel/review-05/owner-approved-designs/README.md) of 24 December (direction only; no build authorised).
 - ChatGPT: short-loop tempo stays off; the fine-cents proposal is not adopted yet; wider slice sensitivity only as a new method version.
 
 ## Standing restrictions
 - [CLAUDE.md](CLAUDE.md), AGENTS.md, handover §8 and the [owner instructions](docs/parallel/owner-instructions/). No merge into `main`, no beta or release without Jamie; nothing runs on his computers; source audio read-only; no baseline replaced; Paula's Revenge, DSP-Lab and TG-Development not modified.
 
 ## Next
-1. Record the retest and the new requests in the registers. 2. Width diagnosis with Jamie's sample. 3. The four approved workflows. 4. Ask Jamie before the next Mac build.
+1. Finish the three streams, width first. 2. Joint tree, all checks. 3. Package for ChatGPT's review. 4. Only then ask Jamie for the next Mac build.
