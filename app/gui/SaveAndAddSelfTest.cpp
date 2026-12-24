@@ -14,6 +14,8 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <set>
+#include <typeinfo>
 #include <thread>
 
 namespace sv::gui {
@@ -125,6 +127,13 @@ struct SaveAndAddSelfTest::Impl
     selftest::Hand mouse;
     bool docks = true;                       // the main window can be made large enough here to hold the editor
     /** The keyboard for the main window, or for the one the editor is in; or the self-test ends. */
+    /** Brings a target under the mouse, in a step of its own, waited for by the app's own messages. */
+    void bring (std::function<selftest::Target()> t)
+    {
+        const auto leftover = selftest::bringThere ([this] (std::function<void()> f) { on (std::move (f)); }, t, stopping);
+        if (! leftover.empty()) on ([&] { check (false, leftover); });
+    }
+    bool stepRunning = false;
     void keyboard (bool forEditor)
     {
         // Another window of ours may lie over it, also when it has the keyboard already: a person clicks on it, and it comes forward.
@@ -138,7 +147,7 @@ struct SaveAndAddSelfTest::Impl
     {
         if (stopping) return;
         auto ready = std::make_shared<juce::WaitableEvent>();
-        juce::MessageManager::callAsync ([f = std::move (f), ready] { f(); ready->signal(); });
+        juce::MessageManager::callAsync ([this, f = std::move (f), ready] { { const selftest::OneStep one (stepRunning); if (one.alone()) f(); else check (false, one.fault); } ready->signal(); });
         while (! ready->wait (50)) if (stopping) return;
     }
     bool until (const std::function<bool()>& f, const std::string& what, int ms = 20000)
@@ -346,6 +355,7 @@ void SaveAndAddSelfTest::Impl::steps()
     if (! until ([&] { return rowNamed (L, "Amen_170", false) >= 0; }, "the library's rows")) return;
 
     // ---- 1. a double-click on the original edits it, inside the window; both folder lists stay ------------------------------------
+    bring ([&] { return selftest::Target { &list (L), inView (list (L), rowNamed (L, "Amen_170", false)) }; });
     on ([&] { doubleClickRow (L, rowNamed (L, "Amen_170", false)); });
     if (! until ([&] { return editor() != nullptr; }, "the editor")) return;
     on ([&]
@@ -431,10 +441,13 @@ void SaveAndAddSelfTest::Impl::steps()
         m->redo();
         check (itemsIn ("Breaks") == 1, "Redo in the main window brings them back");
     });
-    juce::Thread::sleep (700);
+    // the editor looks every 50 ticks of its 10 ms clock, whether its window is the active one or not: half a second, more on a busy machine
+    const auto redone = juce::Time::getMillisecondCounter();
+    const bool follows = until ([&] { return ew().content().variations.size() == 1; }, "the editor to follow", 5000);
     on ([&]
     {
-        check (ew().content().variations.size() == 1, "the editor follows what is undone and redone in the main window");
+        std::printf ("the editor followed after %u ms\n", (unsigned) (juce::Time::getMillisecondCounter() - redone));
+        check (follows, "the editor follows what is undone and redone in the main window");
         savedHash = recipe::recipeHash (editor()->document().controller().recipe());
     });
 
@@ -539,6 +552,7 @@ void SaveAndAddSelfTest::Impl::steps()
         check (w.editors().size() == was, where + "Command-E does not open what is selected behind the editor");
     });
 
+    bring ([&] { return selftest::Target { &ew(), ew().pitchBoxBounds (0).toFloat().getCentre() }; });
     // ---- 6b. Command-Z in the docked editor is the editor's; Edit > Undo is the main window's ----------------------------------------------
     on ([&]
     {
@@ -664,6 +678,12 @@ void SaveAndAddSelfTest::Impl::steps()
             const bool asked = until ([&] { auto* f = questionField(); return f != nullptr && inFront (*folderQuestion()) && f->hasKeyboardFocus (true) && w.window->getPeer()->isFocused(); }, "the question in front, with the keyboard, for " + how);
             on ([&]
             {
+                if (! asked)
+                {
+                    auto* f = questionField(); auto* has = juce::Component::getCurrentlyFocusedComponent();
+                    std::printf ("      question in front %d, field focused %d, window focused %d, editor focused %d, the keyboard is in %s\n", (int) inFront (*folderQuestion()), (int) (f != nullptr && f->hasKeyboardFocus (true)),
+                                 (int) w.window->getPeer()->isFocused(), (int) editor()->getPeer()->isFocused(), has != nullptr ? typeid (*has).name() : "nothing");
+                }
                 check (asked && rows() == rowsBefore, "the question is in front with the keyboard in its field, and nothing is made or saved yet: " + how);
                 auto& q = *folderQuestion();
                 if (create)
@@ -728,6 +748,7 @@ void SaveAndAddSelfTest::Impl::steps()
 
     // ---- 8. closing and quitting with something unsaved ask ----------------------------------------------------------------------------
     int quitAnswer = -1;
+    bring ([&] { return selftest::Target { &ew(), ew().pitchBoxBounds (0).toFloat().getCentre() }; });
     on ([&]
     {
         const auto p = ew().pitchBoxBounds (0).getCentre();
@@ -757,6 +778,7 @@ void SaveAndAddSelfTest::Impl::steps()
     keyboard (false);
 
     // ---- 10. the original beside them, dragged from the library ----------------------------------------------------------------------
+    bring ([&] { return selftest::Target { &list (L), inView (list (L), rowNamed (L, "Think_172", false)) }; });
     on ([&]
     {
         auto& from = w.main->browser();
@@ -772,6 +794,7 @@ void SaveAndAddSelfTest::Impl::steps()
     settle();
     on ([&] { w.main->showInGroups (nodeId ("Breaks")); });
     if (! until ([&] { return rowNamed (G, "Amen 2 bars up 3", true) >= 0; }, "the folder after the restart")) return;
+    bring ([&] { return selftest::Target { &list (G), inView (list (G), rowNamed (G, "Amen 2 bars up 3", true)) }; });
     on ([&] { doubleClickRow (G, rowNamed (G, "Amen 2 bars up 3", true)); });
     if (! until ([&] { return editor() != nullptr; }, "the version's editor")) return;
     on ([&]
@@ -783,6 +806,7 @@ void SaveAndAddSelfTest::Impl::steps()
     if (until ([&] { return editor()->transportPlaying(); }, "it to play")) on ([&] { check (! editor()->transportPlaysOriginal(), "it is heard processed"); snap ("save-add-7-reopened.png"); });
     on ([&] { editor()->closeButtonPressed(); });
     (void) until ([&] { return w.editors().empty(); }, "the editor to close");
+    bring ([&] { return selftest::Target { &list (L), inView (list (L), rowNamed (L, "Amen_170", false)) }; });
     on ([&] { doubleClickRow (L, rowNamed (L, "Amen_170", false)); });
     if (until ([&] { return editor() != nullptr; }, "the original's editor"))
         on ([&]
@@ -1082,15 +1106,61 @@ void SaveAndAddSelfTest::Impl::steps()
     {
         const auto now = m->waveformCounters();
         std::printf ("scrolled through: %lld rendered in all, %lld dropped, the longest scroll and paint %.1f ms\n", (long long) (now.renders - was.renders), (long long) (now.rendersDropped - was.rendersDropped), longest);
-        check (now.rendersDropped > was.rendersDropped && now.renders - was.renders < atRest + 12 * inView / 2, "what was scrolled past is dropped, not rendered");
+        check (now.rendersDropped > was.rendersDropped, "what was scrolled past before its turn is dropped");
         check (longest < 50, "scrolling and painting never hold the message thread for 50 ms (this machine, this build)");
         check (now.interfaceThreadDiskOrDecode == 0, "nothing was read or decoded on the message thread");
+    });
+    // the same without the speed of the machine in it: nothing can be rendered while the list is scrolled through; then only what is in view is
+    int asked = 0, last = 0;
+    on ([&]
+    {
+        was = m->waveformCounters();
+        m->startUrgent ([] { juce::Thread::sleep (1500); });
+        const juce::Rectangle<float> area = list (G).getLocalBounds().toFloat();
+        std::set<int> passed;
+        for (int step = 1; step <= 12; ++step)
+        {
+            list (G).setScrollPosition (60000.0 + 4000.0 * step);
+            (void) list (G).createComponentSnapshot (list (G).getLocalBounds());
+            last = 0;
+            for (int i = 0; i < 3000; ++i) if (list (G).boundsOfRow (i).intersects (area)) { ++last; passed.insert (i); }
+        }
+        asked = (int) passed.size();
+    });
+    (void) until ([&] { return m->waveformCounters().renders > was.renders; }, "the place scrolled to");
+    (void) until ([&] { return m->waitForWaveforms (0); }, "all of it", 120000);
+    on ([&]
+    {
+        const auto now = m->waveformCounters();
+        std::printf ("scrolled past %d rows while nothing could be rendered: %lld rendered, %lld dropped, %d in view at the end\n", asked, (long long) (now.renders - was.renders), (long long) (now.rendersDropped - was.rendersDropped), last);
+        check (now.renders - was.renders > 0 && now.renders - was.renders <= last && now.rendersDropped - was.rendersDropped >= 11 * 4, "what was scrolled past is dropped, not rendered: of twelve places, each with four tiles or more, only the last one's are");
         m->undo();                                                           // the folder of 3,000 goes again, on a worker: no other change is taken meanwhile
     });
     (void) until ([&] { return ! m->organisationJobRunning(); }, "the folder of 3,000 undone", 120000);
     on ([&] { check (nodeId ("Many edits") == 0, "the folder of 3,000 edits is undone"); });
 
     // ---- 13. with 5,000 folders the list of places stays quick: the message thread is never held for 50 ms ---------------------------
+    // As a system's alert would: something that stays in front lies over the row. The window is moved, and the mouse reaches it.
+    {
+        std::unique_ptr<juce::Component> alert;
+        const auto row = [&] { return selftest::Target { &list (L), this->inView (list (L), rowNamed (L, "Amen_170", false)) }; };
+        bring (row);
+        on ([&]
+        {
+            const auto t = row();
+            const auto at = t.c->localPointToGlobal (*t.at).toInt();
+            alert = std::make_unique<juce::Component> ("something that stays in front");
+            alert->setAlwaysOnTop (true);
+            alert->setBounds (at.x - 130, at.y - 90, 260, 180);
+            alert->addToDesktop (juce::ComponentPeer::windowIgnoresKeyPresses);
+            alert->setVisible (true);
+            check (! selftest::reached (*w.window, w.window->getLocalPoint (t.c, *t.at)), "(a row lies under something that stays in front)");
+        });
+        bring (row);
+        on ([&] { const auto t = row(); check (selftest::reached (*w.window, w.window->getLocalPoint (t.c, *t.at)), "the window is moved aside from it, and the mouse reaches the row"); alert.reset(); });
+    }
+    keyboard (false);
+    bring ([&] { return selftest::Target { &list (L), this->inView (list (L), rowNamed (L, "Amen_170", false)) }; });
     on ([&]
     {
         auto& org = m->organisation();

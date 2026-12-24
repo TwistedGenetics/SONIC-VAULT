@@ -39,6 +39,13 @@ struct GroupsSelfTest::Impl
     selftest::HeldWindows system;
     selftest::Hand mouse;
     /** The window has the keyboard, or the self-test ends. */
+    /** Brings a target under the mouse, in a step of its own, waited for by the app's own messages. */
+    void bring (std::function<selftest::Target()> t)
+    {
+        const auto leftover = selftest::bringThere ([this] (std::function<void()> f) { on (std::move (f)); }, t, stopping);
+        if (! leftover.empty()) on ([&] { check (false, leftover); });
+    }
+    bool stepRunning = false;
     void keyboard() { selftest::needKeyboard ([this] (std::function<void()> f) { on (std::move (f)); }, [this] { return main.get(); }, stopping); }
 
     // ---- the worker's side
@@ -46,7 +53,7 @@ struct GroupsSelfTest::Impl
     {
         if (stopping) return;
         auto ready = std::make_shared<juce::WaitableEvent>();
-        juce::MessageManager::callAsync ([f = std::move (f), ready] { f(); ready->signal(); });
+        juce::MessageManager::callAsync ([this, f = std::move (f), ready] { { const selftest::OneStep one (stepRunning); if (one.alone()) f(); else check (false, one.fault); } ready->signal(); });
         while (! ready->wait (50)) if (stopping) return;
     }
     bool ask (const std::function<bool()>& f) { auto r = std::make_shared<bool> (false); on ([f, r] { *r = f(); }); return *r; }
@@ -168,6 +175,17 @@ struct GroupsSelfTest::Impl
         if (samples) (void) m->addLibraries ({ out / folder / "Samples" });
     }
     AppModel::Options options;
+    /** On a display smaller than the window: as large as fits, the sample strip hidden and most of the height for Groups, as a person there
+        would have it, so that everything the mouse is to reach lies on the display. */
+    void fit()
+    {
+        const auto free = selftest::usableDisplay();
+        if (free.getWidth() >= 1600 && free.getHeight() >= 1180) return;
+        main->setSize (std::min (1600, free.getWidth()), std::min (1180, free.getHeight()));
+        PanelLayout l = main->panelLayout();
+        l.rackHidden = true; l.upperShare = 0.3;
+        main->setPanelLayout (l);
+    }
     void reopen (AppModel::Options o)
     {
         main.reset(); m.reset();
@@ -178,6 +196,7 @@ struct GroupsSelfTest::Impl
         main = std::make_unique<MainComponent> (*m);
         main->setSize (1600, 1180);
         main->setGroupsArea (true);
+        fit();
         main->setTopLeftPosition (selftest::usableDisplay().getPosition());
         main->addToDesktop (0);
         main->setVisible (true);
@@ -284,12 +303,16 @@ void GroupsSelfTest::Impl::steps()
         check (closed (jungle) && ! shown (breaks), "a double-click closes a divider");
         auto o = options;
         reopen (o);
+    });
+    keyboard();                                                            // a new window: in front, before anything is clicked
+    bring ([&] { return selftest::Target { main.get(), rowAt (jungle) }; });
+    on ([&]
+    {
         check (closed (jungle) && tree().rowCount() == 4 && ! shown (breaks), "closed ones are still closed after a restart, and the order is the same");
         click (in (tree(), tree().chevronOf (jungle).toFloat()));
         click (in (tree(), tree().chevronOf (breaks).toFloat()));
         check (shown (amen), "and they open again");
     });
-    keyboard();                                                            // a new window
     settle();
 
     // finding
@@ -601,6 +624,7 @@ void GroupsSelfTest::Impl::steps()
         for (auto id : s) if (fs::exists (m->absolutePath (id))) ++there;
         check (there == 24, "every audio file is where it was");
     });
+    on ([&] { main->setPanelLayout (PanelLayout()); main->setSize (std::min (1600, selftest::usableDisplay().getWidth()), 1180); });     // the collections, all pressed on below, lie in its upper part
     collections (jungle, s[8], variation);
     for (const auto& [w, h] : { std::pair { 1280, 800 }, { 1440, 900 }, { 1920, 1200 } })
         for (const int percent : { 100, 150 })
@@ -740,14 +764,14 @@ void GroupsSelfTest::Impl::large()
     });
     keyboard();
     settle();
+    double first = 0, scrolled = 0, worst = 0;
+    int n = 0;
     on ([&]
     {
         auto& t = tree();
         m->rebuildTree();
-        const double first = drawn (t);
+        first = drawn (t);
         check (t.rowCount() == 5000, "5,000 folders, all open: every one is in the list");
-        double scrolled = 0, worst = 0;
-        int n = 0;
         for (double y = 0; y < t.scrollBar().getMaximumRangeLimit(); y += 2711) { t.scrollBar().setCurrentRangeStart (y, juce::sendNotificationSync); const double d = drawn (t); scrolled += d; worst = std::max (worst, d); ++n; }
         m->rebuildTree();
         check (t.scrollToRow (last) && shown (last), "the last one can be reached");
@@ -766,6 +790,11 @@ void GroupsSelfTest::Impl::large()
             t.setBounds (was);
             check (apart, "5,000 rows up to 10 deep at a width of " + std::to_string (width) + ": name, count and dots do not touch");
         }
+    });
+    bring ([&] { return selftest::Target { main.get(), rowAt (55) }; });
+    on ([&]
+    {
+        auto& t = tree();
         double dragWorst = 0, dragSum = 0;
         event (rowAt (55), 0); event (hand, left);
         const auto from = hand;

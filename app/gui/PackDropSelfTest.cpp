@@ -62,6 +62,17 @@ struct PackDropSelfTest::Impl final : private juce::Timer
     // ---- harness
     void now (std::function<void()> f) { steps.push_back ({ {}, [f = std::move (f)] { f(); return true; }, 0 }); }
     void until (std::string what, std::function<bool()> f, int seconds = 30) { steps.push_back ({ std::move (what), std::move (f), seconds * 1000 }); }
+    /** What the next step presses is brought under the mouse first, in a step of its own. */
+    void bring (std::function<juce::Component*()> what)
+    {
+        until ("its place to be in view", [this, what, b = std::make_shared<selftest::Bring>()]
+        {
+            if (b->ask ({ what() }) != selftest::Bring::State::done) return false;
+            if (! b->leftover.empty()) check (false, b->leftover);
+            return true;
+        });
+    }
+    void bringName() { bring ([this]() -> juce::Component* { return sheet != nullptr ? &sheet->packNameField() : nullptr; }); }
     void pause (int ms) { until ("time", [this, ms] { return juce::Time::getMillisecondCounter() - began > (juce::uint32) ms; }); }
     void check (bool ok, const std::string& what)
     {
@@ -82,6 +93,8 @@ struct PackDropSelfTest::Impl final : private juce::Timer
         }
         if (! started) { started = true; began = juce::Time::getMillisecondCounter(); }
         auto& s = steps.front();
+        const selftest::OneStep one (stepRunning);
+        if (! one.alone()) { check (false, one.fault); return; }
         const bool ready = s.run();
         if (noKeyboard) { steps.clear(); return; }
         if (! ready && juce::Time::getMillisecondCounter() - began < (juce::uint32) s.limitMs) return;
@@ -320,6 +333,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
             sheet->setDestination (destination);
         });
         until ("the export was planned", [this] { return planned(); });
+        bringName();
         now ([this]
         {
             check (sheet->packNameField().getText() == "Next Track: Breaks", "the field starts with the collection's name");
@@ -354,6 +368,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
         });
         for (const std::string bad : { "", "   ", "///" })
         {
+            bringName();
             now ([this, bad] { typeName (bad); });
             pause (60);
             until ("the field told of the change to \"" + bad + "\"", [this] { return ! sheet->writtenAs().contains ("Twisted") && ! sheet->nameNote().contains ("manifest"); });
@@ -363,8 +378,10 @@ struct PackDropSelfTest::Impl final : private juce::Timer
                        "\"" + bad + "\" is refused in plain words: " + sheet->nameNote().toStdString());
             });
         }
+        bringName();
         now ([this] { snap ("pack-02-refused.png"); typeName ("Jungle 90/91"); });
         until ("the field told of the change", [this] { return sheet->writtenAs().contains ("Jungle 90"); });
+        bringName();
         now ([this]
         {
             check (! sheet->nameRefused() && sheet->writtenAs() == "Jungle 90_91.zip", "a character a file name cannot have: \"" + sheet->writtenAs().toStdString() + "\"");
@@ -373,6 +390,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
         });
         pause (60);
         until ("the taken name was checked", [this] { return planned(); });
+        bringName();
         now ([this]
         {
             const bool ignoresCase = fs::exists (destination / "tAKEN.zip");
@@ -380,6 +398,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
         });
         pause (60);
         until ("the taken name was checked again", [this] { return planned(); });
+        bringName();
         now ([this]
         {
             check (sheet->nameNote() == "A pack with this name is already there. Choose another name." && ! sheet->exportButtonForTests().isEnabled(), "a name that is taken: " + sheet->nameNote().toStdString());
@@ -388,6 +407,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
         });
         pause (60);
         until ("the last name was checked", [this] { return planned() && sheet->exportButtonForTests().isEnabled(); });
+        bring ([this] { return sheet != nullptr ? &sheet->cancelButtonForTests() : nullptr; });
         now ([this] { click (sheet->cancelButtonForTests()); });
         until ("the window closed", [this] { return sheet == nullptr; });
         now ([this]
@@ -403,6 +423,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
             sheet->setPackage (ex::TargetKind::zip);
         });
         until ("the selection was planned", [this] { return planned(); });
+        bringName();
         now ([this]
         {
             check (sheet->packNameField().getText().isEmpty() && sheet->nameNote() == "Type a name for the pack." && ! sheet->exportButtonForTests().isEnabled(), "a selection has no name: it is asked for");
@@ -412,6 +433,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
         });
         pause (60);
         until ("the typed name was checked", [this] { return planned() && sheet->exportButtonForTests().isEnabled(); });
+        bring ([this] { return sheet != nullptr ? &sheet->exportButtonForTests() : nullptr; });
         now ([this] { click (sheet->exportButtonForTests()); });
         until ("the export finished", [this] { return sheet->page() == ExportSheet::Page::report; }, 60);
         now ([this]
@@ -463,7 +485,7 @@ struct PackDropSelfTest::Impl final : private juce::Timer
     selftest::HeldWindows system;
     selftest::Hand mouseHand;
     selftest::Keyboard keyboard;
-    bool noKeyboard = false;
+    bool noKeyboard = false, stepRunning = false;
     bool started = false;
     juce::uint32 began = 0;
     int checks = 0, failures = 0;

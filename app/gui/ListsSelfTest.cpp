@@ -37,6 +37,13 @@ struct ListsSelfTest::Impl
     selftest::HeldWindows system;
     selftest::Hand mouse;
     /** The window has the keyboard, or the self-test ends. */
+    /** Brings a target under the mouse, in a step of its own, waited for by the app's own messages. */
+    void reachable (std::function<selftest::Target()> t)
+    {
+        const auto leftover = selftest::bringThere ([this] (std::function<void()> f) { on (std::move (f)); }, t, stopping);
+        if (! leftover.empty()) on ([&] { check (false, leftover); });
+    }
+    bool stepRunning = false;
     void keyboard() { selftest::needKeyboard ([this] (std::function<void()> f) { on (std::move (f)); }, [this] { return main.get(); }, stopping); }
 
     // ---- the worker's side -----------------------------------------------------------------------------------
@@ -45,7 +52,7 @@ struct ListsSelfTest::Impl
     {
         if (stopping) return;
         auto ready = std::make_shared<juce::WaitableEvent>();
-        juce::MessageManager::callAsync ([f = std::move (f), ready] { f(); ready->signal(); });
+        juce::MessageManager::callAsync ([this, f = std::move (f), ready] { { const selftest::OneStep one (stepRunning); if (one.alone()) f(); else check (false, one.fault); } ready->signal(); });
         while (! ready->wait (50)) if (stopping) return;
     }
     bool ask (const std::function<bool()>& f) { auto r = std::make_shared<bool> (false); on ([f, r] { *r = f(); }); return *r; }
@@ -656,19 +663,30 @@ void ListsSelfTest::Impl::steps()
     });
 
     // 9. the bar, held on either side, and half and half
+    reachable ([&] { const auto bar = main->halvesBar().toFloat(); return selftest::Target { main.get(), juce::Point<float> { bar.getRight() - 60, bar.getCentreY() } }; });
+    int side = 0, up = 0, saved = 0, up1 = 0, side1 = 0;
+    bool line1 = false;
+    auto line = [&] { return main->groupsPanel()->getY() == main->pathOf (G).getY() && main->sidebarView().getBottom() == main->browser().getBottom(); };
     on ([&]
     {
-        auto line = [&] { return main->groupsPanel()->getY() == main->pathOf (G).getY() && main->sidebarView().getBottom() == main->browser().getBottom(); };
-        const int side = main->sidebarView().getBottom(), up = main->browser().getBottom(), saved = savedLayouts;
+        side = main->sidebarView().getBottom(); up = main->browser().getBottom(); saved = savedLayouts;
         const auto bar = main->halvesBar().toFloat();
         drag ({ bar.getRight() - 60, bar.getCentreY() }, { bar.getRight() - 60, bar.getCentreY() - 90 });
-        const int up1 = up - main->browser().getBottom(), side1 = side - main->sidebarView().getBottom();
-        const bool line1 = line();
+        up1 = up - main->browser().getBottom(); side1 = side - main->sidebarView().getBottom();
+        line1 = line();
+    });
+    reachable ([&] { const auto bar = main->halvesBar().toFloat(); return selftest::Target { main.get(), juce::Point<float> { bar.getX() + 40, bar.getCentreY() } }; });
+    on ([&]
+    {
         const auto bar2 = main->halvesBar().toFloat();
         drag ({ bar2.getX() + 40, bar2.getCentreY() }, { bar2.getX() + 40, bar2.getCentreY() + 40 });
         const int up2 = up - main->browser().getBottom(), side2 = side - main->sidebarView().getBottom();
         check (std::abs (up1 - 90) <= 1 && up1 == side1 && line1 && std::abs (up2 - 50) <= 1 && up2 == side2 && line() && savedLayouts > saved,
                "the bar moves both sides together, held on the samples' side (" + std::to_string (up1) + ", " + std::to_string (side1) + ") or on the folders' (" + std::to_string (up2) + ", " + std::to_string (side2) + "), and is kept");
+    });
+    reachable ([&] { return selftest::Target { main.get(), main->halvesBar().toFloat().getCentre() }; });
+    on ([&]
+    {
         click (*main, main->halvesBar().toFloat().getCentre(), 0, 2);
         check (std::abs (main->sidebarView().getHeight() - main->groupsPanel()->getHeight()) <= 1 && main->panelLayout().upperShare == 0.5, "a double-click makes it half and half");
     });
@@ -925,10 +943,14 @@ void ListsSelfTest::Impl::steps()
 
         step (folderRow, [&] { expectFolder ("the same folder clicked again"); });
         step ([&] { main->keyPressed (juce::KeyPress (juce::KeyPress::upKey)); }, [&] { expect ("an arrow key", rowName (G, last - 1)); });
+        reachable ([&] { return selftest::Target { &info, info.tabBounds (0).getCentre() }; });
         step ([&] { click (info, info.tabBounds (0).getCentre()); }, [&] { expectFolder ("the Folder tab by hand"); });
         step ([&] { m->refresh (true); }, [&] { expectFolder ("a refresh"); });
+        reachable ([&] { return selftest::Target { &list (G), list (G).boundsOfRow (0).getCentre() }; });
         step ([&] { clickRow (G, 0); }, [&] { expect ("a sample after it", nameA); });
+        reachable ([&] { return selftest::Target { &info, info.tabBounds (2).getCentre() }; });
         step ([&] { click (info, info.tabBounds (2).getCentre()); }, [&] { expect ("Analysis", nameA); });
+        reachable ([&] { return selftest::Target { main->groupsPanel(), main->groupsPanel()->rowBounds (amen).toFloat().getCentre() }; });
         step (folderRow, [&] { expectFolder ("the folder after Analysis"); });
         step ([&] { clickRow (G, 1); }, [&] { expect ("a sample, in the tab used last", rowName (G, 1)); });
         step ([&] { info.setTab (0); main->selectTab (1); if (main->collectionsBar() != nullptr) main->collectionsBar()->onChoose (breaks); m->clearSelection(); }, {});
