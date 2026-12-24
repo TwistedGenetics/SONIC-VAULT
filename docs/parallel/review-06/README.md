@@ -61,7 +61,8 @@ Code `28eeed19`, 24 December 2026, Linux, one run each. "0" means no check faile
 - **Measured outside the app:** entry 69 captures and 24 files, 0 fail; width 127 rows and 6 sweeps, 0 fail. The five-minute file still takes 1.7 s between steps.
 - **Full suite, 903 tests: 895 passed, 4 failed, 4 did not run** on this machine (they need the pinned SQLite, a user who is not root, a read-only target and a real full volume; they run in GitHub Actions). The four failures are the intended ones: key/0.3.0, the S-5 harness, S-5 H1, the AI/DSP port report.
 - **Reference pictures:** 5 of 7 match. `main-grid-analysis` and `main-grid-search` differ, byte for byte as in the build the owner has.
-- **Address and undefined-behaviour sanitizers on the changed screens:** running when this was written; the result is added here.
+- **Address and undefined-behaviour sanitizers on the changed screens:** nine app self-tests, **0 reports**. In that slowed build 8 checks that depend on time failed; none of them fails in the ordinary build at any of the three sizes. Groups 3 (one 50 ms limit; the list scrolled 21 points in 0.6 s instead of 140, down and up): new, that test passed there with `1c54aa3e`. Save & Add 3 (50 ms limits): two kinds were there with `1c54aa3e`, the wheel step is new. Packs 2: the same two as with `1c54aa3e`. No limit was changed.
+- **Slower than before:** one drawing of 5,000 open folders takes 1.1 to 2.6 ms on average (0.5 ms with `1c54aa3e`, another day on the same workspace); the slowest 6.5 ms. The limit is 50 ms.
 - **Not run:** macOS, Windows, ThreadSanitizer (the last runs of both were on `b576c818`).
 
 ## 6. Assertions and measurements changed
