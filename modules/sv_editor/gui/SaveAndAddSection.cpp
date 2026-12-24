@@ -28,6 +28,19 @@ void line (juce::Graphics& g, const std::string& s, juce::Rectangle<float> r, fl
     g.setFont (Theme::font (px, w));
     g.drawText (u8 (s), r, juce::Justification::centredLeft, true);     // an ellipsis where it does not fit
 }
+
+/** The end of a path is what tells one folder from another: what does not fit is left out at the front. */
+std::string shortened (const std::string& path, float px, Weight w, float width)
+{
+    std::string s = path;
+    while (measureText (s, px, w) > width)
+    {
+        const auto at = s.find ("\u203a", s.rfind ("\u2026", 0) == 0 ? 7 : 0);      // after the "… › " that is there already
+        if (at == std::string::npos) break;
+        s = "\u2026 \u203a" + s.substr (at + 3);
+    }
+    return s;
+}
 } // namespace
 
 void drawFolderOutline (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
@@ -154,8 +167,8 @@ void SaveAndAddSection::paintField (juce::Graphics& g)
     if (shown.place && shown.place->icon) shown.place->icon (g, icon.reduced (2));
     else drawFolderOutline (g, icon, shown.place ? C.sel : C.ink2);
     const float x = 42, tw = r.getWidth() - x - 26;
-    const std::string name = shown.place ? shown.place->name : "Choose a folder", path = shown.place ? shown.place->isNew ? "New folder" + (shown.place->path.empty() ? "" : " in " + shown.place->path) : shown.place->path
-                                                                                                     : "Or leave it empty";
+    const std::string name = shown.place ? shown.place->name : "Choose a folder", in = shown.place && shown.place->isNew ? shown.place->path.empty() ? "New folder" : "New folder in " : "";
+    const std::string path = shown.place ? in + shortened (shown.place->path, 14, Weight::regular, tw - measureText (in, 14, Weight::regular)) : "Or leave it empty";      // in full in the tooltip
     if (path.empty()) line (g, name, { x, 0, tw, r.getHeight() }, 16, Weight::bold, C.ink);
     else
     {
@@ -184,18 +197,6 @@ void plus (juce::Graphics& g, juce::Rectangle<float> r)
 {
     g.fillRect (r.withSizeKeepingCentre (14.f, 2.f));
     g.fillRect (r.withSizeKeepingCentre (2.f, 14.f));
-}
-/** The end of a path is what tells one folder from another: what does not fit is left out at the front. */
-std::string shortened (const std::string& path, float px, Weight w, float width)
-{
-    std::string s = path;
-    while (measureText (s, px, w) > width)
-    {
-        const auto at = s.find ("\u203a", s.rfind ("\u2026", 0) == 0 ? 7 : 0);      // after the "… › " that is there already
-        if (at == std::string::npos) break;
-        s = "\u2026 \u203a" + s.substr (at + 3);
-    }
-    return s;
 }
 } // namespace
 
@@ -233,6 +234,21 @@ DestinationPicker::DestinationPicker()
 }
 
 DestinationPicker::~DestinationPicker() { juce::Desktop::getInstance().removeGlobalMouseListener (&outside); }
+
+std::optional<juce::Rectangle<int>> DestinationPicker::displayForSelfTest;
+
+void DestinationPicker::openBelow (juce::Rectangle<int> field)
+{
+    if (auto* window = getParentComponent())
+    {
+        auto room = window->getLocalBounds().reduced (12);
+        const auto* d = juce::Desktop::getInstance().getDisplays().getDisplayForRect (window->getScreenBounds());
+        if (const auto display = displayForSelfTest ? displayForSelfTest : d != nullptr ? std::optional (d->userBounds.toNearestInt()) : std::nullopt)
+            if (const auto seen = room.getIntersection (window->getLocalArea (nullptr, *display).reduced (6)); seen.getWidth() >= 380 && seen.getHeight() >= 400) room = seen;
+        setBounds (juce::Rectangle<int> (field.getX(), field.getBottom() + 4, juce::jmin (preferredWidth, room.getWidth()), juce::jmin (preferredHeight, room.getHeight())).constrainedWithin (room));
+    }
+    open();
+}
 
 void DestinationPicker::open()
 {

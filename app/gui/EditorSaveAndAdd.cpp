@@ -527,7 +527,10 @@ void EditorHost::undoSaveAndAdd()
 void EditorHost::watchOrganisation()
 {
     const auto now = model.organisation().undoTopId().value_or (0);
-    if (now == organisationSeen) return;
+    // A step undone and another one made between two looks can have the same number: then the last Save & Add is no longer there, and an
+    // editor that went on taking its edit for saved would close without asking (found by the self-test, D-62).
+    const bool another = added && added->step == now && model.undoLabel() != added->stepLabel;
+    if (now == organisationSeen && ! another) return;
     organisationSeen = now;
     readVariations();
     if (to)

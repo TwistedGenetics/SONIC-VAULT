@@ -947,14 +947,7 @@ EditorWindowA::EditorWindowA()
 
 void EditorWindowA::openPlacePicker()
 {
-    const auto at = getLocalArea (&addSection.placeField(), addSection.placeField().getLocalBounds());
-    // D-62 (stream S): inside this window, and inside the display where the window is larger than that (1024 x 677)
-    auto room = getLocalBounds().reduced (12);
-    if (const auto* d = juce::Desktop::getInstance().getDisplays().getDisplayForRect (getScreenBounds()))
-        if (const auto seen = room.getIntersection (getLocalArea (nullptr, d->userBounds.toNearestInt()).reduced (6)); seen.getWidth() >= 380 && seen.getHeight() >= 400) room = seen;
-    const int w = juce::jmin (DestinationPicker::preferredWidth, room.getWidth()), h = juce::jmin (DestinationPicker::preferredHeight, room.getHeight());
-    picker.setBounds (juce::Rectangle<int> (at.getX(), at.getBottom() + 4, w, h).constrainedWithin (room));
-    picker.open();
+    picker.openBelow (getLocalArea (&addSection.placeField(), addSection.placeField().getLocalBounds()));      // D-62 (stream S)
 }
 
 void EditorWindowA::setPlacementButton (std::string t, std::string tip)

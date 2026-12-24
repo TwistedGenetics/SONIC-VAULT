@@ -698,6 +698,7 @@ int main (int argc, char** argv)
             auto at = [&] (const std::string& text, int depth) { for (int i = 0; i < (int) list.rows().size(); ++i) if (list.rows()[(std::size_t) i].text == text && list.rows()[(std::size_t) i].depth == depth) return i; return -1; };
             auto press = [&] (juce::Rectangle<int> r) { auto e = mouse (list, r.toFloat().getCentre()); list.mouseDown (e); list.mouseUp (e); };
             auto pressButton = [&] (juce::Component& c) { auto e = mouse (c, { c.getWidth() / 2.f, c.getHeight() / 2.f }); c.mouseDown (e); c.mouseUp (e); };
+            auto type = [&] (const char* t) { list.searchField().setText (t, false); list.searchField().onTextChange(); };      // JUCE tells of it a moment later
             auto key = [&] (int code, juce::ModifierKeys m = {}) { list.keyPressed (juce::KeyPress (code, m, 0)); };
             win.openPlacePicker();
             save (win, out, "save-and-add-places");
@@ -755,15 +756,15 @@ int main (int argc, char** argv)
             check (names == std::vector<std::string> { "Edited" }, "places: the first of the two alone can be taken");
             now = {};
             win.openPlacePicker();
-            list.searchField().setText ("Rolling", juce::sendNotificationSync);
+            type ("Rolling");
             list.choose ((int) list.rows().size() - 2);
             check (list.isVisible() && list.chosenPath().find ("Rolling") != std::string::npos, "places: what was typed is the new folder's name");
             pressButton (list.selectButton());
             check (parent == 5 && names == std::vector<std::string> { "Rolling" }, "places: and it is asked for in that divider");
             win.openPlacePicker();
-            list.searchField().setText ("Folder 28", juce::sendNotificationSync);
+            type ("Folder 28");
             check (list.chosenPath().find ("Folder 28") != std::string::npos, "places: what is found is highlighted");
-            list.searchField().setText ({}, juce::sendNotificationSync);
+            type ("");
             check (list.chosenPath().empty() && ! list.selectButton().isAvailable(), "places: only looked for, it is not chosen when the search is cleared");
             list.refuse = [] (std::int64_t, const std::vector<std::string>&) { return std::string ("A name cannot be longer than 200 characters."); };
             press (list.plusBounds (at ("Pads", 2)));

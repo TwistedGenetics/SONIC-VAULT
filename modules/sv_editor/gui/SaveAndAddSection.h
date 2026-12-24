@@ -116,6 +116,10 @@ public:
     DrawIcon folderIcon, dividerIcon;               // of what is only planned
 
     void dismiss() { asking.reset(); close(); }
+    /** open(), below this part of the editor's window: inside the window, and inside the display where the window is larger than that. */
+    void openBelow (juce::Rectangle<int> field);
+    /** A self-test that stands for a smaller display (SV_SELFTEST_DISPLAY) sets the part of it that windows can use; else the system's. */
+    static std::optional<juce::Rectangle<int>> displayForSelfTest;
     void open();                                    // nothing typed, the keyboard on the search field, the present place in view
     /** Asks for the name of a new folder in that node; named, it is the place at once, and Back closes the list. */
     void askIn (std::int64_t node);

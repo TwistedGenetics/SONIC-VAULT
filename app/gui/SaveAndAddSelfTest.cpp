@@ -431,8 +431,7 @@ void SaveAndAddSelfTest::Impl::chooserSteps (const std::string& where)
         const auto seen = p.getScreenBounds();
         std::printf ("the chooser is %d x %d at %d,%d; the display's free part %s\n", seen.getWidth(), seen.getHeight(), seen.getX(), seen.getY(), area.toString().toRawUTF8());
         check (ew().getLocalBounds().contains (p.getBounds()) && p.listArea().getHeight() >= 150, where + "it lies inside the editor, with room for its list");
-        const auto* d = juce::Desktop::getInstance().getDisplays().getDisplayForRect (editor()->docked() ? w.window->getScreenBounds() : editor()->getScreenBounds());
-        check (d != nullptr && d->userBounds.contains (seen.toFloat()), where + "and inside the display, also where the editor is larger than that");
+        check (area.contains (seen), where + "and inside the display, also where the editor is larger than that");
         check (inTree ("Tops and hats") < 0 && inTree ("Drums") >= 0, where + "a folder closed in Groups opens closed");
     });
     onChooser ([&] (Picker& p) { return p.chevronBounds (inTree ("Drums")); });
@@ -555,6 +554,7 @@ void SaveAndAddSelfTest::Impl::steps()
         writeBreak (other, 610);
         before = bytesOf (file);
         otherBefore = bytesOf (other);
+        if (selftest::pretended()) Picker::displayForSelfTest = selftest::usableDisplay();
         start();
         largest();
         docks = w.main->editorArea().getWidth() >= W::dockedMinimumWidth && w.main->editorArea().getHeight() >= W::dockedMinimumHeight;
@@ -1494,10 +1494,22 @@ void SaveAndAddSelfTest::Impl::steps()
             const auto found = p.rowsFor ("divider 4777");
             check (std::any_of (found.begin(), found.end(), [] (const auto& r) { return r.kind == Picker::Row::Kind::place && r.text == "Folder 4777"; }), "one of 5,000 folders is found by its divider's word and its own number");
             // the same as a person does it: typed, scrolled with the wheel to the end, opened and closed
-            timed ("\"divider\" typed with the keyboard", [&] { typeKeys (p, "divider"); });
-            timed ("and the rest of \"divider 4777\"", [&] { typeKeys (p, " 4777"); key (p, juce::KeyPress (juce::KeyPress::pageDownKey)); });
+            // each key with what it leads to: the chooser reads the rows for what is typed before it takes the next key, at the latest
+            double slowestKey = 0;
+            auto keyTimed = [&] (juce::KeyPress k)
+            {
+                const auto t = juce::Time::getMillisecondCounterHiRes();
+                key (p, k);
+                p.searchField().onTextChange();
+                slowestKey = std::max (slowestKey, juce::Time::getMillisecondCounterHiRes() - t);
+            };
+            for (const char c : std::string ("divider 4777")) keyTimed (juce::KeyPress (c, juce::ModifierKeys::noModifiers, (juce::juce_wchar) c));
+            key (p, juce::KeyPress (juce::KeyPress::pageDownKey));
             check (p.chosenPath() == "Divider 48 \u203a Folder 4777", "typed, it is highlighted: " + p.chosenPath());
-            timed ("the search taken back", [&] { for (int i = 0; i < 12; ++i) key (p, juce::KeyPress (juce::KeyPress::backspaceKey)); key (p, juce::KeyPress (juce::KeyPress::upKey)); });
+            for (int i = 0; i < 12; ++i) keyTimed (juce::KeyPress (juce::KeyPress::backspaceKey));
+            check (p.searchField().isEmpty() && p.rows().size() > 5000, "(the search taken back, key by key)");
+            std::printf ("5,000 folders: the slowest of 24 keys in the search field %.1f ms\n", slowestKey);
+            worst = std::max (worst, slowestKey);
             juce::MouseWheelDetails wheel {};
             wheel.deltaY = -40;
             int seenLast = 0;
