@@ -168,6 +168,8 @@ private:
         DestinationPicker* owner = nullptr;
         void mouseDown (const juce::MouseEvent& e) override { if (e.eventComponent != owner && ! owner->isParentOf (e.eventComponent)) owner->dismiss(); }
     } outside;
+    /** The sections (Collections, Pack projects) the person opened or closed in any editor, until the app is quit (D-63, R06-06). Not stored. */
+    static std::map<std::int64_t, bool>& sectionsOpened();
     struct Asking { bool divider = false, atOnce = false; std::int64_t parent = 0; std::vector<std::string> before; std::string where; };
     struct Chosen { std::int64_t node = 0; int planned = 0; std::string name, path; };
     enum class Part { none, row, chevron, plus, cross };
@@ -202,7 +204,7 @@ private:
     static constexpr int titleHeight = 44, listTop = titleHeight + 48, footerHeight = 116, barWidth = 12;
     std::vector<Row> all, list;                     // as the host gave them with what is planned; and what is shown
     std::vector<int> from, tops;                    // each shown row's index in `all`, and its top in the list
-    std::map<std::int64_t, bool> opened;            // what the person opened or closed here: not stored, Groups keeps its own
+    std::map<std::int64_t, bool> opened;            // what is open or closed here otherwise than the host said: not stored, Groups keeps its own
     juce::String readFor;                           // what was typed when `all` was read
     std::int64_t planParent = 0;
     std::vector<std::string> planNames;             // new folders, one inside the other: names, until the edit is saved
