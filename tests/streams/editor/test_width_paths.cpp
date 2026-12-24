@@ -255,7 +255,7 @@ TEST_CASE ("SV-BETA-002: stereo width on a mono source is refused by name in the
     CHECK (file.error().message.find ("stereo width") != std::string::npos);
 }
 
-TEST_CASE ("D-59: stereo width reaches the device's two channels as the formula says; a device of one channel gets the left one", "[editor][width][d59]")
+TEST_CASE ("D-59: stereo width reaches the device's two channels as the formula says; a device of one channel gets the middle (D-63, ADR-0039)", "[editor][width][d59]")
 {
     const auto& sig = signals()[2];                  // mid 440 Hz and side 1 kHz
     const auto pcm = sourceOf (sig);
@@ -289,7 +289,7 @@ TEST_CASE ("D-59: stereo width reaches the device's two channels as the formula 
                     const auto n = at + i;
                     if (n < 441) continue;           // the engine's 5 ms fade at a start
                     const double m = sig.mid (n), s = w * sig.side (n);
-                    worst = std::max (worst, std::abs (l[(std::size_t) i] - (m + s)));
+                    worst = std::max (worst, std::abs (l[(std::size_t) i] - (outputs == 1 ? m : m + s)));     // one channel: (L + R) / 2, at every width
                     if (outputs == 2) worst = std::max (worst, std::abs (right[(std::size_t) i] - (m - s)));
                     same = same && l[(std::size_t) i] == right[(std::size_t) i];
                 }

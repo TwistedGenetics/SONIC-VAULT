@@ -201,7 +201,7 @@ struct EditorEntrySelfTest::Impl
             return 2 * std::abs (sum) / norm;
         };
         std::vector<double> mid, side;
-        const bool one = tap.channels == 1;       // left only: both tones are in it
+        const bool one = tap.channels == 1;       // what one channel gets: both tones would show in it
         for (std::size_t at = 0; at + 8192 <= n; at += 4096)
         {
             mid.push_back (one ? tone (at, t.middle, 1, 0) : tone (at, t.middle, 0.5, 0.5));
