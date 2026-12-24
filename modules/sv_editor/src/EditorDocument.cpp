@@ -35,11 +35,28 @@ Result<SourceInfo> EditorDocument::sourceInfo (db::Database& database, std::int6
 
 Result<DecodedSource> EditorDocument::decode (const SourceInfo& info)
 {
+    // D-63 (stream W): size and date before the audio is read: a change on the way then shows as one
+    OpenedFile file;
+    std::error_code ec;
+    file.bytes = std::filesystem::file_size (info.file, ec);
+    file.modified = std::filesystem::last_write_time (info.file, ec);
     auto reader = audio::PcmReader::open (info.file);
     if (! reader) return reader.error();
     auto pcm = render::readAll (**reader);
     if (! pcm) return pcm.error();
-    return prepare (std::make_shared<render::SourcePcm> (*std::move (pcm)));
+    auto d = prepare (std::make_shared<render::SourcePcm> (*std::move (pcm)));
+    file.pcmHash = d.pcmHash;
+    d.file = std::move (file);
+    return d;
+}
+
+Result<std::string> EditorDocument::audioHash (const SourceInfo& info)
+{
+    auto reader = audio::PcmReader::open (info.file);
+    if (! reader) return reader.error();
+    auto pcm = render::readAll (**reader);
+    if (! pcm) return pcm.error();
+    return render::pcmHash (*pcm);
 }
 
 DecodedSource EditorDocument::prepare (std::shared_ptr<const render::SourcePcm> pcm)
@@ -73,6 +90,7 @@ Result<std::unique_ptr<EditorDocument>> EditorDocument::open (db::Database& data
     if (decoded.pcmHash.empty()) return Error { "invalid_argument", "the decoded source has no PCM hash (EditorDocument::prepare)" };
     std::unique_ptr<EditorDocument> doc (new EditorDocument (database, std::move (info)));
     doc->waveLevels = decoded.levels;
+    doc->openedFile = decoded.file;
     if (! virtualId)
     {
         auto opening = chooseOpening (database, doc->src.sampleId, std::nullopt, rule);
@@ -104,7 +122,7 @@ Result<std::unique_ptr<EditorDocument>> EditorDocument::open (db::Database& data
                                          "(rate, channels or length differ); relink or accept the changed source first" };
     }
     if (auto ok = doc->reloadVersions(); ! ok) return ok.error();
-    if (doc->checked != SourceCheck::same) doc->ctl->setSourceNote (doc->checked == SourceCheck::notKnown ? "read-only" : "changed since it was measured");
+    if (doc->checked != SourceCheck::same) doc->ctl->setSourceNote (doc->checked == SourceCheck::notKnown ? "read-only" : "changed since it was measured");      // same: the controller's own words, "verified at opening"
     doc->ctl->setSourceTempo (doc->src.bpm);   // the beat grid's tempo when the recipe sets none
     doc->ctl->setOpenedLabel (doc->current ? "Opened version " + std::to_string (doc->saved.empty() ? 1 : doc->saved.front().seq)
                                            : std::string ("New virtual sample"));

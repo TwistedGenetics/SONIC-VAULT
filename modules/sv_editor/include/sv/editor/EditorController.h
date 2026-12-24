@@ -193,7 +193,7 @@ private:
     std::string opened = "Opened";
     render::PcmInfo info;
     std::optional<double> sourceTempo;
-    std::string sourceNote = "verified, unchanged";
+    std::string sourceNote = "verified at opening";
     // values remembered when a stage without a switch in the recipe is switched off (interface state)
     std::optional<std::pair<std::int64_t, std::int64_t>> savedRegion;
     std::optional<std::pair<std::int64_t, double>> savedPitch;

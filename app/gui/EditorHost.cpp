@@ -173,15 +173,6 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d, 
     showKeys (c);
     c.position = clock (0);
     window.setContent (c);
-    {
-        // D-62: only what was compared is said. The audio was read a moment ago, to open it
-        using Check = editor::EditorDocument::SourceCheck;
-        const auto checked = doc->sourceCheck();
-        const std::string of = doc->virtualSample().has_value() ? "the audio this edit was made from" : "the audio the library measured";
-        if (checked == Check::same) window.setSourceState ("Source read-only \xc2\xb7 unchanged", "The file was read when the editor opened, and is " + of + ". SONIC-VAULT never writes to it.");
-        else if (checked == Check::differs) window.setSourceState ("Source read-only \xc2\xb7 has changed", "The file was read when the editor opened, and is not " + of + ". SONIC-VAULT never writes to it.");
-        else window.setSourceState ("Source read-only", "SONIC-VAULT never writes to it. The library has not measured this file yet, so there is nothing to compare it with.");
-    }
     loadSlices();
     binding = std::make_unique<editor::gui::EditorBinding> (window, doc->controller());
     binding->onHostEvent = [this] (const W::Event& e) { hostEvent (e); };
@@ -190,6 +181,9 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d, 
     showIdentity();
     // S-6: the spectrogram's lanes are computed as the model's background jobs, their results posted back here
     // (dropped when the app is closing); the processed side is rendered on a worker when the tab asks for it
+    // D-63 (stream W): what is known of the original file, in the chip and the Source stage; and how much stereo the region holds is measured by the same jobs
+    sourceWatch = std::make_unique<SourceWatch> (model, window, *doc, [this] (std::string note) { doc->controller().setSourceNote (std::move (note)); binding->refresh(); showIdentity(); });
+    window.setOutputChannels (model.outputChannels());
     window.setSpectrogramJobs ([this] (std::function<void()> job) { model.startUrgent (std::move (job)); },
                                [alive = model.aliveFlag()] (std::function<void()> f) { juce::MessageManager::callAsync ([alive, f] { if (alive->load()) f(); }); });
     window.onProcessedAudioWanted = [this] { renderForSpectrogram(); };
@@ -448,6 +442,7 @@ void EditorHost::play (int slice, bool keepPosition)
     const double rate = model.auditionDeviceRate();
     const std::int64_t clipId = clipIdFor (processed);
     const int generation = renderGeneration->fetch_add (1) + 1;
+    sourceWatch->look();                 // D-63 (stream W): on a worker, beside the render
     if (! keepPosition)
     {
         releaseKeys();                   // Play replaces the notes from the keys
@@ -588,6 +583,7 @@ void EditorHost::activeWindowStatusChanged()
     juce::DocumentWindow::activeWindowStatusChanged();
     if (! isActiveWindow()) return;
     midiTarget = this;
+    if (sourceWatch) sourceWatch->look();        // D-63 (stream W)
     model.stopBrowserSound();   // D-62: back from the lists. While their sound went on, edits here changed nothing that was heard
     refreshSliceLinks();   // D-40: Edit > Undo in the main window may have removed slices made here
 }
@@ -707,6 +703,7 @@ void EditorHost::requestClip (const KeySound& s)
     }
     if (audioInFlight == s.audioKey) return;   // the audio is being made: the waiting notes' clips follow it
     audioInFlight = s.audioKey;
+    sourceWatch->look();                 // D-63 (stream W)
     clipsInFlight.insert (s.clipKey);
     model.startUrgent ([safe, s, pcm = doc->pcm(), rate, clipId, closing = closing]
     {
@@ -818,7 +815,7 @@ void EditorHost::pollMidi()
         else if (v <= 0 && midiDown[(size_t) n]) { midiDown[(size_t) n] = false; window.releaseNote (n); }
         held += midiDown[(size_t) n] ? 1 : 0;
     }
-    if (++polls10 % 50 == 0) watchOrganisation();
+    if (++polls10 % 50 == 0) { watchOrganisation(); window.setOutputChannels (model.outputChannels()); }      // the second: D-63 (stream W)
     showTransport();   // the clip ended, the browser took the engine, or its Repeat button changed: at most 10 ms behind
     // the MIDI line: the app's MIDI input, every channel, a dot for each note held (up to four)
     const auto name = model.midiDeviceName();
@@ -1374,10 +1371,13 @@ std::vector<std::filesystem::path> EditorHost::libraryRoots() const
 void EditorHost::exportAudio (std::filesystem::path folder, std::string name, EditorAudioFormat format, bool replace, std::function<void (Result<EditorAudioFile>)> then)
 {
     EditorAudioRequest rq { doc->pcm(), doc->controller().recipe(), std::move (name), std::move (folder), format, libraryRoots(), doc->source().file, replace, sourceRoot() };
-    model.startWorker ([rq = std::move (rq), scratch = platform::cacheFolder() / "editor-export", closing = closing, alive = model.aliveFlag(), then = std::move (then)]
+    // D-63 (stream W): the whole original is read again and compared; the file is made from the audio read at opening, and a change is said
+    model.startWorker ([rq = std::move (rq), scratch = platform::cacheFolder() / "editor-export", closing = closing, alive = model.aliveFlag(), then = std::move (then),
+                        reading = sourceWatch->reading(), safe = juce::Component::SafePointer<EditorHost> (this)]
     {
+        const auto source = reading();
         auto made = std::make_shared<Result<EditorAudioFile>> (writeEditorAudio (rq, scratch, closing.get()));
-        juce::MessageManager::callAsync ([alive, made, then] { if (alive->load()) then (std::move (*made)); });
+        juce::MessageManager::callAsync ([alive, made, then, source, safe] { if (! alive->load()) return; if (safe != nullptr) safe->sourceWatch->take (source); then (std::move (*made)); });
     });
 }
 
@@ -1477,8 +1477,9 @@ void EditorHost::prepareDragFile()
     const auto base = dragFolder / hash.substr (0, 16);
     EditorAudioRequest rq { doc->pcm(), doc->controller().recipe(), doc->name(), {}, { 24, false }, {}, doc->source().file, false, sourceRoot() };
     juce::Component::SafePointer<EditorHost> safe (this);
-    model.startWorker ([safe, rq = std::move (rq), base, wanted, scratch = platform::cacheFolder() / "editor-export", closing = closing, alive = model.aliveFlag()]() mutable
+    model.startWorker ([safe, rq = std::move (rq), base, wanted, scratch = platform::cacheFolder() / "editor-export", closing = closing, alive = model.aliveFlag(), reading = sourceWatch->reading()]() mutable
     {
+        const auto source = reading();           // D-63 (stream W): as for an exported file
         auto folder = base;
         std::error_code ec;
         // a file from an earlier session is not trusted to be as it was left: it stays, and this one goes beside it
@@ -1488,9 +1489,10 @@ void EditorHost::prepareDragFile()
         auto made = writeEditorAudio (rq, scratch, closing.get());
         const auto file = made ? made->file : std::filesystem::path();
         const auto why = made ? std::string() : made.error().message;
-        juce::MessageManager::callAsync ([safe, alive, file, wanted, why]
+        juce::MessageManager::callAsync ([safe, alive, file, wanted, why, source]
         {
             if (! alive->load() || safe == nullptr) return;
+            safe->sourceWatch->take (source);
             if (safe->dragRendering == wanted) safe->dragRendering.clear();
             if (file.empty()) { safe->window.showRefusal ({ "the WAV to drag could not be made: " + why }); return; }
             safe->dragReady = file;

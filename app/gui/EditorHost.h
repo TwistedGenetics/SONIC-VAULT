@@ -33,6 +33,7 @@
 #include "EditorAudioExport.h"
 #include "EditorBinding.h"
 #include "EditorWindowA.h"
+#include "SourceWatch.h"
 #include "sv/editor/EditorDocument.h"
 #include "sv/editor/SaveAndAdd.h"
 #include "sv/editor/KeyboardAudition.h"
@@ -165,6 +166,7 @@ public:
     bool untouched() const { return ! doc->virtualSample() && ! doc->modified() && ! doc->controller().session().slicesModified(); }
     editor::gui::EditorWindowA& editorWindow() { return window; }
     editor::EditorDocument& document() { return *doc; }
+    const SourceWatch& source() const { return *sourceWatch; }      // D-63 (stream W)
 
     /** P-11: a MIDI note's velocity (0 = not held), polled every 10 ms while this editor takes MIDI (the
         editor window active last). The app's MIDI input (any channel) unless a test replaces it. */
@@ -347,6 +349,7 @@ private:
     std::unique_ptr<editor::EditorDocument> doc;
     editor::gui::EditorWindowA window;
     std::unique_ptr<editor::gui::EditorBinding> binding;
+    std::unique_ptr<SourceWatch> sourceWatch;                       // D-63 (stream W)
     bool renderPending = false;          // Play was pressed and its clip is still being made
     std::int64_t playingClipId = 0;
     double playingSeconds = 0;
