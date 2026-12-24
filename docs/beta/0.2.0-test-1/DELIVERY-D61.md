@@ -21,15 +21,15 @@ STATUSLINE
 
 ## 1. Regression results
 
-Linux, cloud workspace, night of 23 to 24 December 2026, candidate code `8d08928c`; the commits after it change only tests, tools and documents.
+Linux, cloud workspace, night of 23 to 24 December 2026, first the joint code `8d08928c`, then the final product code `62890e74` (tests `ad09c18b`); the table gives the last run of each check.
 
 | Check | Result |
 |---|---|
 | Full suite, 896 tests | 892 pass; the 4 intended failures |
-| App self-tests at 1920x1200, 1512x982 and 1024x768 | editor 160 (159 at the smallest, 1 not testable there), integration 122, similarity 98, selection 70, export 58, MIDI 7, Groups 99, lists 95, pack name and Finder 50, Save & Add 82: 0 failed |
-| Stereo width at the device's two channels | 127 rows and 6 sweeps: WIDTHRESULT |
+| App self-tests at 1920x1200, 1512x982 and 1024x768 | editor 160 (159 at the smallest, 1 not testable there), integration 122, similarity 98, selection 70, export 58, MIDI 7, Groups 99, lists 95, pack name and Finder 50, Save & Add 115: 0 failed, also on a stand-in for the display of GitHub's Mac (Save & Add 108, 2 not testable there); Save & Add 20 times in a row at two sizes: 40 of 40 |
+| Stereo width at the device's two channels | 127 rows and 6 sweeps: 0 failed, in five runs here and in runs 281 and 282 on GitHub's Mac |
 | DSP-Lab, algorithms and limits unchanged | 122 pass, 4 fail; reference 76 pass, 2 fail: the same six as before, explained in the report |
-| Memory checker (AddressSanitizer, UBSan) on the new screens | ASANRESULT |
+| Memory checker (AddressSanitizer, UBSan) on the new screens | 8 self-tests on `6ff6d242`, 0 reports. Four checks missed their time limits there, because that build is slower; the two in the pack-name test now wait instead of counting |
 | Mac's C++ library, 73 changed files | 0 errors |
 | 100,000 samples and 5,000 folders | all 15 times under 50 ms on the longest hold (`cf1d0a4f`) |
 | Reference pictures, old window | 5 of 7; `main-grid-search` and `main-grid-analysis` as before. The new window changes all of them: new references need the owner's approval |
