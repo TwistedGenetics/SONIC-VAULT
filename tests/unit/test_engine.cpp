@@ -1628,6 +1628,142 @@ TEST_CASE ("AuditionEngine: a start frame is clamped to the clip, and playback s
     e.collectGarbage();
 }
 
+// D-63 (Review 06, finding 2; ADR-0039): an output with one channel gets both sides of the sound, added at half level.
+static ClipPtr stereoClip (std::int64_t id, int frames, const std::function<float (int)>& left, const std::function<float (int)>& right)
+{
+    auto c = std::make_shared<AudioClip>();
+    c->sampleId = id; c->sampleRate = 48000; c->channels = 2; c->samples.resize ((std::size_t) frames * 2);
+    for (int i = 0; i < frames; ++i) { c->samples[(std::size_t) i * 2] = left (i); c->samples[(std::size_t) i * 2 + 1] = right (i); }
+    return c;
+}
+/** `channels` per block: the device may change while the sound goes on. The second pointer is not given to a device of one channel. */
+static std::vector<std::vector<float>> onDevice (sv::engine::AuditionEngine& e, const std::vector<int>& channels, int block = 256)
+{
+    std::vector<std::vector<float>> out;
+    std::vector<float> l ((std::size_t) block, 9.0f), r ((std::size_t) block, 9.0f);
+    for (const int n : channels)
+    {
+        float* ch[2] = { l.data(), n > 1 ? r.data() : nullptr };
+        e.process (ch, n, block);
+        out.push_back (l);
+        out.push_back (n > 1 ? r : std::vector<float>());
+    }
+    return out;
+}
+
+TEST_CASE ("An output with one channel gets (L + R) / 2: left only, right only, equal, opposite, independent, and a sound of one channel (D-63)", "[engine][mono]")
+{
+    const auto a = [] (int i) { return (float) (0.5 * std::sin (2 * pi * 440 * i / 48000.0)); };
+    const auto b = [] (int i) { return (float) (0.4 * std::sin (2 * pi * 997 * i / 48000.0 + 1)); };
+    const auto none = [] (int) { return 0.0f; };
+    const auto minus = [&] (int i) { return -a (i); };
+    struct Case { const char* name; std::function<float (int)> l, r; };
+    for (const Case& c : { Case { "left only", a, none }, Case { "right only", none, a }, Case { "equal", a, a }, Case { "opposite", a, minus }, Case { "independent", a, b } })
+    {
+        INFO (c.name);
+        sv::engine::AuditionEngine one, two;
+        one.prepare (48000, 256); two.prepare (48000, 256);
+        one.play (stereoClip (1, 4096, c.l, c.r), false); two.play (stereoClip (1, 4096, c.l, c.r), false);
+        const auto m = onDevice (one, std::vector<int> (16, 1)), s = onDevice (two, std::vector<int> (16, 2));
+        double worst = 0, stereo = 0;
+        for (int k = 0; k < 4096; ++k)
+        {
+            const auto blk = (std::size_t) (k / 256) * 2, at = (std::size_t) (k % 256);
+            worst = std::max (worst, std::abs ((double) m[blk][at] - ((double) c.l (k) + c.r (k)) / 2));
+            stereo = std::max ({ stereo, (double) std::abs (s[blk][at] - c.l (k)), (double) std::abs (s[blk + 1][at] - c.r (k)) });
+        }
+        CHECK (worst < 1e-7);
+        CHECK (stereo == 0.0);               // two channels: the sound itself, bit for bit
+    }
+    // a sound of one channel is what it was: not a bit changed, on either device
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 256);
+    const auto tone = sine (440, 0.5, 0.1, 48000);
+    e.play (makeClip (1, tone, 48000), false);
+    const auto m = onDevice (e, std::vector<int> (18, 1));
+    bool same = true;
+    for (std::size_t k = 0; k < 18 * 256; ++k) same = same && m[k / 256 * 2][k % 256] == tone[k];
+    CHECK (same);
+    // the keyboard's notes too, and more frames than any block the engine keeps room for
+    sv::engine::AuditionEngine n;
+    n.prepare (48000, 256);
+    REQUIRE (n.noteOn (60, stereoClip (2, 20000, none, a), 1.0f));
+    const auto big = onDevice (n, { 1 }, 20000);
+    double worst = 0;
+    for (int k = 0; k < 20000; ++k) worst = std::max (worst, std::abs ((double) big[0][(std::size_t) k] - a (k) / 2.0));
+    CHECK (worst < 1e-7);
+}
+
+TEST_CASE ("The output changes from two channels to one and back while a sound plays: the same place, no step of its own, no allocation, lock or I/O (D-63)", "[engine][mono][rt]")
+{
+    const auto a = [] (int i) { return (float) (0.5 * std::sin (2 * pi * 440 * i / 48000.0)); };
+    const auto b = [] (int i) { return (float) (0.4 * std::sin (2 * pi * 330 * i / 48000.0)); };
+    for (const bool prepared : { false, true })          // a real device change also calls prepare()
+    {
+        sv::engine::AuditionEngine e;
+        e.prepare (48000, 256);
+        e.play (stereoClip (1, 48000, a, b), false);
+        sv::rt::resetViolations();
+        std::vector<int> channels;
+        for (int k = 0; k < 120; ++k) channels.push_back (k / 20 % 2 == 0 ? 2 : 1);
+        std::vector<std::vector<float>> got;
+        for (std::size_t k = 0; k < channels.size(); ++k)
+        {
+            if (prepared && k > 0 && channels[k] != channels[k - 1]) e.prepare (48000, 256);
+            auto x = onDevice (e, { channels[k] });
+            got.push_back (std::move (x[0])); got.push_back (std::move (x[1]));
+        }
+        double worst = 0;
+        for (int k = 0; k < 120 * 256; ++k)
+        {
+            const auto blk = (std::size_t) (k / 256), at = (std::size_t) (k % 256);
+            const double want = channels[blk] == 1 ? ((double) a (k) + b (k)) / 2 : a (k);
+            worst = std::max (worst, std::abs (got[blk * 2][at] - want));
+            if (channels[blk] == 2) worst = std::max (worst, (double) std::abs (got[blk * 2 + 1][at] - b (k)));
+        }
+        CHECK (worst < 1e-7);
+        CHECK (e.isPlaying());
+        CHECK (e.positionFrames() == 120 * 256);
+        CHECK (sv::rt::violations().allocations.load() == 0);
+        CHECK (sv::rt::violations().frees.load() == 0);
+        CHECK (sv::rt::violations().locks.load() == 0);
+        CHECK (sv::rt::violations().io.load() == 0);
+    }
+    // a device thread that changes its channels while the message thread plays, exchanges, plays notes and stops (ThreadSanitizer's case)
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 256);
+    std::atomic<bool> finished { false }, finite { true };
+    std::atomic<std::uint64_t> broken { 0 };
+    std::thread device ([&]
+    {
+        std::vector<float> l (256), r (256);
+        sv::rt::resetViolations();
+        for (int k = 0; ! finished; ++k)
+        {
+            const int n = k / 7 % 2 + 1;
+            float* ch[2] = { l.data(), n > 1 ? r.data() : nullptr };
+            e.process (ch, n, 256);
+            for (const float v : l) if (! std::isfinite (v)) finite = false;
+            std::this_thread::sleep_for (std::chrono::microseconds (200));
+        }
+        const auto& v = sv::rt::violations();
+        broken = v.allocations.load() + v.frees.load() + v.locks.load() + v.io.load();
+    });
+    for (int k = 0; k < 60; ++k)
+    {
+        if (k % 5 == 0) e.play (stereoClip (k, 4000, a, b), k % 2 == 0); else e.exchange (stereoClip (k, 4000, a, b), true, 100);
+        if (k % 4 == 0) (void) e.noteOn (k % 9, stereoClip (100 + k, 3000, b, a), 0.5f);
+        if (k % 11 == 0) e.stop();
+        if (k % 3 == 0) e.collectGarbage();
+        std::this_thread::sleep_for (std::chrono::milliseconds (2));
+    }
+    finished = true;
+    device.join();
+    e.collectGarbage();
+    CHECK (finite);
+    CHECK (broken == 0);
+}
+
 // Stream 1, D-53 (P1-5): the drive holding a file goes away while the file is auditioned. Simulated as far as a test
 // can without a drive: the file is cut short while the loader holds one block of it (a read from a drive that went
 // away returns less than the header promised in the same way; the reader does not tell an error from the end), and its
