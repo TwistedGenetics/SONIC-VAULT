@@ -55,3 +55,8 @@ Keep 122 pass / 4 fail; reference 76 pass / 2 fail on candidate reporting. The t
  
 ## 9. Decision and handoff
 Candidate can remain owner engineering test build, not release-approved. Review 05 is partially reviewed, not closed; remaining similarity length rule, Review 04, ADR-0034–0036 and scoped list model require separate review. No build, no main merge and no release triggered by this handoff. Next lead action: update records, propose UI sketches, run diagnostics/prepare targeted evidence and seek owner approval for paid Mac build. Prior acceptance stays intact.
+
+
+## Owner-approved visual references (24 December 2026)
+
+Jamie has approved the proposed workflow direction. See [owner-approved design package](owner-approved-designs/README.md) for four annotated PNG mock-ups and implementation notes. The stereo width defect remains open. No build or release is authorised by this design approval.
