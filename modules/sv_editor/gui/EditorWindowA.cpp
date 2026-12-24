@@ -947,10 +947,7 @@ EditorWindowA::EditorWindowA()
 
 void EditorWindowA::openPlacePicker()
 {
-    const auto at = getLocalArea (&addSection.placeField(), addSection.placeField().getLocalBounds());
-    const int w = juce::jmin (DestinationPicker::preferredWidth, getWidth() - 24), h = juce::jmin (DestinationPicker::preferredHeight, getHeight() - 24);
-    picker.setBounds (juce::jlimit (12, juce::jmax (12, getWidth() - w - 12), at.getX()), juce::jlimit (12, juce::jmax (12, getHeight() - h - 12), at.getBottom() + 4), w, h);
-    picker.open();
+    picker.openBelow (getLocalArea (&addSection.placeField(), addSection.placeField().getLocalBounds()));      // D-62 (stream S)
 }
 
 void EditorWindowA::setPlacementButton (std::string t, std::string tip)

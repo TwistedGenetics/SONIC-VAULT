@@ -166,63 +166,106 @@ void EditorHost::globalFocusChanged (juce::Component* focused)
 }
 
 // ------------------------------------------------------------------------------------------ Save & Add
-editor::gui::DrawIcon EditorHost::drawIcon (std::optional<virt::IconRef> icon, virt::NodeKind kind) const
+editor::gui::DrawIcon EditorHost::drawIcon (std::optional<virt::IconRef> icon, virt::NodeKind kind, const std::optional<std::string>& colour) const
 {
     if (icon && icon->kind == virt::IconRef::Kind::custom)
         return [file = juce::File (juce::String::fromUTF8 (pathToUtf8 (model.iconFolder() / (icon->key + ".png")).c_str()))] (juce::Graphics& g, juce::Rectangle<float> r)
         {
             const auto image = juce::ImageCache::getFromFile (file);
-            if (image.isValid()) g.drawImage (image, r.reduced (1), juce::RectanglePlacement::centred);
-            else editor::gui::drawFolderOutline (g, r, editor::gui::Theme::colours().ink2);
+            if (! image.isValid()) { editor::gui::drawFolderOutline (g, r, editor::gui::Theme::colours().ink2); return; }
+            g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+            g.drawImage (image, r, juce::RectanglePlacement::centred);
         };
     const std::string key = icon ? icon->key : kind == virt::NodeKind::collection ? "ui.collection" : kind == virt::NodeKind::packProject ? "ui.pack-project"
                                              : kind == virt::NodeKind::songProject ? "ui.song-project" : kind == virt::NodeKind::group ? "ui.group" : "ui.folder";
-    return [key] (juce::Graphics& g, juce::Rectangle<float> r) { theme().drawIcon (g, key, r.reduced (2), editor::gui::Theme::colours().ink); };
+    const auto tint = colour ? juce::Colour::fromString ("ff" + juce::String (colour->substr (1))) : editor::gui::Theme::colours().ink2;
+    return [key, tint] (juce::Graphics& g, juce::Rectangle<float> r) { theme().drawIcon (g, key, r, tint); };
 }
 
+// D-62: the tree as Groups has it, from the same rows (AppModel::areaRows). Nothing is written here, and what is opened in the chooser is
+// its own: Groups keeps what the person opened there.
 std::vector<Picker::Row> EditorHost::placeRows (const std::string& search)
 {
     std::vector<Picker::Row> out;
     using K = Picker::Row::Kind;
-    auto& org = model.organisation();
-    auto place = [&] (const virt::DestinationRow& d) { out.push_back ({ K::place, d.name, d.pathText, d.id.value, drawIcon (d.icon, d.kind) }); };
+    const std::string arrow = " \u203a ";
     if (search.empty())
-    {
-        dividers.clear();
-        if (auto all = virt::destinations (org, {}, 100000)) for (auto& d : *all) if (! d.holdsItems) dividers.push_back (std::move (d));
-        if (auto recent = virt::recentDestinations (org); recent && ! recent->empty())
+        if (auto recent = virt::recentDestinations (model.organisation()); recent && ! recent->empty())
         {
             out.push_back ({ K::heading, "Recently used", {}, 0, {} });
-            for (const auto& d : *recent) if (d.holdsItems) place (d);
-        }
-    }
-    bool any = false;
-    if (auto found = virt::destinations (org, search, 400); found)
-    {
-        const std::pair<virt::Area, const char*> areas[] = { { virt::Area::groups, "Groups" }, { virt::Area::collections, "Collections" }, { virt::Area::packBuilder, "Pack projects" } };
-        for (const auto& [area, title] : areas)
-        {
-            bool headed = false;
-            for (const auto& d : *found)
+            for (const auto& d : *recent)
             {
-                if (d.area != area || ! d.holdsItems) continue;
-                if (! headed) out.push_back ({ K::heading, title, {}, 0, {} });
-                headed = any = true;
-                place (d);
+                Picker::Row r { K::place, d.name, d.pathText, d.id.value, drawIcon (d.icon, d.kind) };
+                r.path = d.pathText.empty() ? d.name : d.pathText + arrow + d.name;
+                r.canAdd = virt::childAllowed (d.kind, virt::NodeKind::folder);
+                out.push_back (std::move (r));
             }
         }
-    }
-    else out.push_back ({ K::message, found.error().message, {}, 0, {} });
-    if (! any) out.push_back ({ K::message, search.empty() ? "No folders, collections or packs yet." : "Nothing has that name.", {}, 0, {} });
 
-    // a new folder, in any divider; those whose own name matches the first typed word come first
+    bool any = false;
+    const auto tree = [&] (virt::Area area)
+    {
+        const auto& rows = model.areaRows (area);
+        const auto shown = virt::placeRows (rows, search);
+        std::vector<std::string> way;                       // by depth: the path of the row, itself included
+        std::size_t next = 0;
+        for (const auto& p : shown)
+        {
+            for (; next <= p.index; ++next)
+            {
+                const auto& r = rows[next];
+                way.resize (std::min (way.size(), (std::size_t) std::max (1, r.depth) - 1));
+                const auto above = way.empty() ? r.pathText : way.back();
+                way.push_back (above.empty() ? r.name : above + arrow + r.name);
+            }
+            const auto& r = rows[p.index];
+            Picker::Row row { K::place, r.name, r.depth == 1 ? r.pathText : std::string(), r.id.value, drawIcon (r.icon, r.kind, r.colour) };
+            row.depth = r.depth;
+            row.divider = ! virt::holdsItems (r.kind);
+            row.canAdd = virt::childAllowed (r.kind, virt::NodeKind::folder);
+            row.open = ! r.collapsed;
+            row.path = way.back();
+            row.match = p.match;
+            if (r.colour && row.divider) row.colour = juce::Colour::fromString ("ff" + juce::String (r.colour->substr (1)));
+            out.push_back (std::move (row));
+            any = true;
+        }
+        return ! shown.empty();
+    };
+    out.push_back ({ K::heading, "Groups", {}, 0, {} });
+    if (! tree (virt::Area::groups))
+    {
+        if (search.empty()) out.push_back ({ K::message, "No dividers yet.", {}, 0, {} });
+        else out.pop_back();
+    }
+    if (search.empty()) out.push_back ({ K::createDivider, "New divider with a folder\u2026", {}, 0, {} });
+    std::int64_t number = 0;
+    for (const auto& [area, title] : { std::pair { virt::Area::collections, "Collections" }, { virt::Area::packBuilder, "Pack projects" } })
+    {
+        Picker::Row section { K::section, title, {}, --number, {} };
+        section.open = false;                               // the person opens them; the place chosen now is always in view
+        out.push_back (std::move (section));
+        if (tree (area)) continue;
+        if (! search.empty()) { out.pop_back(); continue; }
+        Picker::Row none { K::message, area == virt::Area::collections ? "No collections yet." : "No pack projects yet.", {}, 0, {} };
+        none.depth = 1;
+        out.push_back (std::move (none));
+    }
+    if (search.empty()) return out;
+
+    // what is typed can be the name of a new folder, in any divider; those whose own name has the first typed word come first
+    if (! any) out.push_back ({ K::message, "Nothing has that name.", {}, 0, {} });
     out.push_back ({ K::heading, "Create", {}, 0, {} });
     const auto firstWord = juce::String::fromUTF8 (search.c_str()).upToFirstOccurrenceOf (" ", false, false);
-    auto shown = dividers;
-    if (firstWord.isNotEmpty())
-        std::stable_partition (shown.begin(), shown.end(), [&] (const auto& d) { return juce::String::fromUTF8 (d.name.c_str()).containsIgnoreCase (firstWord); });
-    for (std::size_t i = 0; i < shown.size() && i < 50; ++i)
-        out.push_back ({ K::create, search.empty() ? "New folder\u2026" : "New folder " + inQuotes (search), "in " + (shown[i].pathText.empty() ? "" : shown[i].pathText + " \u203a ") + shown[i].name, shown[i].id.value, {} });
+    std::vector<const virt::AreaRow*> dividers;
+    for (const auto& r : model.areaRows (virt::Area::groups)) if (r.kind == virt::NodeKind::group && r.depth == 1) dividers.push_back (&r);
+    std::stable_partition (dividers.begin(), dividers.end(), [&] (const auto* d) { return juce::String::fromUTF8 (d->name.c_str()).containsIgnoreCase (firstWord); });
+    for (std::size_t i = 0; i < dividers.size() && i < 50; ++i)
+    {
+        Picker::Row r { K::create, "New folder " + inQuotes (search), "in " + dividers[i]->name, dividers[i]->id.value, {} };
+        r.path = dividers[i]->name;
+        out.push_back (std::move (r));
+    }
     out.push_back ({ K::createDivider, "New divider with a folder\u2026", {}, 0, {} });
     return out;
 }
@@ -251,6 +294,22 @@ void EditorHost::connectSaveAndAdd()
     };
     auto& p = window.placePicker();
     p.rowsFor = [this] (const std::string& search) { return placeRows (search); };
+    p.folderIcon = drawIcon (std::nullopt, virt::NodeKind::folder);
+    p.dividerIcon = drawIcon (std::nullopt, virt::NodeKind::group);
+    p.current = [this]
+    {
+        Picker::Choice c;
+        if (to && to->node) c.node = to->node->value;
+        else if (to && to->create) { c.parent = to->create->parent ? to->create->parent->value : 0; c.names = to->create->names; }
+        return c;
+    };
+    p.refuse = [this] (std::int64_t parent, const std::vector<std::string>& names)
+    {
+        virt::Destination d;
+        d.create = virt::NewFolder { parent != 0 ? std::optional (virt::NodeId { parent }) : std::nullopt, names };
+        const auto ok = virt::checkDestination (model.organisation(), d);
+        return ok ? std::string() : ok.error().message;
+    };
     p.onPlace = [this] (std::int64_t node, const std::string&, const std::string&) { choosePlace (node); };
     p.onCreate = [this] (std::int64_t divider, std::vector<std::string> names)
     {
@@ -259,7 +318,7 @@ void EditorHost::connectSaveAndAdd()
             if (auto why = saveAndAddNow()) { done = Section::State::Done { *why, true }; showSaveAndAdd(); }
     };
     p.onClosed = [this, closed = p.onClosed] { saveOnCreate = false; if (closed) closed(); };
-    window.onOpenVariation = [this] (std::int64_t id) { if (onOpenVariation) onOpenVariation (id, ! unsaved()); };
+    window.onOpenVariation = [this] (std::int64_t id) { watchOrganisation(); if (onOpenVariation) onOpenVariation (id, ! unsaved()); };
     window.onPlacement = [this]
     {
         prefersWindow = docked();
@@ -308,7 +367,7 @@ void EditorHost::setPlace (virt::Destination d)
     {
         std::tie (toShown.name, toShown.path) = text (*to->node);
         const auto info = org.node (*to->node);
-        toShown.icon = drawIcon (info ? info->icon : std::nullopt, info ? info->kind : virt::NodeKind::folder);
+        toShown.icon = drawIcon (info ? info->icon : std::nullopt, info ? info->kind : virt::NodeKind::folder, info ? info->colour : std::nullopt);
     }
     else if (to->create)
     {
@@ -468,7 +527,10 @@ void EditorHost::undoSaveAndAdd()
 void EditorHost::watchOrganisation()
 {
     const auto now = model.organisation().undoTopId().value_or (0);
-    if (now == organisationSeen) return;
+    // A step undone and another one made between two looks can have the same number: then the last Save & Add is no longer there, and an
+    // editor that went on taking its edit for saved would close without asking (found by the self-test, D-62).
+    const bool another = added && added->step == now && model.undoLabel() != added->stepLabel;
+    if (now == organisationSeen && ! another) return;
     organisationSeen = now;
     readVariations();
     if (to)

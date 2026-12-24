@@ -29,6 +29,16 @@ double numberOf (CFDictionaryRef d, CFStringRef key)
 #endif
 } // namespace
 
+bool sameWindow (juce::Rectangle<float> s, juce::Rectangle<float> box, float usableBottom)
+{
+    if (std::abs (s.getX() - box.getX()) >= 3 || std::abs (s.getWidth() - box.getWidth()) >= 3) return false;
+    if (std::abs (s.getBottom() - box.getBottom()) < 3) return true;
+    // One that reaches beyond the display: the system makes it lower, JUCE goes on with the height it asked for (run 284). Its top is right:
+    // the content begins below a title bar of 28 to 32 points.
+    const float bar = s.getY() - box.getY();
+    return s.getBottom() > usableBottom && box.getBottom() < s.getBottom() && bar > -3 && bar < 40;
+}
+
 WindowsThere windowsAt (juce::Point<float> p, const juce::Component* wanted)
 {
     WindowsThere r;
@@ -66,7 +76,7 @@ WindowsThere windowsAt (juce::Point<float> p, const juce::Component* wanted)
             if (known)
             {
                 known = false;
-                for (const auto& s : seen) known = known || (std::abs (s.getX() - box.getX()) < 3 && std::abs (s.getWidth() - box.getWidth()) < 3 && std::abs (s.getBottom() - box.getBottom()) < 3);
+                for (const auto& s : seen) known = known || sameWindow (s, box, (float) usableDisplay().getBottom() * k);
             }
             if (! known && r.leftover.empty()) r.leftover = "a window of this app that nobody can see lies at " + rect (box) + ", layer " + std::to_string ((int) numberOf (w, kCGWindowLayer)) + ", alpha " + std::to_string (alpha);
         }

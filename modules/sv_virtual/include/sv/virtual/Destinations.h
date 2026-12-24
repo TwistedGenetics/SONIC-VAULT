@@ -77,6 +77,17 @@ Result<std::vector<AreaRow>> areaTree (const Organiser& organiser, Area area);
     inside, as indices into `rows` (a whole areaTree) in its order. Words, case and accents as in destinations(); smart folders
     are found too. Nothing typed finds nothing. */
 std::vector<std::size_t> findRows (const std::vector<AreaRow>& rows, std::string_view search);
+/** A row of an area's tree in the chooser of a place, as an index into the tree. */
+struct PlaceRow
+{
+    std::size_t index;
+    /** How well it has what was searched for: 3 every word in its own name, 2 some of them there and the rest in what it is inside,
+        1 all of them in what it is inside; 0 none of that: it is on the way to one that has them, or nothing was typed. */
+    int match = 0;
+};
+/** The rows of a whole areaTree that the chooser shows, in its order: smart folders never, nothing typed all others; else those that
+    have every word in the name or in the names they are inside, and the way to them. Words, case and accents as in destinations(). */
+std::vector<PlaceRow> placeRows (const std::vector<AreaRow>& rows, std::string_view search);
 /** Nodes that no tree can show: their parents refer to each other in a loop, or a node they are in is marked as deleted.
     Empty in every library the app made. For Library Health and for tests. */
 Result<std::vector<NodeId>> unreachableNodes (const Organiser& organiser);

@@ -244,7 +244,7 @@ private:
     void showPlacement();
     void connectSaveAndAdd();
     std::vector<editor::gui::DestinationPicker::Row> placeRows (const std::string& search);
-    editor::gui::DrawIcon drawIcon (std::optional<virt::IconRef> icon, virt::NodeKind kind) const;
+    editor::gui::DrawIcon drawIcon (std::optional<virt::IconRef> icon, virt::NodeKind kind, const std::optional<std::string>& colour = {}) const;   // D-62: colour as Groups has it
     void setPlace (virt::Destination d);
     std::string freeName (const std::string& base) const;
     void showSaveAndAdd();               // the section's state, from what a press would do now
@@ -269,7 +269,6 @@ private:
                    std::optional<std::int64_t> step; std::string stepLabel; };
     std::optional<Added> added;          // the last Save & Add
     std::vector<editor::gui::EditorWindowA::Content::Variation> variations;
-    std::vector<virt::DestinationRow> dividers;      // read when the list of places opens
     std::int64_t organisationSeen = -1;
     int addShows = 0, polls10 = 0;
     bool saveOnCreate = false;           // the tile was dropped on a divider: the folder named next gets the edit at once

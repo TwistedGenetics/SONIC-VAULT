@@ -120,7 +120,6 @@ private:
     juce::Rectangle<int> box() const;
     void keepKeyboard();
     Setup setup;
-    juce::uint32 opened = 0;
     juce::TextEditor field;
     OrgButton cancel { "Cancel" }, confirm;
 };

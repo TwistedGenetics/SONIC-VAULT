@@ -648,55 +648,145 @@ int main (int argc, char** argv)
             add.setState ({});
             add.onChoose = [&win] { win.openPlacePicker(); };
         }
-        // the list of places
+        // the chooser of a place (D-62: the tree of Groups)
         {
             using P = DestinationPicker;
+            using K = P::Row::Kind;
             auto& list = win.placePicker();
-            list.rowsFor = [] (const std::string& s)
+            auto node = [] (std::string name, int depth, std::int64_t id, std::string path, bool divider = false, bool open = true)
+            {
+                P::Row r { K::place, std::move (name), {}, id, {} };
+                r.depth = depth; r.path = std::move (path); r.divider = divider; r.canAdd = true; r.open = open;
+                return r;
+            };
+            list.rowsFor = [&node] (const std::string& s)
             {
                 std::vector<P::Row> r;
-                if (s.empty()) { r.push_back ({ P::Row::Kind::heading, "Recently used", {}, 0, {} }); r.push_back ({ P::Row::Kind::place, "Breaks", "Next Track", 7, {} }); }
-                r.push_back ({ P::Row::Kind::heading, "Groups", {}, 0, {} });
-                for (int i = 0; i < 40; ++i) r.push_back ({ P::Row::Kind::place, "Folder " + std::to_string (i + 1), "Jungle Samples \xe2\x80\xba Breaks", 100 + i, {} });
-                r.push_back ({ P::Row::Kind::heading, "Create", {}, 0, {} });
-                r.push_back ({ P::Row::Kind::create, s.empty() ? "New folder\xe2\x80\xa6" : "New folder \xe2\x80\x9c" + s + "\xe2\x80\x9d", "in Next Track", 5, {} });
-                r.push_back ({ P::Row::Kind::createDivider, "New divider with a folder\xe2\x80\xa6", {}, 0, {} });
+                if (s.empty()) { r.push_back ({ K::heading, "Recently used", {}, 0, {} }); r.push_back ({ K::place, "Breaks", "Next Track", 7, {} }); r.back().path = "Next Track \xe2\x80\xba Breaks"; }
+                r.push_back ({ K::heading, "Groups", {}, 0, {} });
+                r.push_back (node ("Jungle Samples", 1, 5, "Jungle Samples", true));
+                r.back().colour = Theme::colours().amber;
+                r.push_back (node ("Breaks", 2, 6, "Jungle Samples \xe2\x80\xba Breaks", false, s.empty() ? false : true));
+                for (int i = 0; i < 40; ++i)
+                {
+                    const auto name = "Folder " + std::to_string (i + 1);
+                    if (! s.empty() && name.find (s) == std::string::npos) continue;
+                    r.push_back (node (name, 3, 100 + i, "Jungle Samples \xe2\x80\xba Breaks \xe2\x80\xba " + name));
+                    r.back().match = s.empty() ? 0 : 3;
+                }
+                r.push_back (node ("Pads", 2, 8, "Jungle Samples \xe2\x80\xba Pads"));
+                if (s.empty())
+                {
+                    r.push_back ({ K::createDivider, "New divider with a folder\xe2\x80\xa6", {}, 0, {} });
+                    r.push_back ({ K::section, "Collections", {}, -1, {} });
+                    r.back().open = false;
+                    r.push_back (node ("Best of 1994", 1, 300, "Best of 1994"));
+                    r.back().canAdd = false;
+                    return r;
+                }
+                r.push_back ({ K::heading, "Create", {}, 0, {} });
+                r.push_back ({ K::create, "New folder \xe2\x80\x9c" + s + "\xe2\x80\x9d", "in Next Track", 5, {} });
+                r.push_back ({ K::createDivider, "New divider with a folder\xe2\x80\xa6", {}, 0, {} });
                 return r;
             };
             std::int64_t place = 0, parent = -1;
             std::vector<std::string> names;
+            P::Choice now;
+            list.current = [&] { return now; };
             list.onPlace = [&] (std::int64_t n, const std::string&, const std::string&) { place = n; };
             list.onCreate = [&] (std::int64_t p, std::vector<std::string> n) { parent = p; names = std::move (n); };
+            auto at = [&] (const std::string& text, int depth) { for (int i = 0; i < (int) list.rows().size(); ++i) if (list.rows()[(std::size_t) i].text == text && list.rows()[(std::size_t) i].depth == depth) return i; return -1; };
+            auto press = [&] (juce::Rectangle<int> r) { auto e = mouse (list, r.toFloat().getCentre()); list.mouseDown (e); list.mouseUp (e); };
+            auto pressButton = [&] (juce::Component& c) { auto e = mouse (c, { c.getWidth() / 2.f, c.getHeight() / 2.f }); c.mouseDown (e); c.mouseUp (e); };
+            auto type = [&] (const char* t) { list.searchField().setText (t, false); list.searchField().onTextChange(); };      // JUCE tells of it a moment later
+            auto key = [&] (int code, juce::ModifierKeys m = {}) { list.keyPressed (juce::KeyPress (code, m, 0)); };
             win.openPlacePicker();
             save (win, out, "save-and-add-places");
             check (list.isVisible() && win.getLocalBounds().contains (list.getBounds()), "places: the list opens inside the window");
-            list.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+            check (at ("Folder 1", 3) < 0 && at ("Best of 1994", 1) < 0 && at ("Pads", 2) > at ("Breaks", 2) && list.chosenPath().empty() && ! list.selectButton().isAvailable(),
+                   "places: closed folders and sections open closed; nothing is chosen yet, and the button waits");
+            key (juce::KeyPress::escapeKey);
             check (! list.isVisible() && place == 0, "places: Escape closes it and chooses nothing");
             win.openPlacePicker();
-            list.keyPressed (juce::KeyPress (juce::KeyPress::downKey));
-            list.keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
-            check (place == 100 && ! list.isVisible(), "places: the arrow keys skip the headings; Return chooses");
+            key (juce::KeyPress::downKey);
+            key (juce::KeyPress::downKey);
+            key (juce::KeyPress::downKey);
+            check (list.chosenPath() == "Jungle Samples \xe2\x80\xba Breaks" && place == 0, "places: the arrow keys skip the headings and pass a divider; what they reach is highlighted, with its path");
+            key (juce::KeyPress::rightKey);
+            key (juce::KeyPress::rightKey);
+            check (at ("Folder 1", 3) > 0 && list.chosenPath() == "Jungle Samples \xe2\x80\xba Breaks \xe2\x80\xba Folder 1", "places: the right arrow opens a folder, then goes into it");
+            save (win, out, "save-and-add-places-open");
+            key (juce::KeyPress::returnKey);
+            check (place == 100 && ! list.isVisible(), "places: Return hands it over");
             win.openPlacePicker();
-            list.scrollTo (30);
-            { auto e = mouse (list, list.rowBounds (30).toFloat().getCentre()); list.mouseUp (e); }
-            check (place == 127, "places: a click chooses the row under it, scrolled");
+            check (at ("Folder 1", 3) < 0, "places: opened again it is as Groups has it");
+            press (list.chevronBounds (at ("Breaks", 2)));
+            list.scrollTo (at ("Folder 28", 3));
+            press (list.rowBounds (at ("Folder 28", 3)));
+            check (place == 100 && list.isVisible() && list.isChosen (list.rows()[(std::size_t) at ("Folder 28", 3)]), "places: a click highlights the row under it, scrolled, and hands nothing over yet");
+            pressButton (list.selectButton());
+            check (place == 127 && ! list.isVisible(), "places: \"Select destination\" does");
+            now.node = 131;
             win.openPlacePicker();
-            list.choose ((int) list.rows().size() - 2);
+            check (list.chosenPath().find ("Folder 32") != std::string::npos && list.listArea().contains (list.rowBounds (at ("Folder 32", 3))), "places: the present place is highlighted and in view, the way to it open");
+            press (list.rowBounds (list.cursor() + 1));
+            pressButton (list.cancelButton());
+            check (place == 127 && ! list.isVisible(), "places: Cancel hands nothing over");
+            now = {};
+            win.openPlacePicker();
+            press (list.plusBounds (at ("Pads", 2)));
             check (list.asksForName() && list.isVisible() && ! list.createButton().isAvailable(), "places: a new folder without a name asks for one");
             list.folderNameField().setText ("Edited", juce::sendNotificationSync);
             save (win, out, "save-and-add-new-folder");
-            list.keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
-            check (parent == 5 && names == std::vector<std::string> { "Edited" } && ! list.isVisible(), "places: and makes it in that divider");
+            key (juce::KeyPress::returnKey);
+            check (parent == -1 && list.isVisible() && at ("Edited", 3) == at ("Pads", 2) + 1 && list.chosenPath() == "Jungle Samples \xe2\x80\xba Pads \xe2\x80\xba Edited", "places: named, it is in the tree and highlighted, and handed over by nothing yet");
+            key ('N', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
+            list.folderNameField().setText ("Tops", juce::sendNotificationSync);
+            key (juce::KeyPress::returnKey);
+            check (at ("Tops", 4) == at ("Edited", 3) + 1, "places: a new folder in a new folder, with the keyboard");
+            save (win, out, "save-and-add-planned");
+            key (juce::KeyPress::returnKey);
+            check (parent == 8 && names == std::vector<std::string> { "Edited", "Tops" } && ! list.isVisible(), "places: and both are asked for in that folder");
+            now.parent = 8;
+            now.names = names;
             win.openPlacePicker();
-            list.searchField().setText ("Rolling", juce::sendNotificationSync);
+            check (list.chosenPath() == "Jungle Samples \xe2\x80\xba Pads \xe2\x80\xba Edited \xe2\x80\xba Tops", "places: what is planned is there when it is opened again");
+            press (list.rowBounds (at ("Edited", 3)));
+            pressButton (list.selectButton());
+            check (names == std::vector<std::string> { "Edited" }, "places: the first of the two alone can be taken");
+            now = {};
+            win.openPlacePicker();
+            type ("Rolling");
             list.choose ((int) list.rows().size() - 2);
-            check (parent == 5 && names == std::vector<std::string> { "Rolling" }, "places: what was typed is the new folder's name");
+            check (list.isVisible() && list.chosenPath().find ("Rolling") != std::string::npos, "places: what was typed is the new folder's name");
+            pressButton (list.selectButton());
+            check (parent == 5 && names == std::vector<std::string> { "Rolling" }, "places: and it is asked for in that divider");
             win.openPlacePicker();
-            list.choose ((int) list.rows().size() - 1);
+            type ("Folder 28");
+            check (list.chosenPath().find ("Folder 28") != std::string::npos, "places: what is found is highlighted");
+            type ("");
+            check (list.chosenPath().empty() && ! list.selectButton().isAvailable(), "places: only looked for, it is not chosen when the search is cleared");
+            list.refuse = [] (std::int64_t, const std::vector<std::string>&) { return std::string ("A name cannot be longer than 200 characters."); };
+            press (list.plusBounds (at ("Pads", 2)));
+            list.folderNameField().setText ("Refused", juce::sendNotificationSync);
+            key (juce::KeyPress::returnKey);
+            check (list.asksForName() && names == std::vector<std::string> { "Rolling" }, "places: a name that is refused stays in its field, with the reason");
+            save (win, out, "save-and-add-refused");
+            list.refuse = {};
+            key (juce::KeyPress::escapeKey);
+            check (! list.asksForName() && list.isVisible() && at ("Refused", 3) < 0, "places: Escape there goes back to the list");
+            for (int i = 0; i < (int) list.rows().size(); ++i) if (list.rows()[(std::size_t) i].kind == K::createDivider) { list.choose (i); break; }
             list.dividerNameField().setText ("Next Track", juce::sendNotificationSync);
             list.folderNameField().setText ("Breaks", juce::sendNotificationSync);
-            list.keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
-            check (parent == 0 && names == std::vector<std::string> { "Next Track", "Breaks" }, "places: the first divider and its folder can be made there");
+            key (juce::KeyPress::returnKey);
+            key (juce::KeyPress::returnKey);
+            check (parent == 0 && names == std::vector<std::string> { "Next Track", "Breaks" }, "places: the first divider and its folder can be asked for there");
+            names.clear();
+            win.openPlacePicker();
+            list.askIn (5);
+            list.folderNameField().setText ("Dropped", juce::sendNotificationSync);
+            key (juce::KeyPress::returnKey);
+            check (parent == 5 && names == std::vector<std::string> { "Dropped" } && ! list.isVisible(), "places: asked for by a drop on a divider, the name is enough");
         }
         // the edited versions of the original, by name
         {
