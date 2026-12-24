@@ -15,10 +15,11 @@ Result<SourceInfo> EditorDocument::sourceInfo (db::Database& database, std::int6
 {
     try
     {
-        auto s = database.prepare ("SELECT uuid, filename FROM sample_files WHERE id = ?");
+        auto s = database.prepare ("SELECT uuid, filename, lower(hex(audio_hash)) FROM sample_files WHERE id = ?");
         s.bind (1, sampleId);
         if (! s.step()) return Error { "not_found", "no sample " + std::to_string (sampleId) };
-        SourceInfo info { sampleId, std::move (file), s.text (0), s.text (1), std::nullopt, {} };
+        SourceInfo info { sampleId, std::move (file), s.text (0), s.text (1), std::nullopt, {}, {} };
+        if (! s.isNull (2) && s.text (2).size() == 32) info.knownPcmHash = "xxh3-128:" + s.text (2);   // as the recipe writes the same hash
         // the library's tempo for the beat grid (D-40): the sample's known bpm attribute, with its source
         auto t = database.prepare ("SELECT value_num, source FROM sample_attributes WHERE sample_id = ? AND attr_key = 'bpm' AND value_state = 'known'");
         t.bind (1, sampleId);
@@ -91,6 +92,8 @@ Result<std::unique_ptr<EditorDocument>> EditorDocument::open (db::Database& data
     }
     else
         r = recipe::makeNeutral ({ doc->src.sampleUuid, decoded.pcmHash, pcm->sampleRate, (std::int64_t) pcm->channels.size(), pcm->frames() });
+    if (const auto& known = virtualId ? r.source.audioHash : doc->src.knownPcmHash; ! known.empty())
+        doc->checked = known == decoded.pcmHash ? SourceCheck::same : SourceCheck::differs;
     try
     {
         doc->ctl = std::make_unique<EditorController> (std::move (r), pcm, render::RenderOptions {}, decoded.pcmHash);

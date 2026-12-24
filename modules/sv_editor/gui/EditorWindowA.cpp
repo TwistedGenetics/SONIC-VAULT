@@ -752,6 +752,11 @@ EditorWindowA::EditorWindowA()
                                                                         &ab, &transport, &keysPlay, &noteNames, &midi, &keyboard })
         addAndMakeVisible (c);
     addChildComponent (placement);
+    for (auto* b : { &openOriginal, &locateOriginal, &revealOriginal, &storage }) addChildComponent (b);
+    openOriginal.setTooltip ("Starts a new edit of the original file. This edit stays open as it is.");
+    locateOriginal.setTooltip ("Shows the original file in the library's list.");
+    revealOriginal.setTooltip ("Shows the original file in the Finder.");
+    storage.setTooltip ("Where your edits and the audio dragged out are kept.");
     addChildComponent (picker);
     placement.onClick = [this] { if (onPlacement) onPlacement(); };
     addSection.onChoose = [this] { openPlacePicker(); };
@@ -959,6 +964,25 @@ void EditorWindowA::setPlacementButton (std::string t, std::string tip)
     placement.setText (std::move (t));
     placement.setTooltip (juce::String::fromUTF8 (tip.c_str()));
     layoutChildren();
+    repaint();
+}
+
+void EditorWindowA::setSourceActions (SourceActions a)
+{
+    sourceActions = std::move (a);
+    openOriginal.onClick = [this] { sourceActions.open(); };
+    locateOriginal.onClick = [this] { sourceActions.locate(); };
+    revealOriginal.onClick = [this] { sourceActions.reveal(); };
+    storage.onClick = [this] { sourceActions.storage(); };
+    for (auto* b : { &openOriginal, &locateOriginal, &revealOriginal, &storage }) b->setVisible (sourceActions.open != nullptr);
+    layoutChildren();
+    repaint();
+}
+
+void EditorWindowA::setSourceState (std::string text, std::string tooltip)
+{
+    model.lockText = std::move (text);
+    model.lockTooltip = std::move (tooltip);
     repaint();
 }
 
@@ -1419,8 +1443,10 @@ EditorWindowA::Geometry EditorWindowA::geometry() const
     g.cx = g.centre.getX() + 12;
     g.cw = centreW - 24;
     const float bottom = g.centre.getBottom();
-    const float y1 = y0 + (model.variations.empty() ? 0.f : 38.f);      // the line that names the edited versions
-    g.variations = { g.cx, y0 + 6, g.cw, y1 - y0 - 6 };
+    const float ys = y0 + (sourceActions.open ? 38.f : 0.f);            // the original file: open, locate, reveal; where things are kept
+    g.sourceLine = { g.centre.getX(), y0, centreW, ys - y0 };
+    const float y1 = ys + (model.variations.empty() ? 0.f : 38.f);      // the line that names the edited versions
+    g.variations = { g.cx, ys + 6, g.cw, y1 - ys - 6 };
     g.whead = { g.centre.getX(), y1, centreW, 48 };
     g.overview = { g.cx, y1 + 48, g.cw, 62 };
     g.ruler = { g.cx, y1 + 116, g.cw, 30 };
@@ -1510,6 +1536,12 @@ void EditorWindowA::layoutChildren()
     atR (versions, 14 - lo.x, g.versionsHeader.getBottom() + 4 - lo.y, g.left.getWidth() - 28, (float) versions.preferredHeight());
     addSection.setVisible (nvOpen);
     addSection.setBounds (g.newVariation.toNearestInt());
+    if (sourceActions.open)
+    {
+        float sx0 = g.cx;
+        for (auto* b : { &openOriginal, &locateOriginal, &revealOriginal }) { const float w = b->preferredWidthExact(); edge (*b, sx0, sx0 + w, g.sourceLine.getY() + 5, 32); sx0 += w + 8; }
+        edge (storage, g.cx + g.cw - storage.preferredWidthExact(), g.cx + g.cw, g.sourceLine.getY() + 5, 32);
+    }
     // centre: .whead items 10 px apart from the left; the region text is painted at the right
     atR (viewTabs, g.cx, g.whead.getY() + 7, (float) viewTabs.preferredWidth(), 34);
     atR (lanes, (float) viewTabs.getRight() + 10, g.whead.getY() + 7, (float) lanes.preferredWidth(), 34);
@@ -1726,7 +1758,7 @@ void EditorWindowA::setPanelSizes (int l, int r, int d)
 
 UiButton* EditorWindowA::button (const std::string& t)
 {
-    for (auto* b : { &undo, &redo, &save, &saveAs, &render, &exportButton, &close, &placement, &addSection.saveButton(), &addSection.showButton(), &addSection.undoButton(), &addSection.clearButton(), &playSlice, &addSlice, &removeSlice, &slicesToVirtual,
+    for (auto* b : { &undo, &redo, &save, &saveAs, &render, &exportButton, &close, &placement, &openOriginal, &locateOriginal, &revealOriginal, &storage, &addSection.saveButton(), &addSection.showButton(), &addSection.undoButton(), &addSection.clearButton(), &playSlice, &addSlice, &removeSlice, &slicesToVirtual,
                      &scrollBack, &scrollFwd, &zoomOut, &zoomFit, &zoomIn, &zoomSelection, &zoomSamples })
         if (b->getText().rfind (t, 0) == 0 || b->getText().find (t) != std::string::npos) return b;
     return nullptr;
@@ -1839,6 +1871,7 @@ void EditorWindowA::paintTitleAndToolbar (juce::Graphics& g, const Geometry& geo
     x += juce::jmax (0.f, identW) + 14;
     // .lockchip: 30 px, radius 15, padding 0 11, gap 7, the lock icon 17 px, 15 px semibold
     juce::Rectangle<float> chip (x, cy - 15, lw, 30);
+    chipBounds = chip;
     g.setColour (C.chipCategoryBg);
     g.fillRoundedRectangle (chip, 15.f);
     lockIcon (g, { x + 11, cy - 8.5f, 17, 17 }, C.chipCategoryInk);
@@ -1925,10 +1958,11 @@ juce::Rectangle<float> EditorWindowA::variationBounds (int i) const
 
 void EditorWindowA::paintVariations (juce::Graphics& g, const Geometry& geo)
 {
+    if (! geo.sourceLine.isEmpty()) { g.setColour (Theme::colours().panel); g.fillRect (geo.sourceLine); }
     if (model.variations.empty()) return;
     const auto& C = Theme::colours();
     g.setColour (C.panel);
-    g.fillRect (geo.centre.withBottom (geo.whead.getY()));
+    g.fillRect (geo.centre.withTop (geo.variations.getY() - 6).withBottom (geo.whead.getY()));
     const auto l = variationLine (geo);
     g.setColour (juce::Colour (0xFF2F2A47));
     g.fillRoundedRectangle (geo.variations, 7.f);
@@ -2565,6 +2599,7 @@ void EditorWindowA::releaseNote (int note)
 
 std::string EditorWindowA::reasonAt (juce::Point<float> p) const
 {
+    if (chipBounds.contains (p)) return model.lockText + (model.lockTooltip.empty() ? "" : ". " + model.lockTooltip);
     for (int i = 0; i < 5; ++i) if (modeBounds (i).contains (p)) return i < 3 ? kStretch : i == 3 ? kAkai : kTimeRepitch;
     for (const auto& it : rackLayout (geometry()))
         if (it.kind == RackItem::time && ! isCollapsed ("Time stretch") && juce::Rectangle<float> (it.bounds.getX(), it.bounds.getY() + kModHead + 8 + 68 + 7, it.bounds.getWidth(), 34 + 7 + 42).contains (p))

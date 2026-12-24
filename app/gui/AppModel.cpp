@@ -3347,7 +3347,7 @@ std::string AppModel::statusText() const
 std::string AppModel::healthText()
 {
     library::refreshVolumeStates (*db);
-    return library::healthReport (*db).text() + "\n" + measurementsText()
+    return library::healthReport (*db).text() + "\n" + measurementsText() + "\n" + soundText()
          + "\n\nTo save these figures with the performance measurements, use Help > Export Health and Engineering Report.";
 }
 
@@ -3594,6 +3594,26 @@ std::string AppModel::measurementsText() const
         if (auto* d = devices->getCurrentAudioDevice())
             o << "\nOutput device latency: " << fmt1 (1000.0 * (d->getOutputLatencyInSamples() + d->getCurrentBufferSizeSamples()) / d->getCurrentSampleRate())
               << " ms (" << d->getName() << ", " << d->getCurrentBufferSizeSamples() << " samples at " << (int) d->getCurrentSampleRate() << " Hz)";
+    return o.str();
+}
+
+std::string AppModel::soundText() const
+{
+    std::ostringstream o;
+    o << "Sound output: ";
+    if (auto* d = devices ? devices->getCurrentAudioDevice() : nullptr)
+    {
+        const auto names = d->getOutputChannelNames();
+        const auto on = d->getActiveOutputChannels();
+        o << d->getName() << " (" << d->getTypeName() << "), " << names.size() << (names.size() == 1 ? " output channel, " : " output channels, ") << (int) d->getCurrentSampleRate() << " Hz; in use: ";
+        juce::StringArray used;
+        for (int i = 0; i < names.size(); ++i) if (on[i]) used.add (names[i]);
+        o << (used.isEmpty() ? juce::String ("none") : used.joinIntoString (", ")) << ". ";
+        o << (used.size() >= 2 ? "Left goes to the first, right to the second" : used.size() == 1 ? "One channel only: it gets the left channel, so no stereo width can be heard" : "Nothing is heard");
+    }
+    else if (simulatedRunning) o << "none (a test's own, " << opts.simulatedChannels << (opts.simulatedChannels == 1 ? " channel, " : " channels, ") << (int) opts.simulatedRate << " Hz)";
+    else o << "none open";
+    o << "\nPlayed last: " << lastPlayed << "\n";
     return o.str();
 }
 

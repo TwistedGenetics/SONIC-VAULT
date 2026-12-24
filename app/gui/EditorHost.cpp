@@ -1,4 +1,5 @@
 #include "EditorHost.h"
+#include "StorageInfo.h"
 #include "sv/core/Embedded.h"
 #include "sv/core/Log.h"
 #include "sv/core/Util.h"
@@ -86,6 +87,8 @@ int EditorHost::nextKeyBase = 0;
 
 namespace {
 
+std::string notThere (AppModel&, std::int64_t sampleId, const std::string& name);
+
 /** Why a sample could not be opened, for a person (SV-ENG-004). The technical error goes to the log, where support can
     read it. `fileThere` was asked on a worker; a file that is there and still does not open keeps the decoder's reason. */
 std::string openProblem (AppModel& model, std::int64_t sampleId, const std::string& name, bool fileThere, const Error& e)
@@ -93,6 +96,12 @@ std::string openProblem (AppModel& model, std::int64_t sampleId, const std::stri
     log::warning ("the sample editor could not open sample " + std::to_string (sampleId) + " (" + e.code + "): " + e.message);
     if (e.code == "not_found") return "This file is no longer in the library. Refresh the list you came from.";
     if (fileThere || e.code == "cloud_placeholder") return e.message;   // in the cloud: its own words say what to do
+    return notThere (model, sampleId, name);
+}
+
+/** Why a file of the library is not there, for a person. */
+std::string notThere (AppModel& model, std::int64_t sampleId, const std::string& name)
+{
     const auto access = model.samplePath (sampleId).access;
     if (access == library::FileAccess::libraryOffline || access == library::FileAccess::targetUnavailable)
         return name + " is on a drive that is not connected. Connect the drive and try again.";
@@ -137,7 +146,7 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d, 
     window.setHostConnected (true);
     window.setHostUnavailable ("render", kRender);
     window.setHostUnavailable ("export", "");   // SV-BETA-012: Export Audio needs no export screen
-    dragFolder = platform::appDataFolder() / "Dragged Audio";
+    dragFolder = draggedAudioFolder();
     window.onTilePointerOver = [this] { prepareDragFile(); };
     window.setHostUnavailable ("tile", "");   // doc 10: the tile adds the virtual sample to a sidebar folder or collection
     window.setHostUnavailable ("slices-to-virtual", "");   // D-40: this host stores slices (Stream B's commands)
@@ -164,6 +173,15 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d, 
     showKeys (c);
     c.position = clock (0);
     window.setContent (c);
+    {
+        // D-62: only what was compared is said. The audio was read a moment ago, to open it
+        using Check = editor::EditorDocument::SourceCheck;
+        const auto checked = doc->sourceCheck();
+        const std::string of = doc->virtualSample().has_value() ? "the audio this edit was made from" : "the audio the library measured";
+        if (checked == Check::same) window.setSourceState ("Source read-only \xc2\xb7 unchanged", "The file was read when the editor opened, and is " + of + ". SONIC-VAULT never writes to it.");
+        else if (checked == Check::differs) window.setSourceState ("Source read-only \xc2\xb7 has changed", "The file was read when the editor opened, and is not " + of + ". SONIC-VAULT never writes to it.");
+        else window.setSourceState ("Source read-only", "SONIC-VAULT never writes to it. The library has not measured this file yet, so there is nothing to compare it with.");
+    }
     loadSlices();
     binding = std::make_unique<editor::gui::EditorBinding> (window, doc->controller());
     binding->onHostEvent = [this] (const W::Event& e) { hostEvent (e); };
@@ -888,6 +906,29 @@ void EditorHost::addTo (const virt::Destination& where)
         if (safe == nullptr || result != 1) return;
         safe->save ([add] (bool saved) { if (saved) add(); });   // as the window's Save: asks about moved slices first
     }), true);
+}
+
+// ------------------------------------------------------------------------------------------ D-62: the original file
+void EditorHost::connectOriginal (std::function<void()> open, std::function<void()> locate)
+{
+    window.setSourceActions ({ std::move (open), std::move (locate), [this] { revealOriginal(); }, [this] { showStorage (model, dragFolder); } });
+}
+
+void EditorHost::revealOriginal()
+{
+    const auto id = doc->source().sampleId;
+    // SV-R44: the file itself, also behind a Finder alias; whether it is there is asked on a worker: a drive may take its time
+    model.startWorker ([safe = juce::Component::SafePointer<EditorHost> (this), alive = model.aliveFlag(), id, file = model.samplePath (id).revealPath(), name = doc->source().fileName]
+    {
+        std::error_code ec;
+        const bool there = std::filesystem::exists (file, ec);
+        juce::MessageManager::callAsync ([safe, alive, id, file, name, there]
+        {
+            if (! alive->load() || safe == nullptr) return;
+            if (there) safe->revealFile (juce::File (juce::String::fromUTF8 (pathToUtf8 (file).c_str())));
+            else safe->window.showHint (notThere (safe->model, id, name));
+        });
+    });
 }
 
 // ------------------------------------------------------------------------------------------ D-40: slices

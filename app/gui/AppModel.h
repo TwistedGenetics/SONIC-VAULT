@@ -697,6 +697,8 @@ public:
     void poll();     // ~30 Hz from the UI timer
     /** Measurements for the Phase 1 exit criteria (also written to the log). */
     std::string measurementsText() const;
+    /** For the reports (D-62): the output device, its channels and rate, and what played last. Names no file. */
+    std::string soundText() const;
 
     // ---- evidence (Help menu) -----------------------------------------------------------------
     /** Runs the search benchmark on a separate read-only connection; `done` is called on the message thread. */

@@ -44,6 +44,7 @@ struct SourceInfo
     std::string sampleUuid, fileName;    // sample_files.uuid, filename
     std::optional<double> bpm;           // the library's tempo (sample_attributes 'bpm', known), for the beat grid
     std::string bpmSource;               // its source: filename, dsp, user_confirmed, ...
+    std::string knownPcmHash;            // the hash of its audio when the library measured it (sample_files.audio_hash), or empty
 };
 
 class EditorDocument
@@ -65,6 +66,10 @@ public:
 
     EditorController& controller() { return *ctl; }
     const SourceInfo& source() const { return src; }
+    /** The audio read when this was opened against what is known of it: what the edit was made from, else what the library measured.
+        notKnown: there is nothing to compare with (a file not measured yet, a new edit). */
+    enum class SourceCheck { same, differs, notKnown };
+    SourceCheck sourceCheck() const { return checked; }
     /** The virtual sample, once saved. */
     const std::optional<VirtualSampleRecord>& virtualSample() const { return current; }
     /** Its saved versions, newest first (empty before the first Save). */
@@ -106,6 +111,7 @@ private:
     RecipeStore store;   // on the interface's database connection
     SourceInfo src;
     std::unique_ptr<EditorController> ctl;
+    SourceCheck checked = SourceCheck::notKnown;
     std::optional<VirtualSampleRecord> current;
     std::vector<RecipeVersion> saved;
     std::shared_ptr<const waveform::Levels> waveLevels;

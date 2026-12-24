@@ -314,3 +314,38 @@ TEST_CASE ("editor document: an editor left open refuses to save once its sample
     CHECK_FALSE ((*doc)->saveAs ("Another"));
     CHECK (lib.db->scalarInt ("SELECT count(*) FROM virtual_samples") == 0);
 }
+
+TEST_CASE ("editor document: the source is called unchanged only where it was compared (D-62)", "[editor][document][d62]")
+{
+    using Check = EditorDocument::SourceCheck;
+    Library lib;
+    auto open = [&] (std::optional<std::int64_t> id = std::nullopt)
+    {
+        auto info = EditorDocument::sourceInfo (*lib.db, 7, lib.wav);
+        REQUIRE (info);
+        auto pcm = EditorDocument::decode (*info);
+        REQUIRE (pcm);
+        auto doc = EditorDocument::open (*lib.db, *info, *pcm, id);
+        REQUIRE (doc);
+        return std::move (*doc);
+    };
+    auto first = open();
+    CHECK (first->sourceCheck() == Check::notKnown);            // the library has not measured it: nothing to compare with
+    const auto hash = first->controller().recipe().source.audioHash;
+    REQUIRE (hash.size() == 9 + 32);
+    lib.db->exec ("UPDATE sample_files SET audio_hash = x'" + hash.substr (9) + "' WHERE id = 7");
+    CHECK (open()->sourceCheck() == Check::same);
+    REQUIRE (first->controller().apply (cmd ("region", 2000, 40000)).kind == Applied::Kind::recipe);
+    REQUIRE (first->save());
+    const auto edit = first->virtualSample()->id;
+    CHECK (open (edit)->sourceCheck() == Check::same);
+    // other audio of the same length in the file: neither a new edit nor the saved one calls it unchanged
+    svtest::editor::writeWav16 (lib.wav, svtest::editor::integerSignal ("lcg", 44100, 2, 18), 44100, 2);
+    CHECK (open()->sourceCheck() == Check::differs);
+    CHECK (open (edit)->sourceCheck() == Check::differs);
+    // the library measures it again: the file is as it knows it, and still not what the edit was made from
+    const auto now = open()->controller().recipe().source.audioHash;
+    lib.db->exec ("UPDATE sample_files SET audio_hash = x'" + now.substr (9) + "' WHERE id = 7");
+    CHECK (open()->sourceCheck() == Check::same);
+    CHECK (open (edit)->sourceCheck() == Check::differs);
+}

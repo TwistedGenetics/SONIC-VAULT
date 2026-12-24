@@ -3,6 +3,7 @@
 #include "Organisation.h"
 #include "Panels.h"
 #include "SelfTestWindow.h"
+#include "StorageInfo.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
 #include <atomic>
@@ -259,6 +260,8 @@ struct EditorEntrySelfTest::Impl
     void inOrder();
     void devices();
     void files();
+    void originals (bool docked);
+    void storage();
     void steps();
 };
 
@@ -292,6 +295,7 @@ void EditorEntrySelfTest::Impl::entering (bool docked)
     playInEditor();
     h = listen (n + "play-0", wide, "width 0");
     check (isWidth (h, 0), where + "Play in the editor, 0 %: " + h.text);
+    on ([&] { check (m->soundText().find ("Played last: the sample editor: A, processed") != std::string::npos, where + "the report says what played last"); });
     for (const char* p : { "200", "100", "0" })
     {
         typeWidth (p);
@@ -467,13 +471,176 @@ void EditorEntrySelfTest::Impl::inOrder()
         check (player->active(), where + "(Play in order runs)");
     });
     (void) until ([&] { return m->playing(); }, "the first of the order");
-    on ([&] { key (*w.main, juce::KeyPress ('e', juce::ModifierKeys::commandModifier, 0)); });
+    keyboardMain();
+    on ([&]
+    {
+        std::printf ("the active list: %s, row %d, original %lld, edited %lld\n", m->activeList() == ListId::groups ? "Groups" : "the library", m->selectedIndex(), (long long) m->selectedId().value_or (0), (long long) m->selectedVirtualId().value_or (0));
+        w.main->groupsBrowser().grabKeyboardFocus();
+        key (*w.main, juce::KeyPress ('e', juce::ModifierKeys::commandModifier, 0));
+    });
     (void) until ([&] { return editor() != nullptr; }, "the editor");
     pause (400);
     bool silent = true;
     for (int i = 0; i < 5; ++i) { const auto h = listen ("in-order-" + std::to_string (i), i % 2 ? other : wide, "silence", 1000); silent = silent && h.silent; }
     check (silent, where + "Play in order ends when the editor opens: nothing starts by itself for 5 s");
     on ([&] { check (! player->active(), where + "and it says so"); player.reset(); m->setLoop (true); });
+    closeEditor();
+}
+
+/** Approved design 4: the original file from an edit that is not saved. */
+void EditorEntrySelfTest::Impl::originals (bool docked)
+{
+    openByDoubleClick (ListId::library, other.file);
+    if (editor() == nullptr) return;
+    addWidth();
+    typeWidth ("0");
+    quiet();
+    std::string hash;
+    EditorHost* first = nullptr;
+    const fs::path file = out / "library" / other.file, away = out / "away.wav";
+    auto press = [&] (const char* what) { on ([&, what] { auto* b = ew().button (what); check (b != nullptr && b->isShowing() && b->isAvailable(), where + what + " is there"); if (b != nullptr) click (*b); }); };
+    on ([&]
+    {
+        first = editor();
+        hash = first->document().controller().session().recipeHash();
+        check (first->unsaved(), where + "(an edit that is not saved)");
+        check (ew().content().lockText == "Source read-only \xc2\xb7 unchanged", where + "the file is as the library measured it, and the window says so: " + ew().content().lockText);
+        picture (docked ? "original-docked.png" : "original-window.png");
+    });
+    // Open Original: a new edit, and the first stays
+    keyboardEditor();
+    bring ([&] { return selftest::Target { ew().button ("Open Original") }; });
+    press ("Open Original");
+    (void) until ([&] { return w.editors().size() == 2; }, "the second editor");
+    pause (300);
+    on ([&]
+    {
+        check (w.editors().size() == 2 && editor() != first && editor()->untouched() && editor()->sampleId() == first->sampleId(), where + "Open Original starts a new edit of the same file");
+        check (first->unsaved() && first->document().controller().session().recipeHash() == hash, where + "the first editor stays, with what is not saved");
+        check (! m->playing(), where + "and nothing plays");
+    });
+    keyboardEditor();
+    bring ([&] { return selftest::Target { ew().button ("Open Original") }; });
+    press ("Open Original");
+    pause (400);
+    on ([&] { check (w.editors().size() == 2, where + "with nothing edited yet, Open Original opens no third one"); });
+    on ([&] { auto* e = editor(); e->giveUpDock(); e->onClosed (e); });
+    (void) until ([&] { return w.editors().size() == 1; }, "the second editor to close");
+    // Locate Original: its row in the library's list
+    on ([&] { const AppModel::ListScope here (*m, ListId::library); m->select (rowNamed (ListId::library, wide.file), false); m->setQueryText ("Noise"); });
+    keyboardEditor();
+    bring ([&] { return selftest::Target { ew().button ("Locate Original") }; });
+    press ("Locate Original");
+    pause (500);
+    on ([&]
+    {
+        const AppModel::ListScope here (*m, ListId::library);
+        const auto* r = m->row (m->selectedIndex());
+        check (r != nullptr && r->filename == other.file, where + "Locate Original: chosen in the library's list, whatever was searched for: " + (r != nullptr ? r->filename : std::string ("nothing")));
+        auto& b = w.main->browser();
+        check (b.isShowing() && b.getLocalBounds().toFloat().contains (b.boundsOfRow (m->selectedIndex()).toFloat().getCentre()), where + "its row is in view");
+        check (w.editors().size() == 1 && first->unsaved() && first->document().controller().session().recipeHash() == hash, where + "the editor stays open, with what is not saved");
+        check (! m->playing(), where + "it is not played");
+        auto* open = first->docked() ? nullptr : first;
+        check (open != nullptr && open->isVisible(), where + "the editor is in a window of its own, so that the list is seen");
+        const auto img = w.main->createComponentSnapshot (w.main->getLocalBounds(), true, 1.0f);
+        juce::File f (juce::String::fromUTF8 (pathToUtf8 (out / (docked ? "located-docked.png" : "located-window.png")).c_str())); f.deleteFile();
+        juce::FileOutputStream s (f); juce::PNGImageFormat().writeImageToStream (img, s);
+    });
+    // Reveal Original: the file itself; and when it is not there, why
+    auto shown = std::make_shared<std::string>();
+    on ([&] { first->revealFile = [shown] (const juce::File& f) { *shown = f.getFullPathName().toStdString(); }; });
+    keyboardEditor();
+    bring ([&] { return selftest::Target { ew().button ("Reveal Original") }; });
+    press ("Reveal Original");
+    (void) until ([&] { return ! shown->empty(); }, "the Finder to be asked");
+    check (fs::path (*shown) == file, where + "Reveal Original in Finder asks for the original file");
+    fs::rename (file, away);
+    shown->clear();
+    press ("Reveal Original");
+    pause (600);
+    on ([&]
+    {
+        check (shown->empty() && ew().refusalShown().find ("was not found where the library expects it") != std::string::npos, where + "a file that is gone is not looked for in vain: " + ew().refusalShown());
+        picture (docked ? "original-missing-docked.png" : "original-missing-window.png");
+    });
+    press ("Open Original");
+    (void) until ([&] { return juce::ModalComponentManager::getInstance()->getModalComponent (0) != nullptr; }, "the reason");
+    on ([&]
+    {
+        auto* a = dynamic_cast<juce::AlertWindow*> (juce::ModalComponentManager::getInstance()->getModalComponent (0));
+        check (a != nullptr && a->getName().contains ("Could not open the sample editor"), where + "Open Original says that it cannot, and why");
+        check (w.editors().size() == 1 && first->unsaved(), where + "and the edit stays");
+        if (a != nullptr) a->exitModalState (0);
+    });
+    fs::rename (away, file);
+    // a file whose audio is no longer what the library measured
+    closeEditor();
+    const auto bytes = bytesOf (file);
+    { auto changed = bytes; for (std::size_t i = 50000; i < 53000; ++i) changed[i] = (char) (changed[i] ^ 0x10); std::ofstream (file, std::ios::binary) << changed; }
+    openByDoubleClick (ListId::library, other.file);
+    on ([&] { if (editor() != nullptr) check (ew().content().lockText.find ("has changed") != std::string::npos, where + "a file that has changed since is never called unchanged: " + ew().content().lockText); });
+    closeEditor();
+    { std::ofstream (file, std::ios::binary) << bytes; }
+    // a MIDI key that is held while the editor opens is not a note for it
+    on ([&] { m->midiNotes().noteOn (1, 60, 100); });
+    openByDoubleClick (ListId::library, wide.file);
+    pause (500);
+    auto h = listen (docked ? "docked-midi-held" : "window-midi-held", wide, "silence", 700);
+    check (h.silent, where + "a MIDI key held while the editor opens: " + h.text);
+    on ([&] { m->midiNotes().noteOff (1, 60); });
+    pause (100);
+    on ([&] { m->midiNotes().noteOn (1, 60, 127); });
+    pause (400);
+    h = listen (docked ? "docked-midi-again" : "window-midi-again", wide, "width 100");
+    check (isWidth (h, 100), where + "pressed again, it plays: " + h.text);
+    on ([&] { m->midiNotes().noteOff (1, 60); });
+    closeEditor();
+}
+
+/** What is kept where: said as it is, and nothing touched. */
+void EditorEntrySelfTest::Impl::storage()
+{
+    where = "storage: ";
+    auto listing = [&] { std::map<std::string, std::uintmax_t> l; for (const auto& e : fs::recursive_directory_iterator (out / "dragged")) if (e.is_regular_file()) l[pathToUtf8 (e.path())] = e.file_size(); return l; };
+    const auto before = listing();
+    std::uintmax_t bytes = 0;
+    for (const auto& [p, n] : before) bytes += n;
+    openByDoubleClick (ListId::library, wide.file);
+    if (editor() == nullptr) return;
+    on ([&] { editor()->dragFolder = out / "dragged"; });
+    keyboardEditor();
+    bring ([&] { return selftest::Target { ew().button ("Storage") }; });
+    on ([&] { click (*ew().button ("Storage")); });
+    juce::Component::SafePointer<StoragePanel> panel;
+    (void) until ([&]
+    {
+        for (int i = juce::TopLevelWindow::getNumTopLevelWindows(); --i >= 0;)
+            if (auto* d = dynamic_cast<juce::DialogWindow*> (juce::TopLevelWindow::getTopLevelWindow (i))) if (auto* p = dynamic_cast<StoragePanel*> (d->getContentComponent())) panel = p;
+        return panel != nullptr && panel->figures().has_value();
+    }, "the storage window");
+    if (panel == nullptr) return;
+    on ([&]
+    {
+        const auto& f = *panel->figures();
+        const auto text = panel->text();
+        check (f.draggedFiles == before.size() && f.draggedBytes == bytes && ! before.empty(), where + std::to_string (before.size()) + " dragged files, " + std::to_string (bytes) + " bytes: counted as they are");
+        check (text.contains (juce::String::fromUTF8 (pathToUtf8 (m->databaseFile()).c_str())) && text.contains (juce::String::fromUTF8 (pathToUtf8 (out / "dragged").c_str())), where + "both places are named in full");
+        check (f.databaseBytes >= fs::file_size (m->databaseFile()) && f.editedSamples == m->database().scalarInt ("SELECT count(*) FROM virtual_samples WHERE trashed_at IS NULL"), where + "the library file's size and " + std::to_string (f.editedSamples) + " edited samples");
+        std::vector<std::string> asked;
+        panel->revealFile = [&] (const juce::File& file) { asked.push_back (file.getFullPathName().toStdString()); };
+        panel->showDatabase.onClick(); panel->showDragged.onClick();
+        check (panel->showDragged.isEnabled() && asked.size() == 2 && fs::path (asked[0]) == m->databaseFile() && fs::path (asked[1]) == out / "dragged", where + "each button shows its own place in the Finder");
+        const auto b = panel->getScreenBounds();
+        const auto d = selftest::usableDisplay();
+        check (b.getWidth() <= d.getWidth() && b.getHeight() + selftest::titleBar <= d.getHeight(), where + "the window fits this display (" + b.toString().toStdString() + ")");
+        const auto img = panel->createComponentSnapshot (panel->getLocalBounds(), true, 1.0f);
+        juce::File file (juce::String::fromUTF8 (pathToUtf8 (out / "storage.png").c_str())); file.deleteFile();
+        juce::FileOutputStream s (file); juce::PNGImageFormat().writeImageToStream (img, s);
+    });
+    on ([&] { if (auto* d = panel->findParentComponentOfClass<juce::DialogWindow>()) d->exitModalState (0); });
+    (void) until ([&] { return panel == nullptr; }, "the storage window to close");
+    check (listing() == before, where + "nothing in the folder is changed or deleted");
     closeEditor();
 }
 
@@ -491,6 +658,7 @@ void EditorEntrySelfTest::Impl::devices()
         addWidth();
         typeWidth ("0");
         playInEditor();
+        on ([&, c = channels] { check (m->soundText().find (c == 1 ? "1 channel," : "2 channels,") != std::string::npos, where + "the report names the device's channels"); });
         for (const char* p : { "0", "100", "200" })
         {
             typeWidth (p);
@@ -535,7 +703,7 @@ void EditorEntrySelfTest::Impl::files()
                 (void) until ([ended] { return ended->load(); }, name);
                 made << name << ".wav\t" << file << '\t' << p << '\t' << kind << '\t' << hash << '\n';
             }
-            on ([&] { editor()->prepareDragFile(); });
+            on ([&] { editor()->dragFolder = out / "dragged"; editor()->prepareDragFile(); });
             if (! until ([&] { editor()->prepareDragFile(); return editor()->dragFile().has_value(); }, "the file to drag out")) continue;
             on ([&]
             {
@@ -557,7 +725,7 @@ void EditorEntrySelfTest::Impl::steps()
     on ([&]
     {
         std::error_code ec;
-        for (const char* d : { "library", "data", "cap", "exp" }) fs::remove_all (out / d, ec);
+        for (const char* d : { "library", "data", "cap", "exp", "dragged" }) fs::remove_all (out / d, ec);
         for (const char* d : { "data", "cap", "exp" }) fs::create_directories (out / d);
         list.open (out / "captures.tsv");
         for (const auto& t : { wide, other, Tones { noise, 0, 0 } }) { writeTones (lib / t.file, t); before[t.file] = bytesOf (lib / t.file); }
@@ -585,10 +753,12 @@ void EditorEntrySelfTest::Impl::steps()
         closeEditor();
         lateSound (docked);
         fromGroups (docked);
+        originals (docked);
     }
     where = "Play in order: ";
     inOrder();
     files();
+    storage();
     devices();
     where.clear();
     on ([&] { stop(); for (const auto& [f, b] : before) check (bytesOf (lib / f) == b, "the original is unchanged: " + f); });

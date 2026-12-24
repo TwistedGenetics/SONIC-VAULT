@@ -152,6 +152,15 @@ public:
     std::function<void (std::int64_t node, virt::ItemRef item)> onShowThere;
     /** One of the edited versions named above the waveform. replace: nothing here is unsaved, so it takes this editor's place. */
     std::function<void (std::int64_t virtualId, bool replace)> onOpenVariation;
+    // ---- D-62: the original file (approved design 4) -------------------------------------------------------------------
+    /** The line with Open, Locate and Reveal Original and Storage. open: a new edit of it, this one staying as it is; locate: its row in the
+        library's list. Both are the main window's. */
+    void connectOriginal (std::function<void()> open, std::function<void()> locate);
+    /** As a press on "Reveal Original in Finder": looked for on a worker; one that is not there is said over the waveform, with the reason. */
+    void revealOriginal();
+    std::function<void (const juce::File&)> revealFile = [] (const juce::File& f) { f.revealToUser(); };     // replaced by tests
+    /** Nothing was edited since this new edit was opened, whatever was saved from it. */
+    bool untouched() const { return ! doc->virtualSample() && ! doc->modified() && ! doc->controller().session().slicesModified(); }
     editor::gui::EditorWindowA& editorWindow() { return window; }
     editor::EditorDocument& document() { return *doc; }
 

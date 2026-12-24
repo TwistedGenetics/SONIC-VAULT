@@ -13,6 +13,7 @@
 #include "gui/MidiSelfTest.h"
 #include "gui/WidthSelfTest.h"
 #include "gui/EditorEntrySelfTest.h"
+#include "gui/StorageInfo.h"
 #include "gui/EditorFixesSelfTest.h"
 #include "gui/SimilaritySelfTest.h"
 #include "gui/ExportSheets.h"   // Stream F (D-51)
@@ -1849,6 +1850,12 @@ public:
         larger.setEnabled (onScale != nullptr);
         addAndMakeVisible (larger);
 
+        // D-62: where the edits and the audio dragged out are kept
+        storageLabel.setText ("Your edits are kept in the app's library file, without a copy of the audio.", juce::dontSendNotification);
+        addAndMakeVisible (storageLabel);
+        storage.onClick = [this] { showStorage (model, draggedAudioFolder()); };
+        addAndMakeVisible (storage);
+
         // D-24: scroll bars follow the macOS setting unless chosen here.
         scrollLabel.setText ("Scroll bars", juce::dontSendNotification);
         addAndMakeVisible (scrollLabel);
@@ -1877,7 +1884,7 @@ public:
             dc[i].onFocusLost = dc[i].onReturnKey = [this] { applyDc(); };
             addAndMakeVisible (dc[i]);
         }
-        setSize (620, selector ? 578 : 218);
+        setSize (620, selector ? 614 : 254);
     }
     void resized() override
     {
@@ -1894,6 +1901,10 @@ public:
         larger.setBounds (r.removeFromBottom (32));
         r.removeFromBottom (6);
         naming.setBounds (r.removeFromBottom (32));
+        r.removeFromBottom (6);
+        auto stRow = r.removeFromBottom (30);
+        storage.setBounds (stRow.removeFromRight (110));
+        storageLabel.setBounds (stRow);
         if (selector) selector->setBounds (r);
     }
 private:
@@ -1920,7 +1931,8 @@ private:
     std::function<void (float)> onScale;
     std::unique_ptr<juce::AudioDeviceSelectorComponent> selector;
     juce::ToggleButton naming, larger;
-    juce::Label scrollLabel, dcLabel;
+    juce::Label scrollLabel, dcLabel, storageLabel;
+    juce::TextButton storage { juce::String::fromUTF8 ("Storage\xE2\x80\xA6") };
     juce::ComboBox scroll;
     juce::TextEditor dc[4];
 };
@@ -2006,6 +2018,10 @@ const char* const buildStatusText =
     "- The editor opens inside the main window, beside your folders, when there is room for all its controls; else in a window of its own. "
     "A button moves it from one to the other.\n"
     "- Play the processed result (A) or the original (B), with loop.\n"
+    "- The editor opens stopped: a sample that was playing in the lists ends. While the editor lies over the lists, Play and Stop in the "
+    "strip below it are the editor's.\n"
+    "- Open Original starts a new edit of the original file and leaves this one open as it is. Locate Original shows its row in the "
+    "library's list. Reveal Original in Finder shows the file. Storage says where your edits and the audio dragged out are kept.\n"
     "- The Spectrogram tab shows the processed result (A) or the original (B) as a spectrogram. Its design is not approved "
     "by you yet.\n"
     "- Drag the tile under Save & Add onto a folder in Groups or a collection to put the edited sample there. A saved edited sample with "
@@ -2870,9 +2886,9 @@ private:
         openEditorOn (*id, virtualId);
     }
     /** Opens the editor on a catalogue sample by its id (SV-ENG-004: it need not be listed), or on a virtual sample made from it. */
-    void openEditorOn (std::int64_t id, std::optional<std::int64_t> virtualId)
+    void openEditorOn (std::int64_t id, std::optional<std::int64_t> virtualId, bool another = false)   // another: a new edit beside the one there is (D-62)
     {
-        if (! virtualId)
+        if (! virtualId && ! another)
             for (auto& e : editors)
                 if (e->sampleId() == id && ! e->openedVirtualId() && ! e->document().virtualSample()   // saved meanwhile: that editor is about its own version now, the original starts a new edit (D-61)
                     && model.stillThere ({ id, RowKind::original, e->document().source().sampleUuid })) { e->bringForward(); return; }   // SV-ENG-005
@@ -2966,9 +2982,28 @@ private:
     }
     std::optional<int> listsBefore;      // the folder lists' width (PanelLayout::sidebar) while an editor has them narrower
     int listsNarrowed = 0;
+    /** D-62, Open Original: a new edit of the file `from` is made from; `from` stays open as it is, with what is not saved. */
+    void openOriginal (EditorHost& from)
+    {
+        if (from.untouched()) { from.editorWindow().showHint ("This is the original. Nothing is edited yet."); return; }
+        for (auto& e : editors) if (e->sampleId() == from.sampleId() && ! e->openedVirtualId() && e->untouched()) { e->bringForward(); return; }
+        openEditorOn (from.sampleId(), std::nullopt, true);
+    }
+    /** D-62, Locate Original: its row in the library's list, chosen and in view. An editor that lies over the list goes to a window of its own. */
+    void locateOriginal (EditorHost& from)
+    {
+        if (! showInBrowser (from.sampleId())) return;                    // it has said why
+        if (from.docked()) from.setDocked (false);
+        toFront (true);
+        content->browser().ensureSelectionVisible();
+        content->browser().grabKeyboardFocus();
+    }
     void connectSaveAndAdd (EditorHost& host)
     {
         juce::Component::SafePointer<MainWindow> safe (this);
+        const juce::Component::SafePointer<EditorHost> itself (&host);
+        host.connectOriginal ([safe, itself] { if (safe != nullptr && itself != nullptr) safe->openOriginal (*itself); },
+                              [safe, itself] { if (safe != nullptr && itself != nullptr) safe->locateOriginal (*itself); });
         host.onShowThere = [safe] (std::int64_t node, sv::virt::ItemRef item) { if (safe != nullptr) { safe->toFront (true); safe->showInFolder (node, item, 0); } };
         host.onPlacementChosen = [safe] { if (safe != nullptr) { safe->settings.setEditorInWindow (EditorHost::prefersWindow); safe->settings.setEditorWindowPlace (EditorHost::windowPlace); } };
         host.onOpenVariation = [safe, editor = juce::Component::SafePointer<EditorHost> (&host)] (std::int64_t virtualId, bool replace)
