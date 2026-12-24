@@ -1,0 +1,118 @@
+{
+  "format": "export-profile/1.0",
+  "id": "ableton-push-3",
+  "version": "0.2",
+  "kind": "device",
+  "name": "Ableton Push 3 (standalone) and Live",
+  "devices": [
+    "Ableton Push 3 (standalone)",
+    "Ableton Live 12"
+  ],
+  "status": "draft",
+  "compatibility": {
+    "status": "untested"
+  },
+  "sources": [
+    {
+      "id": "live-manual",
+      "title": "Ableton Live 12 Reference Manual",
+      "publisher": "Ableton",
+      "url": null,
+      "consulted": null
+    },
+    {
+      "id": "push3-manual",
+      "title": "Push 3 Manual (standalone mode, file transfer)",
+      "publisher": "Ableton",
+      "url": null,
+      "consulted": null
+    }
+  ],
+  "facts": {
+    "audio.containers": {
+      "value": [
+        "wav",
+        "aiff",
+        "flac",
+        "mp3",
+        "ogg"
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "live-manual",
+      "note": "Formats Live reads; the same set on Push 3 standalone is to verify."
+    },
+    "audio.sample_rates": {
+      "value": null,
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "push3-manual",
+      "note": "Live converts on playback; the Push 3 standalone engine rate is to verify."
+    },
+    "audio.bit_depths": {
+      "value": [
+        16,
+        24,
+        32
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "push3-manual"
+    },
+    "audio.channels": {
+      "value": [
+        1,
+        2
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "push3-manual"
+    },
+    "transfer": {
+      "value": "Samples reach Push 3 standalone through Live's browser or Push's file transfer, not by mounting its drive.",
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "push3-manual"
+    },
+    "programs.formats": {
+      "value": [
+        "adg (Drum Rack and instrument rack presets; gzipped XML, not documented)",
+        "adv (device presets, e.g. Simpler)"
+      ],
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "push3-manual"
+    },
+    "names.max_length": {
+      "value": null,
+      "status": "to-verify",
+      "source": "author-knowledge",
+      "check_against": "push3-manual"
+    }
+  },
+  "export": {
+    "file_system": "apfs",
+    "charset": "unicode",
+    "hierarchy": "tree",
+    "file_template": "{name}",
+    "audio": {
+      "mode": "keep",
+      "container": "wav",
+      "sample_rate": 0,
+      "bit_depth": 0,
+      "float": false,
+      "channels": 0,
+      "dither": "tpdf"
+    },
+    "manifest": "beside",
+    "program_formats": []
+  },
+  "verification_plan": [
+    "Transfer a folder export to Push 3 standalone; load samples into Simpler and a Drum Rack.",
+    "ADG/ADV writing stays out of scope until reference presets from the owner are available.",
+    "Check every fact marked to-verify against the cited document; set status to verified with verified_against and verified_on, or to contradicted with a note.",
+    "Owner test (Phase 6 exit): load the export on the device or in the vendor software; record the result in compatibility with firmware or software version and date. Until then nothing is called compatible.",
+    "Check that the manifest beside the pack (<pack>.sonic-vault-manifest.json, next to the pack folder on the card) is ignored by the device and does not disturb its browser; if it does, set this profile's manifest to none."
+  ],
+  "notes": "0.2 (2 December 2026, Review 02 / E-115): the manifest is written beside the pack, outside the device's sample folder, instead of inside it. Channels stay as recorded (export.audio.channels 0) until the audio.channels fact is verified."
+}

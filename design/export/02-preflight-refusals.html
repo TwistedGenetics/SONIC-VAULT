@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sonic Vault — Export 02: pre-flight report with refusals</title>
+<link rel="stylesheet" href="src/export.css">
+<style>
+  .db { grid-template-columns: 1fr 400px; }
+  .list { display: flex; flex-direction: column; gap: 12px; }
+  .find .what { font-size: 16px; }
+  .code { font-size: 14px; color: var(--ink3); }
+  .pathline { font-size: 14px; color: var(--ink); background: var(--panel); border-radius: 6px; padding: 6px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pathline em { font-style: normal; color: #FFD2CA; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="app">
+<div id="behind"></div>
+<section class="dlg" role="dialog" aria-label="Export checks">
+  <header class="dh"><span id="mk"></span><span class="title">Export can't start: 3 problems</span><span class="sub">Night Drive Breaks → /Volumes/CARD/Exports (FAT32)</span><span class="x">✕</span></header>
+  <div class="db">
+    <div class="col">
+      <div class="note" style="border-color:var(--errBorder);background:var(--errBg);color:#FFE3DD"><b style="color:#fff">Nothing was written.</b> These checks run before any file is created. The card was only touched to test how it compares names; that test file was removed.</div>
+      <div class="list">
+        <div class="find e"><span class="badge err">Refused</span><span class="what">Not enough space on CARD</span><span class="code">not_enough_space</span>
+          <span class="why">The export needs about 1.24 GB (the estimate plus 10 %); CARD has 0.86 GB free.</span>
+          <span class="act"><span class="btn small">Choose another destination</span><span class="btn small">Convert to 16-bit (needs 0.71 GB)</span></span></div>
+        <div class="find e"><span class="badge err">Refused</span><span class="what">2 names clash on this card</span><span class="code">name_collision</span>
+          <span class="why">The pack was planned with case-sensitive rules, but CARD treats names that differ only in case as one name (checked with a test file). The second of each pair would overwrite the first.</span>
+          <span class="paths"><div class="pathline">Night Drive Breaks/Drums/<em>KICK 01.wav</em> is the same name as …/Drums/<em>Kick 01.wav</em></div>
+            <div class="pathline" style="margin-top:6px">Night Drive Breaks/<em>bass</em>/ is the same folder as …/<em>Bass</em>/ (its 4 files are refused with it)</div></span>
+          <span class="act"><span class="btn small">Plan with this card's rules (adds _2)</span><span class="btn small">Rename in the pack…</span></span></div>
+        <div class="find e"><span class="badge err">Refused</span><span class="what">1 path is too long for the target</span><span class="code">path_too_long</span>
+          <span class="why">The path inside the pack would be 271 characters; the target allows 255 (a limit from the profile, still to verify).</span>
+          <span class="paths"><div class="pathline">Night Drive Breaks/Textures/Field Recordings Night Bus Station Platform Ambience Long Takes/<em>Platform Announcement Reverb Tail Variation With Distant Train Pass 07.wav</em></div></span>
+          <span class="act"><span class="btn small">Shorten the folder name…</span><span class="btn small">Use a flatter layout</span></span></div>
+      </div>
+    </div>
+    <div class="col">
+      <h3 class="sec">All checks</h3>
+      <div class="pf">
+        <span class="ok">✓</span><div><b>Destination exists</b><span class="s">not inside a library, and no library inside it</span></div>
+        <span class="er">✕</span><div><b>Space</b><span class="s">1.24 GB needed, 0.86 GB free</span></div>
+        <span class="ok">✓</span><div><b>Name case tested on the card</b><span class="s">case-insensitive; the test file was removed</span></div>
+        <span class="er">✕</span><div><b>Name clashes</b><span class="s">2 pairs, 5 items refused</span></div>
+        <span class="er">✕</span><div><b>Path lengths</b><span class="s">1 path over the limit</span></div>
+        <span class="ok">✓</span><div><b>Sources</b><span class="s">38 online, unchanged since the scan</span></div>
+      </div>
+      <div class="box sum" style="margin-top:auto"><span>Items in the plan</span><b>38</b><span>Refused by these checks</span><b class="er">6</b><span>Written so far</span><b>0</b></div>
+      <span class="hint">Each refused item keeps its reason in the export report.</span>
+    </div>
+  </div>
+  <footer class="df"><span class="sub">Export stays off until every check passes.</span>
+    <div class="r"><span class="btn">Back to the settings</span><span class="btn pri off">Export</span></div></footer>
+</section>
+</div>
+<script src="src/frame.js"></script>
+<script>document.getElementById("mk").innerHTML = EX.mark;</script>
+</body>
+</html>

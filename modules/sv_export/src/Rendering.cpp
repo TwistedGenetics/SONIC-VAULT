@@ -1,0 +1,130 @@
+#include "sv/export/Rendering.h"
+#include "sv/export/RenderCache.h"
+
+namespace sv::exp {
+
+contracts::RenderSettings renderSettingsFor (const OutputFormat& f)
+{
+    contracts::RenderSettings s;
+    s.sampleRate = f.sampleRate;
+    s.bitDepth = f.bitDepth;
+    s.floatOutput = f.isFloat;
+    s.channels = f.channels;
+    s.ditherMode = f.dither;
+    s.format = f.container;
+    return s;
+}
+
+RenderingItemSource::RenderingItemSource (ExportFs& fs, contracts::RenderCache& cache, contracts::Renderer& r,
+                                          PcmOpener openPcm, RecipeLookup recipes, AudioTarget target, std::string jobId,
+                                          const contracts::CancelToken* cancel)
+    : fs_ (fs), cache_ (cache), renderer_ (r), openPcm_ (std::move (openPcm)), recipes_ (std::move (recipes)),
+      target_ (std::move (target)), owner_ { contracts::PinOwner::Kind::exportJob, std::move (jobId) }, cancel_ (cancel) {}
+
+RenderingItemSource::~RenderingItemSource() { releasePins(); }
+
+void RenderingItemSource::releasePins() { (void) cache_.releaseOwner (owner_); }
+
+Result<contracts::CacheEntry> renderToCache (const PlannedItem& p, const AudioTarget& target, contracts::RenderCache& cache,
+                                             contracts::Renderer& renderer, const PcmOpener& openPcm, const RecipeLookup& recipes,
+                                             const contracts::PinOwner& owner, const contracts::CancelToken& cancel, std::atomic<int>* renders)
+{
+    if (! p.info.online) return fail (errc::sourceMissing, "source is offline");
+    if (! contracts::isHashText (p.info.sourcePcmHash))
+        return fail (errc::sourceChanged, "no PCM hash (C1 hash text) to key the render on");
+    const bool isVirtual = p.info.ref.kind == ItemRef::Kind::virtualSample;
+    const recipe::Recipe* recipe = nullptr;
+    if (isVirtual)
+    {
+        recipe = recipes ? recipes (p.info) : nullptr;
+        if (recipe == nullptr) return fail (errc::recipeUnavailable, "no recipe for virtual sample '" + p.info.name + "'");
+    }
+    if (! openPcm) return fail (errc::renderUnavailable, "no C1 source opener");
+    // The source first: its PcmInfo is what the renderer keys on, and a source whose PCM is no longer the
+    // catalogue's is caught here, before any lookup, so no render of other audio is ever served.
+    auto opened = openPcm (p.info);
+    if (! opened) return opened.error();
+    const std::unique_ptr<contracts::PcmSource> source = std::move (*opened);
+    const auto& pcm = source->info();
+    if (pcm.pcmHash != p.info.sourcePcmHash)
+        return fail (errc::sourceChanged, "the source's PCM hash " + pcm.pcmHash + " differs from the catalogue's " + p.info.sourcePcmHash);
+    const auto settings = renderSettingsFor (outputFormatFor (p, target));
+    auto* store = dynamic_cast<RenderCache*> (&cache);   // F's own store also records what each render is for
+    auto remember = [&] (const contracts::RenderKey& k)
+    {
+        // The subject maps the entry onto cache_entries (owner_kind, owner_id) in the database mirror. It is
+        // bookkeeping: an export never fails because it could not be recorded.
+        if (store) (void) store->setSubject (k, p.info.ref);
+    };
+    const std::string expectedRecipe = isVirtual ? p.info.recipeHash : std::string (contracts::conversionOnlyRecipeHash);
+    auto checkKey = [&] (const contracts::RenderKey& k, const std::string& pcmHash, const std::string& recipeHash) -> Result<void>
+    {
+        if (k.sourcePcmHash != pcmHash || k.recipeHash != recipeHash)
+            return fail (errc::renderMismatch, "the renderer's key names another source or recipe (" + k.sourcePcmHash + ", " + k.recipeHash
+                                               + ") than this item's (" + pcmHash + ", " + recipeHash + ")");
+        return {};
+    };
+
+    // ADR-0030: a virtual sample whose output rate is not its source's is rendered in two steps through C4:
+    // render() at the render's own rate in 32-bit float, without dither or word-length reduction, then that
+    // render through convert() for rate, word length and dither (dither last). Both are C6 entries pinned
+    // for `owner`, each under its own key. Everything else is one render() or convert() call, as before.
+    const bool twoStep = isVirtual && settings.sampleRate > 0 && settings.sampleRate != (double) pcm.sampleRate;
+    contracts::RenderSettings first = settings;
+    if (twoStep)
+    {
+        first.sampleRate = 0;          // as rendered: the source's rate (C4)
+        first.channels = 0;            // as rendered: the recipe's channels; any channel change is convert()'s
+        first.floatOutput = true;
+        first.bitDepth = 32;
+        first.ditherMode = "none";
+    }
+    // The key from the renderer (C4 1.2), never formed here. A 1.1 renderer answers unsupported_operation,
+    // and that is this item's error.
+    auto key = isVirtual ? renderer.keyFor (pcm, *recipe, first) : renderer.conversionKeyFor (pcm, first);
+    if (! key) return key.error();
+    if (auto ok = checkKey (*key, pcm.pcmHash, expectedRecipe); ! ok) return ok.error();
+    // On a miss C6 calls this, and checks that the render's key is the one looked up (render_mismatch).
+    auto entry = cache.acquire (*key, contracts::CacheArea::cache, owner, [&] (const std::filesystem::path& dir) -> Result<contracts::RenderResult>
+    {
+        if (renders) ++*renders;
+        return isVirtual ? renderer.render (*source, *recipe, first, dir, cancel)
+                         : renderer.convert (*source, first, dir, cancel);
+    });
+    if (! entry) return entry;
+    remember (*key);
+    if (! twoStep) return entry;
+
+    // The second step reads the first render through C1, like any source; it stays pinned for `owner`, so
+    // it cannot be evicted meanwhile. Its PCM hash is what the conversion is keyed on.
+    ItemInfo rendered = p.info;
+    rendered.sourcePath = entry->file;
+    rendered.container = "wav";
+    auto openedRender = openPcm (rendered);
+    if (! openedRender) return openedRender.error();
+    const std::unique_ptr<contracts::PcmSource> firstPcm = std::move (*openedRender);
+    const auto& firstInfo = firstPcm->info();
+    auto key2 = renderer.conversionKeyFor (firstInfo, settings);
+    if (! key2) return key2.error();
+    if (auto ok = checkKey (*key2, firstInfo.pcmHash, contracts::conversionOnlyRecipeHash); ! ok) return ok.error();
+    auto converted = cache.acquire (*key2, contracts::CacheArea::cache, owner, [&] (const std::filesystem::path& dir) -> Result<contracts::RenderResult>
+    {
+        if (renders) ++*renders;
+        return renderer.convert (*firstPcm, settings, dir, cancel);
+    });
+    if (! converted) return converted;
+    remember (*key2);
+    return converted;
+}
+
+Result<std::unique_ptr<InputFile>> RenderingItemSource::open (const PlannedItem& p)
+{
+    if (! p.info.online) return fail (errc::sourceMissing, "source is offline");
+    if (p.method == PlannedItem::Method::copy) return fs_.openRead (p.info.sourcePath);
+    const contracts::CancelToken& cancel = cancel_ ? *cancel_ : never_;
+    auto entry = renderToCache (p, target_, cache_, renderer_, openPcm_, recipes_, owner_, cancel, &renders_);
+    if (! entry) return entry.error();
+    return fs_.openRead (entry->file);   // pinned for this job, so it cannot be evicted while it is copied
+}
+
+} // namespace sv::exp
