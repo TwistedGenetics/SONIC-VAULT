@@ -88,7 +88,7 @@ std::string bytesOf (const fs::path& p) { std::ifstream f (p, std::ios::binary);
 
 struct EditorEntrySelfTest::Impl
 {
-    struct Tap { std::vector<float> data = std::vector<float> (48000 * 2 * 10); std::atomic<std::size_t> used { 0 }; std::atomic<bool> on { false }; std::atomic<int> blocks { 0 }, channels { 2 }; };
+    struct Tap { std::vector<float> data = std::vector<float> (48000 * 2 * 10); std::atomic<std::size_t> used { 0 }; std::atomic<bool> on { false }; std::atomic<int> blocks { 0 }, channels { 2 }; std::atomic<std::size_t> changedAt { 0 }; int before = 0; };
     /** What the device got, from the two tones of a file: the side as a share of the original's, in percent. */
     struct Heard { bool silent = true; double middle = 0, width = 0; std::string text; };
 
@@ -225,7 +225,7 @@ struct EditorEntrySelfTest::Impl
     /** The truly wide sound: kept for tests/dsp/width/measure_independent.py, which judges every sample. Here: heard at all, and at 0 % the same left and right. */
     void keep (const std::string& name, const std::string& want, int ms, std::function<void()> meanwhile = {})
     {
-        tap.used = 0; tap.on = true;
+        tap.used = 0; tap.changedAt = 0; tap.on = true;
         const int before = tap.channels;
         if (meanwhile) meanwhile(); else pause (ms);
         tap.on = false;
@@ -234,7 +234,7 @@ struct EditorEntrySelfTest::Impl
         const std::size_t n = tap.used / 2;
         std::ofstream f (out / "cap" / (name + ".f32"), std::ios::binary);
         f.write (reinterpret_cast<const char*> (tap.data.data()), (std::streamsize) (n * 2 * sizeof (float)));
-        wideList << name << '\t' << (before != tap.channels ? std::to_string (before) + "-" + std::to_string (tap.channels) : std::to_string (before)) << '\t' << want << '\n' << std::flush;
+        wideList << name << '\t' << (before != tap.channels ? std::to_string (before) + "-" + std::to_string (tap.channels) + "@" + std::to_string (tap.changedAt) : std::to_string (before)) << '\t' << want << '\n' << std::flush;
         float most = 0, apartMost = 0;
         for (std::size_t i = 0; i < n; ++i) { most = std::max (most, std::abs (tap.data[2 * i])); apartMost = std::max (apartMost, std::abs (tap.data[2 * i] - tap.data[2 * i + 1])); }
         if (want == "silence") { check (most < 1e-4f, where + name + ": the device got silence"); return; }
@@ -338,6 +338,8 @@ struct EditorEntrySelfTest::Impl
             if (tap.on)
             {
                 auto at = tap.used.load();
+                if (at > 0 && n != tap.before) tap.changedAt = at / 2;          // the first frame of another number of channels
+                tap.before = n;
                 for (int i = 0; i < frames && at + 1 < tap.data.size(); ++i) { tap.data[at++] = x[0][i]; tap.data[at++] = n > 1 ? x[1][i] : 0.0f; }
                 tap.used = at;
             }

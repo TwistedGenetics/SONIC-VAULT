@@ -24,11 +24,11 @@ for l in (out / "independent.tsv").read_text().splitlines():
     if want == "silence": note(np.max(np.abs(cap)) < 1e-4, name, "silence"); continue
     if np.max(np.abs(cap)) < 1e-3 or len(cap) < 20000: note(False, name, "the device got silence, or too little"); continue
     one = np.zeros(len(L), bool) if channels == "2" else np.ones(len(L), bool)
-    if channels == "2-1": first = int(np.flatnonzero(R)[-1]) + 1; first += -first % 512; one[first:] = True      # the device's last block of two channels
+    if channels.startswith("2-1@"): first = int(channels[4:]); one[first:] = True; channels = "2-1"      # the frame is the device's own word
     m, s = np.where(one, L, (L + R) / 2), (L - R) / 2; idx = (place(m) + np.arange(len(m))) % N; M, S = M0[idx], S0[idx]; d = float(np.max(np.abs(m - M))); row["middle_off"] = d
     if channels != "2":
         note(d <= LIMIT, name, f"one channel gets (L + R) / 2 of the file: largest difference {d:.1e} (level {db(rms(m)):.2f} dBFS)")
-        if channels == "2-1": k = float(np.max(np.abs(np.diff(m)))); own = float(np.max(np.abs(np.diff(M)))); note(first > 4800 and len(L) - first > 4800 and k <= own + LIMIT, name, f"two channels until frame {first}, then one: same place, largest step {k:.4f} (the sound's own {own:.4f})")
+        if channels == "2-1": note(first > 0, name, "the number of channels changed while it was kept"); k = float(np.max(np.abs(np.diff(m)))); own = float(np.max(np.abs(np.diff(M)))); note(first > 4800 and len(L) - first > 4800 and k <= own + LIMIT, name, f"two channels until frame {first}, then one: same place, largest step {k:.4f} (the sound's own {own:.4f})")
         rows.append(row); continue
     note(d <= LIMIT, name, f"the middle is the file's: largest difference {d:.1e}")
     if want.startswith("sweep"):
