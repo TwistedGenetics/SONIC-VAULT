@@ -52,6 +52,8 @@ public:
     /** The tile dropped, with a place that may be a folder still to be made (dropped on a divider and named): saved, made and added
         in one step by Save & Add. Not set: the folder is made first, a step of its own, and onEditorTileDropped is called. */
     std::function<void (std::int64_t editorToken, virt::Destination)> onEditorTileTo;
+    /** SV-ENG-023: the question that a dropped tile led to is answered, or cancelled: its editor's window comes forward again. */
+    std::function<void (std::int64_t editorToken)> onEditorTileAnswered;
 
     // ---- the same names as the Sidebar's, so that one check can work on a row wherever it is shown ---------------
     /** The node's row in this component's coordinates; empty when it is not in the list as it is open now, or scrolled away. */

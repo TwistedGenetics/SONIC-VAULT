@@ -2236,6 +2236,11 @@ public:
             {
                 for (auto& e : editors) if (e->tileToken() == token) { e->addTo (where); return; }
             };
+        if (auto* groups = content->groupsPanel())                  // SV-ENG-023
+            groups->onEditorTileAnswered = [this] (std::int64_t token)
+            {
+                for (auto& e : editors) if (e->tileToken() == token && ! e->docked()) { e->bringForward(); return; }
+            };
         EditorHost::prefersWindow = settings.editorInWindow();      // D-61
         EditorHost::windowPlace = settings.editorWindowPlace();
         content->onEditorAreaChanged = [this]
