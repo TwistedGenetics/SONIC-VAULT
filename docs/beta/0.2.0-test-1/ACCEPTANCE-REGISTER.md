@@ -46,3 +46,16 @@ pictures of two screens (the question is open).
 | The 48 accepted checks | | their self-tests pass in the new window | yes | accepted on `3e40c8d6`; focused retest open |
 
 **Owner's retest of `1c54aa3e`, 24 December 2026:** 20 of 24 passed, 3 failed (all stereo width, SV-BETA-002 stays open), 1 not tested. Recorded by ChatGPT in [Review 05](../../parallel/review-05/INDEPENDENT-REVIEW-D61-OWNER-RETEST.md); the owner points to that review in D-62.
+
+## Since then: D-62 and D-63, on `integration-work/d62-lead` (no Mac build yet)
+
+| Function | Built | Tested on Linux | On GitHub's Mac | Owner |
+|---|---|---|---|---|
+| + on dividers and folders; pack export of a divider or folder | yes | yes | no | design approved 24 December; app **no** |
+| Empty folders left out; identical samples once (choice); missing files stop the export; 64 levels | yes | yes | no | decisions R06-03, R06-04; app **no** |
+| Save & Add tree, planned folders, sections closed at first | yes | yes | no | decisions R06-05, R06-06; app **no** |
+| Open, Locate, Reveal Original; storage; "verified at opening" | yes | yes | no | design approved; app **no** |
+| Editor opens silent; Space; Window menu | yes | yes | no | decisions R06-01, R06-02; app **no** |
+| Question about unsaved changes on every way out | yes | yes | no | **no** |
+| Stereo width | formula unchanged; what is heard corrected | simulated device only | no | **FAILED on `1c54aa3e`; retest needed** |
+| Notice for little or no stereo; mono output | yes | yes | no | decision R06-07; look and limit wait for ChatGPT |
