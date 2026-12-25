@@ -90,6 +90,8 @@ public:
     /** The space bar (R06-01), once nothing with the keyboard has used it: this editor's Play, or Stop while it plays. A key that is held down
         repeats: that does nothing. Not while the list of places is open. */
     void spacePressed();
+    void keysChanged();                  // a key went down or up: Space let go is known at once, not at the next look (SV-ENG-042)
+    bool keyStateChanged (bool isDown) override { keysChanged(); return juce::DocumentWindow::keyStateChanged (isDown); }
     static bool isSpace (const juce::KeyPress& k) { return k == juce::KeyPress (juce::KeyPress::spaceKey); }       // no other key with it
     bool keyPressed (const juce::KeyPress&) override;
     /** The Window menu (R06-02): the sample's name; and whether it has something unsaved, read now. */
@@ -226,7 +228,12 @@ public:
         markers changed, without asking (the window's Save asks first about those and about stored markers
         outside the region). keepOutside: stored markers outside the region without a slice stay stored
         (true) or are removed. Returns the reason it could not, or nothing. */
-    std::optional<std::string> saveNow (bool keepOutside = true);
+    std::optional<std::string> saveNow (bool keepOutside = true, bool overNewer = false);   // overNewer: asked, and this edit is to be the current version
+    /** Another version of this edited sample was saved elsewhere after this window opened or saved it, and is the current one now (Review 07, 3). */
+    bool newerElsewhere() const;
+    std::string unsavedText() const;
+    /** What the window says after an export: the file, and when the original is not what was read at opening, that too (Review 07, 5). */
+    std::string exportedText (const EditorAudioFile&, EditorAudioFormat) const;
     // ---- SV-BETA-012: Save As and Export Audio ----------------------------------------------------------------
     /** The current recipe and slice markers as a new virtual sample called `name`, which this window then edits; the
         one it had open keeps its last saved state. variation: made from it (Save as new variation), else on its
@@ -268,10 +275,16 @@ private:
         DockView (editor::gui::EditorWindowA& w, EditorHost& h) : content (w), host (h) { addAndMakeVisible (w); setWantsKeyboardFocus (true); }
         void resized() override { content.setBounds (getLocalBounds()); }
         bool keyPressed (const juce::KeyPress& k) override;
+        bool keyStateChanged (bool) override { host.keysChanged(); return false; }
         editor::gui::EditorWindowA& content;
         EditorHost& host;
     };
     bool spaceHeld = false;
+    std::int64_t versionSeen = 0;        // the newest version of this edited sample when this window opened or saved it, or opened a version from the list
+    std::int64_t newestVersion() const;  // in the library now; 0: none, or it cannot be read
+    bool markersElsewhere = false;       // its stored markers were changed in the main window while it has unsaved ones of its own
+    void askAboutNewer (std::function<void (int choice)> then);      // 0 Cancel, 1 as the newest version, 2 as a new sample
+    void saveChosen (int choice, std::function<void (bool)> then);
     /** Every sound was ended since this one began (an editor opened or came forward). Until the engine's next block and this window's next look
         Play is still lit; a click on it, or Space, then means Play, not Stop (D-63; seen as a failure of the 019 self-test). */
     bool soundTaken() const { return ! renderPending && playingClipId != 0 && playedAtStops != model.everySoundStops(); }
@@ -294,7 +307,6 @@ private:
     editor::InLibrary ownInLibrary() const;      // this window's edited sample against what the window shows
     void takeSavedState();               // the session's "saved" is the library's: another version, or none
     void holdEdit();                     // before a question: what is shown stays, also markers whose saving was undone
-    std::string unsavedText() const;
     static void askEach (std::vector<std::pair<juce::Component::SafePointer<EditorHost>, bool>> editors, std::function<void (bool)> done);   // second: asked already
     void leaveDock();                    // out of the main window, not shown anywhere yet
     std::vector<std::int64_t> markerFrames() const;
@@ -360,6 +372,7 @@ private:
     // D-40
     void loadSlices();                    // the stored markers into the session (opening)
     void save (std::function<void (bool saved)> then);   // asks about outside markers, then saveAsking
+    void saveKnown (std::function<void (bool saved)> then);      // save, with no newer version elsewhere or after the choice
     void saveAsking (bool keepOutside, std::function<void (bool saved)> then);   // asks about changed slices, then saveNow
     void askMakeSlices();
     void askSaveAs();

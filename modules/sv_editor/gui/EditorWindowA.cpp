@@ -1135,9 +1135,9 @@ std::vector<std::string> EditorWindowA::widthNotice() const
     if (side)
         switch (side->content())
         {
-            case dsp::StereoContent::same: out.push_back ("This part is mono: left and right are the same. Width changes nothing."); break;
+            case dsp::StereoContent::same: out.push_back ("The source region is mono: left and right are the same. Width may not be heard."); break;
             case dsp::StereoContent::little:
-                out.push_back ("Very little stereo: " + (std::isfinite (side->decibels()) ? "the side is " + fixed (-side->decibels(), 0) + " dB below the middle" : std::string ("the side has no sound")) + ". Width may be hard to hear.");
+                out.push_back ("Very little stereo in the source region: " + (std::isfinite (side->decibels()) ? "the side is " + fixed (-side->decibels(), 0) + " dB below the middle" : std::string ("the side has no sound")) + ". Width may be hard to hear.");
                 break;
             case dsp::StereoContent::silent: case dsp::StereoContent::stereo: break;
         }
@@ -1148,7 +1148,7 @@ std::string EditorWindowA::widthRemark() const
 {
     if (sideKey().pcm == nullptr) return {};
     const auto c = side ? side->content() : dsp::StereoContent::stereo;
-    return c == dsp::StereoContent::same ? "mono part" : c == dsp::StereoContent::little ? "very little stereo" : outputChannels == 1 ? "mono output" : "";
+    return c == dsp::StereoContent::same ? "mono source" : c == dsp::StereoContent::little ? "very little stereo" : outputChannels == 1 ? "mono output" : "";
 }
 
 void EditorWindowA::noticeChanged (const std::vector<std::string>& before)
@@ -2655,6 +2655,7 @@ bool EditorWindowA::keyPressed (const juce::KeyPress& k)
 
 bool EditorWindowA::keyStateChanged (bool)
 {
+    if (onKeysChanged) onKeysChanged();
     for (auto it = qwertyHeld.begin(); it != qwertyHeld.end();)
         if (! keyIsDown (it->first))
         {

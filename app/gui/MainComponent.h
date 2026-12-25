@@ -71,6 +71,8 @@ public:
     std::function<void()> onEditorAreaChanged;
     /** The space bar while an editor lies over the lists: that editor's (R06-01). */
     std::function<void()> onSpaceForEditor;
+    std::function<void()> onKeysForEditor;       // a key went down or up while the editor is docked (SV-ENG-042)
+    bool keyStateChanged (bool) override { if (onKeysForEditor) onKeysForEditor(); return false; }
     /** The person went somewhere in a folder list while the editor covers the samples. */
     std::function<void()> onChosenBehindEditor;
     Inspector& inspector() { return inspectorPanel; }

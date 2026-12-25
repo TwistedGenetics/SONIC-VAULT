@@ -22,6 +22,7 @@ public:
         MainComponent* main = nullptr;
         std::function<std::vector<EditorHost*>()> editors;
         std::function<ExportSheet* (exp::ExportScope)> showExport;
+        std::function<void (std::int64_t sampleId, std::int64_t virtualId)> openEdited;     // as a double-click on an edited sample; only the saved-state test sets it
     };
     using MakeWindow = std::function<Window (AppModel&, const juce::File& settings)>;
     SaveAndAddSelfTest (std::filesystem::path out, MakeWindow make, std::function<void (int exitCode)> done);

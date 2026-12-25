@@ -60,10 +60,10 @@ A worker measures it, and only while the recipe has a stereo width. A newer regi
 
 | Case | Text |
 |---|---|
-| Both channels the same, sample for sample | "This part is mono: left and right are the same. Width changes nothing." |
-| Side at or below **-31 dB** | "Very little stereo: the side is 40 dB below the middle. Width may be hard to hear." (the measured value) |
+| Both channels the same, sample for sample | "The source region is mono: left and right are the same. Width may not be heard." |
+| Side at or below **-31 dB** | "Very little stereo in the source region: the side is 40 dB below the middle. Width may be hard to hear." (the measured value) |
 | Independent sides, a wide break, one silent channel, opposite channels, silence, very quiet but wide | none |
-| Very quiet and narrow | "Very little stereo ..." |
+| Very quiet and narrow | "Very little stereo in the source region ..." |
 | A file with one channel | none; the width is refused by name, as before |
 
 With the body closed, the effect's row says "150 % · very little stereo". Text 16 px, in the main ink on the well, with the effect's own blue; no red, no dialog.
@@ -201,3 +201,10 @@ File: `SONIC-VAULT Width Test.wav`, with a short note beside it. Use headphones.
 3. After a change of the original, an export goes on from the audio read at opening and says so. Agreed, or should it refuse, as a pack does?
 
 **For the owner:** is the notice as shown in the pictures good?
+
+## Review 07: the words of the notice
+
+The two source notices now say "source region" and "may". They describe the audio as it was loaded, before the effects: an effect placed before Width
+can in principle add stereo, so the app does not claim that nothing can be heard. -31 dB stays a provisional, descriptive limit; Width is never
+switched off. 0.98 dB is what was measured on the material used. It is not a limit for every transient, nor for sounds with two independent sides. The
+notice about a mono **output** is a separate sentence and has not changed.

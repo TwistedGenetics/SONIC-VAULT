@@ -61,7 +61,7 @@ void writePair (const fs::path& file, const std::function<double (int)>& l, cons
 }
 /** What the notice must say of each file: the words it must have; empty: no notice. */
 struct Kind { const char* file; const char* words; };
-constexpr Kind kinds[] = { { "Twin Channels.wav", "This part is mono" }, { "Nearly Mono.wav", "Very little stereo: the side is 40 dB below the middle" }, { "Above the Limit.wav", "" },
+constexpr Kind kinds[] = { { "Twin Channels.wav", "The source region is mono" }, { "Nearly Mono.wav", "Very little stereo in the source region: the side is 40 dB below the middle" }, { "Above the Limit.wav", "" },
                            { "Independent Pair.wav", "" }, { "Left Only.wav", "" }, { "Opposite Pair.wav", "" }, { "Nothing at All.wav", "" }, { "Very Quiet Wide.wav", "" }, { "Very Quiet Narrow.wav", "Very little stereo" } };
 constexpr const char* halves = "Mono Then Wide.wav";
 constexpr const char* single = "Single Channel.wav";
@@ -940,7 +940,7 @@ void EditorEntrySelfTest::Impl::notices (bool docked)
     };
     dragEnd (40000);
     on ([&] { check (ew().content().regionEnd < 44100, where + "(End was dragged into the first half: " + std::to_string (ew().content().regionEnd) + ")"); });
-    rightNotice ("only its mono half", "This part is mono");
+    rightNotice ("only its mono half", "The source region is mono");
     dragEnd (80000);
     rightNotice ("most of it again", "");
     closeEditor();
@@ -1024,6 +1024,7 @@ void EditorEntrySelfTest::Impl::sourceState (bool docked)
     };
     exportNow (n + "a");
     says ("exported: the whole file was read again", "changed since opening");
+    on ([&] { const auto t = editor()->exportedText ({}, { 32, true }); check (t.find ("Made from the earlier audio") != std::string::npos && t.find ("not the file as it is now") != std::string::npos, where + "the message after the export says that the earlier audio was used"); });
     playAgain();
     says ("and Play does not forget it", "changed since opening");
     stopInEditor();

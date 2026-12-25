@@ -2283,6 +2283,7 @@ public:
                 if (model.database().scalarInt ("SELECT library_id FROM sample_files WHERE id = " + std::to_string (e->sampleId())) == library) of.emplace_back (e.get());
             EditorHost::confirmQuit (std::move (of), std::move (then));
         };
+        content->onKeysForEditor = [this] { for (auto& e : editors) if (e->docked()) e->keysChanged(); };     // SV-ENG-042
         content->onSpaceForEditor = [this] { for (auto& e : editors) if (e->docked()) { e->spacePressed(); return; } };     // R06-01
         content->onChosenBehindEditor = [this]
         {
@@ -2329,6 +2330,7 @@ public:
     void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
 
     /** Integration self-test (D-48, integration-work/C): the open sample editors and the window's content. */
+    void openEditedFor (std::int64_t id, std::int64_t virtualId) { openEditorOn (id, virtualId); }     // the saved-state test
     std::vector<EditorHost*> openEditors() const
     {
         std::vector<EditorHost*> v;
@@ -6316,6 +6318,7 @@ public:
                     SaveAndAddSelfTest::Window w;
                     w.main = &mw->mainContent();
                     w.editors = [mw] { return mw->openEditors(); };
+                    w.openEdited = [mw] (std::int64_t id, std::int64_t virtualId) { mw->openEditedFor (id, virtualId); };
                     w.showExport = [mw] (sv::exp::ExportScope scope) { return mw->showExport (std::move (scope)); };
                     w.window = std::move (made);
                     return w;

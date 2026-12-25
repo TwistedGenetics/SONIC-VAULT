@@ -210,6 +210,8 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d, 
     midiSource = [this] (int note) { return model.noteVelocity (note); };
     for (int n = 0; n < 128; ++n) midiDown[(size_t) n] = midiSource (n) > 0;   // a key held since before is not a note for this editor
     midiPoll.tick = [this] { pollMidi(); };
+    window.onKeysChanged = [this] { keysChanged(); };
+    versionSeen = newestVersion();
     midiPoll.startTimer (10);
     showTransport();
     showHonestly();
@@ -329,6 +331,7 @@ void EditorHost::hostEvent (const W::Event& e)
     else if (e.name == "version")
     {
         if (auto r = doc->openVersion ((std::size_t) e.a); ! r) failed ("Could not open the version", r.error().message);
+        else versionSeen = newestVersion();          // chosen from the list, which shows them all
         binding->refresh();
         showIdentity();
     }
@@ -375,9 +378,11 @@ bool EditorHost::keyPressed (const juce::KeyPress& k)
     return true;
 }
 
+void EditorHost::keysChanged() { if (spaceHeld && ! window.keyIsDown (juce::KeyPress::spaceKey)) spaceHeld = false; }
+
 void EditorHost::spacePressed()
 {
-    if (std::exchange (spaceHeld, true) || window.placePicker().isVisible()) return;       // let go: pollMidi
+    if (std::exchange (spaceHeld, true) || window.placePicker().isVisible()) return;       // let go: keysChanged
     if (renderPending || (transportPlaying() && ! soundTaken())) stopPlaying(); else play();
     showTransport();
 }
@@ -821,7 +826,7 @@ void EditorHost::startNote (int note, engine::ClipPtr clip)
 void EditorHost::pollMidi()
 {
     ++pollCount;
-    if (spaceHeld && ! window.keyIsDown (juce::KeyPress::spaceKey)) spaceHeld = false;
+    keysChanged();
     // MIDI goes to the editor active last; another editor's notes are released when it stops being that
     const bool target = midiTarget == this;
     int held = 0;
@@ -1010,6 +1015,7 @@ bool sameStored (const std::vector<virt::SliceMarker>& a, const std::vector<virt
 
 void EditorHost::loadSlices()
 {
+    markersElsewhere = false;
     storedStart.reset();
     lastStored.clear();
     if (! doc->virtualSample()) return;   // a new virtual sample: nothing stored yet
@@ -1056,6 +1062,9 @@ void EditorHost::refreshSliceLinks()
         return;
     }
     // with marker changes of its own the editor keeps them (its next Save stores them) and takes the links
+    const auto frames = [] (const std::vector<virt::SliceMarker>& v) { std::vector<std::int64_t> f; for (const auto& m : v) f.push_back (m.startFrame); return f; };
+    if (session.slicesModified() && frames (*stored) != frames (lastStored) && ! std::exchange (markersElsewhere, true))
+        window.showHint ("The slice markers of this sample were also changed in the main window. Yours are kept here and are not saved yet.");
     lastStored = *stored;
     if (storedStart)
     {
@@ -1070,6 +1079,13 @@ void EditorHost::refreshSliceLinks()
     };
     std::vector<std::optional<std::int64_t>> ids { linkAt (session.recipe().region.startFrame) };
     for (const auto& m : session.sliceMarkers()) ids.push_back (linkAt (m.frame));
+    // SV-ENG-043: a marker moved here is not at its stored place. It keeps the slice it made, as long as the library still links that slice to a
+    // marker and no other marker here has it; Save then makes a new version of the slice
+    const auto had = session.sliceIds();
+    for (std::size_t i = 0; i < ids.size() && i < had.size(); ++i)
+        if (! ids[i] && had[i] && std::find (ids.begin(), ids.end(), had[i]) == ids.end()
+            && std::any_of (stored->begin(), stored->end(), [&] (const auto& m) { return m.sliceVirtualId == had[i]; }))
+            ids[i] = had[i];
     if (ids == session.sliceIds()) return;
     session.setSliceIds (ids);
     showIdentity();
@@ -1175,7 +1191,7 @@ std::vector<std::string> EditorHost::movedSliceNames() const
     return names;
 }
 
-std::optional<std::string> EditorHost::saveNow (bool keepOutside)
+std::optional<std::string> EditorHost::saveNow (bool keepOutside, bool overNewer)
 {
     if (auto why = model.writesBlocked()) return *why;   // SV-R26
     if (doc->virtualSample())                            // D-63: as the library has it now
@@ -1183,6 +1199,7 @@ std::optional<std::string> EditorHost::saveNow (bool keepOutside)
         const auto own = ownInLibrary();
         if (own.state == editor::InLibrary::State::unreadable) return std::string ("The library cannot be read now. Your edit is still here.");
         if (! own.there()) return saveAsNow (freeName (doc->name()), false);     // deleted meanwhile: a new one; the deleted one stays where it is
+        if (! overNewer && newerElsewhere()) return "A newer version of \u201c" + doc->name() + "\u201d was saved elsewhere. Press Save first and choose what to do with this edit.";
         takeSavedState();
     }
     const auto versions = movedSlices();
@@ -1190,6 +1207,7 @@ std::optional<std::string> EditorHost::saveNow (bool keepOutside)
     {
         if (auto r = doc->save(); ! r) return r.error().message;
         model.editedSamplesChanged();                       // D-61: the lists show the new version's length and waveform
+        versionSeen = newestVersion();
     }
     auto& session = doc->controller().session();
     if (storesMarkers() || ! versions.empty())
@@ -1223,6 +1241,38 @@ std::optional<std::string> EditorHost::saveNow (bool keepOutside)
 }
 
 void EditorHost::save (std::function<void (bool)> then)
+{
+    if (newerElsewhere())
+    {
+        askAboutNewer ([safe = juce::Component::SafePointer<EditorHost> (this), then] (int choice) { if (safe != nullptr) safe->saveChosen (choice, then); else then (false); });
+        return;
+    }
+    saveKnown (std::move (then));
+}
+
+void EditorHost::askAboutNewer (std::function<void (int)> then)
+{
+    auto* w = new juce::AlertWindow ("A newer version was saved elsewhere", juce::String::fromUTF8 (unsavedText().c_str()), juce::MessageBoxIconType::QuestionIcon, &window);
+    w->addButton ("Save as Newest", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Save as New Sample", 2);
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create (std::move (then)), true);
+}
+
+void EditorHost::saveChosen (int choice, std::function<void (bool)> then)
+{
+    if (choice == 1)          // chosen: over all there are now. A later question answered with Cancel takes the choice back
+    {
+        const auto was = std::exchange (versionSeen, newestVersion());
+        saveKnown ([safe = juce::Component::SafePointer<EditorHost> (this), was, then] (bool saved) { if (! saved && safe != nullptr) safe->versionSeen = was; then (saved); });
+        return;
+    }
+    if (choice != 2) { then (false); return; }
+    if (auto why = saveAsNow (freeName (doc->name()), false)) { failed ("Could not save", *why); then (false); return; }
+    then (true);
+}
+
+void EditorHost::saveKnown (std::function<void (bool)> then)
 {
     refreshSliceLinks();   // the library's markers as they are now (Edit > Undo or Redo in the main window)
     const auto outside = outsideMarkers (false);
@@ -1415,6 +1465,7 @@ std::optional<std::string> EditorHost::saveAsNow (const std::string& given, bool
         session.markSlicesSaved();
         loadSlices();
     }
+    versionSeen = newestVersion();
     binding->refresh();
     showIdentity();
     return std::nullopt;
@@ -1510,15 +1561,25 @@ void EditorHost::exportAudioTo (std::filesystem::path folder, std::string name, 
             return;
         }
         if (! made) { safe->failed ("Nothing was exported", made.error().message); return; }
-        std::string t = pathToUtf8 (made->file.filename()) + "\n" + clock (made->sampleRate > 0 ? (double) made->frames / made->sampleRate : 0) + ", " + std::to_string (made->sampleRate) + " Hz, "
-                        + (made->channels == 1 ? "mono" : made->channels == 2 ? "stereo" : std::to_string (made->channels) + " channels") + ", " + format.text()
-                        + (made->dither == "none" ? "" : ", dithered") + ". Read back and checked.";
-        if (made->clippedSamples > 0) t += "\n\n" + std::to_string (made->clippedSamples) + " samples were above full scale and are clipped. Lower the gain, or export 32-bit float.";
-        auto* w = new juce::AlertWindow ("Exported", text (t), juce::MessageBoxIconType::InfoIcon, safe.getComponent());
+        auto* w = new juce::AlertWindow ("Exported", text (safe->exportedText (*made, format)), safe->sourceWatch->last() == SourceWatch::Found::same ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon, safe.getComponent());
         w->addButton ("OK", 0, juce::KeyPress (juce::KeyPress::returnKey), juce::KeyPress (juce::KeyPress::escapeKey));
         w->addButton ("Show the File", 1);
         w->enterModalState (true, juce::ModalCallbackFunction::create ([file = juce::File (text (pathToUtf8 (made->file)))] (int r) { if (r == 1) file.revealToUser(); }), true);
     });
+}
+
+std::string EditorHost::exportedText (const EditorAudioFile& made, EditorAudioFormat format) const
+{
+    std::string t = pathToUtf8 (made.file.filename()) + "\n" + clock (made.sampleRate > 0 ? (double) made.frames / made.sampleRate : 0) + ", " + std::to_string (made.sampleRate) + " Hz, "
+                    + (made.channels == 1 ? "mono" : made.channels == 2 ? "stereo" : std::to_string (made.channels) + " channels") + ", " + format.text()
+                    + (made.dither == "none" ? "" : ", dithered") + ". Read back and checked.";
+    if (made.clippedSamples > 0) t += "\n\n" + std::to_string (made.clippedSamples) + " samples were above full scale and are clipped. Lower the gain, or export 32-bit float.";
+    const auto found = sourceWatch->last();
+    if (found == SourceWatch::Found::changed)
+        t += "\n\nMade from the earlier audio: the original file has changed since this editor opened. This export uses the audio loaded then, not the file as it is now.";
+    else if (found != SourceWatch::Found::same)
+        t += "\n\nThe original file could not be checked now. This export uses the audio loaded when this editor opened.";
+    return t;
 }
 
 std::optional<int> EditorHost::sourceRoot() const
@@ -1604,14 +1665,17 @@ void EditorHost::askToSave (std::function<void (bool)> then)
     holdEdit();
     showIdentity();
     juce::Component::SafePointer<EditorHost> safe (this);
+    const bool newer = newerElsewhere();
     auto* w = new juce::AlertWindow ("Save changes?", juce::String::fromUTF8 (unsavedText().c_str()),
                                      juce::MessageBoxIconType::QuestionIcon, &window);
-    w->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton (newer ? "Save as Newest" : "Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    if (newer) w->addButton ("Save as New Sample", 3);
     w->addButton ("Don't Save", 2);
     w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, then] (int result)
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, then, newer] (int result)
     {
         if (result == 0) { then (false); return; }   // Cancel
+        if (newer && result != 2 && safe != nullptr) { safe->saveChosen (result == 3 ? 2 : 1, then); return; }
         if (result == 1 && safe != nullptr) { safe->save (then); return; }   // the markers too, asking about moved slices
         then (true);
     }), true);
@@ -1647,7 +1711,20 @@ std::string EditorHost::unsavedText() const
     const auto name = "\u201c" + doc->name() + "\u201d";
     if (own == State::unreadable) return name + ": the library cannot be read now, so it is not known whether this edit is saved.";
     if (doc->virtualSample() && own == State::gone) return name + " was deleted. Save keeps this edit as a new edited sample.";
-    return doc->name() + " has changes that are not saved.";
+    if (newerElsewhere()) return "A newer version of " + name + " was saved elsewhere. This editor still holds the edit made here, which is not saved. Every saved version stays in the list of versions.";
+    return doc->name() + " has changes that are not saved." + (markersElsewhere ? " Its slice markers were also changed in the main window; the ones here are yours." : "");
+}
+
+std::int64_t EditorHost::newestVersion() const
+{
+    if (! doc->virtualSample()) return 0;
+    try { return model.database().scalarInt ("SELECT coalesce(max(seq), 0) FROM virtual_recipe_history WHERE virtual_id = " + std::to_string (doc->virtualSample()->id)); }
+    catch (const std::exception&) { return 0; }
+}
+
+bool EditorHost::newerElsewhere() const
+{
+    return doc->virtualSample() && ownInLibrary().state == editor::InLibrary::State::otherRecipe && newestVersion() > versionSeen;
 }
 
 } // namespace sv::gui

@@ -285,6 +285,7 @@ struct SavedStateSelfTest::Impl
     void several();
     void deleted();
     void otherVersion();
+    void twoEditors();
     void markers();
     void unreadable();
     void libraryGoes();
@@ -520,12 +521,87 @@ void SavedStateSelfTest::Impl::otherVersion()
     quitAfter ("another version of the open sample saved elsewhere, Quit at once", [&] { save (7); }, true);
     quitAfter ("this version saved again elsewhere, Quit at once", [&] { save (4); }, false);
     std::int64_t alike = 0;
-    quitAfter ("another version again, Quit at once", [&] { save (9); alike = liveWith (hash (*e)); }, true, "Save");
+    // Review 07, 3: Save says that there is a newer one, and never makes this edit the current one without that being chosen
+    auto current = [&] { return number ("SELECT recipe_id FROM virtual_samples WHERE id = " + std::to_string (id)); };
+    auto versions = [&] { return number ("SELECT count(*) FROM virtual_recipe_history WHERE virtual_id = " + std::to_string (id)); };
+    std::int64_t newer = 0, had = 0;
+    on ([&] { save (8); newer = current(); had = versions(); e->editorWindow().onEvent ({ "save" }); check (question() != nullptr && question()->getName() == "A newer version was saved elsewhere" && current() == newer, "Save with a newer version elsewhere asks first; the newer one is still the current one"); });
+    if (press ("Cancel")) on ([&] { check (current() == newer && versions() == had && hash (*e) != "", "Cancel: the newer version stays the current one, and this edit is still here"); });
+    on ([&] { check (e->unsaved(), "and it still counts as not saved"); e->editorWindow().onEvent ({ "save" }); });
+    const auto samples = live();
+    std::string mine;
+    on ([&] { mine = hash (*e); });
+    if (press ("Save as New Sample")) on ([&] { check (current() == newer && versions() == had && live() == samples + 1 && e->document().virtualSample() && e->document().virtualSample()->id != id && hash (*e) == mine && ! e->unsaved(), "Save as New Sample: the newer version is untouched, this edit is a sample of its own"); });
+    // back to the first sample, in a second editor: both open at once
+    closeAll();
+    e = openSample (think);
+    if (e == nullptr) return;
+    pitch (e, 4);
+    on ([&] { e->editorWindow().onEvent ({ "save" }); if (e->document().virtualSample()) id = e->document().virtualSample()->id; });
+    on ([&] { save (7); save (4); });
+    quitAfter ("another version again, Quit at once", [&] { save (9); alike = liveWith (hash (*e)); }, true, "Save as Newest");
     on ([&]
     {
-        check (number ("SELECT count(*) FROM virtual_recipe_history WHERE virtual_id = " + std::to_string (id)) == 5 && liveWith (hash (*e)) == alike + 1, "Save adds a version with this edit; all the others stay in the list of versions");
+        check (number ("SELECT count(*) FROM virtual_recipe_history WHERE virtual_id = " + std::to_string (id)) == 5 && liveWith (hash (*e)) == alike + 1, "Save as Newest adds a version with this edit; all the others stay in the list of versions");
     });
     quitAfter ("saved, Quit", {}, false);
+    closeAll();
+}
+
+/** Review 07, 3, with two real editors: a slice is open and changed in its own editor, and the break's editor saves a new version of that slice. */
+void SavedStateSelfTest::Impl::twoEditors()
+{
+    auto* whole = openSample (think);
+    if (whole == nullptr) return;
+    std::int64_t slice = 0;
+    on ([&]
+    {
+        whole->editorWindow().onEvent ({ "slices-detected", 4, 2, "50" });
+        std::size_t made = 0;
+        const auto why = whole->makeSlicesNow (made);
+        check (! why && made == 4, "(four slices made in the break's editor)" + (why ? ": " + *why : std::string()));
+        if (whole->document().virtualSample()) slice = number ("SELECT coalesce(max(slice_virtual_id), 0) FROM virtual_slices WHERE start_frame = " + std::to_string (whole->document().controller().session().slices()[0]) + " AND virtual_id = " + std::to_string (whole->document().virtualSample()->id));
+        check (slice > 0, "(the second slice)");
+        w.openEdited (whole->sampleId(), slice);
+    });
+    if (slice == 0 || ! until ([&] { return open().size() == 2; }, "the slice's own editor beside the break's")) return;
+    EditorHost* own = nullptr;
+    on ([&] { own = open().back(); });
+    pitch (own, 3);
+    auto current = [&] { return number ("SELECT recipe_id FROM virtual_samples WHERE id = " + std::to_string (slice)); };
+    auto versions = [&] { return number ("SELECT count(*) FROM virtual_recipe_history WHERE virtual_id = " + std::to_string (slice)); };
+    std::int64_t first = 0, second = 0, count = 0;
+    std::string mine;
+    auto moveAndSave = [&] (std::int64_t by)
+    {
+        on ([&]
+        {
+            mine = held (*own); first = current(); count = versions();
+            whole->bringForward();
+            auto& s = whole->document().controller().session();
+            check (s.moveSlice (0, s.slices()[0] + by).ok(), "(the slice's marker moved in the break's editor)");
+            whole->editorWindow().onEvent ({ "save" });
+        });
+        check (press ("Save New Versions"), "(the question about the moved slices is answered)");
+        on ([&] { second = current(); check (second != first && versions() == count + 1 && ! whole->unsaved(), "the break's editor saved a new version of the slice (" + std::to_string (versions() - count) + " more)"); check (held (*own) == mine && own->unsaved(), "the slice's own editor still holds its edit"); own->bringForward(); });
+    };
+    moveAndSave (441);
+    on ([&] { own->editorWindow().onEvent ({ "save" }); check (question() != nullptr && question()->getName() == "A newer version was saved elsewhere" && current() == second, "Save there: it asks, and the break's version stays the current one"); });
+    (void) press ("Cancel");
+    on ([&] { check (current() == second && versions() == count + 1 && held (*own) == mine && own->unsaved(), "Cancel: both are as they were"); });
+    quitAfter ("Quit with the two open", {}, true, "Save as Newest");
+    on ([&]
+    {
+        check (current() != second && versions() == count + 2 && held (*own) == mine && ! own->unsaved(), "Save as Newest: this edit is the current version");
+        const auto kept = [&] (std::int64_t recipe) { return number ("SELECT count(*) FROM virtual_recipe_history WHERE virtual_id = " + std::to_string (slice) + " AND recipe_id = " + std::to_string (recipe)) > 0; };
+        check (kept (first) && kept (second) && kept (current()), "the first version, the break's and this one are all in the list of versions");
+    });
+    pitch (own, -1);
+    moveAndSave (441);
+    std::int64_t samples = 0;
+    on ([&] { samples = live(); });
+    quitAfter ("a newer one again, Quit", {}, true, "Save as New Sample");
+    on ([&] { check (current() == second && versions() == count + 1 && live() == samples + 1 && held (*own) == mine && ! own->unsaved(), "Save as New Sample: the slice keeps the break's version, this edit is a sample of its own"); });
     closeAll();
 }
 
@@ -552,6 +628,37 @@ void SavedStateSelfTest::Impl::markers()
     quitAfter ("undone and redone, Quit at once", [&] { m->undo(); m->redo(); }, false);
     quitAfter ("undone, Quit at once", [&] { m->undo(); before = stored(); }, true, "Don't Save");
     on ([&] { check (stored() == before && held (*e) == edit, "Don't Save writes nothing"); });
+    // Review 07, 2. Saved again, then undone; a look at the editor before Quit. Nothing of its own is unsaved: it follows the library, back and forth
+    on ([&] { e->editorWindow().onEvent ({ "save" }); });
+    auto lookAtIt = [&]
+    {
+        pause (1300);
+        bring ([&] { return selftest::Target { &e->editorWindow(), e->editorWindow().pitchBoxBounds (0).toFloat().getCentre() }; });
+        on ([&] { w.window->toFront (true); });
+        pause (150);
+        on ([&] { e->bringForward(); e->refreshSliceLinks(); });
+        pause (150);
+    };
+    auto shown = [&] { return e->document().controller().session().sliceMarkers().size(); };
+    on ([&] { check (count() == 4 && ! e->unsaved(), "(saved again)"); m->undo(); });
+    lookAtIt();
+    on ([&] { check (count() == 0 && shown() == 0, "undone in the main window, then looked at: an editor with nothing unsaved shows the markers as the library has them"); });
+    quitAfter ("and Quit", {}, false);
+    on ([&] { m->redo(); });
+    lookAtIt();
+    on ([&] { check (count() == 4 && held (*e) == edit, "Redo brings them back, in the library and in the editor"); });
+    quitAfter ("and Quit then", {}, false);
+    // with markers of its own that are not saved it keeps them, and says that there are two states
+    std::string own;
+    on ([&] { e->editorWindow().onEvent ({ "slices-detected", 8, 2, "50" }); own = held (*e); check (shown() == 7 && e->unsaved(), "(eight slices, not saved)"); m->undo(); });
+    lookAtIt();
+    on ([&] { check (count() == 0 && held (*e) == own && e->unsaved(), "undone in the main window: the editor keeps its own unsaved markers"); });
+    on ([&] { check (e->unsavedText().find ("also changed in the main window") != std::string::npos, "and the question says so: " + e->unsavedText()); });
+    quitAfter ("and Quit asks", {}, true);
+    lookAtIt();
+    on ([&] { check (held (*e) == own, "Cancel, and looked at again: they are still there"); });
+    quitAfter ("and once more", {}, true, "Save");
+    on ([&] { check (held (*e) == own && count() == 8, "Save writes them (" + std::to_string (count()) + ")"); });
     closeAll();
 }
 
@@ -604,6 +711,17 @@ void SavedStateSelfTest::Impl::spaceBar (bool docked)
     pressSpace (ew);
     pause (200);
     on ([&] { check (! m->playing(), "let go and pressed again it stops"); });
+    // SV-ENG-042: two quick presses while the app is busy. They come one after the other, with no timer in between
+    auto release = [&] { ew.keyIsDown = [] (int) { return false; }; if (auto* peer = ew.getPeer()) peer->handleKeyUpOrDown (false); };
+    auto down = [&] { ew.keyIsDown = [] (int code) { return code == juce::KeyPress::spaceKey; }; };
+    on ([&] { ew.grabKeyboardFocus(); down(); key (ew, space()); key (ew, space()); release(); down(); key (ew, space()); key (ew, space()); release(); });
+    pause (600);
+    on ([&] { check (! plays() && ! m->playing(), "two quick presses, each held for a moment, in one breath: play and stop"); });
+    on ([&] { for (int i = 0; i < 3; ++i) { down(); key (ew, space()); release(); } });
+    (void) until (plays, "three quick presses to play");
+    on ([&] { check (plays(), "three quick presses: it plays"); down(); key (ew, space()); release(); ew.keyIsDown = [] (int code) { return juce::KeyPress::isKeyCurrentlyDown (code); }; });
+    pause (300);
+    on ([&] { check (! m->playing(), "and one more stops it"); });
     // a button of the editor clicked last
     bring ([&] { return selftest::Target { &ew.saveAndAdd().placeField() }; });
     on ([&] { click (ew.saveAndAdd().placeField()); check (ew.placePicker().isVisible() && ew.placePicker().searchField().hasKeyboardFocus (true), "(the list of places is open, the keyboard in its search field)"); });
@@ -881,6 +999,7 @@ void SavedStateSelfTest::Impl::steps()
         several();
         deleted();
         otherVersion();
+        twoEditors();
         markers();
         unreadable();
         libraryGoes();

@@ -403,6 +403,7 @@ public:
     /** The MIDI line alone (device, channel: 0 = every channel, the activity dots), as the host polls it. */
     void setMidiInput (std::string device, int channel, std::vector<bool> activity);
     /** Whether a key is still held (the computer keyboard's note-off); tests replace it. */
+    std::function<void()> onKeysChanged;          // a key went down or up
     std::function<bool (int keyCode)> keyIsDown = [] (int keyCode) { return juce::KeyPress::isKeyCurrentlyDown (keyCode); };
 
 private:
