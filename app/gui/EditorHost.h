@@ -217,7 +217,8 @@ public:
     // ---- D-40: slices ------------------------------------------------------------------------------
     /** Unsaved changes: the recipe, or the slice markers. D-63: read from the library now (sv/editor/SavedState.h), never from what was read
         or saved before. Not saved: neither this window's edited sample nor one that Save & Add made from here has exactly this recipe and these
-        markers, or the library cannot be read. An original with nothing edited has nothing to save. */
+        markers, or the library cannot be read; or the last Save & Add was of exactly this edit and has been undone. An original with nothing edited
+        has nothing to save. */
     bool unsaved() const;
     /** Saves the recipe (when changed) and the slice markers, with new versions of the made slices whose
         markers changed, without asking (the window's Save asks first about those and about stored markers
@@ -306,7 +307,8 @@ private:
     editor::gui::SaveAndAddSection::Place toShown;
     std::optional<editor::gui::SaveAndAddSection::State::Done> done;
     struct Added { std::int64_t virtualId = 0; std::int64_t node = 0; virt::ItemRef item;
-                   std::optional<std::int64_t> step; std::string stepLabel; std::int64_t itemId = 0; std::string uuid; };
+                   std::optional<std::int64_t> step; std::string stepLabel; std::int64_t itemId = 0; std::string uuid;
+                   std::string recipeHash; std::vector<std::int64_t> markers; };      // the edit it was; never a proof that it is saved
     std::optional<Added> added;          // the last Save & Add, also when it is undone: Redo brings the same one back
     std::vector<std::pair<std::int64_t, std::string>> kept;   // the edited samples Save & Add made from here: id and uuid; whether they are there is asked
     bool addedShown = false, unsavedShown = false;

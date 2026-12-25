@@ -951,8 +951,11 @@ bool EditorHost::unsaved() const
     if (! doc->virtualSample() && ! doc->modified() && ! session.slicesModified()) return false;
     if (ownInLibrary().same()) return false;
     if (kept.empty()) return true;
-    // D-61: what Save & Add has put in a folder is saved, though this window goes on as it was
     const auto hash = session.recipeHash();
+    // The person took back the saving of exactly this edit: that is asked about, also when an earlier Save & Add of the same edit is still there.
+    if (added && added->virtualId != 0 && added->recipeHash == hash && added->markers == markerFrames()
+        && ! editor::inLibrary (model.database(), added->virtualId, added->uuid, session.recipe(), hash, session.sliceMarkers()).there()) return true;
+    // D-61: what Save & Add has put in a folder is saved, though this window goes on as it was
     return std::none_of (kept.rbegin(), kept.rend(), [&] (const auto& k) { return editor::inLibrary (model.database(), k.first, k.second, session.recipe(), hash, session.sliceMarkers()).same(); });
 }
 

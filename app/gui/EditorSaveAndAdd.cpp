@@ -528,6 +528,8 @@ std::optional<std::string> EditorHost::saveAndAddNow()
     a.step = model.organisation().undoTopId();
     a.stepLabel = model.undoLabel();
     a.itemId = out->itemId;
+    a.recipeHash = doc->controller().session().recipeHash();
+    a.markers = markerFrames();
     if (out->variation) { a.uuid = out->variation->uuid; kept.emplace_back (out->variation->id, out->variation->uuid); }
     added = a;
     addedShown = true;

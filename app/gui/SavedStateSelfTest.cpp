@@ -357,6 +357,10 @@ void SavedStateSelfTest::Impl::undoAndQuit()
     saveAndAdd (e, "Amen late");
     on ([&] { e->editorWindow().onEvent ({ "undo" }); });
     quitAfter ("two saved, back at the first of them, Quit", {}, false);
+    saveAndAdd (e, "Amen early once more");
+    quitAfter ("the same edit saved a second time, that one undone, Quit at once", [&] { m->undo(); }, true);
+    quitAfter ("and redone, Quit at once", [&] { m->redo(); }, false);
+    on ([&] { m->undo(); });
     on ([&] { e->editorWindow().onEvent ({ "redo" }); });
     quitAfter ("at the second, that one undone, Quit at once", [&] { m->undo(); }, true);
     closeAll();
