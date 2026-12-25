@@ -1,0 +1,57 @@
+green-big-1.txt:ok    docked: a click beside the chooser closes it and leaves nothing
+green-big-1.txt:ok    docked: (the chooser is open, and Undo is beside it and could be pressed)
+green-big-1.txt:ok    docked: a click on Undo beside the open chooser closes it and undoes nothing
+green-big-1.txt:ok    docked: the edit and the planned folders are still here
+green-big-1.txt:ok    "Main window" puts it back beside the folders
+green-big-1.txt:ok    in a window 1512 wide the folder lists become narrower and the editor stays beside them
+green-big-1.txt:ok    a window of its own opens beside the folder lists where the display has room
+green-big-1.txt:ok    in its own window: a click beside the chooser closes it and leaves nothing
+green-big-1.txt:ok    in its own window: (the chooser is open, and Undo is beside it and could be pressed)
+green-big-1.txt:ok    in its own window: a click on Undo beside the open chooser closes it and undoes nothing
+green-big-1.txt:ok    in its own window: the edit and the planned folders are still here
+green-big-1.txt:ok    at 1920 x 1170 the editor is docked beside folder lists of their own width
+green-big-1.txt:ok    an original dragged from the library lies beside the edited versions
+green-big-2.txt:ok    docked: a click beside the chooser closes it and leaves nothing
+green-big-2.txt:ok    docked: (the chooser is open, and Undo is beside it and could be pressed)
+green-big-2.txt:ok    docked: a click on Undo beside the open chooser closes it and undoes nothing
+green-big-2.txt:ok    docked: the edit and the planned folders are still here
+green-big-2.txt:ok    "Main window" puts it back beside the folders
+green-big-2.txt:ok    in a window 1512 wide the folder lists become narrower and the editor stays beside them
+green-big-2.txt:ok    a window of its own opens beside the folder lists where the display has room
+green-big-2.txt:ok    in its own window: a click beside the chooser closes it and leaves nothing
+green-big-2.txt:ok    in its own window: (the chooser is open, and Undo is beside it and could be pressed)
+green-big-2.txt:ok    in its own window: a click on Undo beside the open chooser closes it and undoes nothing
+green-big-2.txt:ok    in its own window: the edit and the planned folders are still here
+green-big-2.txt:ok    at 1920 x 1170 the editor is docked beside folder lists of their own width
+green-big-2.txt:ok    an original dragged from the library lies beside the edited versions
+green-big-3.txt:ok    docked: a click beside the chooser closes it and leaves nothing
+green-big-3.txt:ok    docked: (the chooser is open, and Undo is beside it and could be pressed)
+green-big-3.txt:ok    docked: a click on Undo beside the open chooser closes it and undoes nothing
+green-big-3.txt:ok    docked: the edit and the planned folders are still here
+green-big-3.txt:ok    "Main window" puts it back beside the folders
+green-big-3.txt:ok    in a window 1512 wide the folder lists become narrower and the editor stays beside them
+green-big-3.txt:ok    a window of its own opens beside the folder lists where the display has room
+green-big-3.txt:ok    in its own window: a click beside the chooser closes it and leaves nothing
+green-big-3.txt:ok    in its own window: (the chooser is open, and Undo is beside it and could be pressed)
+green-big-3.txt:ok    in its own window: a click on Undo beside the open chooser closes it and undoes nothing
+green-big-3.txt:ok    in its own window: the edit and the planned folders are still here
+green-big-3.txt:ok    at 1920 x 1170 the editor is docked beside folder lists of their own width
+green-big-3.txt:ok    an original dragged from the library lies beside the edited versions
+green-small-1.txt:ok    in its own window: a click beside the chooser closes it and leaves nothing
+green-small-1.txt:ok    in its own window: (the chooser is open, and Undo is beside it and could be pressed)
+green-small-1.txt:ok    in its own window: a click on Undo beside the open chooser closes it and undoes nothing
+green-small-1.txt:ok    in its own window: the edit and the planned folders are still here
+green-small-1.txt:not run: the display is 1024 x 768, this needs 1528 points of width and 788 of height: a window of its own opens beside the folder lists
+green-small-1.txt:ok    an original dragged from the library lies beside the edited versions
+green-small-2.txt:ok    in its own window: a click beside the chooser closes it and leaves nothing
+green-small-2.txt:ok    in its own window: (the chooser is open, and Undo is beside it and could be pressed)
+green-small-2.txt:ok    in its own window: a click on Undo beside the open chooser closes it and undoes nothing
+green-small-2.txt:ok    in its own window: the edit and the planned folders are still here
+green-small-2.txt:not run: the display is 1024 x 768, this needs 1528 points of width and 788 of height: a window of its own opens beside the folder lists
+green-small-2.txt:ok    an original dragged from the library lies beside the edited versions
+green-small-3.txt:ok    in its own window: a click beside the chooser closes it and leaves nothing
+green-small-3.txt:ok    in its own window: (the chooser is open, and Undo is beside it and could be pressed)
+green-small-3.txt:ok    in its own window: a click on Undo beside the open chooser closes it and undoes nothing
+green-small-3.txt:ok    in its own window: the edit and the planned folders are still here
+green-small-3.txt:not run: the display is 1024 x 768, this needs 1528 points of width and 788 of height: a window of its own opens beside the folder lists
+green-small-3.txt:ok    an original dragged from the library lies beside the edited versions

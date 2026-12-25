@@ -514,10 +514,10 @@ void SaveAndAddSelfTest::Impl::chooserSteps (const std::string& where)
     on ([&]
     {
         edit = editor()->document().controller().session().recipeHash();
-        juce::Button* undo = nullptr;
-        for (auto* c : ew().getChildren()) if (auto* b = dynamic_cast<juce::Button*> (c); b != nullptr && b->isVisible() && b->getButtonText().contains ("Undo")) undo = b;
+        editor::gui::UiButton* undo = nullptr;
+        for (auto* c : ew().getChildren()) if (auto* b = dynamic_cast<editor::gui::UiButton*> (c); b != nullptr && b->isVisible() && juce::String::fromUTF8 (std::string (b->getText()).c_str()).contains ("Undo")) undo = b;
         const auto& p = ew().placePicker();
-        const bool there = undo != nullptr && undo->isEnabled() && p.isVisible() && undo->getRight() - 12 > p.getRight();
+        const bool there = undo != nullptr && undo->isAvailable() && p.isVisible() && undo->getRight() - 12 > p.getRight();
         check (there, where + "(the chooser is open, and Undo is beside it and could be pressed)");
         if (there) click (ew(), juce::Point<int> (undo->getRight() - 12, undo->getBounds().getCentreY()).toFloat());
     });

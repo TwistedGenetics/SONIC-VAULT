@@ -1,0 +1,33 @@
+red-big-1.txt:ok    docked: a click beside the chooser closes it and leaves nothing
+red-big-1.txt:ok    docked: (the chooser is open, and Undo is beside it and could be pressed)
+red-big-1.txt:FAIL  docked: a click on Undo beside the open chooser closes it and undoes nothing
+red-big-1.txt:FAIL  docked: the edit and the planned folders are still here
+red-big-1.txt:ok    "Main window" puts it back beside the folders
+red-big-1.txt:ok    in a window 1512 wide the folder lists become narrower and the editor stays beside them
+red-big-1.txt:FAIL  the main window made smaller than the editor's smallest layout: the editor has its own window, with its edits
+red-big-1.txt:ok    a window of its own opens beside the folder lists where the display has room
+red-big-1.txt:ok    in its own window: a click beside the chooser closes it and leaves nothing
+red-big-1.txt:ok    in its own window: (the chooser is open, and Undo is beside it and could be pressed)
+red-big-1.txt:FAIL  in its own window: a click on Undo beside the open chooser closes it and undoes nothing
+red-big-1.txt:FAIL  in its own window: the edit and the planned folders are still here
+red-big-1.txt:ok    at 1920 x 1170 the editor is docked beside folder lists of their own width
+red-big-1.txt:ok    an original dragged from the library lies beside the edited versions
+red-small-1.txt:ok    in its own window: a click beside the chooser closes it and leaves nothing
+red-small-1.txt:ok    in its own window: (the chooser is open, and Undo is beside it and could be pressed)
+red-small-1.txt:FAIL  in its own window: a click on Undo beside the open chooser closes it and undoes nothing
+red-small-1.txt:ok    in its own window: the edit and the planned folders are still here
+red-small-1.txt:not run: the display is 1024 x 768, this needs 1528 points of width and 788 of height: a window of its own opens beside the folder lists
+red-small-1.txt:FAIL  (an unsaved edit)
+red-small-1.txt:FAIL  waited 20 s for the question
+red-small-1.txt:FAIL  Cancel keeps the app and the editor
+red-small-1.txt:FAIL  waited 20 s for the folder's list with a sample chosen
+red-small-1.txt:FAIL  an original dragged from the library lies beside the edited versions
+red-small-1.txt:FAIL  the original opens as a new edit, with its three versions named
+red-small-1.txt:FAIL  the pack holds one original, copied, and three edited samples, rendered
+red-small-1.txt:FAIL  waited 20 s for the edited samples' waveforms
+red-small-1.txt:FAIL  waited 20 s for 3,000 edits listed
+red-small-1.txt:FAIL  waited 20 s for the first of them
+red-small-1.txt:FAIL  a folder of 3,000 edits renders only what is in view (0 of 8 rows)
+red-small-1.txt:FAIL  what was scrolled past before its turn is dropped
+red-small-1.txt:FAIL  waited 20 s for the place scrolled to
+red-small-1.txt:FAIL  what was scrolled past is dropped, not rendered: of twelve places, each with four tiles or more, only the last one's are
