@@ -578,6 +578,8 @@ public:
     std::string editedFrom (std::int64_t virtualId);
     /** A sample editor saved a version, which is no organisation step: the lists read their rows again. */
     void editedSamplesChanged() { afterOrganisationChange(); }
+    /** D-63 (stream I): the name typed for a row just made (UndoSession::nameNew). */
+    bool nameNewNode (virt::NodeId node, const std::string& name) { return organise ("Could not rename it", [&] { return undoSession->nameNew (node, name); }); }
     std::uint64_t changes() const { return editSerial; }     // D-63 (stream I): goes up with every edit and organisation change, undone and redone ones too
     /** D-63 (stream I): the person removes a library. Editors of its samples with something unsaved ask first; `then (false)`: not now. */
     std::function<void (std::int64_t library, std::function<void (bool)> then)> beforeLibraryGoes;

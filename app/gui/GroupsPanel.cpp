@@ -519,7 +519,10 @@ struct GroupsPanel::Impl
         juce::MessageManager::callAsync ([e = std::shared_ptr<juce::TextEditor> (gone.release())] {});
         if (keep && ! text.empty())
             if (const auto info = model.organisation().node (virt::NodeId { node }); info && info->name != text)
-                model.organise ("Could not rename it", [&] { return justMade ? model.organisation().nameNew (virt::NodeId { node }, text) : model.organisation().rename (virt::NodeId { node }, text); });
+            {
+                if (justMade) model.nameNewNode (virt::NodeId { node }, text);                          // D-63 (stream I)
+                else model.organise ("Could not rename it", [&] { return model.organisation().rename (virt::NodeId { node }, text); });
+            }
         if (hadFocus && self.isShowing()) self.grabKeyboardFocus();
         self.repaint();
     }

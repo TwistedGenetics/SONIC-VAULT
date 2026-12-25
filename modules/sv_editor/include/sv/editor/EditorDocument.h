@@ -78,6 +78,8 @@ public:
     std::string name() const;
     /** "(virtual sample, version 3)", or "(new virtual sample, not saved)". */
     std::string titleDetail() const;
+    /** The name and the versions as the library has them now; as they were when it cannot be read or the sample is gone. The edit stays. */
+    void readAgain();
     /** True when the recipe differs from the last saved (or opened) one. */
     bool modified() const { return ctl->session().isModified(); }
 

@@ -27,7 +27,9 @@ public:
     bool remove = false;          // the rule row's remove button: a 34 px square with an × (screen 05)
     std::optional<juce::Colour> iconTint;   // the colour button shows the chosen colour
     bool dangerStyle = false;               // `.btn.danger`: coral border and text on a dark red fill
+    void focusGained (FocusChangeType how) override { byTab = how == focusChangedByTabKey; juce::Button::focusGained (how); }      // D-63
 private:
+    bool byTab = false;                     // the keyboard was moved here with Tab: the frame says so
     std::string icon;
     bool primaryStyle;
 };
@@ -119,6 +121,7 @@ public:
 private:
     juce::Rectangle<int> box() const;
     void keepKeyboard();
+    bool inFront() const;
     Setup setup;
     juce::TextEditor field;
     OrgButton cancel { "Cancel" }, confirm;

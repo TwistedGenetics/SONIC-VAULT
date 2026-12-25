@@ -89,6 +89,7 @@ bool EditorHost::DockView::keyPressed (const juce::KeyPress& k)
 {
     // Keys the editor has no use for must not reach the lists that lie hidden behind it. The app's own shortcuts still do, but for
     // Command-E, which would open what is selected back there.
+    if (isSpace (k)) { host.spacePressed(); return true; }      // R06-01
     const auto mods = k.getModifiers();
     return ! mods.isCommandDown() || k.getKeyCode() == 'E' || k.getKeyCode() == 'e';
 }
@@ -117,7 +118,7 @@ void EditorHost::setDocked (bool inside)
     {
         const juce::ScopedValueSetter<bool> own (placing, true);
         clearContentComponent();
-        dockView = std::make_unique<DockView> (window);
+        dockView = std::make_unique<DockView> (window, *this);
         setVisible (false);
         dock.show (dockView.get());
         dockView->setVisible (true);
@@ -153,7 +154,7 @@ void EditorHost::enter()
 void EditorHost::bringForward()
 {
     model.stopBrowserSound();            // D-62
-    if (! docked()) { toFront (true); return; }
+    if (! docked()) { if (isMinimised()) setMinimised (false); toFront (true); return; }
     if (auto* top = dockView->getTopLevelComponent()) top->toFront (true);
     window.grabKeyboardFocus();
 }
@@ -560,6 +561,7 @@ void EditorHost::watchOrganisation()
     if (now == organisationSeen && changesSeen == model.changes() && there == addedShown && unsaved() == unsavedShown) return;
     organisationSeen = now;
     changesSeen = model.changes();
+    doc->readAgain();                                                         // renamed in the main window, or another version
     takeSavedState();
     readVariations();
     if (to)

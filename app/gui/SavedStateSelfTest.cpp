@@ -16,6 +16,7 @@
 #include <fstream>
 #include <map>
 #include <thread>
+#include <typeinfo>
 
 // SQLite's C API, its exact signature (sqlite3.h is private to sv_db): the library made unreadable for a moment.
 struct sqlite3;
@@ -287,7 +288,14 @@ struct SavedStateSelfTest::Impl
     void markers();
     void unreadable();
     void libraryGoes();
+    void spaceBar (bool docked);
+    void windowMenu();
+    void questions();
     void steps();
+    // ---- keys, for whatever has the keyboard in that window
+    void key (juce::Component& in, juce::KeyPress k) { if (auto* p = in.getTopLevelComponent()->getPeer()) (void) p->handleKeyPress (k); }
+    static juce::KeyPress space() { return juce::KeyPress (juce::KeyPress::spaceKey, juce::ModifierKeys::noModifiers, ' '); }
+    void keyboard (std::function<juce::Component*()> c) { selftest::needKeyboard ([this] (std::function<void()> f) { on (std::move (f)); }, std::move (c), stopping); }
 };
 
 /** Save & Add, undone in the main window, then Quit in the same moment. */
@@ -563,6 +571,240 @@ void SavedStateSelfTest::Impl::unreadable()
     closeAll();
 }
 
+/** R06-01: Space plays and stops the edit; whatever uses it itself keeps it. */
+void SavedStateSelfTest::Impl::spaceBar (bool docked)
+{
+    auto* e = openSample (amen);
+    if (e == nullptr) return;
+    pitch (e, 2);
+    auto& ew = e->editorWindow();
+    auto top = [&ew]() -> juce::Component* { return ew.getTopLevelComponent(); };
+    auto pressSpace = [&] (juce::Component& in) { on ([&] { key (in, space()); }); };
+    auto plays = [&] { return e->transportPlaying(); };
+    keyboard (top);
+    on ([&] { ew.grabKeyboardFocus(); m->setLoop (true); });
+    pressSpace (ew);
+    (void) until (plays, "Space to play the edit");
+    on ([&] { check (plays() && ! e->transportPlaysOriginal(), "Space plays the edit"); });
+    pause (100);
+    pressSpace (ew);
+    pause (200);
+    on ([&] { check (! plays() && ! m->playing(), "Space again stops it"); });
+    // held down: the system sends the key again and again
+    on ([&] { ew.keyIsDown = [] (int code) { return code == juce::KeyPress::spaceKey; }; });
+    pressSpace (ew);
+    (void) until (plays, "it to play");
+    for (int i = 0; i < 7; ++i) { pressSpace (ew); pause (40); }
+    on ([&] { check (plays(), "held down it plays on: the repeated key does nothing"); ew.keyIsDown = [] (int code) { return juce::KeyPress::isKeyCurrentlyDown (code); }; });
+    pause (100);
+    pressSpace (ew);
+    pause (200);
+    on ([&] { check (! m->playing(), "let go and pressed again it stops"); });
+    // a button of the editor clicked last
+    bring ([&] { return selftest::Target { &ew.saveAndAdd().placeField() }; });
+    on ([&] { click (ew.saveAndAdd().placeField()); check (ew.placePicker().isVisible() && ew.placePicker().searchField().hasKeyboardFocus (true), "(the list of places is open, the keyboard in its search field)"); });
+    pressSpace (ew);
+    pause (200);
+    on ([&] { check (! m->playing() && ew.placePicker().searchField().getText() == " ", "in the search field of the list of places Space is typed, and nothing plays"); ew.placePicker().dismiss(); });
+    pause (100);
+    bring ([&] { return selftest::Target { &ew.saveAndAdd().nameEditor() }; });
+    on ([&] { auto& t = ew.saveAndAdd().nameEditor(); click (t); t.setText ("Up", false); t.moveCaretToEnd(); });
+    pressSpace (ew);
+    pause (200);
+    on ([&] { check (! m->playing() && ew.saveAndAdd().nameEditor().getText() == "Up ", "in the name field Space is typed, and nothing plays"); });
+    // the way back: the editor clicked
+    bring ([&] { return selftest::Target { &ew, ew.pitchBoxBounds (0).toFloat().getCentre() }; });
+    on ([&] { click (ew, ew.pitchBoxBounds (0).toFloat().getCentre()); });
+    pressSpace (ew);
+    (void) until (plays, "Space after a click in the editor");
+    // a question over the editor
+    on ([&] { e->editorWindow().onEvent ({ "save-as" }); });
+    if (until ([&] { return question() != nullptr; }, "the Save As question"))
+    {
+        on ([&] { key (*question(), space()); key (ew, space()); });
+        pause (200);
+        on ([&] { check (plays() && question() != nullptr, "with a question open, Space neither stops the sound nor answers the question"); });
+        (void) press ("Cancel");
+    }
+    pause (150);
+    on ([&] { ew.grabKeyboardFocus(); });
+    pressSpace (ew);
+    pause (200);
+    on ([&] { check (! m->playing(), "the question answered: Space stops it"); });
+    // every sound is ended and Play is pressed in the same moment, before the button has gone off: that is Play, not Stop
+    for (const bool withSpace : { false, true })
+    {
+        on ([&] { if (! plays()) ew.transportView().onPlay (true); });
+        (void) until ([&] { return plays() && ew.transportView().isPlaying(); }, "it to play");
+        pause (100);
+        bring ([&] { return selftest::Target { &ew.transportView(), juce::Point<float> (23.f, 21.f) }; });
+        on ([&] { e->enter(); if (withSpace) { ew.grabKeyboardFocus(); key (ew, space()); } else click (ew.transportView(), { 23.f, 21.f }); });
+        pause (900);
+        on ([&] { check (plays(), std::string (withSpace ? "Space" : "a click on Play") + " in the moment in which every sound was ended plays"); });
+    }
+    on ([&] { e->stopPlaying(); });
+    pause (150);
+    if (docked)
+    {
+        on ([&] { w.main->sidebarView().grabKeyboardFocus(); key (*w.main, space()); });
+        (void) until (plays, "Space from the folder lists to play the docked editor");
+        on ([&] { check (! e->transportPlaysOriginal(), "with the keyboard in the folder lists Space plays the docked editor"); ew.keyIsDown = [] (int code) { return code == juce::KeyPress::spaceKey; }; });
+        pause (100);
+        on ([&] { key (*w.main, space()); });
+        for (int i = 0; i < 5; ++i) { pause (40); on ([&] { key (*w.main, space()); }); }
+        on ([&] { check (! m->playing(), "held down there, it stops once and does not start again"); });
+    }
+    else
+    {
+        keyboard ([this]() -> juce::Component* { return w.window.get(); });
+        on ([&] { const AppModel::ListScope here (*m, ListId::library); m->select (rowOf (think), false); w.main->browser().grabKeyboardFocus(); key (*w.main, space()); });
+        (void) until ([&] { return m->playing(); }, "Space in the list");
+        on ([&] { check (! e->transportPlaying(), "in the main window Space still plays the list's sample, not the editor in the other window"); m->stop(); });
+    }
+    on ([&] { m->setLoop (false); });
+    closeAll();
+}
+
+/** R06-02: the open editors in the Window menu. */
+void SavedStateSelfTest::Impl::windowMenu()
+{
+    struct Entry { std::string text; int id; bool on, tick; };
+    auto* bar = dynamic_cast<juce::MenuBarModel*> (w.window.get());
+    int at = -1;
+    auto menu = [&]
+    {
+        std::vector<Entry> v;
+        at = bar->getMenuBarNames().indexOf ("Window");
+        if (at < 0) return v;
+        auto shown = bar->getMenuForIndex (at, "Window");                      // the iterator keeps a reference
+        for (juce::PopupMenu::MenuItemIterator it (shown); it.next();) v.push_back ({ it.getItem().text.toStdString(), it.getItem().itemID, it.getItem().isEnabled, it.getItem().isTicked });
+        return v;
+    };
+    auto said = [&] { std::string t; for (const auto& i : menu()) t += "[" + i.text + (i.tick ? ", ticked" : "") + "]"; return t; };
+    const std::string edited = " \u2014 Edited";
+    on ([&] { const auto v = menu(); check (at >= 0 && v.size() == 1 && ! v[0].on, "the Window menu with no editor open says so: " + said()); });
+    if (at < 0) return;
+    auto* a = openSample (amen);
+    if (a == nullptr) return;
+    pitch (a, 1);
+    auto* b = another (a);
+    if (b == nullptr) return;
+    on ([&]
+    {
+        const auto v = menu();
+        check (v.size() == 2 && v[0].text == "Amen_170" + edited && v[1].text == "Amen_170 (2)" && v[1].tick && ! v[0].tick, "it names both editors, tells them apart, marks what is not saved and ticks the one used last: " + said());
+    });
+    pitch (b, 4);
+    // the first asked for while the second plays
+    std::string mine, theirs;
+    std::size_t depth = 0;
+    on ([&] { mine = held (*a); theirs = held (*b); depth = a->document().controller().session().undoDepth(); b->editorWindow().transportView().onPlay (true); });
+    (void) until ([&] { return b->transportPlaying(); }, "the second editor to play");
+    on ([&] { const auto v = menu(); if (! v.empty()) bar->menuItemSelected (v[0].id, at); });
+    (void) until ([&] { auto* p = a->editorWindow().getPeer(); return p != nullptr && p->isFocused() && selftest::placeOn (a->editorWindow()).has_value(); }, "the first editor in front, with the keyboard");
+    on ([&]
+    {
+        check (! m->playing(), "choosing an editor brings it forward, and the other one's sound ends");
+        check (held (*a) == mine && held (*b) == theirs && a->unsaved() && b->unsaved() && a->document().controller().session().undoDepth() == depth && open().size() == 2, "both keep their edits and their steps to undo");
+        check (menu()[0].tick, "the one chosen is ticked: " + said());
+    });
+    // named, renamed, and saved
+    on ([&]
+    {
+        check (! a->saveAsNow ("Amen up", false), "(saved as Amen up)");
+        check (menu()[0].text == "Amen up", "saved under a name: " + said());
+        virt::VirtualSampleEdit x; x.name = "Amen higher";
+        check (m->organise ("x", [&] { return virt::editVirtualSample (m->organisation(), {}, a->document().virtualSample()->id, x); }), "(renamed in the main window)");
+    });
+    (void) until ([&] { return menu()[0].text == "Amen higher"; }, "the new name in the Window menu", 3000);
+    on ([&] { check (a->getName().contains ("Amen higher") && ! a->unsaved(), "renamed in the main window: the menu and the editor's title follow, and nothing is unsaved: " + said() + " " + a->getName().toStdString()); });
+    // chosen from a menu that is older than the editors
+    int old = 0;
+    on ([&] { old = menu()[0].id; a->giveUpDock(); a->onClosed (a); });
+    (void) until ([&] { return open().size() == 1; }, "the first editor to close");
+    on ([&]
+    {
+        bar->menuItemSelected (old, at);
+        check (open().size() == 1 && held (*b) == theirs, "an editor closed meanwhile: choosing it does nothing");
+        const auto v = menu();
+        check (v.size() == 1 && v[0].text == "Amen_170" + edited, "the menu names the one that is left: " + said());
+    });
+    closeAll();
+    on ([&] { check (menu().size() == 1 && ! menu()[0].on, "all closed: " + said()); });
+}
+
+/** Review 06, finding 5: a question's field keeps the keyboard only while it is the one in front, and never takes it back from where the person put it. */
+void SavedStateSelfTest::Impl::questions()
+{
+    keyboard ([this]() -> juce::Component* { return w.window.get(); });
+    int cancelled = 0;
+    juce::String confirmed;
+    auto ask = [&] (const char* title)
+    {
+        OrgDialog::Setup s;
+        s.title = title; s.message = "A name for it."; s.confirm = "Create"; s.textField = true; s.text = "Fills and rolls";
+        s.onCancel = [&] { ++cancelled; };
+        s.onConfirm = [&] (const juce::String& t) { confirmed = t; };
+        return juce::Component::SafePointer<OrgDialog> (OrgDialog::show (*w.main, std::move (s)));
+    };
+    auto field = [] (OrgDialog* d) { for (auto* c : d->getChildren()) if (auto* t = dynamic_cast<juce::TextEditor*> (c)) return t; return (juce::TextEditor*) nullptr; };
+    auto has = [] { return juce::Component::getCurrentlyFocusedComponent(); };
+    auto who = [&] { auto* c = has(); return c == nullptr ? std::string ("nothing") : std::string (typeid (*c).name()) + " " + c->getName().toStdString(); };
+    juce::Component::SafePointer<OrgDialog> d;
+    const juce::KeyPress tab (juce::KeyPress::tabKey), back (juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0);
+    on ([&] { d = ask ("New folder"); });
+    pause (150);
+    on ([&] { check (field (d)->hasKeyboardFocus (true), "a question opens with the keyboard in its field"); field (d)->setHighlightedRegion ({ 2, 7 }); w.window->grabKeyboardFocus(); });
+    pause (200);
+    on ([&] { check (field (d)->hasKeyboardFocus (true) && field (d)->getHighlightedRegion() == juce::Range<int> (2, 7), "the window told late that it is in front: the field has it again, with the same text selected"); });
+    // Tab and Shift-Tab, as often as one likes: never out of the question, never back by itself
+    std::string went;
+    bool inside = true, moved = false;
+    for (int i = 0; i < 7; ++i)
+    {
+        on ([&] { key (*w.main, i < 4 ? tab : back); });
+        pause (150);
+        on ([&] { auto* c = has(); inside = inside && c != nullptr && d->isParentOf (c); moved = moved || (c != nullptr && dynamic_cast<juce::Button*> (c) != nullptr); went += (i ? ", " : "") + who(); });
+    }
+    on ([&] { check (inside && moved, "Tab and Shift-Tab go through the field and the two buttons and stay in the question: " + went); });
+    // on a button, and left there
+    on ([&] { field (d)->grabKeyboardFocus(); field (d)->setCaretPosition (5); key (*w.main, tab); });
+    pause (400);
+    on ([&] { auto* b = dynamic_cast<juce::Button*> (has()); check (b != nullptr && d->isParentOf (b), "Tab from the field: the keyboard stays on the button, the field does not take it back: " + who()); picture (*w.main, "question-tab.png"); });
+    on ([&] { key (*w.main, juce::KeyPress (juce::KeyPress::escapeKey)); });
+    (void) until ([&] { return d == nullptr; }, "Escape from a button to close it");
+    check (cancelled == 1 && confirmed.isEmpty(), "Escape from a button cancels, once");
+    // a second question over the first
+    juce::Component::SafePointer<OrgDialog> second;
+    on ([&] { d = ask ("First"); });
+    pause (150);
+    on ([&] { second = ask ("Second"); });
+    pause (200);
+    on ([&] { check (field (second)->hasKeyboardFocus (true), "a second question over it has the keyboard"); w.window->grabKeyboardFocus(); });
+    pause (250);
+    on ([&] { check (field (second)->hasKeyboardFocus (true) && ! field (d)->hasKeyboardFocus (true), "told late again: it is the second's, not the first's: " + who()); });
+    on ([&] { field (d)->grabKeyboardFocus(); w.window->grabKeyboardFocus(); });     // whatever gave it to the one behind
+    pause (250);
+    on ([&] { check (! field (d)->hasKeyboardFocus (true), "the one behind never takes it from the window: " + who()); });
+    on ([&] { second->close(); d->close(); });
+    (void) until ([&] { return d == nullptr && second == nullptr; }, "both to close");
+    // a question of the system's kind over it
+    on ([&] { d = ask ("Under an alert"); });
+    pause (150);
+    on ([&] { auto* a = new juce::AlertWindow ("Another question", "It is in front.", juce::MessageBoxIconType::QuestionIcon, w.main); a->addButton ("OK", 0); a->enterModalState (true, nullptr, true); });
+    pause (200);
+    on ([&] { w.window->grabKeyboardFocus(); });
+    pause (250);
+    on ([&] { check (question() != nullptr && ! field (d)->hasKeyboardFocus (true), "under another question the field leaves the keyboard alone: " + who()); });
+    (void) press ("OK");
+    keyboard ([this]() -> juce::Component* { return w.window.get(); });
+    pause (200);
+    // Return confirms what was typed
+    on ([&] { field (d)->grabKeyboardFocus(); field (d)->setCaretPosition (5); key (*w.main, space()); key (*w.main, juce::KeyPress (juce::KeyPress::returnKey)); });
+    (void) until ([&] { return d == nullptr; }, "Return to close it");
+    check (confirmed == "Fills  and rolls" && cancelled == 1, "Space is typed in the field, Return takes the text: \"" + confirmed.toStdString() + "\"");
+}
+
 /** Remove Library, once the person has confirmed it (Panels.cpp calls this): an edit of one of its samples could not be saved afterwards. */
 void SavedStateSelfTest::Impl::libraryGoes()
 {
@@ -637,7 +879,11 @@ void SavedStateSelfTest::Impl::steps()
         markers();
         unreadable();
         libraryGoes();
+        spaceBar (docked);
+        windowMenu();
     }
+    where = "questions: ";
+    questions();
     where.clear();
     on ([&] { check (m->database().checkIntegrity (false).ok, "the library is whole"); });
     on ([&] { stop(); for (const auto& [f, b] : before) check (bytesOf (lib / "Breaks" / f) == b, "the original is unchanged, byte for byte: " + f + ", " + xxh3_128 (b.data(), b.size()).hex()); });

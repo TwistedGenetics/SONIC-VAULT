@@ -69,6 +69,8 @@ public:
     juce::Rectangle<int> editorArea() const { return editorRoom; }
     /** After resized() and after a divider was moved, when that area has changed. */
     std::function<void()> onEditorAreaChanged;
+    /** The space bar while an editor lies over the lists: that editor's (R06-01). */
+    std::function<void()> onSpaceForEditor;
     /** The person went somewhere in a folder list while the editor covers the samples. */
     std::function<void()> onChosenBehindEditor;
     Inspector& inspector() { return inspectorPanel; }

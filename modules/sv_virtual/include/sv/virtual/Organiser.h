@@ -168,8 +168,9 @@ public:
     Result<NodeId> create (const NewNode& n);
     Result<void> rename (NodeId id, std::string_view name);
     /** D-62: the name a person types for a node just made belongs to making it: the name goes into the step that
-        made the node, so that one Undo takes both back. Only while that step is the one undo() would revert and
-        nothing can be redone; else an ordinary rename, a step of its own. */
+        made the node, so that one Undo takes both back. Once, for the node made last, and only while that step is the one undo() would
+        revert and nothing can be redone; else an ordinary rename, a step of its own. Through UndoSession::nameNew where there are other
+        steps than the organisation's: only it knows whether one of those came between. */
     Result<void> nameNew (NodeId id, std::string_view name);
     Result<void> setDescription (NodeId id, std::optional<std::string> description);
     Result<void> setColour (NodeId id, std::optional<std::string> colour);
@@ -313,6 +314,7 @@ private:
     std::size_t journalByteLimit = undoJournalByteLimit, stepByteLimit = undoStepByteLimit;
     bool lastUndoable = true;
     ChangeRecorder* batchRecorder = nullptr;   // set while batch() runs
+    std::optional<NodeId> unnamed;             // made by the last change here, its name not typed yet (nameNew)
 };
 
 } // namespace sv::virt

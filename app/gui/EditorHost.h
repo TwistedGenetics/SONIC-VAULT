@@ -86,6 +86,15 @@ public:
     /** Play as the window's button does, or Stop when something sounds (D-62: the main window's strip, for an editor inside it). */
     void togglePlay();
     void stopPlaying();                  // Stop, and Play when lit: off at once
+    /** The space bar (R06-01), once nothing with the keyboard has used it: this editor's Play, or Stop while it plays. A key that is held down
+        repeats: that does nothing. Not while the list of places is open. */
+    void spacePressed();
+    static bool isSpace (const juce::KeyPress& k) { return k == juce::KeyPress (juce::KeyPress::spaceKey); }       // no other key with it
+    bool keyPressed (const juce::KeyPress&) override;
+    /** The Window menu (R06-02): the sample's name; and whether it has something unsaved, read now. */
+    juce::String menuName() const { return juce::String::fromUTF8 (doc->name().c_str()); }
+    /** The editor used last (it takes MIDI). */
+    bool usedLast() const { return midiTarget == this; }
     /** The person's choice, for editors opened from now on: a window of their own even where there is room. */
     static bool prefersWindow;
     std::function<void()> onPlacementChosen;                 // prefersWindow or windowPlace was changed by the person (the app keeps them)
@@ -253,11 +262,17 @@ private:
     // D-61
     struct DockView final : juce::Component
     {
-        explicit DockView (editor::gui::EditorWindowA& w) : content (w) { addAndMakeVisible (w); setWantsKeyboardFocus (true); }
+        DockView (editor::gui::EditorWindowA& w, EditorHost& h) : content (w), host (h) { addAndMakeVisible (w); setWantsKeyboardFocus (true); }
         void resized() override { content.setBounds (getLocalBounds()); }
         bool keyPressed (const juce::KeyPress& k) override;
         editor::gui::EditorWindowA& content;
+        EditorHost& host;
     };
+    bool spaceHeld = false;
+    /** Every sound was ended since this one began (an editor opened or came forward). Until the engine's next block and this window's next look
+        Play is still lit; a click on it, or Space, then means Play, not Stop (D-63; seen as a failure of the 019 self-test). */
+    bool soundTaken() const { return ! renderPending && playingClipId != 0 && playedAtStops != model.everySoundStops(); }
+    std::uint64_t playedAtStops = 0;
     void globalFocusChanged (juce::Component* focused) override;
     void showPlacement();
     void connectSaveAndAdd();

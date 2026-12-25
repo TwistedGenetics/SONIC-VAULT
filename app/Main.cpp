@@ -2283,6 +2283,7 @@ public:
                 if (model.database().scalarInt ("SELECT library_id FROM sample_files WHERE id = " + std::to_string (e->sampleId())) == library) of.emplace_back (e.get());
             EditorHost::confirmQuit (std::move (of), std::move (then));
         };
+        content->onSpaceForEditor = [this] { for (auto& e : editors) if (e->docked()) { e->spacePressed(); return; } };     // R06-01
         content->onChosenBehindEditor = [this]
         {
             for (auto& e : editors) if (e->docked()) e->editorWindow().showHint ("The lists show it when you close the sample editor.");
@@ -2420,7 +2421,7 @@ public:
         });
     }
 
-    juce::StringArray getMenuBarNames() override { return { "File", "Edit", "View", "Library", "Help" }; }
+    juce::StringArray getMenuBarNames() override { return { "File", "Edit", "View", "Library", "Window", "Help" }; }
     juce::PopupMenu getMenuForIndex (int index, const juce::String&) override
     {
         juce::PopupMenu m;
@@ -2509,6 +2510,22 @@ public:
         }
         else if (index == 4)
         {
+            // R06-02 (D-63): the open sample editors, in the order they were opened. What an ID stands for is kept, so that a choice made while
+            // an editor opened or closed never reaches another one.
+            windowMenu.clear();
+            for (auto& e : editors)
+            {
+                int before = 0;
+                for (auto& other : windowMenu) if (other != nullptr && other->menuName() == e->menuName()) ++before;
+                windowMenu.emplace_back (e.get());
+                auto name = e->menuName() + (before > 0 ? " (" + juce::String (before + 1) + ")" : juce::String());
+                if (e->unsaved()) name << juce::String::fromUTF8 (" \xE2\x80\x94 Edited");             // as in its title
+                m.addItem (200 + (int) windowMenu.size() - 1, name, true, e->usedLast());
+            }
+            if (windowMenu.empty()) m.addItem (199, "No sample editor is open", false);
+        }
+        else if (index == 5)
+        {
             m.addItem (40, model.performanceCheck().running ? juce::String::fromUTF8 ("Performance Check Running\xE2\x80\xA6")
                                                             : juce::String ("Run Performance Check"), ! model.benchmarkRunning());
             m.addItem (44, model.syntheticBenchmark().running ? juce::String::fromUTF8 ("100,000-Sample Benchmark Running\xE2\x80\xA6")
@@ -2540,6 +2557,7 @@ public:
     void menuItemSelected (int id, int) override
     {
         if (id == 90) { model.undo(); return; }
+        if (id >= 200 && id < 200 + (int) windowMenu.size()) { if (auto& e = windowMenu[(std::size_t) id - 200]; e != nullptr) e->enter(); return; }
         if (id == 95) { openEditor(); return; }
         if (id == 120) { reviewDuplicates ({}); return; }   // SV-BETA-010
         if (id == 96) { model.selectAll(); return; }
@@ -3078,6 +3096,7 @@ private:
     std::vector<std::unique_ptr<EditorHost>> editors;   // E-6: open sample editors
     std::set<std::pair<std::int64_t, std::int64_t>> opening;   // sample and virtual sample of the editors being made
     bool quitRequested = false;
+    std::vector<juce::Component::SafePointer<EditorHost>> windowMenu;   // the Window menu as it was shown last: 200 is the first
 };
 
 

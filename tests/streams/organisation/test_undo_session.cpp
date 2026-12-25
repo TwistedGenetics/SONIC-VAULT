@@ -360,3 +360,105 @@ TEST_CASE ("D-62: the name typed for a node just made belongs to making it: one 
     CHECK_FALSE (o.nameNew (made, "  ").ok());
     CHECK_FALSE (o.nameNew (NodeId { 999999 }, "x").ok());
 }
+
+namespace {
+/** As the Groups panel does it, inside AppModel::organise. */
+Result<void> nameIt (UndoSession& s, Organiser&, NodeId id, const std::string& name) { return s.organisation ([&] { return s.nameNew (id, name); }); }
+} // namespace
+
+TEST_CASE ("D-63, finding 3: the name typed for a node just made never overtakes a change of another kind", "[organisation][undo][d63]")
+{
+    OrgDb t (true, 0);
+    Organiser o (*t.db);
+    MetadataStack metadata;
+    UndoSession session (o, metadata.hooks());
+    NodeId made;
+    auto create = [&] (const char* name) { ORG_REQUIRE_OK (session.organisation ([&]() -> Result<void> { auto r = o.create (folderNamed (name)); if (! r) return r.error(); made = *r; return {}; })); };
+    auto rate = [&] (const char* what) { metadata.edit (what); session.otherStepRecorded(); };
+
+    SECTION ("a rating between making and naming: Undo takes back the name, the rating and the folder, in that order; Redo the other way round")
+    {
+        create ("New folder");
+        rate ("Rate Amen");
+        ORG_REQUIRE_OK (nameIt (session, o, made, "Breaks"));
+        ORG_REQUIRE_OK (session.undo());
+        CHECK (o.node (made)->name == "New folder");
+        CHECK (metadata.applied.size() == 1);
+        ORG_REQUIRE_OK (session.undo());
+        CHECK (metadata.applied.empty());
+        ORG_REQUIRE_OK (session.undo());
+        CHECK_FALSE (o.node (made).ok());
+        CHECK_FALSE (session.canUndo());
+        ORG_REQUIRE_OK (session.redo());
+        CHECK (o.node (made)->name == "New folder");
+        ORG_REQUIRE_OK (session.redo());
+        CHECK (metadata.applied == std::vector<std::string> { "Rate Amen" });
+        ORG_REQUIRE_OK (session.redo());
+        CHECK (o.node (made)->name == "Breaks");
+    }
+    SECTION ("a rating taken back before the name is typed: the name is a newer change, so there is nothing to redo")
+    {
+        create ("New folder");
+        rate ("Rate Amen");
+        ORG_REQUIRE_OK (session.undo());
+        REQUIRE (session.canRedo());
+        ORG_REQUIRE_OK (nameIt (session, o, made, "Breaks"));
+        CHECK_FALSE (session.canRedo());
+        ORG_REQUIRE_OK (session.undo());
+        CHECK (o.node (made)->name == "New folder");
+    }
+    SECTION ("a rating before making it, and nothing between: one step, and the rating stays")
+    {
+        rate ("Rate Amen");
+        create ("New folder");
+        ORG_REQUIRE_OK (nameIt (session, o, made, "Breaks"));
+        ORG_REQUIRE_OK (session.undo());
+        CHECK_FALSE (o.node (made).ok());
+        CHECK (metadata.applied.size() == 1);
+    }
+}
+
+TEST_CASE ("D-63, finding 3: only the first name joins; a later one is a step of its own", "[organisation][undo][d63]")
+{
+    OrgDb t (true, 0);
+    Organiser o (*t.db);
+    const auto made = make (o, NodeKind::folder, "New folder");
+    const auto steps = o.undoCount();
+    ORG_REQUIRE_OK (o.nameNew (made, "Breaks"));
+    CHECK (o.undoCount() == steps);
+    ORG_REQUIRE_OK (o.nameNew (made, "Tops"));
+    CHECK (o.undoCount() == steps + 1);
+    ORG_REQUIRE_OK (o.undo());
+    CHECK (o.node (made)->name == "Breaks");
+    // of two made one after the other, only the last
+    ORG_REQUIRE_OK (o.redo());
+    const auto first = make (o, NodeKind::folder, "New folder"), second = make (o, NodeKind::folder, "New folder");
+    const auto two = o.undoCount();
+    ORG_REQUIRE_OK (o.nameNew (first, "Kicks"));
+    CHECK (o.undoCount() == two + 1);
+    ORG_REQUIRE_OK (o.nameNew (second, "Snares"));
+    CHECK (o.undoCount() == two + 2);
+}
+
+TEST_CASE ("D-63, finding 3: a fault in the middle of naming changes nothing, neither the row nor its step", "[organisation][undo][d63]")
+{
+    OrgDb t (true, 0);
+    Organiser o (*t.db);
+    const auto before = make (o, NodeKind::folder, "Older");
+    const auto made = make (o, NodeKind::folder, "New folder");
+    const auto all = [&] { return orgtest::dumpTables (*t.db) + t.db->scalarText ("SELECT group_concat(id || payload_json || undone, ';') FROM command_journal"); };
+    const auto start = all();
+    const auto steps = o.undoCount();
+    // the row is written first, then the step: the second write fails
+    t.db->exec ("CREATE TRIGGER fault BEFORE UPDATE OF payload_json ON command_journal BEGIN SELECT RAISE (ABORT, 'disk full'); END");
+    CHECK_FALSE (o.nameNew (made, "Breaks").ok());
+    CHECK (all() == start);
+    t.db->exec ("DROP TRIGGER fault");
+    ORG_REQUIRE_OK (o.nameNew (made, "Breaks"));
+    CHECK (o.undoCount() == steps);
+    ORG_REQUIRE_OK (o.undo());
+    CHECK_FALSE (o.node (made).ok());
+    CHECK (o.node (before)->name == "Older");
+    ORG_REQUIRE_OK (o.redo());
+    CHECK (o.node (made)->name == "Breaks");
+}

@@ -341,7 +341,7 @@ void EditorHost::hostEvent (const W::Event& e)
     else if (e.name == "export") askExport();
     else if (e.name == "close") closeButtonPressed();
     else if (e.name == "audition") { showHonestly(); if (transportPlaying()) play (playingSlice, true); }   // A/B is heard at once
-    else if (e.name == "play") { if (e.a != 0) play(); else stopPlaying(); }
+    else if (e.name == "play") { if (e.a != 0 || soundTaken()) play(); else stopPlaying(); }
     else if (e.name == "play-slice") play ((int) e.a);
     else if (e.name == "stop") stopPlaying();
     else if (e.name == "loop") model.setLoop (e.a != 0);   // the app has one repeat setting; the button shows it (showTransport)
@@ -371,6 +371,20 @@ void EditorHost::stopPlaying()
     // next poll found Play still lit, and was taken as another Stop.
     stopTimer();
     playingClipId = 0;
+    showTransport();
+}
+
+bool EditorHost::keyPressed (const juce::KeyPress& k)
+{
+    if (! isSpace (k)) return juce::DocumentWindow::keyPressed (k);
+    spacePressed();
+    return true;
+}
+
+void EditorHost::spacePressed()
+{
+    if (std::exchange (spaceHeld, true) || window.placePicker().isVisible()) return;       // let go: pollMidi
+    if (renderPending || (transportPlaying() && ! soundTaken())) stopPlaying(); else play();
     showTransport();
 }
 
@@ -503,6 +517,7 @@ void EditorHost::play (int slice, bool keepPosition)
             safe->playingRecipe = rec;
             safe->playingOriginal = ! processed;
             safe->playingClipId = clip->sampleId;
+            safe->playedAtStops = stops;
             safe->playingSeconds = clip->sampleRate > 0 ? (double) clip->frames() / clip->sampleRate : 0;
             const char* what = processed ? "the sample editor: A, processed" : "the sample editor: B, the original";
             if (same) { ++safe->exchangesMade; safe->model.exchangeEditorClip (clip, safe->model.looping(), from, what); }
@@ -809,6 +824,7 @@ void EditorHost::startNote (int note, engine::ClipPtr clip)
 void EditorHost::pollMidi()
 {
     ++pollCount;
+    if (spaceHeld && ! window.keyIsDown (juce::KeyPress::spaceKey)) spaceHeld = false;
     // MIDI goes to the editor active last; another editor's notes are released when it stops being that
     const bool target = midiTarget == this;
     int held = 0;

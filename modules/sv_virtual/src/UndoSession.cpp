@@ -51,6 +51,12 @@ Result<void> UndoSession::organisation (const std::function<Result<void>()>& ope
     return r;
 }
 
+Result<void> UndoSession::nameNew (NodeId id, std::string_view name)
+{
+    const auto newest = nextUndoStep();
+    return newest && newest == org.undoTopId() && ! canRedo() ? org.nameNew (id, name) : org.rename (id, name);
+}
+
 void UndoSession::adoptOrganisationStep (std::int64_t journalId)
 {
     // As organisation(): a newer organisation step ends the other stack's redo history.
