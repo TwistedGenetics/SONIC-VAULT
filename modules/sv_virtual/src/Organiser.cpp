@@ -398,6 +398,7 @@ std::optional<NodeId> Organiser::findByUuid (std::string_view uuid) const
 // ---- recording -------------------------------------------------------------------------------------
 Result<void> Organiser::record (std::string label, const std::function<Result<void> (ChangeRecorder&)>& fn)
 {
+    unnamed.reset();
     if (batchRecorder)
     {
         // Inside batch(): the batch's transaction and recorder; this operation alone rolls back on an error.
@@ -726,6 +727,7 @@ Result<NodeId> Organiser::create (const NewNode& n)
             return {};
         });
         if (! r) return r.error();
+        unnamed = created;
         return created;
     }
     catch (const db::Error& e) { return fail (errc::database, e.what()); }
@@ -763,7 +765,7 @@ Result<void> Organiser::nameNew (NodeId id, std::string_view name)
     const auto info = node (id);
     if (! info) return info.error();
     if (info->name == name) return {};
-    if (batchRecorder || redoTopId() || info->kind == NodeKind::smartFolder) return rename (id, name);     // a smart folder's saved search has the name too
+    if (unnamed != id || batchRecorder || redoTopId() || info->kind == NodeKind::smartFolder) return rename (id, name);     // a smart folder's saved search has the name too
     auto cs = lastChange();
     if (! cs) return rename (id, name);
     try
@@ -779,6 +781,7 @@ Result<void> Organiser::nameNew (NodeId id, std::string_view name)
         if (cs->label == "New " + kind + " " + quote (info->name)) cs->label = "New " + kind + " " + quote (name);
         db.prepare ("UPDATE command_journal SET payload_json = ?1 WHERE id = ?2").bind (1, json::write (cs->toJson())).bind (2, *step).exec();
         t.commit();
+        unnamed.reset();                             // named: what is typed later is a step of its own
         return {};
     }
     catch (const db::Error& e) { return fail (errc::database, e.what()); }

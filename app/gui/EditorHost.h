@@ -35,6 +35,7 @@
 #include "EditorWindowA.h"
 #include "sv/editor/EditorDocument.h"
 #include "sv/editor/SaveAndAdd.h"
+#include "sv/editor/SavedState.h"
 #include "sv/editor/KeyboardAudition.h"
 #include "sv/virtual/Slices.h"
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -85,6 +86,15 @@ public:
     /** Play as the window's button does, or Stop when something sounds (D-62: the main window's strip, for an editor inside it). */
     void togglePlay();
     void stopPlaying();                  // Stop, and Play when lit: off at once
+    /** The space bar (R06-01), once nothing with the keyboard has used it: this editor's Play, or Stop while it plays. A key that is held down
+        repeats: that does nothing. Not while the list of places is open. */
+    void spacePressed();
+    static bool isSpace (const juce::KeyPress& k) { return k == juce::KeyPress (juce::KeyPress::spaceKey); }       // no other key with it
+    bool keyPressed (const juce::KeyPress&) override;
+    /** The Window menu (R06-02): the sample's name; and whether it has something unsaved, read now. */
+    juce::String menuName() const { return juce::String::fromUTF8 (doc->name().c_str()); }
+    /** The editor used last (it takes MIDI). */
+    bool usedLast() const { return midiTarget == this; }
     /** The person's choice, for editors opened from now on: a window of their own even where there is room. */
     static bool prefersWindow;
     std::function<void()> onPlacementChosen;                 // prefersWindow or windowPlace was changed by the person (the app keeps them)
@@ -115,7 +125,8 @@ public:
         `then (false)` after Cancel or a failed save. Without, `then (true)` at once. */
     void askToSave (std::function<void (bool proceed)> then);
     /** Before quitting: asks each editor with unsaved changes in turn (askToSave); `done (true)` when every
-        one may close, `done (false)` at the first Cancel (rule 4: the user's work wins). */
+        one may close, `done (false)` at the first Cancel (rule 4: the user's work wins). D-63: each editor is looked at again after every
+        answer, against the library as it is then; none is asked twice. */
     static void confirmQuit (std::vector<juce::Component::SafePointer<EditorHost>> editors, std::function<void (bool quit)> done);
 
     std::int64_t sampleId() const { return doc->source().sampleId; }
@@ -204,7 +215,10 @@ public:
     static constexpr std::size_t keyClipBudget = 256u << 20;
 
     // ---- D-40: slices ------------------------------------------------------------------------------
-    /** Unsaved changes: the recipe, or the slice markers. */
+    /** Unsaved changes: the recipe, or the slice markers. D-63: read from the library now (sv/editor/SavedState.h), never from what was read
+        or saved before. Not saved: neither this window's edited sample nor one that Save & Add made from here has exactly this recipe and these
+        markers, or the library cannot be read; or the last Save & Add was of exactly this edit and has been undone. An original with nothing edited
+        has nothing to save. */
     bool unsaved() const;
     /** Saves the recipe (when changed) and the slice markers, with new versions of the made slices whose
         markers changed, without asking (the window's Save asks first about those and about stored markers
@@ -249,11 +263,17 @@ private:
     // D-61
     struct DockView final : juce::Component
     {
-        explicit DockView (editor::gui::EditorWindowA& w) : content (w) { addAndMakeVisible (w); setWantsKeyboardFocus (true); }
+        DockView (editor::gui::EditorWindowA& w, EditorHost& h) : content (w), host (h) { addAndMakeVisible (w); setWantsKeyboardFocus (true); }
         void resized() override { content.setBounds (getLocalBounds()); }
         bool keyPressed (const juce::KeyPress& k) override;
         editor::gui::EditorWindowA& content;
+        EditorHost& host;
     };
+    bool spaceHeld = false;
+    /** Every sound was ended since this one began (an editor opened or came forward). Until the engine's next block and this window's next look
+        Play is still lit; a click on it, or Space, then means Play, not Stop (D-63; seen as a failure of the 019 self-test). */
+    bool soundTaken() const { return ! renderPending && playingClipId != 0 && playedAtStops != model.everySoundStops(); }
+    std::uint64_t playedAtStops = 0;
     void globalFocusChanged (juce::Component* focused) override;
     void showPlacement();
     void connectSaveAndAdd();
@@ -267,6 +287,13 @@ private:
     void watchOrganisation();            // folders, versions or undo changed in the main window
     editor::SaveAndAddRequest addRequest();
     bool addedIsLastStep() const;
+    bool addedThere() const;             // what the last Save & Add put in the folder is there (read now)
+    // D-63: the library as it is now. Every way out of the editor goes through unsaved(); the half-second look serves the display only.
+    editor::InLibrary ownInLibrary() const;      // this window's edited sample against what the window shows
+    void takeSavedState();               // the session's "saved" is the library's: another version, or none
+    void holdEdit();                     // before a question: what is shown stays, also markers whose saving was undone
+    std::string unsavedText() const;
+    static void askEach (std::vector<std::pair<juce::Component::SafePointer<EditorHost>, bool>> editors, std::function<void (bool)> done);   // second: asked already
     void leaveDock();                    // out of the main window, not shown anywhere yet
     std::vector<std::int64_t> markerFrames() const;
     EditorDock dock;
@@ -279,9 +306,13 @@ private:
     std::optional<virt::Destination> to;
     editor::gui::SaveAndAddSection::Place toShown;
     std::optional<editor::gui::SaveAndAddSection::State::Done> done;
-    struct Added { std::string recipeHash; std::vector<std::int64_t> markers; std::int64_t virtualId = 0; std::int64_t node = 0; virt::ItemRef item;
-                   std::optional<std::int64_t> step; std::string stepLabel; };
-    std::optional<Added> added;          // the last Save & Add
+    struct Added { std::int64_t virtualId = 0; std::int64_t node = 0; virt::ItemRef item;
+                   std::optional<std::int64_t> step; std::string stepLabel; std::int64_t itemId = 0; std::string uuid;
+                   std::string recipeHash; std::vector<std::int64_t> markers; };      // the edit it was; never a proof that it is saved
+    std::optional<Added> added;          // the last Save & Add, also when it is undone: Redo brings the same one back
+    std::vector<std::pair<std::int64_t, std::string>> kept;   // the edited samples Save & Add made from here: id and uuid; whether they are there is asked
+    bool addedShown = false, unsavedShown = false;
+    std::uint64_t changesSeen = 0;
     std::vector<editor::gui::EditorWindowA::Content::Variation> variations;
     std::int64_t organisationSeen = -1;
     int addShows = 0, polls10 = 0;

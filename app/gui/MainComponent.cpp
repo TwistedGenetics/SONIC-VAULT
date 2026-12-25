@@ -602,7 +602,7 @@ bool MainComponent::keyPressed (const juce::KeyPress& k)
         && (sidebar.hasKeyboardFocus (true) || (groups && groups->hasKeyboardFocus (true)) || inspectorPanel.hasKeyboardFocus (true) || ! activeBrowser().isVisible())) return false;
     if (k == juce::KeyPress (juce::KeyPress::upKey, juce::ModifierKeys::commandModifier, 0) && groups) return pathOf (model.activeList()).goUp();   // as in the Finder
     // D-62: an editor lies over the lists. A key must not choose or play what is hidden behind it; Space is the strip's Play and Stop.
-    if (editor != nullptr) { if (k != juce::KeyPress (juce::KeyPress::spaceKey)) return false; model.togglePlay(); return true; }
+    if (editor != nullptr) { if (k != juce::KeyPress (juce::KeyPress::spaceKey)) return false; if (onSpaceForEditor) onSpaceForEditor(); return true; }
     return activeBrowser().keyPressed (k);
 }
 

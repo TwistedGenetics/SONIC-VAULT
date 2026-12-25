@@ -1,0 +1,63 @@
+2026-12-24T22:03:11.451Z [info] scan started (incremental): libraries added
+2026-12-24T22:03:12.475Z [info] scan finished: libraries added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 33.3 ms, p95 35.2 ms, max 48.4 ms over 28 ticks; 0 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+ok    (Next Track > Breaks)
+ok    docked: nothing edited, Quit: no question (it quits)
+ok    docked: nothing edited, Quit: the button Cancel
+ok    docked: (the pitch box dragged by 3 semitones)
+ok    docked: an edit that was never saved, Quit: it asks (asked)
+ok    docked: an edit that was never saved, Quit: Cancel keeps the app
+ok    docked: (Save & Add: "Amen one" is in Breaks)
+ok    docked: Save & Add, Quit: no question (it quits)
+ok    docked: Save & Add, Quit: the button Cancel
+FAIL  docked: Save & Add undone, Quit at once: it asks (it quits)
+FAIL  docked: Save & Add undone, Quit at once: the button Cancel
+ok    docked: after Cancel the edit is still in the editor, and nothing was written
+FAIL  docked: and the editor says that it is not saved
+FAIL  docked: redone, Quit at once: no question (asked)
+ok    docked: redone, Quit at once: Cancel keeps the app
+FAIL  docked: waited 15 s for the title without that mark: it is saved again
+FAIL  docked: undone and redone twice, Quit at once: no question (asked)
+ok    docked: undone and redone twice, Quit at once: Cancel keeps the app
+ok    docked: undone, redone and undone, Quit at once: it asks (asked)
+ok    docked: undone, redone and undone, Quit at once: Don't Save lets it quit
+ok    docked: Don't Save writes nothing: 0 edited samples, 1 with the deleted ones
+ok    docked: the same a second later: it asks (asked)
+ok    docked: the same a second later: Cancel keeps the app
+ok    docked: undone, then the editor's Close at once: it asks
+ok    docked: undone, Quit at once: it asks (asked)
+ok    docked: undone, Quit at once: Save lets it quit
+ok    docked: Save writes one edited sample with exactly this recipe, and nothing else: 1, 2
+ok    docked: saved, Quit: no question (it quits)
+ok    docked: saved, Quit: the button Cancel
+ok    docked: the earlier one redone beside it, Quit at once: no question (it quits)
+ok    docked: the earlier one redone beside it, Quit at once: the button Cancel
+ok    docked: both are there
+ok    docked: (the pitch box dragged by 1 semitones)
+ok    docked: edited after saving, Quit: it asks (asked)
+ok    docked: edited after saving, Quit: Cancel keeps the app
+ok    docked: taken back in the editor, Quit: no question (it quits)
+ok    docked: taken back in the editor, Quit: the button Cancel
+ok    docked: (the pitch box dragged by 2 semitones)
+ok    docked: (Save & Add: "Amen early" is in Breaks)
+ok    docked: (the pitch box dragged by 2 semitones)
+ok    docked: (Save & Add: "Amen late" is in Breaks)
+FAIL  docked: two saved, back at the first of them, Quit: no question (asked)
+ok    docked: two saved, back at the first of them, Quit: Cancel keeps the app
+FAIL  docked: at the second, that one undone, Quit at once: it asks (it quits)
+FAIL  docked: at the second, that one undone, Quit at once: the button Cancel
+ok    docked: (the pitch box dragged by 3 semitones)
+ok    docked: (the pitch box dragged by 5 semitones)
+ok    docked: (Save & Add: "Amen two" is in Breaks)
+ok    docked: (undone, and the other editor's edit saved under the same name: step 4 again, Save & Add “Amen two” to “Next Track › Breaks”)
+FAIL  docked: the same step number and label for another edit, Quit at once: it asks (it quits)
+FAIL  docked: the same step number and label for another edit, Quit at once: the button Don't Save
+FAIL  docked: the same a second later: it asks (it quits)
+FAIL  docked: the same a second later: the button Cancel
+ok    docked: Cancel keeps both editors
+FAIL  docked: only the one whose step was undone is not saved
+FAIL  docked: its own Close asks
+ok    docked: its Undo never takes back the other editor's step
+Segmentation fault

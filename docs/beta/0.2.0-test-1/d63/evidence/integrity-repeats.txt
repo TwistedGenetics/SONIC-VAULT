@@ -1,0 +1,29 @@
+mine editor-fixes 1 rc=0 ok=99 FAIL=0   load 1.10
+mine save-add 1 rc=0 ok=193 FAIL=0 5,000 folders: the list opens in 47.8 ms  load 0.79
+mine editor-fixes 2 rc=0 ok=99 FAIL=0   load 0.86
+mine save-add 2 rc=0 ok=193 FAIL=0 5,000 folders: the list opens in 39.3 ms  load 0.57
+mine editor-fixes 3 rc=0 ok=99 FAIL=0   load 0.77
+mine save-add 3 rc=0 ok=193 FAIL=0 5,000 folders: the list opens in 44.2 ms  load 0.76
+mine editor-fixes 4 rc=0 ok=99 FAIL=0   load 0.77
+mine save-add 4 rc=0 ok=193 FAIL=0 5,000 folders: the list opens in 42.2 ms  load 1.02
+mine editor-fixes 5 rc=0 ok=99 FAIL=0   load 1.01
+mine save-add 5 rc=0 ok=193 FAIL=0 5,000 folders: the list opens in 41.1 ms  load 0.97
+mine editor-fixes 6 rc=0 ok=99 FAIL=0   load 0.99
+mine save-add 6 rc=0 ok=193 FAIL=0 5,000 folders: the list opens in 44.3 ms  load 0.80
+control editor-fixes 1 rc=0 ok=99 FAIL=0   load 1.01
+control save-add 1 rc=0 ok=193 FAIL=0 5,000 folders: the list opens in 44.0 ms  load 0.95
+control editor-fixes 2 rc=1 ok=98 FAIL=2   load 0.98
+FAIL  waited 10 s for: the first editor to play again
+FAIL  019: another sample's editor shows Play off while the first one plays
+control save-add 2 rc=1 ok=192 FAIL=1 5,000 folders: the list opens in 64.5 ms  load 0.86
+FAIL  no step of it takes 50 ms (this machine, this build)
+control editor-fixes 3 rc=0 ok=99 FAIL=0   load 0.91
+control save-add 3 rc=1 ok=192 FAIL=1 5,000 folders: the list opens in 99.8 ms  load 0.75
+FAIL  no step of it takes 50 ms (this machine, this build)
+control editor-fixes 4 rc=0 ok=99 FAIL=0   load 0.76
+control save-add 4 rc=0 ok=193 FAIL=0 5,000 folders: the list opens in 42.9 ms  load 0.68
+control editor-fixes 5 rc=0 ok=99 FAIL=0   load 0.65
+control save-add 5 rc=0 ok=193 FAIL=0 5,000 folders: the list opens in 38.9 ms  load 0.80
+control editor-fixes 6 rc=0 ok=99 FAIL=0   load 0.73
+control save-add 6 rc=1 ok=192 FAIL=1 5,000 folders: the list opens in 69.4 ms  load 0.92
+FAIL  no step of it takes 50 ms (this machine, this build)

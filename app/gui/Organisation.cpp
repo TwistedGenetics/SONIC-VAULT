@@ -156,6 +156,7 @@ void OrgButton::paintButton (juce::Graphics& g, bool over, bool down)
     g.fillRoundedRectangle (r, 7);
     g.setColour (primaryStyle ? t.colour (C::sel) : dangerStyle ? t.colour (C::coral) : t.colour (C::line));
     g.drawRoundedRectangle (r, 7, 1);
+    if (byTab && hasKeyboardFocus (false)) { g.setColour (t.colour (C::focus)); g.drawRoundedRectangle (r.reduced (1.5f), 6, 2); }
     const auto ink = ! on ? t.colour (C::ink3) : primaryStyle ? t.colour (C::selInk) : dangerStyle ? t.colour (C::dangerInk) : t.colour (C::ink);
     if (remove)
     {
@@ -430,6 +431,7 @@ bool OrgMenu::keyPressed (const juce::KeyPress& k)
 OrgDialog::OrgDialog (Setup s) : setup (std::move (s)), confirm (setup.confirm, {}, ! setup.danger)
 {
     setWantsKeyboardFocus (true);
+    setFocusContainerType (FocusContainerType::keyboardFocusContainer);           // D-63: Tab and Shift-Tab stay in the question
     if (setup.danger) confirm.dangerStyle = true;
     if (setup.textField)
     {
@@ -466,7 +468,7 @@ void OrgDialog::keepKeyboard()
 {
     juce::MessageManager::callAsync ([self = juce::Component::SafePointer<OrgDialog> (this)]
     {
-        if (self == nullptr || ! self->isShowing()) return;
+        if (self == nullptr || ! self->isShowing() || ! self->inFront()) return;
         auto* peer = self->getPeer();
         if (peer == nullptr || ! peer->isFocused()) return;
         if (const auto* has = juce::Component::getCurrentlyFocusedComponent(); has != nullptr && ! has->isParentOf (self.getComponent())) return;
@@ -475,6 +477,17 @@ void OrgDialog::keepKeyboard()
         self->field.grabKeyboardFocus();
         if (selected.isEmpty()) self->field.setCaretPosition (caret); else self->field.setHighlightedRegion (selected);
     });
+}
+
+/** D-63: no other question lies over it, in this window or as one of the app's own. */
+bool OrgDialog::inFront() const
+{
+    if (juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0) return false;
+    const auto* in = getParentComponent();
+    if (in == nullptr) return false;
+    for (int i = in->getIndexOfChildComponent (this) + 1; i < in->getNumChildComponents(); ++i)
+        if (const auto* over = in->getChildComponent (i); over->isVisible() && over->getBounds().intersects (box())) return false;
+    return true;
 }
 
 void OrgDialog::close()
@@ -524,6 +537,9 @@ void OrgDialog::paint (juce::Graphics& g)
 bool OrgDialog::keyPressed (const juce::KeyPress& k)
 {
     if (k == juce::KeyPress::escapeKey) { auto f = setup.onCancel; close(); if (f) f(); return true; }
+    if (k.isKeyCode (juce::KeyPress::tabKey))                                       // D-63: every other key ends here, and with them Tab did
+        if (auto* has = juce::Component::getCurrentlyFocusedComponent(); has != nullptr && (has == this || isParentOf (has)))
+            has->moveKeyboardFocusToSibling (! k.getModifiers().isShiftDown());
     return true;
 }
 

@@ -133,6 +133,16 @@ Result<void> EditorDocument::reloadVersions()
     return {};
 }
 
+void EditorDocument::readAgain()
+{
+    if (! current) return;
+    auto rec = store.virtualSample (current->id);
+    auto v = store.versions (current->id);
+    if (! rec || ! v || rec->uuid != current->uuid) return;
+    current = *std::move (rec);
+    saved = *std::move (v);
+}
+
 std::string EditorDocument::name() const
 {
     if (current) return current->name;

@@ -49,6 +49,9 @@ public:
         other steps stays. */
     void otherStepsDropped (const std::vector<std::size_t>& undoSteps, const std::vector<std::size_t>& redoSteps);
     /** Runs an organisation operation; when it recorded a step, that step becomes the newest. */
+    /** The name typed for a node just made, to be run inside organisation(): it joins the step that made it (Organiser::nameNew) only while that
+        is the newest step of all and there is nothing to redo, of either kind; else it is a step of its own, and Undo takes it back first. */
+    Result<void> nameNew (NodeId id, std::string_view name);
     Result<void> organisation (const std::function<Result<void>()>& operation);
     /** A step recorded in this session through another Organiser on the same database (a restore
         on a background connection): adopt it by its journal id. */

@@ -89,6 +89,7 @@ bool EditorHost::DockView::keyPressed (const juce::KeyPress& k)
 {
     // Keys the editor has no use for must not reach the lists that lie hidden behind it. The app's own shortcuts still do, but for
     // Command-E, which would open what is selected back there.
+    if (isSpace (k)) { host.spacePressed(); return true; }      // R06-01
     const auto mods = k.getModifiers();
     return ! mods.isCommandDown() || k.getKeyCode() == 'E' || k.getKeyCode() == 'e';
 }
@@ -117,7 +118,7 @@ void EditorHost::setDocked (bool inside)
     {
         const juce::ScopedValueSetter<bool> own (placing, true);
         clearContentComponent();
-        dockView = std::make_unique<DockView> (window);
+        dockView = std::make_unique<DockView> (window, *this);
         setVisible (false);
         dock.show (dockView.get());
         dockView->setVisible (true);
@@ -153,7 +154,7 @@ void EditorHost::enter()
 void EditorHost::bringForward()
 {
     model.stopBrowserSound();            // D-62
-    if (! docked()) { toFront (true); return; }
+    if (! docked()) { if (isMinimised()) setMinimised (false); toFront (true); return; }
     if (auto* top = dockView->getTopLevelComponent()) top->toFront (true);
     window.grabKeyboardFocus();
 }
@@ -290,7 +291,7 @@ void EditorHost::connectSaveAndAdd()
     s.onUndo = [this] { undoSaveAndAdd(); };
     s.onShow = [this]
     {
-        if (! added || ! onShowThere) return;
+        if (! addedThere() || ! onShowThere) return;
         const auto show = [f = onShowThere, node = added->node, item = added->item] { f (node, item); };
         if (! docked()) { show(); return; }
         // inside the main window the editor lies over the list that is to be shown: it closes, asking first as Close does
@@ -329,7 +330,7 @@ void EditorHost::connectSaveAndAdd()
             if (auto why = saveAndAddNow()) { done = Section::State::Done { *why, true }; showSaveAndAdd(); }
     };
     p.onClosed = [this, closed = p.onClosed] { saveOnCreate = false; if (closed) closed(); };
-    window.onOpenVariation = [this] (std::int64_t id) { watchOrganisation(); if (onOpenVariation) onOpenVariation (id, ! unsaved()); };
+    window.onOpenVariation = [this] (std::int64_t id) { if (onOpenVariation) onOpenVariation (id, ! unsaved()); };
     window.onPlacement = [this]
     {
         prefersWindow = docked();
@@ -342,6 +343,7 @@ void EditorHost::connectSaveAndAdd()
         for (const auto& d : *recent) if (d.holdsItems) { setPlace ({ d.id, std::nullopt }); break; }
     s.setName (freeName (doc->virtualSample() ? doc->name() : doc->name() + "_edit"));
     organisationSeen = model.organisation().undoTopId().value_or (0);
+    changesSeen = model.changes();
     showSaveAndAdd();
 }
 
@@ -463,7 +465,22 @@ void EditorHost::showSaveAndAdd()
 
 bool EditorHost::addedIsLastStep() const
 {
-    return added && added->step && model.organisation().undoTopId() == added->step && model.undoLabel() == added->stepLabel;
+    // number and label are given again after an undo: what the step made must be there too (D-63)
+    return added && added->step && model.organisation().undoTopId() == added->step && model.undoLabel() == added->stepLabel && addedThere();
+}
+
+bool EditorHost::addedThere() const
+{
+    if (! added) return false;
+    if (added->itemId == 0) return true;                 // the original was in the folder before: nothing was made
+    try
+    {
+        auto s = model.database().prepare ("SELECT 1 FROM collection_items i LEFT JOIN virtual_samples v ON v.id = i.virtual_id WHERE i.id = ?1"
+                                           " AND ((?2 <> 0 AND i.virtual_id = ?2 AND v.uuid = ?3 AND v.trashed_at IS NULL) OR (?2 = 0 AND i.sample_id = ?4))");
+        s.bind (1, added->itemId).bind (2, added->virtualId).bind (3, added->uuid).bind (4, doc->source().sampleId);
+        return s.step();
+    }
+    catch (const std::exception&) { return false; }
 }
 
 void EditorHost::showSaveAndAddSoon()
@@ -505,19 +522,23 @@ std::optional<std::string> EditorHost::saveAndAddNow()
     if (! ok || ! out) return why.empty() ? model.writesBlocked().value_or ("It was refused.") : why;
     setPlace ({ out->node, std::nullopt });              // a folder just made is the place now
     Added a;
-    a.recipeHash = doc->controller().session().recipeHash();
-    a.markers = markerFrames();
     a.node = out->node.value;
     a.virtualId = out->variation ? out->variation->id : 0;
     a.item = out->variation ? virt::ItemRef { virt::ItemRef::Kind::virtualSample, out->variation->id } : virt::ItemRef { virt::ItemRef::Kind::sample, rq.sourceSampleId };
     a.step = model.organisation().undoTopId();
     a.stepLabel = model.undoLabel();
+    a.itemId = out->itemId;
+    a.recipeHash = doc->controller().session().recipeHash();
+    a.markers = markerFrames();
+    if (out->variation) { a.uuid = out->variation->uuid; kept.emplace_back (out->variation->id, out->variation->uuid); }
     added = a;
+    addedShown = true;
     const auto where = (toShown.path.empty() ? "" : toShown.path + " \u203a ") + toShown.name;
     done = Section::State::Done { (plan->addsOriginal ? "Added the original to " : "Saved " + inQuotes (rq.name) + " in ") + where + ".", false, true, out->itemId != 0 };
     readVariations();
     if (! plan->addsOriginal) window.saveAndAdd().setName (freeName (name));
     organisationSeen = a.step.value_or (0);
+    changesSeen = model.changes();
     showIdentity();
     showSaveAndAdd();
     return std::nullopt;
@@ -529,7 +550,6 @@ void EditorHost::undoSaveAndAdd()
     const auto step = added->step;
     model.undo();
     if (model.organisation().undoTopId() == step) return;       // refused; the main window's status says why
-    added.reset();
     watchOrganisation();
     done = Section::State::Done { "Undone. The folder is as it was; the edit is still here." };
     showSaveAndAdd();
@@ -538,11 +558,13 @@ void EditorHost::undoSaveAndAdd()
 void EditorHost::watchOrganisation()
 {
     const auto now = model.organisation().undoTopId().value_or (0);
-    // A step undone and another one made between two looks can have the same number: then the last Save & Add is no longer there, and an
-    // editor that went on taking its edit for saved would close without asking (found by the self-test, D-62).
-    const bool another = added && added->step == now && model.undoLabel() != added->stepLabel;
-    if (now == organisationSeen && ! another) return;
+    // For the display only: whether something is saved is asked where it is needed (unsaved(), D-63).
+    const bool there = addedThere();
+    if (now == organisationSeen && changesSeen == model.changes() && there == addedShown && unsaved() == unsavedShown) return;
     organisationSeen = now;
+    changesSeen = model.changes();
+    doc->readAgain();                                                         // renamed in the main window, or another version
+    takeSavedState();
     readVariations();
     if (to)
     {
@@ -551,11 +573,7 @@ void EditorHost::watchOrganisation()
         else setPlace (*to);                                                  // renamed or moved
     }
     if (docked()) refreshSliceLinks();
-    if (added && added->virtualId != 0 && std::none_of (variations.begin(), variations.end(), [&] (const auto& v) { return v.id == added->virtualId; }))
-    {
-        added.reset();
-        done.reset();
-    }
+    if (there != std::exchange (addedShown, there)) done.reset();        // undone or redone: what the section said is no longer so
     showIdentity();
     showSaveAndAdd();
 }
