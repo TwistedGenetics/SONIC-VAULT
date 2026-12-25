@@ -74,7 +74,7 @@ The runs differ by as much as the versions do. The 0.5 ms recorded for `1c54aa3e
 
 These ran on `838cec7d`. Pack and Groups at the large size and the gallery ran again on `eac63a70` (plus as lines, one shorter line in the report); export, Save & Add and the small size did not.
 
-ctest, tests of this stream's modules: 193 run, none failed, on `838cec7d`; repeated on `eac63a70`: running when this was written.
+ctest, tests of this stream's modules: 193 selected on `838cec7d` and 347 (a wider selection) on `eac63a70`; none failed, 2 of them skipped.
 
 **Skipped, as before:** 492 "a real read-only destination is refused" and 562 "disk full on a real volume" (they need a user who is not root and a real small volume).
 **Not run here:** the whole suite (the lead runs it on the joint tree), the other app self-tests, the comparison with the reference pictures.
