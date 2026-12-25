@@ -4,11 +4,11 @@ left -22.10 dBFS, right -20.57, middle -24.28, side -24.28; side against middle 
 200 %: highest sample 0.7051 (-3.03 dBFS), level of the two channels -17.29 dBFS
 as wanted
 ok    the truly wide sound is there (tests/dsp/width/run_entry_selftest.sh makes it)
-2026-12-24T23:46:09.156Z [info] scan started (incremental): libraries added
-2026-12-24T23:46:15.021Z [info] scan finished: libraries added
-UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 33.2 ms, p95 34.4 ms, max 85.3 ms over 168 ticks; 1 over 83 ms
-Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
-Audition request to play command (decode and convert, or cache hit): no auditions yet
+2026-12-25T00:23:58.331Z [info] scan started (incremental): libraries added
+2026-12-25T00:24:04.438Z [info] scan finished: libraries added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 33.3 ms, p95 34.1 ms, max 56.5 ms over 179 ticks; 0 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): p50 12.4 ms, p95 12.4 ms, max 12.4 ms over 1 auditions
+Audition request to play command (decode and convert, or cache hit): p50 1.2 ms, p95 1.2 ms over 1 auditions
 HEARD docked: docked-list: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
 ok    docked: a click in the list plays the original
 ok    docked: the editor is where this part of the test wants it
@@ -93,21 +93,21 @@ ok    docked: the first editor stays, with what is not saved
 ok    docked: and nothing plays
 ok    docked: Open Original is there
 ok    docked: with nothing edited yet, Open Original opens no third one
-the keyboard: app active, window not focused; app active, window focused after 29 ms
+the keyboard: app active, window not focused; app active, window focused after 26 ms
 ok    docked: Locate Original is there
 ok    docked: Locate Original: chosen in the library's list, whatever was searched for: Other Tones.wav
 ok    docked: its row is in view
 ok    docked: the editor stays open, with what is not saved
 ok    docked: it is not played
 ok    docked: the editor is in a window of its own, so that the list is seen
-the keyboard: app active, window not focused; app active, window focused after 21 ms
+the keyboard: app active, window not focused; app active, window focused after 22 ms
 ok    docked: Reveal Original is there
 ok    docked: Reveal Original in Finder asks for the original file
 ok    docked: Reveal Original is there
 ok    docked: a file that is gone is not looked for in vain: Other Tones.wav was not found where the library expects it. Rescan the library.
 rendered original-missing-docked.png
 ok    docked: Open Original is there
-2026-12-24T23:47:07.568Z [warning] the sample editor could not open sample 10 (read_error): cannot read the file's size and modification time: /home/claude/keep/d63/width/g3/big/library/Other Tones.wav
+2026-12-25T00:24:57.141Z [warning] the sample editor could not open sample 10 (read_error): cannot read the file's size and modification time: /home/claude/keep/d63/width/g4/big/library/Other Tones.wav
 ok    docked: Open Original says that it cannot, and why
 ok    docked: and the edit stays
 ok    docked: a file that has changed since is never called unchanged: Source read-only · has changed
@@ -154,7 +154,7 @@ ok    independent left and right, docked: wide-docked-A: the device got the soun
 ok    independent left and right, docked: wide-docked-A: left and right are the same, sample for sample (by 0.000000 at most)
 ok    independent left and right, docked: the width box takes 200 %
 ok    independent left and right, docked: wide-docked-sweep: the device got the sound
-ok    independent left and right, docked: wide-docked-sweep: left and right differ (by 0.963151 at most)
+ok    independent left and right, docked: wide-docked-sweep: left and right differ (by 0.902954 at most)
 ok    independent left and right, docked: the sweep ends at 0 %
 ok    independent left and right, docked: the width box takes 200 %
 ok    independent left and right, docked: the width box takes 100 %
@@ -164,7 +164,7 @@ ok    independent left and right, docked: and in the report
 ok    independent left and right, docked: the sound goes on
 rendered wide-docked-mono-output.png
 ok    independent left and right, docked: wide-docked-two-channels-again: the device got the sound
-ok    independent left and right, docked: wide-docked-two-channels-again: left and right differ (by 0.459443 at most)
+ok    independent left and right, docked: wide-docked-two-channels-again: left and right differ (by 0.461613 at most)
 ok    independent left and right, docked: wide-docked-stopped: the device got silence
 ok    notice, docked: Twin Channels.wav: without a width nothing is measured and nothing said
 ok    notice, docked: the edit has a stereo width
@@ -316,7 +316,7 @@ ok    own window: the first editor stays, with what is not saved
 ok    own window: and nothing plays
 ok    own window: Open Original is there
 ok    own window: with nothing edited yet, Open Original opens no third one
-the keyboard: app active, window not focused; app active, window focused after 90 ms
+the keyboard: app active, window not focused; app active, window focused after 115 ms
 ok    own window: Locate Original is there
 ok    own window: Locate Original: chosen in the library's list, whatever was searched for: Other Tones.wav
 ok    own window: its row is in view
@@ -330,7 +330,7 @@ ok    own window: Reveal Original is there
 ok    own window: a file that is gone is not looked for in vain: Other Tones.wav was not found where the library expects it. Rescan the library.
 rendered original-missing-window.png
 ok    own window: Open Original is there
-2026-12-24T23:49:30.635Z [warning] the sample editor could not open sample 10 (read_error): cannot read the file's size and modification time: /home/claude/keep/d63/width/g3/big/library/Other Tones.wav
+2026-12-25T00:27:21.450Z [warning] the sample editor could not open sample 10 (read_error): cannot read the file's size and modification time: /home/claude/keep/d63/width/g4/big/library/Other Tones.wav
 ok    own window: Open Original says that it cannot, and why
 ok    own window: and the edit stays
 ok    own window: a file that has changed since is never called unchanged: Source read-only · has changed
@@ -377,7 +377,7 @@ ok    independent left and right, own window: wide-window-A: the device got the 
 ok    independent left and right, own window: wide-window-A: left and right are the same, sample for sample (by 0.000000 at most)
 ok    independent left and right, own window: the width box takes 200 %
 ok    independent left and right, own window: wide-window-sweep: the device got the sound
-ok    independent left and right, own window: wide-window-sweep: left and right differ (by 0.923226 at most)
+ok    independent left and right, own window: wide-window-sweep: left and right differ (by 0.963151 at most)
 ok    independent left and right, own window: the sweep ends at 0 %
 ok    independent left and right, own window: the width box takes 200 %
 ok    independent left and right, own window: the width box takes 100 %
@@ -387,7 +387,7 @@ ok    independent left and right, own window: and in the report
 ok    independent left and right, own window: the sound goes on
 rendered wide-window-mono-output.png
 ok    independent left and right, own window: wide-window-two-channels-again: the device got the sound
-ok    independent left and right, own window: wide-window-two-channels-again: left and right differ (by 0.459443 at most)
+ok    independent left and right, own window: wide-window-two-channels-again: left and right differ (by 0.601969 at most)
 ok    independent left and right, own window: wide-window-stopped: the device got silence
 ok    notice, own window: Twin Channels.wav: without a width nothing is measured and nothing said
 ok    notice, own window: the edit has a stereo width
@@ -650,14 +650,16 @@ PASS wide-docked-A: the middle is the file's: largest difference 0.0e+00
 PASS wide-docked-A: side 0.0000 % of the file's; largest difference 0.0e+00
 PASS wide-docked-A: left and right are the same, sample for sample
 PASS wide-docked-A: highest sample 0.3233: nothing clips
-PASS wide-docked-sweep: the middle is the file's: largest difference 9.7e-08
-PASS wide-docked-sweep: 38 steps, never back: [200, 195, 190, 185, 180, 175, 170, 165, 160, 155, 150, 145, 140, 135, 130, 125, 120, 110, 105, 100, 95, 90, 85, 80, 75, 70, 65, 60, 50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 0] %; beyond what 0 to 200 % can give: 0.0e+00
-FAIL wide-docked-to-one-channel: one channel gets (L + R) / 2 of the file: largest difference 3.0e-01 (level -23.18 dBFS)
+PASS wide-docked-sweep: the middle is the file's: largest difference 8.9e-08
+PASS wide-docked-sweep: 40 steps, never back: [200, 195, 190, 185, 180, 175, 170, 165, 160, 155, 150, 145, 140, 135, 130, 125, 120, 115, 110, 105, 100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 0] %; beyond what 0 to 200 % can give: 0.0e+00
+PASS wide-docked-to-one-channel: from the sound alone one channel begins between frame 24064 and 24064; the device's own word: 24064
+      wide-docked-to-one-channel: read as one channel from its beginning, as this script once did, the capture is off by 0.3010; the file's own side before the change reaches 0.3010
+PASS wide-docked-to-one-channel: one channel gets (L + R) / 2 of the file: largest difference 0.0e+00 (level -23.28 dBFS)
 PASS wide-docked-to-one-channel: the number of channels changed while it was kept
-PASS wide-docked-to-one-channel: two channels until frame 24064, then one: same place, largest step 0.0991 (the sound's own 0.1047)
+PASS wide-docked-to-one-channel: two channels until frame 24064, then one: same place, largest step 0.1047 (the sound's own 0.1047)
 PASS wide-docked-two-channels-again: the middle is the file's: largest difference 1.1e-09
 PASS wide-docked-two-channels-again: side 100.0000 % of the file's, +0.0000 dB; largest difference 1.1e-09
-PASS wide-docked-two-channels-again: highest sample 0.4072: nothing clips
+PASS wide-docked-two-channels-again: highest sample 0.4075: nothing clips
 PASS wide-docked-stopped: silence
 PASS wide-window-0: the middle is the file's: largest difference 1.1e-09
 PASS wide-window-0: side 0.0000 % of the file's; largest difference 0.0e+00
@@ -680,14 +682,16 @@ PASS wide-window-A: the middle is the file's: largest difference 0.0e+00
 PASS wide-window-A: side 0.0000 % of the file's; largest difference 0.0e+00
 PASS wide-window-A: left and right are the same, sample for sample
 PASS wide-window-A: highest sample 0.3233: nothing clips
-PASS wide-window-sweep: the middle is the file's: largest difference 7.1e-08
-PASS wide-window-sweep: 32 steps, never back: [200, 195, 190, 185, 180, 175, 170, 160, 155, 150, 140, 135, 130, 125, 115, 110, 100, 95, 90, 80, 75, 70, 60, 55, 50, 45, 40, 35, 30, 20, 15, 5, 0] %; beyond what 0 to 200 % can give: 0.0e+00
-FAIL wide-window-to-one-channel: one channel gets (L + R) / 2 of the file: largest difference 4.5e-01 (level -23.14 dBFS)
+PASS wide-window-sweep: the middle is the file's: largest difference 6.7e-08
+PASS wide-window-sweep: 22 steps, never back: [200, 190, 180, 170, 160, 150, 140, 130, 120, 110, 100, 90, 80, 70, 60, 50, 40, 35, 30, 20, 10, 5, 0] %; beyond what 0 to 200 % can give: 1.1e-09
+PASS wide-window-to-one-channel: from the sound alone one channel begins between frame 24064 and 24064; the device's own word: 24064
+      wide-window-to-one-channel: read as one channel from its beginning, as this script once did, the capture is off by 0.2042; the file's own side before the change reaches 0.2042
+PASS wide-window-to-one-channel: one channel gets (L + R) / 2 of the file: largest difference 0.0e+00 (level -24.26 dBFS)
 PASS wide-window-to-one-channel: the number of channels changed while it was kept
-PASS wide-window-to-one-channel: two channels until frame 24064, then one: same place, largest step 0.1047 (the sound's own 0.1047)
-PASS wide-window-two-channels-again: the middle is the file's: largest difference 1.1e-09
-PASS wide-window-two-channels-again: side 100.0000 % of the file's, +0.0000 dB; largest difference 1.1e-09
-PASS wide-window-two-channels-again: highest sample 0.4072: nothing clips
+PASS wide-window-to-one-channel: two channels until frame 24064, then one: same place, largest step 0.1101 (the sound's own 0.1101)
+PASS wide-window-two-channels-again: the middle is the file's: largest difference 0.0e+00
+PASS wide-window-two-channels-again: side 100.0000 % of the file's, +0.0000 dB; largest difference 0.0e+00
+PASS wide-window-two-channels-again: highest sample 0.4500: nothing clips
 PASS wide-window-stopped: silence
 PASS wide-one-0: one channel gets (L + R) / 2 of the file: largest difference 0.0e+00 (level -23.61 dBFS)
 PASS wide-one-100: one channel gets (L + R) / 2 of the file: largest difference 1.1e-09 (level -24.58 dBFS)
@@ -701,7 +705,7 @@ PASS DSP-Lab wide-docked-100, middle and side: -24.2770 dBFS (expected -24.2770)
 PASS DSP-Lab wide-docked-200, left and right: -17.9373 dBFS (expected -17.9373) and -16.7208 dBFS (expected -16.7208), configuration 1.0.0
 PASS DSP-Lab wide-docked-200, middle and side: -24.2770 dBFS (expected -24.2770) and -18.2555 dBFS (expected -18.2555), configuration 1.0.0
 PASS DSP-Lab: the side at 200 % against the original's: +6.0206 dB (expected +6.0206)
-21 captures, 2 checks FAIL
+21 captures, 0 checks FAIL
 PASS tones-0-float32.wav: float32, source side 0.1414 rms, peak 0.2000: nothing clips
 PASS tones-0-float32.wav: the middle is the source's: largest difference 0.00e+00 (limit 1.00e-06)
 PASS tones-0-float32.wav: 0 %: left minus right at most 0.00e+00 (limit 1.00e-06)
@@ -709,7 +713,7 @@ PASS tones-0-int24.wav: int24, source side 0.1414 rms, peak 0.2000: nothing clip
 PASS tones-0-int24.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
 PASS tones-0-int24.wav: 0 %: left minus right at most 2.38e-07 (limit 3.58e-07)
 PASS tones-0-int16.wav: int16, source side 0.1414 rms, peak 0.2000: nothing clips
-PASS tones-0-int16.wav: the middle is the source's: largest difference 4.27e-05 (limit 4.58e-05)
+PASS tones-0-int16.wav: the middle is the source's: largest difference 4.07e-05 (limit 4.58e-05)
 PASS tones-0-int16.wav: 0 %: left minus right at most 6.10e-05 (limit 9.16e-05)
 PASS tones-0-dragged.wav: int24, source side 0.1414 rms, peak 0.2000: nothing clips
 PASS tones-0-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
@@ -722,7 +726,7 @@ PASS tones-100-int24.wav: the middle is the source's: largest difference 1.19e-0
 PASS tones-100-int24.wav: 100 %: the samples are not all the same; side differs by 1.19e-07
 PASS tones-100-int16.wav: int16, source side 0.1414 rms, peak 0.3995: nothing clips
 PASS tones-100-int16.wav: the middle is the source's: largest difference 4.05e-05 (limit 4.58e-05)
-PASS tones-100-int16.wav: 100 %: the samples are not all the same; side differs by 4.00e-05
+PASS tones-100-int16.wav: 100 %: the samples are not all the same; side differs by 3.93e-05
 PASS tones-100-dragged.wav: int24, source side 0.1414 rms, peak 0.3994: nothing clips
 PASS tones-100-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
 PASS tones-100-dragged.wav: 100 %: the samples are not all the same; side differs by 1.19e-07
@@ -733,8 +737,8 @@ PASS tones-200-int24.wav: int24, source side 0.1414 rms, peak 0.5989: nothing cl
 PASS tones-200-int24.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
 PASS tones-200-int24.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 1.19e-07
 PASS tones-200-int16.wav: int16, source side 0.1414 rms, peak 0.5989: nothing clips
-PASS tones-200-int16.wav: the middle is the source's: largest difference 4.05e-05 (limit 4.58e-05)
-PASS tones-200-int16.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 4.12e-05
+PASS tones-200-int16.wav: the middle is the source's: largest difference 4.10e-05 (limit 4.58e-05)
+PASS tones-200-int16.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 4.08e-05
 PASS tones-200-dragged.wav: int24, source side 0.1414 rms, peak 0.5989: nothing clips
 PASS tones-200-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
 PASS tones-200-dragged.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 1.19e-07
@@ -745,7 +749,7 @@ PASS noise-0-int24.wav: int24, source side 0.1156 rms, peak 0.2000: nothing clip
 PASS noise-0-int24.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
 PASS noise-0-int24.wav: 0 %: left minus right at most 2.38e-07 (limit 3.58e-07)
 PASS noise-0-int16.wav: int16, source side 0.1156 rms, peak 0.2000: nothing clips
-PASS noise-0-int16.wav: the middle is the source's: largest difference 4.11e-05 (limit 4.58e-05)
+PASS noise-0-int16.wav: the middle is the source's: largest difference 4.20e-05 (limit 4.58e-05)
 PASS noise-0-int16.wav: 0 %: left minus right at most 6.10e-05 (limit 9.16e-05)
 PASS noise-0-dragged.wav: int24, source side 0.1156 rms, peak 0.2000: nothing clips
 PASS noise-0-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
@@ -757,8 +761,8 @@ PASS noise-100-int24.wav: int24, source side 0.1156 rms, peak 0.3990: nothing cl
 PASS noise-100-int24.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
 PASS noise-100-int24.wav: 100 %: the samples are not all the same; side differs by 1.19e-07
 PASS noise-100-int16.wav: int16, source side 0.1156 rms, peak 0.3990: nothing clips
-PASS noise-100-int16.wav: the middle is the source's: largest difference 3.89e-05 (limit 4.58e-05)
-PASS noise-100-int16.wav: 100 %: the samples are not all the same; side differs by 3.93e-05
+PASS noise-100-int16.wav: the middle is the source's: largest difference 4.04e-05 (limit 4.58e-05)
+PASS noise-100-int16.wav: 100 %: the samples are not all the same; side differs by 4.10e-05
 PASS noise-100-dragged.wav: int24, source side 0.1156 rms, peak 0.3990: nothing clips
 PASS noise-100-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
 PASS noise-100-dragged.wav: 100 %: the samples are not all the same; side differs by 1.19e-07
@@ -769,8 +773,8 @@ PASS noise-200-int24.wav: int24, source side 0.1156 rms, peak 0.5988: nothing cl
 PASS noise-200-int24.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
 PASS noise-200-int24.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 1.19e-07
 PASS noise-200-int16.wav: int16, source side 0.1156 rms, peak 0.5988: nothing clips
-PASS noise-200-int16.wav: the middle is the source's: largest difference 4.15e-05 (limit 4.58e-05)
-PASS noise-200-int16.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 3.95e-05
+PASS noise-200-int16.wav: the middle is the source's: largest difference 3.92e-05 (limit 4.58e-05)
+PASS noise-200-int16.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 4.07e-05
 PASS noise-200-dragged.wav: int24, source side 0.1156 rms, peak 0.5988: nothing clips
 PASS noise-200-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
 PASS noise-200-dragged.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 1.19e-07
@@ -780,8 +784,8 @@ PASS independent-0-float32.wav: 0 %: left minus right at most 0.00e+00 (limit 1.
 PASS independent-0-int24.wav: int24, source side 0.0611 rms, peak 0.3233: nothing clips
 PASS independent-0-int24.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
 PASS independent-0-int24.wav: 0 %: left minus right at most 2.38e-07 (limit 3.58e-07)
-PASS independent-0-int16.wav: int16, source side 0.0611 rms, peak 0.3234: nothing clips
-PASS independent-0-int16.wav: the middle is the source's: largest difference 4.15e-05 (limit 4.58e-05)
+PASS independent-0-int16.wav: int16, source side 0.0611 rms, peak 0.3233: nothing clips
+PASS independent-0-int16.wav: the middle is the source's: largest difference 4.09e-05 (limit 4.58e-05)
 PASS independent-0-int16.wav: 0 %: left minus right at most 6.10e-05 (limit 9.16e-05)
 PASS independent-0-dragged.wav: int24, source side 0.0611 rms, peak 0.3233: nothing clips
 PASS independent-0-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
@@ -793,8 +797,8 @@ PASS independent-100-int24.wav: int24, source side 0.0611 rms, peak 0.4500: noth
 PASS independent-100-int24.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
 PASS independent-100-int24.wav: 100 %: the samples are not all the same; side differs by 1.19e-07
 PASS independent-100-int16.wav: int16, source side 0.0611 rms, peak 0.4500: nothing clips
-PASS independent-100-int16.wav: the middle is the source's: largest difference 4.01e-05 (limit 4.58e-05)
-PASS independent-100-int16.wav: 100 %: the samples are not all the same; side differs by 3.84e-05
+PASS independent-100-int16.wav: the middle is the source's: largest difference 3.93e-05 (limit 4.58e-05)
+PASS independent-100-int16.wav: 100 %: the samples are not all the same; side differs by 4.06e-05
 PASS independent-100-dragged.wav: int24, source side 0.0611 rms, peak 0.4500: nothing clips
 PASS independent-100-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
 PASS independent-100-dragged.wav: 100 %: the samples are not all the same; side differs by 1.19e-07
@@ -805,8 +809,8 @@ PASS independent-200-int24.wav: int24, source side 0.0611 rms, peak 0.7051: noth
 PASS independent-200-int24.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
 PASS independent-200-int24.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 1.19e-07
 PASS independent-200-int16.wav: int16, source side 0.0611 rms, peak 0.7051: nothing clips
-PASS independent-200-int16.wav: the middle is the source's: largest difference 4.17e-05 (limit 4.58e-05)
-PASS independent-200-int16.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 4.17e-05
+PASS independent-200-int16.wav: the middle is the source's: largest difference 4.01e-05 (limit 4.58e-05)
+PASS independent-200-int16.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 4.18e-05
 PASS independent-200-dragged.wav: int24, source side 0.0611 rms, peak 0.7051: nothing clips
 PASS independent-200-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
 PASS independent-200-dragged.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 1.19e-07
