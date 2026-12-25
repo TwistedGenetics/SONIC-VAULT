@@ -25,7 +25,7 @@ The limit is 1e-6; the largest difference found was 7.5e-8 (in the sweep).
 | The list's sound still loading, and finishing while the edit plays at 0 % | still the edit at 0 % |
 | B, then A | B: every sample is the file's (outside the 64 frames in which Repeat joins end and start); A: the edit |
 | One sweep from 200 to 0 % without a stop, 3 s | 27 to 35 steps, never back, nothing beyond what 0 to 200 % can give |
-| Two channels, then one, then two again while it plays | see 2 |
+| Two channels, then one, then two again while it plays | exact on both sides of the change; see 2 and 5 |
 
 **Files:** 36 (three sounds, 0/100/200 %, float, 24 and 16 bit, dragged out): 0 checks fail with `measure_exports.py`, whose limits did not change.
 
@@ -103,7 +103,67 @@ while the file was changed and one after, were the same byte for byte. A change 
 An export waits for that reading. A look at a file runs beside the render, not before it: the sound does not wait for a slow drive.
 
 ## 5. Tests
-TESTS_HERE
+**App self-tests** (product code `a01a3706`, Linux, 1920 x 1200 unless said; later commits change only the measuring script and records)
+
+| Test | Result |
+|---|---|
+| Entry self-test, docked and own window ([raw](evidence/green-entry-1920x1200.txt)) | 440 checks, 0 fail; outside the app 71 captures, 21 captures of the wide sound, 36 files, 0 fail. The old code: 4 of 265 fail |
+| The same at 1024 x 768 (1024 x 677 free) ([raw](evidence/green-entry-1024x768.txt)) | 248 checks, 0 fail; **the docked part is not run**: it does not fit |
+| Editor 160, editor corrections 99, evidence (exit code 0), integration 122, selection 70, midi 7, similarity 98, export 58, groups 157, lists 95, pack-drop 63 | 0 fail |
+| Save & Add, 193 | **1 fail** in the first run (a), 0 in the second |
+| Interaction | exit code 0; it prints no checks |
+| Width self-test of D-59: 127 rows, 6 sweeps | rows 0 fail; **1 sweep fails (b)** |
+| Reference pictures | 5 of 7 pass; `main-grid-analysis` and `main-grid-search` fail, byte for byte as in D-62 |
+
+**Unit tests** of `sv_engine`, `sv_dsp`, `sv_editor` (185): 183 pass, 2 fail, the S-5 gates left failing on purpose. The two new engine tests failed on the old engine.
+**Not run in this stream:** the full suite (the lead runs it on the joint tree), macOS, Windows, AddressSanitizer, ThreadSanitizer beyond the engine alone.
+
+### Two failures that depend on time: cause open
+Base `05ec99c9` and this branch were run in turns, one job at a time. The comparison was **stopped before the five repeats asked for**, because the queue was needed: three pairs for (b), two pairs with two
+openings each for (a). No limit was changed.
+
+**(a) Save & Add, "no step of it takes 50 ms": opening the list of 5,000 folders.** It took 67.2 ms at 00:23 on 25 December.
+
+| | Opening, ms |
+|---|---|
+| Base, 4 openings | 39.0, 42.2, 36.5, 40.4 |
+| This branch, 4 openings | 40.6, 41.5, 38.6, 37.9 |
+| This branch, the second full run (00:45) | 38.7 |
+| Stream I's tree, a run that failed | 50.6 |
+| D-62 joint tree | 34.1 |
+
+These runs show no difference between base and branch. What made the one opening slow is not known: **open**.
+
+**(b) Width self-test of D-59, "sweep-tone: at least 10 steps are heard on the way".** The first run (about 00:35) heard 6, and the interface waited 207 ms at most.
+
+| Run | Playing alone, % of a core (loop / break / tone) | Heard on the way: loop | break | tone | Longest wait, tone | Checks failed |
+|---|---|---:|---:|---:|---:|---:|
+| base 1 | 25 / 31 / 26 | 10 | 12 | 10 | 183 ms | 0 |
+| new 1 | 28 / 29 / 30 | 11 | 11 | 8 | 199 ms | 1 |
+| base 2 | 28 / 30 / 33 | 11 | 12 | 8 | 174 ms | 2 |
+| new 2 | 31 / 32 / 35 | 12 | 10 | 9 | 241 ms | 1 |
+| base 3 | 24 / 25 / 24 | 12 | 12 | 11 | 129 ms | 0 |
+| new 3 | 26 / 25 / 26 | 12 | 10 | 11 | 173 ms | 0 |
+
+- **It fails on the base too** (run 2). On average base heard 9.7 steps and the branch 9.3. The branch's longest wait was longer in all three pairs, by 16, 67 and 44 ms. Three pairs are too few to say
+  that the branch adds nothing.
+- Both are slower than on 23 December (13 steps, 14 to 15 % of a core while only playing, the longest wait 76 to 77 ms, on the build of that day). So most of the loss is not from this branch.
+- The machine is shared and some of its time was taken by others: 21 to 129 ticks of 10 ms in each run of the width test. A fixed loop took 236 to 273 ms, once 450. That does not follow the failures closely.
+- The cause is **open**, and so are the 6 steps of the first run, which no later run reached. The last value was heard every time, and nothing was heard that the sweep cannot give.
+
+### The device that loses a channel: the measuring script was wrong, not the engine
+Three runs of the entry test failed at "to-one-channel" (differences of 0.20 to 0.45). The script read the **whole** capture as one channel, also the half second in which the device still had two. Shown on the same captures,
+of a new run:
+
+| | Docked | Own window |
+|---|---|---|
+| The old script ([raw](evidence/device-change-old-script-same-captures.txt)) | fails, off by 0.30 | fails, off by 0.20 |
+| The file's own side before the change, which such a reading must find | 0.3010 | 0.2042 |
+| The change found from the sound alone, without the app's word | frame 24,064 exactly | frame 24,064 exactly |
+| The device's own word | 24,064 | 24,064 |
+| Read rightly, the largest difference | 0.0 | 0.0 |
+
+The limit of 1e-6 is unchanged.
 
 **Assertions changed**
 1. `EditorEntrySelfTest.cpp`, device with one channel: width 0, 100, 200 % expected 0, 100, 200 % of the side; now the middle alone at each (ADR-0039).
@@ -111,8 +171,7 @@ TESTS_HERE
 3. `EditorEntrySelfTest.cpp` and `test_editor_document.cpp`: "unchanged" and "verified, unchanged" are now "verified at opening".
 4. `measure_exports.py`: 36 files expected, not 24.
 
-Two faults of the new test itself were corrected on the way: it clicked a row that lay below the list's edge, and the
-measuring script took the whole capture of the device change for one channel (it failed twice for that reason; the captures kept from the second run pass with the script corrected).
+One fault of the new test itself, besides the script above: it clicked a row that lay below the list's edge.
 
 ## 6. Pictures
 Would change: every picture that shows the Source stage ("verified at opening"), and an editor with a stereo width on a narrow sound or a mono output. **No reference picture was changed.**
