@@ -26,6 +26,11 @@ for l in (out / "independent.tsv").read_text().splitlines():
     one = np.zeros(len(L), bool) if channels[0] == "2" else np.ones(len(L), bool)
     if channels.startswith("2-1@"): first = int(channels[4:]); one[first:] = True; channels = "2-1"      # the frame is the device's own word
     m, s = np.where(one, L, (L + R) / 2), (L - R) / 2; idx = (place(m) + np.arange(len(m))) % N; M, S = M0[idx], S0[idx]; d = float(np.max(np.abs(m - M))); row["middle_off"] = d
+    if channels == "2-1":
+        # The frame from the sound alone, without the app's word: before it (L + R) / 2 is the file's middle, from it on L is. `both`, `left`: where each of the two readings is not.
+        z = (place((L + R) / 2) + np.arange(len(L))) % N; both, left = (np.flatnonzero(np.abs(y - M0[z]) > LIMIT) for y in ((L + R) / 2, L)); lo, hi = int(left[-1]) + 1 if len(left) else 0, int(both[0]) if len(both) else len(L)
+        note(lo <= hi and lo <= first <= hi, name, f"from the sound alone one channel begins between frame {lo} and {hi}; the device's own word: {first}")
+        print(f"      {name}: read as one channel from its beginning, as this script once did, the capture is off by {np.max(np.abs(L - M0[z])):.4f}; the file's own side before the change reaches {np.max(np.abs(S0[z][:first])):.4f}")
     if channels != "2":
         note(d <= LIMIT, name, f"one channel gets (L + R) / 2 of the file: largest difference {d:.1e} (level {db(rms(m)):.2f} dBFS)")
         if channels == "2-1": note(first > 0, name, "the number of channels changed while it was kept"); k = float(np.max(np.abs(np.diff(m)))); own = float(np.max(np.abs(np.diff(M)))); note(first > 4800 and len(L) - first > 4800 and k <= own + LIMIT, name, f"two channels until frame {first}, then one: same place, largest step {k:.4f} (the sound's own {own:.4f})")
