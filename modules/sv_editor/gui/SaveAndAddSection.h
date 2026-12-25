@@ -160,6 +160,8 @@ public:
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     bool keyPressed (const juce::KeyPress&) override;
     juce::String getTooltip() override;
+    void visibilityChanged() override;
+    void parentSizeChanged() override;
     static constexpr int preferredWidth = 460, preferredHeight = 640;
 private:
     struct Keys final : juce::KeyListener { DestinationPicker* owner = nullptr; bool keyPressed (const juce::KeyPress& k, juce::Component*) override { return owner->keyPressed (k); } } keys;
@@ -168,6 +170,8 @@ private:
         DestinationPicker* owner = nullptr;
         void mouseDown (const juce::MouseEvent& e) override { if (e.eventComponent != owner && ! owner->isParentOf (e.eventComponent)) owner->dismiss(); }
     } outside;
+    /** Unseen, over all of the window the chooser lies in, right behind it: a press beside the chooser closes it and presses nothing else (D-63). */
+    struct Shade final : juce::Component { Shade() { setWantsKeyboardFocus (false); setMouseClickGrabsKeyboardFocus (false); setAccessible (false); } } shade;
     /** The sections (Collections, Pack projects) the person opened or closed in any editor, until the app is quit (D-63, R06-06). Not stored. */
     static std::map<std::int64_t, bool>& sectionsOpened();
     struct Asking { bool divider = false, atOnce = false; std::int64_t parent = 0; std::vector<std::string> before; std::string where; };

@@ -508,6 +508,20 @@ void SaveAndAddSelfTest::Impl::chooserSteps (const std::string& where)
     on ([&] { typeKeys (ew().placePicker(), "Left"); key (ew().placePicker(), juce::KeyPress (juce::KeyPress::returnKey)); check (inTree ("Left") >= 0, where + "(planned in a closed folder, which opens)"); });
     on ([&] { auto& e = ew(); auto& p = e.placePicker(); const int x = p.getX() > 30 ? p.getX() - 15 : p.getRight() + 15; click (e, juce::Point<int> (x, p.getY() + 20).toFloat()); });
     on ([&] { check (! ew().placePicker().isVisible() && everything() == start, where + "a click beside the chooser closes it and leaves nothing"); });
+    // The click only closes it: what lies there is not pressed. Undo, of all things, lies there (found on 1024 x 768, D-63: the edit went a step back)
+    std::string edit;
+    onButton ([&]() -> juce::Component& { return ew().saveAndAdd().placeField(); });
+    on ([&]
+    {
+        edit = editor()->document().controller().session().recipeHash();
+        juce::Button* undo = nullptr;
+        for (auto* c : ew().getChildren()) if (auto* b = dynamic_cast<juce::Button*> (c); b != nullptr && b->isVisible() && b->getButtonText().contains ("Undo")) undo = b;
+        const auto& p = ew().placePicker();
+        const bool there = undo != nullptr && undo->isEnabled() && p.isVisible() && undo->getRight() - 12 > p.getRight();
+        check (there, where + "(the chooser is open, and Undo is beside it and could be pressed)");
+        if (there) click (ew(), juce::Point<int> (undo->getRight() - 12, undo->getBounds().getCentreY()).toFloat());
+    });
+    on ([&] { check (! ew().placePicker().isVisible() && everything() == start && editor()->document().controller().session().recipeHash() == edit, where + "a click on Undo beside the open chooser closes it and undoes nothing"); });
 
     // ---- all of it with the keyboard: opened, searched, two folders planned, chosen
     on ([&]

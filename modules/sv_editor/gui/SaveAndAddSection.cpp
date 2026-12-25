@@ -235,6 +235,17 @@ DestinationPicker::DestinationPicker()
 
 DestinationPicker::~DestinationPicker() { juce::Desktop::getInstance().removeGlobalMouseListener (&outside); }
 
+void DestinationPicker::visibilityChanged()
+{
+    auto* window = getParentComponent();
+    if (window != nullptr && shade.getParentComponent() != window) window->addChildComponent (shade);
+    if (window != nullptr) shade.setBounds (window->getLocalBounds());
+    shade.setVisible (isVisible());
+    if (isVisible() && window != nullptr) shade.toBehind (this);
+}
+
+void DestinationPicker::parentSizeChanged() { if (auto* window = getParentComponent(); window != nullptr && shade.getParentComponent() == window) shade.setBounds (window->getLocalBounds()); }
+
 std::optional<juce::Rectangle<int>> DestinationPicker::displayForSelfTest;
 
 void DestinationPicker::openBelow (juce::Rectangle<int> field)
@@ -274,6 +285,7 @@ void DestinationPicker::open()
     resized();
     setVisible (true);
     toFront (false);
+    if (shade.isVisible()) { shade.toFront (false); shade.toBehind (this); }
     if (at >= 0) scrollTo (hot);
     search.grabKeyboardFocus();
 }
