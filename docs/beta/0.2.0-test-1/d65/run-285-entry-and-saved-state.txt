@@ -1,0 +1,808 @@
+##[group]Run tests/dsp/width/run_entry_selftest.sh "$RUNNER_TEMP/width-venv/bin/python" build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault "$RUNNER_TEMP/entry-out"
+tests/dsp/width/run_entry_selftest.sh "$RUNNER_TEMP/width-venv/bin/python" build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault "$RUNNER_TEMP/entry-out"
+shell: /bin/bash -e {0}
+##[endgroup]
+left -22.10 dBFS, right -20.57, middle -24.28, side -24.28; side against middle +0.00 dB; correlation of left and right -0.0001
+  0 %: highest sample 0.3233 (-9.81 dBFS), level of the two channels -24.28 dBFS
+100 %: highest sample 0.4500 (-6.94 dBFS), level of the two channels -21.27 dBFS
+200 %: highest sample 0.7051 (-3.03 dBFS), level of the two channels -17.29 dBFS
+as wanted
+ok    the truly wide sound is there (tests/dsp/width/run_entry_selftest.sh makes it)
+2026-12-25T14:31:56.613Z [info] scan started (incremental): libraries added
+the keyboard: app not active, window not focused; app active, window focused after 139 ms
+2026-12-25T14:31:58.902Z [info] scan finished: libraries added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 85.9 ms, p95 160.6 ms, max 171.6 ms over 22 ticks; 11 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+not run: the display is 1024 x 768: the editor inside the main window
+HEARD own window: window-list: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+ok    own window: a click in the list plays the original
+ok    own window: the editor is where this part of the test wants it
+HEARD own window: window-opened: the device got silence (volume 1.00)
+ok    own window: the editor opens stopped, with the list's sound ended: the device got silence
+ok    own window: the edit has a stereo width
+ok    own window: the width box takes 0 %
+HEARD own window: window-typed-0: the device got silence (volume 1.00)
+ok    own window: width 0 % typed, nothing pressed: never the original: the device got silence
+ok    own window: the width box takes 200 %
+HEARD own window: window-typed-200: the device got silence (volume 1.00)
+ok    own window: width 200 % typed, nothing pressed: never the original: the device got silence
+      windows at 967, 735, from front to back:
+      ours: "Sample Editor — Wide Tones (new virtual sample, not saved) — Edited" 0,63 1220 x 716, visible, opaque, alpha 1.000000  <- the one wanted
+      ours: "SONIC-VAULT" 0,63 1720 x 728, visible, opaque, alpha 1.000000
+      system: Dock, window "Dock" no. 6, layer 20, 0,0 1024 x 768, alpha 1.000000
+      system: SonicVault (this app), window "Sample Editor — Wide Tones (new virtual sample, not saved) — Edited" no. 295, layer 0, 0,31 1220 x 748, alpha 1.000000
+      system: SonicVault (this app), window "SONIC-VAULT" no. 287, layer 0, 0,31 1720 x 760, alpha 1.000000
+      system: Finder, window "" no. 9, layer -2147483603, 0,0 1024 x 768, alpha 1.000000
+      system: Dock, window "Wallpaper-" no. 7, layer -2147483624, 0,0 1024 x 768, alpha 1.000000
+      system: Window Server, window "Display 1 Backstop" no. 2, layer -2147483626, 0,0 1024 x 768, alpha 1.000000
+HEARD own window: window-held-0: the device got silence (volume 1.00)
+ok    own window: the width box held at 0 % with the mouse: never the original: the device got silence
+ok    own window: the drag sets 0 %
+HEARD own window: window-play-0: the device got the middle at 1.000 of the original's and the side at 0.0 % (volume 1.00)
+ok    own window: Play in the editor, 0 %: the device got the middle at 1.000 of the original's and the side at 0.0 %
+ok    own window: the report says what played last
+ok    own window: the width box takes 200 %
+HEARD own window: window-play-200-live: the device got the middle at 1.000 of the original's and the side at 200.0 % (volume 1.00)
+ok    own window: 200 % while it plays: the device got the middle at 1.000 of the original's and the side at 200.0 %
+ok    own window: the width box takes 100 %
+HEARD own window: window-play-100-live: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+ok    own window: 100 % while it plays: the device got the middle at 1.000 of the original's and the side at 100.0 %
+ok    own window: the width box takes 0 %
+HEARD own window: window-play-0-live: the device got the middle at 1.000 of the original's and the side at 0.0 % (volume 1.00)
+ok    own window: 0 % while it plays: the device got the middle at 1.000 of the original's and the side at 0.0 %
+HEARD own window: window-stopped: the device got silence (volume 1.00)
+ok    own window: Stop: the device got silence
+ok    own window: the width box takes 0 %
+FAIL  own window: waited 20 s for the other sample to play
+HEARD own window: window-other: the device got silence (volume 1.00)
+FAIL  own window: with the editor open, a click in the list still plays that sample: the device got silence
+HEARD own window: window-back: the device got silence (volume 1.00)
+ok    own window: back in the editor, the list's sound has ended: the device got silence
+the keyboard is in N2sv3gui7BrowserE, in the main window; chosen: 10
+HEARD own window: window-forward: the device got silence (volume 1.00)
+ok    own window: Command-E on a sample whose new edit is open opens no second editor
+ok    own window: an editor that is open and is brought forward: the list's sound has ended: the device got silence
+ok    own window: (the list's sound is still being loaded when the editor opens)
+ok    own window: the edit has a stereo width
+ok    own window: the width box takes 0 %
+HEARD own window: window-late: the device got silence (volume 1.00)
+ok    own window: a sound of the list that was still being loaded does not start under the editor: the device got silence
+ok    own window: the edit has a stereo width
+ok    own window: the width box takes 0 %
+ok    own window: the edit at 0 % is saved into a new folder
+ok    own window: a double-click in Groups opens the edited sample
+HEARD own window: window-groups-opened: the device got silence (volume 1.00)
+ok    own window: opened from Groups, stopped: the device got silence
+HEARD own window: window-groups-0: the device got the middle at 1.000 of the original's and the side at 0.0 % (volume 1.00)
+ok    own window: its saved width is what plays: the device got the middle at 1.000 of the original's and the side at 0.0 %
+ok    own window: the width box takes 200 %
+HEARD own window: window-groups-200: the device got the middle at 1.000 of the original's and the side at 200.0 % (volume 1.00)
+ok    own window: and another one while it plays: the device got the middle at 1.000 of the original's and the side at 200.0 %
+ok    own window: the edit has a stereo width
+ok    own window: the width box takes 0 %
+ok    own window: (an edit that is not saved)
+ok    own window: the file is as the library measured it, and the window says so: Source read-only · verified at opening
+rendered original-window.png
+ok    own window: Open Original is there
+ok    own window: Open Original starts a new edit of the same file
+ok    own window: the first editor stays, with what is not saved
+ok    own window: and nothing plays
+ok    own window: Open Original is there
+ok    own window: with nothing edited yet, Open Original opens no third one
+ok    own window: Locate Original is there
+ok    own window: Locate Original: chosen in the library's list, whatever was searched for: Other Tones.wav
+ok    own window: its row is in view
+ok    own window: the editor stays open, with what is not saved
+ok    own window: it is not played
+ok    own window: the editor is in a window of its own, so that the list is seen
+the keyboard: app active, window not focused; app active, window focused after 79 ms
+ok    own window: Reveal Original is there
+ok    own window: Reveal Original in Finder asks for the original file
+ok    own window: Reveal Original is there
+2026-12-25T14:34:19.770Z [info] scan started (incremental): files changed on disk: 1 removed
+2026-12-25T14:34:19.839Z [info] scan finished: files changed on disk: 1 removed
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 85.9 ms, p95 160.6 ms, max 171.6 ms over 22 ticks; 11 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): p50 0.0 ms, p95 0.1 ms over 2 auditions
+ok    own window: a file that is gone is not looked for in vain: Other Tones.wav was not found where the library expects it. Rescan the library.
+rendered original-missing-window.png
+ok    own window: Open Original is there
+2026-12-25T14:34:20.487Z [warning] the sample editor could not open sample 7 (read_error): cannot read the file's size and modification time: /Users/runner/work/_temp/entry-out/library/Other Tones.wav
+ok    own window: Open Original says that it cannot, and why
+ok    own window: and the edit stays
+ok    own window: a file that has changed since is never called unchanged: Source read-only · has changed
+HEARD own window: window-midi-held: the device got silence (volume 1.00)
+ok    own window: a MIDI key held while the editor opens: the device got silence
+HEARD own window: window-midi-again: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+ok    own window: pressed again, it plays: the device got the middle at 1.000 of the original's and the side at 100.0 %
+ok    own window: the edit has a stereo width
+ok    own window: the width box takes 0 %
+2026-12-25T14:34:24.868Z [info] scan started (incremental): files changed on disk: 1 modified
+2026-12-25T14:34:25.059Z [info] scan finished: files changed on disk: 1 modified
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 79.9 ms, p95 160.1 ms, max 171.6 ms over 25 ticks; 11 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): p50 3.7 ms, p95 3.7 ms, max 3.7 ms over 1 auditions
+Audition request to play command (decode and convert, or cache hit): p50 0.0 ms, p95 0.1 ms over 8 auditions
+HEARD own window: window-two-first: the device got the middle at 1.000 of the original's and the side at 0.0 % (volume 1.00)
+ok    own window: the first editor plays its edit at 0 %
+HEARD own window: window-two-opened: the device got silence (volume 1.00)
+ok    own window: Open Original while the first editor plays: every sound ends: the device got silence
+ok    own window: the edit has a stereo width
+ok    own window: the width box takes 200 %
+HEARD own window: window-two-typed: the device got silence (volume 1.00)
+ok    own window: the second's width is moved: never the first editor's sound: the device got silence
+HEARD own window: window-two-to-first: the device got the middle at 1.000 of the original's and the side at 200.0 % (volume 1.00)
+ok    own window: going to the first editor's window ends nothing: the device got the middle at 1.000 of the original's and the side at 200.0 %
+HEARD own window: window-two-back: the device got the middle at 1.000 of the original's and the side at 200.0 % (volume 1.00)
+ok    own window: nor going back: the device got the middle at 1.000 of the original's and the side at 200.0 %
+HEARD own window: window-two-pending: the device got silence (volume 1.00)
+ok    own window: a sound the first editor was still rendering does not start under the one asked for: the device got silence
+HEARD own window: window-two-asked: the device got silence (volume 1.00)
+ok    own window: an open editor asked for again: every sound ends, the other editor's too: the device got silence
+ok    independent left and right, own window: the editor is where this part of the test wants it
+ok    independent left and right, own window: the edit has a stereo width
+ok    independent left and right, own window: the width box takes 0 %
+ok    independent left and right, own window: (the list's sound is still being loaded while the edit plays)
+ok    independent left and right, own window: wide-window-0: the device got the sound
+ok    independent left and right, own window: wide-window-0: left and right are the same, sample for sample (by 0.000000 at most)
+ok    independent left and right, own window: wide-window-0-late-load: the device got the sound
+ok    independent left and right, own window: wide-window-0-late-load: left and right are the same, sample for sample (by 0.000000 at most)
+ok    independent left and right, own window: the width box takes 100 %
+ok    independent left and right, own window: wide-window-100: the device got the sound
+ok    independent left and right, own window: wide-window-100: left and right differ (by 0.601969 at most)
+ok    independent left and right, own window: the width box takes 200 %
+ok    independent left and right, own window: wide-window-200: the device got the sound
+ok    independent left and right, own window: wide-window-200: left and right differ (by 1.203939 at most)
+ok    independent left and right, own window: the width box takes 0 %
+ok    independent left and right, own window: wide-window-B: the device got the sound
+ok    independent left and right, own window: wide-window-B: left and right differ (by 0.601969 at most)
+ok    independent left and right, own window: wide-window-A: the device got the sound
+ok    independent left and right, own window: wide-window-A: left and right are the same, sample for sample (by 0.000000 at most)
+ok    independent left and right, own window: the width box takes 200 %
+      windows at 967, 735, from front to back:
+      ours: "Sample Editor — SONIC-VAULT Width Test (new virtual sample, not saved) — Edited" 0,63 1220 x 716, visible, opaque, alpha 1.000000  <- the one wanted
+      ours: "SONIC-VAULT" 0,63 1720 x 728, visible, opaque, alpha 1.000000
+      system: Dock, window "Dock" no. 6, layer 20, 0,0 1024 x 768, alpha 1.000000
+      system: SonicVault (this app), window "Sample Editor — SONIC-VAULT Width Test (new virtual sample, not saved) — Edited" no. 342, layer 0, 0,31 1220 x 748, alpha 1.000000
+      system: SonicVault (this app), window "SONIC-VAULT" no. 340, layer 0, 0,31 1720 x 760, alpha 1.000000
+      system: Finder, window "" no. 9, layer -2147483603, 0,0 1024 x 768, alpha 1.000000
+      system: Dock, window "Wallpaper-" no. 7, layer -2147483624, 0,0 1024 x 768, alpha 1.000000
+      system: Window Server, window "Display 1 Backstop" no. 2, layer -2147483626, 0,0 1024 x 768, alpha 1.000000
+ok    independent left and right, own window: wide-window-sweep: the device got the sound
+ok    independent left and right, own window: wide-window-sweep: left and right differ (by 0.923226 at most)
+ok    independent left and right, own window: the sweep ends at 0 %
+ok    independent left and right, own window: the width box takes 200 %
+ok    independent left and right, own window: the width box takes 100 %
+ok    independent left and right, own window: wide-window-to-one-channel: the device got the sound
+ok    independent left and right, own window: it is said at the width: Your sound output is mono. Width cannot be heard on it.
+ok    independent left and right, own window: and in the report
+ok    independent left and right, own window: the sound goes on
+rendered wide-window-mono-output.png
+ok    independent left and right, own window: wide-window-two-channels-again: the device got the sound
+ok    independent left and right, own window: wide-window-two-channels-again: left and right differ (by 0.601969 at most)
+ok    independent left and right, own window: wide-window-stopped: the device got silence
+ok    notice, own window: Twin Channels.wav: without a width nothing is measured and nothing said
+ok    notice, own window: the edit has a stereo width
+ok    notice, own window: Twin Channels.wav: The source region is mono: left and right are the same. Width may not be heard.
+ok    notice, own window: Twin Channels.wav: every word of it is in the lines drawn
+ok    notice, own window: Twin Channels.wav: it has its place below the box
+rendered notice-window-twin-channels.png
+ok    notice, own window: the width box takes 150 %
+the mouse does not reach 1042, 725 of the display (Sample Editor — Twin Channels (new virtual sample, not saved) — Edited)
+      windows at 1042, 725, from front to back:
+      ours: "Sample Editor — Twin Channels (new virtual sample, not saved) — Edited" 0,63 1220 x 716, visible, opaque, alpha 1.000000  <- the one wanted
+      ours: "SONIC-VAULT" 0,63 1720 x 728, visible, opaque, alpha 1.000000
+      system: SonicVault (this app), window "Sample Editor — Twin Channels (new virtual sample, not saved) — Edited" no. 347, layer 0, 0,31 1220 x 748, alpha 1.000000
+      system: SonicVault (this app), window "SONIC-VAULT" no. 345, layer 0, 0,31 1720 x 760, alpha 1.000000
+ok    notice, own window: a width is set beside the notice; a click on the notice does nothing
+ok    notice, own window: a click on the row closes the body
+rendered notice-window-closed.png
+ok    notice, own window: another one opens it, with the notice
+ok    notice, own window: without the width there is no notice
+ok    notice, own window: Nearly Mono.wav: without a width nothing is measured and nothing said
+ok    notice, own window: the edit has a stereo width
+ok    notice, own window: Nearly Mono.wav: Very little stereo in the source region: the side is 40 dB below the middle. Width may be hard to hear.
+ok    notice, own window: Nearly Mono.wav: every word of it is in the lines drawn
+ok    notice, own window: Nearly Mono.wav: it has its place below the box
+rendered notice-window-nearly-mono.png
+ok    notice, own window: the width box takes 150 %
+the mouse does not reach 1042, 714 of the display (Sample Editor — Nearly Mono (new virtual sample, not saved) — Edited)
+      windows at 1042, 714, from front to back:
+      ours: "Sample Editor — Nearly Mono (new virtual sample, not saved) — Edited" 0,63 1220 x 716, visible, opaque, alpha 1.000000  <- the one wanted
+      ours: "SONIC-VAULT" 0,63 1720 x 728, visible, opaque, alpha 1.000000
+      system: SonicVault (this app), window "Sample Editor — Nearly Mono (new virtual sample, not saved) — Edited" no. 350, layer 0, 0,31 1220 x 748, alpha 1.000000
+      system: SonicVault (this app), window "SONIC-VAULT" no. 345, layer 0, 0,31 1720 x 760, alpha 1.000000
+ok    notice, own window: a width is set beside the notice; a click on the notice does nothing
+ok    notice, own window: a click on the row closes the body
+rendered notice-window-closed.png
+ok    notice, own window: another one opens it, with the notice
+ok    notice, own window: without the width there is no notice
+ok    notice, own window: Above the Limit.wav: without a width nothing is measured and nothing said
+ok    notice, own window: the edit has a stereo width
+ok    notice, own window: Above the Limit.wav: no notice
+ok    notice, own window: Independent Pair.wav: without a width nothing is measured and nothing said
+ok    notice, own window: the edit has a stereo width
+ok    notice, own window: Independent Pair.wav: no notice
+ok    notice, own window: Left Only.wav: without a width nothing is measured and nothing said
+ok    notice, own window: the edit has a stereo width
+ok    notice, own window: Left Only.wav: no notice
+ok    notice, own window: Opposite Pair.wav: without a width nothing is measured and nothing said
+ok    notice, own window: the edit has a stereo width
+ok    notice, own window: Opposite Pair.wav: no notice
+ok    notice, own window: Nothing at All.wav: without a width nothing is measured and nothing said
+ok    notice, own window: the edit has a stereo width
+ok    notice, own window: Nothing at All.wav: no notice
+ok    notice, own window: Very Quiet Wide.wav: without a width nothing is measured and nothing said
+ok    notice, own window: the edit has a stereo width
+ok    notice, own window: Very Quiet Wide.wav: no notice
+ok    notice, own window: Very Quiet Narrow.wav: without a width nothing is measured and nothing said
+ok    notice, own window: the edit has a stereo width
+ok    notice, own window: Very Quiet Narrow.wav: Very little stereo in the source region: the side is 40 dB below the middle. Width may be hard to hear.
+ok    notice, own window: Very Quiet Narrow.wav: every word of it is in the lines drawn
+ok    notice, own window: Very Quiet Narrow.wav: it has its place below the box
+rendered notice-window-very-quiet-narrow.png
+ok    notice, own window: the width box takes 150 %
+the mouse does not reach 1042, 714 of the display (Sample Editor — Very Quiet Narrow (new virtual sample, not saved) — Edited)
+      windows at 1042, 714, from front to back:
+      ours: "Sample Editor — Very Quiet Narrow (new virtual sample, not saved) — Edited" 0,63 1220 x 716, visible, opaque, alpha 1.000000  <- the one wanted
+      ours: "SONIC-VAULT" -206,63 1720 x 728, visible, opaque, alpha 1.000000
+      system: SonicVault (this app), window "Sample Editor — Very Quiet Narrow (new virtual sample, not saved) — Edited" no. 371, layer 0, 0,31 1220 x 748, alpha 1.000000
+      system: SonicVault (this app), window "SONIC-VAULT" no. 345, layer 0, -206,31 1720 x 760, alpha 1.000000
+ok    notice, own window: a width is set beside the notice; a click on the notice does nothing
+ok    notice, own window: a click on the row closes the body
+rendered notice-window-closed.png
+ok    notice, own window: another one opens it, with the notice
+ok    notice, own window: without the width there is no notice
+ok    notice, own window: the edit has a stereo width
+ok    notice, own window: mono, then wide, the whole file: no notice
+ok    notice, own window: (End was dragged into the first half: 43500)
+ok    notice, own window: only its mono half: The source region is mono: left and right are the same. Width may not be heard.
+ok    notice, own window: only its mono half: every word of it is in the lines drawn
+ok    notice, own window: only its mono half: it has its place below the box
+ok    notice, own window: most of it again: no notice
+ok    notice, own window: a file with one channel gets no notice; what the window says: Your edit cannot be played, exported or dragged out: stereo width applies to two channels; stage 6 has 1. Play and the keys give the ORIGINAL until that stage is switched off or undone.
+rendered notice-window-single-channel.png
+ok    the original, own window: the edit has a stereo width
+ok    the original, own window: the width box takes 0 %
+ok    the original, own window: opened: "Source read-only · verified at opening", and the Source stage: "verified at opening"
+ok    the original, own window: played, the file as it was: "Source read-only · verified at opening", and the Source stage: "verified at opening"
+ok    the original, own window: another audio in the file: "Source read-only · changed since opening", and the Source stage: "changed since opening"
+ok    the original, own window: it is said over the waveform: The original file has changed since the editor opened. What you hear and export here is made from the audio read when the editor opened. Open Original starts from the file as it is now.
+2026-12-25T14:35:45.531Z [info] scan started (incremental): files changed on disk: 1 modified
+2026-12-25T14:35:45.804Z [info] scan finished: files changed on disk: 1 modified
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 59.0 ms, p95 159.3 ms, max 171.6 ms over 29 ticks; 11 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): p50 0.1 ms, p95 0.2 ms over 18 auditions
+rendered source-window-changed.png
+HEARD the original, own window: source-window-changed: the device got the middle at 1.000 of the original's and the side at 0.0 % (volume 1.00)
+ok    the original, own window: the edit plays on, made from the audio read at opening: the device got the middle at 1.000 of the original's and the side at 0.0 %
+ok    the original, own window: the same audio in it again, with another date: "Source read-only · verified at opening", and the Source stage: "verified at opening"
+2026-12-25T14:35:50.639Z [info] scan started (incremental): files changed on disk: 1 removed
+2026-12-25T14:35:50.728Z [info] scan finished: files changed on disk: 1 removed
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 59.0 ms, p95 159.3 ms, max 171.6 ms over 29 ticks; 11 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): p50 0.1 ms, p95 0.2 ms over 18 auditions
+ok    the original, own window: the file is gone: "Source read-only · file not found", and the Source stage: "file not found"
+rendered source-window-missing.png
+ok    the original, own window: the library's folder is gone, as with a drive: "Source read-only · not connected", and the Source stage: "not connected"
+2026-12-25T14:35:55.757Z [info] scan started (incremental): files changed on disk: 1 full-folder rescans requested by the system
+2026-12-25T14:35:55.918Z [info] scan finished: files changed on disk: 1 full-folder rescans requested by the system
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 60.0 ms, p95 159.1 ms, max 171.6 ms over 30 ticks; 11 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): p50 0.1 ms, p95 0.2 ms over 18 auditions
+rendered source-window-offline.png
+ok    the original, own window: it is back: "Source read-only · verified at opening", and the Source stage: "verified at opening"
+2026-12-25T14:36:00.846Z [info] scan started (incremental): files changed on disk: 1 full-folder rescans requested by the system
+2026-12-25T14:36:00.886Z [info] scan finished: files changed on disk: 1 full-folder rescans requested by the system
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 60.0 ms, p95 159.1 ms, max 171.6 ms over 30 ticks; 11 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): p50 0.1 ms, p95 0.2 ms over 18 auditions
+ok    the original, own window: changed, with size and date as before: Play cannot see it and claims no more than the opening: "Source read-only · verified at opening", and the Source stage: "verified at opening"
+ok    the original, own window: source-window-a is written
+ok    the original, own window: exported: the whole file was read again: "Source read-only · changed since opening", and the Source stage: "changed since opening"
+ok    the original, own window: the message after the export says that the earlier audio was used
+ok    the original, own window: and Play does not forget it: "Source read-only · changed since opening", and the Source stage: "changed since opening"
+ok    the original, own window: source-window-b is written
+ok    the original, own window: the right audio in it, exported again: "Source read-only · verified at opening", and the Source stage: "verified at opening"
+ok    the original, own window: both exported files are the same: made from the audio read at opening
+ok    Play in order: (two originals in the folder)
+ok    Play in order: (Play in order runs)
+2026-12-25T14:36:05.962Z [info] file notifications checked, no scan needed: no change found (1 notified files unchanged)
+the active list: Groups, row 0, original 0, edited 1
+HEARD Play in order: in-order-0: the device got silence (volume 1.00)
+HEARD Play in order: in-order-1: the device got silence (volume 1.00)
+HEARD Play in order: in-order-2: the device got silence (volume 1.00)
+HEARD Play in order: in-order-3: the device got silence (volume 1.00)
+HEARD Play in order: in-order-4: the device got silence (volume 1.00)
+ok    Play in order: Play in order ends when the editor opens: nothing starts by itself for 5 s
+ok    Play in order: and it says so
+ok    files: the edit has a stereo width
+ok    files: the width box takes 0 %
+ok    files: the width box takes 100 %
+ok    files: the width box takes 200 %
+ok    files: the edit has a stereo width
+ok    files: the width box takes 0 %
+ok    files: the width box takes 100 %
+ok    files: the width box takes 200 %
+ok    files: the edit has a stereo width
+ok    files: the width box takes 0 %
+ok    files: the width box takes 100 %
+ok    files: the width box takes 200 %
+ok    files: exported at 0, 100 and 200 % (measured outside: measure_exports.py)
+ok    storage: 9 dragged files, 6480396 bytes: counted as they are
+ok    storage: both places are named in full
+ok    storage: the library file's size and 1 edited samples
+ok    storage: each button shows its own place in the Finder
+ok    storage: the window fits this display (269 125 682 568)
+ok    storage: nothing in the folder is changed or deleted
+ok    storage: the preferences open it too, with the app's own folder for dragged audio
+ok    smallest window: (the file has edited versions)
+ok    smallest window: the buttons, and the versions below them, each have their place
+ok    smallest window: overview, waveform and slices do not overlap (waveform 82 high)
+rendered smallest.png
+ok    device 48k: the edit has a stereo width
+ok    device 48k: the width box takes 0 %
+ok    device 48k: the report names the device's channels
+ok    device 48k: the width box takes 0 %
+HEARD device 48k: 48k-0: the device got the middle at 1.000 of the original's and the side at 0.0 % (volume 1.00)
+ok    device 48k: 0 %: the device got the middle at 1.000 of the original's and the side at 0.0 %
+ok    device 48k: the width box takes 100 %
+HEARD device 48k: 48k-100: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+ok    device 48k: 100 %: the device got the middle at 1.000 of the original's and the side at 100.0 %
+ok    device 48k: the width box takes 200 %
+HEARD device 48k: 48k-200: the device got the middle at 1.000 of the original's and the side at 200.0 % (volume 1.00)
+ok    device 48k: 200 %: the device got the middle at 1.000 of the original's and the side at 200.0 %
+ok    device one-channel: the edit has a stereo width
+ok    device one-channel: the width box takes 0 %
+ok    device one-channel: the report names the device's channels
+ok    device one-channel: the width box takes 0 %
+HEARD device one-channel: one-channel-0: the device got the middle at 1.000 of the original's and the side at 0.0 % (volume 1.00)
+ok    device one-channel: 0 %: the device got the middle at 1.000 of the original's and the side at 0.0 % (one channel: the middle only)
+ok    device one-channel: the width box takes 100 %
+HEARD device one-channel: one-channel-100: the device got the middle at 1.000 of the original's and the side at 0.0 % (volume 1.00)
+ok    device one-channel: 100 %: the device got the middle at 1.000 of the original's and the side at 0.0 % (one channel: the middle only)
+ok    device one-channel: the width box takes 200 %
+HEARD device one-channel: one-channel-200: the device got the middle at 1.000 of the original's and the side at 0.0 % (volume 1.00)
+ok    device one-channel: 200 %: the device got the middle at 1.000 of the original's and the side at 0.0 % (one channel: the middle only)
+ok    device one-channel, independent left and right: the edit has a stereo width
+ok    device one-channel, independent left and right: the width box takes 0 %
+ok    device one-channel, independent left and right: the width box takes 0 %
+ok    device one-channel, independent left and right: wide-one-0: the device got the sound
+ok    device one-channel, independent left and right: the width box takes 100 %
+ok    device one-channel, independent left and right: wide-one-100: the device got the sound
+ok    device one-channel, independent left and right: the width box takes 200 %
+ok    device one-channel, independent left and right: wide-one-200: the device got the sound
+ok    the original is unchanged: Above the Limit.wav
+ok    the original is unchanged: Independent Pair.wav
+ok    the original is unchanged: Left Only.wav
+ok    the original is unchanged: Mono Then Wide.wav
+ok    the original is unchanged: Nearly Mono.wav
+ok    the original is unchanged: Nothing at All.wav
+ok    the original is unchanged: Opposite Pair.wav
+ok    the original is unchanged: Other Tones.wav
+ok    the original is unchanged: SONIC-VAULT Width Test.wav
+ok    the original is unchanged: Single Channel.wav
+ok    the original is unchanged: Twin Channels.wav
+ok    the original is unchanged: Very Quiet Narrow.wav
+ok    the original is unchanged: Very Quiet Wide.wav
+ok    the original is unchanged: Wide Noise.wav
+ok    the original is unchanged: Wide Tones.wav
+2 check(s) failed of 250; 1 not run on this display
+PASS window-list: allowed width 100; the device got width 100.00 %, middle 1.0000
+PASS window-opened: allowed silence; the device got silence
+PASS window-typed-0: allowed silence or width 0; the device got silence
+PASS window-typed-200: allowed silence or width 200; the device got silence
+PASS window-held-0: allowed silence or width 0; the device got silence
+PASS window-play-0: allowed width 0; the device got width   0.00 %, middle 1.0000
+PASS window-play-200-live: allowed width 200; the device got width 200.00 %, middle 1.0000
+PASS window-play-100-live: allowed width 100; the device got width 100.00 %, middle 1.0000
+PASS window-play-0-live: allowed width 0; the device got width   0.00 %, middle 1.0000
+PASS window-stopped: allowed silence; the device got silence
+FAIL window-other: allowed width 100; the device got silence
+PASS window-back: allowed silence; the device got silence
+PASS window-forward: allowed silence; the device got silence
+PASS window-late: allowed silence; the device got silence
+PASS window-groups-opened: allowed silence; the device got silence
+PASS window-groups-0: allowed width 0; the device got width   0.00 %, middle 1.0000
+PASS window-groups-200: allowed width 200; the device got width 200.00 %, middle 1.0000
+PASS window-midi-held: allowed silence; the device got silence
+PASS window-midi-again: allowed width 100; the device got width 100.00 %, middle 1.0000
+PASS window-two-first: allowed width 0; the device got width   0.00 %, middle 1.0000
+PASS window-two-opened: allowed silence; the device got silence
+PASS window-two-typed: allowed silence or width 200; the device got silence
+PASS window-two-to-first: allowed width 200; the device got width 200.00 %, middle 1.0000
+PASS window-two-back: allowed width 200; the device got width 200.00 %, middle 1.0000
+PASS window-two-pending: allowed silence; the device got silence
+PASS window-two-asked: allowed silence; the device got silence
+PASS source-window-changed: allowed width 0; the device got width   0.00 %, middle 1.0000
+PASS in-order-0: allowed silence; the device got silence
+PASS in-order-1: allowed silence; the device got silence
+PASS in-order-2: allowed silence; the device got silence
+PASS in-order-3: allowed silence; the device got silence
+PASS in-order-4: allowed silence; the device got silence
+PASS 48k-0: allowed width 0; the device got width   0.00 %, middle 1.0000
+PASS 48k-100: allowed width 100; the device got width 100.00 %, middle 1.0000
+PASS 48k-200: allowed width 200; the device got width 200.00 %, middle 1.0000
+PASS one-channel-0: allowed width 0; the device got width   0.00 %, middle 1.0000
+PASS one-channel-100: allowed width 0; the device got width   0.00 %, middle 1.0000
+PASS one-channel-200: allowed width 0; the device got width   0.00 %, middle 1.0000
+38 captures, 1 FAIL
+PASS wide-window-0: the middle is the file's: largest difference 1.1e-09
+PASS wide-window-0: side 0.0000 % of the file's; largest difference 0.0e+00
+PASS wide-window-0: left and right are the same, sample for sample
+PASS wide-window-0: highest sample 0.3233: nothing clips
+PASS wide-window-0-late-load: the middle is the file's: largest difference 0.0e+00
+PASS wide-window-0-late-load: side 0.0000 % of the file's; largest difference 0.0e+00
+PASS wide-window-0-late-load: left and right are the same, sample for sample
+PASS wide-window-0-late-load: highest sample 0.2250: nothing clips
+PASS wide-window-100: the middle is the file's: largest difference 1.1e-09
+PASS wide-window-100: side 100.0000 % of the file's, +0.0000 dB; largest difference 1.1e-09
+PASS wide-window-100: highest sample 0.4500: nothing clips
+PASS wide-window-200: the middle is the file's: largest difference 3.8e-09
+PASS wide-window-200: side 200.0000 % of the file's, +6.0206 dB; largest difference 3.9e-09
+PASS wide-window-200: highest sample 0.7051: nothing clips
+PASS wide-window-B: the middle is the file's: largest difference 1.1e-09
+PASS wide-window-B: side 100.0000 % of the file's, +0.0000 dB; largest difference 1.1e-09; every sample is the file's
+PASS wide-window-B: highest sample 0.4500: nothing clips
+PASS wide-window-A: the middle is the file's: largest difference 0.0e+00
+PASS wide-window-A: side 0.0000 % of the file's; largest difference 0.0e+00
+PASS wide-window-A: left and right are the same, sample for sample
+PASS wide-window-A: highest sample 0.2250: nothing clips
+PASS wide-window-sweep: the middle is the file's: largest difference 8.2e-08
+PASS wide-window-sweep: 39 steps, never back: [200, 195, 190, 185, 180, 175, 170, 165, 160, 155, 145, 140, 135, 130, 125, 120, 115, 110, 105, 100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 0] %; beyond what 0 to 200 % can give: 7.5e-09
+PASS wide-window-to-one-channel: from the sound alone one channel begins between frame 26624 and 26624; the device's own word: 26624
+      wide-window-to-one-channel: read as one channel from its beginning, as this script once did, the capture is off by 0.1951; the file's own side before the change reaches 0.1951
+PASS wide-window-to-one-channel: one channel gets (L + R) / 2 of the file: largest difference 0.0e+00 (level -23.76 dBFS)
+PASS wide-window-to-one-channel: the number of channels changed while it was kept
+PASS wide-window-to-one-channel: two channels until frame 26624, then one: same place, largest step 0.1047 (the sound's own 0.1047)
+PASS wide-window-two-channels-again: the middle is the file's: largest difference 0.0e+00
+PASS wide-window-two-channels-again: side 100.0000 % of the file's, +0.0000 dB; largest difference 0.0e+00
+PASS wide-window-two-channels-again: highest sample 0.4500: nothing clips
+PASS wide-window-stopped: silence
+PASS wide-one-0: one channel gets (L + R) / 2 of the file: largest difference 0.0e+00 (level -24.17 dBFS)
+PASS wide-one-100: one channel gets (L + R) / 2 of the file: largest difference 1.1e-09 (level -24.25 dBFS)
+PASS wide-one-200: one channel gets (L + R) / 2 of the file: largest difference 0.0e+00 (level -24.66 dBFS)
+12 captures, 0 checks FAIL
+PASS tones-0-float32.wav: float32, source side 0.1414 rms, peak 0.2000: nothing clips
+PASS tones-0-float32.wav: the middle is the source's: largest difference 0.00e+00 (limit 1.00e-06)
+PASS tones-0-float32.wav: 0 %: left minus right at most 0.00e+00 (limit 1.00e-06)
+PASS tones-0-int24.wav: int24, source side 0.1414 rms, peak 0.2000: nothing clips
+PASS tones-0-int24.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS tones-0-int24.wav: 0 %: left minus right at most 2.38e-07 (limit 3.58e-07)
+PASS tones-0-int16.wav: int16, source side 0.1414 rms, peak 0.2000: nothing clips
+PASS tones-0-int16.wav: the middle is the source's: largest difference 3.81e-05 (limit 4.58e-05)
+PASS tones-0-int16.wav: 0 %: left minus right at most 6.10e-05 (limit 9.16e-05)
+PASS tones-0-dragged.wav: int24, source side 0.1414 rms, peak 0.2000: nothing clips
+PASS tones-0-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS tones-0-dragged.wav: 0 %: left minus right at most 2.38e-07 (limit 3.58e-07)
+PASS tones-100-float32.wav: float32, source side 0.1414 rms, peak 0.3994: nothing clips
+PASS tones-100-float32.wav: the middle is the source's: largest difference 0.00e+00 (limit 1.00e-06)
+PASS tones-100-float32.wav: 100 %: every sample is the source’s; side differs by 0.00e+00
+PASS tones-100-int24.wav: int24, source side 0.1414 rms, peak 0.3994: nothing clips
+PASS tones-100-int24.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS tones-100-int24.wav: 100 %: the samples are not all the same; side differs by 1.19e-07
+PASS tones-100-int16.wav: int16, source side 0.1414 rms, peak 0.3995: nothing clips
+PASS tones-100-int16.wav: the middle is the source's: largest difference 3.90e-05 (limit 4.58e-05)
+PASS tones-100-int16.wav: 100 %: the samples are not all the same; side differs by 4.00e-05
+PASS tones-100-dragged.wav: int24, source side 0.1414 rms, peak 0.3994: nothing clips
+PASS tones-100-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS tones-100-dragged.wav: 100 %: the samples are not all the same; side differs by 1.19e-07
+PASS tones-200-float32.wav: float32, source side 0.1414 rms, peak 0.5989: nothing clips
+PASS tones-200-float32.wav: the middle is the source's: largest difference 0.00e+00 (limit 1.00e-06)
+PASS tones-200-float32.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 0.00e+00
+PASS tones-200-int24.wav: int24, source side 0.1414 rms, peak 0.5989: nothing clips
+PASS tones-200-int24.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS tones-200-int24.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 1.19e-07
+PASS tones-200-int16.wav: int16, source side 0.1414 rms, peak 0.5989: nothing clips
+PASS tones-200-int16.wav: the middle is the source's: largest difference 3.95e-05 (limit 4.58e-05)
+PASS tones-200-int16.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 4.08e-05
+PASS tones-200-dragged.wav: int24, source side 0.1414 rms, peak 0.5989: nothing clips
+PASS tones-200-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS tones-200-dragged.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 1.19e-07
+PASS noise-0-float32.wav: float32, source side 0.1156 rms, peak 0.2000: nothing clips
+PASS noise-0-float32.wav: the middle is the source's: largest difference 0.00e+00 (limit 1.00e-06)
+PASS noise-0-float32.wav: 0 %: left minus right at most 0.00e+00 (limit 1.00e-06)
+PASS noise-0-int24.wav: int24, source side 0.1156 rms, peak 0.2000: nothing clips
+PASS noise-0-int24.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS noise-0-int24.wav: 0 %: left minus right at most 2.38e-07 (limit 3.58e-07)
+PASS noise-0-int16.wav: int16, source side 0.1156 rms, peak 0.2000: nothing clips
+PASS noise-0-int16.wav: the middle is the source's: largest difference 4.07e-05 (limit 4.58e-05)
+PASS noise-0-int16.wav: 0 %: left minus right at most 6.10e-05 (limit 9.16e-05)
+PASS noise-0-dragged.wav: int24, source side 0.1156 rms, peak 0.2000: nothing clips
+PASS noise-0-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS noise-0-dragged.wav: 0 %: left minus right at most 2.38e-07 (limit 3.58e-07)
+PASS noise-100-float32.wav: float32, source side 0.1156 rms, peak 0.3990: nothing clips
+PASS noise-100-float32.wav: the middle is the source's: largest difference 0.00e+00 (limit 1.00e-06)
+PASS noise-100-float32.wav: 100 %: every sample is the source’s; side differs by 0.00e+00
+PASS noise-100-int24.wav: int24, source side 0.1156 rms, peak 0.3990: nothing clips
+PASS noise-100-int24.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS noise-100-int24.wav: 100 %: the samples are not all the same; side differs by 1.19e-07
+PASS noise-100-int16.wav: int16, source side 0.1156 rms, peak 0.3990: nothing clips
+PASS noise-100-int16.wav: the middle is the source's: largest difference 3.93e-05 (limit 4.58e-05)
+PASS noise-100-int16.wav: 100 %: the samples are not all the same; side differs by 4.07e-05
+PASS noise-100-dragged.wav: int24, source side 0.1156 rms, peak 0.3990: nothing clips
+PASS noise-100-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS noise-100-dragged.wav: 100 %: the samples are not all the same; side differs by 1.19e-07
+PASS noise-200-float32.wav: float32, source side 0.1156 rms, peak 0.5988: nothing clips
+PASS noise-200-float32.wav: the middle is the source's: largest difference 0.00e+00 (limit 1.00e-06)
+PASS noise-200-float32.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 0.00e+00
+PASS noise-200-int24.wav: int24, source side 0.1156 rms, peak 0.5988: nothing clips
+PASS noise-200-int24.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS noise-200-int24.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 1.19e-07
+PASS noise-200-int16.wav: int16, source side 0.1156 rms, peak 0.5988: nothing clips
+PASS noise-200-int16.wav: the middle is the source's: largest difference 3.93e-05 (limit 4.58e-05)
+PASS noise-200-int16.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 4.03e-05
+PASS noise-200-dragged.wav: int24, source side 0.1156 rms, peak 0.5988: nothing clips
+PASS noise-200-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS noise-200-dragged.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 1.19e-07
+PASS independent-0-float32.wav: float32, source side 0.0611 rms, peak 0.3233: nothing clips
+PASS independent-0-float32.wav: the middle is the source's: largest difference 0.00e+00 (limit 1.00e-06)
+PASS independent-0-float32.wav: 0 %: left minus right at most 0.00e+00 (limit 1.00e-06)
+PASS independent-0-int24.wav: int24, source side 0.0611 rms, peak 0.3233: nothing clips
+PASS independent-0-int24.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS independent-0-int24.wav: 0 %: left minus right at most 2.38e-07 (limit 3.58e-07)
+PASS independent-0-int16.wav: int16, source side 0.0611 rms, peak 0.3234: nothing clips
+PASS independent-0-int16.wav: the middle is the source's: largest difference 4.14e-05 (limit 4.58e-05)
+PASS independent-0-int16.wav: 0 %: left minus right at most 6.10e-05 (limit 9.16e-05)
+PASS independent-0-dragged.wav: int24, source side 0.0611 rms, peak 0.3233: nothing clips
+PASS independent-0-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS independent-0-dragged.wav: 0 %: left minus right at most 2.38e-07 (limit 3.58e-07)
+PASS independent-100-float32.wav: float32, source side 0.0611 rms, peak 0.4500: nothing clips
+PASS independent-100-float32.wav: the middle is the source's: largest difference 0.00e+00 (limit 1.00e-06)
+PASS independent-100-float32.wav: 100 %: every sample is the source’s; side differs by 0.00e+00
+PASS independent-100-int24.wav: int24, source side 0.0611 rms, peak 0.4500: nothing clips
+PASS independent-100-int24.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS independent-100-int24.wav: 100 %: the samples are not all the same; side differs by 1.19e-07
+PASS independent-100-int16.wav: int16, source side 0.0611 rms, peak 0.4500: nothing clips
+PASS independent-100-int16.wav: the middle is the source's: largest difference 3.94e-05 (limit 4.58e-05)
+PASS independent-100-int16.wav: 100 %: the samples are not all the same; side differs by 4.14e-05
+PASS independent-100-dragged.wav: int24, source side 0.0611 rms, peak 0.4500: nothing clips
+PASS independent-100-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS independent-100-dragged.wav: 100 %: the samples are not all the same; side differs by 1.19e-07
+PASS independent-200-float32.wav: float32, source side 0.0611 rms, peak 0.7051: nothing clips
+PASS independent-200-float32.wav: the middle is the source's: largest difference 0.00e+00 (limit 1.00e-06)
+PASS independent-200-float32.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 0.00e+00
+PASS independent-200-int24.wav: int24, source side 0.0611 rms, peak 0.7051: nothing clips
+PASS independent-200-int24.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS independent-200-int24.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 1.19e-07
+PASS independent-200-int16.wav: int16, source side 0.0611 rms, peak 0.7051: nothing clips
+PASS independent-200-int16.wav: the middle is the source's: largest difference 3.95e-05 (limit 4.58e-05)
+PASS independent-200-int16.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 3.93e-05
+PASS independent-200-dragged.wav: int24, source side 0.0611 rms, peak 0.7051: nothing clips
+PASS independent-200-dragged.wav: the middle is the source's: largest difference 1.19e-07 (limit 1.79e-07)
+PASS independent-200-dragged.wav: 200 %: S/S0 = +6.02060 dB (expected +6.02060); largest difference 1.19e-07
+36 files, 0 checks FAIL
+##[error]Process completed with exit code 1.
+##[group]Run build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault --saved-state-selftest "$RUNNER_TEMP/saved-state-out"
+build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault --saved-state-selftest "$RUNNER_TEMP/saved-state-out"
+shell: /bin/bash -e {0}
+##[endgroup]
+2026-12-25T14:36:52.991Z [info] scan started (incremental): libraries added
+the keyboard: app not active, window not focused; app active, window focused after 172 ms
+2026-12-25T14:36:53.784Z [info] scan finished: libraries added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 51.0 ms, p95 184.6 ms, max 187.5 ms over 6 ticks; 2 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+ok    (Next Track > Breaks)
+not run: the display is 1024 x 768: the editor inside the main window
+ok    own window: nothing edited, Quit: no question (it quits)
+ok    own window: (the pitch box dragged by 3 semitones)
+ok    own window: an edit that was never saved, Quit: it asks (asked)
+ok    own window: an edit that was never saved, Quit: Cancel keeps the app
+ok    own window: (Save & Add: "Amen one" is in Breaks)
+ok    own window: Save & Add, Quit: no question (it quits)
+ok    own window: Save & Add undone, Quit at once: it asks (asked)
+ok    own window: Save & Add undone, Quit at once: Cancel keeps the app
+ok    own window: after Cancel the edit is still in the editor, and nothing was written
+ok    own window: and the editor says that it is not saved
+ok    own window: redone, Quit at once: no question (it quits)
+ok    own window: undone and redone twice, Quit at once: no question (it quits)
+ok    own window: undone, redone and undone, Quit at once: it asks (asked)
+ok    own window: undone, redone and undone, Quit at once: Don't Save lets it quit
+ok    own window: Don't Save writes nothing: 0 edited samples, 1 with the deleted ones
+ok    own window: the same a second later: it asks (asked)
+ok    own window: the same a second later: Cancel keeps the app
+ok    own window: undone, then the editor's Close at once: it asks
+ok    own window: undone, Quit at once: it asks (asked)
+ok    own window: undone, Quit at once: Save lets it quit
+ok    own window: Save writes one edited sample with exactly this recipe, and nothing else: 1, 2
+ok    own window: saved, Quit: no question (it quits)
+ok    own window: the earlier one redone beside it, Quit at once: no question (it quits)
+ok    own window: both are there
+ok    own window: (the pitch box dragged by 1 semitones)
+ok    own window: edited after saving, Quit: it asks (asked)
+ok    own window: edited after saving, Quit: Cancel keeps the app
+ok    own window: taken back in the editor, Quit: no question (it quits)
+ok    own window: (the pitch box dragged by 2 semitones)
+ok    own window: (Save & Add: "Amen early" is in Breaks)
+ok    own window: (the pitch box dragged by 2 semitones)
+ok    own window: (Save & Add: "Amen late" is in Breaks)
+ok    own window: two saved, back at the first of them, Quit: no question (it quits)
+ok    own window: (Save & Add: "Amen early once more" is in Breaks)
+ok    own window: the same edit saved a second time, that one undone, Quit at once: it asks (asked)
+ok    own window: the same edit saved a second time, that one undone, Quit at once: Cancel keeps the app
+ok    own window: and redone, Quit at once: no question (it quits)
+ok    own window: at the second, that one undone, Quit at once: it asks (asked)
+ok    own window: at the second, that one undone, Quit at once: Cancel keeps the app
+ok    own window: (the pitch box dragged by 3 semitones)
+ok    own window: (the pitch box dragged by 5 semitones)
+ok    own window: (Save & Add: "Amen two" is in Breaks)
+ok    own window: (undone, and the other editor's edit saved under the same name: step 4 again, Save & Add “Amen two” to “Next Track › Breaks”)
+ok    own window: the same step number and label for another edit, Quit at once: it asks (asked)
+ok    own window: the same step number and label for another edit, Quit at once: Don't Save lets it quit
+ok    own window: the same a second later: it asks (asked)
+ok    own window: the same a second later: Cancel keeps the app
+ok    own window: Cancel keeps both editors
+ok    own window: only the one whose step was undone is not saved
+ok    own window: (the pitch box dragged by 3 semitones)
+ok    own window: (the pitch box dragged by 5 semitones)
+ok    own window: (Save & Add: "Amen two" is in Breaks)
+ok    own window: (undone, and the other editor's edit saved under the same name: step 5 again, Save & Add “Amen two 2” to “Next Track › Breaks”)
+ok    own window: the same step number and label for another edit, Close at once: it asks
+ok    own window: and after Cancel the editor is open with its edit
+ok    own window: (the pitch box dragged by 3 semitones)
+ok    own window: (the pitch box dragged by 5 semitones)
+ok    own window: (Save & Add: "Amen two" is in Breaks)
+ok    own window: (undone, and the other editor's edit saved under the same name: step 6 again, Save & Add “Amen two 3” to “Next Track › Breaks”)
+ok    own window: Undo in its Save & Add section never takes back the other editor's step
+ok    own window: (the pitch box dragged by 3 semitones)
+ok    own window: (the pitch box dragged by 5 semitones)
+ok    own window: (Save & Add: "Amen two" is in Breaks)
+ok    own window: (undone, and the other editor's edit saved under the same name: step 7 again, Save & Add “Amen two 4” to “Next Track › Breaks”)
+ok    own window: another version opened from it: it stays, with what is not saved (3 editors)
+ok    own window: (the pitch box dragged by 1 semitones)
+ok    own window: (Save & Add: "Amen kept" is in Breaks)
+ok    own window: (the pitch box dragged by 2 semitones)
+ok    own window: (the pitch box dragged by 4 semitones)
+ok    own window: (Save & Add: "Amen undone" is in Breaks)
+ok    own window: three editors, one of them just undone, Quit at once: it asks
+ok    own window: (and goes on)
+ok    own window: Don't Save in the first: the second is asked for too
+ok    own window: Cancel in the second: the app stays, all three editors keep their edits, the first one's too, and nothing was written
+ok    own window: Quit again asks again
+ok    own window: Save and Save: two more edited samples, and the app may quit
+ok    own window: each of the two is in the library once more, with its own recipe; the one saved before is not saved again
+ok    own window: three editors, all saved, Quit: no question (it quits)
+ok    own window: (the pitch box dragged by -2 semitones)
+ok    own window: (saved with Save)
+ok    own window: saved with Save, Quit: no question (it quits)
+ok    own window: (moved to Recently Deleted in the main window)
+ok    own window: the open edited sample deleted, Quit at once: it asks (asked)
+ok    own window: the open edited sample deleted, Quit at once: Cancel keeps the app
+ok    own window: the deletion undone, Quit at once: no question (it quits)
+ok    own window: deleted again, Quit at once: it asks (asked)
+ok    own window: deleted again, Quit at once: Save lets it quit
+ok    own window: Save keeps the edit as an edited sample that is there; the deleted one stays in Recently Deleted
+ok    own window: saved again, Quit: no question (it quits)
+ok    own window: the deletion can still be undone
+ok    own window: (deleted for good)
+ok    own window: deleted for good, Quit: it asks (asked)
+ok    own window: deleted for good, Quit: Save lets it quit
+ok    own window: Save makes it again (12, 2 with this recipe)
+ok    own window: (the pitch box dragged by 4 semitones)
+ok    own window: (another version saved elsewhere)
+ok    own window: another version of the open sample saved elsewhere, Quit at once: it asks (asked)
+ok    own window: another version of the open sample saved elsewhere, Quit at once: Cancel keeps the app
+ok    own window: (another version saved elsewhere)
+ok    own window: this version saved again elsewhere, Quit at once: no question (it quits)
+ok    own window: (another version saved elsewhere)
+ok    own window: Save with a newer version elsewhere asks first; the newer one is still the current one
+ok    own window: Cancel: the newer version stays the current one, and this edit is still here
+ok    own window: and it still counts as not saved
+ok    own window: Save as New Sample: the newer version is untouched, this edit is a sample of its own
+ok    own window: (the pitch box dragged by 4 semitones)
+ok    own window: (another version saved elsewhere)
+ok    own window: (another version saved elsewhere)
+ok    own window: (another version saved elsewhere)
+ok    own window: another version again, Quit at once: it asks (asked)
+ok    own window: another version again, Quit at once: Save as Newest lets it quit
+ok    own window: Save as Newest adds a version with this edit; all the others stay in the list of versions
+ok    own window: saved, Quit: no question (it quits)
+ok    own window: (four slices made in the break's editor)
+ok    own window: (the second slice)
+ok    own window: (the pitch box dragged by 3 semitones)
+ok    own window: (the slice's marker moved in the break's editor)
+ok    own window: (the question about the moved slices is answered)
+ok    own window: the break's editor saved a new version of the slice (1 more)
+ok    own window: the slice's own editor still holds its edit
+ok    own window: Save there: it asks, and the break's version stays the current one
+ok    own window: Cancel: both are as they were
+ok    own window: Quit with the two open: it asks (asked)
+ok    own window: Quit with the two open: Save as Newest lets it quit
+ok    own window: Save as Newest: this edit is the current version
+ok    own window: the first version, the break's and this one are all in the list of versions
+ok    own window: (the pitch box dragged by -1 semitones)
+ok    own window: (the slice's marker moved in the break's editor)
+ok    own window: (the question about the moved slices is answered)
+ok    own window: the break's editor saved a new version of the slice (1 more)
+ok    own window: the slice's own editor still holds its edit
+ok    own window: a newer one again, Quit: it asks (asked)
+ok    own window: a newer one again, Quit: Save as New Sample lets it quit
+ok    own window: Save as New Sample: the slice keeps the break's version, this edit is a sample of its own
+ok    own window: (the pitch box dragged by 5 semitones)
+ok    own window: (four equal slices)
+ok    own window: slice markers that are not saved, Quit: it asks (asked)
+ok    own window: slice markers that are not saved, Quit: Cancel keeps the app
+ok    own window: (saved with four markers)
+ok    own window: markers saved, Quit: no question (it quits)
+ok    own window: (none in the library)
+ok    own window: the saved markers undone, Quit at once: it asks (asked)
+ok    own window: the saved markers undone, Quit at once: Cancel keeps the app
+ok    own window: Cancel keeps the markers in the editor, also a second later
+ok    own window: and it still asks: it asks (asked)
+ok    own window: and it still asks: Save lets it quit
+ok    own window: Save writes them: 4
+ok    own window: saved, Quit: no question (it quits)
+ok    own window: undone and redone, Quit at once: no question (it quits)
+ok    own window: undone, Quit at once: it asks (asked)
+ok    own window: undone, Quit at once: Don't Save lets it quit
+ok    own window: Don't Save writes nothing
+ok    own window: (saved again)
+ok    own window: undone in the main window, then looked at: an editor with nothing unsaved shows the markers as the library has them
+ok    own window: and Quit: no question (it quits)
+ok    own window: Redo brings them back, in the library and in the editor
+ok    own window: and Quit then: no question (it quits)
+ok    own window: (eight slices, not saved)
+ok    own window: undone in the main window: the editor keeps its own unsaved markers
+ok    own window: and the question says so: Think_172 has changes that are not saved. Its slice markers were also changed in the main window; the ones here are yours.
+ok    own window: and Quit asks: it asks (asked)
+ok    own window: and Quit asks: Cancel keeps the app
+ok    own window: Cancel, and looked at again: they are still there
+ok    own window: and once more: it asks (asked)
+ok    own window: and once more: Save lets it quit
+ok    own window: Save writes them (8)
+ok    own window: (the pitch box dragged by 6 semitones)
+ok    own window: the library cannot be read, Quit: it asks
+ok    own window: it can be read again, Quit: no question (it quits)
+ok    own window: its library is to be removed, nothing edited: no question
+ok    own window: (the pitch box dragged by 3 semitones)
+ok    own window: another library is to be removed: no question
+ok    own window: its library is to be removed, the edit not saved: it asks
+ok    own window: Cancel: the library is not removed, and the edit stays
+ok    own window: (the pitch box dragged by 2 semitones)
+ok    own window: Space plays the edit
+ok    own window: Space again stops it
+ok    own window: held down it plays on: the repeated key does nothing
+ok    own window: let go and pressed again it stops
+ok    own window: two quick presses, each held for a moment, in one breath: play and stop
+ok    own window: three quick presses: it plays
+ok    own window: and one more stops it
+ok    own window: (the list of places is open, the keyboard in its search field)
+ok    own window: in the search field of the list of places Space is typed, and nothing plays
+ok    own window: in the name field Space is typed, and nothing plays
+ok    own window: with a question open, Space neither stops the sound nor answers the question
+ok    own window: the question answered: Space stops it
+ok    own window: a click on Play in the moment in which every sound was ended plays
+ok    own window: Space in the moment in which every sound was ended plays
+the keyboard: app active, window not focused; app active, window focused after 115 ms
+ok    own window: in the main window Space still plays the list's sample, not the editor in the other window
+ok    own window: the Window menu with no editor open says so: [No sample editor is open]
+ok    own window: (the pitch box dragged by 1 semitones)
+ok    own window: it names both editors, tells them apart, marks what is not saved and ticks the one used last: [Amen_170 — Edited][Amen_170 (2), ticked]
+ok    own window: (the pitch box dragged by 4 semitones)
+ok    own window: choosing an editor brings it forward, and the other one's sound ends
+ok    own window: both keep their edits and their steps to undo
+ok    own window: the one chosen is ticked: [Amen_170 — Edited, ticked][Amen_170 (2) — Edited]
+ok    own window: (saved as Amen up)
+ok    own window: saved under a name: [Amen up, ticked][Amen_170 — Edited]
+ok    own window: (renamed in the main window)
+ok    own window: renamed in the main window: the menu and the editor's title follow, and nothing is unsaved: [Amen higher, ticked][Amen_170 — Edited] Sample Editor — Amen higher (virtual sample, version 1)
+ok    own window: an editor closed meanwhile: choosing it does nothing
+ok    own window: the menu names the one that is left: [Amen_170 — Edited, ticked]
+ok    own window: all closed: [No sample editor is open]
+ok    questions: a question opens with the keyboard in its field
+ok    questions: the window told late that it is in front: the field has it again, with the same text selected
+ok    questions: Tab and Shift-Tab go through the field and the two buttons and stay in the question: N2sv3gui9OrgButtonE Cancel, N2sv3gui9OrgButtonE Create, N4juce10TextEditorE , N2sv3gui9OrgButtonE Cancel, N4juce10TextEditorE , N2sv3gui9OrgButtonE Create, N2sv3gui9OrgButtonE Cancel
+ok    questions: Tab from the field: the keyboard stays on the button, the field does not take it back: N2sv3gui9OrgButtonE Cancel
+rendered question-tab.png
+ok    questions: Escape from a button cancels, once
+ok    questions: a second question over it has the keyboard
+ok    questions: told late again: it is the second's, not the first's: N4juce10TextEditorE 
+ok    questions: the one behind never takes it from the window: N4juce10TextEditorE 
+FAIL  questions: under another question the field leaves the keyboard alone: N4juce10TextEditorE 
+ok    questions: Space is typed in the field, Return takes the text: "Fills  and rolls"
+ok    the library is whole
+ok    the original is unchanged, byte for byte: Amen_170.wav, 5b631de9d71a8f8407e9bd84701180ac
+ok    the original is unchanged, byte for byte: Think_172.wav, 53cb58477fe759035307c7e1cab682e4
+1 check(s) failed of 218; 1 not run on this display
+##[error]Process completed with exit code 1.

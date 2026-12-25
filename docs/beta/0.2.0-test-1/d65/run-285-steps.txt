@@ -1,0 +1,38 @@
+160128524469
+macOS arm64 (app + tests) 2026-12-25T13:59:34Z 2026-12-25T14:41:55Z failure
+  success 13:59:35 Set up job
+  success 13:59:37 Run actions/checkout@v4
+  success 13:59:45 Environment
+  success 13:59:47 Install Ninja
+  success 13:59:50 Run actions/cache@v4
+  success 13:59:51 Configure
+  success 14:01:09 Build
+  failure 14:12:51 Test
+  success 14:19:22 Print evidence from tests labelled print-on-pass (output shown even when they pass)
+  success 14:20:08 macOS 13 deployment target and linkage (SV-R01, static evidence only)
+  success 14:20:13 Benchmarks (CI virtual machine; the reference-Mac figures are measured separately)
+  success 14:22:22 Pinned SQLite archive hash
+  success 14:22:22 GUI screenshots
+  success 14:22:30 Render the proposed visual refinements (for the owner's comparison; not baselines)
+  success 14:22:32 Evidence report self-test (scan, searches, performance check, report)
+  success 14:23:01 Sample editor self-test in the app (E-6; on a copy of the showcase data)
+  success 14:23:19 Integration self-test in the app (organisation, editor and virtual samples together; D-48,
+  success 14:23:31 Selection self-test in the app (D-57; SV-BETA-001, 011, 014, 022; the library's audio is h
+  success 14:23:39 MIDI self-test in the app (SV-BETA-005; simulated inputs, then a real CoreMIDI virtual por
+  success 14:23:43 Similarity self-test in the app (Stream E, D-51; experimental DSP methods)
+  success 14:23:49 Export self-test in the app (Stream F, D-51; to a temporary folder, every file read back)
+  success 14:23:55 Groups, lists, pack name, folders from Finder, and Save & Add self-tests in the app (D-61;
+  success 14:26:40 Run actions/setup-python@v5
+  success 14:26:41 Width self-test in the app (D-59, SV-BETA-002; boxes dragged with the mouse, measured at t
+  failure 14:31:55 What is heard on the way into the sample editor (D-62, SV-BETA-002; measured at the device
+  failure 14:36:52 Closing and quitting after a save was undone (D-63, Review 06 blocker)
+  success 14:37:53 Interface during a scan with scripted use (SV-R26; GitHub VM, reported, not a pass/fail th
+  success 14:41:14 Package the test build (DMG, ad-hoc signed) and run the app from it
+  success 14:41:36 Packaged app taken out of the final DMG is this commit and opens existing libraries (schem
+  success 14:41:40 DMG checksum (SHA-256) beside the DMG and in the job summary (D-51 beta delivery)
+  success 14:41:41 Run actions/upload-artifact@v4
+  failure 14:41:43 Compare with baselines
+  success 14:41:48 Print renderings that differ from the baselines (for review; baselines change only with ap
+  success 14:41:49 Run actions/upload-artifact@v4
+  success 14:41:50 Post Run actions/checkout@v4
+  success 14:41:51 Complete job

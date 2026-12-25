@@ -3,7 +3,7 @@
 Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any interruption, read this first, then act on
 "Exact next actions". History is in `SESSION-2026-12-14.md`; the model is in `ADAPTIVE-MODEL.md`.
 
-**Now:** the owner approved one Mac build (D-65). `integration/2026-12-14` = `44b401ff`; run 285, https://github.com/TwistedGenetics/SONIC-VAULT/actions/runs/51796136439. Do not start another. Next: read its log, `DELIVERY-D65.md`, report to the owner.
+**Now:** the approved Mac build (D-65) is done: run 285, `44b401ff` on `integration/2026-12-14`, DMG SHA-256 `ac32af71…c0d986d`: [DELIVERY-D65.md](../beta/0.2.0-test-1/DELIVERY-D65.md). Three failed checks on the Mac: SV-ENG-045 (no sound once, open) and 046. The approval is used up: another build needs a new yes. **Next:** the owner's test ([list](../beta/0.2.0-test-1/OWNER-ACCEPTANCE-D65.md)), ChatGPT's review of the delivery.
 
 **Updated:** 25 December 2026, after the narrow checks of Review 07 (D-64). **State: the Mac acceptance candidate `44b401ff` on `integration-work/d62-lead` is ready and waits for the owner's yes to one Mac build.** Record, results and how to start it: [NARROW-CHECKS.md](review-07/NARROW-CHECKS.md). No job is running. **Next actions:** 1. his yes; 2. move `integration/2026-12-14` forward with `[skip ci]`, then `build.yml` with `only=macos`, once; 3. delivery record and DMG; 4. his retest, width first (`OWNER-RETEST-D63.md`, with the test sound). Raw results `/home/claude/keep/r07`.
 
