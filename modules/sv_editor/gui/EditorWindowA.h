@@ -21,7 +21,10 @@
 // EditorController (sv_editor) and puts the engine's state back into the window.
 #include "EditorGui.h"
 #include "SaveAndAddSection.h"
+#include "sv/dsp/SideLevel.h"
+#include <atomic>
 #include <map>
+#include <optional>
 
 namespace sv::editor::gui {
 
@@ -86,8 +89,8 @@ class ParameterBody : public juce::Component, public juce::TooltipClient
 public:
     struct Cell
     {
-        enum class Type { big, value, icon, button, add, label, badge } type = Type::value;
-        std::string id, label, text;           // big: label above the value; label and badge: the text drawn
+        enum class Type { big, value, icon, button, add, label, badge, note } type = Type::value;
+        std::string id, label, text;           // big: label above the value; label, badge and note (its lines apart by \n): the text drawn
         std::string unavailable;               // non-empty: dimmed, does nothing, the reason is its tooltip
         std::string tooltip;
         juce::Rectangle<float> bounds;         // in the body
@@ -283,6 +286,15 @@ public:
     /** The chip beside the name, and its tooltip: what has been checked about the original file, and nothing that has not. */
     void setSourceState (std::string text, std::string tooltip);
     juce::Rectangle<float> sourceChipBounds() const { return chipBounds; }
+    // ---- D-63 (owner decision R06-07, Review 06 finding 2): why the width may do little here
+    /** What the notice under the Width box says, a sentence or two for each reason; empty: nothing to say, or not measured yet. The side of the region is
+        measured on the source by the spectrogram's workers (setSpectrogramJobs), and only while the recipe has a stereo width. */
+    std::vector<std::string> widthNotice() const;
+    /** The channels of the sound output: 1 is said at the width; 0 (none open, or not told) is not. */
+    void setOutputChannels (int n);
+    /** What was measured last, for the tests; nothing while there is no width. */
+    const std::optional<dsp::SideLevel>& sideLevel() const { return side; }
+    bool sideMeasured() const { return side.has_value() && sideOf == sideKey(); }
     /** "Sample Editor — <name> <detail>", the title bar's text (for the system title bar). */
     std::string windowTitle() const;
     static constexpr int titleBarHeight = 36;
@@ -407,6 +419,16 @@ private:
     float listHeight (const Geometry&) const;
     std::vector<RackItem> rackLayout (const Geometry&) const;
     void layoutChildren();
+    struct SideKey { std::shared_ptr<const render::SourcePcm> pcm; std::int64_t from = 0, to = 0; bool operator== (const SideKey&) const = default; };
+    SideKey sideKey() const;           // what the notice is about now; no pcm when no width is in the recipe
+    void measureSide();
+    void noticeChanged (const std::vector<std::string>& before);
+    float noticeHeight() const;
+    std::string widthRemark() const;   // the same in a few words, for the row while its body is closed
+    std::optional<dsp::SideLevel> side;
+    SideKey sideOf;
+    std::shared_ptr<std::atomic<bool>> sideJob;      // the measurement that runs; true: no longer wanted
+    int outputChannels = 0;
     void refresh();                    // content -> child components and derived text
     void updateSpectrogramSide();      // S-6: the side (A or B) and the lanes the spectrogram shows
     float parametersHeight() const;    // PB: the open body's height

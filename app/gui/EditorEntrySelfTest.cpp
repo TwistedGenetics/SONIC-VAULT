@@ -26,6 +26,8 @@ struct Tones { const char* file; double middle, side; };
 constexpr Tones wide { "Wide Tones.wav", 441, 1050 }, other { "Other Tones.wav", 315, 1575 };
 constexpr double level = 0.2;
 
+/** D-63: left and right share nothing. Made by tests/dsp/width/make_retest_sound.py into OUTDIR/fixture before this test runs; the owner's retest has the same file. */
+constexpr const char* apart = "SONIC-VAULT Width Test.wav";
 constexpr const char* noise = "Wide Noise.wav";                  // left and right independent: middle and side equally strong
 
 void writeTones (const fs::path& file, const Tones& t)            // middle 0: the noise
@@ -45,12 +47,48 @@ void writeTones (const fs::path& file, const Tones& t)            // middle 0: t
     fs::create_directories (file.parent_path());
     std::ofstream (file, std::ios::binary) << data;
 }
+/** 24 bit, two channels, 2 s at 44.1 kHz: for the notice at the width. */
+void writePair (const fs::path& file, const std::function<double (int)>& l, const std::function<double (int)>& r, bool one = false)
+{
+    constexpr std::uint32_t frames = 88200;
+    const std::uint32_t ch = one ? 1 : 2;
+    std::string d;
+    auto put = [&] (std::uint32_t v, int n) { for (int i = 0; i < n; ++i) d += (char) (v >> (8 * i) & 255); };
+    d += "RIFF"; put (36 + frames * 3 * ch, 4); d += "WAVEfmt "; put (16, 4); put (1, 2); put (ch, 2); put (44100, 4); put (44100 * 3 * ch, 4); put (3 * ch, 2); put (24, 2);
+    d += "data"; put (frames * 3 * ch, 4);
+    for (int i = 0; i < (int) frames; ++i) for (std::uint32_t c = 0; c < ch; ++c) put ((std::uint32_t) (std::int32_t) std::lround ((c == 0 ? l (i) : r (i)) * 8388607), 3);
+    std::ofstream (file, std::ios::binary) << d;
+}
+/** What the notice must say of each file: the words it must have; empty: no notice. */
+struct Kind { const char* file; const char* words; };
+constexpr Kind kinds[] = { { "Twin Channels.wav", "This part is mono" }, { "Nearly Mono.wav", "Very little stereo: the side is 40 dB below the middle" }, { "Above the Limit.wav", "" },
+                           { "Independent Pair.wav", "" }, { "Left Only.wav", "" }, { "Opposite Pair.wav", "" }, { "Nothing at All.wav", "" }, { "Very Quiet Wide.wav", "" }, { "Very Quiet Narrow.wav", "Very little stereo" } };
+constexpr const char* halves = "Mono Then Wide.wav";
+constexpr const char* single = "Single Channel.wav";
+void writeKinds (const fs::path& lib)
+{
+    auto a = [] (int i) { return 0.3 * std::sin (2 * pi * 441 * i / 44100); };
+    auto b = [] (int i) { return 0.3 * std::sin (2 * pi * 1050 * i / 44100); };
+    auto pair = [&] (const char* f, double loud, double side) { writePair (lib / f, [=] (int i) { return loud * (a (i) + side * b (i)); }, [=] (int i) { return loud * (a (i) - side * b (i)); }); };
+    auto none = [] (int) { return 0.0; };
+    writePair (lib / "Twin Channels.wav", a, a);
+    pair ("Nearly Mono.wav", 1, 0.01);
+    pair ("Above the Limit.wav", 1, 0.0316228);                                   // -30 dB: one above the limit
+    writePair (lib / "Independent Pair.wav", a, b);
+    writePair (lib / "Left Only.wav", a, none);
+    writePair (lib / "Opposite Pair.wav", a, [=] (int i) { return -a (i); });
+    writePair (lib / "Nothing at All.wav", none, none);
+    pair ("Very Quiet Wide.wav", 0.001, 0.7);
+    pair ("Very Quiet Narrow.wav", 0.01, 0.01);
+    writePair (lib / halves, [=] (int i) { return a (i) + (i < 44100 ? 0 : 0.7 * b (i)); }, [=] (int i) { return a (i) - (i < 44100 ? 0 : 0.7 * b (i)); });
+    writePair (lib / single, a, a, true);
+}
 std::string bytesOf (const fs::path& p) { std::ifstream f (p, std::ios::binary); return { std::istreambuf_iterator<char> (f), std::istreambuf_iterator<char>() }; }
 } // namespace
 
 struct EditorEntrySelfTest::Impl
 {
-    struct Tap { std::vector<float> data = std::vector<float> (48000 * 2 * 10); std::atomic<std::size_t> used { 0 }; std::atomic<bool> on { false }; std::atomic<int> blocks { 0 }, channels { 2 }; };
+    struct Tap { std::vector<float> data = std::vector<float> (48000 * 2 * 10); std::atomic<std::size_t> used { 0 }; std::atomic<bool> on { false }; std::atomic<int> blocks { 0 }, channels { 2 }; std::atomic<std::size_t> changedAt { 0 }; int before = 0; };
     /** What the device got, from the two tones of a file: the side as a share of the original's, in percent. */
     struct Heard { bool silent = true; double middle = 0, width = 0; std::string text; };
 
@@ -60,7 +98,7 @@ struct EditorEntrySelfTest::Impl
     Tap tap;                                     // outlives the model, whose device thread writes it
     std::unique_ptr<AppModel> m;
     SaveAndAddSelfTest::Window w;
-    std::ofstream list;
+    std::ofstream list, wideList;
     int checks = 0, failures = 0, notRun = 0;
     double rate = 44100;
     std::atomic<bool> stopping { false };
@@ -163,7 +201,7 @@ struct EditorEntrySelfTest::Impl
             return 2 * std::abs (sum) / norm;
         };
         std::vector<double> mid, side;
-        const bool one = tap.channels == 1;       // left only: both tones are in it
+        const bool one = tap.channels == 1;       // what one channel gets: both tones would show in it
         for (std::size_t at = 0; at + 8192 <= n; at += 4096)
         {
             mid.push_back (one ? tone (at, t.middle, 1, 0) : tone (at, t.middle, 0.5, 0.5));
@@ -183,6 +221,26 @@ struct EditorEntrySelfTest::Impl
         return h;
     }
     static bool isWidth (const Heard& h, double percent) { return ! h.silent && std::abs (h.middle - 1) < 0.02 && std::abs (h.width - percent) < 2; }
+
+    /** The truly wide sound: kept for tests/dsp/width/measure_independent.py, which judges every sample. Here: heard at all, and at 0 % the same left and right. */
+    void keep (const std::string& name, const std::string& want, int ms, std::function<void()> meanwhile = {})
+    {
+        tap.used = 0; tap.changedAt = 0; tap.on = true;
+        const int before = tap.channels;
+        if (meanwhile) meanwhile(); else pause (ms);
+        tap.on = false;
+        const int seen = tap.blocks;
+        while (tap.blocks <= seen && ! stopping) pause (2);
+        const std::size_t n = tap.used / 2;
+        std::ofstream f (out / "cap" / (name + ".f32"), std::ios::binary);
+        f.write (reinterpret_cast<const char*> (tap.data.data()), (std::streamsize) (n * 2 * sizeof (float)));
+        wideList << name << '\t' << (before != tap.channels ? std::to_string (before) + "-" + std::to_string (tap.channels) + "@" + std::to_string (tap.changedAt) : std::to_string (before)) << '\t' << want << '\n' << std::flush;
+        float most = 0, apartMost = 0;
+        for (std::size_t i = 0; i < n; ++i) { most = std::max (most, std::abs (tap.data[2 * i])); apartMost = std::max (apartMost, std::abs (tap.data[2 * i] - tap.data[2 * i + 1])); }
+        if (want == "silence") { check (most < 1e-4f, where + name + ": the device got silence"); return; }
+        check (most > 0.01f, where + name + ": the device got the sound");
+        if (before == 2 && tap.channels == 2) check (want == "width 0" ? apartMost == 0.0f : apartMost > 0.05f, where + name + ": left and right " + (want == "width 0" ? "are the same, sample for sample" : "differ") + " (by " + std::to_string (apartMost) + " at most)");
+    }
 
     // ---- the app
     EditorHost* editor() { auto v = w.editors(); return v.empty() ? nullptr : v.back(); }
@@ -204,6 +262,24 @@ struct EditorEntrySelfTest::Impl
     {
         if (! until ([&] { return rowNamed (l, part) >= 0; }, "the row " + part)) return;
         on ([&] { w.window->toFront (true); });
+        // D-63: the list has more rows than fit: the row is brought into view with the wheel over the list, as a person does
+        on ([&]
+        {
+            auto& c = browser (l);
+            auto* top = c.getTopLevelComponent();
+            for (int i = 0; i < 200; ++i)
+            {
+                const auto r = c.boundsOfRow (rowNamed (l, part));
+                const bool above = r.getY() < 90, below = r.getBottom() > (float) c.getHeight() - 14;
+                if (! above && ! below) return;
+                const double was = c.scrollPosition();
+                juce::MouseWheelDetails d {};
+                d.deltaY = above ? 0.1f : -0.1f;
+                clock = std::max (clock + 12, juce::Time::currentTimeMillis());
+                if (auto* peer = top->getPeer()) peer->handleMouseWheel (juce::MouseInputSource::InputSourceType::mouse, top->getLocalPoint (&c, c.getLocalBounds().getCentre().toFloat()), clock, d);
+                if (c.scrollPosition() == was) return;             // at an end
+            }
+        });
         bring ([&] { return selftest::Target { &browser (l), rowPlace (l, part) }; });
         on ([&] { click (browser (l), rowPlace (l, part), times); });
     }
@@ -262,6 +338,8 @@ struct EditorEntrySelfTest::Impl
             if (tap.on)
             {
                 auto at = tap.used.load();
+                if (at > 0 && n != tap.before) tap.changedAt = at / 2;          // the first frame of another number of channels
+                tap.before = n;
                 for (int i = 0; i < frames && at + 1 < tap.data.size(); ++i) { tap.data[at++] = x[0][i]; tap.data[at++] = n > 1 ? x[1][i] : 0.0f; }
                 tap.used = at;
             }
@@ -283,6 +361,11 @@ struct EditorEntrySelfTest::Impl
     void fromGroups (bool docked);
     void inOrder();
     void devices();
+    void independent (bool docked);
+    void notices (bool docked);
+    void sourceState (bool docked);
+    std::string noticeText() { std::string t; for (const auto& n : ew().widthNotice()) t += (t.empty() ? "" : " | ") + n; return t; }
+    void rightNotice (const std::string& what, const std::string& words);
     void files();
     void originals (bool docked);
     void twoEditors (bool docked);
@@ -554,7 +637,7 @@ void EditorEntrySelfTest::Impl::originals (bool docked)
         first = editor();
         hash = first->document().controller().session().recipeHash();
         check (first->unsaved(), where + "(an edit that is not saved)");
-        check (ew().content().lockText == "Source read-only \xc2\xb7 unchanged", where + "the file is as the library measured it, and the window says so: " + ew().content().lockText);
+        check (ew().content().lockText == "Source read-only \xc2\xb7 verified at opening", where + "the file is as the library measured it, and the window says so: " + ew().content().lockText);
         picture (docked ? "original-docked.png" : "original-window.png");
     });
     // Open Original: a new edit, and the first stays
@@ -784,6 +867,248 @@ void EditorEntrySelfTest::Impl::storage()
     pause (200);
 }
 
+/** The notice as it is on the screen: its words, in the body under the box, inside the rack and large. No words wanted: no notice at all. */
+void EditorEntrySelfTest::Impl::rightNotice (const std::string& what, const std::string& words)
+{
+    (void) until ([&] { return ew().sideMeasured(); }, "the side to be measured: " + what);
+    on ([&]
+    {
+        const auto said = noticeText();
+        const auto* cell = ew().parameterBody().cell ("width-notice");
+        check (words.empty() ? said.empty() && cell == nullptr : said.find (words) != std::string::npos && cell != nullptr, where + what + ": " + (said.empty() ? std::string ("no notice") : said));
+        if (cell == nullptr) return;
+        auto& body = ew().parameterBody();
+        const auto b = cell->bounds;
+        std::string shown = juce::String::fromUTF8 (cell->text.c_str()).replace ("\n", " ").toStdString();
+        bool all = true;
+        for (const auto& n : ew().widthNotice()) all = all && shown.find (n) != std::string::npos;
+        check (all, where + what + ": every word of it is in the lines drawn");
+        check (body.isShowing() && b.getY() >= body.cell ("width")->bounds.getBottom() && b.getBottom() <= (float) body.getHeight() && b.getRight() <= (float) body.getWidth(), where + what + ": it has its place below the box");
+    });
+}
+
+/** D-63 (R06-07): mono, very little stereo, and everything that is neither. */
+void EditorEntrySelfTest::Impl::notices (bool docked)
+{
+    const std::string n = docked ? "notice-docked-" : "notice-window-";
+    where = docked ? "notice, docked: " : "notice, own window: ";
+    for (const auto& k : kinds)
+    {
+        openByDoubleClick (ListId::library, k.file);
+        if (editor() == nullptr) return;
+        on ([&] { check (noticeText().empty() && ! ew().sideMeasured(), where + std::string (k.file) + ": without a width nothing is measured and nothing said"); });
+        addWidth();
+        on ([&] { ew().openParameters ("fx0"); });
+        rightNotice (k.file, k.words);
+        if (std::string (k.words).empty()) { closeEditor(); continue; }
+        scrollToWidthBox();
+        pause (100);
+        on ([&] { picture (n + juce::String (k.file).upToFirstOccurrenceOf (".", false, false).replaceCharacter (' ', '-').toLowerCase().toStdString() + ".png"); });
+        // the notice takes nothing away: a width is set as before, and a click on the notice does nothing
+        typeWidth ("150");
+        on ([&]
+        {
+            auto& body = ew().parameterBody();
+            const auto at = body.cell ("width-notice")->bounds.getCentre();
+            const auto before = ew().content().recipeId;
+            click (body, at);
+            check (body.typing().empty() && ew().content().recipeId == before && *ew().content().effects[0].width == 1.5, where + "a width is set beside the notice; a click on the notice does nothing");
+        });
+        // the row while its body is closed, by a click on it, and open again
+        auto row = [&] { const auto r = ew().effectBounds (0); return juce::Point<float> (r.getX() + 90, r.getCentreY()); };
+        reach (ew(), row());
+        on ([&] { click (ew(), row()); check (ew().parametersOpen().empty(), where + "a click on the row closes the body"); picture (n + "closed.png"); });
+        on ([&] { click (ew(), row()); check (ew().parametersOpen() == "fx0" && ew().parameterBody().cell ("width-notice") != nullptr, where + "another one opens it, with the notice"); });
+        // the width taken out with Undo: nothing is said any more
+        for (int i = 0; i < 4; ++i) on ([&] { if (! ew().content().effects.empty()) if (auto* u = ew().button ("Undo")) click (*u); });
+        on ([&] { check (ew().content().effects.empty() && noticeText().empty(), where + "without the width there is no notice"); });
+        closeEditor();
+    }
+    // the part that is edited, not the file: End dragged with the mouse from the wide half into the mono one, and back
+    openByDoubleClick (ListId::library, halves);
+    if (editor() == nullptr) return;
+    addWidth();
+    on ([&] { ew().openParameters ("fx0"); });
+    rightNotice ("mono, then wide, the whole file", "");
+    auto dragEnd = [&] (double to)
+    {
+        using H = editor::gui::WaveformView::Handle;
+        auto handle = [&] { return ew().waveform().handleBounds ({ H::Kind::end, -1 }).getCentre(); };
+        reach (ew().waveform(), handle());
+        on ([&] { auto& v = ew().waveform(); const auto a = handle(); const auto b = a.withX (v.xAtFrame (to)); event (v, a, 0); event (v, a, left); for (int i = 1; i <= 10; ++i) event (v, a + (b - a) * ((float) i / 10), left); event (v, b, 0); });
+        pause (300);
+    };
+    dragEnd (40000);
+    on ([&] { check (ew().content().regionEnd < 44100, where + "(End was dragged into the first half: " + std::to_string (ew().content().regionEnd) + ")"); });
+    rightNotice ("only its mono half", "This part is mono");
+    dragEnd (80000);
+    rightNotice ("most of it again", "");
+    closeEditor();
+    // one channel in the file: the width is refused by name, as before; no second text beside it
+    openByDoubleClick (ListId::library, single);
+    if (editor() == nullptr) return;
+    on ([&] { ew().onEvent ({ "effect-add", 0, 0, "Stereo width" }); });
+    pause (300);
+    on ([&] { check (noticeText().empty(), where + "a file with one channel gets no notice; what the window says: " + (ew().refusalShown().empty() ? ew().standingNotice() : ew().refusalShown())); picture (n + "single-channel.png"); });
+    closeEditor();
+}
+
+/** D-63 (Review 06, finding 7): the original changes, goes away and comes back while the editor is open. What is heard and exported stays the audio read at opening. */
+void EditorEntrySelfTest::Impl::sourceState (bool docked)
+{
+    const std::string n = docked ? "source-docked-" : "source-window-";
+    where = docked ? "the original, docked: " : "the original, own window: ";
+    const fs::path file = out / "library" / other.file, away = out / "away.wav", libraryAway = out / "library-away";
+    openByDoubleClick (ListId::library, other.file);
+    if (editor() == nullptr) return;
+    addWidth();
+    typeWidth ("0");
+    const auto good = bytesOf (file);
+    auto changed = good;
+    for (std::size_t i = 50000; i < 53000; ++i) changed[i] = (char) (changed[i] ^ 0x10);
+    auto write = [&] (const std::string& b) { std::ofstream (file, std::ios::binary) << b; };
+    auto playAgain = [&]
+    {
+        int before = 0;
+        pause (SourceWatch::rhythmMs + 100);
+        on ([&] { before = editor()->source().looks(); });
+        playInEditor();
+        (void) until ([&] { return editor()->source().looks() > before; }, "the original to be looked at");
+    };
+    auto says = [&] (const std::string& what, const std::string& words)
+    {
+        on ([&] { check (ew().content().lockText == "Source read-only \xc2\xb7 " + words && ew().content().stagesBefore[0].value == words, where + what + ": \"" + ew().content().lockText + "\", and the Source stage: \"" + ew().content().stagesBefore[0].value + "\""); });
+    };
+    says ("opened", "verified at opening");
+    playAgain();
+    says ("played, the file as it was", "verified at opening");
+    stopInEditor();
+    write (changed);
+    playAgain();
+    says ("another audio in the file", "changed since opening");
+    on ([&] { check (ew().refusalShown().find ("The original file has changed since the editor opened") != std::string::npos, where + "it is said over the waveform: " + ew().refusalShown()); picture (n + "changed.png"); });
+    auto h = listen (n + "changed", other, "width 0");
+    check (isWidth (h, 0), where + "the edit plays on, made from the audio read at opening: " + h.text);
+    stopInEditor();
+    write (good);
+    playAgain();
+    says ("the same audio in it again, with another date", "verified at opening");
+    stopInEditor();
+    fs::rename (file, away);
+    playAgain();
+    says ("the file is gone", "file not found");
+    on ([&] { picture (n + "missing.png"); });
+    stopInEditor();
+    fs::rename (away, file);
+    fs::rename (out / "library", libraryAway);
+    playAgain();
+    says ("the library's folder is gone, as with a drive", "not connected");
+    on ([&] { picture (n + "offline.png"); });
+    stopInEditor();
+    fs::rename (libraryAway, out / "library");
+    playAgain();
+    says ("it is back", "verified at opening");
+    stopInEditor();
+    // a change that leaves size and date as they were: only an export, which reads the whole file, can see it
+    const auto date = fs::last_write_time (file);
+    write (changed);
+    fs::last_write_time (file, date);
+    playAgain();
+    says ("changed, with size and date as before: Play cannot see it and claims no more than the opening", "verified at opening");
+    stopInEditor();
+    auto exportNow = [&] (const std::string& name)
+    {
+        auto ended = std::make_shared<std::atomic<bool>> (false);
+        on ([&, ended] { editor()->exportAudio (out / "exp", name, { 32, true }, true, [this, ended, name] (Result<EditorAudioFile> r) { check (r.ok(), where + name + " is written" + (r ? std::string() : ": " + r.error().message)); *ended = true; }); });
+        (void) until ([ended] { return ended->load(); }, name);
+    };
+    exportNow (n + "a");
+    says ("exported: the whole file was read again", "changed since opening");
+    playAgain();
+    says ("and Play does not forget it", "changed since opening");
+    stopInEditor();
+    write (good);
+    fs::last_write_time (file, date);
+    exportNow (n + "b");
+    says ("the right audio in it, exported again", "verified at opening");
+    check (bytesOf (out / "exp" / (n + "a.wav")) == bytesOf (out / "exp" / (n + "b.wav")), where + "both exported files are the same: made from the audio read at opening");
+    closeEditor();
+}
+
+/** D-63 (Review 06, finding 1): the truly wide sound, from a list sound that is still being loaded to a sweep without a stop. */
+void EditorEntrySelfTest::Impl::independent (bool docked)
+{
+    const std::string n = docked ? "wide-docked-" : "wide-window-";
+    where = docked ? "independent left and right, docked: " : "independent left and right, own window: ";
+    auto gate = std::make_shared<juce::WaitableEvent> (true);
+    auto begun = std::make_shared<std::atomic<bool>> (false);
+    on ([&]
+    {
+        stop();
+        auto seams = std::make_shared<engine::ClipLoader::TestSeams>();
+        seams->loadBegun = [gate, begun] (std::int64_t) { *begun = true; gate->wait (30000); };
+        engine::ClipLoader::seamsForTests = seams;
+        start (48000);
+        EditorHost::prefersWindow = ! docked;
+        m->setLoop (true);
+    });
+    keyboardMain();
+    openByDoubleClick (ListId::library, apart);
+    if (editor() == nullptr) { gate->signal(); return; }
+    on ([&] { check (editor()->docked() == docked, where + "the editor is where this part of the test wants it"); });
+    addWidth();
+    typeWidth ("0");
+    playInEditor();
+    check (*begun, where + "(the list's sound is still being loaded while the edit plays)");
+    keep (n + "0", "width 0", 4600);
+    gate->signal();
+    pause (900);
+    keep (n + "0-late-load", "width 0", 1100);
+    for (const char* p : { "100", "200" }) { typeWidth (p); keep (n + p, std::string ("width ") + p, 4600); }
+    // A/B, with the mouse: B is the file itself, A the edit again
+    auto ab = [&] (float at) { auto& s = *ew().segmented ("A \xc2\xb7 Processed"); const juce::Point<float> p ((float) s.getWidth() * at, (float) s.getHeight() / 2); reach (s, p); on ([&] { click (s, p); }); pause (700); };
+    typeWidth ("0");
+    ab (0.75f);
+    keep (n + "B", "original 100", 4600);
+    ab (0.25f);
+    keep (n + "A", "width 0", 1100);
+    // one sweep without a stop, from 200 to 0 %, held at the end
+    typeWidth ("200");
+    scrollToWidthBox();
+    reach (ew().parameterBody(), widthBox());
+    keep (n + "sweep", "sweep 200 0", 0, [&]
+    {
+        pause (400);
+        auto from = std::make_shared<juce::Point<float>>();
+        on ([&, from] { auto& b = ew().parameterBody(); *from = widthBox(); event (b, *from, 0); event (b, *from, left); });
+        for (int y = 5; y <= 200; y += 5) { on ([&, from, y] { event (ew().parameterBody(), from->translated (0, (float) y), left); }); pause (75); }
+        pause (900);
+        on ([&, from] { event (ew().parameterBody(), from->translated (0, 200), 0); });
+    });
+    on ([&] { check (*ew().content().effects[0].width == 0.0, where + "the sweep ends at 0 %"); });
+    // the output loses one of its two channels while the sound plays, and gets it back
+    typeWidth ("200");
+    typeWidth ("100");
+    keep (n + "to-one-channel", "middle", 0, [&] { pause (500); m->setSimulatedChannelsForTests (1); pause (600); tap.channels = 1; });
+    (void) until ([&] { return ! ew().widthNotice().empty(); }, "the notice about the output");
+    on ([&]
+    {
+        check (noticeText() == "Your sound output is mono. Width cannot be heard on it.", where + "it is said at the width: " + noticeText());
+        check (m->soundText().find ("(L + R) / 2") != std::string::npos, where + "and in the report");
+        check (editor()->transportPlaying(), where + "the sound goes on");
+        picture (n + "mono-output.png");
+    });
+    m->setSimulatedChannelsForTests (2); tap.channels = 2;
+    (void) until ([&] { return ew().widthNotice().empty(); }, "the notice to go");
+    pause (200);
+    keep (n + "two-channels-again", "width 100", 1100);
+    stopInEditor();
+    keep (n + "stopped", "silence", 500);
+    closeEditor();
+    on ([&] { stop(); engine::ClipLoader::seamsForTests.reset(); start(); EditorHost::prefersWindow = ! docked; m->setLoop (true); });
+    keyboardMain();
+}
+
 /** Other devices: one that runs at 48 kHz, and one with a single channel. */
 void EditorEntrySelfTest::Impl::devices()
 {
@@ -802,12 +1127,24 @@ void EditorEntrySelfTest::Impl::devices()
         for (const char* p : { "0", "100", "200" })
         {
             typeWidth (p);
-            const auto h = listen (std::string (name) + "-" + p, wide, std::string ("width ") + p);
-            check (isWidth (h, std::atof (p)), where + p + " %: " + h.text + (channels == 1 ? " (the left channel, which is all this device has)" : ""));
+            // D-63 (finding 2): one channel gets (L + R) / 2: the middle as it is at every width, and nothing of the side
+            const auto h = listen (std::string (name) + "-" + p, wide, std::string ("width ") + (channels == 1 ? "0" : p));
+            check (isWidth (h, channels == 1 ? 0 : std::atof (p)), where + p + " %: " + h.text + (channels == 1 ? " (one channel: the middle only)" : ""));
         }
         stopInEditor();
         closeEditor();
     }
+    where = "device one-channel, independent left and right: ";
+    on ([&] { stop(); start (48000, 1); EditorHost::prefersWindow = true; m->setLoop (true); });
+    keyboardMain();
+    openByDoubleClick (ListId::library, apart);
+    if (editor() == nullptr) return;
+    addWidth();
+    typeWidth ("0");
+    playInEditor();
+    for (const char* p : { "0", "100", "200" }) { typeWidth (p); keep (std::string ("wide-one-") + p, "middle", 1100); }
+    stopInEditor();
+    closeEditor();
 }
 
 /** Review 05 section 3, step 2: the files a person gets at 0, 100 and 200 %, for tests/dsp/width/measure_exports.py. */
@@ -815,13 +1152,13 @@ void EditorEntrySelfTest::Impl::files()
 {
     where = "files: ";
     std::ofstream made (out / "exports.tsv");
-    for (const char* file : { wide.file, noise })
+    for (const char* file : { wide.file, noise, apart })
     {
         openByDoubleClick (ListId::library, file);
         if (editor() == nullptr) return;
         quiet();
         addWidth();
-        const std::string id = file == noise ? "noise" : "tones";
+        const std::string id = file == noise ? "noise" : file == apart ? "independent" : "tones";
         for (const char* p : { "0", "100", "200" })
         {
             typeWidth (p);
@@ -868,7 +1205,13 @@ void EditorEntrySelfTest::Impl::steps()
         for (const char* d : { "library", "data", "cap", "exp", "dragged" }) fs::remove_all (out / d, ec);
         for (const char* d : { "data", "cap", "exp" }) fs::create_directories (out / d);
         list.open (out / "captures.tsv");
+        wideList.open (out / "independent.tsv");
+        const bool made = fs::exists (out / "fixture" / apart);
+        check (made, "the truly wide sound is there (tests/dsp/width/run_entry_selftest.sh makes it)");
         for (const auto& t : { wide, other, Tones { noise, 0, 0 } }) { writeTones (lib / t.file, t); before[t.file] = bytesOf (lib / t.file); }
+        if (made) { fs::copy_file (out / "fixture" / apart, lib / apart); before[apart] = bytesOf (lib / apart); }
+        writeKinds (lib);
+        for (const auto& e : fs::directory_iterator (lib)) before[pathToUtf8 (e.path().filename())] = bytesOf (e.path());
         start();
         docks = w.main->editorArea().getWidth() >= W::dockedMinimumWidth && w.main->editorArea().getHeight() >= W::dockedMinimumHeight;
         (void) m->addLibraries ({ lib });
@@ -895,6 +1238,9 @@ void EditorEntrySelfTest::Impl::steps()
         fromGroups (docked);
         originals (docked);
         twoEditors (docked);
+        independent (docked);
+        notices (docked);
+        sourceState (docked);
     }
     where = "Play in order: ";
     inOrder();

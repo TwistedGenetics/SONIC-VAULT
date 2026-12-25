@@ -170,6 +170,7 @@ AppModel::AppModel (Options o) : opts (std::move (o))
     else if (opts.simulatedAudio)
     {
         engine.prepare (opts.simulatedRate, 512);
+        simulatedChannels = opts.simulatedChannels;
         simulatedRunning = true;
         simulatedOutput = std::thread ([this]
         {
@@ -178,8 +179,9 @@ AppModel::AppModel (Options o) : opts (std::move (o))
             auto next = std::chrono::steady_clock::now();
             while (simulatedRunning)
             {
-                engine.process (outs, opts.simulatedChannels, 512);
-                if (opts.outputTapForTests) opts.outputTapForTests (outs, opts.simulatedChannels, 512);
+                const int channels = simulatedChannels;
+                engine.process (outs, channels, 512);
+                if (opts.outputTapForTests) opts.outputTapForTests (outs, channels, 512);
                 next += std::chrono::microseconds ((int) (512e6 / opts.simulatedRate));
                 std::this_thread::sleep_until (next);
             }
@@ -3597,6 +3599,12 @@ std::string AppModel::measurementsText() const
     return o.str();
 }
 
+int AppModel::outputChannels() const
+{
+    if (auto* d = devices ? devices->getCurrentAudioDevice() : nullptr) return d->getActiveOutputChannels().countNumberOfSetBits();
+    return simulatedRunning ? simulatedChannels.load() : 0;
+}
+
 std::string AppModel::soundText() const
 {
     std::ostringstream o;
@@ -3609,9 +3617,9 @@ std::string AppModel::soundText() const
         juce::StringArray used;
         for (int i = 0; i < names.size(); ++i) if (on[i]) used.add (names[i]);
         o << (used.isEmpty() ? juce::String ("none") : used.joinIntoString (", ")) << ". ";
-        o << (used.size() >= 2 ? "Left goes to the first, right to the second" : used.size() == 1 ? "One channel only: it gets the left channel, so no stereo width can be heard" : "Nothing is heard");
+        o << (used.size() >= 2 ? "Left goes to the first, right to the second" : used.size() == 1 ? "One channel only: it gets left and right added together, (L + R) / 2, so stereo width cannot be heard" : "Nothing is heard");
     }
-    else if (simulatedRunning) o << "none (a test's own, " << opts.simulatedChannels << (opts.simulatedChannels == 1 ? " channel, " : " channels, ") << (int) opts.simulatedRate << " Hz)";
+    else if (simulatedRunning) o << "none (a test's own, " << simulatedChannels << (simulatedChannels == 1 ? " channel, " : " channels, ") << (int) opts.simulatedRate << " Hz)" << (simulatedChannels == 1 ? "; it gets left and right added together, (L + R) / 2, so stereo width cannot be heard" : "");
     else o << "none open";
     o << "\nPlayed last: " << lastPlayed << "\n";
     return o.str();

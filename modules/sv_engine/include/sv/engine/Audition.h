@@ -112,6 +112,7 @@ public:
     void collectGarbage();
 
     // ---- audio thread -------------------------------------------------------------------------
+    /** Two channels: the sound as it is. One channel (ADR-0039): (L + R) / 2 of the finished two-channel sound, as the very last step. */
     void process (float* const* out, int numChannels, int numFrames) noexcept;
 
     // ---- state for the UI (atomics) -----------------------------------------------------------
@@ -214,6 +215,7 @@ private:
         float phase = 1;              // fade position along the equal-power curve: 1 full, 0 silent
         bool active = false, loop = false, released = false;
     };
+    void mix (float* const* out, int numChannels, int numFrames) noexcept;
     void startVoice (Command& c) noexcept;
     void retire (Voice& v) noexcept;
     void retireClip (ClipPtr&& c) noexcept;
@@ -234,6 +236,8 @@ private:
     ClipPtr overflow[overflowSize];
     int overflowCount = 0;
     Voice voices[maxVoices];
+    static constexpr int foldFrames = 4096;
+    float foldRight[foldFrames] {};               // the right side of the sound for an output with one channel: made with the engine, never on the audio thread
     std::atomic<bool> loopFlag { false }, playing { false };
     std::atomic<float> targetGain { 1.0f };
     float currentGain = 1.0f;

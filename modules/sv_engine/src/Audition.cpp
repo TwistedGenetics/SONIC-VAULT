@@ -267,6 +267,20 @@ void AuditionEngine::renderNotes (float* const* out, int numChannels, int numFra
 void AuditionEngine::process (float* const* out, int numChannels, int numFrames) noexcept
 {
     rt::RealtimeScope realtime;
+    if (numChannels != 1) { mix (out, numChannels, numFrames); return; }
+    // ADR-0039: the finished sound is folded down here, after everything that has two channels. A block larger than the engine's room goes in parts.
+    for (int done = 0; done < numFrames;)
+    {
+        const int n = std::min (foldFrames, numFrames - done);
+        float* two[2] { out[0] + done, foldRight };
+        mix (two, 2, n);
+        for (int i = 0; i < n; ++i) two[0][i] = (two[0][i] + two[1][i]) * 0.5f;
+        done += n;
+    }
+}
+
+void AuditionEngine::mix (float* const* out, int numChannels, int numFrames) noexcept
+{
     for (int ch = 0; ch < numChannels; ++ch) std::fill (out[ch], out[ch] + numFrames, 0.0f);
 
     // Hand over clips that could not be retired earlier.

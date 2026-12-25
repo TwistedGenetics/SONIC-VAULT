@@ -336,7 +336,7 @@ TEST_CASE ("editor document: the source is called unchanged only where it was co
     REQUIRE (hash.size() == 9 + 32);
     lib.db->exec ("UPDATE sample_files SET audio_hash = x'" + hash.substr (9) + "' WHERE id = 7");
     CHECK (open()->sourceCheck() == Check::same);
-    CHECK (open()->controller().view().stagesBefore[0].value == "verified, unchanged");
+    CHECK (open()->controller().view().stagesBefore[0].value == "verified at opening");
     REQUIRE (first->controller().apply (cmd ("region", 2000, 40000)).kind == Applied::Kind::recipe);
     REQUIRE (first->save());
     const auto edit = first->virtualSample()->id;

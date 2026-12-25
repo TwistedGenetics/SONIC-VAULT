@@ -3,6 +3,7 @@
 #include "sv/engine/Audition.h"
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <random>
 #include <vector>
 using namespace sv::engine;
@@ -14,7 +15,8 @@ static std::shared_ptr<AudioClip> clip (std::int64_t id, int channels, int frame
 }
 int main (int argc, char** argv)
 {
-    if (argc != 2) return 2;
+    if (argc != 2 && argc != 3) return 2;
+    const int only = argc == 3 ? std::atoi (argv[2]) : 0;    // 2 or 1: outputs with that many channels alone (ADR-0039 changes one channel only)
     std::FILE* f = std::fopen (argv[1], "wb"); if (f == nullptr) return 2;
     std::mt19937 g (38);                               // its sequence is fixed by the standard
     std::vector<std::shared_ptr<AudioClip>> clips;
@@ -22,6 +24,7 @@ int main (int argc, char** argv)
     int plays = 0, stops = 0, notes = 0, loops = 0, progressive = 0, places = 0;
     for (const int block : { 512, 128, 37 }) for (const int outputs : { 2, 1 })
     {
+        if (only != 0 && outputs != only) continue;
         AuditionEngine e; e.prepare (44100, block);
         std::vector<float> l ((std::size_t) block), r ((std::size_t) block); float* out[2] { l.data(), r.data() };
         std::shared_ptr<AudioClip> loading;

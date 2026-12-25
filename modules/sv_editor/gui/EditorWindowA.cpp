@@ -293,6 +293,8 @@ std::string freqText (double f)
 
 } // namespace
 
+constexpr float kNoteLine = 21;       // a line of a note cell, 16 px
+
 // ================================================================================================ parameter body
 ParameterBody::ParameterBody()
 {
@@ -340,7 +342,7 @@ std::string ParameterBody::typing() const { return editing >= 0 && editing < (in
 int ParameterBody::cellAt (juce::Point<float> p) const
 {
     for (int i = 0; i < (int) items.size(); ++i)
-        if (items[(std::size_t) i].type != Cell::Type::label && items[(std::size_t) i].bounds.contains (p)) return i;
+        if (items[(std::size_t) i].type != Cell::Type::label && items[(std::size_t) i].type != Cell::Type::note && items[(std::size_t) i].bounds.contains (p)) return i;
     return -1;
 }
 
@@ -574,6 +576,18 @@ void ParameterBody::paint (juce::Graphics& g)
                 g.drawRoundedRectangle (b.reduced (0.5f), b.getHeight() / 2, 1.f);
                 drawText (g, c.text, b, 14, Weight::semibold, C.warnInk, juce::Justification::centred);
                 break;
+            case Cell::Type::note:
+            {
+                // something to know, not a fault: the well with the effect's own colour at its edge, the main ink, 16 px
+                g.setColour (C.well);
+                g.fillRoundedRectangle (b, 7.f);
+                g.setColour (barColour);
+                g.fillRoundedRectangle (b.getX() + 7, b.getY() + 8, 4, b.getHeight() - 16, 2.f);
+                const auto lines = juce::StringArray::fromLines (juce::String::fromUTF8 (c.text.c_str()));
+                for (int k = 0; k < lines.size(); ++k)
+                    drawText (g, lines[k].toStdString(), { b.getX() + 20, b.getY() + 7 + (float) k * kNoteLine, b.getWidth() - 26, kNoteLine }, 16, Weight::semibold, C.ink);
+                break;
+            }
             case Cell::Type::label:
                 drawText (g, c.text, b, c.selected ? 15.f : 14.f, c.selected ? Weight::bold : Weight::semibold, c.selected ? C.ink : C.ink2);
                 break;
@@ -1047,6 +1061,7 @@ void EditorWindowA::setContent (Content c)
     midi.setState (model.midiDevice, model.midiChannel, model.midiActivity);
     pitchHead.setState (model.pitchOn ? StageState::on : StageState::bypassed);
     refresh();
+    measureSide();                                // D-63
     if (! paramsOpen.empty()) layoutChildren();   // PB: the body's height and values
     updateSpectrogramSide();
 }
@@ -1067,6 +1082,111 @@ void EditorWindowA::setSpectrogramJobs (std::function<void (std::function<void()
 {
     wave.runSpectrogramJob = std::move (run);
     wave.postToMessageThread = std::move (post);
+    measureSide();
+}
+
+// ------------------------------------------------------------------------------------------ D-63: is there a side for the width to change?
+EditorWindowA::SideKey EditorWindowA::sideKey() const
+{
+    const bool wanted = std::any_of (model.effects.begin(), model.effects.end(), [] (const EffectRow& e) { return e.width.has_value() && e.unavailable.empty(); });
+    if (! wanted || model.pcm == nullptr || model.pcm->channels.empty() || model.pcm->channels.size() > 2) return {};
+    const auto frames = model.pcm->frames();
+    const auto from = juce::jlimit<std::int64_t> (0, frames, model.regionStart), to = juce::jlimit<std::int64_t> (from, frames, model.regionEnd);
+    return { model.pcm, from, to };
+}
+
+void EditorWindowA::measureSide()
+{
+    const auto key = sideKey();
+    if (key.pcm == nullptr) { if (sideJob) sideJob->store (true); side.reset(); sideOf = {}; return; }
+    if (sideMeasured() || ! wave.runSpectrogramJob || ! wave.postToMessageThread) return;
+    if (sideJob) { sideJob->store (true); return; }       // one at a time: when it has stopped, the newest region is next
+    sideJob = std::make_shared<std::atomic<bool>> (false);
+    wave.runSpectrogramJob ([safe = juce::Component::SafePointer<EditorWindowA> (this), stop = sideJob, pcm = model.pcm, key, post = wave.postToMessageThread]
+    {
+        const auto& l = pcm->channels.front();
+        const auto& r = pcm->channels.back();             // one channel made into two: the same
+        const auto found = dsp::measureSideLevel (l.data() + key.from, r.data() + key.from, key.to - key.from, stop.get());
+        post ([safe, found, key]
+        {
+            if (safe == nullptr) return;
+            auto& w = *safe;
+            const auto before = w.widthNotice();
+            w.sideJob.reset();
+            if (found && key == w.sideKey()) { w.side = found; w.sideOf = key; w.noticeChanged (before); }
+            w.measureSide();                              // the region has moved on meanwhile
+        });
+    });
+}
+
+void EditorWindowA::setOutputChannels (int n)
+{
+    if (n == outputChannels) return;
+    const auto before = widthNotice();
+    outputChannels = n;
+    noticeChanged (before);
+}
+
+std::vector<std::string> EditorWindowA::widthNotice() const
+{
+    std::vector<std::string> out;
+    if (sideKey().pcm == nullptr) return out;
+    if (outputChannels == 1) out.push_back ("Your sound output is mono. Width cannot be heard on it.");
+    if (side)
+        switch (side->content())
+        {
+            case dsp::StereoContent::same: out.push_back ("This part is mono: left and right are the same. Width changes nothing."); break;
+            case dsp::StereoContent::little:
+                out.push_back ("Very little stereo: " + (std::isfinite (side->decibels()) ? "the side is " + fixed (-side->decibels(), 0) + " dB below the middle" : std::string ("the side has no sound")) + ". Width may be hard to hear.");
+                break;
+            case dsp::StereoContent::silent: case dsp::StereoContent::stereo: break;
+        }
+    return out;
+}
+
+std::string EditorWindowA::widthRemark() const
+{
+    if (sideKey().pcm == nullptr) return {};
+    const auto c = side ? side->content() : dsp::StereoContent::stereo;
+    return c == dsp::StereoContent::same ? "mono part" : c == dsp::StereoContent::little ? "very little stereo" : outputChannels == 1 ? "mono output" : "";
+}
+
+void EditorWindowA::noticeChanged (const std::vector<std::string>& before)
+{
+    if (widthNotice() == before) { repaint(); return; }
+    // the body grows below its box, which stays where it is; the rack follows when the whole body was in view and no box is held
+    const auto rack = geometry().rack;
+    const auto body = parameterBounds();
+    const int fx = openEffect();
+    const bool inView = fx >= 0 && model.effects[(std::size_t) fx].width && body.getY() >= rack.getY() && body.getBottom() <= rack.getBottom() + 1;
+    layoutChildren();
+    if (inView && ! paramBody.isMouseButtonDown() && paramBody.typing().empty()) openParameters (paramsOpen);
+    repaint();
+}
+
+/** Words into lines of at most `w`, as measured. */
+static std::vector<std::string> wrapped (const std::string& text, float w, float px)
+{
+    std::vector<std::string> lines { "" };
+    for (const auto& word : juce::StringArray::fromTokens (juce::String::fromUTF8 (text.c_str()), " ", ""))
+    {
+        const auto longer = lines.back() + (lines.back().empty() ? "" : " ") + word.toStdString();
+        if (! lines.back().empty() && measureText (longer, px, Weight::semibold) > w) lines.push_back (word.toStdString()); else lines.back() = longer;
+    }
+    return lines;
+}
+
+static std::vector<std::string> noticeLines (const std::vector<std::string>& notice, float bodyWidth)
+{
+    std::vector<std::string> all;
+    for (const auto& n : notice) for (auto& l : wrapped (n, bodyWidth - 14 - 10 - 28, 16)) all.push_back (std::move (l));
+    return all;
+}
+
+float EditorWindowA::noticeHeight() const
+{
+    const auto notice = widthNotice();
+    return notice.empty() ? 0.f : 14 + kNoteLine * (float) noticeLines (notice, geometry().rw - 20).size();
 }
 
 void EditorWindowA::updateSpectrogramSide()
@@ -2297,7 +2417,8 @@ void EditorWindowA::paintRack (juce::Graphics& g, const Geometry& geo)
                 const float textW = r2.getRight() - 8 - (measureText (word, 14, Weight::bold) + 6 + 13) - 8 - x;
                 g.setColour (C.ink2);
                 g.setFont (Theme::font (14));
-                g.drawText (juce::String::fromUTF8 (e.detail.c_str()), juce::Rectangle<float> (x, ty + th, textW, dh), juce::Justification::centredLeft, true);
+                const auto remark = e.width && ! unavailableNow && openEffect() != i ? widthRemark() : std::string();      // D-63: the body, when open, says it in full
+                g.drawText (juce::String::fromUTF8 ((e.detail + (remark.empty() ? "" : " \xc2\xb7 " + remark)).c_str()), juce::Rectangle<float> (x, ty + th, textW, dh), juce::Justification::centredLeft, true);
                 const bool on = e.state == StageState::on && ! unavailableNow;
                 statusAt (g, r2.getRight() - 8, r2.getCentreY(), word, on, C.ink, on ? C.sel : C.ink3);
                 if (dim) g.endTransparencyLayer();
@@ -2640,7 +2761,7 @@ float EditorWindowA::parametersHeight() const
     const int fx = openEffect();
     if (fx < 0) return 0;
     const auto& e = model.effects[(std::size_t) fx];
-    if (e.width) return 8 + 55.5f + 8;
+    if (e.width) return 8 + 55.5f + 8 + (noticeHeight() > 0 ? noticeHeight() + 8 : 0.f);
     if (e.vintage) return 8 + 34 + 7 + 55.5f + 8;                              // the style, then Drive and Mix
     return 8 + (float) e.bands.size() * 38 + 34 + 8;                          // a row per band, then + Add band
 }
@@ -2909,6 +3030,15 @@ void EditorWindowA::buildParameters()
             const float lx = x0 + bw + 8;
             cells.push_back (label ("range", "0 % mono \xc2\xb7 100 % as is", { lx, 8 + 5, right - lx, 22 }));
             cells.push_back (label ("hint", "200 % doubles the side", { lx, 8 + 5 + 24, right - lx, 22 }));
+            if (const auto notice = widthNotice(); ! notice.empty())
+            {
+                Cell n;
+                n.type = Cell::Type::note;
+                n.id = "width-notice";
+                for (const auto& l : noticeLines (notice, geometry().rw - 20)) n.text += (n.text.empty() ? "" : "\n") + l;
+                n.bounds = { x0, 8 + 55.5f + 8, right - x0, noticeHeight() };
+                cells.push_back (std::move (n));
+            }
         }
         else
         {

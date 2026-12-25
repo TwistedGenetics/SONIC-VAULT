@@ -27,6 +27,14 @@ namespace sv::db { class Database; }
 
 namespace sv::editor {
 
+/** D-63 (stream W): the file as it was read to open it: its audio's hash, its size and its date. */
+struct OpenedFile
+{
+    std::string pcmHash;
+    std::uintmax_t bytes = 0;
+    std::filesystem::file_time_type modified {};
+};
+
 /** A source as the decode worker leaves it: the PCM, its PCM hash (render::pcmHash) and its waveform
     levels, each made once, off the message thread. */
 struct DecodedSource
@@ -34,6 +42,7 @@ struct DecodedSource
     std::shared_ptr<const render::SourcePcm> pcm;
     std::string pcmHash;
     std::shared_ptr<const waveform::Levels> levels;
+    OpenedFile file;                     // D-63 (stream W); decode() only
 };
 
 /** The original a document is made from, read from the database (message thread). */
@@ -55,6 +64,8 @@ public:
     /** Decodes the whole source through C1 and prepares it (worker thread). Errors: the reader's
         (missing, unreadable, unsupported) and source_too_long. */
     static Result<DecodedSource> decode (const SourceInfo&);
+    /** D-63 (stream W): the source read again, only to compare it: the hash of its audio (worker thread). */
+    static Result<std::string> audioHash (const SourceInfo&);
     /** The PCM hash and the waveform levels of a decoded source: two passes over it (worker thread). */
     static DecodedSource prepare (std::shared_ptr<const render::SourcePcm>);
 
@@ -70,6 +81,7 @@ public:
         notKnown: there is nothing to compare with (a file not measured yet, a new edit). */
     enum class SourceCheck { same, differs, notKnown };
     SourceCheck sourceCheck() const { return checked; }
+    const OpenedFile& opened() const { return openedFile; }      // D-63 (stream W)
     /** The virtual sample, once saved. */
     const std::optional<VirtualSampleRecord>& virtualSample() const { return current; }
     /** Its saved versions, newest first (empty before the first Save). */
@@ -114,6 +126,7 @@ private:
     SourceInfo src;
     std::unique_ptr<EditorController> ctl;
     SourceCheck checked = SourceCheck::notKnown;
+    OpenedFile openedFile;
     std::optional<VirtualSampleRecord> current;
     std::vector<RecipeVersion> saved;
     std::shared_ptr<const waveform::Levels> waveLevels;

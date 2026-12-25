@@ -704,6 +704,10 @@ public:
     std::string measurementsText() const;
     /** For the reports (D-62): the output device, its channels and rate, and what played last. Names no file. */
     std::string soundText() const;
+    /** How many channels the sound output uses: 0 when none is open. One gets (L + R) / 2 (ADR-0039). */
+    int outputChannels() const;
+    /** Tests: the simulated device goes on with another number of channels, as a real one may while a sound plays. */
+    void setSimulatedChannelsForTests (int n) { simulatedChannels = n; }
 
     // ---- evidence (Help menu) -----------------------------------------------------------------
     /** Runs the search benchmark on a separate read-only connection; `done` is called on the message thread. */
@@ -994,6 +998,7 @@ private:
     std::string lastPlayed = "nothing yet";
     std::thread simulatedOutput;      // Options::simulatedAudio
     std::atomic<bool> simulatedRunning { false };
+    std::atomic<int> simulatedChannels { 2 };
     bool audioAvailable() const { return devices != nullptr || simulatedRunning.load(); }
     std::string lastStatusText;
     std::int64_t reviewTotal = -1;

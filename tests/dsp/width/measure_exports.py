@@ -36,4 +36,4 @@ for l in (out / "exports.tsv").read_text().splitlines():
     if w == 100: note(r["same_as_source"] if isfloat else r["side_max"] <= one, name, f"100 %: {'every sample is the source’s' if r['same_as_source'] else 'the samples are not all the same'}; side differs by {r['side_max']:.2e}")
     if w == 200: note(abs(r["side_db"] - 20 * np.log10(2)) <= 0.01 and r["side_max"] <= one, name, f"200 %: S/S0 = {r['side_db']:+.5f} dB (expected {20 * np.log10(2):+.5f}); largest difference {r['side_max']:.2e}")
 if "--json" in sys.argv: Path(sys.argv[sys.argv.index("--json") + 1]).write_text(json.dumps(rows, indent=1) + "\n")
-print(f"{len(rows)} files, {bad} checks FAIL"); sys.exit(1 if bad or len(rows) != 24 else 0)
+print(f"{len(rows)} files, {bad} checks FAIL"); sys.exit(1 if bad or len(rows) != 36 else 0)
