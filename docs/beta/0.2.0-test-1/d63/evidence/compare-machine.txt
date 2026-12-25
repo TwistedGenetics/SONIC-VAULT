@@ -1,0 +1,10 @@
+save base 1 01:50:13 loop_ms_before=264 after=450 stolen_ticks=48 busiest_before:  0.4 /opt/claude-code/bin/claude mcp serve --transport http 
+save new 1 02:08:51 loop_ms_before=267 after=236 stolen_ticks=21 busiest_before:  0.4 /opt/claude-code/bin/claude mcp serve --transport http 
+width base 1 02:12:49 loop_ms_before=273 after=246 stolen_ticks=28 busiest_before:  0.4 /opt/claude-code/bin/claude mcp serve --transport http 
+width new 1 02:21:12 loop_ms_before=267 after=267 stolen_ticks=129 busiest_before:  0.4 /opt/claude-code/bin/claude mcp serve --transport http 
+width new 2 02:46:14 loop_ms_before=245 after=248 stolen_ticks=80 busiest_before:  0.4 /opt/claude-code/bin/claude mcp serve --transport http 
+width base 2 02:51:39 loop_ms_before=243 after=238 stolen_ticks=97 busiest_before:  0.4 /opt/claude-code/bin/claude mcp serve --transport http 
+save new 2 03:07:28 loop_ms_before=249 after=235 stolen_ticks=7 busiest_before:  0.4 /opt/claude-code/bin/claude mcp serve --transport http 
+save base 2 03:09:14 loop_ms_before=244 after=236 stolen_ticks=8 busiest_before:  0.4 /opt/claude-code/bin/claude mcp serve --transport http 
+width base 3 03:12:49 loop_ms_before=244 after=257 stolen_ticks=23 busiest_before:  1.5 [Xvfb] <defunct>
+width new 3 03:17:58 loop_ms_before=263 after=247 stolen_ticks=38 busiest_before:  0.4 /opt/claude-code/bin/claude mcp serve --transport http 
