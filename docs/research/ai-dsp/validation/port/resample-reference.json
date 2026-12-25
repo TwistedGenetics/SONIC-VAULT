@@ -1,0 +1,61 @@
+{
+ "environment": {
+  "commit": "ae59c17",
+  "python": "3.13.18",
+  "numpy": "2.5.3",
+  "scipy": "1.18.1",
+  "platform": "Linux-6.18.44-fc-v1098-x86_64-with-glibc2.39"
+ },
+ "rows": [
+  {
+   "rate": 44100,
+   "scipy": {
+    "dc_deviation_db": -313.07119549054045,
+    "dc_exact": false,
+    "tone1050_gain_db": 0.009031943864308443,
+    "tone16000_gain_db": -64.7226612829122
+   },
+   "design": {
+    "up": 1,
+    "down": 2,
+    "taps": 41,
+    "branch_dc_worst_db": null,
+    "response_1050_db": 0.00903194386430459,
+    "passband_max_db": 0.021185606225518946,
+    "passband_min_db": -0.0073360300254518805
+   },
+   "port": {
+    "dc_deviation_db": -313.07119549054045,
+    "dc_exact": false,
+    "tone1050_gain_db": 0.009031957296605395,
+    "tone16000_gain_db": -64.72266112874958
+   },
+   "port_input": "float32 (the CLI reads float32); DC 0.25 is exact in float32"
+  },
+  {
+   "rate": 48000,
+   "scipy": {
+    "dc_deviation_db": -90.06361740361376,
+    "dc_exact": false,
+    "tone1050_gain_db": 0.011756573000146639,
+    "tone16000_gain_db": -63.767112807296876
+   },
+   "design": {
+    "up": 147,
+    "down": 320,
+    "taps": 6401,
+    "branch_dc_worst_db": -90.06361740361376,
+    "response_1050_db": 0.011756392085549008,
+    "passband_max_db": 0.02122194233355755,
+    "passband_min_db": -0.005924060383692716
+   },
+   "port": {
+    "dc_deviation_db": -90.06361740478107,
+    "dc_exact": false,
+    "tone1050_gain_db": 0.011756526516579276,
+    "tone16000_gain_db": -63.767112963168216
+   },
+   "port_input": "float32 (the CLI reads float32); DC 0.25 is exact in float32"
+  }
+ ]
+}

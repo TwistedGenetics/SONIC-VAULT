@@ -1,0 +1,322 @@
+After: 4638351c, Linux cloud workspace, 22 December 2026
+[svrun] 23:25:46 waiting for slot (intA-r2)
+[svrun] 23:29:46 running (intA-r2)
+Filters: [removed],[undo],[selection]
+Randomness seeded to: 1667563167
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+sv_tests_organisation is a Catch2 v3.8.1 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+Undo property: 40 seeded sequences of 250 organisation commands; every undo and
+               redo gives the tables exactly as recorded; no library file
+               changes
+-------------------------------------------------------------------------------
+../../tests/streams/organisation/test_undo_property.cpp:665
+...............................................................................
+
+../../tests/streams/organisation/test_undo_property.cpp:675: warning:
+  40 sequences, 8816 commands, 4493 recorded steps, 4881 undos, 2762 redos
+  (refused with nothing to undo or redo: 170 and 420), longest history 134
+  steps, steps dropped at the bound of 200: 0
+  recorded steps of commands run, by command: addItems 408/833; batch 204/298;
+  collapse 0/219; collectionRoundTrip 73/134; create 399/708; createSmartFolder
+  161/232; deleteSavedSearch 36/73; duplicate 146/219; editVirtualSample 233/
+  363; importIcon 103/146; makeIndependent 34/236; makeSlices 108/292; move
+  156/485; moveItems 199/505; moveSavedSearch 16/149; moveToRecentlyDeleted
+  130/139; putBack 81/203; remove 154/238; removeItems 156/306;
+  removePendingItems 59/156; rename 201/304; renameSavedSearch 71/138;
+  replaceDetectedMarkers 112/151; resolvePending 0/75; restoreAddAsGroup 132/
+  134; restoreReplace 63/76; saveSearch 196/214; saveSliceMarkers 288/314;
+  saveSliceVersions 71/210; setColour 95/189; setDescription 128/225; setIcon
+  98/205; setItemDisplayName 74/194; setSavedSearchQuery 62/164; setSmartQuery
+  46/145; writeBackup 0/144;
+
+-------------------------------------------------------------------------------
+Undo property: 3 seeded sequences of 900 organisation commands pass the bound
+               of 200 undo steps and stay exact
+-------------------------------------------------------------------------------
+../../tests/streams/organisation/test_undo_property.cpp:679
+...............................................................................
+
+../../tests/streams/organisation/test_undo_property.cpp:687: warning:
+  3 sequences, 2409 commands, 1633 recorded steps, 1245 undos, 642 redos
+  (refused with nothing to undo or redo: 7 and 111), longest history 367 steps,
+  steps dropped at the bound of 200: 432
+  recorded steps of commands run, by command: addItems 169/241; batch 62/80;
+  collapse 0/77; collectionRoundTrip 24/34; create 139/185; createSmartFolder
+  43/55; deleteSavedSearch 16/16; duplicate 46/55; editVirtualSample 56/96;
+  importIcon 13/35; makeIndependent 42/63; makeSlices 40/75; move 78/131;
+  moveItems 103/146; moveSavedSearch 34/55; moveToRecentlyDeleted 26/28;
+  putBack 20/56; remove 45/50; removeItems 70/82; removePendingItems 35/42;
+  rename 74/89; renameSavedSearch 30/41; replaceDetectedMarkers 32/46;
+  resolvePending 0/22; restoreAddAsGroup 67/71; restoreReplace 11/15;
+  saveSearch 48/49; saveSliceMarkers 82/88; saveSliceVersions 47/64; setColour
+  39/59; setDescription 24/48; setIcon 41/63; setItemDisplayName 21/44;
+  setSavedSearchQuery 30/36; setSmartQuery 26/41; writeBackup 0/31;
+
+-------------------------------------------------------------------------------
+SV-ENG-005: a scan of 1,000 files after a removal numbers them above the ids
+            kept back
+-------------------------------------------------------------------------------
+../../tests/streams/organisation/test_removed_samples.cpp:181
+...............................................................................
+
+../../tests/streams/organisation/test_removed_samples.cpp:201: warning:
+  scan of 1,000 files: 16015.4 ms
+
+No test cases matched '[selection]'
+===============================================================================
+All tests passed (1199 assertions in 27 test cases)
+
+Filters: [removed],[undo],[selection]
+Randomness seeded to: 1238922854
+No test cases matched '[removed]'
+No test cases matched '[undo]'
+===============================================================================
+All tests passed (36 assertions in 3 test cases)
+
+Filters: [removed],[undo],[selection]
+Randomness seeded to: 2953308479
+No test cases matched '[selection]'
+===============================================================================
+All tests passed (947 assertions in 3 test cases)
+
+ok    at the first launch nothing is selected, the inspector shows the first sample, and there is no selection to export
+ok    at the first launch, with nothing selected, Command-E opens the sample shown (Amen_Break_Chopped_170.wav)
+ok    SV-BETA-011: with "Think_Break_Dusty_136.wav" selected, the Pack builder would export "Think_Break_Dusty_136.wav" (the first sample of All Samples is "Amen_Break_Chopped_170.wav")
+ok    SV-BETA-011: back in Browse, the same sample is still selected
+rendered selection-list.png
+rendered selection-grid.png
+ok    SV-BETA-022: click selects one, Command-click toggles, Shift-click selects a range, in all five views
+ok    SV-BETA-022: Command-A selects all 12 results, Escape clears (nothing is left to export), Shift-arrow extends
+ok    SV-BETA-022: with the keyboard in the sidebar, Command-A and Escape leave the browser's selection alone
+ok    SV-BETA-022: a drag from a selected row offers the 3 selected files, from any other row that row's file; a click without a drag selects that row alone
+rendered selection-search.png
+ok    SV-BETA-022: a search that lists 1 of the 3 selected samples keeps all 3 selected and says so: "3 selected, 2 not in this list"
+ok    SV-BETA-022: an export during that search is still of the 3 selected samples
+ok    SV-BETA-022: a rating that also reaches samples the search hides asks first: "This changes 3 samples. 2 selected samples are not in the list you see now."; nothing is changed yet
+ok    SV-BETA-022: agreed to, it changes exactly those 3
+ok    SV-BETA-022: Undo takes it back; the 3 are still selected
+ok    a search that hides all 3 selected samples shows its first result (Sub_Bass_808_Long_A1.wav), outlined and not selected
+ok    in that state Space and Return play the sample shown, not a hidden selected one
+ok    in that state the Pack builder lists the 3 selected samples by name, not the one shown; Delete changes nothing
+ok    in that state Command-E opens the sample shown
+ok    SV-BETA-022: the search cleared, the same 3 are selected and the inspector shows the one clicked last
+ok    SV-BETA-022: the list re-sorted, the selection is the same samples on other rows
+ok    SV-BETA-022: select, re-sort, rate: exactly the 3 selected samples got the rating (wDread_Bass_Donk_G1_172.wav, {Neuro_Growl_E1_174.wav, zSnare_Rimshot_Tight_03.wav), no other sample changed
+ok    SV-BETA-022: one Undo takes the rating back from all 3 ("Undo Rating of 3 Samples"), Redo gives it again
+ok    SV-BETA-022: a tag, a category and Favourite reach only the 3 selected samples, each one Undo step
+ok    SV-BETA-022: a right-click on the selection offers: 3 selected; Rating; Favourite; Category; Add Tag…; Remove Tag; Add to; Analyse 3 Selected Samples (tempo, key, root note); Export 3 Samples…; Clear Selection
+ok    SV-BETA-011, 022: Collections, Pack builder or Review opened and left again: Browse has the same source, the same 2 selected samples and the same scroll position (40 px)
+rendered groups-none.png
+ok    SV-BETA-001: the sidebar of a library with no groups has a control that makes one: New at the top level; Group; Collection; Folder; Song project; Sample pack project; Smart folder…
+ok    SV-BETA-001: a group, a collection, a folder, a song project, a sample pack project and a smart folder made at the top level, and a collection inside the group; the control stays
+ok    SV-BETA-001: 3 samples dropped on the new collection and a slice added to it are in it, in order
+ok    SV-BETA-001: collections, folders and projects made at the top level stand before the groups, not under one
+rendered groups-made.png
+ok    SV-BETA-022: browsing something else clears the selection; the first row is shown but not selected, and Export Selection has nothing
+ok    SV-BETA-022: in a collection, Order: Name and back keep the same two rows selected (a sample and a slice), and an export is of those two
+ok    SV-BETA-022: Delete removes the two selected rows (a second Delete, with nothing selected, removes nothing); one Undo brings both back
+ok    SV-BETA-022: the selection added to a new collection and to a pack project (twice: no second copies); it stays selected
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click in view 1 of 5 opens the sample editor on that sample
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click in view 2 of 5 opens the sample editor on that sample
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click in view 3 of 5 opens the sample editor on that sample
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click in view 4 of 5 opens the sample editor on that sample
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click in view 5 of 5 opens the sample editor on that sample
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click on a slice in a collection opens the editor on the slice
+rendered pack-builder-two.png
+rendered pack-builder-three.png
+rendered pack-builder-scrolled.png
+ok    SV-BETA-011: the Pack builder lists the 2 selected samples by their file names; one added in Browse makes 3; one taken out leaves 2 (Reese_Hollow_Rolling_F#1.wav, Snare_Rimshot_Tight_03.wav)
+ok    SV-BETA-011: the export of the two samples can start
+ok    SV-BETA-011: the pack holds exactly the two selected samples, byte for byte (2 audio files written)
+ok    SV-BETA-011: with the selection cleared the open Pack builder has nothing to export and says so
+2026-12-22T23:30:39.383Z [info] scan started (incremental): library added
+2026-12-22T23:30:39.466Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 11.8 ms, max 12.6 ms over 8 ticks; 0 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+2026-12-22T23:30:39.466Z [info] scan started (incremental): library added
+2026-12-22T23:30:39.658Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.3 ms, max 12.6 ms over 27 ticks; 0 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+2026-12-22T23:30:39.662Z [info] scan started (incremental): library added
+2026-12-22T23:30:39.844Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.2 ms, max 12.6 ms over 45 ticks; 0 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+rendered pack-builder-none.png
+ok    SV-ENG-005 A: Undo of ratings of a removed library's files leaves the files added since as the person rated them (their ids are new)
+2026-12-22T23:30:39.915Z [info] scan started (incremental): library added
+2026-12-22T23:30:39.996Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.3 ms, max 12.6 ms over 53 ticks; 0 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+2026-12-22T23:30:39.996Z [info] scan started (incremental): library added
+2026-12-22T23:30:40.188Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.2 ms, max 12.6 ms over 72 ticks; 0 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+ok    SV-ENG-005 B: a step about a removed file does not block the one before it
+2026-12-22T23:30:40.261Z [info] scan started (incremental): library added
+2026-12-22T23:30:40.342Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.2 ms, max 12.6 ms over 80 ticks; 0 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+2026-12-22T23:30:40.343Z [info] scan started (incremental): library added
+2026-12-22T23:30:40.535Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.2 ms, max 12.6 ms over 99 ticks; 0 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+ok    SV-ENG-005: the removed files leave the selection and the list at once
+2026-12-22T23:30:40.542Z [info] scan started (incremental): library added
+2026-12-22T23:30:40.723Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.2 ms, max 12.6 ms over 117 ticks; 0 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+ok    SV-ENG-005: Undo, Redo and Undo of a partly removed step give the same for the files that remain, with the line each time
+ok    SV-ENG-005: Undo takes back every step about files still there, in order, with organisation steps in between
+ok    SV-ENG-005: one line says what Undo left out: Undo left out 3 of 6 samples of “Rating of 6 Samples”: their files are no longer in the library.
+ok    SV-ENG-005: Redo does the same, and never touches the files added since
+ok    SV-BETA-001: opening the library twice more adds, removes and renames no group (8 organisation rows)
+ok    every file of the library is unchanged (12 files)
+0 of 57 check(s) failed
+exit 0
+==== BIG
+commit 4638351c SV-ENG-005: a partly removed step repeated, an earlier build in between, ADR-0036; Tue Dec 22 23:30:40 UTC 2026
+3012 real files
+library ready in 26 s; 710M
+library, state, status, files: [('Samples SSD', 'online', 'analysed', 3012), ('Synthetic', 'offline', 'analysed', 10000)]
+the first rows, which the test clicks: [('0001_Think_Break_Dusty_136.wav', 'online'), ('0002_Amen_Break_Chopped_170.wav', 'online'), ('0003_Hat_Closed_Dusty_02.wav', 'online'), ('0004_Kick_Jungle_Punchy_01.wav', 'online'), ('0005_Snare_Rimshot_Tight_03.wav', 'online'), ('0006_Dread_Bass_Donk_G1_172.wav', 'online'), ('0007_Dark_Jungle_Reese_Bass_F#1_174.wav', 'online'), ('0008_Reese_Hollow_Rolling_F#1.wav', 'online'), ('0009_Reese_Wide_Detuned_G1_172.wav', 'online'), ('0010_Sub_Bass_808_Long_A1.wav', 'online'), ('0011_Neuro_Growl_E1_174.wav', 'online')]
+ok    at the first launch nothing is selected, the inspector shows the first sample, and there is no selection to export
+ok    at the first launch, with nothing selected, Command-E opens the sample shown (0001_Think_Break_Dusty_136.wav)
+2026-12-22T23:31:12.064Z [warning] audition: cannot load /synthetic/bench/UK Garage Pack 10/Vocals/Wide_Vocal_Chop_G2_9029.wav: read_error: cannot open the file for reading: No such file or directory
+2026-12-22T23:31:12.064Z [warning] audition: cannot load /synthetic/bench/Speed Garage Pack 4/Vocals/Wide_Vocal_Chop_G2_3602.wav: read_error: cannot open the file for reading: No such file or directory
+ok    SV-BETA-011: with "Wide_Vocal_Chop_G2_9029.wav" selected, the Pack builder would export "Wide_Vocal_Chop_G2_9029.wav" (the first sample of All Samples is "0001_Think_Break_Dusty_136.wav")
+ok    SV-BETA-011: back in Browse, the same sample is still selected
+rendered selection-list.png
+rendered selection-grid.png
+ok    SV-BETA-022: click selects one, Command-click toggles, Shift-click selects a range, in all five views
+ok    SV-BETA-022: Command-A selects all 13012 results, Escape clears (nothing is left to export), Shift-arrow extends
+ok    SV-BETA-022: with the keyboard in the sidebar, Command-A and Escape leave the browser's selection alone
+ok    SV-BETA-022: a drag from a selected row offers the 3 selected files, from any other row that row's file; a click without a drag selects that row alone
+rendered selection-search.png
+ok    SV-BETA-022: a search that lists 1 of the 3 selected samples keeps all 3 selected and says so: "3 selected, 2 not in this list"
+ok    SV-BETA-022: an export during that search is still of the 3 selected samples
+ok    SV-BETA-022: a rating that also reaches samples the search hides asks first: "This changes 3 samples. 2 selected samples are not in the list you see now."; nothing is changed yet
+ok    SV-BETA-022: agreed to, it changes exactly those 3
+ok    SV-BETA-022: Undo takes it back; the 3 are still selected
+ok    a search that hides all 3 selected samples shows its first result (0011_Neuro_Growl_E1_174.wav), outlined and not selected
+ok    in that state Space and Return play the sample shown, not a hidden selected one
+ok    in that state the Pack builder lists the 3 selected samples by name, not the one shown; Delete changes nothing
+ok    in that state Command-E opens the sample shown
+ok    SV-BETA-022: the search cleared, the same 3 are selected and the inspector shows the one clicked last
+ok    SV-BETA-022: the list re-sorted, the selection is the same samples on other rows
+ok    SV-BETA-022: select, re-sort, rate: exactly the 3 selected samples got the rating (G0003_Hat_Closed_Dusty_02.wav, 40006_Dread_Bass_Donk_G1_172.wav, 60009_Reese_Wide_Detuned_G1_172.wav), no other sample changed
+ok    SV-BETA-022: one Undo takes the rating back from all 3 ("Undo Rating of 3 Samples"), Redo gives it again
+ok    SV-BETA-022: a tag, a category and Favourite reach only the 3 selected samples, each one Undo step
+ok    SV-BETA-022: a right-click on the selection offers: 3 selected; Rating; Favourite; Category; Add Tag…; Remove Tag; Add to; Analyse 3 Selected Samples (tempo, key, root note); Export 3 Samples…; Clear Selection
+2026-12-22T23:31:15.962Z [warning] audition: cannot load /synthetic/bench/Speed Garage Pack 4/Bass/808/Analogue_808_Bass_A#0_3737.wav: read_error: cannot open the file for reading: No such file or directory
+2026-12-22T23:31:15.962Z [warning] audition: cannot load /synthetic/bench/UK Garage Pack 10/Bass/808/Analogue_808_Bass_A#1_9144.wav: read_error: cannot open the file for reading: No such file or directory
+2026-12-22T23:31:15.962Z [warning] audition: cannot load /synthetic/bench/UK Garage Pack 3/Bass/808/Analogue_808_Bass_A#0_2769.wav: read_error: cannot open the file for reading: No such file or directory
+ok    SV-BETA-011, 022: Collections, Pack builder or Review opened and left again: Browse has the same source, the same 2 selected samples and the same scroll position (40 px)
+rendered groups-none.png
+ok    SV-BETA-001: the sidebar of a library with no groups has a control that makes one: New at the top level; Group; Collection; Folder; Song project; Sample pack project; Smart folder…
+ok    SV-BETA-001: a group, a collection, a folder, a song project, a sample pack project and a smart folder made at the top level, and a collection inside the group; the control stays
+ok    SV-BETA-001: 3 samples dropped on the new collection and a slice added to it are in it, in order
+ok    SV-BETA-001: collections, folders and projects made at the top level stand before the groups, not under one
+rendered groups-made.png
+ok    SV-BETA-022: browsing something else clears the selection; the first row is shown but not selected, and Export Selection has nothing
+ok    SV-BETA-022: in a collection, Order: Name and back keep the same two rows selected (a sample and a slice), and an export is of those two
+ok    SV-BETA-022: Delete removes the two selected rows (a second Delete, with nothing selected, removes nothing); one Undo brings both back
+ok    SV-BETA-022: the selection added to a new collection and to a pack project (twice: no second copies); it stays selected
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click in view 1 of 5 opens the sample editor on that sample
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click in view 2 of 5 opens the sample editor on that sample
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click in view 3 of 5 opens the sample editor on that sample
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click in view 4 of 5 opens the sample editor on that sample
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click in view 5 of 5 opens the sample editor on that sample
+ok    SV-BETA-014: single clicks opened no editor
+ok    SV-BETA-014: a double-click on a slice in a collection opens the editor on the slice
+rendered pack-builder-two.png
+rendered pack-builder-three.png
+rendered pack-builder-scrolled.png
+ok    SV-BETA-011: the Pack builder lists the 2 selected samples by their file names; one added in Browse makes 3; one taken out leaves 2 (0007_Dark_Jungle_Reese_Bass_F#1_174.wav, 0009_Reese_Wide_Detuned_G1_172.wav)
+ok    SV-BETA-011: the export of the two samples can start
+ok    SV-BETA-011: the pack holds exactly the two selected samples, byte for byte (2 audio files written)
+ok    SV-BETA-011: with the selection cleared the open Pack builder has nothing to export and says so
+2026-12-22T23:31:18.218Z [info] scan started (incremental): library added
+2026-12-22T23:31:18.310Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.3 ms, max 10.4 ms over 9 ticks; 0 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+2026-12-22T23:31:18.310Z [info] scan started (incremental): library added
+2026-12-22T23:31:18.512Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.1 ms, max 10.4 ms over 29 ticks; 0 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+2026-12-22T23:31:18.516Z [info] scan started (incremental): library added
+2026-12-22T23:31:18.700Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.1 ms, max 12.4 ms over 47 ticks; 0 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+rendered pack-builder-none.png
+ok    SV-ENG-005 A: Undo of ratings of a removed library's files leaves the files added since as the person rated them (their ids are new)
+2026-12-22T23:31:18.766Z [info] scan started (incremental): library added
+2026-12-22T23:31:18.857Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.2 ms, max 12.4 ms over 56 ticks; 0 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+2026-12-22T23:31:18.858Z [info] scan started (incremental): library added
+2026-12-22T23:31:19.059Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.1 ms, max 12.4 ms over 76 ticks; 0 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+ok    SV-ENG-005 B: a step about a removed file does not block the one before it
+2026-12-22T23:31:19.126Z [info] scan started (incremental): library added
+2026-12-22T23:31:19.217Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.2 ms, max 12.4 ms over 85 ticks; 0 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+2026-12-22T23:31:19.218Z [info] scan started (incremental): library added
+2026-12-22T23:31:19.409Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.1 ms, max 12.4 ms over 104 ticks; 0 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+ok    SV-ENG-005: the removed files leave the selection and the list at once
+2026-12-22T23:31:19.415Z [info] scan started (incremental): library added
+2026-12-22T23:31:19.597Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 10.1 ms, p95 10.1 ms, max 12.4 ms over 122 ticks; 0 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+ok    SV-ENG-005: Undo, Redo and Undo of a partly removed step give the same for the files that remain, with the line each time
+ok    SV-ENG-005: Undo takes back every step about files still there, in order, with organisation steps in between
+ok    SV-ENG-005: one line says what Undo left out: Undo left out 3 of 6 samples of “Rating of 6 Samples”: their files are no longer in the library.
+ok    SV-ENG-005: Redo does the same, and never touches the files added since
+measured on 13012 samples (ms, message thread, with the window's refresh): select all 87
+measured: rating: edit 48, undo 33, redo 33
+ok    after rating of all 13012 samples, its Undo, Redo and Undo, every real file's rating, favourite, category and tags are as they were (0 real files differ; 0 synthetic rows differ)
+measured: tag: edit 652, undo 545, redo 601
+ok    after tag of all 13012 samples, its Undo, Redo and Undo, every real file's rating, favourite, category and tags are as they were (0 real files differ; 0 synthetic rows differ)
+measured: category: edit 781, undo 3393, redo 860
+ok    after category of all 13012 samples, its Undo, Redo and Undo, every real file's rating, favourite, category and tags are as they were (0 real files differ; 3242 synthetic rows differ; e.g. Dark_Clap_3.wav: was "0|0|drums.percussion", is "0|0|drums.snare.clap")
+ok    SV-BETA-001: opening the library twice more adds, removes and renames no group (8 organisation rows)
+ok    every file of the library is unchanged (3012 files)
+0 of 60 check(s) failed
+exit 0
+integration-selftest: exit 0 in 8 s
+== integration-selftest: 0 report(s) with our frames, 0 third-party only
+[svrun] rc=0 in 119s (intA-r2)

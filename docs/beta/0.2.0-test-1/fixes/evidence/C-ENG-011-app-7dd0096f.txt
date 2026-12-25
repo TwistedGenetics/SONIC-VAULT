@@ -1,0 +1,77 @@
+[svrun] 02:04:33 waiting for slot (fixC2-app)
+[svrun] 02:07:04 running (fixC2-app)
+7dd0096f Merge integration-work/fix-C2 to c90fa0e6: one file that cannot be updated no longer ends the update of names and the scan (register: SV-ENG-011)
+integration-selftest: exit 0 in 9 s
+selection-selftest: exit 0 in 6 s
+ok    SV-ENG-010: automatic, F1 set, G1, Undo, Undo, Redo, Clear, Reset: list and inspector show midi 31; midi 41; midi 43; midi 41; midi 31; midi 41; none; midi 31
+0 of 69 check(s) failed
+69
+0 check(s) failed
+121
+discovering found 0  analysed 0  skipped 0  failed 0  ETA 0 s      finished    found 12  analysed 12  skipped 0  failed 0  ETA 0 s      
+ALSA lib seq_hw.c:528:(snd_seq_hw_open) open /dev/snd/seq failed: No such file or directory
+2026-12-23T02:07:21.993Z [info] scan started (incremental): start-up update: 12 files with outdated classification, 0 with outdated measurements
+2026-12-23T02:07:22.028Z [warning] names not updated for sample 1 (Analogue Breaks Archive/Breaks/136/Think_Break_Dusty_136.wav): step: refused by the test
+2026-12-23T02:07:22.090Z [info] scan finished: start-up update: 12 files with outdated classification, 0 with outdated measurements
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): no scan observed
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+normal log: 2026-12-23T02:07:22.028Z [warning] names not updated for sample 1 (Analogue Breaks Archive/Breaks/136/Think_Break_Dusty_136.wav): step: refused by the test
+normal: due: 1 of 12
+ALSA lib seq_hw.c:528:(snd_seq_hw_open) open /dev/snd/seq failed: No such file or directory
+2026-12-23T02:07:36.215Z [info] scan started (incremental): start-up update: 12 files with outdated classification, 0 with outdated measurements
+2026-12-23T02:07:36.250Z [warning] names not updated for sample 1 (Analogue Breaks Archive/Breaks/136/Think_Break_Dusty_136.wav): step: refused by the test
+2026-12-23T02:07:36.283Z [info] scan finished: start-up update: 12 files with outdated classification, 0 with outdated measurements
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): no scan observed
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+smallest log: 2026-12-23T02:07:36.250Z [warning] names not updated for sample 1 (Analogue Breaks Archive/Breaks/136/Think_Break_Dusty_136.wav): step: refused by the test
+smallest: due: 1 of 12
+ALSA lib seq_hw.c:528:(snd_seq_hw_open) open /dev/snd/seq failed: No such file or directory
+2026-12-23T02:07:50.362Z [info] scan started (incremental): start-up update: 12 files with outdated classification, 0 with outdated measurements
+2026-12-23T02:07:50.384Z [warning] names not updated for sample 1 (Analogue Breaks Archive/Breaks/136/Think_Break_Dusty_136.wav): step: refused by the test
+2026-12-23T02:07:50.431Z [info] scan finished: start-up update: 12 files with outdated classification, 0 with outdated measurements
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): no scan observed
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+double log: 2026-12-23T02:07:50.384Z [warning] names not updated for sample 1 (Analogue Breaks Archive/Breaks/136/Think_Break_Dusty_136.wav): step: refused by the test
+double: due: 1 of 12
+ALSA lib seq_hw.c:528:(snd_seq_hw_open) open /dev/snd/seq failed: No such file or directory
+2026-12-23T02:08:04.770Z [info] scan started (incremental): start-up update: 12 files with outdated classification, 0 with outdated measurements
+2026-12-23T02:08:04.785Z [warning] names not updated for sample 1 (Analogue Breaks Archive/Breaks/136/Think_Break_Dusty_136.wav): step: refused by the test
+2026-12-23T02:08:04.785Z [warning] names not updated for sample 2 (Analogue Breaks Archive/Breaks/170/Amen_Break_Chopped_170.wav): step: refused by the test
+2026-12-23T02:08:04.785Z [warning] names not updated for sample 3 (Neuro Toolkit/Bass/Neuro_Growl_E1_174.wav): step: refused by the test
+2026-12-23T02:08:04.785Z [warning] names not updated for sample 4 (Drum Hits/Snares/Snare_Rimshot_Tight_03.wav): step: refused by the test
+2026-12-23T02:08:04.785Z [warning] names not updated for sample 5 (Drum Hits/Kicks/Kick_Jungle_Punchy_01.wav): step: refused by the test
+2026-12-23T02:08:04.785Z [warning] names not updated for sample 6 (Drum Hits/Hats/Hat_Closed_Dusty_02.wav): step: refused by the test
+2026-12-23T02:08:04.785Z [warning] names not updated for sample 7 (Jungle Bass Vol 2/Donk/Dread_Bass_Donk_G1_172.wav): step: refused by the test
+2026-12-23T02:08:04.785Z [warning] names not updated for sample 8 (Jungle Bass Vol 2/Sub/Sub_Bass_808_Long_A1.wav): step: refused by the test
+2026-12-23T02:08:04.785Z [warning] names not updated for sample 9 (Jungle Bass Vol 2/Reese/Reese_Hollow_Rolling_F#1.wav): step: refused by the test
+2026-12-23T02:08:04.785Z [warning] names not updated for sample 10 (Jungle Bass Vol 2/Reese/Reese_Wide_Detuned_G1_172.wav): step: refused by the test
+2026-12-23T02:08:04.785Z [warning] names not updated for sample 11 (Jungle Bass Vol 2/Reese/Dark_Jungle_Reese_Bass_F#1_174.wav): step: refused by the test
+2026-12-23T02:08:04.829Z [info] scan finished: start-up update: 12 files with outdated classification, 0 with outdated measurements
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): no scan observed
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+several log: 2026-12-23T02:08:04.785Z [warning] names not updated for sample 1 (Analogue Breaks Archive/Breaks/136/Think_Break_Dusty_136.wav): step: refused by the test
+several log: 2026-12-23T02:08:04.785Z [warning] names not updated for sample 2 (Analogue Breaks Archive/Breaks/170/Amen_Break_Chopped_170.wav): step: refused by the test
+several log: 2026-12-23T02:08:04.785Z [warning] names not updated for sample 3 (Neuro Toolkit/Bass/Neuro_Growl_E1_174.wav): step: refused by the test
+several: due: 11 of 12
+ALSA lib seq_hw.c:528:(snd_seq_hw_open) open /dev/snd/seq failed: No such file or directory
+2026-12-23T02:08:18.943Z [info] scan started (incremental): start-up update: 1 files with outdated classification, 0 with outdated measurements
+2026-12-23T02:08:18.948Z [warning] names not updated for sample 1 (Analogue Breaks Archive/Breaks/136/Think_Break_Dusty_136.wav): step: refused by the test
+2026-12-23T02:08:19.006Z [info] scan finished: start-up update: 1 files with outdated classification, 0 with outdated measurements
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): no scan observed
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+again log: 2026-12-23T02:08:18.948Z [warning] names not updated for sample 1 (Analogue Breaks Archive/Breaks/136/Think_Break_Dusty_136.wav): step: refused by the test
+again: due: 1 of 12
+ALSA lib seq_hw.c:528:(snd_seq_hw_open) open /dev/snd/seq failed: No such file or directory
+2026-12-23T02:08:33.160Z [info] scan started (incremental): start-up update: 1 files with outdated classification, 0 with outdated measurements
+2026-12-23T02:08:33.224Z [info] scan finished: start-up update: 1 files with outdated classification, 0 with outdated measurements
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): no scan observed
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+repaired: due: 0 of 12
+[svrun] rc=0 in 103s (fixC2-app)
+job rc=0

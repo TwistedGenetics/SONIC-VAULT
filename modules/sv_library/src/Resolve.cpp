@@ -198,16 +198,30 @@ void resolveSample (db::Database& db, const ResolveInput& in)
     {
         auto ex = db.prepare ("SELECT source, locked FROM sample_attributes WHERE sample_id = ?1 AND attr_key = ?2");
         ex.bind (1, in.sampleId).bind (2, key);
-        const bool exists = ex.step();
-        if (exists && (isUserSource (ex.text (0)) || ex.int32 (1) == 1)) continue;   // I-7
-
+        bool exists = ex.step();
         const bool pitchClassKey = std::string (key) == "pitch_class";
+        if (exists && ex.int32 (1) == 1) continue;                                   // I-7
+        if (exists && isUserSource (ex.text (0)))
+        {
+            // SV-ENG-010: the pitch class is derived. Earlier builds took a root note the person had set as evidence for it, source
+            // and all, and then never worked it out again. It is theirs only when they set the pitch class itself.
+            if (! pitchClassKey) continue;                                            // I-7
+            // The library refuses an automatic update of a row with the person's source (trg_attr_protect_user), and rightly: so
+            // the mislabelled row goes, as in a Reset, and is made again below. Every condition is in the statement itself.
+            ex.reset();
+            db.prepare ("DELETE FROM sample_attributes WHERE sample_id = ?1 AND attr_key = 'pitch_class' AND locked = 0 AND NOT EXISTS"
+                        " (SELECT 1 FROM assertions WHERE sample_id = ?1 AND subject = 'pitch_class' AND producer = 'user' AND superseded_at IS NULL)").bind (1, in.sampleId).exec();
+            if (db.changes() == 0) continue;
+            exists = false;
+        }
         // SV-R34: the pitch class is resolved from every pitch evidence: notes in the name and every
-        // absolute root note (sampler metadata, measured pitch), reduced to its pitch class.
+        // absolute root note (sampler metadata, measured pitch), reduced to its pitch class. Never from a root note the person set:
+        // their value is shown itself, and what is under it must be right when they take it back.
         const bool rootKey = std::string (key) == "root_note";
         auto c = db.prepare (pitchClassKey
             ? std::string ("SELECT CASE WHEN subject = 'root_note' THEN CAST(round(value_num) AS INTEGER) % 12 ELSE value_num END, value_text, source, confidence"
                            " FROM assertions WHERE sample_id = ?1 AND subject IN ('pitch_class', 'root_note') AND value_num IS NOT NULL"
+                           " AND producer <> 'user' AND source NOT IN ('user_confirmed', 'user_override')"
                            " AND superseded_at IS NULL ORDER BY confidence DESC, ") + sourcePriority + " DESC"
             : rootKey
             // SV-R41: explicit octave evidence first (sampler metadata, then an octave written in the
@@ -294,7 +308,16 @@ void resolveSample (db::Database& db, const ResolveInput& in)
     }
 }
 
+static void writeSearchText (db::Database& db, std::int64_t sampleId);
+
 void refreshSearchText (db::Database& db, std::int64_t sampleId)
+{
+    // In a batch once for each sample, after everything else: it is made from what the changes left (db::Batch, SV-R26).
+    if (db.deferInBatch (sampleId, [] (db::Database& d, const std::vector<std::int64_t>& ids) { for (const auto id : ids) writeSearchText (d, id); })) return;
+    writeSearchText (db, sampleId);
+}
+
+static void writeSearchText (db::Database& db, std::int64_t sampleId)
 {
     auto st = db.prepare ("SELECT s.filename, fo.rel_path, COALESCE(u.notes, ''), COALESCE(p.name, ''),"
                           " (SELECT group_concat(t.name, ' ') FROM sample_labels l JOIN taxonomy t ON t.id = l.taxon_id WHERE l.sample_id = s.id AND l.state = 'active'),"
@@ -376,7 +399,7 @@ void setUserPrimaryCategory (db::Database& db, std::int64_t id, std::int64_t tax
     db::Transaction t (db);
     db.prepare ("DELETE FROM sample_attributes WHERE sample_id = ?1 AND attr_key = 'category'").bind (1, id).exec();   // SV-R24: not "none" any more
     db.prepare ("UPDATE sample_labels SET is_primary = 0, updated_at = ?2 WHERE sample_id = ?1 AND is_primary = 1 "
-                "AND taxon_id IN (SELECT id FROM taxonomy WHERE kind = 'category')").bind (1, id).bind (2, nowIso()).exec();
+                "AND EXISTS (SELECT 1 FROM taxonomy kt WHERE kt.id = sample_labels.taxon_id AND kt.kind = 'category')").bind (1, id).bind (2, nowIso()).exec();
     db.prepare ("INSERT INTO sample_labels (sample_id, taxon_id, state, source, confidence, is_primary, locked, updated_at)"
                 " VALUES (?1, ?2, 'active', 'user_override', 1.0, 1, 0, ?3)"
                 " ON CONFLICT (sample_id, taxon_id) DO UPDATE SET state = 'active', source = 'user_override', confidence = 1.0,"

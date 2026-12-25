@@ -1,0 +1,83 @@
+{
+  "purpose": "Untouched validation sets for near-duplicate/0.2-proto against near-duplicate/0.1-proto (rule 13). Committed before any 0.2 development; never used in development; each run once, after the 0.2 parameters are frozen. Protocol: docs/research/similarity/NEAR-DUPLICATE-0.2-PROTOCOL.md.",
+  "committed": "2026-12-15",
+  "near_duplicate_v02": {
+    "F1": {
+      "description": "eval_near_duplicates.py's generated split (12 families, gain, trim, resample, MP3, AAC, noise, EQ, combination; stress relations; same-family, other-family, noise-twin and cross-variant negatives)",
+      "generator": "prototypes/similarity/audio_gen.py (make_originals, make_variant), FFmpeg for MP3 and AAC",
+      "seed": 601,
+      "per_family": 12,
+      "cross_negatives": 10000
+    },
+    "F2": {
+      "description": "the app-style set of sv_tests_similarity_service \"[.bench]\" (\"the similarity service on a generated library\"): random detuned-saw one-shots, 30 % with noise, gain and 48 kHz variants, scanned and indexed by the app's own service",
+      "generator": "tests/streams/similarity_service/bench_service.cpp, std::mt19937 seeded with SV_BENCH_SEED",
+      "seed": 602,
+      "files": 1000
+    },
+    "frozen_gate": {
+      "min_ratio": 0.7,
+      "slack_seconds": 0.15,
+      "chosen_on": "DEV seed 201 by the protocol's rule (admissible: DEV recall >= 0.9635 - 0.005; fewest DEV false positives: 79 at the medium threshold, recall 0.9592); F2-like development seed 20261215 keeps recall 1.000",
+      "frozen": "2026-12-15, before F1 and F2 were generated or run"
+    }
+  },
+  "development_data": {
+    "F1_like": "seed 201 (DEV of eval_near_duplicates.py) and the design seeds 98 and 99; TEST seed 202 is not used for 0.2",
+    "F2_like": "seed 20261215 (the bench's default, run on 15 December)"
+  },
+  "seeds_used_before": [
+    3,
+    7,
+    11,
+    98,
+    99,
+    201,
+    202,
+    301,
+    302,
+    398,
+    399,
+    498,
+    499,
+    501,
+    502,
+    601,
+    602,
+    20261215,
+    20261222
+  ],
+  "d52_near_duplicate_validation": {
+    "purpose": "D-52 (owner direction of 22 December 2026): datasets for the root-cause study and for validating any proposed replacement of near-duplicate/0.1-proto. Committed before any candidate method code (rule 13). Development sets may be used freely; evaluation sets are generated and scored once, only after the reviewer has answered the validation specification (docs/parallel/review-04/stream-E.md) and the candidate is frozen in a commit.",
+    "committed": "2026-12-22",
+    "class_set": {
+      "description": "per class, from prototypes/similarity/audio_gen.py: originals of every family (per_family each); identical file and identical audio by construction (a byte copy; the same PCM under another container chunk); near duplicates = make_variant over MAIN_RELATIONS; repitched copy = varispeed by -12, -2, -1, +1, +2, +12 semitones; same sound at a different note = other_note at -12, -7, -5, -3, -2, -1, +1, +2, +3, +5, +7, +12 semitones (pitched families); similar sound, not a duplicate = pairs of different originals of one family, and noise twins; unrelated = pairs of different families",
+      "development": {
+        "seed": 701,
+        "per_family": 8
+      },
+      "evaluation": {
+        "seed": 801,
+        "per_family": 12
+      }
+    },
+    "tonal_library_set": {
+      "description": "the app-style set that gave precision 0.071 at 10,000: sv_tests_similarity_service \"[.bench]\" (random detuned-saw one-shots, 30 % with noise, gain and 48 kHz variants) through the real scanner and the app's service",
+      "development": {
+        "seeds": {
+          "1k": 20261215,
+          "10k": 20261215
+        },
+        "note": "already run on 15 and 22 December"
+      },
+      "evaluation": {
+        "seeds": {
+          "1k": 811,
+          "10k": 812,
+          "100k": 813
+        }
+      }
+    },
+    "note": "Generated audio only. No result on these sets is real-world accuracy."
+  }
+}

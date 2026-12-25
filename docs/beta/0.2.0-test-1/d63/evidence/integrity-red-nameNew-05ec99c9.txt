@@ -1,0 +1,105 @@
+Filters: [d63]
+Randomness seeded to: 2481130558
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+sv_tests_organisation is a Catch2 v3.8.1 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+D-63, finding 3: the name typed for a node just made never overtakes a change
+                 of another kind
+  a rating between making and naming: Undo takes back the name, the rating and
+  the folder, in that order; Redo the other way round
+-------------------------------------------------------------------------------
+../../tests/streams/organisation/test_undo_session.cpp:379
+...............................................................................
+
+../../tests/streams/organisation/test_undo_session.cpp:385: FAILED:
+  CHECK( o.node (made)->name == "New folder" )
+with expansion:
+  "Breaks" == "New folder"
+
+../../tests/streams/organisation/test_undo_session.cpp:386: FAILED:
+  CHECK( metadata.applied.size() == 1 )
+with expansion:
+  0 == 1
+
+../../tests/streams/organisation/test_undo_session.cpp:389: FAILED:
+  REQUIRE( orgResult_.ok() )
+with expansion:
+  false
+with message:
+  result: nothing_to_undo: There is nothing to undo.
+
+-------------------------------------------------------------------------------
+D-63, finding 3: the name typed for a node just made never overtakes a change
+                 of another kind
+  a rating taken back before the name is typed: the name is a newer change, so
+  there is nothing to redo
+-------------------------------------------------------------------------------
+../../tests/streams/organisation/test_undo_session.cpp:399
+...............................................................................
+
+../../tests/streams/organisation/test_undo_session.cpp:406: FAILED:
+  CHECK_FALSE( session.canRedo() )
+with expansion:
+  !true
+
+sv::Result misuse: value() called on an error (error not_found: No folder or group with id 1.)
+../../tests/streams/organisation/test_undo_session.cpp:406: FAILED:
+  {Unknown expression after the reported line}
+due to a fatal error condition:
+  SIGABRT - Abort (abnormal termination) signal
+
+===============================================================================
+test cases:  1 |  0 passed | 1 failed
+assertions: 15 | 10 passed | 5 failed
+
+Aborted
+Filters: "D-63","finding 3: first name joins*"
+Randomness seeded to: 2292917498
+No test cases matched '"D-63"'
+No test cases matched '"finding 3: first name joins*"'
+===============================================================================
+No tests ran
+
+Filters: "D-63","finding 3: middle of naming*"
+Randomness seeded to: 3895541339
+No test cases matched '"D-63"'
+No test cases matched '"finding 3: middle of naming*"'
+===============================================================================
+No tests ran
+
+Filters: "*only the first name joins*"
+Randomness seeded to: 2617990785
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+sv_tests_organisation is a Catch2 v3.8.1 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+D-63, finding 3: only the first name joins; a later one is a step of its own
+-------------------------------------------------------------------------------
+../../tests/streams/organisation/test_undo_session.cpp:421
+...............................................................................
+
+../../tests/streams/organisation/test_undo_session.cpp:430: FAILED:
+  CHECK( o.undoCount() == steps + 1 )
+with expansion:
+  1 == 2
+
+sv::Result misuse: value() called on an error (error not_found: No folder or group with id 1.)
+../../tests/streams/organisation/test_undo_session.cpp:430: FAILED:
+  {Unknown expression after the reported line}
+due to a fatal error condition:
+  SIGABRT - Abort (abnormal termination) signal
+
+===============================================================================
+test cases: 1 | 1 failed
+assertions: 6 | 4 passed | 2 failed
+
+Filters: "*a fault in the middle of naming*"
+Randomness seeded to: 1779559091
+===============================================================================
+All tests passed (9 assertions in 1 test case)
+

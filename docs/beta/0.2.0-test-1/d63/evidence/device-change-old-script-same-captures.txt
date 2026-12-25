@@ -1,0 +1,7 @@
+FAIL wide-docked-to-one-channel: one channel gets (L + R) / 2 of the file: largest difference 3.0e-01 (level -22.98 dBFS)
+PASS wide-docked-to-one-channel: the number of channels changed while it was kept
+PASS wide-docked-to-one-channel: two channels until frame 24064, then one: same place, largest step 0.1047 (the sound's own 0.1047)
+FAIL wide-window-to-one-channel: one channel gets (L + R) / 2 of the file: largest difference 2.0e-01 (level -23.03 dBFS)
+PASS wide-window-to-one-channel: the number of channels changed while it was kept
+PASS wide-window-to-one-channel: two channels until frame 24064, then one: same place, largest step 0.1060 (the sound's own 0.1101)
+21 captures, 2 checks FAIL

@@ -9,7 +9,14 @@ on:
     branches: [main, develop, 'beta/**', 'phase-1/**']
   pull_request:
     branches: [main, develop]
+  # By hand: everything, the self-tests of the new screens on macOS alone (macos-screens, about 20 minutes), or the macOS app job alone (a correction already proven on the other systems; spares hosted minutes).
   workflow_dispatch:
+    inputs:
+      only:
+        description: Which jobs to run
+        type: choice
+        options: [all, macos, macos-screens]
+        default: all
 
 permissions:
   contents: read
@@ -19,8 +26,55 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The self-tests of the new screens (D-61) alone, with the windows under a missed press and a backtrace for a crash in the log.
+  macos-screens:
+    name: macOS arm64 (self-tests of the new screens)
+    if: ${{ inputs.only == 'macos-screens' }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ninja
+        run: brew install ninja
+      - uses: actions/cache@v4
+        with:
+          path: build/macos-arm64/_deps
+          key: deps-macos-${{ hashFiles('cmake/SvDependencies.cmake') }}
+      - name: Configure
+        run: cmake --preset macos-arm64
+      - name: Build the app and svault only
+        run: cmake --build --preset macos-arm64 --parallel --target SonicVaultApp svault
+      - name: Showcase data
+        run: |
+          SV=build/macos-arm64/tools/svault/svault; S="$RUNNER_TEMP/showcase"; mkdir -p "$S/data"
+          "$SV" gen-showcase "$S/Samples"
+          "$SV" --db "$S/data/library.sqlite" add-library "$S/Samples" --name "Samples SSD"
+          "$SV" --db "$S/data/library.sqlite" scan --threads 2
+          "$SV" --db "$S/data/library.sqlite" seed-showcase
+      - name: Groups, lists, pack name, folders from Finder, and Save & Add self-tests in the app
+        run: |
+          tools/ci/mac_screens_selftests.sh build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault \
+            "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/screens" build/macos-arm64/screens
+      - name: What is heard on the way into the sample editor (D-62, SV-BETA-002)
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/entry-venv" && "$RUNNER_TEMP/entry-venv/bin/pip" install --quiet -r tests/dsp/width/requirements.txt
+          tests/dsp/width/run_entry_selftest.sh "$RUNNER_TEMP/entry-venv/bin/python" build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault "$RUNNER_TEMP/entry-out"
+      - name: Closing and quitting after a save was undone (D-63, Review 06 blocker)
+        if: ${{ !cancelled() }}
+        run: build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault --saved-state-selftest "$RUNNER_TEMP/saved-state-out"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-screens-results
+          path: |
+            build/macos-arm64/screens/**/*.png
+            ${{ runner.temp }}/screens/*.lldb.txt
+          if-no-files-found: ignore
+
   macos:
     name: macOS arm64 (app + tests)
+    if: ${{ inputs.only != 'macos-screens' }}
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
@@ -98,6 +152,59 @@ jobs:
           APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
           cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/editor-data"
           "$APP" --editor-selftest build/macos-arm64/editor-selftest --db "$RUNNER_TEMP/editor-data/library.sqlite" --peaks "$RUNNER_TEMP/editor-data/peaks.sqlite"
+      - name: Integration self-test in the app (organisation, editor and virtual samples together; D-48, D-51)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('app/gui/EditorHost.cpp') != '') }}
+        run: |
+          APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
+          cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/integration-data"
+          "$APP" --integration-selftest build/macos-arm64/integration-selftest --db "$RUNNER_TEMP/integration-data/library.sqlite" --peaks "$RUNNER_TEMP/integration-data/peaks.sqlite"
+      - name: Selection self-test in the app (D-57; SV-BETA-001, 011, 014, 022; the library's audio is hashed before and after)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('app/gui/Selection.h') != '') }}
+        run: |
+          APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
+          cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/selection-data"
+          "$APP" --selection-selftest build/macos-arm64/selection-selftest --db "$RUNNER_TEMP/selection-data/library.sqlite" --peaks "$RUNNER_TEMP/selection-data/peaks.sqlite"
+      - name: MIDI self-test in the app (SV-BETA-005; simulated inputs, then a real CoreMIDI virtual port)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('app/gui/MidiSelfTest.h') != '') }}
+        run: |
+          APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
+          cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/midi-data"
+          "$APP" --midi-selftest --virtual-port --db "$RUNNER_TEMP/midi-data/library.sqlite" --peaks "$RUNNER_TEMP/midi-data/peaks.sqlite"
+      - name: Similarity self-test in the app (Stream E, D-51; experimental DSP methods)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('app/gui/SimilaritySelfTest.cpp') != '') }}
+        run: |
+          APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
+          cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/similarity-data"
+          "$APP" --similarity-selftest build/macos-arm64/similarity-selftest --db "$RUNNER_TEMP/similarity-data/library.sqlite" --peaks "$RUNNER_TEMP/similarity-data/peaks.sqlite"
+      - name: Export self-test in the app (Stream F, D-51; to a temporary folder, every file read back)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('app/gui/ExportSheets.cpp') != '') }}
+        run: |
+          APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
+          cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/export-data"
+          "$APP" --export-selftest build/macos-arm64/export-selftest --db "$RUNNER_TEMP/export-data/library.sqlite" --peaks "$RUNNER_TEMP/export-data/peaks.sqlite"
+      - name: Groups, lists, pack name, folders from Finder, and Save & Add self-tests in the app (D-61; real mouse and drag events)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('app/gui/GroupsPanel.h') != '') }}
+        run: |
+          tools/ci/mac_screens_selftests.sh build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault \
+            "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/screens" build/macos-arm64/screens
+      - uses: actions/setup-python@v5
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('app/gui/WidthSelfTest.h') != '') }}
+        with:
+          python-version: '3.13'
+          update-environment: false
+        id: width-python
+      - name: Width self-test in the app (D-59, SV-BETA-002; boxes dragged with the mouse, measured at the device's two channels)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('app/gui/WidthSelfTest.h') != '') }}
+        run: |
+          "${{ steps.width-python.outputs.python-path }}" -m venv "$RUNNER_TEMP/width-venv" && "$RUNNER_TEMP/width-venv/bin/pip" install --quiet -r tests/dsp/width/requirements.txt
+          tests/dsp/width/run_selftest.sh "$RUNNER_TEMP/width-venv/bin/python" build/macos-arm64/tools/svault/svault \
+            build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault "$RUNNER_TEMP/width" "$RUNNER_TEMP/width-out"
+      - name: What is heard on the way into the sample editor (D-62, SV-BETA-002; measured at the device's two channels, and the exported files)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: tests/dsp/width/run_entry_selftest.sh "$RUNNER_TEMP/width-venv/bin/python" build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault "$RUNNER_TEMP/entry-out"
+      - name: Closing and quitting after a save was undone (D-63, Review 06 blocker)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault --saved-state-selftest "$RUNNER_TEMP/saved-state-out"
       - name: Interface during a scan with scripted use (SV-R26; GitHub VM, reported, not a pass/fail threshold)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
@@ -111,8 +218,12 @@ jobs:
       - name: Package the test build (DMG, ad-hoc signed) and run the app from it
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          VERSION="0.1.0-$(git rev-parse --short=8 HEAD)"
-          tools/package/make_dmg.sh build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app build/macos-arm64/dist "$VERSION"
+          # the project version and the build's name, from CMakeLists.txt and cmake/SvBranding.cmake (D-51)
+          PV="$(sed -n 's/^project(SonicVault VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)"
+          NAME="$(sed -n 's/^set(SV_BUILD_NAME *"\([^"]*\)").*/\1/p' cmake/SvBranding.cmake)"
+          test -n "$PV" && test -n "$NAME"
+          VERSION="$PV-$(git rev-parse --short=8 HEAD)"
+          tools/package/make_dmg.sh build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app build/macos-arm64/dist "$VERSION" "$NAME"
           MNT=$(mktemp -d)
           for i in 1 2 3 4 5; do hdiutil attach -nobrowse -readonly -mountpoint "$MNT" build/macos-arm64/dist/*.dmg && break; sleep 5; done
           ls -la "$MNT"
@@ -122,6 +233,15 @@ jobs:
       - name: Packaged app taken out of the final DMG is this commit and opens existing libraries (schemas 2 to 7 and current)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: tools/package/check_packaged_app.sh build/macos-arm64/dist/*.dmg
+      - name: DMG checksum (SHA-256) beside the DMG and in the job summary (D-51 beta delivery)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          C=$(git rev-parse HEAD)
+          cd build/macos-arm64/dist
+          for f in *.dmg; do
+            shasum -a 256 "$f" | tee "$f.sha256"
+            echo "$f  SHA-256 $(cut -d' ' -f1 "$f.sha256")  commit $C" >> "$GITHUB_STEP_SUMMARY"
+          done
       - name: Print the DMG for direct delivery (only for commits marked [print-dmg])
         if: ${{ !cancelled() && steps.build.outcome == 'success' && (contains(github.event.head_commit.message, '[print-dmg]')) }}
         run: |
@@ -131,7 +251,9 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         with:
           name: SONIC-VAULT-macOS-test-build
-          path: build/macos-arm64/dist/*.dmg
+          path: |
+            build/macos-arm64/dist/*.dmg
+            build/macos-arm64/dist/*.dmg.sha256
           if-no-files-found: error
       - name: Print renderings for baseline review (only while no macOS baselines exist)
         if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('tests/gui/baselines/macos/*.png') == '') }}
@@ -168,6 +290,7 @@ jobs:
     # interface-wait timing checks (SV-R03, SV-R26) and the long-MP3 start-time check (SV-R18),
     # because TSan slows code 5 to 15 times (KI-44); they run unchanged in every normal build above.
     name: macOS arm64 ThreadSanitizer (libraries + tests)
+    if: ${{ inputs.only != 'macos' && inputs.only != 'macos-screens' }}
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
@@ -191,6 +314,7 @@ jobs:
 
   windows:
     name: Windows x64 (libraries + tests, D-08)
+    if: ${{ inputs.only != 'macos' && inputs.only != 'macos-screens' }}
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -222,8 +346,9 @@ jobs:
 
   linux:
     name: Linux x64 (libraries + tests, sanitizers)
+    if: ${{ inputs.only != 'macos' && inputs.only != 'macos-screens' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -232,6 +357,10 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Install Ninja
         run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update && sudo apt-get install -y ninja-build  # the unused Microsoft source failed with 403 (run 49189484628)
+      - uses: actions/cache@v4
+        with:
+          path: build/linux-libs/_deps
+          key: deps-linux-asan-${{ hashFiles('cmake/SvDependencies.cmake') }}
       - name: Configure (ASan + UBSan)
         run: cmake --preset linux-libs -DSV_SANITIZE=ON
       - name: Build
@@ -286,6 +415,7 @@ jobs:
 
   linux-gui:
     name: Linux GUI build and screenshot regression
+    if: ${{ inputs.only != 'macos' && inputs.only != 'macos-screens' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -300,6 +430,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev \
             libfreetype-dev libfontconfig1-dev libasound2-dev xvfb python3-pil
+      - uses: actions/cache@v4
+        with:
+          path: build/linux-gui/_deps
+          key: deps-linux-gui-${{ hashFiles('cmake/SvDependencies.cmake') }}
       - name: Configure
         run: cmake --preset linux-libs -B build/linux-gui -DSV_BUILD_APP=ON
       - name: Build
@@ -318,9 +452,68 @@ jobs:
         if: hashFiles('app/gui/EditorHost.cpp') != ''
         run: |
           cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/editor-data"
-          xvfb-run -a build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault --editor-selftest build/linux-gui/editor-selftest \
+          xvfb-run -a -s "-screen 0 1920x1200x24" build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault --editor-selftest build/linux-gui/editor-selftest \
             --db "$RUNNER_TEMP/editor-data/library.sqlite" --peaks "$RUNNER_TEMP/editor-data/peaks.sqlite"
+      - name: Integration self-test in the app (D-48, D-51)
+        if: ${{ !cancelled() && hashFiles('app/gui/EditorHost.cpp') != '' }}
+        run: |
+          cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/integration-data"
+          xvfb-run -a build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault --integration-selftest build/linux-gui/integration-selftest \
+            --db "$RUNNER_TEMP/integration-data/library.sqlite" --peaks "$RUNNER_TEMP/integration-data/peaks.sqlite"
+      - name: Selection self-test in the app (D-57)
+        if: ${{ !cancelled() && hashFiles('app/gui/Selection.h') != '' }}
+        run: |
+          cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/selection-data"
+          xvfb-run -a build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault --selection-selftest build/linux-gui/selection-selftest \
+            --db "$RUNNER_TEMP/selection-data/library.sqlite" --peaks "$RUNNER_TEMP/selection-data/peaks.sqlite"
+      - name: MIDI self-test in the app (SV-BETA-005; simulated inputs)
+        if: ${{ !cancelled() && hashFiles('app/gui/MidiSelfTest.h') != '' }}
+        run: |
+          cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/midi-data"
+          xvfb-run -a build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault --midi-selftest \
+            --db "$RUNNER_TEMP/midi-data/library.sqlite" --peaks "$RUNNER_TEMP/midi-data/peaks.sqlite"
+      - name: Similarity self-test in the app (Stream E, D-51)
+        if: ${{ !cancelled() && hashFiles('app/gui/SimilaritySelfTest.cpp') != '' }}
+        run: |
+          cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/similarity-data"
+          xvfb-run -a build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault --similarity-selftest build/linux-gui/similarity-selftest \
+            --db "$RUNNER_TEMP/similarity-data/library.sqlite" --peaks "$RUNNER_TEMP/similarity-data/peaks.sqlite"
+      - name: Export self-test in the app (Stream F, D-51)
+        if: ${{ !cancelled() && hashFiles('app/gui/ExportSheets.cpp') != '' }}
+        run: |
+          cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/export-data"
+          xvfb-run -a build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault --export-selftest build/linux-gui/export-selftest \
+            --db "$RUNNER_TEMP/export-data/library.sqlite" --peaks "$RUNNER_TEMP/export-data/peaks.sqlite"
+      - name: Groups, lists, pack name, folders from Finder, and Save & Add self-tests in the app (D-61)
+        if: ${{ !cancelled() && hashFiles('app/gui/GroupsPanel.h') != '' }}
+        run: |
+          rc=0
+          for t in groups lists pack-drop save-add; do
+            cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/$t-data"
+            xvfb-run -a -s "-screen 0 1920x1200x24" build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault --$t-selftest build/linux-gui/$t-selftest \
+              --db "$RUNNER_TEMP/$t-data/library.sqlite" --peaks "$RUNNER_TEMP/$t-data/peaks.sqlite" || { echo "::error::$t self-test failed"; rc=1; }
+          done
+          exit $rc
+      - uses: actions/setup-python@v5
+        if: ${{ !cancelled() && hashFiles('app/gui/WidthSelfTest.h') != '' }}
+        with:
+          python-version: '3.13'
+          update-environment: false
+        id: width-python
+      - name: Width self-test in the app (D-59, SV-BETA-002)
+        if: ${{ !cancelled() && hashFiles('app/gui/WidthSelfTest.h') != '' }}
+        run: |
+          "${{ steps.width-python.outputs.python-path }}" -m venv "$RUNNER_TEMP/width-venv" && "$RUNNER_TEMP/width-venv/bin/pip" install --quiet -r tests/dsp/width/requirements.txt
+          xvfb-run -a tests/dsp/width/run_selftest.sh "$RUNNER_TEMP/width-venv/bin/python" build/linux-gui/tools/svault/svault \
+            build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault "$RUNNER_TEMP/width" "$RUNNER_TEMP/width-out"
+      - name: What is heard on the way into the sample editor (D-62, SV-BETA-002)
+        if: ${{ !cancelled() }}
+        run: xvfb-run -a -s "-screen 0 1920x1200x24" tests/dsp/width/run_entry_selftest.sh "$RUNNER_TEMP/width-venv/bin/python" build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault "$RUNNER_TEMP/entry-out"
+      - name: Closing and quitting after a save was undone (D-63, Review 06 blocker)
+        if: ${{ !cancelled() }}
+        run: xvfb-run -a -s "-screen 0 1920x1200x24" build/linux-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault --saved-state-selftest "$RUNNER_TEMP/saved-state-out"
       - name: Compare with baselines
+        if: ${{ !cancelled() }}
         run: python3 tools/gui/compare_screenshots.py tests/gui/baselines/linux build/linux-gui/screenshots --report build/linux-gui/screenshots/compare.json
       - name: Print renderings that differ from the baselines (for review; baselines change only with approval)
         if: failure() && hashFiles('build/linux-gui/screenshots/compare.json') != ''

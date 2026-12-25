@@ -1,0 +1,33 @@
+[svrun] 19:41:56 waiting for slot (fixB-4)
+[svrun] 19:52:20 running (fixB-4)
+editor-selftest: exit 0 in 12 s; 139 ok, 0 FAIL
+integration-selftest: exit 0 in 8 s; 104 ok, 0 FAIL
+0 check(s) failed
+editor fixes: 0 check(s) failed
+0 check(s) failed
+gallery exit 0: 122 ok
+width paths: pure mid (440 Hz)            0 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+width paths: pure mid (440 Hz)           50 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+width paths: pure mid (440 Hz)          100 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+width paths: pure mid (440 Hz)          150 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+width paths: pure mid (440 Hz)          200 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+width paths: pure side (1 kHz)            0 %: mid  +0.0000 dB, side -999.0000 dB re the input's (expected -999.0000); preview and file differ by 0
+width paths: pure side (1 kHz)           50 %: mid  +0.0000 dB, side   -6.0206 dB re the input's (expected   -6.0206); preview and file differ by 0
+width paths: pure side (1 kHz)          100 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+width paths: pure side (1 kHz)          150 %: mid  +0.0000 dB, side   +3.5218 dB re the input's (expected   +3.5218); preview and file differ by 0
+width paths: pure side (1 kHz)          200 %: mid  +0.0000 dB, side   +6.0206 dB re the input's (expected   +6.0206); preview and file differ by 0
+width paths: mid 440 Hz and side 1 kHz    0 %: mid  +0.0000 dB, side -999.0000 dB re the input's (expected -999.0000); preview and file differ by 0
+width paths: mid 440 Hz and side 1 kHz   50 %: mid  +0.0000 dB, side   -6.0206 dB re the input's (expected   -6.0206); preview and file differ by 0
+width paths: mid 440 Hz and side 1 kHz  100 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+width paths: mid 440 Hz and side 1 kHz  150 %: mid  -0.0000 dB, side   +3.5218 dB re the input's (expected   +3.5218); preview and file differ by 0
+width paths: mid 440 Hz and side 1 kHz  200 %: mid  +0.0000 dB, side   +6.0206 dB re the input's (expected   +6.0206); preview and file differ by 0
+width paths: uncorrelated noise           0 %: mid  +0.0000 dB, side -999.0000 dB re the input's (expected -999.0000); preview and file differ by 0
+width paths: uncorrelated noise          50 %: mid  -0.0000 dB, side   -6.0206 dB re the input's (expected   -6.0206); preview and file differ by 0
+width paths: uncorrelated noise         100 %: mid  +0.0000 dB, side   +0.0000 dB re the input's (expected   +0.0000); preview and file differ by 0
+width paths: uncorrelated noise         150 %: mid  +0.0000 dB, side   +3.5218 dB re the input's (expected   +3.5218); preview and file differ by 0
+width paths: uncorrelated noise         200 %: mid  -0.0000 dB, side   +6.0206 dB re the input's (expected   +6.0206); preview and file differ by 0
+===============================================================================
+All tests passed (2616 assertions in 30 test cases)
+
+[svrun] rc=0 in 37s (fixB-4)
+chain-end

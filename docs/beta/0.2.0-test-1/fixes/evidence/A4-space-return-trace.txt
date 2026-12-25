@@ -1,0 +1,139 @@
+Trace of the check "in that state Space and Return play the sample shown" (selection self-test), 23 December 2026, Linux cloud workspace
+App: sv-wt/int3 build of 59022a02, unchanged, under gdb with breakpoints that print and go on (A4-space-return-trace.py).
+Library: 13,012 real files; the sample shown is 1436, Hit_00006.wav, 100 ms long. The failing check looks at playing() on each test tick.
+
+== run 1
+TRACE      0.0 ms  test tick: step=33 waits=0 shownId=1436  
+TRACE      8.9 ms  engine after the previous block: playing=0 playingId=13007 clipsStarted=14
+TRACE     93.4 ms  test tick: step=33 waits=1 shownId=1436  playing=0 playingId=13007 clipsStarted=14
+TRACE    449.4 ms  key press: auditionSelected
+TRACE    464.9 ms  test tick: step=34 waits=0 shownId=1436  playing=0 playingId=13007 clipsStarted=14
+TRACE    466.2 ms  engine.play clip sampleId=1436
+TRACE    472.5 ms  voice starts clip sampleId=1436 (audio thread)
+TRACE    483.8 ms  engine after the previous block: playing=1 playingId=1436 clipsStarted=15
+TRACE    559.5 ms  test tick: step=34 waits=1 shownId=1436  playing=1 playingId=1436 clipsStarted=15
+TRACE    559.9 ms  engine.stop
+TRACE    576.8 ms  engine after the previous block: playing=0 playingId=1436 clipsStarted=15
+TRACE    654.9 ms  test tick: step=35 waits=0 shownId=1436  playing=0 playingId=1436 clipsStarted=15
+TRACE    655.2 ms  key press: auditionSelected
+TRACE    655.7 ms  engine.play clip sampleId=1436
+TRACE    658.2 ms  voice starts clip sampleId=1436 (audio thread)
+TRACE    669.6 ms  engine after the previous block: playing=1 playingId=1436 clipsStarted=16
+TRACE    755.3 ms  test tick: step=36 waits=0 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+TRACE    762.5 ms  engine after the previous block: playing=0 playingId=1436 clipsStarted=16
+TRACE    855.2 ms  test tick: step=36 waits=1 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+TRACE    955.1 ms  test tick: step=36 waits=2 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+TRACE  10658.9 ms  test tick: step=36 waits=99 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+TRACE  10659.1 ms  engine.stop
+TRACE  11033.5 ms  test tick: step=37 waits=0 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+TRACE  11127.5 ms  test tick: step=37 waits=1 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+ok    a search that hides all 3 selected samples shows its first result (Hit_00006.wav), outlined and not selected
+FAIL  in that state Space and Return play the sample shown, not a hidden selected one
+
+== run 2
+TRACE      0.0 ms  test tick: step=33 waits=0 shownId=1436  
+TRACE      7.0 ms  engine after the previous block: playing=0 playingId=13007 clipsStarted=14
+TRACE     93.2 ms  test tick: step=33 waits=1 shownId=1436  playing=0 playingId=13007 clipsStarted=14
+TRACE    449.3 ms  key press: auditionSelected
+TRACE    462.5 ms  test tick: step=34 waits=0 shownId=1436  playing=0 playingId=13007 clipsStarted=14
+TRACE    463.3 ms  engine.play clip sampleId=1436
+TRACE    463.7 ms  voice starts clip sampleId=1436 (audio thread)
+TRACE    464.0 ms  engine after the previous block: playing=1 playingId=1436 clipsStarted=15
+TRACE    541.0 ms  engine after the previous block: playing=0 playingId=1436 clipsStarted=15
+TRACE    553.0 ms  test tick: step=34 waits=1 shownId=1436  playing=0 playingId=1436 clipsStarted=15
+TRACE    653.0 ms  test tick: step=34 waits=2 shownId=1436  playing=0 playingId=1436 clipsStarted=15
+TRACE  10354.8 ms  test tick: step=34 waits=99 shownId=1436  playing=0 playingId=1436 clipsStarted=15
+TRACE  10355.2 ms  engine.stop
+TRACE  10454.7 ms  test tick: step=35 waits=0 shownId=1436  playing=0 playingId=1436 clipsStarted=15
+TRACE  10455.2 ms  key press: auditionSelected
+TRACE  10455.6 ms  engine.play clip sampleId=1436
+TRACE  10456.1 ms  voice starts clip sampleId=1436 (audio thread)
+TRACE  10467.3 ms  engine after the previous block: playing=1 playingId=1436 clipsStarted=16
+TRACE  10554.7 ms  test tick: step=36 waits=0 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+TRACE  10560.2 ms  engine after the previous block: playing=0 playingId=1436 clipsStarted=16
+TRACE  10654.9 ms  test tick: step=36 waits=1 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+TRACE  10755.3 ms  test tick: step=36 waits=2 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+TRACE  20465.1 ms  test tick: step=36 waits=99 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+TRACE  20465.3 ms  engine.stop
+TRACE  20815.6 ms  test tick: step=37 waits=0 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+TRACE  20919.4 ms  test tick: step=37 waits=1 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+ok    a search that hides all 3 selected samples shows its first result (Hit_00006.wav), outlined and not selected
+FAIL  in that state Space and Return play the sample shown, not a hidden selected one
+
+== run 3
+TRACE      0.0 ms  test tick: step=33 waits=0 shownId=1436  
+TRACE      3.2 ms  engine after the previous block: playing=0 playingId=13007 clipsStarted=14
+TRACE     93.3 ms  test tick: step=33 waits=1 shownId=1436  playing=0 playingId=13007 clipsStarted=14
+TRACE    392.7 ms  key press: auditionSelected
+TRACE    404.6 ms  test tick: step=34 waits=0 shownId=1436  playing=0 playingId=13007 clipsStarted=14
+TRACE    405.0 ms  engine.play clip sampleId=1436
+TRACE    409.6 ms  voice starts clip sampleId=1436 (audio thread)
+TRACE    421.0 ms  engine after the previous block: playing=1 playingId=1436 clipsStarted=15
+TRACE    498.8 ms  test tick: step=34 waits=1 shownId=1436  playing=1 playingId=1436 clipsStarted=15
+TRACE    499.1 ms  engine.stop
+TRACE    513.9 ms  engine after the previous block: playing=0 playingId=1436 clipsStarted=15
+TRACE    599.0 ms  test tick: step=35 waits=0 shownId=1436  playing=0 playingId=1436 clipsStarted=15
+TRACE    599.3 ms  key press: auditionSelected
+TRACE    599.7 ms  engine.play clip sampleId=1436
+TRACE    607.0 ms  voice starts clip sampleId=1436 (audio thread)
+TRACE    618.5 ms  engine after the previous block: playing=1 playingId=1436 clipsStarted=16
+TRACE    700.1 ms  test tick: step=36 waits=0 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+TRACE    711.3 ms  engine after the previous block: playing=0 playingId=1436 clipsStarted=16
+TRACE    798.3 ms  test tick: step=36 waits=1 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+TRACE    897.9 ms  test tick: step=36 waits=2 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+TRACE  10606.6 ms  test tick: step=36 waits=99 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+TRACE  10606.8 ms  engine.stop
+TRACE  10964.5 ms  test tick: step=37 waits=0 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+TRACE  11068.4 ms  test tick: step=37 waits=1 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+ok    a search that hides all 3 selected samples shows its first result (Hit_00006.wav), outlined and not selected
+FAIL  in that state Space and Return play the sample shown, not a hidden selected one
+
+== run 4
+TRACE      0.0 ms  test tick: step=33 waits=0 shownId=1436  
+TRACE      9.6 ms  engine after the previous block: playing=0 playingId=13007 clipsStarted=14
+TRACE     93.4 ms  test tick: step=33 waits=1 shownId=1436  playing=0 playingId=13007 clipsStarted=14
+TRACE    384.9 ms  key press: auditionSelected
+TRACE    387.5 ms  engine.play clip sampleId=1436
+TRACE    389.0 ms  voice starts clip sampleId=1436 (audio thread)
+TRACE    391.3 ms  engine after the previous block: playing=1 playingId=1436 clipsStarted=15
+TRACE    392.9 ms  engine after the previous block: playing=0 playingId=1436 clipsStarted=15
+TRACE    399.5 ms  test tick: step=34 waits=0 shownId=1436  playing=0 playingId=1436 clipsStarted=15
+TRACE    488.1 ms  test tick: step=34 waits=1 shownId=1436  playing=0 playingId=1436 clipsStarted=15
+TRACE    588.3 ms  test tick: step=34 waits=2 shownId=1436  playing=0 playingId=1436 clipsStarted=15
+TRACE  10294.2 ms  test tick: step=34 waits=99 shownId=1436  playing=0 playingId=1436 clipsStarted=15
+TRACE  10294.5 ms  engine.stop
+TRACE  10393.8 ms  test tick: step=35 waits=0 shownId=1436  playing=0 playingId=1436 clipsStarted=15
+TRACE  10394.1 ms  key press: auditionSelected
+TRACE  10394.5 ms  engine.play clip sampleId=1436
+TRACE  10400.6 ms  voice starts clip sampleId=1436 (audio thread)
+TRACE  10412.0 ms  engine after the previous block: playing=1 playingId=1436 clipsStarted=16
+TRACE  10494.3 ms  test tick: step=36 waits=0 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+TRACE  10504.8 ms  engine after the previous block: playing=0 playingId=1436 clipsStarted=16
+TRACE  10593.8 ms  test tick: step=36 waits=1 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+TRACE  10693.5 ms  test tick: step=36 waits=2 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+TRACE  20401.4 ms  test tick: step=36 waits=99 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+TRACE  20401.8 ms  engine.stop
+TRACE  20741.7 ms  test tick: step=37 waits=0 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+TRACE  20852.5 ms  test tick: step=37 waits=1 shownId=1436  playing=0 playingId=1436 clipsStarted=16
+ok    a search that hides all 3 selected samples shows its first result (Hit_00006.wav), outlined and not selected
+FAIL  in that state Space and Return play the sample shown, not a hidden selected one
+
+== C's 16 untraced runs of the same check, two builds
+[svrun] 00:42:56 waiting for slot (fixC2-repeat)
+[svrun] 00:46:50 running (fixC2-repeat)
+1 before: FAIL  
+1 after: FAIL  
+2 before: ok    
+2 after: FAIL  
+3 before: FAIL  
+3 after: FAIL  
+4 before: FAIL  
+4 after: FAIL  
+5 before: FAIL  
+5 after: ok    
+6 before: FAIL  
+6 after: FAIL  
+7 before: FAIL  
+7 after: FAIL  
+8 before: FAIL  
+8 after: FAIL  

@@ -1,0 +1,33 @@
+dev12 loop                                           {'right': 21, 'both': 13, 'refused': 2}
+dev12 excerpt                                        {'refused': 24}
+dev12 none                                           {'refused': 104}
+random hits                                          {'undetermined': 496, 'undetermined+pair': 3, 'ok+pair': 1}
+excerpt starting on the grid                         {'refused': 190, 'WRONGpair': 5, 'both': 3, 'WRONG': 2}
+excerpt anywhere                                     {'refused': 195, 'WRONGpair': 4, 'both': 1}
+1 bar, timing sd 0 ms, starts 0 ms early             {'right': 20, 'both': 10}
+1 bar, timing sd 0 ms, starts 8 ms early             {'right': 21, 'both': 8, 'refused': 1}
+1 bar, timing sd 0 ms, starts 20 ms early            {'right': 20, 'both': 10}
+1 bar, timing sd 6 ms, starts 0 ms early             {'both': 5, 'refused': 4, 'right': 21}
+1 bar, timing sd 6 ms, starts 8 ms early             {'right': 20, 'both': 7, 'refused': 3}
+1 bar, timing sd 6 ms, starts 20 ms early            {'right': 24, 'both': 5, 'refused': 1}
+1 bar, timing sd 10 ms, starts 0 ms early            {'refused': 12, 'both': 6, 'right': 12}
+1 bar, timing sd 10 ms, starts 8 ms early            {'refused': 11, 'right': 15, 'both': 4}
+1 bar, timing sd 10 ms, starts 20 ms early           {'refused': 13, 'both': 5, 'right': 12}
+1 bar, timing sd 15 ms, starts 0 ms early            {'refused': 24, 'both': 2, 'right': 4}
+1 bar, timing sd 15 ms, starts 8 ms early            {'refused': 21, 'both': 1, 'right': 8}
+1 bar, timing sd 15 ms, starts 20 ms early           {'refused': 21, 'both': 2, 'right': 7}
+D12-LOOP-jungle-dv_break2-165-1bar-kit0 both {'hits': 9.0, 'aligned': 0.98, 'rival': 0.3, 'offset': -0.0, 'beats_hit': 4.0, 'repeat': 0.36, 'beats': [1.0, 0.624, 0.24, 0.249]}
+D12-LOOP-jungle-dv_break2-165-1bar-kit1 both {'hits': 9.0, 'aligned': 0.88, 'rival': 0.38, 'offset': 0.0, 'beats_hit': 4.0, 'repeat': 0.23, 'beats': [1.0, 0.704, 0.194, 0.189]}
+D12-LOOP-jungle-dv_break2-165-1bar-kit2 both {'hits': 9.0, 'aligned': 0.98, 'rival': 0.43, 'offset': -0.0, 'beats_hit': 4.0, 'repeat': 0.32, 'beats': [1.0, 0.576, 0.196, 0.215]}
+D12-LOOP-jungle-dv_break1-171-1bar-kit1 both {'hits': 8.0, 'aligned': 0.86, 'rival': 0.32, 'offset': -0.0, 'beats_hit': 4.0, 'repeat': 0.31, 'beats': [1.0, 0.735, 0.0, 0.341]}
+D12-LOOP-dnb-dv_break2-176-1bar-kit0 both {'hits': 8.0, 'aligned': 0.99, 'rival': 0.34, 'offset': -0.0, 'beats_hit': 4.0, 'repeat': 0.29, 'beats': [1.0, 0.774, 0.257, 0.197]}
+D12-LOOP-dnb-dv_break2-176-1bar-kit1 both {'hits': 9.0, 'aligned': 0.85, 'rival': 0.37, 'offset': -0.0, 'beats_hit': 4.0, 'repeat': 0.22, 'beats': [1.0, 0.507, 0.218, 0.227]}
+D12-LOOP-dnb-dv_break2-176-1bar-kit2 both {'hits': 9.0, 'aligned': 0.94, 'rival': 0.28, 'offset': -0.0, 'beats_hit': 4.0, 'repeat': 0.23, 'beats': [1.0, 0.864, 0.23, 0.191]}
+D12-LOOP-garage-dv_house-135-1bar-kit1 refused {'hits': 9.0, 'aligned': 0.7, 'rival': 0.51, 'offset': 0.01, 'beats_hit': 4.0, 'repeat': 0.53, 'beats': [1.0, 0.53, 0.911, 0.761]}
+D12-LOOP-techno-dv_house-141-1bar-kit1 refused {'hits': 6.0, 'aligned': 0.7, 'rival': 0.62, 'offset': -0.01, 'beats_hit': 4.0, 'repeat': 0.59, 'beats': [1.0, 0.679, 0.817, 0.678]}
+D12-LOOP-halftime-dnb-dv_half-171-1bar-kit0 both {'hits': 7.0, 'aligned': 0.99, 'rival': 0.39, 'offset': 0.0, 'beats_hit': 4.0, 'repeat': 0.49, 'beats': [1.0, 0.23, 0.871, 0.247]}
+D12-LOOP-halftime-dnb-dv_half-171-1bar-kit1 both {'hits': 7.0, 'aligned': 0.98, 'rival': 0.44, 'offset': -0.0, 'beats_hit': 4.0, 'repeat': 0.35, 'beats': [1.0, 0.241, 0.708, 0.268]}
+D12-LOOP-halftime-dnb-dv_half-171-1bar-kit2 both {'hits': 7.0, 'aligned': 0.89, 'rival': 0.37, 'offset': -0.0, 'beats_hit': 4.0, 'repeat': 0.41, 'beats': [0.698, 0.266, 1.0, 0.268]}
+D12-LOOP-dubstep-dv_half-141-1bar-kit0 both {'hits': 6.0, 'aligned': 1.0, 'rival': 0.39, 'offset': -0.0, 'beats_hit': 4.0, 'repeat': 0.39, 'beats': [0.989, 0.0, 0.642, 0.378]}
+D12-LOOP-dubstep-dv_half-141-1bar-kit1 both {'hits': 7.0, 'aligned': 0.87, 'rival': 0.34, 'offset': -0.0, 'beats_hit': 4.0, 'repeat': 0.3, 'beats': [0.758, 0.567, 0.822, 0.329]}
+D12-LOOP-dubstep-dv_half-141-1bar-kit2 both {'hits': 6.0, 'aligned': 0.99, 'rival': 0.49, 'offset': 0.0, 'beats_hit': 4.0, 'repeat': 0.36, 'beats': [0.912, 0.0, 1.0, 0.316]}

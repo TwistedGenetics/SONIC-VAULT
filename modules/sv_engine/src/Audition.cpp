@@ -6,13 +6,17 @@
 
 namespace sv::engine {
 
-AuditionEngine::AuditionEngine() = default;
+AuditionEngine::AuditionEngine()
+{
+    for (int i = 0; i < noteSlots; ++i) { heldKey[i].store (noKey); heldGain[i].store (0.0f); }
+}
 AuditionEngine::~AuditionEngine() = default;
 
 void AuditionEngine::prepare (double deviceRate, int)
 {
     rate = deviceRate > 0 ? deviceRate : 48000;
     fadeFrames = std::max (1, (int) std::lround (rate * declickMs / 1000.0));
+    noteFadeFrames = std::max (1, (int) std::lround (rate * noteFadeMs / 1000.0));
     rampFrames = std::max (1, (int) std::lround (rate * underrunRampMs / 1000.0));
     recoverFrames = rampFrames + std::max (1, (int) std::lround (rate * underrunRecoverMs / 1000.0));
 }
@@ -24,7 +28,56 @@ void AuditionEngine::play (ClipPtr clip, bool loop, std::int64_t startFrame)
     commands.push (std::move (c));
 }
 
+void AuditionEngine::exchange (ClipPtr clip, bool loop, std::int64_t startFrame)
+{
+    Command c { Command::Type::play, std::move (clip), loop, startFrame };
+    c.same = true;
+    loopFlag.store (loop);
+    commands.push (std::move (c));
+}
+
 void AuditionEngine::stop() { commands.push (Command { Command::Type::stop, nullptr, false, 0 }); }
+
+bool AuditionEngine::noteOn (int key, ClipPtr clip, float gain, bool loop)
+{
+    // only a complete clip: a note voice has no progressive-loading (underrun) handling
+    if (! clip || clip->channels <= 0 || clip->frames() <= 0 || clip->available() < clip->frames()) return false;
+    Command c;
+    c.type = Command::Type::noteOn;
+    c.clip = std::move (clip);
+    c.loop = loop;
+    c.key = key;
+    c.gain = std::max (0.0f, gain);
+    return commands.push (std::move (c));   // when full, c (and the clip) is released here, on this thread
+}
+
+void AuditionEngine::noteOff (int key)
+{
+    Command c;
+    c.type = Command::Type::noteOff;
+    c.key = key;
+    commands.push (std::move (c));
+}
+
+void AuditionEngine::allNotesOff()
+{
+    Command c;
+    c.type = Command::Type::notesOff;
+    commands.push (std::move (c));
+}
+
+bool AuditionEngine::noteSounding (int key) const
+{
+    for (const auto& k : heldKey) if (k.load (std::memory_order_relaxed) == key) return true;
+    return false;
+}
+
+float AuditionEngine::noteGain (int key) const
+{
+    for (int i = 0; i < noteSlots; ++i)
+        if (heldKey[i].load (std::memory_order_relaxed) == key) return heldGain[i].load (std::memory_order_relaxed);
+    return 0.0f;
+}
 
 void AuditionEngine::collectGarbage()
 {
@@ -55,6 +108,18 @@ void AuditionEngine::startVoice (Command& c) noexcept
     startedAtNanos.store ((std::int64_t) std::chrono::duration_cast<std::chrono::nanoseconds> (std::chrono::steady_clock::now().time_since_epoch()).count());
     startedCount.fetch_add (1);
     // Fade out everything that is sounding, then take a free voice (or the quietest fading one).
+    // An exchange (ADR-0038) takes the equal-gain curve only from a voice where both curves agree (steady, at 1) or that has it already:
+    // changing the curve of a voice in the middle of its fade would itself be a jump.
+    // The place is taken from that voice here, not from startFrame: a block may have played since the caller read the position, and
+    // the sound would then repeat that block.
+    bool same = false;
+    std::int64_t place = -1;
+    for (auto& v : voices)
+        if (c.same && v.active && v.primary && v.fade != -1)
+        {
+            place = v.pos;
+            if (v.fade == 0 || v.equalGain) { same = true; v.equalGain = true; }
+        }
     for (auto& v : voices)
         if (v.active && v.fade != -1) { v.fade = -1; v.primary = false; v.step = 1.0f / (float) fadeFrames; }
     Voice* slot = nullptr;
@@ -69,21 +134,153 @@ void AuditionEngine::startVoice (Command& c) noexcept
     v.clip = std::move (c.clip);
     v.raw = v.clip.get();
     v.pos = std::clamp<std::int64_t> (c.start, 0, std::max<std::int64_t> (0, v.raw->frames() - 1));
+    if (place >= 0) v.pos = std::min (place, v.raw->frames());   // at the very end: process() repeats or ends, as the other would
     v.loop = c.loop;
     v.active = v.raw->frames() > 0;
     v.primary = true;
     // From the start, play the sample's own attack untouched; from a cursor, fade in.
-    v.fade = c.start > 0 ? 1 : 0;
-    v.phase = c.start > 0 ? 0.0f : 1.0f;
+    // An exchange always fades in: the sound it replaces is fading out at the same place.
+    v.equalGain = same;
+    v.fade = c.start > 0 || place >= 0 ? 1 : 0;
+    v.phase = c.start > 0 || place >= 0 ? 0.0f : 1.0f;
     v.step = 1.0f / (float) fadeFrames;
     v.under = 0;
     v.underGain = 1.0f;
     if (! v.active) retire (v);
 }
 
+// ------------------------------------------------------------------------------ note voices (P-11)
+void AuditionEngine::retireNote (NoteVoice& v) noexcept
+{
+    v.active = false;
+    v.released = false;
+    v.raw = nullptr;
+    retireClip (std::move (v.clip));
+}
+
+void AuditionEngine::releaseNote (NoteVoice& v) noexcept
+{
+    if (v.active) v.released = true;   // fades from where it is along the curve (phase 1 for a held voice)
+}
+
+void AuditionEngine::startNote (Command& c) noexcept
+{
+    // One voice per key: a voice still held for this key fades out (a retriggered note or slice key).
+    int held = 0;
+    for (auto& v : notes)
+        if (v.active && ! v.released)
+        {
+            if (v.key == c.key) releaseNote (v);
+            else ++held;
+        }
+    // Polyphony: beyond maxNotes held voices, the one started longest ago fades out (stolen).
+    if (held >= maxNotes)
+    {
+        NoteVoice* oldest = nullptr;
+        for (auto& v : notes)
+            if (v.active && ! v.released && (oldest == nullptr || v.order < oldest->order)) oldest = &v;
+        if (oldest != nullptr) { releaseNote (*oldest); noteStealCount.fetch_add (1, std::memory_order_relaxed); }
+    }
+    // A free slot; when every slot is fading (more than maxNotes fades within noteFadeMs), the quietest
+    // fading voice is cut at once and counted. At most maxNotes voices are held, so one is fading.
+    NoteVoice* slot = nullptr;
+    for (auto& v : notes) if (! v.active) { slot = &v; break; }
+    if (slot == nullptr)
+    {
+        for (auto& v : notes) if (v.released && (slot == nullptr || v.phase < slot->phase)) slot = &v;
+        if (slot == nullptr) slot = &notes[0];
+        retireNote (*slot);
+        noteCutCount.fetch_add (1, std::memory_order_relaxed);
+    }
+    NoteVoice& v = *slot;
+    v.clip = std::move (c.clip);
+    v.raw = v.clip.get();
+    v.len = v.raw->frames();
+    v.pos = 0;
+    v.order = ++noteOrder;
+    v.key = c.key;
+    v.gain = c.gain;
+    v.phase = 1.0f;                    // from the clip's first frame, untouched: the sample's own attack
+    v.loop = c.loop;
+    v.released = false;
+    v.active = v.len > 0;
+    noteStartCount.fetch_add (1, std::memory_order_relaxed);
+    if (! v.active) retireNote (v);
+}
+
+void AuditionEngine::renderNotes (float* const* out, int numChannels, int numFrames, float gainFrom, float gainStep) noexcept
+{
+    constexpr float halfPi = 1.57079632679f;
+    const float fadeStep = 1.0f / (float) noteFadeFrames;
+    int active = 0;
+    for (int n = 0; n < noteSlots; ++n)
+    {
+        NoteVoice& v = notes[n];
+        if (v.active)
+        {
+            const AudioClip& clip = *v.raw;
+            const std::int64_t len = v.len;      // a complete clip (noteOn checks): every frame below len is ready
+            const int cc = clip.channels;
+            const float* data = clip.samples.data();
+            const std::int64_t xf = v.loop ? std::min<std::int64_t> (64, len / 4) : 0;   // loop-seam cross-fade, as play()
+            float g = gainFrom;
+            for (int i = 0; i < numFrames; ++i, g += gainStep)
+            {
+                if (v.pos >= len)
+                {
+                    if (v.loop) v.pos = xf;
+                    else { v.active = false; break; }
+                }
+                float env = 1.0f;
+                if (v.released)
+                {
+                    v.phase -= fadeStep;
+                    if (v.phase <= 0.0f) { v.phase = 0.0f; v.active = false; break; }
+                    env = std::sin (v.phase * halfPi);   // the single sound's equal-power fade curve
+                }
+                const float* s = data + v.pos * cc;
+                float l = s[0], r = cc > 1 ? s[1] : s[0];
+                if (xf > 0 && v.pos >= len - xf)
+                {
+                    const std::int64_t k = v.pos - (len - xf);
+                    const float t = ((float) k + 0.5f) / (float) xf;
+                    const float* h = data + k * cc;
+                    const float a = std::cos (t * halfPi), b = std::sin (t * halfPi);
+                    l = l * a + h[0] * b;
+                    r = r * a + (cc > 1 ? h[1] : h[0]) * b;
+                }
+                const float m = env * g * v.gain;
+                out[0][i] += l * m;
+                if (numChannels > 1) out[1][i] += r * m;
+                ++v.pos;
+            }
+            if (! v.active) retireNote (v);
+        }
+        const bool held = v.active && ! v.released;
+        heldKey[n].store (held ? v.key : noKey, std::memory_order_relaxed);
+        heldGain[n].store (held ? v.gain : 0.0f, std::memory_order_relaxed);
+        active += v.active ? 1 : 0;
+    }
+    notesActive.store (active, std::memory_order_relaxed);
+}
+
 void AuditionEngine::process (float* const* out, int numChannels, int numFrames) noexcept
 {
     rt::RealtimeScope realtime;
+    if (numChannels != 1) { mix (out, numChannels, numFrames); return; }
+    // ADR-0039: the finished sound is folded down here, after everything that has two channels. A block larger than the engine's room goes in parts.
+    for (int done = 0; done < numFrames;)
+    {
+        const int n = std::min (foldFrames, numFrames - done);
+        float* two[2] { out[0] + done, foldRight };
+        mix (two, 2, n);
+        for (int i = 0; i < n; ++i) two[0][i] = (two[0][i] + two[1][i]) * 0.5f;
+        done += n;
+    }
+}
+
+void AuditionEngine::mix (float* const* out, int numChannels, int numFrames) noexcept
+{
     for (int ch = 0; ch < numChannels; ++ch) std::fill (out[ch], out[ch] + numFrames, 0.0f);
 
     // Hand over clips that could not be retired earlier.
@@ -94,7 +291,18 @@ void AuditionEngine::process (float* const* out, int numChannels, int numFrames)
     {
         if (c.type == Command::Type::play && c.clip) startVoice (c);
         else if (c.type == Command::Type::stop)
+        {
             for (auto& v : voices) if (v.active && v.fade != -1) { v.fade = -1; v.primary = false; v.step = 1.0f / (float) fadeFrames; }
+        }
+        else if (c.type == Command::Type::noteOn && c.clip) startNote (c);
+        else if (c.type == Command::Type::noteOff)
+        {
+            for (auto& n : notes) if (n.active && ! n.released && n.key == c.key) releaseNote (n);
+        }
+        else if (c.type == Command::Type::notesOff)
+        {
+            for (auto& n : notes) releaseNote (n);
+        }
         retireClip (std::move (c.clip));
     }
 
@@ -153,6 +361,7 @@ void AuditionEngine::process (float* const* out, int numChannels, int numFrames)
                 if (v.phase >= 1.0f) { v.phase = 1.0f; v.fade = 0; }
                 if (v.phase <= 0.0f) { v.phase = 0.0f; v.active = false; break; }
                 fadeGain = std::sin (v.phase * halfPi);    // equal power: sin² + cos² = 1 across the pair
+                if (v.equalGain) fadeGain *= fadeGain;     // equal gain: the same 1, for the sum of two like signals (ADR-0038)
             }
             const float* s = clip.samples.data() + v.pos * cc;
             float l = s[0], r = cc > 1 ? s[1] : s[0];
@@ -179,6 +388,7 @@ void AuditionEngine::process (float* const* out, int numChannels, int numFrames)
             length.store (len, std::memory_order_relaxed);
         }
     }
+    renderNotes (out, numChannels, numFrames, currentGain, gainStep);   // the keyboard's voices, mixed in
     currentGain = target;
     playing.store (anyPlaying, std::memory_order_relaxed);
 }

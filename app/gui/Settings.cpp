@@ -23,6 +23,8 @@ PanelLayout Settings::panelLayout() const
     l.sidebarHidden = props->getBoolValue ("panel.sidebar.hidden", false);
     l.inspectorHidden = props->getBoolValue ("panel.inspector.hidden", false);
     l.rackHidden = props->getBoolValue ("panel.rack.hidden", false);
+    l.upperShare = juce::jlimit (0.05, 0.95, props->getDoubleValue ("panel.groups.upperShare", 0.5));   // D-61; not in files from before
+    l.groupsClosed = props->getBoolValue ("panel.groups.closed", false);
     return l;
 }
 
@@ -34,8 +36,14 @@ void Settings::setPanelLayout (const PanelLayout& l)
     props->setValue ("panel.sidebar.hidden", l.sidebarHidden);
     props->setValue ("panel.inspector.hidden", l.inspectorHidden);
     props->setValue ("panel.rack.hidden", l.rackHidden);
+    props->setValue ("panel.groups.upperShare", l.upperShare);
+    props->setValue ("panel.groups.closed", l.groupsClosed);
 }
 
+bool Settings::editorInWindow() const { return props->getBoolValue ("editor.ownWindow", false); }
+void Settings::setEditorInWindow (bool own) { props->setValue ("editor.ownWindow", own); }
+juce::Rectangle<int> Settings::editorWindowPlace() const { return juce::Rectangle<int>::fromString (props->getValue ("editor.windowPlace")); }
+void Settings::setEditorWindowPlace (juce::Rectangle<int> r) { props->setValue ("editor.windowPlace", r.isEmpty() ? juce::String() : r.toString()); }
 juce::String Settings::windowState() const { return props->getValue ("window.state"); }
 void Settings::setWindowState (const juce::String& s) { props->setValue ("window.state", s); }
 int Settings::view (int fallback) const { return juce::jlimit (0, 4, props->getIntValue ("browser.view", fallback)); }
@@ -44,6 +52,8 @@ float Settings::volume (float fallback) const { return juce::jlimit (0.0f, 1.0f,
 void Settings::setVolume (float v) { props->setValue ("audition.volume", (double) v); }
 bool Settings::middleC4 (bool fallback) const { return props->getBoolValue ("notes.middleC4", fallback); }
 void Settings::setMiddleC4 (bool c4) { props->setValue ("notes.middleC4", c4); }
+bool Settings::experimentalNearDuplicates (bool fallback) const { return props->getBoolValue ("similarity.experimentalNearDuplicates", fallback); }
+void Settings::setExperimentalNearDuplicates (bool on) { props->setValue ("similarity.experimentalNearDuplicates", on); }
 
 BrowserPrefs Settings::browserPrefs() const
 {

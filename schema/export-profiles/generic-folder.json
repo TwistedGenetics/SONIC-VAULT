@@ -1,0 +1,36 @@
+{
+  "format": "export-profile/1.0",
+  "id": "generic-folder",
+  "version": "0.1",
+  "kind": "generic",
+  "name": "Folder of WAV files (DAW, computer)",
+  "devices": [],
+  "status": "draft",
+  "compatibility": {
+    "status": "untested"
+  },
+  "sources": [],
+  "facts": {},
+  "export": {
+    "file_system": "apfs",
+    "charset": "unicode",
+    "hierarchy": "tree",
+    "file_template": "{name}",
+    "audio": {
+      "mode": "keep",
+      "container": "wav",
+      "sample_rate": 0,
+      "bit_depth": 0,
+      "float": false,
+      "channels": 0,
+      "dither": "tpdf"
+    },
+    "manifest": "inside",
+    "program_formats": []
+  },
+  "verification_plan": [
+    "Export a test pack and open it in the DAWs of the SV-R09 matrix.",
+    "Owner test (Phase 6 exit): load the export on the device or in the vendor software; record the result in compatibility with firmware or software version and date. Until then nothing is called compatible."
+  ],
+  "notes": "No device limits. Originals are copied unchanged; virtual samples are rendered as WAV at their source rate."
+}

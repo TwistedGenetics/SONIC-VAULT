@@ -1,0 +1,17 @@
+# Before and after: /tmp/svd10/rec/fresh5-t40/validation.json vs /tmp/svd11/rec/fresh5-t41/validation.json
+
+Before: `/tmp/svd10/rec/fresh5-t40/validation.json`  
+After: `/tmp/svd11/rec/fresh5-t41/validation.json`
+
+| Group | Role | Records | PASS before | PASS after | FAIL before | FAIL after |
+|---|---|---|---|---|---|---|
+| TEMPO5-EXC | self-check | 24 | 19 | 19 | 5 | 5 |
+| TEMPO5-EXCLONG | self-check | 8 | 8 | 8 | 0 | 0 |
+| TEMPO5-GATE | self-check | 4 | 4 | 4 | 0 | 0 |
+| TEMPO5-HT2 | self-check | 32 | 20 | 20 | 12 | 12 |
+| TEMPO5-HT4 | self-check | 8 | 6 | 6 | 2 | 2 |
+| TEMPO5-LOOP | self-check | 16 | 16 | 16 | 0 | 0 |
+
+## Records whose verdict changed (0)
+
+None.

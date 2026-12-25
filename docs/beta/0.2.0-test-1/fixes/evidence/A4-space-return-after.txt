@@ -1,0 +1,14 @@
+The corrected check, combined build 2c4c5923 (contains fix-A4 1fc9a42a), 23 December 2026, Linux cloud workspace
+int3 2c4c5923 Merge integration-work/fix-C2 to 89b4b6fd: the SV-ENG-010 test compiles; changed files there: 0; app sha256 3847a58099c6c132
+run 1 exit 0: ok    in that state Space and Return play the sample shown, not a hidden selected one (Space started 1 sound, Hit_00006.wav; Return started 1 sound, Hit_00006.wav) | 0 of 69 check(s) failed 
+run 2 exit 0: ok    in that state Space and Return play the sample shown, not a hidden selected one (Space started 1 sound, Hit_00006.wav; Return started 1 sound, Hit_00006.wav) | 0 of 69 check(s) failed 
+run 3 exit 0: ok    in that state Space and Return play the sample shown, not a hidden selected one (Space started 1 sound, Hit_00006.wav; Return started 1 sound, Hit_00006.wav) | 0 of 69 check(s) failed 
+run 4 exit 0: ok    in that state Space and Return play the sample shown, not a hidden selected one (Space started 1 sound, Hit_00006.wav; Return started 1 sound, Hit_00006.wav) | 0 of 69 check(s) failed 
+run 5 exit 0: ok    in that state Space and Return play the sample shown, not a hidden selected one (Space started 1 sound, Hit_00006.wav; Return started 1 sound, Hit_00006.wav) | 0 of 69 check(s) failed 
+run 6 exit 0: ok    in that state Space and Return play the sample shown, not a hidden selected one (Space started 1 sound, Hit_00006.wav; Return started 1 sound, Hit_00006.wav) | 0 of 69 check(s) failed 
+run 7 exit 0: ok    in that state Space and Return play the sample shown, not a hidden selected one (Space started 1 sound, Hit_00006.wav; Return started 1 sound, Hit_00006.wav) | 0 of 69 check(s) failed 
+run 8 exit 0: ok    in that state Space and Return play the sample shown, not a hidden selected one (Space started 1 sound, Hit_00006.wav; Return started 1 sound, Hit_00006.wav) | 0 of 69 check(s) failed 
+showcase exit 0: ok    in that state Space and Return play the sample shown, not a hidden selected one (Space started 1 sound, Sub_Bass_808_Long_A1.wav; Return started 1 sound, Sub_Bass_808_Long_A1.wav) | 0 of 69 check(s) failed 
+-- changed copy: Space plays a hidden selected sample, Return plays nothing
+exit 1: FAIL  in that state Space and Return play the sample shown, not a hidden selected one (Space started 1 sound, Snare_Rimshot_Tight_03.wav; Return started nothing)
+1 of 69 check(s) failed

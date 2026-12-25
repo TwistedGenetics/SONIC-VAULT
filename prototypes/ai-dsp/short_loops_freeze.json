@@ -1,0 +1,23 @@
+{
+ "sources": {
+  "svproto/tempo_short.py": "35c41c1541be9bd402522abc47d0b95680d14b81892838d4c33e76c2400215db",
+  "svproto/tempo.py": "90cfd9b180a9a6a91ac088440b5ab3fdc1ae3a7866e61c7f8026899761e47628",
+  "svproto/spectral.py": "49449ebc7f18d4dec5508d243c53e615f7e01fb8fc9357a4fdcd0e753c9656ae",
+  "svproto/signals.py": "282e83f5c04e3c0a9e3ef57d8695a5ef504c8ffd276fb59aabc157b6fced0de9",
+  "short_loops.py": "d3e59c6ed22915acfed6007e42c3d72c0e576e656447b07938cf0af51fdb54f8",
+  "run_short_loops.py": "7130a889088dfec49304f86954da73b80848d77e138521dc2178d3f2e2aa93c8"
+ },
+ "fresh12": {
+  "sha256": "25818a31cefcd080b1ff6455f6b908897ef03bbe4467b316a84074354da7cb4e",
+  "records": 307,
+  "kinds": {
+   "loop-1bar": 57,
+   "loop-2bar": 57,
+   "loop-4bar": 19,
+   "loop-8bar": 19,
+   "loop-16bar": 19,
+   "excerpt": 32,
+   "none": 104
+  }
+ }
+}

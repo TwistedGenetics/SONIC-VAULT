@@ -1,0 +1,265 @@
+[svrun] 01:31:11 waiting for slot (intD-d57full)
+[svrun] 01:31:11 running (intD-d57full)
+2c4c5923 Merge integration-work/fix-C2 to 89b4b6fd: the SV-ENG-010 test compiles
+3847a58099c6c13208603fa1f0119b0dcc1490e5c86bae440ef89fb75d2e6119  /home/claude/dwork/SonicVault_new2
+a1dfa5d7c9599b21362e809c55b73a16c6089e6cdf26c9c7f1ad903a95c72168  /home/claude/sv-wt/int-D-old/build/local-gui/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault
+SONIC-VAULT 0.2.0
+commit 59022a025b63
+schema 14
+===== old
+01:31:20 3042 files
+01:31:27 d57_old2 make exit 0 
+01:31:42 started, settled after 15.7 s
+01:31:42 quit: exit 0
+01:31:42 d57_old2 export exit 0 
+01:31:42 export, owner's build:
+item 100	Kick reversed.wav	renders 1 of 1	verified 1	
+item 101	Pad looped.wav	renders 1 of 1	verified 1	
+item 102	Sub up a fifth.wav	renders 1 of 1	verified 1	
+item 103	Reese wide.wav	renders 1 of 1	verified 1	
+item 104	Amen chopped.wav	renders 1 of 1	verified 1	
+item 105	Amen chopped S01.wav	renders 1 of 1	verified 1	
+item 106	Amen chopped S02.wav	renders 1 of 1	verified 1	
+item 107	Amen chopped S03.wav	renders 1 of 1	verified 1	
+item 108	Looped Drone C3.wav	renders 0 of 0	verified 1	
+item 109	Kick 01.wav	renders 0 of 0	verified 1	
+item 110	808_Bass_01_F.wav	renders 0 of 0	verified 1	
+
+01:31:43 d57_old2 export exit 0 
+01:31:43 export, owner's build, again (from its cache):
+item 100	Kick reversed.wav	renders 0 of 1	verified 1	
+item 101	Pad looped.wav	renders 0 of 1	verified 1	
+item 102	Sub up a fifth.wav	renders 0 of 1	verified 1	
+item 103	Reese wide.wav	renders 0 of 1	verified 1	
+item 104	Amen chopped.wav	renders 0 of 1	verified 1	
+item 105	Amen chopped S01.wav	renders 0 of 1	verified 1	
+item 106	Amen chopped S02.wav	renders 0 of 1	verified 1	
+item 107	Amen chopped S03.wav	renders 0 of 1	verified 1	
+item 108	Looped Drone C3.wav	renders 0 of 0	verified 1	
+item 109	Kick 01.wav	renders 0 of 0	verified 1	
+item 110	808_Bass_01_F.wav	renders 0 of 0	verified 1	
+
+01:31:52 started, settled after 9.1 s
+01:31:52 quit: exit 0
+01:31:52 libraries: [('My samples', 'online', 1), ('Old drive', 'offline', 1), ('Asleep', 'online', 0)]
+01:31:52 PASS owner's build: schema 14
+01:31:52 PASS owner's build: integrity and foreign keys ok
+01:31:52 d57_old2 lists exit 0 
+01:31:52 old: 0 failed
+===== new
+01:31:53 SonicVault_new2 --check-database exit 0 
+01:31:53 schema 14 -> 14 (this build: 14)
+samples 3042
+01:31:53 PASS the new build opens the library as schema 14, no migration, no backup needed
+01:31:53 rows changed by opening: {'app_meta': {'changed': {}, 'gone': {}, 'new': {('virtual_sample_id_floor',): {'key': 'virtual_sample_id_floor', 'value': '10'}, ('sample_id_floor',): {'key': 'sample_id_floor', 'value': '3042'}}}}
+01:31:53 PASS opening alone changes no row, but for the id floors of SV-ENG-005
+01:31:53 d57_new2 lists exit 0 
+01:31:53 names to update: 3038
+01:32:03 started, settled after 9.1 s
+01:32:03 quit: exit 0
+01:32:03 PASS after the first start: schema 14
+01:32:03 PASS after the first start: integrity and foreign keys ok
+01:32:03 derived notes that changed: {}
+01:32:03 PASS after the first start: 0 derived notes took the person's root note as their source; no value changed
+01:32:03 PASS after the first start: sample_user: 77 rows identical
+01:32:03 PASS after the first start: sample_tags: 5 rows identical
+01:32:03 PASS after the first start: tags: 3 rows identical
+01:32:03 PASS after the first start: sample_attributes (yours, cleared or locked): 140 rows identical
+01:32:03 PASS after the first start: sample_labels (yours, rejected or locked): 140 rows identical
+01:32:03 PASS after the first start: assertions (yours): 74 rows identical
+01:32:03 PASS after the first start: label_feedback: 282 rows identical
+01:32:03 PASS after the first start: sample_files.content_type_user: 3042 rows identical
+01:32:03 PASS after the first start: libraries (name, purpose, on or off, colour): 3 rows identical
+01:32:03 PASS after the first start: warning_acknowledgements: 1 rows identical
+01:32:03 PASS after the first start: near_duplicate_decisions: 1 rows identical
+01:32:03 PASS after the first start: collection_nodes: 13 rows identical
+01:32:03 PASS after the first start: collection_items: 10 rows identical
+01:32:03 PASS after the first start: collection_pending_items: 0 rows identical
+01:32:03 PASS after the first start: saved_queries: 14 rows identical
+01:32:03 PASS after the first start: icons: 1 rows identical
+01:32:03 PASS after the first start: pack_projects: 0 rows identical
+01:32:03 PASS after the first start: virtual_samples: 10 rows identical
+01:32:03 PASS after the first start: virtual_slices: 3 rows identical
+01:32:03 PASS after the first start: virtual_recipe_history: 11 rows identical
+01:32:03 PASS after the first start: recipes: 11 rows identical
+01:32:03 PASS after the first start: virtual_labels: 0 rows identical
+01:32:03 PASS after the first start: virtual_tags: 0 rows identical
+01:32:03 PASS after the first start: command_journal: 27 rows identical
+01:32:03 PASS after the first start: export_jobs: 22 rows identical
+01:32:03 PASS after the first start: export_items: 22 rows identical
+01:32:03 rows changed by the first start: {"analysis_stages": {"changed": 9114}, "app_meta": {"new": 2}, "assertions": {"changed": 9885, "new": 9118}, "duplicate_groups": {"changed": 1}, "libraries": {"changed": 1}, "sample_attributes": {"changed": 1553}, "sample_labels": {"changed": 7360, "gone": 712}, "scan_jobs": {"new": 2}}
+01:32:03 d57_new2 lists exit 0 
+01:32:03 PASS 712 files left Vocal effect; none was set, rejected or locked by the person, and none joined
+01:32:03 PASS none of them has a voice word in its name or folders
+01:32:03 PASS the smart folder Vocal effects lost exactly those: 1486 to 774, the rest in the same order
+01:32:03 PASS folder: Breaks 165-180: 2 before, 2 now, same files in the same order
+01:32:03 PASS folder: Duplicates: 2 before, 2 now, same files in the same order
+01:32:03 PASS folder: Favourites: 3 before, 3 now, same files in the same order
+01:32:03 PASS folder: Name with a note in it: 26 before, 26 now, same files in the same order
+01:32:03 PASS folder: Name with a number in it: 1 before, 1 now, same files in the same order
+01:32:03 PASS folder: Reese or F: 736 before, 736 now, same files in the same order
+01:32:03 PASS folder: Sound effects: 1484 before, 1484 now, same files in the same order
+01:32:03 PASS folder: Three stars and up: 3 before, 3 now, same files in the same order
+01:32:03 PASS search: Saved: 808_Bass_01_F: 26 before, 26 now, same files in the same order
+01:32:03 PASS search: Saved: Test123: 1 before, 1 now, same files in the same order
+01:32:03 PASS search: Saved: amen 170: 1 before, 1 now, same files in the same order
+01:32:03 PASS search: Saved: bass F: 718 before, 718 now, same files in the same order
+01:32:03 FAIL search: Saved: vocal fx: 1501 before, 789 now, same files in the same order; new search code on the old names +0 -0; then the new names +0 -712
+01:32:12 started, settled after 9.1 s
+01:32:12 quit: exit 0
+01:32:13 rows changed by the second start: {"duplicate_groups": {"changed": 1}} {'duplicate_groups': [((1,), {'created_at': ['2026-12-23T01:31:53.980Z', '2026-12-23T01:32:03.796Z']})]}
+01:32:13 PASS a second start changes nothing but the time of the duplicate groups
+01:32:13 d57_new2 export exit 0 
+01:32:13 export, new build:
+item 100	Kick reversed.wav	renders 0 of 1	verified 1	
+item 101	Pad looped.wav	renders 1 of 1	verified 1	
+item 102	Sub up a fifth.wav	renders 1 of 1	verified 1	
+item 103	Reese wide.wav	renders 0 of 1	verified 1	
+item 104	Amen chopped.wav	renders 0 of 1	verified 1	
+item 105	Amen chopped S01.wav	renders 0 of 1	verified 1	
+item 106	Amen chopped S02.wav	renders 0 of 1	verified 1	
+item 107	Amen chopped S03.wav	renders 0 of 1	verified 1	
+item 108	Looped Drone C3.wav	renders 0 of 0	verified 1	
+item 109	Kick 01.wav	renders 0 of 0	verified 1	
+item 110	808_Bass_01_F.wav	renders 0 of 0	verified 1	
+
+01:32:13 PASS the same 11 files exported
+01:32:13 PASS item 100/Kick reversed.wav: every chunk of the owner's build's file is bit for bit the same
+01:32:13 PASS item 101/Pad looped.wav: every chunk of the owner's build's file is bit for bit the same; added smpl: loop (19000, 58999), root 60
+01:32:13 PASS item 102/Sub up a fifth.wav: every chunk of the owner's build's file is bit for bit the same; added smpl: loop None, root 35
+01:32:13 PASS item 103/Reese wide.wav: every chunk of the owner's build's file is bit for bit the same
+01:32:13 PASS item 104/Amen chopped.wav: every chunk of the owner's build's file is bit for bit the same
+01:32:13 PASS item 105/Amen chopped S01.wav: every chunk of the owner's build's file is bit for bit the same
+01:32:13 PASS item 106/Amen chopped S02.wav: every chunk of the owner's build's file is bit for bit the same
+01:32:13 PASS item 107/Amen chopped S03.wav: every chunk of the owner's build's file is bit for bit the same
+01:32:13 PASS item 108/Looped Drone C3.wav: every chunk of the owner's build's file is bit for bit the same
+01:32:13 PASS item 109/Kick 01.wav: every chunk of the owner's build's file is bit for bit the same
+01:32:13 PASS item 110/808_Bass_01_F.wav: every chunk of the owner's build's file is bit for bit the same
+01:32:13 PASS every source file: same path, same SHA-256
+01:32:13 new: 1 failed
+  FAILED search: Saved: vocal fx: 1501 before, 789 now, same files in the same order; new search code on the old names +0 -0; then the new names +0 -712
+===== kill
+01:32:15 kill -9 with 16 of 3038 names updated
+01:32:15 PASS stopped in the middle
+01:32:15 PASS after kill: schema 14
+01:32:15 PASS after kill: integrity and foreign keys ok
+01:32:24 started, settled after 9.1 s
+01:32:24 quit: exit 0
+01:32:25 PASS killed at 16 of 3038, started again: the same state as an uninterrupted run
+01:32:25 PASS every value a person set is identical
+01:32:25 scan jobs: [('completed', 4), ('failed', 1)]
+01:32:25 kill -9 with 176 of 3038 names updated
+01:32:25 PASS stopped in the middle
+01:32:25 PASS after kill: schema 14
+01:32:25 PASS after kill: integrity and foreign keys ok
+01:32:34 started, settled after 9.1 s
+01:32:34 quit: exit 0
+01:32:35 PASS killed at 176 of 3038, started again: the same state as an uninterrupted run
+01:32:35 PASS every value a person set is identical
+01:32:35 scan jobs: [('completed', 4), ('failed', 1)]
+01:32:36 kill -9 with 912 of 3038 names updated
+01:32:36 PASS stopped in the middle
+01:32:36 PASS after kill: schema 14
+01:32:36 PASS after kill: integrity and foreign keys ok
+01:32:45 started, settled after 9.1 s
+01:32:45 quit: exit 0
+01:32:45 PASS killed at 912 of 3038, started again: the same state as an uninterrupted run
+01:32:45 PASS every value a person set is identical
+01:32:45 scan jobs: [('completed', 4), ('failed', 1)]
+01:32:47 kill -9 with 1840 of 3038 names updated
+01:32:47 PASS stopped in the middle
+01:32:47 PASS after kill: schema 14
+01:32:47 PASS after kill: integrity and foreign keys ok
+01:32:56 started, settled after 9.1 s
+01:32:56 quit: exit 0
+01:32:57 PASS killed at 1840 of 3038, started again: the same state as an uninterrupted run
+01:32:57 PASS every value a person set is identical
+01:32:57 scan jobs: [('completed', 4), ('failed', 1)]
+01:32:59 kill -9 with 2752 of 3038 names updated
+01:32:59 PASS stopped in the middle
+01:32:59 PASS after kill: schema 14
+01:33:00 PASS after kill: integrity and foreign keys ok
+01:33:09 started, settled after 9.1 s
+01:33:09 quit: exit 0
+01:33:09 PASS killed at 2752 of 3038, started again: the same state as an uninterrupted run
+01:33:09 PASS every value a person set is identical
+01:33:09 scan jobs: [('completed', 4), ('failed', 1)]
+01:33:12 kill -9 with 3024 of 3038 names updated
+01:33:12 PASS stopped in the middle
+01:33:12 PASS after kill: schema 14
+01:33:12 PASS after kill: integrity and foreign keys ok
+01:33:21 started, settled after 9.1 s
+01:33:21 quit: exit 0
+01:33:22 PASS killed at 3024 of 3038, started again: the same state as an uninterrupted run
+01:33:22 PASS every value a person set is identical
+01:33:22 scan jobs: [('completed', 4), ('failed', 1)]
+01:33:22 kill: 0 failed
+===== back
+01:33:23 d57_new2 newer exit 0 
+01:33:23 version 3 search stored: {"version":3,"text":"Test123","textMode":"exact"}
+01:33:23 SonicVault --check-database exit 0 
+01:33:23 schema 14 -> 14 (this build: 14)
+samples 3042 
+01:33:23 PASS the owner's build opens the library after the new one
+01:33:23 d57_old2 lists exit 0 
+01:33:23 the owner's build on the version 3 search: ['search: Exact Test123\tREFUSED\tthe stored query was written by a newer version (query version 3; this version reads 2)']
+01:33:23 PASS the owner's build refuses the version 3 search with a reason, and does not misread it
+01:33:32 started, settled after 9.1 s
+01:33:32 quit: exit 0
+01:33:32 PASS after going back: schema 14
+01:33:32 PASS after going back: integrity and foreign keys ok
+01:33:32 derived notes that changed: {6: ((5.0, 'dsp', 29.0), (5.0, 'user_override', 29.0)), 3029: ((2.0, 'dsp', 38.0), (2.0, 'user_override', 38.0))}
+01:33:32 PASS after going back: 2 derived notes took the person's root note as their source; no value changed
+01:33:32 PASS after going back: sample_user: 77 rows identical
+01:33:32 PASS after going back: sample_tags: 5 rows identical
+01:33:32 PASS after going back: tags: 3 rows identical
+01:33:32 PASS after going back: sample_attributes (yours, cleared or locked): 140 rows identical
+01:33:32 PASS after going back: sample_labels (yours, rejected or locked): 140 rows identical
+01:33:32 PASS after going back: assertions (yours): 74 rows identical
+01:33:32 PASS after going back: label_feedback: 282 rows identical
+01:33:32 PASS after going back: sample_files.content_type_user: 3042 rows identical
+01:33:32 PASS after going back: libraries (name, purpose, on or off, colour): 3 rows identical
+01:33:32 PASS after going back: warning_acknowledgements: 1 rows identical
+01:33:32 PASS after going back: near_duplicate_decisions: 1 rows identical
+01:33:32 PASS after going back: collection_nodes: 13 rows identical
+01:33:32 PASS after going back: collection_items: 10 rows identical
+01:33:32 PASS after going back: collection_pending_items: 0 rows identical
+01:33:32 PASS after going back: saved_queries: 15 rows identical
+01:33:32 PASS after going back: icons: 1 rows identical
+01:33:32 PASS after going back: pack_projects: 0 rows identical
+01:33:32 PASS after going back: virtual_samples: 10 rows identical
+01:33:32 PASS after going back: virtual_slices: 3 rows identical
+01:33:32 PASS after going back: virtual_recipe_history: 11 rows identical
+01:33:32 PASS after going back: recipes: 11 rows identical
+01:33:32 PASS after going back: virtual_labels: 0 rows identical
+01:33:32 PASS after going back: virtual_tags: 0 rows identical
+01:33:32 PASS after going back: command_journal: 28 rows identical
+01:33:32 PASS after going back: export_jobs: 22 rows identical
+01:33:32 PASS after going back: export_items: 22 rows identical
+01:33:33 after going back, tables that differ from before the new build: [('assertions', 0, 18979), ('command_journal', 0, 1), ('sample_attributes', 2, 2), ('sample_labels', 19, 19), ('saved_queries', 0, 1)]
+01:33:33 d57_old2 lists exit 0 
+01:33:33 PASS after going back, smart folders and saved searches list as they did before the new build
+01:33:33 labels that differ from before the new build: 19, e.g. [('09 FX/Bulk/Impact FX_0156.wav fx.impact', ('filename', 'active', 0), ('filename', 'active', 1)), ('09 FX/Bulk/Impact FX_0216.wav fx.impact', ('filename', 'active', 0), ('filename', 'active', 1)), ('09 FX/Bulk/Impact FX_0276.wav fx.impact', ('filename', 'active', 0), ('filename', 'active', 1))]
+the app did not settle
+===== note
+01:40:15 d57_old2 note exit 0 
+01:40:15 owner's build:
+as found: pitch_class=5 (filename); found under note F: yes; found under note G: no
+root note set to G1: pitch_class=5 (filename) root_note=31 (user_override); found under note F: no; found under note G: yes
+names updated: pitch_class=7 (user_override) root_note=31 (user_override); found under note F: no; found under note G: yes
+root note reset to automatic: pitch_class=7 (user_override); found under note F: no; found under note G: yes
+names updated again: pitch_class=7 (user_override); found under note F: no; found under note G: yes
+
+01:40:15 FAIL owner's build: after a reset the file has the note its name gives
+01:40:15 d57_new2 note exit 0 
+01:40:15 new build:
+as found: pitch_class=5 (filename); found under note F: yes; found under note G: no
+root note set to G1: pitch_class=5 (filename) root_note=31 (user_override); found under note F: no; found under note G: yes
+names updated: pitch_class=5 (filename) root_note=31 (user_override); found under note F: no; found under note G: yes
+root note reset to automatic: pitch_class=5 (filename); found under note F: yes; found under note G: no
+names updated again: pitch_class=5 (filename); found under note F: yes; found under note G: no
+
+01:40:15 PASS new build: after a reset the file has the note its name gives
+01:40:15 note: 1 failed
+  FAILED owner's build: after a reset the file has the note its name gives
+[svrun] rc=1 in 544s (intD-d57full)

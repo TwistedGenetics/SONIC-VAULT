@@ -14,6 +14,9 @@ enum class C
     tileSelected, waveTile, waveMid, waveOverview, waveOverviewMid, waveSelection,
     chipCategoryBg, chipCategoryInk, chipTempoBg, chipTempoInk, warnBg, warnBorder, warnInk,
     badgeInk, categoryInk, moduleHeaderInk, keyWhite, keyWhiteBorder, keyBlack, keyLabel, knobTrack, knobCap, scrollThumb,
+    // Library organisation (Stream B, approved screens D-34): genre and note chips (proposal 3), the dialogue scrim.
+    chipGenreBg, chipGenreInk, chipNoteBg, chipNoteInk, scrim,
+    dangerBg, dangerBorder, dangerInk, safeBg, safeBorder, safeInk, swatchGreen, swatchPink, dropFill, denyFill,
     count
 };
 
@@ -48,6 +51,10 @@ public:
     int px (S s) const { return juce::roundToInt (sizes[(size_t) s]); }
     juce::Font font (F f, Weight w = Weight::regular) const;
     juce::Font fontPx (float px, Weight w = Weight::regular) const;
+    /** Owner item 43 (D-55), PREVIEW ONLY: every type size multiplied by this (1 = the approved sizes). Set only
+     *  by the hidden --larger-text-preview rendering; no menu, preference or shipped path changes it. */
+    static void setTextScaleForPreview (float scale);
+    static float textScaleForPreview();
     /** Colour for a taxonomy slug's top-level category ('bass.reese' -> amber). */
     juce::Colour categoryColour (const std::string& slug) const;
     /** An embedded SVG icon tinted with a colour (cached). */

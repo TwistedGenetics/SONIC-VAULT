@@ -1,9 +1,13 @@
 #include <catch2/catch_test_macros.hpp>
 #include "TestSupport.h"
+#include "sv/search/InterfaceCounts.h"
 #include "sv/search/Search.h"
+#include "sv/search/SmartQuery.h"
+#include "Synthetic.h"
 #include "sv/library/Library.h"
 #include "sv/db/Database.h"
 #include <algorithm>
+#include <map>
 #include <set>
 
 using namespace svtest;
@@ -203,4 +207,191 @@ TEST_CASE ("Status and content-type values are bound as data: a quote or SQL in 
     }
     CHECK (table() == before);
     CHECK (db->scalarInt ("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'sample_files'") == 1);
+}
+
+// SV-R26 (Stream A, 14 December 2026): the Review badge and the sidebar's numbers used to be counted on
+// the message thread at every refresh and sidebar rebuild (214,388 rows: 184-250 ms and 395-407 ms,
+// Stream B's measurement). The app now makes them with countForInterface on a worker's own read-only
+// connection. Here: on such a connection they are what the Phase 1 sidebar showed, counted independently
+// below, and a stop ends the work between queries. (That the app never makes them on the message thread
+// is checked by the app's evidence self-test.)
+TEST_CASE ("Interface counts (the Review badge and the sidebar's numbers) are made on a read-only connection, as the Phase 1 sidebar counted them, and stop between queries (SV-R26)", "[search][counts]")
+{
+    TempDir dir;
+    const auto a = dir.path / "Drives" / "Samples", b = dir.path / "Drives" / "Breaks", off = dir.path / "Old";
+    writeWav (a / "Kicks" / "Kick_Deep_01.wav", sine (55, 0.8, 0.3, 8000), 8000, 1);
+    writeWav (a / "Kicks" / "Acoustic" / "Kick_Room_02.wav", sine (60, 0.8, 0.3, 8000), 8000, 1);
+    writeWav (a / "Bass" / "Reese_F#_174.wav", sine (46.25, 0.5, 1.0, 8000), 8000, 1);
+    writeWav (a / "Misc_Thing.wav", sine (300, 0.4, 0.4, 8000), 8000, 1);
+    writeWav (b / "Amen" / "Kick_Amen_170.wav", sine (60, 0.8, 0.2, 8000), 8000, 1);
+    writeWav (b / "Amen" / "Chops" / "Amen_Chop_170.wav", sine (70, 0.8, 0.5, 8000), 8000, 1);
+    writeWav (off / "Kick_Old.wav", sine (55, 0.8, 0.3, 8000), 8000, 1);
+    const auto dbFile = dir.path / "lib.sqlite";
+    std::int64_t idOff = 0;
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        lib::registerLibrary (*db, a, "Samples");
+        lib::registerLibrary (*db, b, "Breaks");
+        idOff = lib::registerLibrary (*db, off, "Old");
+    }
+    { lib::ScanOptions o; o.threads = 2; lib::Scanner s (dbFile, o); s.start(); s.wait(); REQUIRE (s.lastError().empty()); }
+    {
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        lib::setLibraryEnabled (*db, idOff, false);
+        db->exec ("UPDATE sample_files SET status = 'trashed' WHERE filename = 'Misc_Thing.wav'");
+        // Organisation: a group holding a project with two folders (items with everything inside), and a smart folder.
+        const std::string now = "2026-12-14T10:00:00Z";
+        auto node = [&] (std::optional<std::int64_t> parent, const char* kind, const char* name, const char* key)
+        {
+            db->prepare ("INSERT INTO collection_nodes (uuid, parent_id, kind, name, sort_key, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)")
+                .bind (1, sv::newUuid()).bindOpt (2, parent).bind (3, kind).bind (4, name).bind (5, key).bind (6, now).exec();
+            return db->lastInsertId();
+        };
+        auto add = [&] (std::int64_t nodeId, const char* like)
+        {
+            db->prepare ("INSERT INTO collection_items (node_id, item_kind, sample_id, sort_key, added_at) SELECT ?1, 'original', id, 'a', ?2 FROM sample_files WHERE filename LIKE ?3")
+                .bind (1, nodeId).bind (2, now).bind (3, like).exec();
+        };
+        const auto group = node (std::nullopt, "group", "My projects", "a1");
+        const auto project = node (group, "song_project", "Track 001", "a2");
+        add (node (project, "folder", "Kicks", "a3"), "Kick%");
+        add (node (project, "folder", "Breaks", "a4"), "Amen%");
+        node (project, "folder", "Empty", "a5");
+        const auto smart = node (std::nullopt, "smart_folder", "Kicks everywhere", "a6");
+        db->prepare ("INSERT INTO saved_queries (node_id, name, query_json, created_at, updated_at) VALUES (?1, 'Kicks everywhere', '{\"text\":\"kick\"}', ?2, ?2)")
+            .bind (1, smart).bind (2, now).exec();
+    }
+
+    // Counted independently of countForInterface: rows read once and tallied here.
+    auto db = sv::db::openLibraryDatabase (dbFile);
+    const auto vocab = lib::Vocabulary::load (*db);
+    sv::search::Engine engine (*db, vocab);
+    sv::search::Query reviewQuery;
+    reviewQuery.needsReview = true;
+    const auto review = engine.count (reviewQuery);
+    std::map<std::int64_t, bool> enabled;
+    { auto st = db->prepare ("SELECT id, enabled FROM libraries"); while (st.step()) enabled[st.int64 (0)] = st.int32 (1) == 1; }
+    struct File { std::int64_t library; std::string folder, status; };
+    std::vector<File> files;
+    { auto st = db->prepare ("SELECT s.library_id, x.rel_path, s.status FROM sample_files s JOIN folders x ON x.id = s.folder_id"); while (st.step()) files.push_back ({ st.int64 (0), st.text (1), st.text (2) }); }
+    std::int64_t all = 0;
+    std::map<std::int64_t, std::int64_t> libraries, folders, collections;
+    for (const auto& f : files)
+        if (f.status != "trashed") { ++libraries[f.library]; if (enabled[f.library]) ++all; }
+    {
+        auto st = db->prepare ("SELECT id, library_id, rel_path FROM folders WHERE rel_path <> ''");
+        while (st.step())
+        {
+            std::int64_t n = 0;                          // the Phase 1 folder count: every file in it or below (any status)
+            for (const auto& f : files)
+                if (f.library == st.int64 (1) && (f.folder == st.text (2) || f.folder.rfind (st.text (2) + "/", 0) == 0)) ++n;
+            folders[st.int64 (0)] = n;
+        }
+    }
+    {
+        std::map<std::int64_t, std::optional<std::int64_t>> parent;
+        std::map<std::int64_t, std::string> kind;
+        { auto st = db->prepare ("SELECT id, parent_id, kind FROM collection_nodes"); while (st.step()) { parent[st.int64 (0)] = st.optInt (1); kind[st.int64 (0)] = st.text (2); } }
+        std::vector<std::int64_t> itemNodes;
+        { auto st = db->prepare ("SELECT node_id FROM collection_items"); while (st.step()) itemNodes.push_back (st.int64 (0)); }
+        for (const auto& [id, k] : kind)
+        {
+            if (k == "group" || k == "smart_folder") continue;
+            std::int64_t n = 0;
+            for (auto at : itemNodes)
+                for (std::optional<std::int64_t> up = at; up; up = parent[*up])
+                    if (*up == id) { ++n; break; }
+            collections[id] = n;
+        }
+    }
+    const auto smartId = db->scalarInt ("SELECT id FROM collection_nodes WHERE kind = 'smart_folder'");
+    const auto smartCount = engine.count (sv::search::parseQueryText (vocab, "kick").query);
+    REQUIRE (all == 5);                                  // 7 files: one trashed, one in the disabled library
+    REQUIRE (smartCount == 3);                           // the kicks of the enabled libraries
+    REQUIRE (collections.size() == 4);                   // the project and its three folders
+
+    // A library is folded in the sidebar after its scan; its folders are counted once it is expanded.
+    db->exec ("UPDATE folders SET collapsed = 0 WHERE rel_path = ''");
+    auto ro = sv::db::Database::open (dbFile, sv::db::Database::Mode::readOnly);
+    const auto c = sv::search::countForInterface (*ro, true, true);
+    CHECK (c.reviewCounted);
+    CHECK (c.review == review);
+    CHECK (c.sidebarCounted);
+    CHECK (c.all == all);
+    CHECK (c.libraries == libraries);
+    CHECK (c.folders == folders);
+    CHECK (c.collections == collections);
+    CHECK (c.smartFolders == std::map<std::int64_t, std::int64_t> { { smartId, smartCount } });
+    // Only the parts asked for.
+    const auto onlyReview = sv::search::countForInterface (*ro, false, true);
+    CHECK ((onlyReview.reviewCounted && ! onlyReview.sidebarCounted && onlyReview.review == review && onlyReview.folders.empty()));
+    const auto onlySidebar = sv::search::countForInterface (*ro, true, false);
+    CHECK ((onlySidebar.sidebarCounted && ! onlySidebar.reviewCounted && onlySidebar.review == -1 && onlySidebar.all == all));
+    // A library folded in the sidebar shows no folders, so they are not counted (as in Phase 1); the rest is.
+    {
+        const auto breaks = db->scalarInt ("SELECT id FROM libraries WHERE name = 'Breaks'");
+        db->prepare ("UPDATE folders SET collapsed = 1 WHERE library_id = ?1 AND rel_path = ''").bind (1, breaks).exec();
+        const auto folded = sv::search::countForInterface (*ro, true, false);
+        std::map<std::int64_t, std::int64_t> shown;
+        auto st = db->prepare ("SELECT id FROM folders WHERE library_id <> ?1 AND rel_path <> ''");
+        st.bind (1, breaks);
+        while (st.step()) shown[st.int64 (0)] = folders.at (st.int64 (0));
+        CHECK (folded.folders == shown);
+        CHECK (folded.libraries == libraries);
+        CHECK (folded.all == all);
+        db->prepare ("UPDATE folders SET collapsed = 0 WHERE library_id = ?1 AND rel_path = ''").bind (1, breaks).exec();
+    }
+    // A stop ends the work between queries: what was made is kept, the unfinished part is not counted.
+    int checks = 0;
+    const auto stopped = sv::search::countForInterface (*ro, true, true, [&] { return ++checks > 1; });
+    CHECK (stopped.reviewCounted);
+    CHECK_FALSE (stopped.sidebarCounted);
+    CHECK (stopped.folders.empty());
+    CHECK (checks == 2);
+}
+
+TEST_CASE ("Engine::rows gives these samples as run() gives them, in the order asked (D-61)", "[search][rows]")
+{
+    auto db = sv::db::Database::openInMemory();
+    sv::db::migrate (*db, std::filesystem::temp_directory_path());
+    sv::db::seedTaxonomy (*db);
+    (void) svault::generateRows (*db, 400, 3);
+    db->exec ("UPDATE sample_files SET status = 'missing' WHERE id % 17 = 0");
+    const auto vocabulary = sv::library::Vocabulary::load (*db);
+    sv::search::Engine engine (*db, vocabulary);
+    auto same = [] (const sv::search::Row& a, const sv::search::Row& b)
+    {
+        return a.id == b.id && a.libraryId == b.libraryId && a.filename == b.filename && a.extension == b.extension && a.folder == b.folder && a.libraryName == b.libraryName
+            && a.status == b.status && a.durationMs == b.durationMs && a.sampleRate == b.sampleRate && a.bitDepth == b.bitDepth && a.channels == b.channels
+            && a.categoryName == b.categoryName && a.categorySlug == b.categorySlug && a.categorySource == b.categorySource && a.categoryConfidence == b.categoryConfidence
+            && a.categoryCleared == b.categoryCleared && a.bpm == b.bpm && a.rootMidi == b.rootMidi && a.pitchClassOnly == b.pitchClassOnly && a.key == b.key
+            && a.rating == b.rating && a.favourite == b.favourite && a.audioHash == b.audioHash && a.libraryOnline == b.libraryOnline && a.contentType == b.contentType
+            && a.contentTypeConfidence == b.contentTypeConfidence && a.isMusic == b.isMusic && a.sizeBytes == b.sizeBytes && a.mtimeNs == b.mtimeNs && a.linkAvailable == b.linkAvailable;
+    };
+    sv::search::SmartQuery smart;
+    smart.minRating = 1;
+    const auto compiled = sv::search::compile (smart, *db, vocabulary);
+    REQUIRE (compiled.ok());
+    sv::search::Query missing;
+    missing.statuses = { "missing" };
+    std::size_t rowsSeen = 0;
+    for (const auto& q : { sv::search::parseQueryText (vocabulary, "bass").query, compiled.query, missing, sv::search::Query() })
+    {
+        const auto listed = engine.run (q);
+        REQUIRE_FALSE (listed.empty());
+        rowsSeen += listed.size();
+        std::vector<std::int64_t> ids;
+        for (const auto& r : listed) ids.push_back (r.id);
+        const auto again = engine.rows (ids);
+        REQUIRE (again.size() == listed.size());
+        for (std::size_t i = 0; i < listed.size(); ++i) { INFO ("row " << i << ": " << listed[i].filename); CHECK (same (listed[i], again[i])); }
+        // The order is the one asked for, and an id that is not in the catalogue is left out.
+        const auto two = engine.rows ({ ids.back(), 999999, ids.front() });
+        REQUIRE (two.size() == (ids.size() > 1 ? 2u : 1u));
+        CHECK (two.front().id == ids.back());
+        CHECK (two.back().id == ids.front());
+    }
+    CHECK (rowsSeen > 100);
+    CHECK (engine.rows ({}).empty());
+    CHECK (engine.rows ({ 999999 }).empty());
 }

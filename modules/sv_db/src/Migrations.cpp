@@ -22,6 +22,12 @@ const std::vector<Migration>& builtinMigrations()
         m.push_back ({ 6, "0006_pitch_class_and_storage_kind", std::string (embedded::schema::text ("0006_pitch_class_and_storage_kind.sql")) });
         m.push_back ({ 7, "0007_discovery_record", std::string (embedded::schema::text ("0007_discovery_record.sql")) });
         m.push_back ({ 8, "0008_library_links", std::string (embedded::schema::text ("0008_library_links.sql")) });
+        m.push_back ({ 9, "0009_organisation", std::string (embedded::schema::text ("0009_organisation.sql")) });
+        m.push_back ({ 10, "0010_ml_registry_and_provenance", std::string (embedded::schema::text ("0010_ml_registry_and_provenance.sql")) });
+        m.push_back ({ 11, "0011_near_duplicates", std::string (embedded::schema::text ("0011_near_duplicates.sql")) });
+        m.push_back ({ 12, "0012_render_cache", std::string (embedded::schema::text ("0012_render_cache.sql")) });
+        m.push_back ({ 13, "0013_slice_markers", std::string (embedded::schema::text ("0013_slice_markers.sql")) });
+        m.push_back ({ 14, "0014_audio_hash_successions", std::string (embedded::schema::text ("0014_audio_hash_successions.sql")) });
         for (auto& x : m) if (x.sql.empty()) throw Error ("migration script missing from build: " + x.name);
         return m;
     }();
@@ -70,6 +76,25 @@ MigrationReport migrate (Database& db, const std::filesystem::path& backupFolder
         std::replace (name.begin(), name.end(), ':', '-');
         r.backup = backupFolder / name;
         db.backupTo (*r.backup);
+        // Stream 1, D-53 (for the lead's review): nothing is migrated until the backup has been read back: it opens, it
+        // passes SQLite's integrity check and it is at the version being left. Otherwise it is removed and the upgrade stops.
+        // Opened for reading and writing, and nothing is written: the copy is in WAL mode as the library is, and only a
+        // connection that may write removes the -wal and -shm files it makes when it closes (a read-only one left them
+        // beside the backup).
+        std::string problem;
+        try
+        {
+            auto copy = Database::open (*r.backup, Database::Mode::readWrite);
+            if (schemaVersion (*copy) != r.fromVersion) problem = "it is not at schema " + std::to_string (r.fromVersion);
+            else if (const auto integrity = copy->checkIntegrity (false); ! integrity.ok) problem = integrity.problems.empty() ? std::string ("integrity check failed") : integrity.problems.front();
+        }
+        catch (const std::exception& e) { problem = e.what(); }
+        if (! problem.empty())
+        {
+            std::error_code ec;
+            std::filesystem::remove (*r.backup, ec);
+            throw Error ("the backup made before upgrading could not be verified (" + problem + "); nothing was changed");
+        }
     }
 
     db.exec ("PRAGMA foreign_keys = OFF");
@@ -159,12 +184,69 @@ int seedTaxonomy (Database& db)
     return count;
 }
 
+// ---- row ids that are never given out again (SV-ENG-005, ADR-0036) ----------------------------------------
+namespace {
+struct KeptTable { const char* table; const char* key; };
+KeptTable keptTable (KeptIds t)
+{
+    return t == KeptIds::samples ? KeptTable { "sample_files", "sample_id_floor" } : KeptTable { "virtual_samples", "virtual_sample_id_floor" };
+}
+std::optional<std::int64_t> idFloor (Database& db, KeptIds t)
+{
+    auto st = db.prepare ("SELECT CAST(value AS INTEGER) FROM app_meta WHERE key = ?1");
+    st.bind (1, keptTable (t).key);
+    if (! st.step()) return std::nullopt;
+    return st.int64 (0);
+}
+std::int64_t highestId (Database& db, KeptIds t) { return db.scalarInt (std::string ("SELECT max(id) FROM ") + keptTable (t).table); }
+void setIdFloor (Database& db, KeptIds t, std::int64_t id)
+{
+    db.prepare ("INSERT INTO app_meta (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
+        .bind (1, keptTable (t).key).bind (2, std::to_string (id)).exec();
+}
+// The highest id the organisation undo history names (sv_virtual ChangeSet: rows[] with before and after images of whole
+// rows, groups[] by virtual sample). A step that cannot be read can never be undone, so it is left out; so is a number no
+// row id reaches.
+std::int64_t highestIdInHistory (Database& db, KeptIds t)
+{
+    const std::string from = " FROM command_journal j, json_tree(j.payload_json) t WHERE j.command = 'organisation.change'"
+                             " AND json_valid(j.payload_json) AND t.type = 'integer' AND t.value BETWEEN 1 AND 9007199254740991 AND ";
+    if (t == KeptIds::samples) return db.scalarInt ("SELECT max(t.value)" + from + "t.key IN ('sample_id', 'source_sample_id')");
+    const auto named = db.scalarInt ("SELECT max(t.value)" + from + "t.key IN ('virtual_id', 'virtualId', 'slice_virtual_id', 'variation_of_id')");
+    const auto rows = db.scalarInt ("SELECT max(json_extract(r.value, '$.rowid')) FROM command_journal j, json_each(j.payload_json, '$.rows') r"
+                                    " WHERE j.command = 'organisation.change' AND json_valid(j.payload_json) AND r.type = 'object'"
+                                    " AND json_extract(r.value, '$.table') = 'virtual_samples'"
+                                    " AND json_extract(r.value, '$.rowid') BETWEEN 1 AND 9007199254740991");
+    return std::max (named, rows);
+}
+} // namespace
+
+std::int64_t nextRowId (Database& db, KeptIds t) { return std::max (highestId (db, t), idFloor (db, t).value_or (0)) + 1; }
+
+void keepIdsBack (Database& db, KeptIds t)
+{
+    const auto floor = idFloor (db, t);
+    const auto highest = highestId (db, t);
+    if (! floor || highest > *floor) setIdFloor (db, t, std::max (highest, floor.value_or (0)));
+}
+
+void ensureIdFloors (Database& db)
+{
+    const KeptIds tables[] = { KeptIds::samples, KeptIds::virtualSamples };
+    if (std::all_of (std::begin (tables), std::end (tables), [&] (KeptIds t) { return idFloor (db, t).has_value(); })) return;
+    Transaction t (db);
+    for (const auto k : tables)
+        if (! idFloor (db, k)) setIdFloor (db, k, std::max (highestId (db, k), highestIdInHistory (db, k)));
+    t.commit();
+}
+
 std::unique_ptr<Database> openLibraryDatabase (const std::filesystem::path& file, MigrationReport* report)
 {
     std::filesystem::create_directories (file.parent_path());
     auto db = Database::open (file);
     auto r = migrate (*db, file.parent_path() / "backups");
     seedTaxonomy (*db);
+    ensureIdFloors (*db);
     if (report) *report = r;
     return db;
 }

@@ -24,12 +24,14 @@ sv_fetch_sources(libebur128  https://github.com/jiixyj/libebur128.git        67b
 # r8brain-free-src 7.7 — MIT
 sv_fetch_sources(r8brain     https://github.com/avaneev/r8brain-free-src.git 5792291ad66b04e87fd61a3d92606214632c6cfc)
 
-# SQLite amalgamation 3.50.4 — public domain. Needs >= 3.43 (FTS5 contentless_delete).
-# SHA-256 recorded from the first CI download (2026-11-30, run 46469996238).
+# SQLite amalgamation 3.55.0 — public domain. Needs >= 3.43 (FTS5 contentless_delete), >= 3.51.0
+# (the upstream workaround for GCC PR c/120837, KI-71) and >= 3.51.3 (the WAL-reset fix, KI-73).
+# SHA3-256 as published on sqlite.org's download page (read 13 and 14 December 2026, three times, identical).
+# ADR-0029 (proposed); replaces 3.50.4 (SHA-256 1d3049dd...b032).
 if(NOT SV_USE_SYSTEM_SQLITE)
   FetchContent_Declare(sqlite
-    URL https://www.sqlite.org/2025/sqlite-amalgamation-3500400.zip
-    URL_HASH SHA256=1d3049dd0f830a025a53105fc79fd2ab9431aea99e137809d064d8ee8356b032
+    URL https://www.sqlite.org/2026/sqlite-amalgamation-3550000.zip
+    URL_HASH SHA3_256=d1ae05ff834bde94ce8d795034d3727ea12fae09711b96703539ba580b824214
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR _sv_no_cmake_)
   FetchContent_MakeAvailable(sqlite)

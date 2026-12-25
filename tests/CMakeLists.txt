@@ -15,13 +15,21 @@ add_executable(sv_tests
   unit/test_measurements.cpp
   unit/test_benchmark.cpp
   unit/test_layout.cpp
+  unit/test_midi_inputs.cpp
   unit/test_scanning.cpp
   unit/test_edits.cpp
+  unit/test_typed_query.cpp
+  unit/test_owner_findings.cpp
+  unit/test_add_folders.cpp
   ${PROJECT_SOURCE_DIR}/app/gui/StallMonitor.cpp)
 target_link_libraries(sv_tests PRIVATE sv_synthetic sv_core sv_db sv_audio_io sv_analysis sv_platform sv_library sv_search sv_engine sv_waveform Catch2::Catch2 sv_build_flags)
 target_compile_definitions(sv_tests PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 # JUCE-free layout arithmetic from the app (SV-R17).
 target_include_directories(sv_tests PRIVATE "${PROJECT_SOURCE_DIR}/app/gui")
+# D-42: the SV-R26 test's lock-timing VFS (tests/unit/LockTiming.h) uses SQLite's VFS interface, so the
+# tests see the same SQLite header and library sv_db is built with (the pinned amalgamation, or the
+# system SQLite with SV_USE_SYSTEM_SQLITE), on every system. sv_db keeps SQLite private.
+target_link_libraries(sv_tests PRIVATE sv_tp_sqlite)
 include(Catch)
 # The interface-wait checks (SV-R03, SV-R26; tagged [contention] or [responsiveness]) measure how long
 # an edit waits for the scanner. Run beside other tests on a small CI machine they also measure the

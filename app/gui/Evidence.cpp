@@ -362,8 +362,11 @@ std::string AppModel::evidenceJson (const json::Value* precomputedLibrary)
             audio.set ("buffer_samples", d->getCurrentBufferSizeSamples());
             audio.set ("reported_output_latency_samples", d->getOutputLatencyInSamples());
             audio.set ("buffer_plus_output_latency_ms", outputLatencyMs);
+            audio.set ("output_channels", d->getOutputChannelNames().size());
+            audio.set ("output_channels_in_use", d->getActiveOutputChannels().countNumberOfSetBits());
         }
     if (audio.members().empty()) audio.set ("device", "none open");
+    audio.set ("played_last", lastPlayed);
     j.set ("audio", audio);
 
     j.set ("library", precomputedLibrary ? *precomputedLibrary : libraryStatsJson (*db, opts.database, opts.peaks));

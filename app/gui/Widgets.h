@@ -16,6 +16,8 @@ enum class WaveDetail { thumbnail, browser, large };
     joined by straight lines. Null levels draw the centre line and, if given, a short note. */
 void drawWaveform (juce::Graphics&, juce::Rectangle<float> area, const waveform::Levels* levels, WaveDetail detail, juce::Colour wave,
                    juce::Colour mid, float playhead = -1.0f, juce::Colour playColour = {}, const juce::String& note = {}, juce::Colour noteColour = {});
+/** D-61: the note of a waveform that is not there, over as many lines as it needs at this width. */
+juce::TextLayout waveNoteLayout (const juce::String& note, float width, juce::Colour);
 /** Mirrored vertical bars, as the mockup's tiles (4 px pitch). Superseded by drawWaveform (SV-R32). */
 void drawWaveBars (juce::Graphics&, juce::Rectangle<float> area, const audio::OverviewPeaks* peaks, juce::Colour wave, juce::Colour mid);
 /** Filled min/max columns with an optional playhead (0..1), as the mockup's overview panel. */

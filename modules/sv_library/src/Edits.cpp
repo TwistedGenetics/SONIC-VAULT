@@ -28,7 +28,9 @@ void reresolve (db::Database& db, std::int64_t id, bool c4)
     updateMetadata (db, f, c4);
 }
 
-const char* categoryKindClause = "taxon_id IN (SELECT id FROM taxonomy WHERE kind = 'category')";
+// One lookup by primary key for each label looked at. (As "taxon_id IN (SELECT id ... )" the list of categories was read
+// again at every use.)
+const char* categoryKindClause = "EXISTS (SELECT 1 FROM taxonomy kt WHERE kt.id = sample_labels.taxon_id AND kt.kind = 'category')";
 } // namespace
 
 bool categoryClearedByUser (db::Database& db, std::int64_t id)
@@ -51,7 +53,8 @@ void clearUserCategory (db::Database& db, std::int64_t id)
     t.commit();
 }
 
-void resetUserCategory (db::Database& db, std::int64_t id, bool c4)
+/** The first half of a reset to automatic: your category, or your "none", goes. The names are then read again. */
+static void dropUserCategory (db::Database& db, std::int64_t id)
 {
     {
         db::Transaction t (db);
@@ -61,6 +64,11 @@ void resetUserCategory (db::Database& db, std::int64_t id, bool c4)
         note (db, id, "label", std::nullopt, "automatic", "unlock");
         t.commit();
     }
+}
+
+void resetUserCategory (db::Database& db, std::int64_t id, bool c4)
+{
+    dropUserCategory (db, id);
     reresolve (db, id, c4);
 }
 
@@ -133,6 +141,18 @@ bool rootNoteConflicts (db::Database& db, std::int64_t id, int chosen)
                .bind (1, id).bind (2, (std::int64_t) ((chosen % 12 + 12) % 12)).step();
 }
 
+bool isEstablishedRootSource (std::string_view s) { return s == "user_override" || s == "user_confirmed" || s == "embedded" || s == "filename"; }
+
+std::optional<EstablishedRoot> establishedRootNote (db::Database& db, std::int64_t id)
+{
+    auto a = db.prepare ("SELECT value_num, source FROM sample_attributes WHERE sample_id = ?1 AND attr_key = 'root_note' AND value_state = 'known'");
+    a.bind (1, id);
+    if (! a.step() || a.isNull (0) || ! isEstablishedRootSource (a.text (1))) return std::nullopt;
+    const int midi = (int) std::lround (a.real (0));
+    if (midi < 0 || midi > 127) return std::nullopt;
+    return EstablishedRoot { midi, a.text (1) };
+}
+
 std::optional<std::string> rootNoteConflictText (db::Database& db, std::int64_t id, bool c4)
 {
     auto a = db.prepare ("SELECT value_num, source, has_conflict FROM sample_attributes WHERE sample_id = ?1 AND attr_key = 'root_note' AND value_state = 'known'");
@@ -180,6 +200,28 @@ std::optional<std::string> rootNoteConflictText (db::Database& db, std::int64_t 
              " a measured octave can be wrong on sounds with strong harmonics.";
     s += " Set the root note to decide.";
     return s;
+}
+
+void answerSuggestion (db::Database& db, std::int64_t id, const std::string& field, const std::string& method, const std::string& value, bool accepted)
+{
+    db.prepare ("INSERT INTO label_feedback (sample_id, subject, old_value, new_value, action, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
+        .bind (1, id).bind (2, field + "_suggestion").bind (3, method).bind (4, value).bind (5, accepted ? "confirm" : "reject").bind (6, nowIso()).exec();
+}
+
+bool suggestionRejected (db::Database& db, std::int64_t id, const std::string& field, const std::string& method, const std::string& value)
+{
+    auto st = db.prepare ("SELECT action FROM label_feedback WHERE sample_id = ?1 AND subject = ?2 AND old_value = ?3 AND new_value = ?4 ORDER BY id DESC LIMIT 1");
+    st.bind (1, id).bind (2, field + "_suggestion").bind (3, method).bind (4, value);
+    return st.step() && st.text (0) == "reject";
+}
+
+std::optional<int> nameNoteWithoutOctave (db::Database& db, std::int64_t id, const std::string& source)
+{
+    auto st = db.prepare ("SELECT CAST(round(value_num) AS INTEGER) FROM assertions WHERE sample_id = ?1 AND subject = 'pitch_class' AND source = ?2"
+                          " AND superseded_at IS NULL AND json_extract(evidence_json, '$.octave_written') IS NULL ORDER BY confidence DESC LIMIT 1");
+    st.bind (1, id).bind (2, source);
+    if (! st.step()) return std::nullopt;
+    return ((st.int32 (0) % 12) + 12) % 12;
 }
 
 std::optional<AutomaticValue> automaticCategory (db::Database& db, std::int64_t id)
@@ -271,6 +313,19 @@ void restoreUserField (db::Database& db, std::int64_t id, const UserFieldState& 
     if (s.mode == M::manual) setUserAttribute (db, id, f, s.number, s.text, s.locked);
     else if (s.mode == M::cleared) clearUserAttribute (db, id, f);
     else resetUserAttribute (db, id, f, c4);
+}
+
+void restoreUserFields (db::Database& db, const std::vector<std::pair<std::int64_t, const UserFieldState*>>& states, bool c4)
+{
+    // Back to automatic means reading each file's names and evidence again; for many files that is one pass over them (one
+    // load of the vocabulary), not one pass each. Nothing in that pass looks at another file, so the result is the same.
+    MetadataFilter again;
+    again.force = true;
+    again.skipDisabled = false;
+    for (const auto& [id, s] : states)
+        if (s->field == "category" && s->mode == UserFieldState::Mode::automatic) { dropUserCategory (db, id); again.sampleIds.push_back (id); }
+        else restoreUserField (db, id, *s, c4);
+    if (! again.sampleIds.empty()) updateMetadata (db, again, c4);
 }
 
 // ---- SV-R29 and D-27 -------------------------------------------------------------------------------

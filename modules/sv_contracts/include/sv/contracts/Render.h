@@ -1,5 +1,5 @@
 #pragma once
-// Contract C4, render/1.2: deterministic offline rendering of a recipe (or a conversion-only render of
+// Contract C4, render/1.4: deterministic offline rendering of a recipe (or a conversion-only render of
 // an original) to a file. Provider: Stream C (sv_render's file-output adapter, FileRenderer).
 // Consumers: Stream F (export, packs, through the C6 cache), audition of processed samples.
 // Shape adopted from Stream C's header (a C1 PcmSource instead of PcmInfo), plus the conversion-only
@@ -36,8 +36,14 @@
 // The file-system types appear here because this is the file-output adapter's interface. The pure
 // render core (renderAudio, encodeWav) has no file-system header; see SHARED-ARCHITECTURE §3 rule 1.
 //
+// - 1.3 (SV-ENG-001, 22 December 2026, accepted by the lead): RenderSettings.writeRecipeMetadata and .metadata,
+//   RenderResult.metadataNotWritten, recipeMetadata(). Additive; with nothing to write, bytes and keys are as in 1.2.
+// - 1.4 (D-59, 23 December 2026, accepted by the lead; ADR-0037): RenderSettings.sourceRoot and the same argument of
+//   recipeMetadata(). Additive; without it, bytes and keys are as in 1.3.
+//
 // Header-only; depends on C1 and sv_core (Result, sha256Hex).
 #include "sv/contracts/PcmAccess.h"
+#include "sv/contracts/SampleMetadata.h"
 #include "sv/core/Hash.h"
 #include "sv/core/Result.h"
 #include <atomic>
@@ -51,7 +57,7 @@ namespace sv::recipe { struct Recipe; }   // Stream C, sv_recipe (recipe/1.0.0, 
 
 namespace sv::contracts {
 
-inline constexpr const char* renderContractVersion = "render/1.2";
+inline constexpr const char* renderContractVersion = "render/1.4";
 
 /** Target format of a render. 0 in sampleRate or channels means "as rendered" (no conversion). The
     provider resolves every value before hashing (method sv-render-settings/1, Stream C), so "as
@@ -64,6 +70,14 @@ struct RenderSettings
     int channels = 0;
     std::string ditherMode = "none";
     std::string format = "wav";        // container written; part of settingsHash
+    // SV-ENG-001. Both leave the bytes, the settingsHash and so the key as they were when there is nothing to
+    // write; when there is, it is part of the settingsHash, so a render without it is never served for it.
+    bool writeRecipeMetadata = false;  // render(): write the loop and root the recipe holds and its metadata_out asks for
+    SampleMetadata metadata;           // convert(): written into the file; loop in the source's frames
+    /** 1.4 (D-59, ADR-0037). render(), with writeRecipeMetadata: the source's established root note, before the recipe's repitch.
+        Used only when the recipe holds none; its metadata_out can forbid it as it can its own. The recipe, its hash and the audio do
+        not change; only what the file states, and with it the settingsHash. */
+    std::optional<int> sourceRoot;
 };
 
 /** Method of the key digest (method-version register). */
@@ -113,6 +127,9 @@ struct RenderResult
     std::optional<std::pair<std::int64_t, std::int64_t>> loop;   // output frames [start, end), when the recipe loops
     std::int64_t clippedSamples = 0;                             // integer output: clipped and counted, never hidden
     std::int64_t overSamples = 0;                                // float output: |x| > 1, kept and counted
+    /** render(): the recipe asks for its loop or root in the file, but the caller did not set writeRecipeMetadata,
+        so `file` states neither (SV-ENG-001). Right for an intermediate file; anywhere else a mistake. */
+    bool metadataNotWritten = false;
 };
 
 class Renderer
@@ -136,6 +153,10 @@ public:
         (void) source; (void) recipe; (void) settings;
         return Error { "unsupported_operation", "this renderer gives no key before rendering (render/1.2)" };
     }
+    /** What render() writes for this recipe with writeRecipeMetadata, its loop in the render's output frames: a
+        caller that renders in two steps gives it to convert() (SV-ENG-001). Default: nothing. */
+    virtual SampleMetadata recipeMetadata (const recipe::Recipe& recipe, std::optional<int> sourceRoot = std::nullopt) const
+    { (void) recipe; (void) sourceRoot; return {}; }
     /** The key convert() would give for this source and these settings. */
     virtual Result<RenderKey> conversionKeyFor (const PcmInfo& source, const RenderSettings& settings) const
     {

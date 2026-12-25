@@ -4,6 +4,10 @@
 #include "sv/library/Library.h"
 #include "sv/db/Database.h"
 #include "sv/core/Hash.h"
+#include "sv/core/Util.h"
+#include <atomic>
+#include <fstream>
+#include <sstream>
 #include "sv/engine/Audition.h"
 #include <cstring>
 #include <set>
@@ -17,6 +21,7 @@
 #include <map>
 #include <mutex>
 #include <thread>
+#include <chrono>
 
 using namespace svtest;
 using Catch::Matchers::WithinAbs;
@@ -253,8 +258,11 @@ TEST_CASE ("Scanning a library: discovery, analysis, resolution, search text, pe
 
     // Audition loading reads the same files (decode and rate conversion for playback).
     {
-        sv::engine::ClipLoader loader;
+        // What the callbacks use is declared before the loader, so it outlives them: a request still loading when
+        // the block ends calls back inside ~ClipLoader. Declared after it, the mutex was destroyed first, and on
+        // macOS that call aborted the test ("mutex lock failed: Invalid argument", run 20, job 152278893955).
         std::mutex lm; std::condition_variable lcv; int done = 0;
+        sv::engine::ClipLoader loader;
         for (auto& [rel, h] : fx.hashes)
             if (rel.find (".wav") != std::string::npos && rel.find ("corrupt") == std::string::npos && rel.find (".hidden") == std::string::npos)
                 loader.request (std::hash<std::string>{} (rel) & 0xffff, fx.root / rel, 48000, [&] (sv::engine::ClipPtr, std::string) { std::lock_guard<std::mutex> l (lm); ++done; lcv.notify_all(); });
@@ -525,4 +533,161 @@ TEST_CASE ("Edits stay responsive while scanning, cancelling and backing up conc
     CHECK (ui->checkIntegrity (true).ok);
     auto backup = sv::db::Database::open (t.path / "backup.sqlite", sv::db::Database::Mode::readOnly);
     CHECK (backup->checkIntegrity (false).ok);
+}
+
+// SV-R26 (Stream A, 14 December 2026): the interface lists the libraries without touching the disk; whether a
+// root is reachable is asked of the disk on a worker (AppModel::checkLibrariesLater). With a slow drive
+// simulated (each root check waits), the listing without the disk takes no time and gives the recorded state;
+// the disk check takes the delay and sees what is there now. (That the app's message thread does not wait is
+// checked by the app's evidence self-test, with the same simulated delay.)
+TEST_CASE ("Libraries are listed without the disk for the interface; the disk check is separate and may be slow (SV-R26)", "[library][volumes]")
+{
+    TempDir dir;
+    const auto here = dir.path / "Drives" / "Here", gone = dir.path / "Drives" / "Gone";
+    writeWav (here / "Kick_01.wav", sine (55, 0.8, 0.2, 8000), 8000, 1);
+    writeWav (gone / "Snare_01.wav", sine (200, 0.8, 0.2, 8000), 8000, 1);
+    auto db = sv::db::openLibraryDatabase (dir.path / "lib.sqlite");
+    lib::registerLibrary (*db, here, "Here");
+    lib::registerLibrary (*db, gone, "Gone");
+    fs::remove_all (gone);                                     // the drive went away; nothing recorded it yet
+    struct Reset { ~Reset() { lib::setRootCheckDelayForTests (0); } } reset;
+    lib::setRootCheckDelayForTests (300);                      // a slow drive: each root check waits 300 ms
+    using Clock = std::chrono::steady_clock;
+    auto ms = [] (Clock::time_point t0) { return std::chrono::duration<double, std::milli> (Clock::now() - t0).count(); };
+
+    auto t0 = Clock::now();
+    const auto recorded = lib::listLibraries (*db, false);
+    const double withoutDisk = ms (t0);
+    REQUIRE (recorded.size() == 2);
+    for (const auto& l : recorded) CHECK (l.online);           // the recorded state: both were online when registered
+    CHECK (withoutDisk < 150.0);                               // no root was checked (one check alone takes 300 ms)
+
+    t0 = Clock::now();
+    const auto checked = lib::listLibraries (*db);
+    const double withDisk = ms (t0);
+    CHECK (withDisk >= 600.0);                                 // two roots, each checked with the delay
+    std::map<std::string, bool> online;
+    for (const auto& l : checked) online[l.name] = l.online;
+    CHECK (online["Here"]);
+    CHECK_FALSE (online["Gone"]);
+    CHECK (lib::rootOnline (here));
+    CHECK_FALSE (lib::rootOnline (gone));
+}
+
+// Stream 1, D-53 (P1-5): the drive holding a library goes away in the middle of a scan. Simulated by moving the
+// library's folder away from inside the scan (the walk's per-file hook, or a worker's decode hook): from then on no
+// path under the library exists, as after an unplugged drive. Not simulated: reads that block or fail with a device
+// error on files already open (that needs a real drive).
+// Required: the scan ends without a crash; no catalogue row is lost or given another identity; nothing is reported
+// missing because the drive was away; the person's own metadata stays; the database passes its integrity check; the
+// next scan says the library is offline; and when the folder is back one scan leaves everything analysed as it was.
+namespace {
+struct AwayFixture
+{
+    TempDir dir;
+    fs::path root = dir.path / "Drive" / "Samples", away = dir.path / "Unplugged", dbFile = dir.path / "data" / "library.sqlite";
+    std::map<std::string, std::string> fileHashes;
+    std::string rows, user;
+    static constexpr int files = 24;
+    AwayFixture()
+    {
+        for (int i = 0; i < files; ++i)
+            writeWav (root / ("Folder" + std::to_string (i % 4)) / ("tone_" + std::to_string (i) + ".wav"), sine (100 + 7 * i, 0.5, 0.4, 44100), 44100, 1);
+        { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, root); }
+        lib::ScanOptions o; o.threads = 2;
+        { lib::Scanner s (dbFile, o); s.start(); s.wait(); }
+        auto db = sv::db::openLibraryDatabase (dbFile);
+        REQUIRE (db->scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'analysed'") == files);
+        db->exec ("INSERT INTO sample_user (sample_id, rating, favourite, notes, updated_at) SELECT id, 4, 1, 'mine', '2026-12-22T00:00:00.000Z' FROM sample_files WHERE id % 3 = 0"
+                  " ON CONFLICT (sample_id) DO UPDATE SET rating = 4, favourite = 1, notes = 'mine'");
+        rows = identities (*db);
+        user = userRows (*db);
+        for (auto& e : fs::recursive_directory_iterator (root)) if (e.is_regular_file()) fileHashes[sv::relativeUtf8 (e.path(), root)] = hashOf (e.path());
+        REQUIRE ((int) fileHashes.size() == files);
+    }
+    static std::string hashOf (const fs::path& p) { std::ifstream in (p, std::ios::binary); std::ostringstream o; o << in.rdbuf(); return sv::sha256Hex (o.str()); }
+    static std::string list (sv::db::Database& db, const char* sql)
+    {
+        std::string out;
+        auto st = db.prepare (sql);
+        while (st.step()) out += st.text (0) + "\n";
+        return out;
+    }
+    static std::string identities (sv::db::Database& db) { return list (db, "SELECT id || '|' || uuid || '|' || rel_path || '|' || hex(content_hash) FROM sample_files ORDER BY id"); }
+    static std::string userRows (sv::db::Database& db) { return list (db, "SELECT sample_id || '|' || COALESCE(rating, '') || '|' || favourite || '|' || COALESCE(notes, '') FROM sample_user ORDER BY sample_id"); }
+    void goAway() { fs::rename (root.parent_path(), away); }
+    void comeBack() { fs::rename (away, root.parent_path()); }
+
+    /** After the scan the drive left in the middle of, then while it is away, then when it is back. */
+    void requireRecovers (const std::string& scanError)
+    {
+        lib::ScanOptions o; o.threads = 2;
+        {
+            auto db = sv::db::openLibraryDatabase (dbFile);
+            INFO ("the interrupted scan said: " << scanError);
+            INFO ("statuses after it: " << list (*db, "SELECT status || ' ' || count(*) FROM sample_files GROUP BY status ORDER BY status"));
+            CHECK (identities (*db) == rows);                                            // no row lost, none given another identity
+            CHECK (userRows (*db) == user);
+            CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'missing'") == 0);   // away is not missing
+            CHECK (db->checkIntegrity (false).ok);
+        }
+        {
+            lib::Scanner s (dbFile, o); s.start(); s.wait();                             // a scan while it is away
+            CHECK (s.lastError().find ("offline") != std::string::npos);
+            auto db = sv::db::openLibraryDatabase (dbFile);
+            CHECK (db->scalarText ("SELECT state FROM libraries") == "offline");
+            CHECK (identities (*db) == rows);
+            CHECK (userRows (*db) == user);
+            CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'missing'") == 0);
+        }
+        comeBack();
+        {
+            lib::Scanner s (dbFile, o); s.start(); s.wait();                             // and when it is back
+            auto db = sv::db::openLibraryDatabase (dbFile);
+            INFO ("the scan after the return said: " << s.lastError());
+            INFO ("statuses after it: " << list (*db, "SELECT status || ' ' || count(*) FROM sample_files GROUP BY status ORDER BY status"));
+            CHECK (db->scalarText ("SELECT state FROM libraries") != "offline");
+            CHECK (db->scalarInt ("SELECT count(*) FROM sample_files WHERE status = 'analysed'") == files);
+            CHECK (db->scalarInt ("SELECT count(*) FROM sample_files") == files);
+            CHECK (identities (*db) == rows);
+            CHECK (userRows (*db) == user);
+            CHECK (db->checkIntegrity (false).ok);
+        }
+        std::map<std::string, std::string> now;
+        for (auto& e : fs::recursive_directory_iterator (root)) if (e.is_regular_file()) now[sv::relativeUtf8 (e.path(), root)] = hashOf (e.path());
+        CHECK (now == fileHashes);                                                       // no audio file touched
+    }
+};
+} // namespace
+
+TEST_CASE ("A library whose drive goes away while its folders are being walked: nothing lost or reported missing, offline at the next scan, whole again when it is back (D-53)", "[library][scan][volume]")
+{
+#if defined(_WIN32)
+    SKIP ("Windows does not let a folder be moved while files in it are open; this simulation needs that");
+#endif
+    AwayFixture fx;
+    std::atomic<int> found { 0 };
+    lib::ScanOptions o; o.threads = 2; o.full = true;
+    o.onFileFoundForTests = [&] { if (++found == 6) fx.goAway(); };
+    std::string error;
+    { lib::Scanner s (fx.dbFile, o); s.start(); s.wait(); error = s.lastError(); }
+    REQUIRE (found >= 6);
+    REQUIRE_FALSE (fs::exists (fx.root));
+    fx.requireRecovers (error);
+}
+
+TEST_CASE ("A library whose drive goes away while its files are being analysed: nothing lost or reported missing, offline at the next scan, whole again when it is back (D-53)", "[library][scan][volume]")
+{
+#if defined(_WIN32)
+    SKIP ("Windows does not let a folder be moved while files in it are open; this simulation needs that");
+#endif
+    AwayFixture fx;
+    std::atomic<int> decoded { 0 };
+    lib::ScanOptions o; o.threads = 2; o.full = true;
+    o.decodedFramesForTests = [&] (float*, std::int64_t, int) { if (++decoded == 6) fx.goAway(); };
+    std::string error;
+    { lib::Scanner s (fx.dbFile, o); s.start(); s.wait(); error = s.lastError(); }
+    REQUIRE (decoded >= 6);
+    REQUIRE_FALSE (fs::exists (fx.root));
+    fx.requireRecovers (error);
 }

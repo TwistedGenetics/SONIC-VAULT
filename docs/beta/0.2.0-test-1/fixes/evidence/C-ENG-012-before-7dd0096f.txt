@@ -1,0 +1,216 @@
+terminate called without an active exception
+Filters: "*SV-ENG-012*"
+Randomness seeded to: 1700390174
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+sv_tests_before is a Catch2 v3.8.1 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+SV-ENG-012: a file whose analysis cannot be stored is left as it was and named;
+            the others are analysed, and a later scan takes it up again
+-------------------------------------------------------------------------------
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:774
+...............................................................................
+
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:774: FAILED:
+due to a fatal error condition:
+  SIGABRT - Abort (abnormal termination) signal
+
+===============================================================================
+test cases: 1 | 1 failed
+assertions: 1 | 1 failed
+
+Filters: "*SV-ENG-012*"
+Randomness seeded to: 1700390174
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+sv_tests_before is a Catch2 v3.8.1 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+SV-ENG-012: a file whose analysis cannot be stored is left as it was and named;
+            the others are analysed, and a later scan takes it up again
+-------------------------------------------------------------------------------
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:774
+...............................................................................
+
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:781: FAILED:
+  CHECK( inChild ([&] { return scanTo (4, file, {}, 1); }) == scanEnded )
+with expansion:
+  1006 (0x3ee) == 0
+
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:785: FAILED:
+  CHECK( count ("SELECT count(*) FROM sample_files WHERE status = 'analysed'") == 39 )
+with expansion:
+  0 == 39
+
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:788: FAILED:
+  CHECK( count ("SELECT count(*) FROM scan_jobs WHERE state = 'completed' AND files_analysed = 39 AND files_failed = 1") == 1 )
+with expansion:
+  0 == 1
+
+terminate called without an active exception
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:788: FAILED:
+  {Unknown expression after the reported line}
+due to a fatal error condition:
+  SIGABRT - Abort (abnormal termination) signal
+
+===============================================================================
+test cases: 1 | 1 failed
+assertions: 8 | 4 passed | 4 failed
+
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:796: FAILED:
+  CHECK( inChild ([&] { return scanTo (4, file, {}, 1); }) == scanEnded )
+with expansion:
+  1006 (0x3ee) == 0
+
+terminate called without an active exception
+-------------------------------------------------------------------------------
+SV-ENG-012: the disk full, failing or read-only in the middle of a scan ends
+            the scan with a message, not the app, also when it is paused or
+            cancelled; the next scan finishes
+-------------------------------------------------------------------------------
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:803
+...............................................................................
+
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:803: FAILED:
+  {Unknown expression after the reported line}
+due to a fatal error condition:
+  code := 13
+  run := 0
+  SIGABRT - Abort (abnormal termination) signal
+
+===============================================================================
+test cases:  2 | 2 failed
+assertions: 14 | 9 passed | 5 failed
+
+-------------------------------------------------------------------------------
+SV-ENG-012: the disk full, failing or read-only in the middle of a scan ends
+            the scan with a message, not the app, also when it is paused or
+            cancelled; the next scan finishes
+-------------------------------------------------------------------------------
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:803
+...............................................................................
+
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:821: FAILED:
+  CHECK( inChild ([&] { svtest::FaultVfs faults (isTest, writes * 6 / 10, code); lib::ScanOptions o; o.threads = 2; lib::Scanner s (file, o); s.start(); if (run >= 3) { while (s.running() && s.progress().analysed < 20) std::this_thread::sleep_for (std::chrono::milliseconds (1)); s.pause(); std::this_thread::sleep_for (std::chrono::milliseconds (40 * (run - 2))); if (run % 2 == 1) s.resume(); else s.cancel(); } s.wait(); const int state = s.progress().state; if (run >= 3 && run % 2 == 0) return state == 5 || state == 6 ? scanEnded : 10 + state; if (state != 6) return 10 + state; if (s.lastError().empty()) return 20; if (s.progress().analysed < 1 || s.progress().analysed >= 160) return 22; return s.progress().metadataFailed == 0 ? scanEnded : 21; }) == scanEnded )
+with expansion:
+  1006 (0x3ee) == 0
+with messages:
+  code := 13
+  run := 0
+
+terminate called without an active exception
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:821: FAILED:
+  {Unknown expression after the reported line}
+due to a fatal error condition:
+  code := 778 (0x30a)
+  run := 1
+  SIGABRT - Abort (abnormal termination) signal
+
+===============================================================================
+test cases:  2 |  0 passed | 2 failed
+assertions: 18 | 12 passed | 6 failed
+
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:821: FAILED:
+  CHECK( inChild ([&] { svtest::FaultVfs faults (isTest, writes * 6 / 10, code); lib::ScanOptions o; o.threads = 2; lib::Scanner s (file, o); s.start(); if (run >= 3) { while (s.running() && s.progress().analysed < 20) std::this_thread::sleep_for (std::chrono::milliseconds (1)); s.pause(); std::this_thread::sleep_for (std::chrono::milliseconds (40 * (run - 2))); if (run % 2 == 1) s.resume(); else s.cancel(); } s.wait(); const int state = s.progress().state; if (run >= 3 && run % 2 == 0) return state == 5 || state == 6 ? scanEnded : 10 + state; if (state != 6) return 10 + state; if (s.lastError().empty()) return 20; if (s.progress().analysed < 1 || s.progress().analysed >= 160) return 22; return s.progress().metadataFailed == 0 ? scanEnded : 21; }) == scanEnded )
+with expansion:
+  1006 (0x3ee) == 0
+with messages:
+  code := 778 (0x30a)
+  run := 1
+
+terminate called without an active exception
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:821: FAILED:
+  {Unknown expression after the reported line}
+due to a fatal error condition:
+  code := 8
+  run := 2
+  SIGABRT - Abort (abnormal termination) signal
+
+===============================================================================
+test cases:  2 |  0 passed | 2 failed
+assertions: 22 | 15 passed | 7 failed
+
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:821: FAILED:
+  CHECK( inChild ([&] { svtest::FaultVfs faults (isTest, writes * 6 / 10, code); lib::ScanOptions o; o.threads = 2; lib::Scanner s (file, o); s.start(); if (run >= 3) { while (s.running() && s.progress().analysed < 20) std::this_thread::sleep_for (std::chrono::milliseconds (1)); s.pause(); std::this_thread::sleep_for (std::chrono::milliseconds (40 * (run - 2))); if (run % 2 == 1) s.resume(); else s.cancel(); } s.wait(); const int state = s.progress().state; if (run >= 3 && run % 2 == 0) return state == 5 || state == 6 ? scanEnded : 10 + state; if (state != 6) return 10 + state; if (s.lastError().empty()) return 20; if (s.progress().analysed < 1 || s.progress().analysed >= 160) return 22; return s.progress().metadataFailed == 0 ? scanEnded : 21; }) == scanEnded )
+with expansion:
+  1006 (0x3ee) == 0
+with messages:
+  code := 8
+  run := 2
+
+terminate called without an active exception
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:821: FAILED:
+  {Unknown expression after the reported line}
+due to a fatal error condition:
+  code := 13
+  run := 3
+  SIGABRT - Abort (abnormal termination) signal
+
+===============================================================================
+test cases:  2 |  0 passed | 2 failed
+assertions: 26 | 18 passed | 8 failed
+
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:821: FAILED:
+  CHECK( inChild ([&] { svtest::FaultVfs faults (isTest, writes * 6 / 10, code); lib::ScanOptions o; o.threads = 2; lib::Scanner s (file, o); s.start(); if (run >= 3) { while (s.running() && s.progress().analysed < 20) std::this_thread::sleep_for (std::chrono::milliseconds (1)); s.pause(); std::this_thread::sleep_for (std::chrono::milliseconds (40 * (run - 2))); if (run % 2 == 1) s.resume(); else s.cancel(); } s.wait(); const int state = s.progress().state; if (run >= 3 && run % 2 == 0) return state == 5 || state == 6 ? scanEnded : 10 + state; if (state != 6) return 10 + state; if (s.lastError().empty()) return 20; if (s.progress().analysed < 1 || s.progress().analysed >= 160) return 22; return s.progress().metadataFailed == 0 ? scanEnded : 21; }) == scanEnded )
+with expansion:
+  1006 (0x3ee) == 0
+with messages:
+  code := 13
+  run := 3
+
+terminate called without an active exception
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:821: FAILED:
+  {Unknown expression after the reported line}
+due to a fatal error condition:
+  code := 13
+  run := 5
+  SIGABRT - Abort (abnormal termination) signal
+
+===============================================================================
+test cases:  2 |  0 passed | 2 failed
+assertions: 34 | 25 passed | 9 failed
+
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:821: FAILED:
+  CHECK( inChild ([&] { svtest::FaultVfs faults (isTest, writes * 6 / 10, code); lib::ScanOptions o; o.threads = 2; lib::Scanner s (file, o); s.start(); if (run >= 3) { while (s.running() && s.progress().analysed < 20) std::this_thread::sleep_for (std::chrono::milliseconds (1)); s.pause(); std::this_thread::sleep_for (std::chrono::milliseconds (40 * (run - 2))); if (run % 2 == 1) s.resume(); else s.cancel(); } s.wait(); const int state = s.progress().state; if (run >= 3 && run % 2 == 0) return state == 5 || state == 6 ? scanEnded : 10 + state; if (state != 6) return 10 + state; if (s.lastError().empty()) return 20; if (s.progress().analysed < 1 || s.progress().analysed >= 160) return 22; return s.progress().metadataFailed == 0 ? scanEnded : 21; }) == scanEnded )
+with expansion:
+  1006 (0x3ee) == 0
+with messages:
+  code := 13
+  run := 5
+
+terminate called without an active exception
+-------------------------------------------------------------------------------
+SV-ENG-012: Analyse Selected Samples whose results cannot be stored ends with a
+            message, not the app
+-------------------------------------------------------------------------------
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:849
+...............................................................................
+
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:849: FAILED:
+  {Unknown expression after the reported line}
+due to a fatal error condition:
+  SIGABRT - Abort (abnormal termination) signal
+
+===============================================================================
+test cases:  3 |  0 passed |  3 failed
+assertions: 43 | 33 passed | 10 failed
+
+-------------------------------------------------------------------------------
+SV-ENG-012: Analyse Selected Samples whose results cannot be stored ends with a
+            message, not the app
+-------------------------------------------------------------------------------
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:849
+...............................................................................
+
+/home/claude/sv-wt/int-B/tests/unit/test_owner_findings.cpp:862: FAILED:
+  CHECK( inChild ([&] { return scanTo (6, file, chosen); }) == scanEnded )
+with expansion:
+  1006 (0x3ee) == 0
+
+===============================================================================
+test cases:  3 |  0 passed |  3 failed
+assertions: 45 | 35 passed | 10 failed
+

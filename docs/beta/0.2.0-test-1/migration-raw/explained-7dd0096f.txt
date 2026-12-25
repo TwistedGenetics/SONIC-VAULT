@@ -1,0 +1,21 @@
+FIRST START OF THE NEW BUILD
+analysis_stages, columns changed: {'updated_at': 3038, 'updated_at, version': 6076}
+sample_labels, columns changed: {'updated_at': 6630, 'is_primary, updated_at': 730}
+sample_attributes, columns changed: {'updated_at': 1550, 'confidence, has_conflict, source, updated_at, value_num': 3}
+  changed: 808_Bass_0014_F.wav pitch_class {'value_num': [7.0, 5.0], 'source': ['user_override', 'filename'], 'confidence': [1.0, 0.55], 'has_conflict': [1, 0]}
+  changed: 808_Bass_0006_F.wav pitch_class {'value_num': [7.0, 5.0], 'source': ['user_override', 'filename'], 'confidence': [1.0, 0.55], 'has_conflict': [1, 0]}
+  changed: 808_Bass_0010_F.wav pitch_class {'value_num': [7.0, 5.0], 'source': ['user_override', 'filename'], 'confidence': [1.0, 0.55], 'has_conflict': [1, 0]}
+  gone: Riser FX 03.wav pitch_class 7.0 user_override
+scan_jobs, new (library, state, ended by): [(2, 'failed', 'offline'), (1, 'completed', 'completed')]
+AFTER GOING BACK TO THE OWNER'S BUILD, against the library before the new build
+assertions: 10042 rows before, all still there with the same content: True; 19003 rows added, by source: {'filename': 15947, 'folder': 3030, 'dsp': 26}
+command_journal, added: ['organisation.change']
+saved_queries, added: ['Exact Test123']
+sample_labels, (category, before, after): {('fx.impact', ('filename', 'active', 0), ('filename', 'active', 1)): 19} ; all on files whose Vocal effect the person had rejected: True
+sample_attributes: derived notes before the new build, with the person's root note:
+   ('808_Bass_0006_F.wav', 7.0, 'user_override', None, None)
+   ('808_Bass_0010_F.wav', 7.0, 'user_override', 33.0, '31.0,33.0')
+   ('808_Bass_0014_F.wav', 7.0, 'user_override', 31.0, '31.0')
+   ('808_Bass_01_F.wav', 5.0, 'dsp', 29.0, '29.0')
+   ('Offline 808_Bass_03_D.wav', 2.0, 'dsp', 38.0, '38.0')
+   ('Riser FX 03.wav', 7.0, 'user_override', None, None)

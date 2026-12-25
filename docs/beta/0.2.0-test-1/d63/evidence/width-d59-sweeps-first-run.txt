@@ -1,0 +1,44 @@
+ok    playing, before sweep-short-loop: 44 % of one processor core, the interface's longest wait 28 ms
+ok    sweep-short-loop: 109 % of one processor core, the interface's longest wait 190 ms
+ok    sweep-short-loop: the box is at 0 %, the mouse still down
+ok    sweep-short-loop: 13 renders asked for, 12 heard before the mouse stopped, at most 1 at once
+ok    sweep-short-loop: never more than one render at once
+ok    sweep-short-loop: at least 10 steps are heard on the way
+ok    sweep-short-loop: the interface never waits 250 ms
+ok    sweep-short-loop: the last value is heard 95 ms after the mouse stopped
+ok    playing, before sweep-break: 37 % of one processor core, the interface's longest wait 26 ms
+ok    sweep-break: 106 % of one processor core, the interface's longest wait 233 ms
+ok    sweep-break: the box is at 0 %, the mouse still down
+ok    sweep-break: 11 renders asked for, 10 heard before the mouse stopped, at most 1 at once
+ok    sweep-break: never more than one render at once
+ok    sweep-break: at least 10 steps are heard on the way
+ok    sweep-break: the interface never waits 250 ms
+ok    sweep-break: the last value is heard 80 ms after the mouse stopped
+ok    playing, before sweep-tone: 41 % of one processor core, the interface's longest wait 38 ms
+ok    sweep-tone: 131 % of one processor core, the interface's longest wait 207 ms
+ok    sweep-tone: the box is at 0 %, the mouse still down
+ok    sweep-tone: 7 renders asked for, 6 heard before the mouse stopped, at most 1 at once
+ok    sweep-tone: never more than one render at once
+FAIL  sweep-tone: at least 10 steps are heard on the way
+ok    sweep-tone: the interface never waits 250 ms
+ok    sweep-tone: the last value is heard 135 ms after the mouse stopped
+ok    playing, before sweep-5min: 39 % of one processor core, the interface's longest wait 51 ms
+ok    sweep-5min: 189 % of one processor core, the interface's longest wait 188 ms
+ok    sweep-5min: the box is at 0 %, the mouse still down
+ok    sweep-5min: 1 renders asked for, 0 heard before the mouse stopped, at most 1 at once
+ok    sweep-5min: never more than one render at once
+ok    sweep-5min: the interface never waits 250 ms
+ok    sweep-5min: the last value is heard 4520 ms after the mouse stopped
+PASS sweep-short-loop: 13 steps of the side on the way from 200 to 0 %, longest gap 260 ms; values [200, 197, 190, 171, 161, 148, 137, 118, 108, 87, 66, 45, 20, 0]
+      sweep-short-loop: 0 exchanges change the middle, for 0.0 ms each, by at most 0.0000 = 0 % of its peak 0.300; largest step between two samples 0.0188 (the sound's own: 0.0188); above 5 kHz -129.2 dB (its own: -129.2); elsewhere 7.8e-08
+      sweep-short-loop: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.00000 = 0.0 % of the peak 0.599
+PASS sweep-break: 11 steps of the side on the way from 200 to 0 %, longest gap 430 ms; values [200, 197, 184, 148, 127, 114, 89, 69, 51, 38, 12, 0]
+      sweep-break: 0 exchanges change the middle, for 0.0 ms each, by at most 0.0000 = 0 % of its peak 0.649; largest step between two samples 0.6922 (the sound's own: 0.6922); above 5 kHz -16.6 dB (its own: -16.6); elsewhere 6.0e-08
+      sweep-break: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.00000 = 0.0 % of the peak 0.751
+FAIL sweep-tone: 7 steps of the side on the way from 200 to 0 %, longest gap 440 ms; values [200, 197, 159, 135, 103, 73, 34, 0]
+      sweep-tone: 0 exchanges change the middle, for 0.0 ms each, by at most 0.0000 = 0 % of its peak 0.300; largest step between two samples 0.0188 (the sound's own: 0.0188); above 5 kHz -132.7 dB (its own: -132.7); elsewhere 6.0e-08
+      sweep-tone: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.00000 = 0.0 % of the peak 0.599
+PASS sweep-5min: 2 steps of the side on the way from 200 to 0 %, longest gap 3200 ms; values [200, 197, 0]
+      sweep-5min: 0 exchanges change the middle, for 0.0 ms each, by at most 0.0000 = 0 % of its peak 0.300; largest step between two samples 0.0188 (the sound's own: 0.0188); above 5 kHz -132.7 dB (its own: -132.7); elsewhere 6.0e-08
+      sweep-5min: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.00000 = 0.0 % of the peak 0.599
+6 sweeps, 1 FAIL

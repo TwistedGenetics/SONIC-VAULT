@@ -1,0 +1,4 @@
+[svrun] 00:25:41 waiting for slot (intD-d57probe)
+[svrun] 00:39:20 running (intD-d57probe)
+rc 0
+[svrun] rc=0 in 1s (intD-d57probe)

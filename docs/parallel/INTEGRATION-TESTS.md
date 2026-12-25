@@ -275,3 +275,15 @@ macOS, including the kill inside each migration and the folder-permission case t
 **Step 4 (next):** re-run step 3 with the streams' robust tests; then the integration branch is pushed and run once on
 the full CI matrix (`workflow_dispatch`, including macOS); then the GUI and render-key conformance checks
 (rows "Rendering" and "Organisation and editor GUI" above), and the migration register updated.
+
+## Note on earlier local sanitizer records (22 December 2026, workstream B)
+
+`tools/integration/classify_sanitizer_reports.py` sorted a report as third-party when its frames had paths relative to the build
+folder (`../../app/Main.cpp`), which is how the local builds name them. Shown with a deliberate data race in a small program: the
+script as it was gave "0 with our frames, 1 third-party", the corrected script "1 with our frames". Corrected in `0ecb200b`
+on `integration-work/fix-B2`; the relative form is now read as a path in the tree.
+
+What this means for the earlier records: a line "0 with our frames" is proof only where the third-party count is 0 too. Checked:
+the 43 `classified.txt` files still on the machine (the lead's `int-selftest*`, and the `intA`, `intB`, `int3` and `fixC` runs under
+`/tmp`). Every line in them says 0 and 0, so no report was missed there. Runs whose files are gone cannot be checked again. The CI step
+sorts by its own rule (`/_deps/`) and is not affected.

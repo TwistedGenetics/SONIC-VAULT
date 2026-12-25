@@ -6,3 +6,7 @@ set(SV_COMPANY_NAME      "Twisted Genetics"          CACHE STRING "Developer ide
 set(SV_BUNDLE_ID         "uk.co.twistedgenetics.sonicvault" CACHE STRING "macOS bundle identifier")
 set(SV_DATA_FOLDER_NAME  "SONIC-VAULT"               CACHE STRING "Folder name under Application Support")
 set(SV_EXECUTABLE_NAME   "SonicVault"                CACHE STRING "Executable / bundle file name")
+# The build's name beside its version (D-51: "SONIC-VAULT 0.2.0 Integrated Beta Test 1"): About This Build, What
+# Works in This Build, the disk image's file name and read-me (CI's DMG step reads this line). Not a cache variable,
+# so a build directory configured earlier picks up a new name.
+set(SV_BUILD_NAME        "Integrated Beta Test 1")

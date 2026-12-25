@@ -32,6 +32,7 @@ ClipLoader::~ClipLoader()
 {
     { std::lock_guard<std::mutex> l (m); stopping = true; }
     cv.notify_all();
+    if (const auto seams = seamsForTests; seams && seams->destructionBegun) seams->destructionBegun();
     thread.join();
 }
 
@@ -90,6 +91,10 @@ void ClipLoader::addToCache (const ClipPtr& clip)
 ClipPtr ClipLoader::load (const Job& job, bool isUrgent, std::string& error, bool& handedOver)
 {
     handedOver = false;
+    loadsBegunForTests.fetch_add (1);
+    const auto seams = seamsForTests;   // tests only; null in the app
+    if (seams && seams->loadBegun) seams->loadBegun (job.id);
+    int blocksRead = 0;
     // A newer request makes this load obsolete: the urgent one by generation, a prefetch by any request.
     auto superseded = [&] { return stopping || (isUrgent ? generation.load() != job.generation : urgentWaiting.load()); };
     auto c = std::make_shared<AudioClip>();
@@ -193,6 +198,7 @@ ClipPtr ClipLoader::load (const Job& job, bool isUrgent, std::string& error, boo
         const auto got = reader->read (block.data(), (std::int64_t) std::min<std::int64_t> (chunk, inFrames - consumed));
         if (const int d = readDelayMicrosForTests.load()) std::this_thread::sleep_for (std::chrono::microseconds (d));
         if (got <= 0) break;
+        if (seams && seams->blockRead) seams->blockRead (job.id, ++blocksRead);
         consumed += got;
         feed (block.data(), (int) got, false);
         if (superseded())
@@ -205,7 +211,11 @@ ClipPtr ClipLoader::load (const Job& job, bool isUrgent, std::string& error, boo
     // The file may hold less than its header said; play exactly what it holds.
     const std::int64_t expected = convert ? std::min (outFrames, (std::int64_t) std::ceil ((double) consumed * ratio)) : consumed;
     for (int guard = 0; convert && ready < expected && guard < 1024; ++guard) feed (nullptr, chunk, true);   // flush the filters
-    if (expected < outFrames) c->endFrames.store (expected, std::memory_order_release);
+    if (expected < outFrames)
+    {
+        c->endFrames.store (expected, std::memory_order_release);
+        c->shorterThanHeader = info.frames > 0;       // a length from a bound (MP3) may be longer than the audio: that clip is whole
+    }
     c->fullyLoaded = true;
     c->readyFrames.store (-1, std::memory_order_release);
     c->timing.completedNs = nowNs();
@@ -234,7 +244,7 @@ void ClipLoader::run()
         {
             const bool complete = clip->readyFrames.load() < 0 && (clip->endFrames.load() < 0 || clip->frames() > 0);
             const bool abandoned = isUrgent ? generation.load() != job.generation : false;
-            if (complete && ! abandoned && clip->fullyLoaded) addToCache (clip);
+            if (complete && ! abandoned && clip->fullyLoaded && ! clip->shorterThanHeader) addToCache (clip);
             if (job.cb && ! handedOver && ! abandoned) job.cb (clip, error);
         }
         else if (! error.empty())
@@ -242,6 +252,7 @@ void ClipLoader::run()
             log::warning ("audition: cannot load " + job.file.string() + ": " + error);
             if (job.cb) job.cb (nullptr, error);
         }
+        if (const auto seams = seamsForTests; seams && seams->loadEnded) seams->loadEnded (job.id);   // tests only
     }
 }
 

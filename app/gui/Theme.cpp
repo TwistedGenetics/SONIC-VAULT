@@ -15,7 +15,9 @@ const char* colourNames[] = {
     "base", "panel", "raised", "line", "well", "ink", "ink2", "ink3", "sel", "selInk", "amber", "coral", "violet", "sky", "gold", "focus",
     "tileSelected", "waveTile", "waveMid", "waveOverview", "waveOverviewMid", "waveSelection",
     "chipCategoryBg", "chipCategoryInk", "chipTempoBg", "chipTempoInk", "warnBg", "warnBorder", "warnInk",
-    "badgeInk", "categoryInk", "moduleHeaderInk", "keyWhite", "keyWhiteBorder", "keyBlack", "keyLabel", "knobTrack", "knobCap", "scrollThumb" };
+    "badgeInk", "categoryInk", "moduleHeaderInk", "keyWhite", "keyWhiteBorder", "keyBlack", "keyLabel", "knobTrack", "knobCap", "scrollThumb",
+    "chipGenreBg", "chipGenreInk", "chipNoteBg", "chipNoteInk", "scrim",
+    "dangerBg", "dangerBorder", "dangerInk", "safeBg", "safeBorder", "safeInk", "swatchGreen", "swatchPink", "dropFill", "denyFill" };
 const char* fontNames[] = { "body", "secondary", "label", "brand", "heading", "evidence", "result", "module", "transport" };
 const char* sizeNames[] = {
     "railWidth", "sidebarWidth", "inspectorWidth", "topBarHeight", "rackHeight", "auditionHeight", "gap", "topBarPadding", "topBarGap",
@@ -30,6 +32,7 @@ static_assert (std::size (fontNames) == (size_t) F::count);
 static_assert (std::size (sizeNames) == (size_t) S::count);
 
 std::unique_ptr<Theme> current;
+float previewTextScale = 1.0f;   // owner item 43 preview only (Theme::setTextScaleForPreview)
 std::mutex iconMutex;
 std::map<std::string, std::unique_ptr<juce::Drawable>> iconCache;
 
@@ -97,8 +100,11 @@ juce::Font Theme::fontPx (float px, Weight w) const
 {
     auto tf = typefaces[(size_t) w];
     auto opts = tf != nullptr ? juce::FontOptions().withTypeface (tf) : juce::FontOptions();
-    return juce::Font (opts.withPointHeight (px));
+    return juce::Font (opts.withPointHeight (px * previewTextScale));
 }
+
+void Theme::setTextScaleForPreview (float scale) { previewTextScale = scale > 0 ? scale : 1.0f; }
+float Theme::textScaleForPreview() { return previewTextScale; }
 
 juce::Font Theme::font (F f, Weight w) const { return fontPx (fontSizes[(size_t) f], w); }
 

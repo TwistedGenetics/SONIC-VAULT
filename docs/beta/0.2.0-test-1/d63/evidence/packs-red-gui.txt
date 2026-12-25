@@ -1,0 +1,17 @@
+Red run, 25 December 2026: the new checks of D-63 (stream P) with the old menu and the old chooser.
+Code: eac63a70 with app/gui/Organisation.* and modules/sv_editor/gui/SaveAndAddSection.* of 05ec99c9. Linux, gui build.
+
+--pack-drop-selftest, a display of 1024 x 768 with 1024 x 677 usable: 83 ok, 4 failed
+FAIL  every line of the menu is in the window (669 of 644 px)
+FAIL  every line of the menu is in the window (669 of 644 px)
+FAIL  every line of the menu is in the window (669 of 644 px)
+FAIL  every line of the menu is in the window (669 of 644 px)
+
+sv_editor_gui_gallery: 157 ok, 5 failed
+FAIL  places: that was not the person's doing: the next time it is closed again
+FAIL  places: a click opens it
+FAIL  places: opened by the person it stays open; the folders are as Groups has them
+FAIL  places: and in another editor too
+FAIL  places: closed by the person it stays closed
+
+With the new code: 87 of 87 and 162 of 162.

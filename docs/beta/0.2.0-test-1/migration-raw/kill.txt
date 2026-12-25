@@ -1,0 +1,64 @@
+[svrun] 00:24:42 waiting for slot (intD-d57kill)
+[svrun] 00:38:13 running (intD-d57kill)
+00:38:15 kill -9 with 16 of 3038 names updated
+00:38:15 PASS stopped in the middle
+00:38:15 PASS after kill: schema 14
+00:38:15 PASS after kill: integrity and foreign keys ok
+00:38:24 started, settled after 9.1 s
+00:38:24 quit: exit 0
+00:38:24 PASS killed at 16 of 3038, started again: the same state as an uninterrupted run
+00:38:24 FAIL every value a person set is identical
+00:38:24 scan jobs: [('completed', 4), ('failed', 1)]
+00:38:25 kill -9 with 160 of 3038 names updated
+00:38:25 PASS stopped in the middle
+00:38:25 PASS after kill: schema 14
+00:38:25 PASS after kill: integrity and foreign keys ok
+00:38:34 started, settled after 9.1 s
+00:38:34 quit: exit 0
+00:38:34 PASS killed at 160 of 3038, started again: the same state as an uninterrupted run
+00:38:34 FAIL every value a person set is identical
+00:38:34 scan jobs: [('completed', 4), ('failed', 1)]
+00:38:35 kill -9 with 928 of 3038 names updated
+00:38:35 PASS stopped in the middle
+00:38:35 PASS after kill: schema 14
+00:38:35 PASS after kill: integrity and foreign keys ok
+00:38:45 started, settled after 9.1 s
+00:38:45 quit: exit 0
+00:38:45 PASS killed at 928 of 3038, started again: the same state as an uninterrupted run
+00:38:45 FAIL every value a person set is identical
+00:38:45 scan jobs: [('completed', 4), ('failed', 1)]
+00:38:47 kill -9 with 1840 of 3038 names updated
+00:38:47 PASS stopped in the middle
+00:38:47 PASS after kill: schema 14
+00:38:47 PASS after kill: integrity and foreign keys ok
+00:38:56 started, settled after 9.1 s
+00:38:56 quit: exit 0
+00:38:56 PASS killed at 1840 of 3038, started again: the same state as an uninterrupted run
+00:38:56 FAIL every value a person set is identical
+00:38:56 scan jobs: [('completed', 4), ('failed', 1)]
+00:38:59 kill -9 with 2752 of 3038 names updated
+00:38:59 PASS stopped in the middle
+00:38:59 PASS after kill: schema 14
+00:38:59 PASS after kill: integrity and foreign keys ok
+00:39:08 started, settled after 9.1 s
+00:39:08 quit: exit 0
+00:39:08 PASS killed at 2752 of 3038, started again: the same state as an uninterrupted run
+00:39:08 FAIL every value a person set is identical
+00:39:08 scan jobs: [('completed', 4), ('failed', 1)]
+00:39:11 kill -9 with 3024 of 3038 names updated
+00:39:11 PASS stopped in the middle
+00:39:11 PASS after kill: schema 14
+00:39:11 PASS after kill: integrity and foreign keys ok
+00:39:20 started, settled after 9.1 s
+00:39:20 quit: exit 0
+00:39:20 PASS killed at 3024 of 3038, started again: the same state as an uninterrupted run
+00:39:20 FAIL every value a person set is identical
+00:39:20 scan jobs: [('completed', 4), ('failed', 1)]
+00:39:20 kill: 6 failed
+  FAILED every value a person set is identical
+  FAILED every value a person set is identical
+  FAILED every value a person set is identical
+  FAILED every value a person set is identical
+  FAILED every value a person set is identical
+  FAILED every value a person set is identical
+[svrun] rc=1 in 67s (intD-d57kill)

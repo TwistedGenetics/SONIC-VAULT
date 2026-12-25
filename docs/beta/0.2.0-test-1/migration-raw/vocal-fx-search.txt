@@ -1,0 +1,20 @@
+joined: My samples/09 FX/Bulk/Impact FX_0156.wav
+joined: My samples/09 FX/Bulk/Impact FX_0216.wav
+joined: My samples/09 FX/Bulk/Impact FX_0276.wav
+joined: My samples/09 FX/Bulk/Impact FX_0680.wav
+joined: My samples/09 FX/Bulk/Impact FX_0824.wav
+joined: My samples/09 FX/Bulk/Impact FX_1032.wav
+joined: My samples/09 FX/Bulk/Impact FX_1068.wav
+joined: My samples/09 FX/Bulk/Impact FX_1080.wav
+joined: My samples/09 FX/Bulk/Impact FX_1220.wav
+joined: My samples/09 FX/Bulk/Impact FX_1300.wav
+joined: My samples/09 FX/Bulk/Impact FX_1468.wav
+joined: My samples/09 FX/Bulk/Impact FX_1480.wav
+joined: My samples/09 FX/Bulk/Impact FX_1496.wav
+joined: My samples/09 FX/Bulk/Impact FX_1680.wav
+joined: My samples/09 FX/Bulk/Impact FX_2380.wav
+joined: My samples/09 FX/Bulk/Impact FX_2440.wav
+joined: My samples/09 FX/Bulk/Impact FX_2596.wav
+joined: My samples/09 FX/Bulk/Impact FX_2788.wav
+joined: My samples/09 FX/Bulk/Impact FX_2804.wav
+left:   Old drive/FX/Offline FX_06.wav

@@ -3,6 +3,9 @@
 #include <map>
 #include "sv/library/Stages.h"
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <thread>
 #include <cctype>
 #include "sv/db/Database.h"
 #include "sv/platform/Platform.h"
@@ -104,7 +107,17 @@ std::int64_t registerLibrary (db::Database& db, const fs::path& rootIn, const st
     return id;
 }
 
-std::vector<LibraryRow> listLibraries (db::Database& db)
+namespace { std::atomic<int> rootCheckDelayMs { 0 }; }
+void setRootCheckDelayForTests (int milliseconds) { rootCheckDelayMs = std::max (0, milliseconds); }
+
+bool rootOnline (const fs::path& root)
+{
+    if (const int delay = rootCheckDelayMs.load(); delay > 0) std::this_thread::sleep_for (std::chrono::milliseconds (delay));
+    std::error_code ec;
+    return fs::is_directory (root, ec);
+}
+
+std::vector<LibraryRow> listLibraries (db::Database& db, bool checkDisk)
 {
     std::vector<LibraryRow> out;
     auto st = db.prepare ("SELECT l.id, l.uuid, l.name, l.state, v.last_mount_path, l.root_rel_path, l.colour, l.purpose, l.enabled "
@@ -118,8 +131,7 @@ std::vector<LibraryRow> listLibraries (db::Database& db)
         r.colour = st.optText (6);
         r.purpose = st.text (7);
         r.enabled = st.int32 (8) != 0;
-        std::error_code ec;
-        r.online = fs::is_directory (r.root, ec);
+        r.online = checkDisk ? rootOnline (r.root) : r.state != "offline";
         out.push_back (std::move (r));
     }
     return out;
@@ -347,6 +359,7 @@ void removeLibrary (db::Database& db, std::int64_t id, const std::filesystem::pa
     }
     // Only the index is removed. No file on disk is touched (I-1).
     db::Transaction t (db);
+    db::keepIdsBack (db, db::KeptIds::samples);     // SV-ENG-005: no later file gets the id of one removed here
     db.prepare ("DELETE FROM sample_files WHERE library_id = ?1").bind (1, id).exec();     // features, evidence, tags cascade
     db.prepare ("DELETE FROM libraries WHERE id = ?1").bind (1, id).exec();                // folders, scan jobs cascade
     t.commit();

@@ -1,0 +1,13 @@
+near-duplicate/0.2-proto fresh set F2 (seed 602), run once through svrun.sh in the Linux cloud workspace (2 vCPU, GCC 13.3, RelWithDebInfo)
+commit 26340fffeaf349e12dd5d272ba38aeea8c1747dd at 2026-12-15T06:06:21Z
+== F2 (service bench, seed 602) 06:08:19
+Filters: "bench: the similarity service on a generated library"
+generator seed 602, 1000 files
+frozen near-duplicate/0.2-proto minRatio 0.70 slack 0.15 s, all: 1199 pairs, 475 variants (precision 0.396), recall 1.000
+frozen near-duplicate/0.2-proto minRatio 0.70 slack 0.15 s, high confidence: 991 pairs, 475 variants (precision 0.479), recall 1.000
+near-duplicate/0.1-proto, high confidence only: 1492 pairs, precision 0.318, recall 1.000
+near-duplicate suggestions on this generated set (one-shot saws and noise; not real-world accuracy): 1922 pairs suggested, 475 of them variants of one sound (precision 0.247); 475 of 475 variant pairs suggested (recall 1.000)
+service on 1000 generated files (1000 decoded audio): scan 18.8 s (1 thread); indexing 36.1 s wall, 36.1 s working, 36.1 ms per decoded audio; 19856 fingerprint comparisons; 1922 near pairs in 262 groups; cache 8.4 KiB per item (main file only)
+queries on the worker's connection, every sample once: findSimilar (k 20, rows) p50 0.85 ms p95 1.04 ms; duplicatesOf p50 0.22 ms p95 0.63 ms
+===============================================================================
+All tests passed (1005 assertions in 1 test case)

@@ -25,6 +25,9 @@ public:
     void setVolume (float volume);
     bool middleC4 (bool fallback) const;
     void setMiddleC4 (bool c4);
+    /** Stream 2 (similarity): the "experimental near-duplicate suggestions" switch, once the user has set it. */
+    bool experimentalNearDuplicates (bool fallback) const;
+    void setExperimentalNearDuplicates (bool on);
     /** List columns, waveform row size and rack waveform (SV-R17). Defaults reproduce the approved design. */
     BrowserPrefs browserPrefs() const;
     void setBrowserPrefs (const BrowserPrefs& prefs);
@@ -37,6 +40,12 @@ public:
     /** Interface size: 1.0, 1.15, 1.3 or 1.5 (SV-R17). */
     float interfaceScale() const;
     void setInterfaceScale (float scale);
+    /** D-61: sample editors open in windows of their own even where the main window has room. */
+    bool editorInWindow() const;
+    void setEditorInWindow (bool own);
+    /** Where the person put an editor's own window last; empty: never moved. */
+    juce::Rectangle<int> editorWindowPlace() const;
+    void setEditorWindowPlace (juce::Rectangle<int> place);
     void save();
 
 private:

@@ -1,0 +1,37 @@
+[svrun] 22:53:04 running (sizes)
+1024x768x24 save-add rc=0
+1024x768x24 editor rc=0
+1024x768x24 integration rc=0
+0 check(s) failed
+NOT TESTED  43 b: this display is smaller than the editor's layout at 100 % (display 1024 x 768, scale 1.000000)
+ok    43 b: at 115 % every visible control is inside the window (1220 x 748)
+editor fixes: 0 check(s) failed
+0 check(s) failed
+not run: the display is 1024 x 768, this needs 1528 points of width and 788 of height: a window of its own opens beside the folder lists
+the editor covers the folder on this display: moved aside from 0,40 to 190,40
+at 150 %: main window 683 x 512, editor in its own window 813 x 499 at 0,27, scale 1.000
+0 check(s) failed of 82; 1 not run on this display
+ok lines: 82 159 122
+1512x982x24 save-add rc=0
+1512x982x24 editor rc=0
+1512x982x24 integration rc=0
+0 check(s) failed
+ok    43 b: at 115 % every visible control is inside the window (1360 x 843)
+editor fixes: 0 check(s) failed
+0 check(s) failed
+not run: the display is 1512 x 982, this needs 1528 points of width and 788 of height: a window of its own opens beside the folder lists
+at 150 %: main window 1008 x 655, editor in its own window 904 x 625 at 104,29, scale 1.112
+0 check(s) failed of 82; 1 not run on this display
+ok lines: 82 160 122
+1920x1200x24 save-add rc=0
+1920x1200x24 editor rc=0
+1920x1200x24 integration rc=0
+0 check(s) failed
+ok    43 b: at 115 % every visible control is inside the window (1670 x 1003)
+editor fixes: 0 check(s) failed
+0 check(s) failed
+at 150 %: main window 1280 x 780, editor in its own window 1148 x 763 at 132,37, scale 1.412
+0 check(s) failed of 82
+ok lines: 82 160 122
+[svrun] rc=0 in 136s (sizes)
+SIZESDONE

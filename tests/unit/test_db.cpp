@@ -4,6 +4,8 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <sqlite3.h>
+#include <string>
 
 namespace fs = std::filesystem;
 
@@ -87,6 +89,23 @@ TEST_CASE ("A database with a tampered migration record is refused", "[db]")
     CHECK_THROWS_AS (sv::db::openLibraryDatabase (file), sv::db::Error);
 }
 
+TEST_CASE ("The pinned SQLite has the WAL-reset fix: 3.51.3 or later (KI-73)", "[db][sqlite]")
+{
+    // KI-73: SQLite 3.7.0 to 3.51.2 can corrupt a WAL database when two connections in separate threads write or
+    // checkpoint at the same instant (sqlite.org wal.html section 11; fixed in walCheckpoint, 3.51.3). Sonic Vault's
+    // interface, scanner and idle-checkpoint connections match that pattern, so a build with the pinned amalgamation
+    // must never link an affected release. This does not reproduce the race (a timing race); it stops a pin back into
+    // the affected range. Backports to 3.44.6 and 3.50.7 also carry the fix and are refused here too (not verified).
+    // A build with the system SQLite (SV_USE_SYSTEM_SQLITE: local development only, KI-17) is skipped, never passed.
+    INFO ("linked SQLite " << sqlite3_libversion() << ", " << sqlite3_sourceid());
+#if defined(SQLITE_ENABLE_STAT4)   // defined for the pinned amalgamation's target only (third_party/CMakeLists.txt)
+    CHECK (sqlite3_libversion_number() >= 3051003);
+    CHECK (std::string (SQLITE_VERSION) == sqlite3_libversion());   // the header compiled against is the library linked
+#else
+    SKIP ("the system SQLite " << sqlite3_libversion() << " is linked (local development only, KI-17); CI checks the pinned amalgamation");
+#endif
+}
+
 TEST_CASE ("A database newer than this build is refused", "[db]")
 {
     TempDir t;
@@ -161,4 +180,37 @@ TEST_CASE ("The build contains every migration script in schema/, and its schema
     TempDir t;
     auto db = sv::db::openLibraryDatabase (t.path / "library.sqlite");
     CHECK (sv::db::schemaVersion (*db) == highest);
+}
+
+TEST_CASE ("The interface's connection never runs a WAL checkpoint in its commits; a background connection does (D-42, SV-R26)", "[db]")
+{
+    // A checkpoint syncs the WAL, copies its pages into the database file and syncs that, inside the
+    // COMMIT that triggers it. The interface's connection must never do that work in its writes
+    // (setInteractive). Measured: the frames left in the WAL after 1,200 one-page commits, read by a
+    // passive checkpoint from a second connection. Automatic checkpoints (every 1,000 frames) let the
+    // WAL restart, so fewer than 1,000 remain; with none, every frame is still there.
+    TempDir t;
+    const auto file = t.path / "library.sqlite";
+    { auto db = sv::db::openLibraryDatabase (file); }
+    auto framesLeft = [&] (bool interactive)
+    {
+        auto w = sv::db::Database::open (file);
+        if (interactive) w->setInteractive();
+        w->exec ("CREATE TABLE IF NOT EXISTS d42_frames (k INTEGER PRIMARY KEY, v BLOB)");
+        w->exec ("PRAGMA wal_checkpoint(TRUNCATE)");                   // start from an empty WAL
+        for (int i = 0; i < 1200; ++i)
+        {
+            sv::db::Transaction tx (*w);
+            w->exec ("INSERT OR REPLACE INTO d42_frames (k, v) VALUES (1, randomblob(100))");
+            tx.commit();
+        }
+        auto other = sv::db::Database::open (file);
+        auto st = other->prepare ("PRAGMA wal_checkpoint(PASSIVE)");   // columns: busy, frames in the WAL, frames checkpointed
+        REQUIRE (st.step());
+        return st.int64 (1);
+    };
+    const auto interfaceFrames = framesLeft (true), backgroundFrames = framesLeft (false);
+    INFO ("frames left in the WAL: interface connection " << interfaceFrames << ", background connection " << backgroundFrames);
+    CHECK (interfaceFrames >= 1200);         // no commit of the interface's checkpointed
+    CHECK (backgroundFrames < 1000);         // control: the same commits on a background connection did
 }

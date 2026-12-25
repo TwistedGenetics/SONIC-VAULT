@@ -16,6 +16,14 @@
 #include <set>
 #include <iterator>
 #include <fstream>
+#include "FaultVfs.h"
+#include <csignal>
+#if ! defined(_WIN32)
+ #include <sys/resource.h>
+ #include <sys/stat.h>
+ #include <sys/wait.h>
+ #include <unistd.h>
+#endif
 
 using namespace svtest;
 namespace lib = sv::library;
@@ -630,7 +638,12 @@ int countRows (const fs::path& f, const std::string& sql) { auto d = sv::db::Dat
 
 TEST_CASE ("Migration 0008 adds only its table, with a backup first, from every released schema, and changes nothing that was there (SV-R44)", "[upgrade][migration]")
 {
-    REQUIRE (currentSchema() == 8);
+    // Independent of later built-in migrations (0009 onwards): 0008 is applied on its own, by migrating to
+    // version 8 explicitly, and what it adds is asserted exactly. The whole chain to the newest schema is
+    // tested below ("Every released schema (2 to 7) upgrades through every built-in migration ...").
+    const auto& builtin = sv::db::builtinMigrations();
+    REQUIRE (std::any_of (builtin.begin(), builtin.end(), [] (const sv::db::Migration& m) { return m.version == 8; }));
+    REQUIRE (currentSchema() >= 8);
     for (const auto& f : kReleased)
     {
         DYNAMIC_SECTION ("schema " << f.schema << " (" << f.file << ")")
@@ -688,8 +701,19 @@ TEST_CASE ("A failure inside migration 0008 leaves the library file exactly as i
         CHECK (countRows (file, "SELECT count(*) FROM sqlite_master WHERE name = 'library_links'") == 0);
         CHECK_FALSE (fs::is_empty (dir.path / "data" / "backups"));               // backed up before trying
         { auto raw = sv::db::Database::open (file); raw->exec ("DROP INDEX idx_library_links_volume"); }
-        auto db = sv::db::openLibraryDatabase (file);                            // the cause gone: it upgrades
-        CHECK (sv::db::schemaVersion (*db) == 8);
+        {
+            // The cause gone, 0008 applies (to version 8 explicitly) and adds exactly its objects.
+            auto db = sv::db::Database::open (file);
+            const auto before = snapshot (*db);
+            const auto to8 = sv::db::migrate (*db, dir.path / "data" / "backups", 8);
+            CHECK (to8.fromVersion == 7);
+            CHECK (to8.toVersion == 8);
+            CHECK (snapshot (*db, k0008Objects) == before);
+            CHECK (db->scalarInt ("SELECT count(*) FROM sqlite_master WHERE name IN ('library_links', 'idx_library_links_volume')") == 2);
+            CHECK (db->scalarInt ("SELECT count(*) FROM sample_user WHERE sample_id = 13 AND rating = 5") == 1);
+        }
+        auto db = sv::db::openLibraryDatabase (file);                            // then the app's open: the newest schema
+        CHECK (sv::db::schemaVersion (*db) == currentSchema());
         CHECK (db->scalarInt ("SELECT count(*) FROM sample_user WHERE sample_id = 13 AND rating = 5") == 1);
     }
 
@@ -722,8 +746,17 @@ TEST_CASE ("A failure inside migration 0008 leaves the library file exactly as i
             fs::remove (fs::path (file.string() + "-wal"));
             fs::remove (fs::path (file.string() + "-shm"));
             fs::copy_file (backup, file);
-            auto db = sv::db::openLibraryDatabase (file);
-            CHECK (sv::db::schemaVersion (*db) == 8);
+            {
+                auto db = sv::db::Database::open (file);                            // to version 8 explicitly
+                const auto to8 = sv::db::migrate (*db, file.parent_path() / "backups", 8);
+                CHECK (to8.fromVersion == f.schema);
+                CHECK (to8.toVersion == 8);
+                CHECK (db->scalarInt ("SELECT count(*) FROM sqlite_master WHERE name IN ('library_links', 'idx_library_links_volume')") == 2);
+                CHECK (db->scalarText ("SELECT notes FROM sample_user WHERE sample_id = 6") == "play out at 174");
+                CHECK (db->scalarInt ("SELECT count(*) FROM collection_items") == 3);
+            }
+            auto db = sv::db::openLibraryDatabase (file);                           // then the app's open: the newest schema
+            CHECK (sv::db::schemaVersion (*db) == currentSchema());
             CHECK (db->scalarText ("SELECT notes FROM sample_user WHERE sample_id = 6") == "play out at 174");
             CHECK (db->scalarInt ("SELECT count(*) FROM collection_items") == 3);
         }
@@ -736,27 +769,498 @@ TEST_CASE ("A failure inside migration 0008 leaves the library file exactly as i
         { auto ro = sv::db::Database::open (file, sv::db::Database::Mode::readOnly); before = snapshot (*ro); }
         sv::db::MigrationReport r;
         { auto db = sv::db::openLibraryDatabase (file, &r); db->exec ("DELETE FROM sample_user WHERE sample_id = 13"); }   // a change after upgrading
+        CHECK (r.fromVersion == 7);
+        CHECK (r.toVersion == currentSchema());
         REQUIRE (r.backup);
         fs::remove (file);
         fs::remove (fs::path (file.string() + "-wal"));
         fs::remove (fs::path (file.string() + "-shm"));
         fs::copy_file (*r.backup, file);
         { auto ro = sv::db::Database::open (file, sv::db::Database::Mode::readOnly); CHECK (sv::db::schemaVersion (*ro) == 7); CHECK (snapshot (*ro) == before); }
-        auto db = sv::db::openLibraryDatabase (file);
-        CHECK (sv::db::schemaVersion (*db) == 8);
+        {
+            auto db = sv::db::Database::open (file);                                // to version 8 explicitly: exactly 0008's objects
+            CHECK (sv::db::migrate (*db, file.parent_path() / "backups", 8).toVersion == 8);
+            CHECK (snapshot (*db, k0008Objects) == before);
+        }
+        auto db = sv::db::openLibraryDatabase (file);                               // then the app's open: the newest schema
+        CHECK (sv::db::schemaVersion (*db) == currentSchema());
         CHECK (db->scalarText ("SELECT notes FROM sample_user WHERE sample_id = 13") == "found through an alias");
     }
 
-    SECTION ("a library from a newer build (schema 9, as the organisation migration will make it) is refused and not changed")
+    SECTION ("a library from a newer build (one schema above the newest this build has) is refused and not changed")
     {
         const auto file = copyFixture (dir.path / "data", schema7);
         { auto db = sv::db::openLibraryDatabase (file); }
-        { auto raw = sv::db::Database::open (file); raw->exec ("INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (9, '0009_future', 'x', 'now')"); raw->exec ("PRAGMA wal_checkpoint(TRUNCATE)"); }
+        const int newer = sv::db::builtinMigrations().back().version + 1;
+        { auto raw = sv::db::Database::open (file); raw->exec ("INSERT INTO schema_migrations (version, name, checksum, applied_at) VALUES (" + std::to_string (newer) + ", 'future', 'x', 'now')"); raw->exec ("PRAGMA wal_checkpoint(TRUNCATE)"); }
         const auto bytes = fileSha (file);
         const auto backups = std::distance (fs::directory_iterator (file.parent_path() / "backups"), fs::directory_iterator());
         try { sv::db::openLibraryDatabase (file); FAIL ("a newer library was opened"); }
-        catch (const std::exception& e) { CHECK (std::string (e.what()).find ("newer than this build (8)") != std::string::npos); }
+        catch (const std::exception& e)
+        {
+            INFO (e.what());
+            CHECK (std::string (e.what()).find ("schema version " + std::to_string (newer) + ", newer than this build (" + std::to_string (currentSchema()) + ")") != std::string::npos);
+        }
         CHECK (fileSha (file) == bytes);
         CHECK (std::distance (fs::directory_iterator (file.parent_path() / "backups"), fs::directory_iterator()) == backups);
     }
+}
+
+// ================================================================================================
+// The whole chain (the lead's rehearsal 2, 14 December 2026): every released schema upgrades through
+// every migration this build has, to the newest, as the app opens it. Written so it holds as later
+// migrations are added (0009 to 0012 and after): it names no version but the fixtures' own.
+// ================================================================================================
+namespace {
+
+/** The rows a person made, in the columns every schema from `minSchema` on has. Later migrations may add
+    columns or rebuild a table; they must leave these values as they were. */
+struct UserTable { int minSchema; const char* table; const char* columns; const char* where; };
+const UserTable kUserTables[] = {
+    { 2, "sample_user", "sample_id,rating,favourite,colour,notes,licence_note,updated_at", "" },
+    { 2, "tags", "id,name,colour", "" },
+    { 2, "sample_tags", "sample_id,tag_id,source,confidence", "" },
+    { 2, "sample_attributes", "sample_id,attr_key,value_text,value_num,value_state,source,confidence,locked,has_conflict,updated_at", "source LIKE 'user%' OR locked = 1" },
+    { 2, "sample_labels", "sample_id,taxon_id,state,source,confidence,is_primary,locked,updated_at", "source LIKE 'user%' OR locked = 1" },
+    { 2, "collection_nodes", "id,uuid,parent_id,kind,name,description,colour,icon_id,collapsed,sort_key,tempo_bpm,key_text,created_at,updated_at,trashed_at", "" },
+    { 2, "collection_items", "id,node_id,item_kind,sample_id,virtual_id,sort_key,display_name,added_at", "" },
+    { 2, "virtual_samples", "id,uuid,source_sample_id,recipe_id,name,variation_of_id,out_duration_ms,out_root_midi,out_bpm,out_channels,rating,favourite,colour,notes,created_at,updated_at,trashed_at", "" },
+    { 2, "recipes", "id,hash,schema_version,render_version,json,created_at", "" },
+    { 2, "saved_queries", "id,node_id,name,query_json,created_at,updated_at", "" },
+    { 2, "libraries", "id,uuid,name,root_rel_path,monitor_changes,colour", "" },
+    { 2, "folders", "id,colour,icon_id,collapsed", "" },
+    { 3, "sample_files", "id,content_type_user", "content_type_user IS NOT NULL" },
+    { 5, "warning_acknowledgements", "id,sample_id,warning,verdict,measured_with,finding,source_fingerprint,acknowledged_at,ended_at,end_reason", "" },
+};
+
+/** Those rows, as text (every value quoted, so NULL and '' differ), table by table, sorted. */
+std::map<std::string, std::string> userRows (sv::db::Database& db, int schema)
+{
+    std::map<std::string, std::string> out;
+    for (const auto& u : kUserTables)
+    {
+        if (schema < u.minSchema) continue;
+        std::string expr, column;
+        for (const char* c = u.columns;; ++c)
+        {
+            if (*c == ',' || *c == 0)
+            {
+                expr += (expr.empty() ? "" : " || '|' || ") + std::string ("quote(\"") + column + "\")";
+                column.clear();
+                if (*c == 0) break;
+            }
+            else column += *c;
+        }
+        const std::string where = *u.where ? std::string (" WHERE ") + u.where : std::string();
+        std::vector<std::string> rows;
+        auto st = db.prepare ("SELECT " + expr + " FROM \"" + u.table + "\"" + where);
+        while (st.step()) rows.push_back (st.text (0));
+        std::sort (rows.begin(), rows.end());
+        std::string all = std::to_string (rows.size()) + " rows\n";
+        for (auto& r : rows) all += r + "\n";
+        out[u.table + where] = all;
+    }
+    return out;
+}
+
+} // namespace
+
+TEST_CASE ("Every released schema (2 to 7) upgrades through every built-in migration to the newest: backup first, integrity and foreign keys clean, your rows unchanged (SV-R22, SV-R44)", "[upgrade][migration]")
+{
+    const int latest = currentSchema();
+    std::string everyVersion;
+    for (const auto& m : sv::db::builtinMigrations()) everyVersion += (everyVersion.empty() ? "" : ",") + std::to_string (m.version);
+    for (const auto& f : kReleased)
+    {
+        DYNAMIC_SECTION ("schema " << f.schema << " (" << f.file << ") to " << latest)
+        {
+            TempDir dir;
+            const auto file = copyFixture (dir.path / "data", f);
+            std::map<std::string, std::string> before, yours;
+            {
+                auto ro = sv::db::Database::open (file, sv::db::Database::Mode::readOnly);
+                REQUIRE (sv::db::schemaVersion (*ro) == f.schema);
+                before = snapshot (*ro);
+                yours = userRows (*ro, f.schema);
+                // The fixtures carry user data (the schema 2 one gets it from fixture_user_data.sql), so
+                // "unchanged" compares something.
+                CHECK (ro->scalarInt ("SELECT count(*) FROM sample_user") > 0);
+                CHECK (ro->scalarInt ("SELECT count(*) FROM sample_attributes WHERE source LIKE 'user%' OR locked = 1") > 0);
+                CHECK (ro->scalarInt ("SELECT count(*) FROM collection_items") > 0);
+            }
+            sv::db::MigrationReport r;
+            auto db = sv::db::openLibraryDatabase (file, &r);                   // the app's open: every migration it lacks
+            CHECK (r.fromVersion == f.schema);
+            CHECK (r.toVersion == latest);
+            CHECK (db->scalarText ("SELECT group_concat(version) FROM (SELECT version FROM schema_migrations ORDER BY version)") == everyVersion);
+            // The backup was made first: it is the library exactly as it was, at its own schema.
+            REQUIRE (r.backup);
+            CHECK (sv::pathToUtf8 (r.backup->filename()).find ("-v" + std::to_string (f.schema) + "-") != std::string::npos);
+            {
+                auto b = sv::db::Database::open (*r.backup, sv::db::Database::Mode::readOnly);
+                CHECK (sv::db::schemaVersion (*b) == f.schema);
+                CHECK (snapshot (*b) == before);
+            }
+            CHECK (db->scalarText ("PRAGMA integrity_check") == "ok");
+            CHECK (db->scalarInt ("SELECT count(*) FROM pragma_integrity_check") == 1);
+            CHECK (db->scalarInt ("SELECT count(*) FROM pragma_foreign_key_check") == 0);
+            CHECK (userRows (*db, f.schema) == yours);
+        }
+    }
+}
+
+// ================================================================================================
+// D-52/D-53 P0 (Stream 1): an existing library cannot be damaged by a migration.
+//
+// The runner (sv_db Migrations.cpp, migrate): refuses a newer or altered library before anything; copies the library to
+// backups/<name>-v<N>-<time>.sqlite first; applies every pending script in ONE transaction; checks foreign keys; commits.
+// These tests interrupt it in the ways a real machine does (the process killed inside each migration, the backup
+// impossible, the disk full or failing at every single write of the database, a read-only volume) and prove each time:
+// the library file is byte for byte what it was, or is the fully upgraded library; never something between; and the
+// backup, when one was made, is the library as it was. The schema-7 fixture is the released Phase 1 schema.
+// ================================================================================================
+namespace {
+
+const ReleasedFixture& schema7Fixture() { return kReleased[5]; }
+
+std::vector<fs::path> backupsIn (const fs::path& dataDir)
+{
+    std::vector<fs::path> out;
+    std::error_code ec;
+    if (fs::is_directory (dataDir / "backups", ec))
+        for (auto& e : fs::directory_iterator (dataDir / "backups")) out.push_back (e.path());
+    std::sort (out.begin(), out.end());
+    return out;
+}
+
+/** What the library was, before anything: its bytes, every row of every table, and the person's rows. */
+struct Before
+{
+    std::string bytes;
+    std::map<std::string, std::string> all, yours;
+    explicit Before (const fs::path& file)
+    {
+        bytes = fileSha (file);
+        auto ro = sv::db::Database::open (file, sv::db::Database::Mode::readOnly);
+        all = snapshot (*ro);
+        yours = userRows (*ro, 7);
+    }
+};
+
+/** The library is exactly what it was: the same bytes, schema 7, every row, integrity clean (read without writing). */
+void requireUntouched (const fs::path& file, const Before& b)
+{
+    CHECK (fileSha (file) == b.bytes);
+    auto ro = sv::db::Database::open (file, sv::db::Database::Mode::readOnly);
+    CHECK (ro->scalarInt ("SELECT max(version) FROM schema_migrations") == 7);
+    CHECK (snapshot (*ro) == b.all);
+    CHECK (ro->checkIntegrity (false).ok);
+}
+
+/** The library opens with this build afterwards and is the fully upgraded library, with the person's rows as they were. */
+void requireUpgrades (const fs::path& file, const Before& b)
+{
+    auto db = sv::db::openLibraryDatabase (file);
+    CHECK (db->scalarInt ("SELECT max(version) FROM schema_migrations") == currentSchema());
+    CHECK (db->checkIntegrity (false).ok);
+    CHECK (userRows (*db, 7) == b.yours);
+}
+
+/** Every backup present is a whole schema-7 library with every row the original had. */
+void requireBackupsAreTheLibrary (const fs::path& dataDir, const Before& b, std::size_t atLeast)
+{
+    const auto backups = backupsIn (dataDir);
+    CHECK (backups.size() >= atLeast);
+    for (const auto& f : backups)
+    {
+        INFO ("backup " << f.filename().string());
+        auto ro = sv::db::Database::open (f, sv::db::Database::Mode::readOnly);
+        CHECK (ro->scalarInt ("SELECT max(version) FROM schema_migrations") == 7);
+        CHECK (ro->checkIntegrity (false).ok);
+        CHECK (snapshot (*ro) == b.all);
+    }
+}
+
+} // namespace
+
+#if ! defined(_WIN32)
+TEST_CASE ("Migration safety: the process killed inside any migration leaves the schema-7 library byte for byte as it was, with its backup; the next start upgrades it (D-53)", "[upgrade][migration][safety]")
+{
+    // SIGKILL in a child process, inside the migration transaction, straight after each script from 8 to the newest has
+    // run: no destructor, no rollback, no close. What is on disk is what a power cut at that moment leaves.
+    for (int at = 8; at <= currentSchema(); ++at)
+    {
+        DYNAMIC_SECTION ("killed after the script of migration " << at << " ran, before the commit")
+        {
+            TempDir dir;
+            const auto file = copyFixture (dir.path / "data", schema7Fixture());
+            const Before before (file);
+            const pid_t pid = fork();
+            REQUIRE (pid >= 0);
+            if (pid == 0)
+            {
+                sv::db::setMigrationHookForTests ([at] (int v) { if (v == at) kill (getpid(), SIGKILL); });
+                try { auto db = sv::db::openLibraryDatabase (file); } catch (...) {}
+                _exit (3);   // not reached when the hook fired
+            }
+            int status = 0;
+            REQUIRE (waitpid (pid, &status, 0) == pid);
+            REQUIRE (WIFSIGNALED (status));
+            REQUIRE (WTERMSIG (status) == SIGKILL);
+
+            // 1. The library's own file: the same bytes. (The interrupted transaction is only in the -wal file beside it,
+            //    never committed.) Read without writing: schema 7, every row, integrity clean.
+            requireUntouched (file, before);
+            // 2. The backup made before the first script: the whole library as it was.
+            requireBackupsAreTheLibrary (dir.path / "data", before, 1);
+            // 3. The next start upgrades it completely, with your rows unchanged.
+            requireUpgrades (file, before);
+        }
+    }
+}
+
+TEST_CASE ("Migration safety: a disk too full for the backup stops the upgrade before the library is touched; no partial backup is left (D-53)", "[upgrade][migration][safety]")
+{
+    // A real limit from the system, in a child process: no file may grow past 64 KiB (RLIMIT_FSIZE; the write fails with
+    // EFBIG, as ENOSPC would). The backup of the 500 KiB library cannot be written.
+    TempDir dir;
+    const auto file = copyFixture (dir.path / "data", schema7Fixture());
+    const Before before (file);
+    const pid_t pid = fork();
+    REQUIRE (pid >= 0);
+    if (pid == 0)
+    {
+        signal (SIGXFSZ, SIG_IGN);
+        rlimit lim { 64 * 1024, 64 * 1024 };
+        if (setrlimit (RLIMIT_FSIZE, &lim) != 0) _exit (4);
+        int code = 5;                                           // 5: the upgrade went through (it must not)
+        try { auto db = sv::db::openLibraryDatabase (file); }
+        catch (const std::exception&) { code = 0; }             // refused with an error
+        _exit (code);
+    }
+    int status = 0;
+    REQUIRE (waitpid (pid, &status, 0) == pid);
+    REQUIRE (WIFEXITED (status));
+    CHECK (WEXITSTATUS (status) == 0);
+    requireUntouched (file, before);
+    for (const auto& b : backupsIn (dir.path / "data"))
+    {
+        // Whatever is in the backups folder must be a whole library: a cut-off file there would be taken for a backup.
+        INFO ("left in backups: " << b.filename().string() << ", " << fs::file_size (b) << " bytes");
+        auto ro = sv::db::Database::open (b, sv::db::Database::Mode::readOnly);
+        CHECK (ro->checkIntegrity (false).ok);
+        CHECK (snapshot (*ro) == before.all);
+    }
+    requireUpgrades (file, before);                             // with room again, it upgrades
+}
+#endif
+
+TEST_CASE ("Migration safety: when the backup cannot be made, nothing is migrated and the library is byte for byte as it was (D-53)", "[upgrade][migration][safety]")
+{
+    TempDir dir;
+    const auto file = copyFixture (dir.path / "data", schema7Fixture());
+    const Before before (file);
+
+    SECTION ("the backups folder cannot be created (a file is in its place)")
+    {
+        { std::ofstream (dir.path / "data" / "backups") << "not a folder"; }
+        CHECK_THROWS (sv::db::openLibraryDatabase (file));
+        requireUntouched (file, before);
+        fs::remove (dir.path / "data" / "backups");
+        requireUpgrades (file, before);
+    }
+    SECTION ("the backup's first write fails: disk full")
+    {
+        {
+            FaultVfs full ([] (const std::string& name) { return name.find ("backups") != std::string::npos; }, 1, SQLITE_FULL);
+            CHECK_THROWS (sv::db::openLibraryDatabase (file));
+            CHECK (full.failed() >= 1);
+        }
+        requireUntouched (file, before);
+        for (const auto& b : backupsIn (dir.path / "data"))
+        {
+            INFO ("left in backups: " << b.filename().string() << ", " << fs::file_size (b) << " bytes");
+            auto ro = sv::db::Database::open (b, sv::db::Database::Mode::readOnly);
+            CHECK (snapshot (*ro) == before.all);               // nothing cut off may be left looking like a backup
+        }
+        requireUpgrades (file, before);
+    }
+    SECTION ("the backup fails half-way: a device error after 40 writes")
+    {
+        {
+            FaultVfs failing ([] (const std::string& name) { return name.find ("backups") != std::string::npos; }, 41, SQLITE_IOERR_WRITE);
+            CHECK_THROWS (sv::db::openLibraryDatabase (file));
+            CHECK (failing.failed() >= 1);
+        }
+        requireUntouched (file, before);
+        for (const auto& b : backupsIn (dir.path / "data"))
+        {
+            INFO ("left in backups: " << b.filename().string() << ", " << fs::file_size (b) << " bytes");
+            auto ro = sv::db::Database::open (b, sv::db::Database::Mode::readOnly);
+            CHECK (snapshot (*ro) == before.all);
+        }
+        requireUpgrades (file, before);
+    }
+}
+
+TEST_CASE ("Migration safety: the disk full or failing at any write of the library during the upgrade leaves it as it was or fully upgraded, never between (D-53)", "[upgrade][migration][safety]")
+{
+    // The same upgrade again and again, each time with the library's own files (the database and its -wal) failing from
+    // one write later: write 1, write 2, ... until an upgrade needs fewer writes than that and goes through. After each
+    // attempt the library is read back with the ordinary file system.
+    const auto ownFiles = [] (const std::string& name) { return name.find ("backups") == std::string::npos && name.find ("library.sqlite") != std::string::npos; };
+    for (const int error : { SQLITE_FULL, SQLITE_IOERR_WRITE })
+    {
+        DYNAMIC_SECTION ((error == SQLITE_FULL ? "disk full" : "device error") << " at each write in turn")
+        {
+            long attempts = 0, refused = 0, completed = 0, writesOfACleanUpgrade = -1;
+            for (long failFrom = 1; failFrom < 100000; ++failFrom)
+            {
+                TempDir dir;
+                const auto file = copyFixture (dir.path / "data", schema7Fixture());
+                const Before before (file);
+                bool threw = false;
+                long failedWrites = 0, writes = 0;
+                {
+                    FaultVfs fault (ownFiles, failFrom, error);
+                    try { auto db = sv::db::openLibraryDatabase (file); }
+                    catch (const std::exception&) { threw = true; }
+                    failedWrites = fault.failed();
+                    writes = fault.writes();
+                }
+                ++attempts;
+                INFO ("failing from write " << failFrom << " (" << writes << " writes attempted, " << failedWrites << " failed)");
+                // Read back without the fault: schema 7 with every row as it was, or the newest schema with your rows.
+                int version = 0;
+                {
+                    auto ro = sv::db::Database::open (file, sv::db::Database::Mode::readOnly);
+                    version = (int) ro->scalarInt ("SELECT max(version) FROM schema_migrations");
+                    REQUIRE ((version == 7 || version == currentSchema()));
+                    REQUIRE (ro->checkIntegrity (false).ok);
+                    if (version == 7) REQUIRE (snapshot (*ro) == before.all);
+                    else              REQUIRE (userRows (*ro, 7) == before.yours);
+                }
+                requireBackupsAreTheLibrary (dir.path / "data", before, 1);
+                if (version == 7) { ++refused; REQUIRE (threw); }
+                else ++completed;
+                if (failedWrites == 0) { REQUIRE_FALSE (threw); REQUIRE (version == currentSchema()); writesOfACleanUpgrade = writes; break; }
+                // With the disk working again, the library opens and is fully upgraded, your rows unchanged.
+                auto db = sv::db::openLibraryDatabase (file);
+                REQUIRE (db->scalarInt ("SELECT max(version) FROM schema_migrations") == currentSchema());
+                REQUIRE (userRows (*db, 7) == before.yours);
+            }
+            WARN ((error == SQLITE_FULL ? "disk full" : "device error") << ": " << attempts << " upgrades attempted, failing from write 1 to " << attempts
+                  << "; " << refused << " left the library at schema 7 with every row unchanged, " << completed
+                  << " ended fully upgraded; a clean upgrade writes " << writesOfACleanUpgrade << " times to the library's files");
+            CHECK (writesOfACleanUpgrade > 0);
+            CHECK (refused > 0);
+        }
+    }
+}
+
+TEST_CASE ("Migration safety: a library on a read-only volume is refused and not changed: every write refused at SQLite's file layer (D-53)", "[upgrade][migration][safety]")
+{
+    TempDir dir;
+    const auto file = copyFixture (dir.path / "data", schema7Fixture());
+    const Before before (file);
+    {
+        FaultVfs readOnly ([&] (const std::string& name) { return name.find (dir.path.filename().string()) != std::string::npos; }, 1, SQLITE_READONLY);
+        CHECK_THROWS (sv::db::openLibraryDatabase (file));
+        CHECK (readOnly.failed() >= 1);
+    }
+    requireUntouched (file, before);
+    requireUpgrades (file, before);
+}
+
+#if ! defined(_WIN32)
+TEST_CASE ("Migration safety: a library in a folder this user may not write to is refused and not changed: the system's own refusal (D-53)", "[upgrade][migration][safety]")
+{
+    TempDir dir;
+    const auto file = copyFixture (dir.path / "data", schema7Fixture());
+    const Before before (file);
+    {
+        const auto data = dir.path / "data";
+        chmod (file.c_str(), 0444);
+        chmod (data.c_str(), 0555);
+        struct Restore { fs::path d, f; ~Restore() { chmod (d.c_str(), 0755); chmod (f.c_str(), 0644); } } restore { data, file };
+        if (access (data.c_str(), W_OK) == 0)
+            SKIP ("this user may write anywhere (the tests run as root here): the system refuses nothing; the simulated section covers the path");
+        CHECK_THROWS (sv::db::openLibraryDatabase (file));
+        chmod (data.c_str(), 0755); chmod (file.c_str(), 0644);
+        requireUntouched (file, before);
+        requireUpgrades (file, before);
+    }
+}
+#endif
+
+TEST_CASE ("Migration safety: a library whose recorded migrations are not this build's is refused and not changed (D-53)", "[upgrade][migration][safety]")
+{
+    TempDir dir;
+    const auto file = copyFixture (dir.path / "data", schema7Fixture());
+    { auto raw = sv::db::Database::open (file); raw->exec ("UPDATE schema_migrations SET checksum = 'altered' WHERE version = 6"); raw->exec ("PRAGMA wal_checkpoint(TRUNCATE)"); }
+    const auto bytes = fileSha (file);
+    try { sv::db::openLibraryDatabase (file); FAIL ("an altered library was opened"); }
+    catch (const std::exception& e) { CHECK (std::string (e.what()).find ("does not match this build") != std::string::npos); }
+    CHECK (fileSha (file) == bytes);
+    CHECK (backupsIn (dir.path / "data").empty());      // refused before anything, the backup included
+}
+
+// The runner reads the backup back before it migrates (ADR-0034). Two things are shown: reading it back writes nothing
+// (the backup is byte for byte the copy SQLite's backup interface makes of that library, and no -wal or -shm file is
+// left beside it), and a backup that does not pass stops the upgrade with the library untouched.
+TEST_CASE ("Migration safety: reading the backup back before migrating writes nothing to it and leaves no file beside it (ADR-0034)", "[upgrade][migration][safety]")
+{
+    TempDir dir;
+    const auto file = copyFixture (dir.path / "data", schema7Fixture());
+    { auto raw = sv::db::Database::open (file); raw->exec ("PRAGMA wal_checkpoint(TRUNCATE)"); }
+    // The copy the backup interface makes of this library, made here by the test and never read back.
+    const auto reference = dir.path / "reference" / "copy.sqlite";
+    { auto raw = sv::db::Database::open (file); raw->backupTo (reference); }
+    const auto referenceBytes = fileSha (reference);
+    const Before before (file);
+
+    { auto db = sv::db::openLibraryDatabase (file); CHECK (sv::db::schemaVersion (*db) == currentSchema()); }
+    const auto made = backupsIn (dir.path / "data");
+    REQUIRE (made.size() == 1);                                   // the backup alone: no -wal, no -shm, no -journal
+    CHECK (made[0].extension() == ".sqlite");
+    CHECK (fileSha (made[0]) == referenceBytes);                  // read back, and still exactly what was written
+    requireBackupsAreTheLibrary (dir.path / "data", before, 1);
+}
+
+TEST_CASE ("Migration safety: a backup that does not pass its check stops the upgrade; the library is byte for byte as it was and the backup is removed (ADR-0034)", "[upgrade][migration][safety]")
+{
+    // A library with a damaged page (an index of sample_files overwritten in the file, as a failing drive leaves one).
+    // SQLite's backup interface copies pages without reading into them, so the backup is made, and is damaged in the same
+    // place: the read-back's integrity check finds it. Nothing is migrated on top of a library whose backup is not sound.
+    TempDir dir;
+    const auto file = copyFixture (dir.path / "data", schema7Fixture());
+    std::int64_t page = 0, pageSize = 0;
+    {
+        auto raw = sv::db::Database::open (file);
+        raw->exec ("PRAGMA wal_checkpoint(TRUNCATE)");
+        page = raw->scalarInt ("SELECT rootpage FROM sqlite_master WHERE type = 'index' AND tbl_name = 'sample_files' AND rootpage > 1 ORDER BY rootpage DESC LIMIT 1");
+        pageSize = raw->scalarInt ("PRAGMA page_size");
+    }
+    REQUIRE (page > 1);
+    REQUIRE (pageSize >= 512);
+    for (const char* side : { "-wal", "-shm" }) { std::error_code ec; fs::remove (fs::path (file.string() + side), ec); }
+    {
+        std::fstream f (file, std::ios::in | std::ios::out | std::ios::binary);
+        REQUIRE (f.good());
+        f.seekp ((std::streamoff) ((page - 1) * pageSize));
+        const std::string junk ((std::size_t) pageSize, '\x5A');
+        f.write (junk.data(), (std::streamsize) junk.size());
+        REQUIRE (f.good());
+    }
+    const auto bytes = fileSha (file);
+    std::string said;
+    try { sv::db::openLibraryDatabase (file); FAIL ("a library whose backup fails its check was upgraded"); }
+    catch (const std::exception& e) { said = e.what(); }
+    INFO ("the refusal: " << said);
+    CHECK (said.find ("could not be verified") != std::string::npos);
+    CHECK (said.find ("nothing was changed") != std::string::npos);
+    CHECK (fileSha (file) == bytes);                              // the library: not one byte
+    CHECK (backupsIn (dir.path / "data").empty());                // no file with a backup's name that is not a sound backup
+    auto ro = sv::db::Database::open (file, sv::db::Database::Mode::readOnly);
+    CHECK (ro->scalarInt ("SELECT max(version) FROM schema_migrations") == 7);
 }

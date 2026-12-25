@@ -1,0 +1,112 @@
+2026-12-23T22:54:33.420Z [info] scan started (incremental): libraries added
+2026-12-23T22:54:34.575Z [info] scan finished: libraries added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 33.3 ms, p95 33.6 ms, max 33.6 ms over 33 ticks; 0 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+the editor's area in a window of 1720 x 1040: 1410 x 844
+ok    a double-click on an original edits it inside the main window
+ok    both folder lists stay in view; the sample lists lie under the editor
+ok    it is a new edit of the original; with nothing edited there is nothing to save
+rendered save-add-1-opened.png
+ok    the pitch box dragged up by 24 pixels: +3 semitones
+ok    End dragged to bar 3: the sound is cropped to 120776 of 240000 frames
+ok    a name is typed; without a folder the button says "Save as new sample"
+ok    a click on "Add to" opens the list with the keyboard on its search field
+rendered save-add-2-places-empty.png
+ok    Next Track / Breaks is chosen as a new folder; nothing is made or saved yet
+rendered save-add-3-place-chosen.png
+ok    Save & Add: the edited sample is in Next Track / Breaks: Saved “Amen 2 bars up 3” in Next Track › Breaks.
+ok    the editor names the version above the waveform, and nothing is unsaved
+ok    the next name is free, and a number that belongs to the name stays: Amen 2 bars up 3 2
+rendered save-add-4-saved.png
+ok    Undo takes the folder and the reference away; the edit is still here, unsaved
+ok    Redo in the main window brings them back
+ok    the editor follows what is undone and redone in the main window
+ok    (the folder's row is in view)
+ok    the tile dragged onto the folder saves and adds a second version (2 items)
+ok    the two are independent: the first keeps its recipe
+rendered save-add-5-dragged.png
+ok    (the divider's row is in view)
+ok    the tile on a divider: the folder's name is asked for, and nothing is made or saved yet
+ok    (Cancel)
+ok    Cancel leaves nothing behind: no folder, no saved version, no step to undo
+ok    (the divider's row is in view)
+ok    (Create and add)
+ok    the folder is made in the divider with the new version in it
+ok    one Undo takes back folder, version and reference
+ok    one Redo brings all three back
+ok    docked: two MIDI notes sound, each at its velocity
+ok    docked: a computer key plays
+ok    docked: Command-E does not open what is selected behind the editor
+ok    docked: Command-Z takes back the editor's last edit and nothing in the folders
+ok    "Separate window" gives the editor a window; the lists are back
+ok    the choice is kept for the next editor
+ok    "Main window" puts it back beside the folders
+in a window 1512 wide: folder lists 230, editor 1220 x 804
+ok    in a window 1512 wide the folder lists become narrower and the editor stays beside them
+rendered save-add-5b-narrow-lists.png
+ok    the main window made smaller than the editor's smallest layout: the editor has its own window, with its edits
+ok    the folder lists have their width back (248)
+ok    a window of its own opens beside the folder lists where the display has room
+ok    on a display 1728 wide it is clear of them; on one 1440 wide it is as narrow as it can be, at the right edge, over 90 points of them
+ok    in its own window: the folder used last is offered, the button waits
+ok    in its own window: Save & Add adds one
+ok    in its own window: Undo takes it back
+ok    (the folder's row is not under the editor's window)
+ok    from its own window the tile is dragged onto a folder in the main window
+ok    (taken back)
+ok    at 1920 x 1170 the editor is docked beside folder lists of their own width
+rendered save-add-size-1920.png
+ok    a folder chosen behind the editor: it says that the lists show it when the editor is closed
+at 150 %: main window 1280 x 780, editor in its own window 1148 x 763 at 132,37, scale 1.412
+ok    at an interface size of 150 % it is docked only where it fits
+ok    and has its whole layout wherever it is
+rendered save-add-size-1920-at-150.png
+ok    (an unsaved edit, docked)
+ok    quitting with an unsaved edit asks
+ok    Cancel keeps the app and the editor
+ok    saved into the folder used last, which was offered
+ok    "Show it there": the editor closes, the folder shows below, the new sample is chosen
+rendered save-add-6-shown.png
+ok    an original dragged from the library lies beside the edited versions
+ok    after a restart a double-click on the edited sample opens it with its own recipe
+ok    it is heard processed
+rendered save-add-7-reopened.png
+ok    the original opens as a new edit, with its three versions named
+ok    a click on a version's name opens it in place of the untouched new edit
+ok    the pack holds one original, copied, and three edited samples, rendered
+ok    the pack is written and read back
+exported: 101560 frames, 2 channels, peak 0.593; two bars at +3 semitones: 100908
+ok    the edited sample is written cropped and repitched
+ok    the original in the pack is a copy, byte for byte
+ok    the library's own files are unchanged, byte for byte
+drawn against the exported file: 101560 and 101560 frames, 0 of 1340 columns off by more than a pixel and a half, the worst by 0.50 px
+ok    the drawn waveform of the edited sample has the peaks of its exported file, column by column, both channels
+ok    and is not its original's
+ok    the strip says what it was made from: Edited from Amen_170.wav. The original is never changed. Edit it in the sample editor (⌘E).
+ok    an original keeps the approved line
+rendered save-add-8-edited-waves.png
+ok    a new version shows its own waveform in both lists, and no earlier one comes back (peak 0.593036, now 0.148961)
+ok    a source that is not there: No waveform: its source file is not available
+ok    an edit that cannot be rendered: This edit cannot be drawn: The fade out (226.76 s) is longer than the sound (5.44 s).
+ok    all of it is read in a tile, over 2 lines
+ok    all of it is read in a tile, over 3 lines
+rendered save-add-9-no-waveform.png
+ok    (the source is back, unchanged)
+ok    while something urgent is made, no waveform is rendered
+3,000 edits: 8 rows in view, 8 rendered
+ok    a folder of 3,000 edits renders only what is in view (8 of 8 rows)
+rendered save-add-10-many-edits.png
+scrolled through: 27 rendered in all, 89 dropped, the longest scroll and paint 9.3 ms
+ok    what was scrolled past is dropped, not rendered
+ok    scrolling and painting never hold the message thread for 50 ms (this machine, this build)
+ok    nothing was read or decoded on the message thread
+ok    the folder of 3,000 edits is undone
+ok    5,000 folders in 50 dividers are made
+5,000 folders: the list opens in 16.2 ms
+5,000 folders: a letter typed ("f") 8.3 ms
+5,000 folders: two words ("divider 4777") 8.2 ms
+5,000 folders: a painted frame of the list 1.1 ms
+ok    one of 5,000 folders is found by its divider's word and its own number
+ok    no step of it takes 50 ms (this machine, this build)
+0 check(s) failed of 82

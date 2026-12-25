@@ -13,11 +13,11 @@ namespace sv::db { class Database; }
 
 namespace sv::library {
 
-inline constexpr const char* nameParserVersion = "name-parser/1.4";   // 1.3 (SV-R33, SV-R34): loop words, keys, pitch class; 1.4 (SV-R41): explicit octave evidence always recorded
+inline constexpr const char* nameParserVersion = "name-parser/1.5";   // 1.5 (SV-BETA-009): "FX" alone is a sound effect; 1.3 (SV-R33, SV-R34): loop words, keys, pitch class; 1.4 (SV-R41): explicit octave evidence always recorded
 // Stage versions recorded per file (SV-R22). The parser handles file and folder names in one pass;
 // each has its own version so a change to one is visible on its own.
-inline constexpr const char* filenameRulesVersion = "filename/1.4";   // 1.4 (SV-R41): root note from explicit octave evidence first; octave conflicts
-inline constexpr const char* folderRulesVersion = "folder/1.3";
+inline constexpr const char* filenameRulesVersion = "filename/1.5";   // 1.5 (SV-BETA-009); 1.4 (SV-R41): root note from explicit octave evidence first; octave conflicts
+inline constexpr const char* folderRulesVersion = "folder/1.4";   // 1.4 (SV-BETA-009)
 inline constexpr const char* contentTypeVersion = "content-type/2.2";   // 2.1 (round 6): sample evidence in reference libraries; 2.2 (SV-R33): loop categories, tempo before length
 
 struct Term
@@ -58,6 +58,9 @@ struct Token
 };
 /** Splits on separators, camelCase and letter/digit boundaries, but keeps note tokens (F#1, Gm, Ebm). */
 std::vector<Token> tokenize (std::string_view text, int group = 0);
+/** Whether a word is one for a voice ("vocal", "vox", "choir", "chant" and others). Beside one, "FX" is a Vocal effect, in names
+    (SV-BETA-009) and in searches (SV-ENG-009): this is the one list for both. "mc", "ragga", "hype", "chop" and "phrase" are not in it. */
+bool saysVoice (const std::vector<Token>& tokens);
 
 struct LabelHit { Term term; double confidence = 0; std::string source; std::string matched; };
 struct NumberHit { double value = 0; double confidence = 0; std::string source; };

@@ -348,7 +348,7 @@ TEST_CASE ("Every contract carries a version of the form name/MAJOR.MINOR", "[co
     CHECK (std::string (c::pcmAccessContractVersion) == "pcm-access/1.2");
     CHECK (std::string (c::embeddingContractVersion) == "embedding/1.2");
     CHECK (std::string (c::collectionsContractVersion) == "collections/1.1");
-    CHECK (std::string (c::renderContractVersion) == "render/1.2");
+    CHECK (std::string (c::renderContractVersion) == "render/1.4");
     CHECK (std::string (c::provenanceContractVersion) == "provenance/1.0");
     CHECK (std::string (c::renderCacheContractVersion) == "render-cache/1.0");
     CHECK (std::string (c::organisationBackupContractVersion) == "organisation-backup/1.0");

@@ -1,0 +1,7 @@
+[svrun] 15:27:21 waiting for slot (d59-key13)
+[svrun] 15:41:37 running (d59-key13)
+render contract of the source used: render/1.2
+0 77131387b9b92448c645e414a8ad12fc0eda08bddd269a0b09af14490dcdf7ed
+1 450e14c47132e2c9ee915c5135dccb670b85e11ede2158364533b2c3e6eeb09f
+2 4f4443b6aec301f1e7b84ef2d825d0831c5e62548e43639036a91b8e1493e066
+[svrun] rc=0 in 13s (d59-key13)

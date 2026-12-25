@@ -50,12 +50,20 @@ std::int64_t outdatedMetadataCount (db::Database& db, std::int64_t libraryId = 0
 /** Files whose decode-pass measurements are missing or older than this build's (failures included). */
 std::int64_t outdatedMeasurementCount (db::Database& db, bool withPeaks, std::int64_t libraryId = 0);
 
+/** A file whose names could not be read again, and the reason. */
+struct FailedMetadata { std::int64_t sampleId = 0; std::string path, reason; };
 struct MetadataFilter
 {
     std::int64_t libraryId = 0;   // 0 = all libraries
     std::int64_t sampleId = 0;    // 0 = all files
+    std::vector<std::int64_t> sampleIds;   // when not empty: these files, in this order (sampleId is not used)
     bool force = false;           // redo even files that are current
     bool skipDisabled = true;     // disabled libraries are not processed
+    /** SV-ENG-010: when set (the scan), a file that cannot be updated for a reason of its own (db::belongsToOneRow) is rolled
+        back whole and added here, and the others go on. It stays outdated: it is tried again at the next start, once in each
+        run. Trouble of the whole database is thrown, as is everything when this is not set (an edit must know that it was
+        not made). */
+    std::vector<FailedMetadata>* failed = nullptr;
 };
 /** Metadata-only update (SV-R13, SV-R22): re-parses file and folder names, re-classifies the content
     type and re-resolves labels and attributes from the stored evidence, for files whose metadata

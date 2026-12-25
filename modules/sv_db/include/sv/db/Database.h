@@ -17,13 +17,26 @@ struct sqlite3_stmt;
 
 namespace sv::db {
 
-struct Error : std::runtime_error { using std::runtime_error::runtime_error; };
+struct Error : std::runtime_error
+{
+    using std::runtime_error::runtime_error;
+    Error (const std::string& message, int sqliteCode) : std::runtime_error (message), code (sqliteCode) {}
+    static constexpr int notCompiled = -1;  // the statement does not fit this schema, whatever the values
+    int code = 0;                           // SQLite's primary result code; 0 = not an error of SQLite
+};
+/** Whether an error met while one row's data was written belongs to that row (a constraint, a trigger's refusal, a value that
+    cannot be used), so that the others can go on. False for trouble of the whole database: full, I/O, corrupt, locked,
+    read-only, out of memory, a statement that does not fit the schema, and anything not known to be harmless. */
+bool belongsToOneRow (const std::exception& e);
+
+/** Compiled statements kept for reuse while a Batch is open (see Batch). */
+struct StatementStore;
 
 class Statement
 {
 public:
     Statement() = default;
-    Statement (sqlite3* db, std::string_view sql);
+    Statement (sqlite3* db, std::string_view sql, std::shared_ptr<StatementStore> reuse = {});
     ~Statement();
     Statement (Statement&& o) noexcept;
     Statement& operator= (Statement&& o) noexcept;
@@ -56,8 +69,11 @@ public:
     std::optional<std::string> optText (int col) const { return isNull (col) ? std::nullopt : std::optional<std::string> (text (col)); }
 
 private:
+    void release() noexcept;
     sqlite3* db = nullptr;
     sqlite3_stmt* stmt = nullptr;
+    std::shared_ptr<StatementStore> home;   // where the compiled statement goes back to; none outside a Batch
+    std::string key;                        // the text it is kept under there
 };
 
 struct IntegrityReport
@@ -76,7 +92,7 @@ public:
     ~Database();
 
     void exec (std::string_view sql);
-    Statement prepare (std::string_view sql) { return Statement (db, sql); }
+    Statement prepare (std::string_view sql) { return Statement (db, sql, store); }
     std::int64_t lastInsertId() const;
     int changes() const;
     std::int64_t scalarInt (std::string_view sql, std::int64_t fallback = 0);
@@ -88,6 +104,12 @@ public:
     std::string sqliteVersion() const;
     const std::filesystem::path& path() const { return file; }
     sqlite3* handle() const { return db; }
+    /** Inside a Batch: keeps `row` for `work`, which commit() runs once, on every row kept (each once, in the order first
+        given), after all the other changes and in the same transaction; true. Outside a Batch: false, do it now.
+        For work that only reads what the changes left, such as a sample's search text: SQLite writes the full-text index
+        out before every statement that can abort, so index writes between other writes cost a write-out each. */
+    using RowWork = void (*) (Database&, const std::vector<std::int64_t>&);
+    bool deferInBatch (std::int64_t row, RowWork work);
     /** True while a transaction is open on this connection. */
     bool inTransaction() const;
 
@@ -95,7 +117,8 @@ public:
         wait for the database lock, background transactions (scanner, metadata pass) hold back before
         starting their next transaction, so the interface gets the lock as soon as the current one
         commits instead of being starved by back-to-back background transactions. Waits are still
-        limited to 5 s. */
+        limited to 5 s. Its commits never run a WAL checkpoint (wal_autocheckpoint = 0, D-42): the
+        background connections checkpoint instead. */
     void setInteractive();
     bool isInteractive() const { return interactive; }
 
@@ -104,6 +127,10 @@ private:
     sqlite3* db = nullptr;
     std::filesystem::path file;
     bool interactive = false;
+    friend class Batch;
+    friend class Transaction;
+    std::shared_ptr<StatementStore> store;   // only while a Batch is open
+    bool batchFailed = false;                // a Transaction inside the open Batch was not committed
 };
 
 /** Background writers call this before starting a write transaction: if an interactive connection
@@ -126,7 +153,30 @@ public:
     void commit();
 private:
     Database& db;
-    bool done = false, nested = false;
+    bool done = false, nested = false, partOfBatch = false;
+};
+
+/** One transaction for the same small change made to many rows by functions written for one (edits of several samples,
+    SV-R26). All or nothing: rolls back unless commit() is called. While it is open, on this connection:
+     - prepare() gives back a statement compiled earlier for the same text, when that one is free, instead of compiling it
+       again;
+     - deferInBatch() holds work back to the end;
+     - a Transaction inside it is part of it and makes no savepoint (each savepoint made the full-text index write out
+       what it held, for every sample). So a part cannot be rolled back alone: if one is not committed, commit() of the
+       batch throws and everything is rolled back. Do not use it round code that catches such a failure and goes on, or
+       that leaves a Transaction uncommitted on purpose;
+     - a statement still held when the batch ends is stopped: read its rows before.
+    The SQL that runs, and what it stores, is the same. Must be the outermost transaction (throws otherwise). */
+class Batch
+{
+public:
+    explicit Batch (Database& d);
+    ~Batch();
+    void commit();
+private:
+    void end() noexcept;
+    Database& db;
+    std::unique_ptr<Transaction> whole;
 };
 
 // ---- Schema -------------------------------------------------------------------------------------
@@ -151,6 +201,19 @@ void setMigrationHookForTests (std::function<void (int version)> hook);
 
 /** Inserts the built-in taxonomy (schema/taxonomy.json) when the taxonomy table is empty. */
 int seedTaxonomy (Database& db);
+
+// ---- Row ids that are never given out again (SV-ENG-005, ADR-0036) ---------------------------------------
+/** The tables whose ids are remembered outside the database's foreign keys (the undo histories, open windows): SQLite
+    alone would give the highest id out again once its row is deleted. */
+enum class KeptIds { samples, virtualSamples };
+/** The id for the next row: above every id there is and above the floor in app_meta. Call it inside the transaction that
+    inserts, and insert with that id. For many rows, call it once and count on from it. */
+std::int64_t nextRowId (Database& db, KeptIds table);
+/** Call before deleting rows, in the transaction that deletes them: no id used until now is given out again. */
+void keepIdsBack (Database& db, KeptIds table);
+/** Sets the floors a library does not have yet, from its rows and from the ids the organisation undo history names, so
+    that a removal by an earlier build cannot let an old step meet a new file. Writes only when one is missing. */
+void ensureIdFloors (Database& db);
 
 /** Opens, migrates and seeds — what the app and the CLI call. */
 std::unique_ptr<Database> openLibraryDatabase (const std::filesystem::path& file,

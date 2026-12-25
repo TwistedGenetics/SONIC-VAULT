@@ -1,5 +1,6 @@
 // Round 5: reset, clear and set for your metadata (SV-R24), and warning acknowledgements (SV-R29).
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include "TestSupport.h"
 #include "sv/db/Database.h"
 #include "sv/library/Edits.h"
@@ -7,6 +8,15 @@
 #include "sv/library/Stages.h"
 #include "sv/search/Search.h"
 #include "PitchWarning.h"
+#include "sv/core/Util.h"
+#include <algorithm>
+#include <cstdlib>
+#include "Synthetic.h"
+#include <sqlite3.h>
+#include <chrono>
+#include <cstdio>
+#include <functional>
+#include <map>
 
 using namespace svtest;
 namespace lib = sv::library;
@@ -421,4 +431,411 @@ TEST_CASE ("Edits applied to several samples in one transaction follow the same 
     for (auto id : ids) CHECK (lib::categoryClearedByUser (*F.db, id));
     for (std::size_t i = 0; i < ids.size(); ++i) lib::restoreUserField (*F.db, ids[i], before[i], false);
     for (auto id : ids) CHECK (lib::captureUserField (*F.db, id, "category").mode == lib::UserFieldState::Mode::automatic);
+}
+
+// ---- edits of many samples (SV-BETA-022 follow-up, SV-R26) ------------------------------------------------------
+
+// Where the time of a batch edit goes. Not a test of a limit: hidden, run by name for the record
+// (sv_tests "Batch edit measurement*"). SQLite's own profile gives each statement's count and execution time; what is left
+// of the wall time is compiling statements and C++.
+TEST_CASE ("Batch edit measurement: time per statement for a rating, a tag and a category on many samples, and their undo", "[.][measure][edits]")
+{
+    namespace lib = sv::library;
+    const int n = std::getenv ("SV_BATCH_ROWS") ? std::atoi (std::getenv ("SV_BATCH_ROWS")) : 13012;
+    svtest::TempDir dir;
+    auto db = sv::db::openLibraryDatabase (dir.path / "library.sqlite");
+    db->setInteractive();
+    svault::generateRows (*db, n, 1);
+    std::vector<std::int64_t> ids;
+    { auto st = db->prepare ("SELECT id FROM sample_files ORDER BY id"); while (st.step()) ids.push_back (st.int64 (0)); }
+    const auto bass = db->scalarInt ("SELECT id FROM taxonomy WHERE slug = 'bass'");
+    struct Cost { long long count = 0, ns = 0; };
+    std::map<std::string, Cost> costs;
+    sqlite3_trace_v2 (db->handle(), SQLITE_TRACE_PROFILE, [] (unsigned, void* ctx, void* stmt, void* ns)
+    {
+        auto& c = (*static_cast<std::map<std::string, Cost>*> (ctx))[sqlite3_sql (static_cast<sqlite3_stmt*> (stmt))];
+        ++c.count; c.ns += *static_cast<sqlite3_int64*> (ns);
+        return 0;
+    }, &costs);
+    auto timed = [&] (const char* what, const std::function<void()>& f)
+    {
+        costs.clear();
+        const auto t0 = std::chrono::steady_clock::now();
+        f();
+        const double wall = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
+        std::vector<std::pair<std::string, Cost>> v (costs.begin(), costs.end());
+        std::sort (v.begin(), v.end(), [] (auto& a, auto& b) { return a.second.ns > b.second.ns; });
+        double inSql = 0; long long runs = 0;
+        for (auto& [q, c] : v) { inSql += (double) c.ns / 1e6; runs += c.count; }
+        std::printf ("%s: %.0f ms wall for %d samples; executing SQL %.0f ms in %lld statements; the rest (compiling, C++) %.0f ms\n", what, wall, (int) ids.size(), inSql, runs, wall - inSql);
+        for (std::size_t i = 0; i < v.size() && i < 8; ++i) std::printf ("    %6.0f ms  %7lld x  %.110s\n", (double) v[i].second.ns / 1e6, v[i].second.count, v[i].first.c_str());
+    };
+    auto batch = [&] (const char* what, const std::string& field, const std::function<void (std::int64_t)>& change)
+    {
+        std::vector<lib::UserFieldState> before, after;
+        timed (what, [&]
+        {
+            sv::db::Transaction t (*db);
+            for (auto id : ids) { before.push_back (lib::captureUserField (*db, id, field)); change (id); after.push_back (lib::captureUserField (*db, id, field)); }
+            t.commit();
+        });
+        timed ("  its undo", [&]
+        {
+            sv::db::Transaction t (*db);
+            for (std::size_t i = 0; i < ids.size(); ++i) lib::restoreUserField (*db, ids[i], before[i], false);
+            t.commit();
+        });
+        timed ("  its redo", [&]
+        {
+            sv::db::Transaction t (*db);
+            for (std::size_t i = 0; i < ids.size(); ++i) lib::restoreUserField (*db, ids[i], after[i], false);
+            t.commit();
+        });
+    };
+    auto together = [&] (const char* what, const std::string& field, const std::function<void (std::int64_t)>& change)
+    {
+        std::vector<lib::UserFieldState> before, after;
+        timed (what, [&]
+        {
+            sv::db::Batch t (*db);
+            for (auto id : ids) { before.push_back (lib::captureUserField (*db, id, field)); change (id); after.push_back (lib::captureUserField (*db, id, field)); }
+            t.commit();
+        });
+        timed ("  its undo", [&]
+        {
+            sv::db::Batch t (*db);
+            std::vector<std::pair<std::int64_t, const lib::UserFieldState*>> states;
+            for (std::size_t i = 0; i < ids.size(); ++i) states.emplace_back (ids[i], &before[i]);
+            lib::restoreUserFields (*db, states, false);
+            t.commit();
+        });
+        timed ("  its redo", [&]
+        {
+            sv::db::Batch t (*db);
+            std::vector<std::pair<std::int64_t, const lib::UserFieldState*>> states;
+            for (std::size_t i = 0; i < ids.size(); ++i) states.emplace_back (ids[i], &after[i]);
+            lib::restoreUserFields (*db, states, false);
+            t.commit();
+        });
+    };
+    if (std::getenv ("SV_BATCH_OLD") != nullptr)
+    {
+        batch ("rating", "rating", [&] (std::int64_t id) { lib::setRating (*db, id, 3); });
+        batch ("tag", "tags", [&] (std::int64_t id) { lib::addTag (*db, id, "measured"); });
+        batch ("category", "category", [&] (std::int64_t id) { lib::setUserPrimaryCategory (*db, id, bass); });
+    }
+    together ("batch: rating", "rating", [&] (std::int64_t id) { lib::setRating (*db, id, 3); });
+    together ("batch: tag", "tags", [&] (std::int64_t id) { lib::addTag (*db, id, "measured"); });
+    together ("batch: category", "category", [&] (std::int64_t id) { lib::setUserPrimaryCategory (*db, id, bass); });
+    sqlite3_trace_v2 (db->handle(), 0, nullptr, nullptr);
+}
+
+namespace {
+// The edits of several samples as they were made before db::Batch, copied from commit 199787ca and not to be kept in step
+// with the library: what the present path must give the same result as.
+namespace oldpath {
+void refreshSearchText (sv::db::Database& db, std::int64_t id) { lib::refreshSearchText (db, id); }     // unchanged since
+void note (sv::db::Database& db, std::int64_t id, std::optional<std::int64_t> taxon, const std::string& value, const char* action)
+{
+    db.prepare ("INSERT INTO label_feedback (sample_id, subject, taxon_id, new_value, action, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
+        .bind (1, id).bind (2, "label").bindOpt (3, taxon).bind (4, value).bind (5, action).bind (6, sv::nowIso()).exec();
+}
+const char* const category = "taxon_id IN (SELECT id FROM taxonomy WHERE kind = 'category')";
+void setCategory (sv::db::Database& db, std::int64_t id, std::int64_t taxon)
+{
+    sv::db::Transaction t (db);
+    db.prepare ("DELETE FROM sample_attributes WHERE sample_id = ?1 AND attr_key = 'category'").bind (1, id).exec();
+    db.prepare (std::string ("UPDATE sample_labels SET is_primary = 0, updated_at = ?2 WHERE sample_id = ?1 AND is_primary = 1 AND ") + category).bind (1, id).bind (2, sv::nowIso()).exec();
+    db.prepare ("INSERT INTO sample_labels (sample_id, taxon_id, state, source, confidence, is_primary, locked, updated_at)"
+                " VALUES (?1, ?2, 'active', 'user_override', 1.0, 1, 0, ?3)"
+                " ON CONFLICT (sample_id, taxon_id) DO UPDATE SET state = 'active', source = 'user_override', confidence = 1.0,"
+                " is_primary = 1, updated_at = excluded.updated_at")
+        .bind (1, id).bind (2, taxon).bind (3, sv::nowIso()).exec();
+    note (db, id, taxon, "primary", "override");
+    refreshSearchText (db, id);
+    t.commit();
+}
+void clearCategory (sv::db::Database& db, std::int64_t id)
+{
+    sv::db::Transaction t (db);
+    db.prepare (std::string ("DELETE FROM sample_labels WHERE sample_id = ?1 AND state = 'active' AND ") + category).bind (1, id).exec();
+    db.prepare ("INSERT INTO sample_attributes (sample_id, attr_key, value_num, value_text, value_state, source, confidence, locked, has_conflict, updated_at)"
+                " VALUES (?1, 'category', NULL, NULL, 'not_applicable', 'user_override', 1.0, 0, 0, ?2)"
+                " ON CONFLICT (sample_id, attr_key) DO UPDATE SET value_state = 'not_applicable', source = 'user_override', updated_at = excluded.updated_at")
+        .bind (1, id).bind (2, sv::nowIso()).exec();
+    note (db, id, std::nullopt, "none", "override");
+    refreshSearchText (db, id);
+    t.commit();
+}
+void resetCategory (sv::db::Database& db, std::int64_t id)
+{
+    {
+        sv::db::Transaction t (db);
+        db.prepare ("DELETE FROM sample_attributes WHERE sample_id = ?1 AND attr_key = 'category'").bind (1, id).exec();
+        db.prepare (std::string ("DELETE FROM sample_labels WHERE sample_id = ?1 AND state = 'active' AND (source IN ('user_confirmed','user_override') OR locked = 1) AND ") + category)
+            .bind (1, id).exec();
+        note (db, id, std::nullopt, "automatic", "unlock");
+        t.commit();
+    }
+    lib::MetadataFilter f;                    // one file at a time, as then
+    f.sampleId = id; f.force = true; f.skipDisabled = false;
+    lib::updateMetadata (db, f, false);
+}
+void restore (sv::db::Database& db, std::int64_t id, const lib::UserFieldState& s)
+{
+    if (s.field != "category") { lib::restoreUserField (db, id, s, false); return; }
+    if (s.mode == Mode::manual && s.taxon) setCategory (db, id, *s.taxon);
+    else if (s.mode == Mode::cleared) clearCategory (db, id);
+    else resetCategory (db, id);
+}
+} // namespace oldpath
+
+/** Every row of every table, and every word of the search index with where it stands, without the times of writing. */
+std::map<std::string, std::vector<std::string>> everything (sv::db::Database& db)
+{
+    std::map<std::string, std::vector<std::string>> out;
+    std::vector<std::string> tables;
+    { auto st = db.prepare ("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'sample_fts%' ORDER BY name"); while (st.step()) tables.push_back (st.text (0)); }
+    for (const auto& t : tables)
+    {
+        std::string row;
+        { auto st = db.prepare ("SELECT name FROM pragma_table_info('" + t + "') ORDER BY cid");
+          while (st.step()) { const auto c = st.text (0); if (c.size() > 3 && c.substr (c.size() - 3) == "_at" && c != "superseded_at") continue;
+                              row += (row.empty() ? "" : " || '|' || ") + (c == "superseded_at" ? std::string ("(superseded_at IS NOT NULL)") : "quote(\"" + c + "\")"); } }
+        auto st = db.prepare ("SELECT " + row + " FROM \"" + t + "\" ORDER BY 1");
+        auto& v = out[t];
+        while (st.step()) v.push_back (st.text (0));
+    }
+    db.exec ("CREATE VIRTUAL TABLE IF NOT EXISTS temp.words USING fts5vocab (main, sample_fts, instance)");
+    auto st = db.prepare ("SELECT term || '|' || doc || '|' || col || '|' || offset FROM temp.words ORDER BY 1");
+    auto& v = out["(search index)"];
+    while (st.step()) v.push_back (st.text (0));
+    return out;
+}
+void requireSame (sv::db::Database& a, sv::db::Database& b)
+{
+    const auto x = everything (a), y = everything (b);
+    REQUIRE (x.size() == y.size());
+    for (const auto& [table, rows] : x)
+    {
+        INFO ("table " << table << ": " << rows.size() << " rows on the old path, " << y.at (table).size() << " on the new");
+        const auto d = std::mismatch (rows.begin(), rows.end(), y.at (table).begin(), y.at (table).end());
+        INFO ("first difference: old " << (d.first == rows.end() ? "(end)" : *d.first) << "\n                  new " << (d.second == y.at (table).end() ? "(end)" : *d.second));
+        CHECK ((d.first == rows.end() && d.second == y.at (table).end()));
+    }
+}
+} // namespace
+
+TEST_CASE ("Batch edits store exactly what editing one sample after another stored: edit, undo and redo, row by row, with your, locked, rejected and cleared values (SV-R26, SV-BETA-022)", "[edits][batch]")
+{
+    // Undo reads the names again whatever state the library is in, and what it finds depends on the library's purpose.
+    const std::string libraryIs = GENERATE (as<std::string>(), "online", "offline", "disabled", "reference");
+    INFO ("the library is " << libraryIs);
+    TempDir dir;
+    const auto fileA = dir.path / "old.sqlite", fileB = dir.path / "new.sqlite";
+    {
+        auto db = sv::db::openLibraryDatabase (fileA);
+        svault::generateRows (*db, 600, 3);
+        std::vector<std::int64_t> ids;
+        { auto st = db->prepare ("SELECT id FROM sample_files ORDER BY id"); while (st.step()) ids.push_back (st.int64 (0)); }
+        std::vector<std::int64_t> cats;
+        { auto st = db->prepare ("SELECT id FROM taxonomy WHERE kind = 'category' ORDER BY id"); while (st.step()) cats.push_back (st.int64 (0)); }
+        // Evidence of this build's name reading for all of them, then every kind of value a person or a rule protects.
+        lib::MetadataFilter all; all.force = true; all.skipDisabled = false;
+        lib::updateMetadata (*db, all, false);
+        for (std::size_t i = 0; i < ids.size(); ++i)
+        {
+            const auto id = ids[i];
+            const auto cat = cats[(i * 7) % cats.size()];
+            switch (i % 10)
+            {
+                case 0: lib::setUserPrimaryCategory (*db, id, cat); break;
+                case 1: lib::clearUserCategory (*db, id); break;
+                case 2: { auto st = db->prepare ("SELECT taxon_id FROM sample_labels WHERE sample_id = ?1 AND state = 'active' LIMIT 1"); st.bind (1, id);
+                          if (st.step()) { const auto t = st.int64 (0); st.reset(); lib::rejectLabel (*db, id, t); } break; }
+                case 3: lib::setUserPrimaryCategory (*db, id, cat);        // a locked label is the person's: nothing else in the library locks one
+                        db->exec ("UPDATE sample_labels SET locked = 1 WHERE is_primary = 1 AND sample_id = " + std::to_string (id)); break;
+                case 4: lib::addTag (*db, id, "already"); lib::setRating (*db, id, 5); break;
+                case 5: lib::setNotes (*db, id, "mine, bass"); lib::setFavourite (*db, id, true); break;
+                case 6: lib::setUserAttribute (*db, id, "bpm", 171.0, std::nullopt, true); break;
+                case 7: lib::setUserAttribute (*db, id, "root_note", std::nullopt, std::nullopt, false); break;
+                default: break;
+            }
+        }
+        db->exec (libraryIs == "disabled" ? std::string ("UPDATE libraries SET enabled = 0") : libraryIs == "reference" ? std::string ("UPDATE libraries SET purpose = 'reference'")
+                                                                                             : "UPDATE libraries SET state = '" + libraryIs + "'");
+        db->exec ("PRAGMA wal_checkpoint(TRUNCATE)");
+    }
+    fs::copy_file (fileA, fileB);
+    auto a = sv::db::openLibraryDatabase (fileA), b = sv::db::openLibraryDatabase (fileB);
+    requireSame (*a, *b);
+    std::vector<std::int64_t> ids;                       // not all of them: the others must not change on either path
+    { auto st = a->prepare ("SELECT id FROM sample_files WHERE id % 3 <> 0 ORDER BY filename, id"); while (st.step()) ids.push_back (st.int64 (0)); }
+    const auto taxon = a->scalarInt ("SELECT id FROM taxonomy WHERE kind = 'category' AND slug = 'bass'");
+    REQUIRE (taxon > 0);
+    int savepoints = 0, vocabularies = 0;
+    std::pair<int*, int*> counts { &savepoints, &vocabularies };
+    sqlite3_trace_v2 (b->handle(), SQLITE_TRACE_STMT, [] (unsigned, void* ctx, void* stmt, void*)
+    {
+        const std::string q = sqlite3_sql (static_cast<sqlite3_stmt*> (stmt));
+        auto& c = *static_cast<std::pair<int*, int*>*> (ctx);
+        if (q.rfind ("SAVEPOINT", 0) == 0) ++*c.first;
+        if (q.rfind ("SELECT id, kind, slug", 0) == 0) ++*c.second;
+        return 0;
+    }, &counts);
+
+    using Edit = std::function<void (sv::db::Database&, std::int64_t)>;
+    struct Case { const char* name; std::string field; Edit before, now; };
+    const Case cases[] = {
+        { "rating", "rating", [] (auto& d, auto id) { lib::setRating (d, id, 2); }, [] (auto& d, auto id) { lib::setRating (d, id, 2); } },
+        { "favourite", "favourite", [] (auto& d, auto id) { lib::setFavourite (d, id, true); }, [] (auto& d, auto id) { lib::setFavourite (d, id, true); } },
+        { "add a tag", "tags", [] (auto& d, auto id) { lib::addTag (d, id, "batch tag"); }, [] (auto& d, auto id) { lib::addTag (d, id, "batch tag"); } },
+        { "add a tag some have", "tags", [] (auto& d, auto id) { lib::addTag (d, id, "already"); }, [] (auto& d, auto id) { lib::addTag (d, id, "already"); } },
+        { "remove a tag", "tags", [] (auto& d, auto id) { lib::removeTag (d, id, "already"); }, [] (auto& d, auto id) { lib::removeTag (d, id, "already"); } },
+        { "category", "category", [taxon] (auto& d, auto id) { oldpath::setCategory (d, id, taxon); }, [taxon] (auto& d, auto id) { lib::setUserPrimaryCategory (d, id, taxon); } },
+    };
+    for (const auto& c : cases)
+    {
+        INFO ("edit: " << c.name);
+        std::vector<lib::UserFieldState> beforeA, afterA, beforeB, afterB;
+        {
+            sv::db::Transaction t (*a);
+            for (auto id : ids) { beforeA.push_back (lib::captureUserField (*a, id, c.field)); c.before (*a, id); afterA.push_back (lib::captureUserField (*a, id, c.field)); }
+            t.commit();
+        }
+        {
+            sv::db::Batch t (*b);
+            for (auto id : ids) { beforeB.push_back (lib::captureUserField (*b, id, c.field)); c.now (*b, id); afterB.push_back (lib::captureUserField (*b, id, c.field)); }
+            t.commit();
+        }
+        CHECK (beforeA == beforeB);
+        CHECK (afterA == afterB);
+        { INFO ("after the edit"); requireSame (*a, *b); }
+        auto go = [&] (const std::vector<lib::UserFieldState>& toA, const std::vector<lib::UserFieldState>& toB)
+        {
+            {
+                sv::db::Transaction t (*a);
+                for (std::size_t i = 0; i < ids.size(); ++i) oldpath::restore (*a, ids[i], toA[i]);
+                t.commit();
+            }
+            sv::db::Batch t (*b);
+            std::vector<std::pair<std::int64_t, const lib::UserFieldState*>> states;
+            for (std::size_t i = 0; i < ids.size(); ++i) states.emplace_back (ids[i], &toB[i]);
+            lib::restoreUserFields (*b, states, false);
+            t.commit();
+        };
+        go (beforeA, beforeB);
+        { INFO ("after Undo"); requireSame (*a, *b); }
+        go (afterA, afterB);
+        { INFO ("after Redo"); requireSame (*a, *b); }
+        go (beforeA, beforeB);
+        { INFO ("after Undo again"); requireSame (*a, *b); }
+    }
+    // Search finds what the edits left, for a sample edited twice in one batch too.
+    {
+        sv::db::Batch t (*b);
+        lib::addTag (*b, ids[0], "zzfirst"); lib::addTag (*b, ids[0], "zzsecond"); lib::removeTag (*b, ids[0], "zzfirst");
+        t.commit();
+        CHECK (b->scalarInt ("SELECT count(*) FROM sample_fts WHERE sample_fts MATCH 'zzsecond'") == 1);
+        CHECK (b->scalarInt ("SELECT count(*) FROM sample_fts WHERE sample_fts MATCH 'zzfirst'") == 0);
+    }
+    // Why it is quick, as counts and not as a time: no savepoint for each sample, the vocabulary read once for each Undo.
+    CHECK (savepoints == 0);
+    CHECK (vocabularies <= 2);
+    sqlite3_trace_v2 (b->handle(), 0, nullptr, nullptr);
+    b->exec ("INSERT INTO sample_fts (sample_fts) VALUES ('integrity-check')");
+    CHECK (b->checkIntegrity (false).ok);
+    // The values the edits must not have lost, on the new path, after the last Undo.
+    CHECK (b->scalarInt ("SELECT count(*) FROM sample_labels WHERE state = 'rejected'") == a->scalarInt ("SELECT count(*) FROM sample_labels WHERE state = 'rejected'"));
+    CHECK (b->scalarInt ("SELECT count(*) FROM sample_attributes WHERE locked = 1") > 0);
+}
+
+TEST_CASE ("A batch is one transaction: a part that fails takes everything back, statements in use together stay apart, nothing is held afterwards (SV-R26)", "[db][batch]")
+{
+    TempDir dir;
+    const auto file = dir.path / "library.sqlite";
+    auto db = sv::db::openLibraryDatabase (file);
+    svault::generateRows (*db, 20, 1);
+    const auto was = everything (*db);
+    SECTION ("a part that throws, and is not caught inside")
+    {
+        CHECK_THROWS ([&]
+        {
+            sv::db::Batch t (*db);
+            lib::setRating (*db, 1, 4);
+            lib::addTag (*db, 2, "lost");
+            db->exec ("INSERT INTO sample_tags (sample_id, tag_id, source) VALUES (1, 999999, 'user')");     // no such tag
+            t.commit();
+        }());
+        CHECK (everything (*db) == was);
+        CHECK_FALSE (db->inTransaction());
+        const int hadTags = (int) lib::captureUserField (*db, 2, "tags").tags.size();
+        lib::setRating (*db, 1, 4);                                                  // the next edit, and the next batch, work
+        { sv::db::Batch t (*db); lib::addTag (*db, 2, "kept"); t.commit(); }
+        CHECK (db->scalarInt ("SELECT rating FROM sample_user WHERE sample_id = 1") == 4);
+        CHECK ((int) lib::captureUserField (*db, 2, "tags").tags.size() == hadTags + 1);
+    }
+    SECTION ("a part that failed and was caught: the batch refuses to commit")
+    {
+        CHECK_THROWS ([&]
+        {
+            sv::db::Batch t (*db);
+            lib::setRating (*db, 1, 4);
+            { sv::db::Transaction part (*db); lib::setRating (*db, 2, 4); }                                   // not committed
+            t.commit();
+        }());
+        CHECK (everything (*db) == was);
+    }
+    SECTION ("a category over a locked automatic label, which the database refuses: refused whole, as one after another")
+    {
+        db->exec ("UPDATE sample_labels SET locked = 1 WHERE is_primary = 1 AND source NOT IN ('user_confirmed', 'user_override') AND sample_id = 5");
+        const auto locked = everything (*db);
+        const auto taxon = db->scalarInt ("SELECT id FROM taxonomy WHERE kind = 'category' AND slug = 'bass'");
+        REQUIRE (db->scalarInt ("SELECT count(*) FROM sample_labels WHERE locked = 1") == 1);
+        CHECK_THROWS (oldpath::setCategory (*db, 5, taxon));
+        CHECK_THROWS ([&] { sv::db::Batch t (*db); for (std::int64_t id : { 4, 5, 6 }) lib::setUserPrimaryCategory (*db, id, taxon); t.commit(); }());
+        CHECK (everything (*db) == locked);
+    }
+    SECTION ("not committed at all")
+    {
+        { sv::db::Batch t (*db); lib::setRating (*db, 1, 4); }
+        CHECK (everything (*db) == was);
+        CHECK_FALSE (db->inTransaction());
+    }
+    SECTION ("the same text used twice at a time")
+    {
+        sv::db::Batch t (*db);
+        auto one = db->prepare ("SELECT id FROM sample_files WHERE id >= ?1 ORDER BY id"), two = db->prepare ("SELECT id FROM sample_files WHERE id >= ?1 ORDER BY id");
+        one.bind (1, 3); two.bind (1, 9);
+        REQUIRE (one.step()); REQUIRE (two.step());
+        CHECK (one.int64 (0) == 3); CHECK (two.int64 (0) == 9);
+        { auto moved = std::move (one); REQUIRE (moved.step()); CHECK (moved.int64 (0) == 4); }
+        auto three = db->prepare ("SELECT id FROM sample_files WHERE id >= ?1 ORDER BY id");                  // the one given back: from its start, nothing bound
+        CHECK_FALSE (three.step());
+        REQUIRE (two.step()); CHECK (two.int64 (0) == 10);
+        two.reset();
+        t.commit();
+    }
+    SECTION ("a statement still held in the middle of its rows when the batch commits holds no snapshot")
+    {
+        auto other = sv::db::openLibraryDatabase (file);
+        sv::db::Batch t (*db);
+        auto held = db->prepare ("SELECT id FROM sample_files ORDER BY id");
+        REQUIRE (held.step());
+        lib::setRating (*db, 1, 4);
+        t.commit();
+        lib::setRating (*other, 2, 3);                                               // another connection writes,
+        CHECK_NOTHROW (lib::setRating (*db, 3, 2));                                  // then this one, with `held` still alive
+        CHECK (db->scalarInt ("SELECT rating FROM sample_user WHERE sample_id = 2") == 3);
+    }
+    SECTION ("another connection writes at once afterwards; a batch inside a transaction is refused")
+    {
+        { sv::db::Batch t (*db); lib::setRating (*db, 1, 4); (void) db->scalarInt ("SELECT count(*) FROM sample_files"); t.commit(); }
+        auto other = sv::db::openLibraryDatabase (file);
+        lib::setRating (*other, 2, 3);
+        lib::setRating (*db, 3, 2);
+        CHECK (db->scalarInt ("SELECT count(*) FROM sample_user WHERE rating IN (2, 3, 4) AND sample_id IN (1, 2, 3)") == 3);
+        sv::db::Transaction t (*db);
+        CHECK_THROWS (sv::db::Batch (*db));
+    }
 }

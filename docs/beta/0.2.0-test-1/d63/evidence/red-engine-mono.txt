@@ -1,0 +1,71 @@
+[svrun] 21:54:04 waiting for slot (d63-width-red-engine)
+[svrun] 22:03:38 running (d63-width-red-engine)
+Filters: [mono]
+Randomness seeded to: 3341084516
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+sv_tests is a Catch2 v3.8.1 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+An output with one channel gets (L + R) / 2: left only, right only, equal,
+opposite, independent, and a sound of one channel (D-63)
+-------------------------------------------------------------------------------
+/home/claude/sv-wt/d63-width/tests/unit/test_engine.cpp:1654
+...............................................................................
+
+/home/claude/sv-wt/d63-width/tests/unit/test_engine.cpp:1675: FAILED:
+  CHECK( worst < 1e-7 )
+with expansion:
+  0.25 < 0.0000001
+with message:
+  left only
+
+/home/claude/sv-wt/d63-width/tests/unit/test_engine.cpp:1675: FAILED:
+  CHECK( worst < 1e-7 )
+with expansion:
+  0.25 < 0.0000001
+with message:
+  right only
+
+/home/claude/sv-wt/d63-width/tests/unit/test_engine.cpp:1675: FAILED:
+  CHECK( worst < 1e-7 )
+with expansion:
+  0.5 < 0.0000001
+with message:
+  opposite
+
+/home/claude/sv-wt/d63-width/tests/unit/test_engine.cpp:1675: FAILED:
+  CHECK( worst < 1e-7 )
+with expansion:
+  0.44963665306568146 < 0.0000001
+with message:
+  independent
+
+/home/claude/sv-wt/d63-width/tests/unit/test_engine.cpp:1694: FAILED:
+  CHECK( worst < 1e-7 )
+with expansion:
+  0.25 < 0.0000001
+
+-------------------------------------------------------------------------------
+The output changes from two channels to one and back while a sound plays: the
+same place, no step of its own, no allocation, lock or I/O (D-63)
+-------------------------------------------------------------------------------
+/home/claude/sv-wt/d63-width/tests/unit/test_engine.cpp:1697
+...............................................................................
+
+/home/claude/sv-wt/d63-width/tests/unit/test_engine.cpp:1724: FAILED:
+  CHECK( worst < 1e-7 )
+with expansion:
+  0.43941669166088104 < 0.0000001
+
+/home/claude/sv-wt/d63-width/tests/unit/test_engine.cpp:1724: FAILED:
+  CHECK( worst < 1e-7 )
+with expansion:
+  0.43941669166088104 < 0.0000001
+
+===============================================================================
+test cases:  2 |  0 passed | 2 failed
+assertions: 29 | 22 passed | 7 failed
+
+[svrun] rc=42 in 0s (d63-width-red-engine)

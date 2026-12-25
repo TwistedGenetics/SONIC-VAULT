@@ -14,7 +14,7 @@ Each contract lets a dependent stream build and test against an interface and a 
 | C1 PCM access | `PcmAccess.h`; implementation `sv/audio_io/PcmReader.h` | `pcm-access/1.2` | lead (`sv_audio_io`) | C, D, E, F |
 | C2 Embeddings | `Embedding.h` | `embedding/1.2` | D (`sv_ml`) | E, search |
 | C3 Collections | `Collections.h` | `collections/1.1` | B (`sv_virtual`) | F, GUI |
-| C4 Rendering | `Render.h` | `render/1.2` | C (`sv_render`) | F, audition |
+| C4 Rendering | `Render.h` | `render/1.4` | C (`sv_render`) | F, audition |
 | C5 Provenance | `Provenance.h` | `provenance/1.0` | lead (Phase 1) | D, E, B |
 | C6 Rendered-audio cache | `RenderCache.h` | `render-cache/1.0` | F (`sv_export`) | C, F, drag-out |
 | C7 Organisation backup | `OrganisationBackup.h` | `organisation-backup/1.0` | B (`sv_virtual`) | lead, F |
@@ -36,6 +36,7 @@ A metadata-only change to a file changes `contentHash` but not `pcmHash`. A diff
 Version **`pcm-access/1.2`**. Provider: the lead (`sv_audio_io`). Consumers: C, D, E, F.
 
 - **Interface.** `PcmSource` has `info()`, returning `PcmInfo { channels, sampleRate, frames, contentHash, pcmHash }`, and `read (start, count, float* const* channels) const`. `read` returns exact frames as float32 per channel, bit for bit as a sequential decode produces them. It returns `min(count, frames - start)` frames.
+- **Addition of 22 December 2026 (SV-ENG-002; the version string is the lead's to change):** `sampleChunk()` returns the source file's own `smpl` chunk as stated and unchecked (`SourceSampleChunk`), none by default.
 - **Errors.** `read_range`, `read_error`, `source_changed`.
   - On macOS and Linux another program can change a file while a reader holds it. The next read notices the changed size or modification time and returns `source_changed`.
   - On Windows the decoders open files with `_wfopen_s`, which shares no access. While a reader holds a file, other programs cannot write to it, so `source_changed` does not occur. This was found by the first Windows CI run of PR #3; the test pins both behaviours.
@@ -110,7 +111,7 @@ Version **`collections/1.1`** (1.0 plus paging, from Stream B's third increment,
 
 ## C4: Rendering
 
-Version **`render/1.2`**. Provider: Stream C. Consumers: Stream F, audition of processed samples.
+Version **`render/1.4`**. Provider: Stream C. Consumers: Stream F, audition of processed samples.
 
 - **1.2 (2 December 2026, Stream F's request):** `keyFor (PcmInfo, Recipe, RenderSettings)` and `conversionKeyFor (PcmInfo, RenderSettings)`.
   - Each returns the key that `render()` or `convert()` would give, without reading audio or writing anything, so the render store (C6) can look a render up before it renders.
@@ -118,6 +119,17 @@ Version **`render/1.2`**. Provider: Stream C. Consumers: Stream F, audition of p
   - When `keyFor()` succeeds and the render then succeeds on that source, the two keys are equal. A contract test checks this with a mock.
   - The defaults return `unsupported_operation`, so a 1.1 provider still compiles. The application's provider (Stream C's `FileRenderer`) must implement both.
   - Until it does, Stream F's store keeps refusing renders whose key it cannot know in advance (`render_mismatch`), rather than storing them under a stand-in key.
+
+- **Addition of 22 December 2026 (SV-ENG-001; `render/1.3`, accepted by the lead):** loop points and root note in the file.
+  - `RenderSettings.writeRecipeMetadata` (default off): `render()` writes the loop and root the recipe holds and its `metadata_out` asks for, as a `smpl` chunk after `data`.
+  - `RenderSettings.metadata` (`SampleMetadata { loop, loopType, playCount, rootMidi, pitchFraction }`, default empty; loop in source frames): `convert()` writes it, mapped to the output's rate.
+  - `Renderer::recipeMetadata (Recipe)`: what `render()` would write, for a caller that renders in two steps (ADR-0030). The default returns nothing, so a 1.2 provider still compiles.
+  - When there is something to write it is part of the settings hash (`sv-render-settings/2`), so the key differs. When there is nothing, the settings text, key and bytes are those of 1.2. The dither seed never depends on it.
+
+- **Addition of 23 December 2026 (D-59, ADR-0037; `render/1.4`, accepted by the lead):** the source's root note.
+  - `RenderSettings.sourceRoot`, and the same argument of `recipeMetadata()`: the established root of the source, before the recipe's repitch. It is used only when the recipe holds no root, and `metadata_out` can forbid it.
+  - Which roots are established is decided by `library::establishedRootNote`: set or accepted by the person, in the file, or in the file's name with its octave.
+  - Without it, the settings text, key and bytes are those of 1.3. With it, only the `smpl` chunk and the settings hash differ. The recipe, its hash and the audio do not.
 
 - **Interface.**
   - `Renderer::render (PcmSource, recipe::Recipe, RenderSettings, outputDirectory, CancelToken)`.
@@ -179,6 +191,9 @@ Version **`organisation-backup/1.0`** (unchanged). Provider: Stream B. Consumers
   - `integrity`: the SHA-256 of the rest of the document as canonical JSON.
 - **Header.** `OrganisationBackup.h` holds the constants (format, version, integrity member and algorithm, size limit) and `canReadBackupVersion`. The functions stay in `sv_virtual`.
 - **Restore** checks JSON, format, version, integrity and structure, in that order. It never writes audio, and it reports or keeps the items it cannot resolve instead of dropping them.
+- **Not carried (1.0).** A backup names each virtual sample a folder uses (UUID, name, source file); it does not carry the virtual samples themselves, their recipes and saved versions, slice markers, Recently deleted state, or the undo history. Restored into another library database, references to virtual samples are kept as "not found". The backup dialogue says so (owner question Q74 asks whether a later version should carry them).
+- **Virtual samples in Recently deleted (0.2.0, Stream B, 22 December 2026).** A reference to a virtual sample that exists matches whether or not the sample is in Recently deleted. If it was moved there after the backup was made, the restore puts it back in its one undo step; if it was already there, it stays there and its reference stays hidden. "After" compares `virtual_samples.trashed_at` with the backup's `createdAt`, both to the millisecond; equal times count as already there. **Limitation:** exact within one library database; across machines it relies on their clocks.
+- **Replace.** Replacing the organisation removes the current folders without moving the virtual samples only they used to Recently deleted: they stay in the database, used by nothing (pinned by `test_backup_acceptance.cpp`; paused under Q6). The restore dialogue states it when Replace is chosen; the safety backup and Undo keep the folders.
 
 ## Fixtures shared between streams
 

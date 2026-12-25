@@ -1,0 +1,45 @@
+[svrun] 01:11:07 waiting for slot (fixB-asan3)
+[svrun] 01:12:55 running (fixB-asan3)
+editor-selftest: exit 0 in 74 s
+evidence-selftest: exit 0 in 25 s
+integration-selftest: exit 0 in 24 s
+selection-selftest: exit 0 in 27 s
+similarity-selftest: exit 0 in 24 s
+export-selftest: exit 0 in 16 s
+midi-selftest: exit 0 in 3 s
+selection-batch: exit 0 in 40 s
+organisation-screenshots: exit 0 in 27 s
+screenshots: exit 0 in 11 s
+== editor-selftest: 0 report(s) with our frames, 0 third-party only
+== evidence-selftest: 0 report(s) with our frames, 0 third-party only
+== export-selftest: 0 report(s) with our frames, 0 third-party only
+== integration-selftest: 0 report(s) with our frames, 0 third-party only
+== midi-selftest: 0 report(s) with our frames, 0 third-party only
+== organisation-screenshots: 0 report(s) with our frames, 0 third-party only
+== screenshots: 0 report(s) with our frames, 0 third-party only
+== selection-batch: 0 report(s) with our frames, 0 third-party only
+== selection-selftest: 0 report(s) with our frames, 0 third-party only
+== similarity-selftest: 0 report(s) with our frames, 0 third-party only
+/tmp/c-params/san-asan-3/midi-selftest/out.txt:NOT RUN  a real CoreMIDI port (give --virtual-port on macOS)
+/tmp/c-params/san-asan-3/selection-batch/out.txt:measured on 3012 samples (ms, message thread, with the window's refresh): select all 49
+/tmp/c-params/san-asan-3/selection-batch/out.txt:measured: rating: edit 65, undo 70, redo 49
+/tmp/c-params/san-asan-3/selection-batch/out.txt:measured: tag: edit 296, undo 207, redo 282
+/tmp/c-params/san-asan-3/selection-batch/out.txt:measured: category: edit 469, undo 1439, redo 447
+/tmp/c-params/san-asan-3/selection-batch/out.txt:measured on 3012 samples (ms): files for a drag 89.2 (3012 files); tags of the selection 2.7 (0 tags); the whole selection menu 36.2
+/tmp/c-params/san-asan-3/selection-batch/out.txt:measured on 3012 samples (ms): files for a drag 91.1 (3012 files); tags of the selection 2.6 (0 tags); the whole selection menu 35.0
+/tmp/c-params/san-asan-3/selection-batch/out.txt:measured on 3012 samples (ms): files for a drag 89.9 (3012 files); tags of the selection 2.7 (0 tags); the whole selection menu 37.2
+/tmp/c-params/san-asan-3/selection-batch/out.txt:measured: Analyse Selected Samples started with 100000 ids: 44.9 ms on the message thread
+editor-selftest 148 ok
+evidence-selftest 0 ok
+export-selftest 47 ok
+integration-selftest 121 ok
+midi-selftest 7 ok
+organisation-screenshots 0 ok
+screenshots 0 ok
+selection-batch 71 ok
+selection-selftest 68 ok
+similarity-selftest 98 ok
+gallery exit 0: 123 ok
+All tests passed (2684 assertions in 32 test cases)
+report files of the gallery and editor tests: 0
+[svrun] rc=0 in 438s (fixB-asan3)

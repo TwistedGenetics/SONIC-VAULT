@@ -1,0 +1,30 @@
+# tg.eval.pghi/1, the single preregistered run (S5-EVALUATION-PLAN.md section 9, preregistered in 054faf5c): 15 December 2026, 06:32 UTC
+# Code: sv_s5_pghi at HEAD 9320fe62; the PGHI code (eval/PghiStretcher.h, eval/s5_pghi.cpp) is that of c34ded9d, unchanged since. Harness eval/StretchHarness.h and criteria S5-CRITERIA.md (2 December) unchanged.
+# Environment: cloud workspace, Linux x86-64 6.18, Intel Xeon 2.1 GHz, 2 cores; GCC 13.3.0 RelWithDebInfo (svbuild.sh gui); run through svrun.sh (exclusive slot, job c-batch2), 34 s.
+# Order in the job: the implementation selfcheck (a 1 kHz sine, not the harness's material), and only because it passed, the evaluation, once. Output verbatim below.
+# Material synthetic; nothing here is a statement about musical quality.
+
+selfcheck time x1: processed 1, 88200 frames, level -0.014 dB, frequency -0.303 cents: ok
+selfcheck time x2: processed 1, 176400 frames, level -0.014 dB, frequency -0.303 cents: ok
+selfcheck pitch +7 st: processed 1, 88200 frames, level -0.014 dB, frequency -0.303 cents: ok
+== pghi evaluation, the single preregistered run 06:32:21
+S-5 transparent criteria (S5-CRITERIA.md section 1); instruments tg.eval.onset/1, tg.eval.lsd/1
+| algorithm | rate | condition | T1 length | T2 pitch, fit (cents) | T3 recall | T4 median / p95 (ms) | T5 extra onsets | T6 attack out/in | T7 pre-echo (dB) | T8 LSD (dB) | T10 determinism | failed |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| tg.eval.pghi/1 | 44100 | time x0.5 | 0 | -0.739 (zc -0.739) | 0.86 **FAIL** | 11.52 / 17.61 **FAIL** | -1 | 3.53 **FAIL** | -15.4 **FAIL** | 2.83 | identical | T3 T4 T6 T7 |
+| tg.eval.pghi/1 | 44100 | time x0.8 | 0 | -0.739 (zc -0.739) | 0.86 **FAIL** | 2.12 / 18.81 **FAIL** | 0 | 2.59 **FAIL** | -20.5 | 2.06 | identical | T3 T4 T6 |
+| tg.eval.pghi/1 | 44100 | time x1.25 | 0 | -0.739 (zc -0.739) | 1.00 | 2.63 / 3.97 | 1 | 5.01 **FAIL** | -17.4 **FAIL** | 1.73 | identical | T6 T7 |
+| tg.eval.pghi/1 | 44100 | time x2 | 0 | -0.739 (zc -0.739) | 1.00 | 4.35 / 4.90 | 6 **FAIL** | 11.24 **FAIL** | -12.4 **FAIL** | 2.11 | identical | T5 T6 T7 |
+| tg.eval.pghi/1 | 44100 | pitch -12 st | 0 | -0.739 (zc -0.739) | 0.43 **FAIL** | 14.42 / 17.46 **FAIL** | 0 | 4.66 **FAIL** | -11.7 **FAIL** | 13.49 **FAIL** | identical | T3 T4 T6 T7 T8 |
+| tg.eval.pghi/1 | 44100 | pitch -7 st | 0 | -0.739 (zc -0.739) | 0.86 **FAIL** | 14.22 / 15.96 **FAIL** | 0 | 3.61 **FAIL** | -16.2 **FAIL** | 1.63 | identical | T3 T4 T6 T7 |
+| tg.eval.pghi/1 | 44100 | pitch +7 st | 0 | -0.739 (zc -0.739) | 0.86 **FAIL** | 2.86 / 2.95 | 0 | 4.19 **FAIL** | -17.8 **FAIL** | 3.97 | identical | T3 T6 T7 |
+| tg.eval.pghi/1 | 44100 | pitch +12 st | 0 | -0.739 (zc -0.739) | 0.71 **FAIL** | 2.06 / 3.63 | 0 | 6.14 **FAIL** | -18.3 **FAIL** | 4.82 **FAIL** | identical | T3 T6 T7 T8 |
+| tg.eval.pghi/1 | 48000 | time x0.5 | 0 | +1.186 (zc +1.186) **FAIL** | 0.43 **FAIL** | 8.29 / 10.58 **FAIL** | -4 | 3.36 **FAIL** | -15.4 **FAIL** | 3.44 | identical | T2 T3 T4 T6 T7 |
+| tg.eval.pghi/1 | 48000 | time x0.8 | 0 | +1.186 (zc +1.186) **FAIL** | 1.00 | 1.79 / 15.33 **FAIL** | 0 | 2.62 **FAIL** | -20.7 | 2.30 | identical | T2 T4 T6 |
+| tg.eval.pghi/1 | 48000 | time x1.25 | 0 | +1.186 (zc +1.187) **FAIL** | 1.00 | 2.88 / 4.15 | 2 **FAIL** | 4.19 **FAIL** | -18.5 **FAIL** | 1.56 | identical | T2 T5 T6 T7 |
+| tg.eval.pghi/1 | 48000 | time x2 | 0 | -4.313 (zc +1.186) **FAIL** | 1.00 | 4.19 / 5.44 | 6 **FAIL** | 10.19 **FAIL** | -12.7 **FAIL** | 2.04 | identical | T2 T5 T6 T7 |
+| tg.eval.pghi/1 | 48000 | pitch -12 st | 0 | +1.186 (zc +1.186) **FAIL** | 0.86 **FAIL** | 16.50 / 18.00 **FAIL** | 0 | 6.83 **FAIL** | -11.1 **FAIL** | 8.56 **FAIL** | identical | T2 T3 T4 T6 T7 T8 |
+| tg.eval.pghi/1 | 48000 | pitch -7 st | 0 | +1.186 (zc +1.186) **FAIL** | 0.71 **FAIL** | 13.50 / 16.00 **FAIL** | 0 | 4.23 **FAIL** | -17.4 **FAIL** | 1.30 | identical | T2 T3 T4 T6 T7 |
+| tg.eval.pghi/1 | 48000 | pitch +7 st | 0 | +1.186 (zc +1.186) **FAIL** | 0.86 **FAIL** | 2.65 / 2.71 | 0 | 4.33 **FAIL** | -18.8 **FAIL** | 3.05 | identical | T2 T3 T6 T7 |
+| tg.eval.pghi/1 | 48000 | pitch +12 st | 0 | +7.130 (zc +1.186) **FAIL** | 1.00 | 1.94 / 2.31 | 0 | 5.19 **FAIL** | -20.1 | 5.12 **FAIL** | identical | T2 T6 T8 |
+tg.eval.pghi/1: 16 of 16 conditions fail at least one of T1-T8, T10. Not measured (ERROR): T9 stereo coherence (tg.eval.stereo/1 not defined), T11 listening (the owner's test).

@@ -2,7 +2,8 @@
 // Real-time audition engine (§13, R-13.1, rule 3). The audio thread never allocates, frees, locks or
 // touches disk: clips are decoded and converted to the device rate on a loader thread, handed over
 // through a wait-free queue, and returned through a second queue to be released off the audio thread.
-// Switching samples cross-fades the outgoing sound with an equal-power curve over declickMs.
+// Switching samples cross-fades the outgoing sound with an equal-power curve over declickMs. Only an exchange for another
+// render of the same sound at the same place, which the caller declares, uses an equal-gain curve (ADR-0038).
 #include "sv/core/SpscQueue.h"
 #include <atomic>
 #include <condition_variable>
@@ -10,6 +11,7 @@
 #include <deque>
 #include <filesystem>
 #include <functional>
+#include <limits>
 #include <list>
 #include <memory>
 #include <mutex>
@@ -70,6 +72,11 @@ struct AudioClip
         way. Set by the loader before the final publication; never read by the audio thread. A clip
         sized from a length bound (MP3) ends before its buffer and is still complete (SV-R18). */
     bool fullyLoaded = false;
+    /** The file gave fewer frames than its header promised (Stream 1, D-53). What was read plays, but the clip is not
+        kept as the file's audio: a file on a drive that went away reads short in exactly this way, and it must load
+        whole once the drive is back. The reader does not tell an error from the end, so every such clip is read again
+        when it is next asked for. Never read by the audio thread. */
+    bool shorterThanHeader = false;
     LoadTiming timing;
     std::int64_t capacityFrames() const { return channels > 0 ? (std::int64_t) samples.size() / channels : 0; }
     std::int64_t frames() const { const auto e = endFrames.load (std::memory_order_acquire); return e >= 0 ? std::min (e, capacityFrames()) : capacityFrames(); }
@@ -92,6 +99,12 @@ public:
 
     // ---- message thread (wait-free) -----------------------------------------------------------
     void play (ClipPtr clip, bool loop, std::int64_t startFrame = 0);
+    /** Replaces the sound that plays by another render of the SAME sound, from the same place (ADR-0038: the sample editor,
+        while a gain, a width, a fade, an equaliser or a vintage stage changes). The two add up as one signal, so their
+        gains add up to 1; the equal-power curve of play() would swell what they share by 3 dB. The caller says so; the
+        engine does not guess. The audio thread takes the place from the sound it replaces, so not a frame is repeated or left
+        out; startFrame is used only when nothing plays (then it is play()). A sound still in play()'s own fade keeps that curve. */
+    void exchange (ClipPtr clip, bool loop, std::int64_t startFrame);
     void stop();
     void setLoop (bool loop) { loopFlag.store (loop); }
     void setVolume (float linearGain) { targetGain.store (linearGain); }
@@ -99,6 +112,7 @@ public:
     void collectGarbage();
 
     // ---- audio thread -------------------------------------------------------------------------
+    /** Two channels: the sound as it is. One channel (ADR-0039): (L + R) / 2 of the finished two-channel sound, as the very last step. */
     void process (float* const* out, int numChannels, int numFrames) noexcept;
 
     // ---- state for the UI (atomics) -----------------------------------------------------------
@@ -118,13 +132,64 @@ public:
     static constexpr double underrunRecoverMs = 20.0;  // audio buffered ahead before playing resumes
     std::int64_t lastStartNanos() const { return startedAtNanos.load(); }
 
+    // ---- note voices: the sample editor's keyboard (P-11; GUI-DEVIATIONS K-1, K-2) ------------------
+    // A second, independent pool beside the single sound above: play(), stop(), setLoop(), isPlaying()
+    // and the position/length state concern the single sound only and are unchanged; noteOn() and
+    // noteOff() never touch it. The master volume (setVolume) applies to both. Every voice slot is
+    // pre-allocated in the engine; a note's clip is made and owned off the audio thread, and a voice's
+    // reference goes back through the same retire queue as the single sound's (collectGarbage), so the
+    // audio thread never allocates, frees, locks or touches disk for a note (rule 3).
+    /** Notes that may sound at once (held, or ringing on after a one-shot release is not yet due).
+        A note-on beyond this steals the voice started longest ago, which fades out over noteFadeMs. */
+    static constexpr int maxNotes = 16;
+    /** Voice slots: twice maxNotes, so a stolen, released or retriggered voice keeps its slot while it
+        fades. Only when every slot is busy (more than maxNotes fades started within one noteFadeMs) is
+        the quietest fading voice cut at once; that is counted (notesCut). */
+    static constexpr int noteSlots = 2 * maxNotes;
+    /** The fade of a note-off, a stolen voice, a retriggered key and allNotesOff: 5 ms (declickMs, the
+        same equal-power curve as the single sound's stop), after which the voice outputs exact silence.
+        A note starts at its clip's first frame without a fade (the sample's own attack). */
+    static constexpr double noteFadeMs = declickMs;
+    /** MIDI velocity to linear gain (provisional, for the owner): square law, gain = (v / 127)^2, that is
+        40 log10 (v / 127) dB: 127 -> 1 (0 dB, the clip's own level), 100 -> 0.620 (-4.2 dB), 64 -> 0.254
+        (-11.9 dB), 1 -> 0.000062 (-84 dB); 0 or less -> 0; above 127 -> 1. */
+    static constexpr float velocityGain (int velocity) noexcept
+    {
+        if (velocity <= 0) return 0.0f;
+        const float x = (float) (velocity < 127 ? velocity : 127) / 127.0f;
+        return x * x;
+    }
+
+    /** Message thread (wait-free). Starts `clip` from its first frame as the note `key` (any int the
+        caller chooses: one voice per key) at linear `gain` (e.g. velocityGain (v)), looping its whole
+        length when `loop`. A voice still held for the same key fades out (a retriggered note or slice
+        key). The clip must be complete (every frame ready) and at the device rate. Returns false, and
+        plays nothing, when the clip is null, empty or still loading, or the command queue is full. */
+    bool noteOn (int key, ClipPtr clip, float gain, bool loop = false);
+    /** Message thread (wait-free). Releases the held voice of `key` (fade of noteFadeMs). */
+    void noteOff (int key);
+    /** Message thread (wait-free). Releases every held note voice. */
+    void allNotesOff();
+    /** Note voices sounding, fades included (published by the audio thread after each block). */
+    int notesSounding() const { return notesActive.load(); }
+    /** A voice for `key` is sounding and not released (published by the audio thread after each block). */
+    bool noteSounding (int key) const;
+    /** The gain of the held voice for `key` as the audio thread applies it (0 when none). */
+    float noteGain (int key) const;
+    std::uint64_t notesStarted() const { return noteStartCount.load(); }
+    std::uint64_t notesStolen() const { return noteStealCount.load(); }
+    std::uint64_t notesCut() const { return noteCutCount.load(); }
+
 private:
     struct Command
     {
-        enum class Type { none, play, stop } type = Type::none;
+        enum class Type { none, play, stop, noteOn, noteOff, notesOff } type = Type::none;
         ClipPtr clip;
         bool loop = false;
         std::int64_t start = 0;
+        int key = 0;                  // noteOn, noteOff
+        float gain = 1;               // noteOn
+        bool same = false;            // play: exchange()
     };
     struct Voice
     {
@@ -135,18 +200,35 @@ private:
         float phase = 1;              // 0..1 along the fade curve
         int fade = 0;                 // +1 fading in, -1 fading out, 0 steady
         bool loop = false, active = false, primary = false;
+        bool equalGain = false;       // this voice's fade is sin² (exchange), not sin
         int under = 0;                // underrun state: 0 steady, 1 fading down, 2 held (silent), 3 fading up
         float underGain = 1;          // 0..1 underrun ramp
     };
+    struct NoteVoice
+    {
+        ClipPtr clip;                 // ownership parked here; moved to the retire queue when done
+        const AudioClip* raw = nullptr;
+        std::int64_t pos = 0, len = 0;
+        std::uint64_t order = 0;      // start order: the smallest is the voice started longest ago
+        int key = 0;
+        float gain = 1;               // the note's velocity gain
+        float phase = 1;              // fade position along the equal-power curve: 1 full, 0 silent
+        bool active = false, loop = false, released = false;
+    };
+    void mix (float* const* out, int numChannels, int numFrames) noexcept;
     void startVoice (Command& c) noexcept;
     void retire (Voice& v) noexcept;
     void retireClip (ClipPtr&& c) noexcept;
+    void startNote (Command& c) noexcept;
+    void releaseNote (NoteVoice& v) noexcept;
+    void retireNote (NoteVoice& v) noexcept;
+    void renderNotes (float* const* out, int numChannels, int numFrames, float gainFrom, float gainStep) noexcept;
 
     double rate = 48000;
     int fadeFrames = 240;
     int rampFrames = 144, recoverFrames = 1104;   // set by prepare()
     std::atomic<std::uint64_t> underrunCount { 0 }, lowWaterCount { 0 };
-    SpscQueue<Command> commands { 64 };
+    SpscQueue<Command> commands { 255 };   // 64 before the note voices: a chord's note-ons and offs share it
     SpscQueue<ClipPtr> retired { 1024 };
     // Audio-thread overflow for retired clips when the UI has not collected for a long time; retried
     // every block, so a last reference is never dropped on the audio thread.
@@ -154,12 +236,24 @@ private:
     ClipPtr overflow[overflowSize];
     int overflowCount = 0;
     Voice voices[maxVoices];
+    static constexpr int foldFrames = 4096;
+    float foldRight[foldFrames] {};               // the right side of the sound for an output with one channel: made with the engine, never on the audio thread
     std::atomic<bool> loopFlag { false }, playing { false };
     std::atomic<float> targetGain { 1.0f };
     float currentGain = 1.0f;
     std::atomic<std::int64_t> playingId { 0 }, position { 0 }, length { 0 };
     std::atomic<std::uint64_t> startedCount { 0 };
     std::atomic<std::int64_t> startedAtNanos { 0 };
+
+    // note voices (audio thread only, except the published atomics)
+    NoteVoice notes[noteSlots];
+    std::uint64_t noteOrder = 0;
+    int noteFadeFrames = 240;     // set by prepare()
+    static constexpr int noKey = std::numeric_limits<int>::min();
+    std::atomic<int> heldKey[noteSlots];          // per slot: the held voice's key, or noKey
+    std::atomic<float> heldGain[noteSlots];
+    std::atomic<int> notesActive { 0 };
+    std::atomic<std::uint64_t> noteStartCount { 0 }, noteStealCount { 0 }, noteCutCount { 0 };
 };
 
 /** Decodes and converts clips to the device rate on a background thread, with a small cache so
@@ -178,6 +272,26 @@ public:
         loader has written it would show; and wait this long after each block read (slow storage). */
     static inline std::atomic<bool> poisonUnwrittenForTests { false };
     static inline std::atomic<int> readDelayMicrosForTests { 0 };
+    /** Tests only: how many loads the loader threads have begun (a request taken from the queue and its file about to be
+        opened), so a test can wait until its request is really being loaded instead of sleeping and hoping. */
+    static inline std::atomic<int> loadsBegunForTests { 0 };
+    /** Tests only (D-52): seams at the points where a load's lifetime is decided, each called on the thread named. A
+        test blocks in one (a gate it opens itself) to hold the loader exactly there, so every lifetime and cancellation
+        path is reached without sleeps. Set before a loader is made and cleared after it is destroyed; null in the app.
+        - loadBegun: loader thread; a request was taken from the queue, its file is about to be opened.
+        - blockRead: loader thread; block number `n` (1, 2, ...) of the known-length path was read from the decoder and
+          has not been fed yet (the early hand-over and the superseded check come after it).
+        - destructionBegun: the destroying thread; the loader was told to stop and its thread is about to be joined.
+        - loadEnded: loader thread; the request taken at loadBegun is finished with (its load returned and whatever
+          callback it had was called). Not called for a request answered from the cache. */
+    struct TestSeams
+    {
+        std::function<void (std::int64_t sampleId)> loadEnded;
+        std::function<void (std::int64_t sampleId)> loadBegun;
+        std::function<void (std::int64_t sampleId, int n)> blockRead;
+        std::function<void()> destructionBegun;
+    };
+    static inline std::shared_ptr<const TestSeams> seamsForTests;
     explicit ClipLoader (std::size_t cacheClips = 24);
     ~ClipLoader();
     /** Most recent request wins; older pending requests are dropped (fast browsing). */

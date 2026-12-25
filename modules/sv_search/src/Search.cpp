@@ -27,6 +27,14 @@ std::string ftsExpression (std::string_view words)
 
 static std::string fmt (double v) { std::ostringstream o; o << v; return o.str(); }
 
+std::vector<library::Term> fxMeaning (const library::Vocabulary& vocab, bool besideVoice, bool stored)
+{
+    std::vector<library::Term> out;
+    if (! besideVoice) if (auto t = vocab.bySlug ("category", "fx")) out.push_back (*t);
+    if (besideVoice || stored) if (auto t = vocab.bySlug ("category", "vocals.fx")) out.push_back (*t);
+    return out;
+}
+
 ParsedQuery parseQueryText (const library::Vocabulary& vocab, std::string_view text)
 {
     ParsedQuery pq;
@@ -74,6 +82,7 @@ ParsedQuery parseQueryText (const library::Vocabulary& vocab, std::string_view t
     }
     if (pq.query.bpmMin) pq.chips.push_back ({ "tempo", "Tempo " + fmt (*pq.query.bpmMin) + "\xE2\x80\x93" + fmt (*pq.query.bpmMax) });
 
+    const bool voice = library::saysVoice (tokens);
     // Taxonomy phrases (longest first).
     for (std::size_t i = 0; i < tokens.size(); ++i)
     {
@@ -91,6 +100,14 @@ ParsedQuery parseQueryText (const library::Vocabulary& vocab, std::string_view t
             if (! terms && phrase.size() > 3 && phrase.back() == 's') terms = vocab.lookup (phrase.substr (0, phrase.size() - 1));
             if (! terms) continue;
             bool took = false, named = false;
+            if (phrase == "fx")        // SV-ENG-009
+            {
+                for (auto& t : fxMeaning (vocab, voice, true))
+                    if (std::find (pq.query.categories.begin(), pq.query.categories.end(), t.taxonId) == pq.query.categories.end())
+                    { pq.query.categories.push_back (t.taxonId); catNames.push_back (t.name); }
+                used[i] = true;
+                break;
+            }
             for (auto& t : *terms)
             {
                 if (t.kind == "category" && std::find (pq.query.categories.begin(), pq.query.categories.end(), t.taxonId) == pq.query.categories.end())
@@ -137,6 +154,9 @@ ParsedQuery parseQueryText (const library::Vocabulary& vocab, std::string_view t
     return pq;
 }
 
+/** The full-text expression of q's words. */
+static std::string matchOf (const Query& q) { return q.match.empty() ? ftsExpression (q.text) : q.match; }
+
 static std::string idList (const std::vector<std::int64_t>& ids)
 {
     std::string s;
@@ -169,7 +189,12 @@ Engine::Sql Engine::sqlWithParams (const Query& q, bool countOnly) const
     std::string w;
     if (q.statuses.empty()) w = "s.status <> 'trashed'";
     else w = oneOf ("s.status", q.statuses);
-    if (! ftsExpression (q.text).empty()) w += " AND s.id IN (SELECT rowid FROM sample_fts WHERE sample_fts MATCH ?1)";
+    // SV-BETA-013: the conditions the typed text makes. When files have exactly the name typed, those conditions
+    // go in one group beside them, so none of them can hide such a file; what is browsed (library, folder,
+    // collection, favourites) applies to them as to everything. Without such files the SQL is as it was.
+    std::string named;
+    std::string& typed = q.exactIds.empty() ? w : named;
+    if (! matchOf (q).empty()) typed += " AND s.id IN (SELECT rowid FROM sample_fts WHERE sample_fts MATCH ?1)";
     // Index filters, most selective first: SQLite drives the query from the first IN-list, so the
     // order decides how many rows are visited (SV-R21: 44 ms to 28 ms for the jungle query's count).
     std::vector<std::pair<std::int64_t, std::string>> filters;
@@ -192,7 +217,7 @@ Engine::Sql Engine::sqlWithParams (const Query& q, bool countOnly) const
         filters.emplace_back (estimate (sel), " AND s.id IN (" + sel + ")");
     }
     std::stable_sort (filters.begin(), filters.end(), [] (const auto& a, const auto& b) { return a.first < b.first; });
-    for (auto& f : filters) w += f.second;
+    for (auto& f : filters) typed += f.second;
     if (q.pitchClass)
     {
         // Every MIDI note with this pitch class, so the (attr_key, value_num) index is used.
@@ -200,7 +225,7 @@ Engine::Sql Engine::sqlWithParams (const Query& q, bool countOnly) const
         for (int n = *q.pitchClass; n < 128; n += 12) notes += (notes.empty() ? "" : ",") + std::to_string (n);
         // SV-R34: a sound whose name gives only a pitch class ("F#" with no octave) matches too, unless
         // it has a root note (yours, or established) or you cleared it.
-        w += " AND (s.id IN (SELECT sample_id FROM sample_attributes WHERE attr_key = 'root_note' AND value_num IN (" + notes + "))"
+        typed += " AND (s.id IN (SELECT sample_id FROM sample_attributes WHERE attr_key = 'root_note' AND value_num IN (" + notes + "))"
              " OR (s.id IN (SELECT sample_id FROM sample_attributes WHERE attr_key = 'pitch_class' AND value_num = " + std::to_string (*q.pitchClass) + ")"
              " AND s.id NOT IN (SELECT sample_id FROM sample_attributes WHERE attr_key = 'root_note')))";
     }
@@ -209,7 +234,7 @@ Engine::Sql Engine::sqlWithParams (const Query& q, bool countOnly) const
     const char* effectiveType = "COALESCE(s.content_type_user, s.content_type, '')";
     if (! q.contentTypes.empty())
     {
-        w += " AND " + oneOf (effectiveType, q.contentTypes);
+        typed += " AND " + oneOf (effectiveType, q.contentTypes);
     }
     else
     {
@@ -218,9 +243,16 @@ Engine::Sql Engine::sqlWithParams (const Query& q, bool countOnly) const
         // round 6: the reference purpose does not override stronger sample evidence).
         const std::string music = std::string ("(") + effectiveType + " IN ('track','dj_mix') OR (s.library_id IN (SELECT id FROM libraries WHERE purpose = 'reference')"
                                   " AND " + effectiveType + " NOT IN ('one_shot','break','loop','multisample','long_recording')))";
-        if (q.music == Query::Music::only) w += " AND " + music;
-        else if (q.music == Query::Music::automatic && ! q.libraryId && ! q.collectionNodeId) w += " AND NOT " + music;
+        if (q.music == Query::Music::only) typed += " AND " + music;
+        else if (q.music == Query::Music::automatic && ! q.libraryId && ! q.collectionNodeId) typed += " AND NOT " + music;
     }
+    if (! q.exactIds.empty()) w += " AND (s.id IN (" + idList (q.exactIds) + ")" + (named.empty() ? "" : " OR (" + named.substr (5) + ")") + ")";
+    for (const auto& n : q.also) w += narrowing (n, out.params);
+    // The library's drive is away, or the file was found through a link whose target is (SV-R44).
+    if (q.hideOffline)
+        w += " AND s.status <> 'offline' AND s.library_id NOT IN (SELECT id FROM libraries WHERE state = 'offline')"
+             " AND NOT EXISTS (SELECT 1 FROM library_links k WHERE k.library_id = s.library_id AND k.state <> 'available'"
+             " AND (s.rel_path = k.item_rel OR substr(s.rel_path, 1, length(k.item_rel) + 1) = k.item_rel || '/'))";
     if (q.durationMinMs) w += " AND s.duration_ms >= " + fmt (*q.durationMinMs);
     if (q.durationMaxMs) w += " AND s.duration_ms <= " + fmt (*q.durationMaxMs);
     if (q.minRating) w += " AND s.id IN (SELECT sample_id FROM sample_user WHERE rating >= " + std::to_string (*q.minRating) + ")";
@@ -249,7 +281,9 @@ Engine::Sql Engine::sqlWithParams (const Query& q, bool countOnly) const
 
     const char* dir = q.descending ? " DESC" : "";
     std::string from = "FROM sample_files s", order;
-    if (q.sort == Query::Sort::name && q.expectedMatches >= 2000) from = "FROM sample_files s INDEXED BY idx_samples_name";
+    std::vector<std::int64_t> first = q.exactIds;
+    for (const auto& n : q.also) first.insert (first.end(), n.exactIds.begin(), n.exactIds.end());
+    if (first.empty() && q.sort == Query::Sort::name && q.expectedMatches >= 2000) from = "FROM sample_files s INDEXED BY idx_samples_name";
     switch (q.sort)
     {
         case Query::Sort::name:     order = std::string ("s.filename COLLATE NOCASE") + dir; break;
@@ -262,6 +296,7 @@ Engine::Sql Engine::sqlWithParams (const Query& q, bool countOnly) const
             from += " LEFT JOIN sample_user u ON u.sample_id = s.id";
             order = std::string ("u.rating") + (q.descending ? "" : " DESC") + ", s.filename COLLATE NOCASE"; break;
     }
+    if (! first.empty()) order = "(s.id NOT IN (" + idList (first) + ")), " + order;       // the file with the name typed comes first
     out.text = "SELECT s.id " + from + " WHERE " + w + " ORDER BY " + order + " LIMIT " + std::to_string (std::max (0, q.limit))
                + " OFFSET " + std::to_string (std::max (0, q.offset));
     return out;
@@ -269,10 +304,69 @@ Engine::Sql Engine::sqlWithParams (const Query& q, bool countOnly) const
 
 static void bindCommon (db::Statement& st, const Query& q, const std::vector<std::string>& params)
 {
-    const auto fts = ftsExpression (q.text);
+    const auto fts = matchOf (q);
     if (! fts.empty()) st.bind (1, fts);
     if (q.libraryId && q.folderRelPath && ! q.folderRelPath->empty()) st.bind (2, *q.folderRelPath);
     for (std::size_t i = 0; i < params.size(); ++i) st.bind ((int) (10 + i), params[i]);
+}
+
+/** One query of Query::also as a condition: its words and the filters the text made, or an exact name. */
+std::string Engine::narrowing (const Query& q, std::vector<std::string>& params) const
+{
+    std::string c;
+    auto labelled = [&] (const std::vector<std::int64_t>& ids, bool subtrees)
+    {
+        std::vector<std::int64_t> all;
+        for (auto id : ids) { if (! subtrees) { all.push_back (id); continue; } auto sub = vocab.subtree (id); all.insert (all.end(), sub.begin(), sub.end()); }
+        c += " AND s.id IN (SELECT sample_id FROM sample_labels WHERE state = 'active' AND taxon_id IN (" + idList (all) + "))";
+    };
+    if (const auto m = matchOf (q); ! m.empty())
+    {
+        params.push_back (m);
+        c += " AND s.id IN (SELECT rowid FROM sample_fts WHERE sample_fts MATCH ?" + std::to_string (9 + params.size()) + ")";
+    }
+    if (! q.categories.empty()) labelled (q.categories, true);
+    if (! q.genres.empty()) labelled (q.genres, false);
+    if (q.bpmMin || q.bpmMax)
+        c += " AND s.id IN (SELECT sample_id FROM sample_attributes WHERE attr_key = 'bpm' AND value_num BETWEEN " + fmt (q.bpmMin.value_or (0)) + " AND " + fmt (q.bpmMax.value_or (1e9)) + ")";
+    if (q.pitchClass)
+    {
+        std::string notes;
+        for (int n = *q.pitchClass; n < 128; n += 12) notes += (notes.empty() ? "" : ",") + std::to_string (n);
+        c += " AND (s.id IN (SELECT sample_id FROM sample_attributes WHERE attr_key = 'root_note' AND value_num IN (" + notes + "))"
+             " OR (s.id IN (SELECT sample_id FROM sample_attributes WHERE attr_key = 'pitch_class' AND value_num = " + std::to_string (*q.pitchClass) + ")"
+             " AND s.id NOT IN (SELECT sample_id FROM sample_attributes WHERE attr_key = 'root_note')))";
+    }
+    if (! q.contentTypes.empty())
+    {
+        std::string list;
+        for (auto& t : q.contentTypes) { params.push_back (t); list += (list.empty() ? "?" : ",?") + std::to_string (9 + params.size()); }
+        c += " AND COALESCE(s.content_type_user, s.content_type, '') IN (" + list + ")";
+    }
+    if (c.empty()) return {};
+    if (q.exactIds.empty()) return c;
+    return " AND (s.id IN (" + idList (q.exactIds) + ") OR (" + c.substr (5) + "))";
+}
+
+Query Engine::withExactNames (Query q)
+{
+    for (auto& n : q.also) n = withExactNames (n);
+    q.exactIds.clear();
+    auto parts = [] (std::string_view s) { std::vector<std::string> v; for (auto& t : library::tokenize (s)) v.push_back (t.lower); return v; };
+    std::string text (trim (q.exactText));
+    if (text.size() > 1 && text.front() == '"' && text.back() == '"') text = text.substr (1, text.size() - 2);
+    const auto wanted = parts (text);
+    if (wanted.empty()) return q;
+    auto st = db.prepare ("SELECT id, filename FROM sample_files WHERE filename COLLATE NOCASE >= ?1 AND filename COLLATE NOCASE < ?2 AND status <> 'trashed'");
+    st.bind (1, wanted.front()).bind (2, wanted.front() + "\xF4\x8F\xBF\xBF");
+    while (st.step())
+    {
+        const auto name = st.text (1);
+        const auto dot = name.rfind ('.');
+        if (parts (name.substr (0, dot)) == wanted || (dot != std::string::npos && parts (name) == wanted)) q.exactIds.push_back (st.int64 (0));
+        if (q.exactIds.size() >= 1000) break;
+    }
+    return q;
 }
 
 std::vector<Row> Engine::run (const Query& q)
@@ -285,6 +379,11 @@ std::vector<Row> Engine::run (const Query& q)
         bindCommon (st, q, s.params);
         while (st.step()) ids.push_back (st.int64 (0));
     }
+    return rows (ids);
+}
+
+std::vector<Row> Engine::rows (const std::vector<std::int64_t>& ids)
+{
     if (ids.empty()) return {};
     auto st = db.prepare (
         "SELECT s.id, s.filename, s.extension, fo.rel_path, l.name, COALESCE(s.duration_ms, -1), COALESCE(s.sample_rate, 0), COALESCE(s.bit_depth, 0),"
@@ -330,10 +429,10 @@ std::vector<Row> Engine::run (const Query& q)
         r.linkAvailable = st.int32 (29) == 0;
         byId.emplace (r.id, std::move (r));
     }
-    std::vector<Row> rows;
-    rows.reserve (ids.size());
-    for (auto id : ids) if (auto it = byId.find (id); it != byId.end()) rows.push_back (std::move (it->second));
-    return rows;
+    std::vector<Row> out;
+    out.reserve (ids.size());
+    for (auto id : ids) if (auto it = byId.find (id); it != byId.end()) out.push_back (std::move (it->second));
+    return out;
 }
 
 std::int64_t Engine::estimate (const std::string& sel) const

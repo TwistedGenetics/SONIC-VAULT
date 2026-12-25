@@ -1,0 +1,3 @@
+# Stream F prototypes: Python standard library only (no third-party packages).
+# test_export_profiles.py also validates against the JSON schema when the optional `jsonschema`
+# package happens to be installed; it is not required and not installed by CI (reported as skipped).

@@ -1,0 +1,94 @@
+{
+ "set": "fresh12",
+ "tally": {
+  "loop 1 bar under 2 s": {
+   "0.4.0": {
+    "undetermined": 51
+   },
+   "0.8.0": {
+    "right": 30,
+    "both": 12,
+    "undetermined": 9
+   }
+  },
+  "loop 2 bar 2 s or more": {
+   "0.4.0": {
+    "right": 49,
+    "undetermined": 2,
+    "octave": 6
+   },
+   "0.8.0": {
+    "right": 49,
+    "undetermined": 2,
+    "octave": 6
+   }
+  },
+  "loop 4 bar 2 s or more": {
+   "0.4.0": {
+    "right": 17,
+    "octave": 2
+   },
+   "0.8.0": {
+    "right": 17,
+    "octave": 2
+   }
+  },
+  "loop 8 bar 2 s or more": {
+   "0.4.0": {
+    "right": 17,
+    "octave": 2
+   },
+   "0.8.0": {
+    "right": 17,
+    "octave": 2
+   }
+  },
+  "loop 16 bar 2 s or more": {
+   "0.4.0": {
+    "right": 17,
+    "octave": 2
+   },
+   "0.8.0": {
+    "right": 17,
+    "octave": 2
+   }
+  },
+  "loop 1 bar 2 s or more": {
+   "0.4.0": {
+    "right": 3,
+    "octave": 3
+   },
+   "0.8.0": {
+    "right": 3,
+    "octave": 3
+   }
+  },
+  "excerpt under 2 s": {
+   "0.4.0": {
+    "undetermined": 32
+   },
+   "0.8.0": {
+    "undetermined": 31,
+    "wrong": 1
+   }
+  },
+  "none under 2 s": {
+   "0.4.0": {
+    "undetermined": 104
+   },
+   "0.8.0": {
+    "undetermined": 104
+   }
+  }
+ },
+ "files of 2 s or more whose result differs between the versions": 0,
+ "seconds": 24.4,
+ "sources": {
+  "svproto/tempo_short.py": "35c41c1541be9bd402522abc47d0b95680d14b81892838d4c33e76c2400215db",
+  "svproto/tempo.py": "90cfd9b180a9a6a91ac088440b5ab3fdc1ae3a7866e61c7f8026899761e47628",
+  "svproto/spectral.py": "49449ebc7f18d4dec5508d243c53e615f7e01fb8fc9357a4fdcd0e753c9656ae",
+  "svproto/signals.py": "282e83f5c04e3c0a9e3ef57d8695a5ef504c8ffd276fb59aabc157b6fced0de9",
+  "short_loops.py": "d3e59c6ed22915acfed6007e42c3d72c0e576e656447b07938cf0af51fdb54f8",
+  "run_short_loops.py": "7130a889088dfec49304f86954da73b80848d77e138521dc2178d3f2e2aa93c8"
+ }
+}

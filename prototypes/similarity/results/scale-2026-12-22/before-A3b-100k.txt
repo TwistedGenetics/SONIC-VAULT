@@ -1,0 +1,15 @@
+[svrun] 01:17:31 waiting for slot (E-scale-100k)
+[svrun] 01:22:00 running (E-scale-100k)
+ee9545379d749f5504c36d810ab9fe67d1dd8668
+scale N = 100000 (cloud workspace, generated data: not the reference Mac, not real-world)
+seeded: 100000 distinct decoded audio; rows 12.9 s, vectors and cache 3.0 s (not results)
+storage: library database 130.8 MiB without the vectors, 209.8 MiB with them (829 bytes per decoded audio for both vectors); cache 290.4 MiB (3046 bytes per item; pool sounds of 0.15 to 0.4 s)
+start-up until searchable: 606 ms (page cache dropped first: yes); cold first query (findSimilar + duplicatesOf): 6.3 ms
+memory: resident 129 MiB before the service, 572 MiB after start-up (added 442 MiB: 106 MiB anonymous, the service's own structures, and 336 MiB file-backed, memory-mapped database pages); process peak 572 MiB
+a pass with nothing new (catalogue scan and regrouping): 394 ms; 1000 near pairs in 1000 groups
+memory after that pass: added 576 MiB (131 MiB anonymous, 445 MiB file-backed)
+warm, 200 random samples: findSimilar spectral p50 4.11 p95 4.85 ms; pitch-independent p50 6.29 p95 7.02 ms; duplicatesOf p50 0.14 p95 0.18 ms; Similar-tab query (findSimilar + duplicatesOf) p50 4.26 p95 4.98 ms
+answers digest (200 queries, ids, float scores, copies, duplicates): 4ebec6fc53a92a83
+new sounds at N: 200 indexed in 5085 ms wall (pass and regrouping included): 25.4 ms per sound; working time 23.4 ms per sound; 4000 fingerprint comparisons
+All tests passed (76 assertions in 1 test case)
+[svrun] rc=0 in 29s (E-scale-100k)

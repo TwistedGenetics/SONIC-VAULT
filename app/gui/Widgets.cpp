@@ -56,6 +56,16 @@ void drawWaveFilled (juce::Graphics& g, juce::Rectangle<float> a, const audio::O
     }
 }
 
+juce::TextLayout waveNoteLayout (const juce::String& note, float width, juce::Colour colour)
+{
+    juce::AttributedString s;
+    s.setJustification (juce::Justification::horizontallyCentred);
+    s.append (note, theme().font (F::secondary), colour);
+    juce::TextLayout l;
+    l.createLayout (s, width);
+    return l;
+}
+
 void drawWaveform (juce::Graphics& g, juce::Rectangle<float> a, const waveform::Levels* L, WaveDetail detail, juce::Colour wave, juce::Colour mid,
                    float playhead, juce::Colour playColour, const juce::String& note, juce::Colour noteColour)
 {
@@ -71,7 +81,9 @@ void drawWaveform (juce::Graphics& g, juce::Rectangle<float> a, const waveform::
     const float gap = lanes > 1 ? 4.0f : 0.0f;
     const float laneH = (a.getHeight() - gap * (float) (lanes - 1)) / (float) lanes;
     static thread_local std::vector<waveform::Levels::Column> env;
-    for (int lane = 0; lane < lanes; ++lane)
+    // a note too long for one line takes the waveform's whole place, without the centre line through it
+    const bool longNote = L == nullptr && note.isNotEmpty() && textWidth (theme().font (F::secondary), note) > a.getWidth();
+    for (int lane = 0; lane < lanes && ! longNote; ++lane)
     {
         const float top = a.getY() + (float) lane * (laneH + gap);
         const float cy = std::round ((top + laneH / 2.0f) * scale) / scale, amp = laneH * 0.48f;
@@ -128,7 +140,14 @@ void drawWaveform (juce::Graphics& g, juce::Rectangle<float> a, const waveform::
             g.drawText (label, chip, juce::Justification::centred, false);
         }
     }
-    if (L == nullptr && note.isNotEmpty())
+    if (longNote)
+    {
+        const auto l = waveNoteLayout (note, a.getWidth(), noteColour);
+        const juce::Graphics::ScopedSaveState clip (g);
+        g.reduceClipRegion (a.getSmallestIntegerContainer());
+        l.draw (g, a.withTrimmedTop (std::max (0.0f, (a.getHeight() - l.getHeight()) / 2.0f)));
+    }
+    else if (L == nullptr && note.isNotEmpty())
     {
         g.setColour (noteColour);
         g.setFont (theme().font (F::secondary));

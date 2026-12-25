@@ -1,15 +1,25 @@
 // Audition engine: real-time safety (no allocation, free or lock inside process()), click-free
 // switching, stop fades, loop seams, volume ramps; and the resampler's accuracy against an analytic
-// sine (independent reference).
+// sine (independent reference). The keyboard's note voices (P-11, K-1/K-2): chords as the analytic sum
+// of their clips, the velocity curve, release and steal fades, and the real-time hooks.
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include "TestSupport.h"
 #include "sv/engine/Audition.h"
 #include "sv/audio_io/AudioReader.h"
 #include "sv/core/Realtime.h"
+#include "sv/core/Hash.h"
+#include <sstream>
+#include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <map>
 #include <cmath>
+#include <fstream>
+#include <functional>
+#include <condition_variable>
+#include <mutex>
 #include <thread>
 
 using namespace svtest;
@@ -96,6 +106,121 @@ TEST_CASE ("Switching samples mid-waveform is click-free (equal-power 5 ms fade-
     CHECK (std::abs (x.l[600] - b[600]) < 1e-6);
     CHECK (e.playingSampleId() == 2);
     e.collectGarbage();
+}
+
+// ADR-0038. The same sound rendered again takes over in place: what both share must not swell.
+TEST_CASE ("exchange(): the same sound taken over in place keeps its level; play() swells it by 3 dB; from frame 0 too", "[engine][adr38]")
+{
+    const auto tone = sine (441, 0.3, 1.0, 48000);
+    const auto clip = [&] { return makeClip (1, tone, 48000); };
+    auto worst = [&] (bool same, std::int64_t at)
+    {
+        sv::engine::AuditionEngine e;
+        e.prepare (48000, 256);
+        e.play (clip(), false);
+        if (at > 0) render (e, (int) at);
+        if (same) e.exchange (clip(), false, at); else e.play (clip(), false, at);
+        const auto out = render (e, 2048);
+        double d = 0;
+        for (std::size_t i = 0; i < out.l.size(); ++i) d = std::max (d, (double) std::abs (out.l[i] - tone[(std::size_t) at + i]));
+        e.collectGarbage();
+        return d;
+    };
+    CHECK (worst (true, 5120) < 2e-6);
+    CHECK (worst (false, 5120) > 0.1);       // the 41 % that made the exchange audible: the measurement can see it
+    // in one block with the play it follows, and from the first frame
+    CHECK (worst (true, 0) < 2e-6);
+    // blocks played between the caller's look at the position and the exchange (seen once in about 100 exchanges in the app): nothing is repeated,
+    // on the way, at a loop's seam, and at the very end of the loop
+    const auto small = sine (441, 0.3, 0.1, 48000);           // 4,800 frames
+    for (const int late : { 256, 512, 2048 })
+        for (const int at : { 1024, 4608, 4800, 9728 })
+        {
+            INFO ("late by " << late << ", at " << at);
+            sv::engine::AuditionEngine x, plain;
+            for (auto* e : { &x, &plain }) { e->prepare (48000, 256); e->play (makeClip (1, small, 48000), true); }
+            render (plain, at + late, 64); render (x, at, 64);
+            const auto seen = x.positionFrames();
+            render (x, late, 64);
+            x.exchange (makeClip (1, small, 48000), true, seen);
+            const auto p = render (x, 6000, 64), q = render (plain, 6000, 64);
+            double d = 0;
+            for (std::size_t i = 0; i < p.l.size(); ++i) d = std::max (d, (double) std::abs (p.l[i] - q.l[i]));
+            CHECK (d < 2e-6);
+        }
+    // nothing plays: it is play()
+    sv::engine::AuditionEngine a, b;
+    for (auto* e : { &a, &b }) e->prepare (48000, 256);
+    a.exchange (clip(), false, 1000); b.play (clip(), false, 1000);
+    CHECK (render (a, 1024).l == render (b, 1024).l);
+}
+
+TEST_CASE ("exchange(): a tone exchanged every 100 ms, every block, and in the middle of play()'s fade never exceeds its own peak or jumps", "[engine][adr38]")
+{
+    const auto tone = sine (441, 0.3, 3.0, 48000);
+    const double own = maxStep (tone);
+    for (const int every : { 4800, 256, 128 })
+    {
+        INFO ("every " << every << " frames");
+        sv::engine::AuditionEngine e;
+        e.prepare (48000, 128);
+        e.play (makeClip (1, tone, 48000), false);
+        std::vector<float> out;
+        for (int at = 0; at + every < 96000; at += every)
+        {
+            if (at > 0) e.exchange (makeClip (1, tone, 48000), false, at);
+            const auto x = render (e, every, 128);
+            out.insert (out.end(), x.l.begin(), x.l.end());
+            e.collectGarbage();
+        }
+        double peak = 0;
+        for (const float v : out) peak = std::max (peak, (double) std::abs (v));
+        CHECK (peak <= 0.3 + 2e-6);
+        if (every >= 256) CHECK (maxStep (out) < own * 1.35);   // 256 > the fade of 240 frames: never more than one pair
+    }
+    // play() is still fading in from a cursor when the exchange comes: no curve changes on the way
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 128);
+    e.play (makeClip (1, tone, 48000), false, 1000);
+    auto a = render (e, 128, 128).l;
+    e.exchange (makeClip (1, tone, 48000), false, 1128);
+    const auto b = render (e, 1024, 128).l;
+    a.insert (a.end(), b.begin(), b.end());
+    CHECK (maxStep (a) < own * 1.5);
+    CHECK (b[900] == tone[1128 + 900]);
+}
+
+TEST_CASE ("exchange() from another thread: nothing is allocated, freed, locked or waited for on the audio thread (rule 3)", "[engine][rt][adr38]")
+{
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 128);
+    std::vector<ClipPtr> clips;
+    for (int i = 0; i < 8; ++i) clips.push_back (makeClip (1, sine (441, 0.05 * (i + 1), 0.5, 48000), 48000));
+    std::atomic<bool> done { false };
+    std::thread control ([&]
+    {
+        e.play (clips[0], true);
+        for (int k = 0; k < 400; ++k)
+        {
+            e.exchange (makeClip (1, std::vector<float> (clips[(std::size_t) k % clips.size()]->samples.begin(), clips[(std::size_t) k % clips.size()]->samples.end()), 48000), true, e.positionFrames());
+            if (k % 50 == 49) e.play (clips[1], true);
+            e.collectGarbage();
+            std::this_thread::sleep_for (std::chrono::microseconds (200));
+        }
+        done = true;
+    });
+    std::vector<float> l (128), r (128);
+    float* ch[2] = { l.data(), r.data() };
+    sv::rt::resetViolations();
+    while (! done) e.process (ch, 2, 128);
+    for (int i = 0; i < 200; ++i) e.process (ch, 2, 128);
+    const auto allocations = sv::rt::violations().allocations.load(), frees = sv::rt::violations().frees.load(), locks = sv::rt::violations().locks.load(),
+               blocking = sv::rt::violations().blocking.load(), io = sv::rt::violations().io.load();
+    control.join();
+    e.collectGarbage();
+    CHECK (allocations == 0);
+    CHECK (frees == 0);
+    if (sv::rt::blockingInstrumented()) { CHECK (locks == 0); CHECK (blocking == 0); CHECK (io == 0); }
 }
 
 TEST_CASE ("Stop fades out over 5 ms and then outputs exact silence", "[engine]")
@@ -207,6 +332,7 @@ TEST_CASE ("Device restart, stop-then-play in one block, and loading during play
     writeWav (t.path / "a.wav", sine (220, 0.5, 0.3, 44100), 44100, 1);
     sv::engine::AuditionEngine e;
     e.prepare (48000, 128);
+    std::atomic<bool> loaded { false };   // before the loader: it outlives the loader's callback
     sv::engine::ClipLoader loader;
     std::vector<float> l (128), r (128);
     float* ch[2] = { l.data(), r.data() };
@@ -220,7 +346,6 @@ TEST_CASE ("Device restart, stop-then-play in one block, and loading during play
     e.stop();
     e.play (clip, false);
     sv::rt::resetViolations();
-    std::atomic<bool> loaded { false };
     loader.request (2, t.path / "a.wav", 96000, [&] (ClipPtr c, std::string) { loaded = c != nullptr; });
     for (int i = 0; i < 400 && ! loaded; ++i) { e.process (ch, 2, 128); std::this_thread::sleep_for (std::chrono::milliseconds (1)); }
     CHECK (loaded);
@@ -265,8 +390,8 @@ TEST_CASE ("Clip loader decodes, converts and caches", "[engine]")
 {
     TempDir t;
     writeWav (t.path / "a.wav", sine (440, 0.5, 0.5, 44100), 44100, 1);
+    std::mutex m; std::condition_variable cv; ClipPtr got; bool ready = false;   // before the loader: it outlives its callbacks
     sv::engine::ClipLoader loader;
-    std::mutex m; std::condition_variable cv; ClipPtr got; bool ready = false;
     loader.request (7, t.path / "a.wav", 48000, [&] (ClipPtr c, std::string) { std::lock_guard<std::mutex> l (m); got = c; ready = true; cv.notify_one(); });
     std::unique_lock<std::mutex> l (m);
     cv.wait_for (l, std::chrono::seconds (10), [&] { return ready; });
@@ -284,8 +409,8 @@ TEST_CASE ("Long clips start playing before they finish loading, and match a who
     TempDir t;
     const auto x = sine (220, 0.5, 30.0, 44100);
     writeWav (t.path / "long.wav", x, 44100, 1);
+    std::mutex m; std::condition_variable cv; ClipPtr got; std::int64_t availableAtCallback = -1; bool ready = false;   // before the loader
     sv::engine::ClipLoader loader;
-    std::mutex m; std::condition_variable cv; ClipPtr got; std::int64_t availableAtCallback = -1; bool ready = false;
     loader.request (9, t.path / "long.wav", 48000, [&] (ClipPtr c, std::string)
     {
         std::lock_guard<std::mutex> l (m);
@@ -316,10 +441,10 @@ TEST_CASE ("A newer request abandons the current load (SV-R18)", "[engine]")
     TempDir t;
     writeWav (t.path / "long.wav", sine (110, 0.5, 120.0, 44100), 44100, 2);
     writeWav (t.path / "short.wav", sine (440, 0.5, 0.2, 44100), 44100, 1);
-    sv::engine::ClipLoader loader;
-    std::mutex m; std::condition_variable cv; ClipPtr longClip, shortClip;
+    std::mutex m; std::condition_variable cv; ClipPtr longClip, shortClip;   // before the loader: it outlives its callbacks
     const auto t0 = std::chrono::steady_clock::now();
     double shortMs = -1;
+    sv::engine::ClipLoader loader;
     loader.request (1, t.path / "long.wav", 48000, [&] (ClipPtr c, std::string) { std::lock_guard<std::mutex> l (m); longClip = c; cv.notify_all(); });
     { std::unique_lock<std::mutex> l (m); cv.wait_for (l, std::chrono::seconds (20), [&] { return longClip != nullptr; }); }
     REQUIRE (longClip);                                            // the long file started playing ...
@@ -437,9 +562,9 @@ TEST_CASE ("Audition loading across formats, rapid navigation, cold and warm cac
     writeWav (t.path / "tone.wav", sine (440, 0.5, 0.5, 44100), 44100, 1);
     writeWav (t.path / "track.wav", sine (110, 0.4, 240.0, 22050), 22050, 2);           // a 4-minute track
     files.push_back (t.path / "tone.wav");
-    sv::engine::ClipLoader loader;
-    std::mutex m; std::condition_variable cv;
+    std::mutex m; std::condition_variable cv;   // before the loader: they outlive its callbacks
     std::map<std::int64_t, ClipPtr> got;
+    sv::engine::ClipLoader loader;
     auto request = [&] (std::int64_t id, const fs::path& f)
     {
         loader.request (id, f, 48000, [&, id] (ClipPtr c, std::string) { std::lock_guard<std::mutex> l (m); got[id] = c; cv.notify_all(); });
@@ -568,8 +693,8 @@ TEST_CASE ("A long MP3 starts playing before it finishes decoding, and ends wher
     std::string stream;
     for (int i = 0; i < 1200; ++i) stream += parts.body;               // about 13 minutes, no tag: the length is unknown until decoded
     std::ofstream (t.path / "track.mp3", std::ios::binary) << stream;
+    std::mutex m; std::condition_variable cv; ClipPtr got; std::int64_t availableAtCallback = -1; bool ready = false;   // before the loader
     sv::engine::ClipLoader loader;
-    std::mutex m; std::condition_variable cv; ClipPtr got; std::int64_t availableAtCallback = -1; bool ready = false;
     loader.request (11, t.path / "track.mp3", 48000, [&] (ClipPtr c, std::string)
     {
         std::lock_guard<std::mutex> l (m);
@@ -681,8 +806,8 @@ TEST_CASE ("Repeated cancellation and loading, every source rate, and shutdown d
 
     SECTION ("rapid alternation: 60 requests, each abandoning the last")
     {
+        std::atomic<int> callbacks { 0 };   // before the loader: it outlives its callbacks
         sv::engine::ClipLoader loader;
-        std::atomic<int> callbacks { 0 };
         for (int i = 0; i < 60; ++i)
         {
             loader.request (i % 2 ? 2 : 1, t.path / (i % 2 ? "b.wav" : "a.wav"), 48000, [&] (ClipPtr, std::string) { ++callbacks; });
@@ -729,4 +854,977 @@ TEST_CASE ("Repeated cancellation and loading, every source rate, and shutdown d
         INFO ("loader destroyed after " << ms << " ms");
         CHECK (ms < 2000.0);
     }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Note voices: the sample editor's keyboard (P-11; GUI-DEVIATIONS K-1 polyphony, K-2 velocity). The
+// expected output is computed here from the clips' own samples and the stated curve, independently of
+// the engine's mixing code.
+
+static ClipPtr makeStereoClip (std::int64_t id, const std::vector<float>& l, const std::vector<float>& r, double rate)
+{
+    auto c = std::make_shared<AudioClip>();
+    c->sampleId = id; c->sampleRate = rate; c->channels = 2;
+    c->samples.resize (l.size() * 2);
+    for (std::size_t i = 0; i < l.size(); ++i) { c->samples[2 * i] = l[i]; c->samples[2 * i + 1] = r[i]; }
+    return c;
+}
+
+/** Frame i of channel ch of a clip (a mono clip feeds both outputs), 0 past its end. */
+static double clipAt (const AudioClip& c, std::int64_t i, int ch)
+{
+    if (i < 0 || i >= c.frames()) return 0;
+    return c.samples[(std::size_t) (i * c.channels + (c.channels > 1 ? ch : 0))];
+}
+
+TEST_CASE ("Note velocity curve: square law, gain = (v / 127)^2 (K-2, provisional)", "[engine][notes]")
+{
+    using E = sv::engine::AuditionEngine;
+    CHECK (E::velocityGain (127) == 1.0f);
+    CHECK (E::velocityGain (0) == 0.0f);
+    CHECK (E::velocityGain (-3) == 0.0f);
+    CHECK (E::velocityGain (200) == 1.0f);
+    float previous = 0;
+    for (int v = 1; v <= 127; ++v)
+    {
+        const double expected = ((double) v / 127.0) * ((double) v / 127.0);
+        INFO ("velocity " << v);
+        CHECK (std::abs ((double) E::velocityGain (v) - expected) <= 1e-7);
+        CHECK (E::velocityGain (v) > previous);   // strictly increasing
+        previous = E::velocityGain (v);
+    }
+    // the levels the header states, in dB
+    CHECK_THAT (20 * std::log10 ((double) E::velocityGain (100)), Catch::Matchers::WithinAbs (-4.15, 0.01));
+    CHECK_THAT (20 * std::log10 ((double) E::velocityGain (64)), Catch::Matchers::WithinAbs (-11.91, 0.01));
+    CHECK_THAT (20 * std::log10 ((double) E::velocityGain (1)), Catch::Matchers::WithinAbs (-84.15, 0.01));
+}
+
+TEST_CASE ("Note voices: a chord sounds as the sum of its clips, each at its velocity's gain (K-1, K-2)", "[engine][notes]")
+{
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 256);
+    using E = sv::engine::AuditionEngine;
+    // three notes as the keyboard makes them: a stereo clip whose channels differ, two mono clips; lengths differ
+    const auto a = makeStereoClip (1, sine (220, 0.5, 0.25, 48000), sine (330, 0.25, 0.25, 48000), 48000);
+    const auto b = makeClip (2, sine (277.18, 0.6, 0.2, 48000), 48000);
+    const auto c = makeClip (3, sine (329.63, 0.7, 0.1, 48000), 48000);
+    const int va = 127, vb = 100, vc = 50;
+    REQUIRE (e.noteOn (60, a, E::velocityGain (va)));
+    REQUIRE (e.noteOn (64, b, E::velocityGain (vb)));
+    REQUIRE (e.noteOn (67, c, E::velocityGain (vc)));
+    const auto first = render (e, 256);
+    CHECK (e.notesSounding() == 3);
+    CHECK (e.noteSounding (60));
+    CHECK (e.noteSounding (64));
+    CHECK (e.noteSounding (67));
+    CHECK_FALSE (e.noteSounding (62));
+    CHECK (e.noteGain (64) == E::velocityGain (vb));
+    CHECK (e.noteGain (67) == E::velocityGain (vc));
+    CHECK_FALSE (e.isPlaying());                 // the single sound's state is not the keyboard's
+    auto out = first;
+    const auto rest = render (e, 14000 - 256);
+    out.l.insert (out.l.end(), rest.l.begin(), rest.l.end());
+    out.r.insert (out.r.end(), rest.r.begin(), rest.r.end());
+    double worst = 0;
+    for (std::int64_t i = 0; i < 14000; ++i)
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            const double expected = clipAt (*a, i, ch) * E::velocityGain (va) + clipAt (*b, i, ch) * E::velocityGain (vb)
+                                    + clipAt (*c, i, ch) * E::velocityGain (vc);
+            const double got = ch == 0 ? out.l[(std::size_t) i] : out.r[(std::size_t) i];
+            worst = std::max (worst, std::abs (got - expected));
+        }
+    INFO ("largest difference from the analytic sum over 14,000 frames, both channels: " << worst);
+    CHECK (worst <= 1e-6);
+    // one-shot clips end on their own: c after 4,800 frames, b after 9,600, a after 12,000
+    CHECK (e.notesSounding() == 0);
+    CHECK (e.notesStarted() == 3);
+    CHECK (e.notesStolen() == 0);
+    CHECK (e.notesCut() == 0);
+    e.collectGarbage();
+    CHECK (a.use_count() == 1);                  // the engine's references came back and were dropped off the audio thread
+    CHECK (b.use_count() == 1);
+    CHECK (c.use_count() == 1);
+}
+
+TEST_CASE ("Note voices: each velocity scales its note by the curve, sample for sample", "[engine][notes]")
+{
+    using E = sv::engine::AuditionEngine;
+    const auto tone = sine (440, 0.9, 0.05, 48000);
+    for (int v : { 1, 32, 64, 96, 100, 127 })
+    {
+        sv::engine::AuditionEngine e;
+        e.prepare (48000, 256);
+        REQUIRE (e.noteOn (60, makeClip (1, tone, 48000), E::velocityGain (v)));
+        const auto out = render (e, 2400);
+        double worst = 0;
+        for (std::size_t i = 0; i < tone.size(); ++i)
+            worst = std::max (worst, std::abs ((double) out.l[i] - (double) tone[i] * (double) E::velocityGain (v)));
+        INFO ("velocity " << v << ": largest difference " << worst);
+        CHECK (worst <= 1e-7);
+        e.collectGarbage();
+    }
+}
+
+TEST_CASE ("Note voices: a released note fades over 5 ms to exact silence while the others play on", "[engine][notes]")
+{
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 256);
+    using E = sv::engine::AuditionEngine;
+    CHECK (E::noteFadeMs == 5.0);
+    const auto held = makeClip (1, std::vector<float> (48000, 0.5f), 48000);       // constant: a step would show at once
+    const auto other = makeClip (2, sine (200, 0.25, 1.0, 48000), 48000);
+    REQUIRE (e.noteOn (60, held, 1.0f));
+    REQUIRE (e.noteOn (64, other, 1.0f));
+    render (e, 512);
+    e.noteOff (60);
+    const auto out = render (e, 1024);
+    // the released note's part: the output less the other note, which plays on untouched
+    std::vector<float> part (out.l.size());
+    for (std::size_t i = 0; i < part.size(); ++i) part[i] = (float) (out.l[i] - clipAt (*other, (std::int64_t) i + 512, 0));
+    CHECK_THAT (part[0], Catch::Matchers::WithinAbs (0.5, 1e-3));      // the fade starts from the note's level
+    CHECK (maxStep (part) <= 0.5 * (1.5707963 / 240) + 1e-5);           // a smooth ramp, no step (240 frames = 5 ms)
+    for (std::size_t i = 241; i < part.size(); ++i) REQUIRE (std::abs (part[i]) <= 1e-7);
+    for (std::size_t i = 241; i < out.l.size(); ++i) REQUIRE (out.l[i] == (float) clipAt (*other, (std::int64_t) i + 512, 0));
+    CHECK_FALSE (e.noteSounding (60));
+    CHECK (e.noteSounding (64));
+    CHECK (e.notesSounding() == 1);
+    e.noteOff (64);
+    const auto end = render (e, 512);
+    for (std::size_t i = 241; i < end.l.size(); ++i) { REQUIRE (end.l[i] == 0.0f); REQUIRE (end.r[i] == 0.0f); }
+    CHECK (e.notesSounding() == 0);
+    e.collectGarbage();
+    CHECK (held.use_count() == 1);
+    CHECK (other.use_count() == 1);
+}
+
+TEST_CASE ("Note voices: a retriggered key and a stolen voice fade out without a click; the oldest is stolen", "[engine][notes]")
+{
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 128);
+    using E = sv::engine::AuditionEngine;
+    REQUIRE (E::maxNotes == 16);
+    REQUIRE (E::noteSlots == 32);
+    // the oldest note is a constant 0.5 (cutting it would step by 0.5); the others are sines from zero
+    const auto oldest = makeClip (100, std::vector<float> (48000, 0.5f), 48000);
+    std::vector<ClipPtr> sines;
+    for (int k = 0; k < E::maxNotes; ++k) sines.push_back (makeClip (k + 1, sine (150 + 10 * k, 0.02, 1.0, 48000), 48000));
+    REQUIRE (e.noteOn (0, oldest, 1.0f));
+    render (e, 128);
+    for (int k = 1; k < E::maxNotes; ++k) REQUIRE (e.noteOn (k, sines[(std::size_t) k - 1], 1.0f));   // 16 held
+    render (e, 256);
+    CHECK (e.notesSounding() == 16);
+    const auto before = render (e, 128);
+    REQUIRE (e.noteOn (16, sines[15], 1.0f));                  // the 17th: steals note 0, the oldest
+    auto out = render (e, 128);
+    CHECK (e.notesStolen() == 1);
+    CHECK (e.notesCut() == 0);
+    CHECK (e.notesSounding() == 17);                           // the stolen voice still fading in its own slot
+    CHECK_FALSE (e.noteSounding (0));
+    CHECK (e.noteSounding (16));
+    const auto more = render (e, 512);
+    CHECK (e.notesSounding() == 16);
+    std::vector<float> all (before.l);
+    all.insert (all.end(), out.l.begin(), out.l.end());
+    all.insert (all.end(), more.l.begin(), more.l.end());
+    // the largest natural step of the 16 sines plus the fade's: a hard cut would step by 0.5
+    double bound = 0.5 * (1.5707963 / 240);
+    for (int k = 0; k < E::maxNotes; ++k) bound += 0.02 * 2 * pi * (150 + 10 * k) / 48000;
+    INFO ("largest step " << maxStep (all) << ", bound " << bound);
+    CHECK (maxStep (all) <= bound + 1e-6);
+    // after the fade only the 16 sines remain: notes 1..15 started at frame 128, note 16 at frame 512
+    double worst = 0;
+    for (std::size_t i = 241; i < out.l.size() + more.l.size(); ++i)
+    {
+        const std::int64_t t = 512 + (std::int64_t) i;         // engine frame
+        double expected = clipAt (*sines[15], t - 512, 0);
+        for (int k = 1; k < E::maxNotes; ++k) expected += clipAt (*sines[(std::size_t) k - 1], t - 128, 0);
+        const double got = i < out.l.size() ? out.l[i] : more.l[i - out.l.size()];
+        worst = std::max (worst, std::abs (got - expected));
+    }
+    INFO ("after the steal: largest difference from the 16 sines " << worst);
+    CHECK (worst <= 1e-6);
+
+    // retriggering a held key: its voice fades out and the new one starts; nothing is stolen
+    const auto retrigger = makeClip (200, std::vector<float> (48000, 0.25f), 48000);
+    REQUIRE (e.noteOn (5, retrigger, 1.0f));
+    render (e, 128);
+    CHECK (e.notesStolen() == 1);
+    CHECK (e.notesSounding() == 17);                           // key 5's old voice fading, its new one held
+    CHECK (e.noteSounding (5));
+    render (e, 256);
+    CHECK (e.notesSounding() == 16);
+    e.allNotesOff();
+    render (e, 512);
+    CHECK (e.notesSounding() == 0);
+    CHECK (e.notesCut() == 0);
+    e.collectGarbage();
+    CHECK (oldest.use_count() == 1);
+    CHECK (retrigger.use_count() == 1);
+    for (const auto& s : sines) CHECK (s.use_count() == 1);
+}
+
+TEST_CASE ("Note voices: when every slot is fading, the quietest fading voice is cut and counted", "[engine][notes]")
+{
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 128);
+    using E = sv::engine::AuditionEngine;
+    const auto clip = makeClip (1, sine (100, 0.1, 0.5, 48000), 48000);
+    for (int k = 0; k < E::maxNotes; ++k) REQUIRE (e.noteOn (k, clip, 1.0f));
+    render (e, 128);
+    for (int k = 0; k < E::maxNotes; ++k) e.noteOff (k);          // 16 fading
+    for (int k = 0; k < E::maxNotes; ++k) REQUIRE (e.noteOn (100 + k, clip, 1.0f));   // 16 held: all 32 slots busy
+    REQUIRE (e.noteOn (200, clip, 1.0f));                         // steals the oldest held; no slot left: one cut
+    render (e, 128);
+    CHECK (e.notesStolen() == 1);
+    CHECK (e.notesCut() == 1);
+    CHECK (e.notesSounding() == E::noteSlots);
+    CHECK (e.noteSounding (200));
+    render (e, 512);
+    CHECK (e.notesSounding() == E::maxNotes);
+    e.allNotesOff();
+    render (e, 512);
+    e.collectGarbage();
+    CHECK (clip.use_count() == 1);
+}
+
+TEST_CASE ("Note voices and the single sound are independent; incomplete clips are refused", "[engine][notes]")
+{
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 256);
+    const auto note = makeClip (1, std::vector<float> (48000, 0.25f), 48000);
+    const auto single = makeClip (2, std::vector<float> (48000, 0.125f), 48000);
+    REQUIRE (e.noteOn (60, note, 1.0f));
+    e.play (single, false);
+    auto out = render (e, 256);
+    CHECK (out.l[100] == 0.375f);                          // both sound: their sum
+    CHECK (e.isPlaying());
+    CHECK (e.playingSampleId() == 2);
+    e.stop();                                              // stops the single sound only
+    out = render (e, 512);
+    CHECK (out.l[400] == 0.25f);
+    CHECK_FALSE (e.isPlaying());
+    CHECK (e.noteSounding (60));
+    e.play (single, false);                                // play() does not fade the notes
+    out = render (e, 512);
+    CHECK (out.l[400] == 0.375f);
+    e.allNotesOff();                                       // releases the notes only
+    out = render (e, 512);
+    CHECK (out.l[400] == 0.125f);
+    CHECK (e.isPlaying());
+    CHECK (e.notesSounding() == 0);
+    // the master volume applies to the notes too
+    REQUIRE (e.noteOn (61, note, 1.0f));
+    e.setVolume (0.5f);
+    render (e, 256);
+    out = render (e, 256);
+    CHECK (out.l[100] == 0.1875f);
+    e.allNotesOff();
+    e.stop();
+    render (e, 512);
+    // refused: no clip, an empty clip, a clip still loading
+    CHECK_FALSE (e.noteOn (62, nullptr, 1.0f));
+    CHECK_FALSE (e.noteOn (62, makeClip (3, {}, 48000), 1.0f));
+    auto loading = makeClip (4, std::vector<float> (4800, 0.1f), 48000);
+    std::const_pointer_cast<AudioClip> (loading)->readyFrames.store (100);
+    CHECK_FALSE (e.noteOn (62, loading, 1.0f));
+    render (e, 256);
+    CHECK (e.notesSounding() == 0);
+    CHECK (e.notesStarted() == 2);
+    // a note-off for a key that is not sounding does nothing
+    e.noteOff (99);
+    render (e, 256);
+    e.collectGarbage();
+    CHECK (note.use_count() == 1);
+    CHECK (single.use_count() == 1);
+    CHECK (loading.use_count() == 1);
+}
+
+TEST_CASE ("Note voices start, play, are stolen and are released with no allocation, free, lock or I/O on the audio thread (rule 3)", "[engine][rt][notes]")
+{
+    // First: the hooks are live in this binary (each kind is counted inside a real-time scope).
+    sv::rt::resetViolations();
+    {
+        sv::rt::RealtimeScope rt;
+        void* p = ::operator new (64);
+        static void* volatile sink;
+        sink = p;
+        (void) sink;
+        ::operator delete (p);
+    }
+    REQUIRE (sv::rt::violations().allocations.load() >= 1);
+    REQUIRE (sv::rt::violations().frees.load() >= 1);
+    if (sv::rt::blockingInstrumented())
+    {
+        std::mutex m;
+        std::FILE* f = nullptr;
+        {
+            sv::rt::RealtimeScope rt;
+            m.lock();
+            m.unlock();
+            f = std::fopen ("/dev/null", "rb");
+        }
+        if (f != nullptr) std::fclose (f);
+        REQUIRE (sv::rt::violations().locks.load() >= 1);
+        REQUIRE (sv::rt::violations().io.load() >= 1);
+    }
+    sv::rt::resetViolations();
+
+    using E = sv::engine::AuditionEngine;
+    E e;
+    e.prepare (48000, 256);
+    std::atomic<bool> stopAudio { false };
+    std::atomic<int> blocks { 0 }, mostSounding { 0 };
+    std::atomic<std::uint64_t> allocations { 0 }, frees { 0 }, locks { 0 }, blocking { 0 }, io { 0 };
+    std::thread audio ([&]
+    {
+        std::vector<float> l (256), r (256);
+        float* out[] = { l.data(), r.data() };
+        sv::rt::resetViolations();
+        while (! stopAudio.load())
+        {
+            {
+                sv::rt::RealtimeScope scope;
+                e.process (out, 2, 256);
+            }
+            mostSounding.store (std::max (mostSounding.load(), e.notesSounding()));
+            blocks.fetch_add (1);
+            std::this_thread::sleep_for (std::chrono::microseconds (500));
+        }
+        allocations = sv::rt::violations().allocations.load();
+        frees = sv::rt::violations().frees.load();
+        locks = sv::rt::violations().locks.load();
+        blocking = sv::rt::violations().blocking.load();
+        io = sv::rt::violations().io.load();
+    });
+    auto waitBlocks = [&] (int n)
+    {
+        const int until = blocks.load() + n;
+        for (int i = 0; i < 20000 && blocks.load() < until; ++i) std::this_thread::sleep_for (std::chrono::milliseconds (1));
+    };
+    // The message thread (this one) makes each note's clip and drops its own reference after noteOn, so the
+    // engine holds the last one: if the audio thread ever released a voice's clip itself, that free would count.
+    int accepted = 0, offered = 0;
+    auto note = [&] (int key, double hz, int velocity)
+    {
+        ++offered;
+        auto clip = makeClip (1000 + key, sine (hz, 0.2, 0.15, 48000), 48000);
+        if (e.noteOn (key, std::move (clip), E::velocityGain (velocity), key % 3 == 0)) ++accepted;
+    };
+    waitBlocks (2);
+    for (int round = 0; round < 6; ++round)
+    {
+        for (int k = 0; k < 4; ++k) note (60 + 4 * k, 220.0 * std::pow (2.0, k / 3.0), 40 + 20 * k);   // a four-note chord
+        waitBlocks (3);
+        note (64, 300, 90);                                           // a retriggered key
+        for (int k = 0; k < 14; ++k) note (30 + k, 100.0 + 20 * k, 100);   // more than maxNotes: steals
+        e.play (makeClip (5000 + round, sine (500, 0.1, 0.05, 48000), 48000), round % 2 == 0);   // the single sound alongside
+        waitBlocks (3);
+        e.collectGarbage();
+        for (int k = 0; k < 4; ++k) e.noteOff (60 + 4 * k);           // released
+        waitBlocks (2);
+        e.stop();
+        e.allNotesOff();
+        waitBlocks (4);
+        e.collectGarbage();
+    }
+    waitBlocks (4);
+    stopAudio = true;
+    audio.join();
+    e.collectGarbage();
+    INFO ("blocks " << blocks.load() << ", notes offered " << offered << ", started " << e.notesStarted() << ", stolen " << e.notesStolen()
+          << ", cut " << e.notesCut() << ", most sounding at once " << mostSounding.load());
+    std::printf ("note voices under the real-time hooks: %d audio blocks, %d notes offered, %llu started, %llu stolen, %llu cut, "
+                 "at most %d sounding at once; on the audio thread: %llu allocations, %llu frees, %llu locks, %llu waits, %llu file I/O "
+                 "(locks, waits and I/O intercepted: %s)\n",
+                 blocks.load(), offered, (unsigned long long) e.notesStarted(), (unsigned long long) e.notesStolen(),
+                 (unsigned long long) e.notesCut(), mostSounding.load(), (unsigned long long) allocations.load(),
+                 (unsigned long long) frees.load(), (unsigned long long) locks.load(), (unsigned long long) blocking.load(),
+                 (unsigned long long) io.load(), sv::rt::blockingInstrumented() ? "yes" : "no");
+    CHECK (accepted == offered);
+    CHECK (e.notesStarted() == (std::uint64_t) accepted);
+    CHECK (e.notesStolen() >= 1);
+    CHECK (mostSounding.load() >= 3);
+    CHECK (e.notesSounding() == 0);
+    CHECK (allocations.load() == 0);
+    CHECK (frees.load() == 0);
+    if (sv::rt::blockingInstrumented())
+    {
+        CHECK (locks.load() == 0);
+        CHECK (blocking.load() == 0);
+        CHECK (io.load() == 0);
+    }
+    else WARN ("Locks, waits and file I/O are intercepted on Linux only; this platform checks allocations and frees.");
+}
+
+// ---- ClipLoader: lifetime and cancellation, deterministically (D-52, KI-74; docs/parallel/review-04/stream-A.md) --------
+//
+// The contract these tests pin (Audition.h, ClipLoader.cpp):
+//   1. A request calls back at most once, on the loader's thread: at the early hand-over (enough is loaded to start
+//      playing, the rest loads on), or else when its load ends, or with an error when its file cannot be opened.
+//   2. A newer request makes the one before it obsolete: one still queued is dropped without a callback; one being
+//      loaded is stopped after the block it is reading. If that block brings its early hand-over, the obsolete request
+//      still calls back, once (the loader looks for a newer request after feeding a block, not before the hand-over);
+//      otherwise it never calls back. The receiver must therefore expect an answer to a request it has replaced
+//      (AppModel compares the clip's sample with the selection). A request served from the cache calls back with the
+//      cached clip and reads no file.
+//   3. Destroying the loader stops a load in flight; that load still calls back, inside the destructor, if it has not
+//      yet. A request not begun is dropped. No callback can come after the destructor returns (its thread is joined).
+// So what a callback uses must outlive the loader. (INV-01's abort on macOS, run 20, was a test whose callback state was
+// destroyed before its loader; test 78's failure in run 50962910116 was a test that slept 60 ms and assumed a request
+// in flight had not handed over yet.)
+//
+// No test here sleeps or depends on how long anything takes. The loader is held at ClipLoader::TestSeams' points by
+// gates the test opens; every wait is for an event, with a 60 s bound that only a hang can reach.
+namespace {
+using sv::engine::ClipLoader;
+
+/** Holds a thread at a point until the test opens it; the test can wait until a thread has arrived. */
+class Gate
+{
+public:
+    void arrive()                           // on the held thread
+    {
+        std::unique_lock<std::mutex> l (m);
+        ++arrivals;
+        cv.notify_all();
+        cv.wait (l, [this] { return opened; });
+    }
+    bool waitForArrival (int n = 1)         // on the test's thread
+    {
+        std::unique_lock<std::mutex> l (m);
+        return cv.wait_for (l, std::chrono::seconds (60), [&] { return arrivals >= n; });
+    }
+    void open() { { std::lock_guard<std::mutex> l (m); opened = true; } cv.notify_all(); }
+private:
+    std::mutex m; std::condition_variable cv; int arrivals = 0; bool opened = false;
+};
+
+/** One callback as it happened. */
+struct Called { int request = 0; ClipPtr clip; std::string error; bool duringDestruction = false; };
+
+/** Everything a loader test shares with its callbacks and seams, declared before the loader in every test (it outlives it). */
+struct LoaderWorld
+{
+    std::mutex m; std::condition_variable cv;
+    std::vector<Called> calls;
+    std::vector<std::int64_t> begun;        // sample ids whose load began, in order
+    std::vector<std::int64_t> ended;        // sample ids whose request was finished with, in order
+    std::atomic<bool> destroying { false };
+    std::shared_ptr<ClipLoader::TestSeams> seams = std::make_shared<ClipLoader::TestSeams>();
+    LoaderWorld()
+    {
+        seams->loadBegun = [this] (std::int64_t id) { { std::lock_guard<std::mutex> l (m); begun.push_back (id); } cv.notify_all(); if (onBegun) onBegun (id); };
+        seams->blockRead = [this] (std::int64_t id, int n) { if (onBlock) onBlock (id, n); };
+        seams->loadEnded = [this] (std::int64_t id) { { std::lock_guard<std::mutex> l (m); ended.push_back (id); } cv.notify_all(); };
+        seams->destructionBegun = [this] { destroying = true; if (onDestruction) onDestruction(); };
+        ClipLoader::seamsForTests = seams;
+    }
+    ~LoaderWorld() { ClipLoader::seamsForTests.reset(); }
+    std::function<void (std::int64_t)> onBegun;
+    std::function<void (std::int64_t, int)> onBlock;
+    std::function<void()> onDestruction;
+
+    ClipLoader::Callback callback (int request)
+    {
+        return [this, request] (ClipPtr c, std::string e)
+        {
+            { std::lock_guard<std::mutex> l (m); calls.push_back ({ request, std::move (c), std::move (e), destroying.load() }); }
+            cv.notify_all();
+        };
+    }
+    bool waitForCalls (std::size_t n)
+    {
+        std::unique_lock<std::mutex> l (m);
+        return cv.wait_for (l, std::chrono::seconds (60), [&] { return calls.size() >= n; });
+    }
+    bool waitForEnded (std::size_t n)
+    {
+        std::unique_lock<std::mutex> l (m);
+        return cv.wait_for (l, std::chrono::seconds (60), [&] { return ended.size() >= n; });
+    }
+    std::vector<Called> called() { std::lock_guard<std::mutex> l (m); return calls; }
+    std::vector<std::int64_t> loadsBegun() { std::lock_guard<std::mutex> l (m); return begun; }
+    int callsOf (int request) { int n = 0; for (auto& c : called()) if (c.request == request) ++n; return n; }
+};
+
+/** The generated files: `slow` is 20 s at 44.1 kHz (its first 16,384-frame block is 0.37 s: the early hand-over comes with
+    block 1); `fine` is 20 s at 96 kHz (a block is 0.17 s, less than the 0.25 s the hand-over needs: it comes with block 2);
+    `shortOne` is 0.1 s (loaded whole in one block: no early hand-over, cached). */
+struct LoaderFiles
+{
+    TempDir t;
+    fs::path slow, fine, shortOne, other, missing, corrupt;
+    LoaderFiles()
+    {
+        slow = t.path / "slow.wav"; fine = t.path / "fine.wav"; shortOne = t.path / "short.wav"; other = t.path / "other.wav";
+        missing = t.path / "missing.wav"; corrupt = t.path / "corrupt.wav";
+        writeWav (slow, sine (110, 0.5, 20.0, 44100), 44100, 1);
+        writeWav (fine, sine (110, 0.5, 20.0, 96000), 96000, 1);
+        writeWav (shortOne, sine (440, 0.5, 0.1, 44100), 44100, 1);
+        writeWav (other, sine (330, 0.5, 0.1, 44100), 44100, 1);
+        std::ofstream (corrupt, std::ios::binary) << "RIFF\x24\0\0\0WAVEfmt nonsense";
+    }
+};
+} // namespace
+
+TEST_CASE ("ClipLoader: a request still loading when the loader is destroyed calls back inside the destructor, never after it", "[engine][lifetime]")
+{
+    LoaderFiles f;
+    SECTION ("stopped before the early hand-over was due: the load's end calls back, inside the destructor")
+    {
+        LoaderWorld w;                                    // before the loader
+        Gate firstBlock;
+        w.onBlock = [&] (std::int64_t, int n) { if (n == 1) firstBlock.arrive(); };
+        w.onDestruction = [&] { firstBlock.open(); };     // the destructor has told the loader to stop: now let the block through
+        {
+            ClipLoader loader;
+            loader.request (1, f.fine, 96000, w.callback (1));
+            REQUIRE (firstBlock.waitForArrival());        // in flight: block 1 read, nothing fed, nothing handed over
+            REQUIRE (w.called().empty());
+        }
+        const auto calls = w.called();
+        REQUIRE (calls.size() == 1);
+        CHECK (calls[0].request == 1);
+        CHECK (calls[0].duringDestruction);
+        REQUIRE (calls[0].clip != nullptr);               // what was loaded is handed over: it plays, and ends there
+        CHECK (calls[0].clip->frames() == 16384);
+        CHECK (calls[0].clip->available() == 16384);
+        CHECK_FALSE (calls[0].clip->fullyLoaded);
+    }
+    SECTION ("stopped as the early hand-over became due: the hand-over calls back, inside the destructor, and the load's end does not call again")
+    {
+        LoaderWorld w;
+        Gate firstBlock;
+        w.onBlock = [&] (std::int64_t, int n) { if (n == 1) firstBlock.arrive(); };
+        w.onDestruction = [&] { firstBlock.open(); };
+        {
+            ClipLoader loader;
+            loader.request (1, f.slow, 44100, w.callback (1));
+            REQUIRE (firstBlock.waitForArrival());
+            REQUIRE (w.called().empty());
+        }
+        const auto calls = w.called();
+        REQUIRE (calls.size() == 1);                      // exactly once: this is the count that was "2 == 1" with a second request's
+        CHECK (calls[0].duringDestruction);
+        REQUIRE (calls[0].clip != nullptr);
+        CHECK (calls[0].clip->frames() == 16384);
+    }
+    SECTION ("stopped after the early hand-over: nothing more is called")
+    {
+        LoaderWorld w;
+        Gate secondBlock;
+        w.onBlock = [&] (std::int64_t, int n) { if (n == 2) secondBlock.arrive(); };
+        w.onDestruction = [&] { secondBlock.open(); };
+        {
+            ClipLoader loader;
+            loader.request (1, f.slow, 44100, w.callback (1));
+            REQUIRE (secondBlock.waitForArrival());       // block 1 was fed: the hand-over has happened
+            const auto before = w.called();
+            REQUIRE (before.size() == 1);
+            CHECK_FALSE (before[0].duringDestruction);
+            REQUIRE (before[0].clip != nullptr);
+            CHECK (before[0].clip->available() == 16384); // playing may start; the rest is still loading
+        }
+        const auto calls = w.called();
+        REQUIRE (calls.size() == 1);
+        CHECK (calls[0].clip->frames() == 2 * 16384);     // the load stopped after block 2: the clip ends there
+    }
+    SECTION ("the INV-01 pattern, as it must be written: three requests, one answer awaited, then the loader goes")
+    {
+        LoaderWorld w;
+        {
+            ClipLoader loader;
+            loader.request (1, f.slow, 48000, w.callback (1));
+            loader.request (2, f.fine, 48000, w.callback (2));
+            loader.request (3, f.shortOne, 48000, w.callback (3));
+            REQUIRE (w.waitForCalls (1));
+        }
+        for (int r = 1; r <= 3; ++r) CHECK (w.callsOf (r) <= 1);   // whichever were served, none twice
+        CHECK (w.called().size() >= 1);                            // which of them answered depends on the scheduling, legitimately:
+    }                                                              // that is why a test must not count on it
+}
+
+TEST_CASE ("ClipLoader: a request not begun when the loader is destroyed is dropped: no callback, its file never opened", "[engine][lifetime]")
+{
+    LoaderFiles f;
+    LoaderWorld w;
+    Gate prefetchBegun;
+    w.onBegun = [&] (std::int64_t id) { if (id == 7) prefetchBegun.arrive(); };
+    w.onDestruction = [&] { prefetchBegun.open(); };
+    {
+        ClipLoader loader;
+        loader.prefetch (7, f.other, 48000);              // a background load (no callback) keeps the loader's thread busy
+        REQUIRE (prefetchBegun.waitForArrival());
+        loader.request (1, f.shortOne, 48000, w.callback (1));   // queued behind it; the loader is destroyed before it is taken
+    }
+    CHECK (w.called().empty());
+    CHECK (w.loadsBegun() == std::vector<std::int64_t> { 7 });   // request 1 was never begun
+}
+
+TEST_CASE ("ClipLoader: a newer request makes the older ones obsolete: one still queued never calls back, one stopped at most once; the newest calls back once", "[engine][lifetime]")
+{
+    LoaderFiles f;
+    SECTION ("cancel, then ask again: A in flight, B asked, A asked again")
+    {
+        LoaderWorld w;
+        Gate firstA;
+        int begunA = 0;
+        w.onBegun = [&] (std::int64_t id) { if (id == 1 && ++begunA == 1) firstA.arrive(); };   // loader thread only
+        ClipLoader loader;
+        loader.request (1, f.fine, 96000, w.callback (11));    // A, held as its load begins
+        REQUIRE (firstA.waitForArrival());
+        loader.request (2, f.other, 96000, w.callback (20));   // B: makes A obsolete
+        loader.request (1, f.fine, 96000, w.callback (12));    // A again: makes B obsolete before it was begun
+        firstA.open();
+        REQUIRE (w.waitForCalls (1));
+        loader.request (3, f.shortOne, 96000, w.callback (30));   // a marker: when it answers, everything before it is settled
+        REQUIRE (w.waitForCalls (2));
+        const auto calls = w.called();
+        REQUIRE (calls.size() == 2);
+        CHECK (calls[0].request == 12);                    // the second A, once
+        REQUIRE (calls[0].clip != nullptr);
+        CHECK (calls[0].clip->sampleId == 1);
+        CHECK (calls[1].request == 30);
+        CHECK (w.callsOf (11) == 0);                       // the first A was stopped and never answered
+        CHECK (w.callsOf (20) == 0);                       // B was never begun
+        const auto begun = w.loadsBegun();
+        CHECK (std::count (begun.begin(), begun.end(), 2) == 0);
+        CHECK (std::count (begun.begin(), begun.end(), 1) == 2);
+    }
+    SECTION ("an obsolete request whose hand-over comes with the block it was reading still calls back, once")
+    {
+        LoaderWorld w;
+        Gate firstBlock;
+        bool first = true;
+        w.onBlock = [&] (std::int64_t id, int n) { if (id == 1 && n == 1 && first) { first = false; firstBlock.arrive(); } };
+        ClipLoader loader;
+        loader.request (1, f.slow, 44100, w.callback (1));     // held with block 1 read (its hand-over comes when it is fed)
+        REQUIRE (firstBlock.waitForArrival());
+        loader.request (2, f.shortOne, 44100, w.callback (2)); // request 1 is obsolete from here
+        firstBlock.open();
+        REQUIRE (w.waitForCalls (2));
+        loader.request (3, f.other, 44100, w.callback (3));
+        REQUIRE (w.waitForCalls (3));
+        const auto calls = w.called();
+        REQUIRE (calls.size() == 3);
+        CHECK (calls[0].request == 1);                     // the obsolete request's one answer
+        REQUIRE (calls[0].clip != nullptr);
+        CHECK (calls[0].clip->sampleId == 1);              // the receiver can tell: it is not the clip it asked for last
+        CHECK (calls[0].clip->frames() == 16384);          // and it ends where its load was stopped
+        CHECK (calls[1].request == 2);
+        CHECK (calls[2].request == 3);
+    }
+    SECTION ("two requests for one clip, the first already handed over: each calls back once, with its own clip")
+    {
+        LoaderWorld w;
+        Gate secondBlock;
+        int blocksOfFirst = 0;
+        bool firstLoad = true;
+        w.onBegun = [&] (std::int64_t) { if (blocksOfFirst > 0) firstLoad = false; };
+        w.onBlock = [&] (std::int64_t, int n) { if (firstLoad) { ++blocksOfFirst; if (n == 2) secondBlock.arrive(); } };
+        ClipLoader loader;
+        loader.request (1, f.slow, 44100, w.callback (1));
+        REQUIRE (secondBlock.waitForArrival());            // handed over (block 1), held before block 2 is fed
+        REQUIRE (w.called().size() == 1);
+        loader.request (1, f.slow, 44100, w.callback (2)); // the same clip asked for again
+        secondBlock.open();
+        REQUIRE (w.waitForCalls (2));
+        loader.request (3, f.shortOne, 44100, w.callback (3));
+        REQUIRE (w.waitForCalls (3));
+        const auto calls = w.called();
+        REQUIRE (calls.size() == 3);
+        CHECK (calls[0].request == 1);
+        CHECK (calls[1].request == 2);
+        CHECK (calls[2].request == 3);
+        REQUIRE (calls[0].clip != nullptr);
+        REQUIRE (calls[1].clip != nullptr);
+        CHECK (calls[0].clip != calls[1].clip);            // the stopped load's clip is not reused
+        CHECK (calls[0].clip->frames() == 2 * 16384);      // the first plays what it had loaded, and ends there
+        CHECK_FALSE (calls[0].clip->fullyLoaded);
+    }
+}
+
+TEST_CASE ("ClipLoader: a cached clip, a missing file and a damaged file each call back exactly once", "[engine][lifetime]")
+{
+    LoaderFiles f;
+    LoaderWorld w;
+    ClipLoader loader;
+    loader.request (1, f.shortOne, 48000, w.callback (1));
+    REQUIRE (w.waitForCalls (1));
+    loader.request (1, f.shortOne, 48000, w.callback (2));     // served from the cache
+    REQUIRE (w.waitForCalls (2));
+    loader.request (5, f.missing, 48000, w.callback (3));
+    REQUIRE (w.waitForCalls (3));
+    loader.request (6, f.corrupt, 48000, w.callback (4));
+    REQUIRE (w.waitForCalls (4));
+    loader.request (9, f.other, 48000, w.callback (5));        // a marker after them
+    REQUIRE (w.waitForCalls (5));
+    const auto calls = w.called();
+    REQUIRE (calls.size() == 5);
+    for (int i = 0; i < 5; ++i) CHECK (calls[(std::size_t) i].request == i + 1);
+    REQUIRE (calls[0].clip != nullptr);
+    CHECK (calls[0].clip->fullyLoaded);
+    CHECK (calls[1].clip == calls[0].clip);                    // the cached clip itself
+    CHECK (calls[2].clip == nullptr);
+    CHECK_FALSE (calls[2].error.empty());
+    CHECK (calls[3].clip == nullptr);
+    CHECK_FALSE (calls[3].error.empty());
+    CHECK (w.loadsBegun() == std::vector<std::int64_t> { 1, 5, 6, 9 });   // the cached request read no file
+}
+
+TEST_CASE ("ClipLoader: a callback may ask for the next clip (it runs on the loader's thread, outside the loader's lock)", "[engine][lifetime]")
+{
+    LoaderFiles f;
+    LoaderWorld w;
+    ClipLoader* target = nullptr;
+    std::atomic<int> chained { 0 };
+    {
+        ClipLoader loader;
+        target = &loader;
+        loader.request (1, f.shortOne, 48000, [&] (ClipPtr c, std::string e)
+        {
+            ++chained;
+            target->request (2, f.other, 48000, w.callback (2));
+            w.callback (1) (std::move (c), std::move (e));
+        });
+        REQUIRE (w.waitForCalls (2));
+    }
+    const auto calls = w.called();
+    REQUIRE (calls.size() == 2);
+    CHECK (chained.load() == 1);
+    CHECK (w.callsOf (1) == 1);
+    CHECK (w.callsOf (2) == 1);
+}
+
+// Stream F's hook (D-51): play() takes a start frame (the export previews' A/B switch). It is clamped on the audio thread:
+// a start before the clip or past its end never reads outside the clip.
+TEST_CASE ("AuditionEngine: a start frame is clamped to the clip, and playback starts there", "[engine][rt]")
+{
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 128);
+    std::vector<float> ramp (4800);
+    for (std::size_t i = 0; i < ramp.size(); ++i) ramp[i] = 0.25f + 0.5f * (float) i / (float) ramp.size();   // 0.25 rising to 0.75: where playback is can be read off
+    const auto clip = makeClip (1, ramp, 48000);
+    std::vector<float> l (128), r (128);
+    float* ch[2] = { l.data(), r.data() };
+    auto settle = [&] (std::int64_t start)
+    {
+        e.stop();
+        for (int i = 0; i < 20; ++i) e.process (ch, 2, 128);      // the previous sound has faded out
+        e.play (clip, false, start);
+        float peak = 0;
+        for (int i = 0; i < 6; ++i) { e.process (ch, 2, 128); for (float v : l) { REQUIRE (std::isfinite (v)); peak = std::max (peak, std::abs (v)); } }
+        return peak;
+    };
+    const float fromStart = settle (0), fromMiddle = settle (2400), beforeStart = settle (-500), pastEnd = settle (1'000'000);
+    CHECK (fromStart > 0.2f);
+    CHECK (fromMiddle > fromStart);          // the ramp is louder further in: playback started further in
+    CHECK (beforeStart > 0.2f);              // a negative start plays from the first frame
+    CHECK (beforeStart <= fromMiddle);
+    CHECK (pastEnd <= 0.76f);                // past the end: at most the last frame, never beyond the clip
+    e.stop();
+    for (int i = 0; i < 20; ++i) e.process (ch, 2, 128);
+    e.collectGarbage();
+}
+
+// D-63 (Review 06, finding 2; ADR-0039): an output with one channel gets both sides of the sound, added at half level.
+static ClipPtr stereoClip (std::int64_t id, int frames, const std::function<float (int)>& left, const std::function<float (int)>& right)
+{
+    auto c = std::make_shared<AudioClip>();
+    c->sampleId = id; c->sampleRate = 48000; c->channels = 2; c->samples.resize ((std::size_t) frames * 2);
+    for (int i = 0; i < frames; ++i) { c->samples[(std::size_t) i * 2] = left (i); c->samples[(std::size_t) i * 2 + 1] = right (i); }
+    return c;
+}
+/** `channels` per block: the device may change while the sound goes on. The second pointer is not given to a device of one channel. */
+static std::vector<std::vector<float>> onDevice (sv::engine::AuditionEngine& e, const std::vector<int>& channels, int block = 256)
+{
+    std::vector<std::vector<float>> out;
+    std::vector<float> l ((std::size_t) block, 9.0f), r ((std::size_t) block, 9.0f);
+    for (const int n : channels)
+    {
+        float* ch[2] = { l.data(), n > 1 ? r.data() : nullptr };
+        e.process (ch, n, block);
+        out.push_back (l);
+        out.push_back (n > 1 ? r : std::vector<float>());
+    }
+    return out;
+}
+
+TEST_CASE ("An output with one channel gets (L + R) / 2: left only, right only, equal, opposite, independent, and a sound of one channel (D-63)", "[engine][mono]")
+{
+    const auto a = [] (int i) { return (float) (0.5 * std::sin (2 * pi * 440 * i / 48000.0)); };
+    const auto b = [] (int i) { return (float) (0.4 * std::sin (2 * pi * 997 * i / 48000.0 + 1)); };
+    const auto none = [] (int) { return 0.0f; };
+    const auto minus = [&] (int i) { return -a (i); };
+    struct Case { const char* name; std::function<float (int)> l, r; };
+    for (const Case& c : { Case { "left only", a, none }, Case { "right only", none, a }, Case { "equal", a, a }, Case { "opposite", a, minus }, Case { "independent", a, b } })
+    {
+        INFO (c.name);
+        sv::engine::AuditionEngine one, two;
+        one.prepare (48000, 256); two.prepare (48000, 256);
+        one.play (stereoClip (1, 4096, c.l, c.r), false); two.play (stereoClip (1, 4096, c.l, c.r), false);
+        const auto m = onDevice (one, std::vector<int> (16, 1)), s = onDevice (two, std::vector<int> (16, 2));
+        double worst = 0, stereo = 0;
+        for (int k = 0; k < 4096; ++k)
+        {
+            const auto blk = (std::size_t) (k / 256) * 2, at = (std::size_t) (k % 256);
+            worst = std::max (worst, std::abs ((double) m[blk][at] - ((double) c.l (k) + c.r (k)) / 2));
+            stereo = std::max ({ stereo, (double) std::abs (s[blk][at] - c.l (k)), (double) std::abs (s[blk + 1][at] - c.r (k)) });
+        }
+        CHECK (worst < 1e-7);
+        CHECK (stereo == 0.0);               // two channels: the sound itself, bit for bit
+    }
+    // a sound of one channel is what it was: not a bit changed, on either device
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 256);
+    const auto tone = sine (440, 0.5, 0.1, 48000);
+    e.play (makeClip (1, tone, 48000), false);
+    const auto m = onDevice (e, std::vector<int> (18, 1));
+    bool same = true;
+    for (std::size_t k = 0; k < 18 * 256; ++k) same = same && m[k / 256 * 2][k % 256] == tone[k];
+    CHECK (same);
+    // the keyboard's notes too, and more frames than any block the engine keeps room for
+    sv::engine::AuditionEngine n;
+    n.prepare (48000, 256);
+    REQUIRE (n.noteOn (60, stereoClip (2, 20000, none, a), 1.0f));
+    const auto big = onDevice (n, { 1 }, 20000);
+    double worst = 0;
+    for (int k = 0; k < 20000; ++k) worst = std::max (worst, std::abs ((double) big[0][(std::size_t) k] - a (k) / 2.0));
+    CHECK (worst < 1e-7);
+}
+
+TEST_CASE ("The output changes from two channels to one and back while a sound plays: the same place, no step of its own, no allocation, lock or I/O (D-63)", "[engine][mono][rt]")
+{
+    const auto a = [] (int i) { return (float) (0.5 * std::sin (2 * pi * 440 * i / 48000.0)); };
+    const auto b = [] (int i) { return (float) (0.4 * std::sin (2 * pi * 330 * i / 48000.0)); };
+    for (const bool prepared : { false, true })          // a real device change also calls prepare()
+    {
+        sv::engine::AuditionEngine e;
+        e.prepare (48000, 256);
+        e.play (stereoClip (1, 48000, a, b), false);
+        sv::rt::resetViolations();
+        std::vector<int> channels;
+        for (int k = 0; k < 120; ++k) channels.push_back (k / 20 % 2 == 0 ? 2 : 1);
+        std::vector<std::vector<float>> got;
+        for (std::size_t k = 0; k < channels.size(); ++k)
+        {
+            if (prepared && k > 0 && channels[k] != channels[k - 1]) e.prepare (48000, 256);
+            auto x = onDevice (e, { channels[k] });
+            got.push_back (std::move (x[0])); got.push_back (std::move (x[1]));
+        }
+        double worst = 0;
+        for (int k = 0; k < 120 * 256; ++k)
+        {
+            const auto blk = (std::size_t) (k / 256), at = (std::size_t) (k % 256);
+            const double want = channels[blk] == 1 ? ((double) a (k) + b (k)) / 2 : a (k);
+            worst = std::max (worst, std::abs (got[blk * 2][at] - want));
+            if (channels[blk] == 2) worst = std::max (worst, (double) std::abs (got[blk * 2 + 1][at] - b (k)));
+        }
+        CHECK (worst < 1e-7);
+        CHECK (e.isPlaying());
+        CHECK (e.positionFrames() == 120 * 256);
+        CHECK (sv::rt::violations().allocations.load() == 0);
+        CHECK (sv::rt::violations().frees.load() == 0);
+        CHECK (sv::rt::violations().locks.load() == 0);
+        CHECK (sv::rt::violations().io.load() == 0);
+    }
+    // a device thread that changes its channels while the message thread plays, exchanges, plays notes and stops (ThreadSanitizer's case)
+    sv::engine::AuditionEngine e;
+    e.prepare (48000, 256);
+    std::atomic<bool> finished { false }, finite { true };
+    std::atomic<std::uint64_t> broken { 0 };
+    std::thread device ([&]
+    {
+        std::vector<float> l (256), r (256);
+        sv::rt::resetViolations();
+        for (int k = 0; ! finished; ++k)
+        {
+            const int n = k / 7 % 2 + 1;
+            float* ch[2] = { l.data(), n > 1 ? r.data() : nullptr };
+            e.process (ch, n, 256);
+            for (const float v : l) if (! std::isfinite (v)) finite = false;
+            std::this_thread::sleep_for (std::chrono::microseconds (200));
+        }
+        const auto& v = sv::rt::violations();
+        broken = v.allocations.load() + v.frees.load() + v.locks.load() + v.io.load();
+    });
+    for (int k = 0; k < 60; ++k)
+    {
+        if (k % 5 == 0) e.play (stereoClip (k, 4000, a, b), k % 2 == 0); else e.exchange (stereoClip (k, 4000, a, b), true, 100);
+        if (k % 4 == 0) (void) e.noteOn (k % 9, stereoClip (100 + k, 3000, b, a), 0.5f);
+        if (k % 11 == 0) e.stop();
+        if (k % 3 == 0) e.collectGarbage();
+        std::this_thread::sleep_for (std::chrono::milliseconds (2));
+    }
+    finished = true;
+    device.join();
+    e.collectGarbage();
+    CHECK (finite);
+    CHECK (broken == 0);
+}
+
+// Stream 1, D-53 (P1-5): the drive holding a file goes away while the file is auditioned. Simulated as far as a test
+// can without a drive: the file is cut short while the loader holds one block of it (a read from a drive that went
+// away returns less than the header promised in the same way; the reader does not tell an error from the end), and its
+// folder is moved away. What was read plays; the short clip is not kept as the file's audio; a request while the
+// folder is away is answered once, with an error; when the folder and the file are back the whole file loads.
+// Not simulated: a read that blocks or fails with a device error inside the decoder (that needs a real drive).
+TEST_CASE ("A drive that goes away during an audition: what was read plays, a request meanwhile fails once with a reason, and the whole file loads when it is back (D-53)", "[engine][lifetime][volume]")
+{
+#if defined(_WIN32)
+    SKIP ("Windows does not let a file that is open be cut short or its folder moved; this simulation needs both");
+#endif
+    TempDir t;
+    const auto volume = t.path / "Volume", away = t.path / "Unplugged", file = volume / "Breaks" / "half_second.wav";
+    writeWav (file, sine (220, 0.5, 0.5, 44100), 44100, 1);                // 22,050 frames: two blocks
+    std::string whole;
+    { std::ifstream in (file, std::ios::binary); std::ostringstream o; o << in.rdbuf(); whole = o.str(); }
+    const auto wholeHash = sv::sha256Hex (whole);
+
+    LoaderWorld w;
+    Gate firstBlock;
+    w.onBlock = [&] (std::int64_t id, int n) { if (id == 1 && n == 1 && w.loadsBegun().size() == 1) firstBlock.arrive(); };
+    ClipLoader loader;
+    loader.request (1, file, 44100, w.callback (1));
+    REQUIRE (firstBlock.waitForArrival());                                 // block 1 read, not fed yet
+    fs::resize_file (file, 1024);                                          // nothing more can be read
+    fs::rename (volume, away);
+    firstBlock.open();
+    REQUIRE (w.waitForEnded (1));
+    {
+        const auto calls = w.called();
+        REQUIRE (calls.size() == 1);                                       // once: the hand-over, with what was read
+        REQUIRE (calls[0].clip != nullptr);
+        CHECK (calls[0].clip->frames() >= 16384);
+        CHECK (calls[0].clip->frames() < 22050);
+        CHECK (calls[0].clip->shorterThanHeader);
+        CHECK (loader.cached (1, 44100) == nullptr);                       // not kept as the file's audio
+    }
+    loader.request (1, file, 44100, w.callback (2));                       // asked for again while the drive is away
+    REQUIRE (w.waitForEnded (2));
+    {
+        const auto calls = w.called();
+        REQUIRE (calls.size() == 2);
+        CHECK (calls[1].request == 2);
+        CHECK (calls[1].clip == nullptr);
+        CHECK_FALSE (calls[1].error.empty());
+    }
+    fs::rename (away, volume);                                             // the drive is back, the file whole again
+    { std::ofstream out (file, std::ios::binary | std::ios::trunc); out << whole; }
+    loader.request (1, file, 44100, w.callback (3));
+    REQUIRE (w.waitForEnded (3));
+    {
+        const auto calls = w.called();
+        REQUIRE (calls.size() == 3);
+        REQUIRE (calls[2].clip != nullptr);
+        CHECK (calls[2].clip->frames() == 22050);
+        CHECK (calls[2].clip->fullyLoaded);
+        CHECK_FALSE (calls[2].clip->shorterThanHeader);
+        CHECK (loader.cached (1, 44100) == calls[2].clip);
+    }
+    CHECK (w.loadsBegun() == std::vector<std::int64_t> { 1, 1, 1 });       // three reads of the file: nothing came from a cache
+    std::string now;
+    { std::ifstream in (file, std::ios::binary); std::ostringstream o; o << in.rdbuf(); now = o.str(); }
+    CHECK (sv::sha256Hex (now) == wholeHash);
 }
