@@ -690,7 +690,8 @@ void SavedStateSelfTest::Impl::spaceBar (bool docked)
     pitch (e, 2);
     auto& ew = e->editorWindow();
     auto top = [&ew]() -> juce::Component* { return ew.getTopLevelComponent(); };
-    auto pressSpace = [&] (juce::Component& in) { on ([&] { key (in, space()); }); };
+    // as a real key: when it is not held, letting it go is an event too
+    auto pressSpace = [&] (juce::Component& in) { on ([&] { key (in, space()); if (! ew.keyIsDown (juce::KeyPress::spaceKey)) if (auto* peer = in.getTopLevelComponent()->getPeer()) peer->handleKeyUpOrDown (false); }); };
     auto plays = [&] { return e->transportPlaying(); };
     keyboard (top);
     on ([&] { ew.grabKeyboardFocus(); m->setLoop (true); });
@@ -775,6 +776,14 @@ void SavedStateSelfTest::Impl::spaceBar (bool docked)
         on ([&] { key (*w.main, space()); });
         for (int i = 0; i < 5; ++i) { pause (40); on ([&] { key (*w.main, space()); }); }
         on ([&] { check (! m->playing(), "held down there, it stops once and does not start again"); });
+        // SV-ENG-042 from the folder lists: the main window tells the editor that the key was let go
+        on ([&] { release(); w.main->sidebarView().grabKeyboardFocus(); });
+        pause (300);
+        on ([&] { for (int i = 0; i < 3; ++i) { down(); key (*w.main, space()); release(); } });
+        (void) until (plays, "three quick presses in the folder lists to play");
+        on ([&] { check (plays(), "three quick presses with the keyboard in the folder lists: the editor plays"); down(); key (*w.main, space()); release(); ew.keyIsDown = [] (int code) { return juce::KeyPress::isKeyCurrentlyDown (code); }; });
+        pause (300);
+        on ([&] { check (! m->playing(), "and one more stops it"); });
     }
     else
     {
