@@ -67,7 +67,7 @@ Code `d1c1aa0c`, 25 December 2026, Linux, app build `bbdd040eec49b4b1`. Failed c
 - **Full suite, 921 tests: 913 passed, 4 failed, 4 did not run.** Failed, as intended: key/0.3.0, the S-5 harness, S-5 H1, the AI/DSP port report. Not run on this machine: pinned SQLite, a folder the user may not write to, a read-only target, a real full volume.
 - **Width self-test of D-59** (on `12262ef2`, before the correction of SV-ENG-039): 127 rows and 6 sweeps, 0 fail; **1 check of the test tone fails**, see section 8.
 - **Reference pictures:** 5 of 7 match; `main-grid-analysis` and `main-grid-search` differ by the same values as in D-62.
-- **Address and undefined-behaviour sanitizers:** running when this was written; the result is added here.
+- **Address and undefined-behaviour sanitizers:** ten app self-tests at 1920 x 1200, **0 reports**. That build is several times slower, and checks that depend on time fail in it; **none of them fails in the ordinary build at any size**. Groups 3 of 157 and packs 1 of 88: as in D-62. Save & Add 3 of 197: 50 ms limits. Entry: 4 checks in the app and 13 measured outside; the middle is right, the side is still on its way from the old value to the new one when it is measured. Saved state 8 of 332: six follow from SV-ENG-042 (section 8), two are steps that prepare a case. The checks for the blocker itself pass.
 - ThreadSanitizer: the engine alone, 0 reports. **Not run:** ThreadSanitizer of the app, macOS, Windows.
 
 ## 7. Assertions changed
@@ -77,6 +77,7 @@ Two, both in `Main.cpp`, `--export-selftest`: 1 file and 30 files removed after 
 - **SV-BETA-002**, until the owner has listened.
 - **50 ms limit, 5,000 folders in the Save & Add list: open, cause not known.** SV-ENG-040. Mostly 36 to 48 ms, at times 50.6 to 99.8, also without this cycle's changes (3 of 6 runs of a control build). In the final runs 39.6 to 42.3. The limit is unchanged.
 - **SV-ENG-041, open, cause not known.** While Width moves quickly on a test tone, 6 to 11 steps are heard; at least 10 are wanted, 13 were on 23 December. It fails on the base too (10, 8, 11 against 8, 9, 11), but the longest wait was longer with this cycle's changes in all three pairs (199, 241, 173 ms against 183, 174, 129). A small cost is not excluded.
+- **SV-ENG-042, open, minor, found with the slow build (2 of 2 runs).** When the app is very busy, a second quick press of Space in the editor is taken for the key held down and is ignored. By reading: the release is noticed by a timer (`EditorHost::pollMidi`, `spaceHeld`), not by the key event. Pressing again works. Not corrected, so that the candidate stays the one you review.
 - Corrected, seen once: Play in the first editor did not start after a second one opened. Play was still lit for a moment, so the click counted as Stop. The forced order is red on the old code and green now; that the failing run had this order is inferred.
 - A file changed at the same length is found when its turn comes, not at the press. A deep pack with long names may exceed the system's path limit: not checked beforehand on macOS.
 - The change from two output channels to one is not smoothed.

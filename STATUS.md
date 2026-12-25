@@ -1,6 +1,6 @@
 # SONIC-VAULT status
 
-**Checkpoint (resume from it):** [docs/parallel/CHECKPOINT.md](docs/parallel/CHECKPOINT.md), 25 December 2026, 05:35. The owner's retest and Review 05: ([record](docs/parallel/review-05/INDEPENDENT-REVIEW-D61-OWNER-RETEST.md)).
+**Checkpoint (resume from it):** [docs/parallel/CHECKPOINT.md](docs/parallel/CHECKPOINT.md), 25 December 2026, 09:00. The owner's retest and Review 05: ([record](docs/parallel/review-05/INDEPENDENT-REVIEW-D61-OWNER-RETEST.md)).
 Everything this file said before 24 December is kept word for word in [STATUS-ARCHIVE-2026-12-24.md](docs/parallel/STATUS-ARCHIVE-2026-12-24.md); its open items still stand unless a register closes them.
 
 ## Now
@@ -14,7 +14,7 @@ Everything this file said before 24 December is kept word for word in [STATUS-AR
 - Docked editor, waveforms of edited samples, two lists in one model, SV-ENG-013 to 024: [DEFECT-REGISTER.md](docs/beta/0.2.0-test-1/DEFECT-REGISTER.md).
 
 ## Open items (outstanding)
-- **The question about unsaved changes (blocker of Review 06, SV-ENG-032)** is corrected with red and green tests; no Mac build before Review 07. Open, cause not known: SV-ENG-040 (list of 5,000 folders at times over 50 ms), SV-ENG-041 (steps heard while Width moves quickly).
+- **The question about unsaved changes (blocker of Review 06, SV-ENG-032)** is corrected with red and green tests; no Mac build before Review 07. Open, cause not known: SV-ENG-040 (list of 5,000 folders at times over 50 ms), SV-ENG-041 (steps heard while Width moves quickly). Minor: SV-ENG-042 (a quick second Space ignored when the app is very busy).
 - **SV-BETA-002 stereo width: OPEN** until the owner's retest. Reproduced and corrected on Linux: the original was heard under the editor. Not explained: pitch passed. The formula stays.
 - Save & Add self-test: 98 of 113 in run 284; both causes corrected on Linux, no clean Mac run yet. Windows, Linux and sanitizer jobs last ran on `b576c818`, not on the final code.
 - SV-ENG-018 (rare repeat of about 0.01 s on pitch, crop, A/B). Four intended test failures stay failing. Off until reviewed: short-loop tempo, mono export, length-preserving stretch, formants.

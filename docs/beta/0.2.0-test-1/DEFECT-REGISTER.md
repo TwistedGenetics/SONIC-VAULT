@@ -90,6 +90,7 @@ tested workflows; **002 is open again** (no audible difference between narrow an
 | SV-ENG-039 | A click beside the open Save & Add chooser closed it and also pressed what lay there, such as Undo | Lead, on the joint tree at 1024 x 768 | CORRECTED on the joint branch | Red before at every size; 6 of 6 runs green after |
 | SV-ENG-040 | The Save & Add list with 5,000 folders sometimes opens in more than 50 ms (up to 100 ms; mostly 36 to 48) | D-63, three trees, also without this cycle's changes | **OPEN, cause not known** | The limit is not changed |
 | SV-ENG-041 | Width on a test tone: 6 to 11 steps are heard while the control moves quickly; at least 10 are wanted (13 on 23 December) | D-63, also on the base `05ec99c9` | **OPEN, cause not known** | A small cost of this cycle is not excluded; the check is not changed |
+| SV-ENG-042 | When the app is very busy, a second quick press of Space in the editor is taken for the key held down and is ignored | Lead, saved-state self-test in the sanitizer build (2 of 2 runs); never in the ordinary build | **OPEN, minor** | By reading: the release is noticed by a timer, not by the key event. To be corrected with the findings of Review 07 |
 
 Also from D-57 §5: analyse selected samples, progress and cancel (after 022); legible inspector; visible measured BPM, pitch and key with
 accept and reject (C); clear unavailable / experimental / validated marks.
