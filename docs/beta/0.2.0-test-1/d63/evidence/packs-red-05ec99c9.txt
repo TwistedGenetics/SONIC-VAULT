@@ -1,0 +1,36 @@
+Red run, 24 December 2026: the new tests of D-63 (stream P) on the unchanged code of 05ec99c9.
+Only the hook onOpenRead of the test file system was added. Build: gui, Linux. Whole raw log (216 KB): /home/claude/keep/d63/packs/red-tests.test.log (workspace only).
+
+ctest: 4 of 4 failed.
+
+test cases:  1 |  0 passed | 1 failed
+assertions: 24 | 20 passed | 4 failed
+test cases:    1 |    0 passed | 1 failed
+assertions: 1094 | 1088 passed | 6 failed
+test cases:  1 |  0 passed | 1 failed
+assertions: 34 | 28 passed | 6 failed
+test cases:    1 |   0 passed |   1 failed
+assertions: 1264 | 762 passed | 502 failed
+
+Failed assertions: count, line, text
+  40  127  REQUIRE( result->ok() )
+  40  2810  CHECK( hashTree (app.out) == mine )
+  40  2814  CHECK( rep.state == ex::JobState::failed )
+  40  2815  CHECK( rep.count (ex::ItemState::done) == 0 )
+  40  2817  CHECK( rep.manifestJson.empty() )
+  94  2820  CHECK( rep.items[i].state == (i == first || (how == How::libraryGone && moment == 0) ? ex::ItemState::failed : ex::ItemState::cancelled) )
+  40  2821  CHECK( rep.destinationError.message.find (p->plan.items[first].info.name) != std::string::npos )
+  48  2822  CHECK( rep.destinationError.message.find (how == How::gone ? "missing" : how == How::libraryGone ? "not connected" : "changed") != std::string::npos )
+  40  2823  CHECK( app.lib.db->scalarText ("SELECT state FROM export_jobs ORDER BY id DESC LIMIT 1") == "failed" )
+  40  2824  CHECK( app.lib.db->scalarInt ("SELECT count(*) FROM export_items WHERE state = 'done'") == 0 )
+  40  2830  CHECK( app.exportOnWorker (*again, go).report.state == ex::JobState::completed )
+   2  2861  CHECK( emptyFolder (app.out) )
+   2  2863  CHECK( r->report.state == ex::JobState::failed )
+   2  2911  REQUIRE( p.blockers.size() == 1 )
+   2  2930  REQUIRE( flat.canExport() )
+   2  2939  CHECK( p.canExport() )
+   6  2958  CHECK( text.find ("'" + name + "'") != std::string::npos )
+
+What the old code did with a source that went away: job states found where "failed" was expected:
+  34  completed_with_errors
+   6  completed

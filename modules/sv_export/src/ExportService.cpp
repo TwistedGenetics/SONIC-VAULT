@@ -287,11 +287,28 @@ std::vector<ProgramOptions> programOptions (const std::vector<ProgramFormat>& fo
     return v;
 }
 
+/** Why a file that is not there is not there: its library is not connected, or it is missing (empty). */
+std::string whyGone (const PlannedItem& item, const std::vector<fs::path>& roots, const NameRules& rules, ExportFs& fsys)
+{
+    for (const auto& root : roots)
+        if (pathWithin (item.info.sourcePath, root, rules) && ! fsys.exists (root)) return "its library is not connected";
+    return {};
+}
+
+/** ExportRequest::sourceProblem: what the disk says of an item's source now. The bytes themselves are compared as they are read. */
+std::optional<Error> sourceProblemNow (const PlannedItem& item, const std::vector<fs::path>& roots, const NameRules& rules, ExportFs& fsys)
+{
+    if (! fsys.exists (item.info.sourcePath)) return fail (errc::sourceMissing, whyGone (item, roots, rules, fsys));
+    const auto listed = fsys.list (item.info.sourcePath);
+    if (listed && listed->size() == 1 && ! (*listed)[0].isDirectory && item.info.bytes > 0 && (*listed)[0].size != item.info.bytes)
+        return fail (errc::sourceChanged, "it is not as long as it was; scan its library again");
+    return std::nullopt;
+}
+
 /** The samples whose file is not there now, and why. `roots`: the registered libraries. */
 std::map<std::size_t, std::string> unavailableItems (const ExportPlan& plan, const std::vector<fs::path>& roots, ExportFs& fsys)
 {
     std::map<std::size_t, std::string> out;
-    std::map<std::string, bool> connected;
     for (std::size_t k = 0; k < plan.items.size(); ++k)
     {
         const auto& item = plan.items[k];
@@ -302,23 +319,17 @@ std::map<std::size_t, std::string> unavailableItems (const ExportPlan& plan, con
         }
         const bool there = fsys.exists (item.info.sourcePath);
         if (there && item.info.online) continue;
-        std::string why = there ? "the last scan did not find it; scan its library again" : "its file is missing";
-        if (! there)
-            for (const auto& root : roots)
-            {
-                if (! pathWithin (item.info.sourcePath, root, plan.settings.rules)) continue;
-                const auto key = pathToUtf8 (root);
-                if (! connected.count (key)) connected[key] = fsys.exists (root);
-                if (! connected[key]) why = "its library is not connected";
-            }
-        out[k] = why;
+        const auto gone = there ? std::string() : whyGone (item, roots, plan.settings.rules, fsys);
+        out[k] = there ? "the last scan did not find it; scan its library again" : gone.empty() ? "its file is missing" : gone;
     }
     return out;
 }
 
 /** Takes them out of the plan: nothing is written for them, and the manifest and the report say why. */
-void leaveOut (ExportPlan& plan, const std::map<std::size_t, std::string>& which)
+void leaveOut (ExportPlan& plan, std::map<std::size_t, std::string> which)
 {
+    for (std::size_t k = 0; k < plan.items.size(); ++k)       // the further places of a sample that would have been written once go with it
+        if (auto& same = plan.items[k].sameAs; same && which.count (*same)) { which[k] = which[*same]; same.reset(); }
     plan.issues.erase (std::remove_if (plan.issues.begin(), plan.issues.end(), [&] (const PlanIssue& i) { return i.item && which.count (*i.item) && i.severity == PlanIssue::Severity::warning; }), plan.issues.end());
     for (const auto& [k, why] : which)
     {
@@ -329,10 +340,18 @@ void leaveOut (ExportPlan& plan, const std::map<std::size_t, std::string>& which
         plan.issues.push_back ({ PlanIssue::Severity::warning, "left-out", "'" + (item.info.name.empty() ? std::string ("a sample") : item.info.name) + "' is left out: " + why, k });
     }
     if (plan.settings.keepEmptyFolders) return;
-    plan.folders.erase (std::remove_if (plan.folders.begin(), plan.folders.end(), [&] (const std::string& folder)
+    std::vector<std::string> kept;
+    for (auto& folder : plan.folders)
     {
-        return std::none_of (plan.items.begin(), plan.items.end(), [&] (const PlannedItem& i) { return ! i.skipped && (i.folder == folder || i.folder.rfind (folder + "/", 0) == 0); });
-    }), plan.folders.end());
+        if (std::any_of (plan.items.begin(), plan.items.end(), [&] (const PlannedItem& i) { return ! i.skipped && (i.folder == folder || i.folder.rfind (folder + "/", 0) == 0); }))
+        {
+            kept.push_back (std::move (folder));
+            continue;
+        }
+        ++plan.emptyFolders;                                  // nothing is left to go into it
+        plan.emptyFolderNames.push_back (std::move (folder));
+    }
+    plan.folders = std::move (kept);
 }
 
 /** Counts the items the exporter opens (each is written next), for the progress. */
@@ -652,6 +671,16 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
         // D-59: what is refused by name, stage or format. Joined to the plan's issues after the pre-flight, which then
         // still says what it finds at the destination instead of repeating the first of these.
         std::vector<PlanIssue> refusals;
+        for (auto i = p.plan.issues.begin(); i != p.plan.issues.end();)
+            if (i->code == tooDeepIssueCode) { refusals.push_back (std::move (*i)); i = p.plan.issues.erase (i); } else ++i;
+        // D-63 (R06-03): in the manifest and the job's report, by name.
+        if (! p.plan.emptyFolderNames.empty())
+        {
+            const auto n = p.plan.emptyFolderNames.size();
+            std::string names;
+            for (const auto& f : p.plan.emptyFolderNames) names += (names.empty() ? "'" : ", '") + f + "'";
+            p.plan.issues.push_back ({ PlanIssue::Severity::warning, emptyFolderIssueCode, std::to_string (n) + (n == 1 ? " empty folder is" : " empty folders are") + " not written: " + names, std::nullopt });
+        }
         if (options.packName)
             if (const auto name = checkPackName (*options.packName, s.rules, options.kind); ! name.ok())
                 refusals.push_back ({ PlanIssue::Severity::error, "pack-name", name.problem, std::nullopt });
@@ -677,7 +706,7 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
         editor::RecipeStore recipes (*db);
         for (const auto& item : p.plan.items)
         {
-            if (item.skipped) { ++p.skipped; continue; }
+            if (item.skipped) { ++p.skipped; if (item.sameAs) ++p.writtenOnce; continue; }
             if (item.method == PlannedItem::Method::copy) { ++p.copies; continue; }
             if (item.info.ref.kind == ItemRef::Kind::sample) { ++p.conversions; continue; }
             ++p.renders;
@@ -795,6 +824,7 @@ Result<ExportOutcome> ExportService::run (const PreparedExport& p, const contrac
         if (! reader) return reader.error();
         return std::unique_ptr<contracts::PcmSource> (std::move (*reader));
     };
+    req.sourceProblem = [&p, &fsys] (const PlannedItem& i) { return sourceProblemNow (i, p.libraryRoots, p.plan.settings.rules, *fsys); };
     auto recipes = p.recipes;   // shared, immutable: the pointers stay valid for the whole export
     RecipeLookup lookup = [recipes] (const ItemInfo& i) -> const recipe::Recipe*
     {

@@ -254,7 +254,7 @@ void DestinationPicker::open()
 {
     asking.reset();
     search.setText ({}, false);
-    std::erase_if (opened, [] (const auto& e) { return e.first > 0; });      // the folders as Groups has them; the sections as they were here
+    opened = sectionsOpened();                      // the folders as Groups has them; the sections closed, or as the person left them
     chosen = before = {};
     wasSearching = picked = false;
     planNames.clear();
@@ -370,6 +370,8 @@ void DestinationPicker::insertPlanned()
         put (end, all[i].depth + 1, all[i].path);
     }
 }
+
+std::map<std::int64_t, bool>& DestinationPicker::sectionsOpened() { static std::map<std::int64_t, bool> all; return all; }
 
 bool DestinationPicker::isOpen (const Row& r) const
 {
@@ -509,7 +511,9 @@ void DestinationPicker::toggle (int i)
 {
     if (chevronBounds (i).isEmpty()) return;
     const int at = from[(std::size_t) i];
-    opened[all[(std::size_t) at].node] = ! isOpen (all[(std::size_t) at]);
+    const auto& r = all[(std::size_t) at];
+    const bool open = opened[r.node] = ! isOpen (r);
+    if (r.kind == Row::Kind::section) sectionsOpened()[r.node] = open;
     show();
     hot = i;                                        // the rows before it are as they were
     scrollTo (i);

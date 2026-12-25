@@ -241,6 +241,7 @@ struct Faults
     std::function<void (int number, const fs::path&)> onSyncDirectory;
     std::function<bool (int number, const fs::path&)> failSyncWhen;
     std::function<void (const fs::path&)> onRemoveTree;
+    std::function<void (const fs::path&)> onOpenRead;   // before a file is opened for reading (D-63: a source that goes away while a pack is written)
     std::string denyReadContaining;                     // openRead on matching paths fails (a file that cannot be read)
     std::optional<int> volumeGoneAtRename;
     std::optional<int> volumeGoneAfterRename;
@@ -303,6 +304,7 @@ public:
     }
     Result<std::unique_ptr<InputFile>> openRead (const fs::path& p) override
     {
+        if (f_.onOpenRead) f_.onOpenRead (p);
         if (! f_.denyReadContaining.empty() && sv::pathToUtf8 (p).find (f_.denyReadContaining) != std::string::npos) return fail (errc::ioError, "injected: cannot be read");
         return real_->openRead (p);
     }

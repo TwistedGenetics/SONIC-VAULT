@@ -21,6 +21,16 @@ void drawChevron (juce::Graphics& g, juce::Rectangle<float> box, bool open, floa
     else { p.startNewSubPath (box.getX() + 9 * s, box.getY() + 6 * s); p.lineTo (box.getX() + 15 * s, box.getY() + 12 * s); p.lineTo (box.getX() + 9 * s, box.getY() + 18 * s); }
     g.strokePath (p, juce::PathStrokeType (stroke * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
+/** The picture ui.plus filling the box, drawn as lines: one on every row, and an icon is copied out of the store each time it is drawn (D-63). */
+void drawPlus (juce::Graphics& g, juce::Rectangle<float> box)
+{
+    const float s = box.getWidth() / 16.0f, arm = 7.0f * s;     // the icon is 14 long with round ends of a line 2 wide
+    const auto c = box.getCentre();
+    juce::Path p;
+    p.startNewSubPath (c.x, c.y - arm); p.lineTo (c.x, c.y + arm);
+    p.startNewSubPath (c.x - arm, c.y); p.lineTo (c.x + arm, c.y);
+    g.strokePath (p, juce::PathStrokeType (2.0f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
 void drawDots (juce::Graphics& g, juce::Rectangle<float> r)
 {
     for (int i = -1; i <= 1; ++i) g.fillEllipse (juce::Rectangle<float> (3.4f, 3.4f).withCentre ({ r.getCentreX() + (float) i * 6.0f, r.getCentreY() }));
@@ -849,7 +859,8 @@ struct GroupsPanel::Impl
         if (! parts.plus.isEmpty())
         {
             if (hoverPlus == id || pressedPlus == id) { g.setColour (t.colour (pressedPlus == id ? C::line : C::raised).brighter (hoverPlus == id && isChosen ? 0.12f : 0.0f)); g.fillRoundedRectangle (parts.plus.withSizeKeepingCentre (plusWidth - 1, 26), 6); }
-            t.drawIcon (g, "ui.plus", parts.plus.withSizeKeepingCentre (17, 17), marks);
+            g.setColour (marks);
+            drawPlus (g, parts.plus.withSizeKeepingCentre (17, 17));
         }
         g.setColour (marks);
         drawDots (g, parts.dots);

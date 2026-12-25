@@ -190,10 +190,10 @@ void OrgButton::paintButton (juce::Graphics& g, bool over, bool down)
 // 14 px semibold ink3 (6 px above, 4 below); the colour row's 20 px dots 8 px apart (4 px above, 8 below);
 // a note at 14 px, 36 px in, 1.3 line height.
 namespace {
-constexpr int menuPad = 6, menuItemH = 32, menuSepH = 13, menuLabelH = 28, menuDotsH = 32, menuNoteLine = 18;
+constexpr int menuPad = 6, menuItemH = 32, menuItemLeast = 26, menuSepH = 13, menuLabelH = 28, menuDotsH = 32, menuNoteLine = 18;
 }
 
-OrgMenu::OrgMenu (std::vector<Item> list, int w) : items (std::move (list)), width (w)
+OrgMenu::OrgMenu (std::vector<Item> list, int w) : items (std::move (list)), width (w), actionHeight (menuItemH)
 {
     setWantsKeyboardFocus (true);
     for (std::size_t i = 0; i < items.size() && highlighted < 0; ++i) {}
@@ -213,7 +213,7 @@ int OrgMenu::itemHeight (const Item& item) const
         }
         case Item::Kind::action: break;
     }
-    return menuItemH;
+    return actionHeight;
 }
 
 int OrgMenu::itemTop (int index) const
@@ -227,8 +227,9 @@ OrgMenu* OrgMenu::show (juce::Component& owner, std::vector<Item> items, juce::P
 {
     auto* m = new OrgMenu (std::move (items), width);
     m->setBounds (owner.getLocalBounds());
-    int h = 2 + 2 * menuPad;
-    for (auto& it : m->items) h += m->itemHeight (it);
+    const auto needed = [m] { int all = 2 + 2 * menuPad; for (auto& it : m->items) all += m->itemHeight (it); return all; };
+    while (needed() > owner.getHeight() - 8 && m->actionHeight > menuItemLeast) --m->actionHeight;      // a low window: the lines a little closer, so that all of them are seen (SV-ENG-031)
+    const int h = needed();
     const int x = juce::jlimit (4, std::max (4, owner.getWidth() - width - 4), at.x);
     const int y = juce::jlimit (4, std::max (4, owner.getHeight() - h - 4), at.y);
     m->panelBounds = { x, y, width, h };

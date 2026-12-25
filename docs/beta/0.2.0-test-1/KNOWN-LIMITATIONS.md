@@ -26,6 +26,9 @@ it stood on 22 December 2026. Only the wording is shortened; nothing is added ex
   hidden there; View brings it back. In narrow lists the rating is only in the information.
 - **Collections tab while the editor is open in the main window:** the tab is highlighted and the editor stays in front until you close it.
 - **Folders deeper than 16 levels:** the build `3e40c8d6` opens such a library, but cannot make or move folders there, nor write its organisation backup.
+- **Sample packs and deep folders (D-63):** a pack can have 64 folders one inside the other, below its own; Groups allows 256. A deeper one is refused
+  before anything is written, and the folder is named. "All in one folder" has no such limit.
+- **Sample packs are whole or not written (D-63):** when a file goes away, changes or cannot be read while the pack is written, the export stops, names it, and leaves nothing.
 - **A link inside a dropped folder that leads into another library:** its files are listed twice and shown as exact duplicates (KI-75).
 - **Changing pitch or crop, or A to B, while a sound plays:** a piece of about a hundredth of a second can be repeated, rarely (SV-ENG-018).
 

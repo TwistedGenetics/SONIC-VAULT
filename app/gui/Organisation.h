@@ -89,7 +89,7 @@ private:
     int swatchAt (const Item& item, juce::Point<float> p, int top) const;
     void activate (int index, juce::Point<float> p);
     std::vector<Item> items;
-    int width;
+    int width, actionHeight;                                // actionHeight: less in a window too low for all lines
     juce::Point<int> origin;
     juce::Rectangle<int> panelBounds;
     int highlighted = -1;

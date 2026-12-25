@@ -97,6 +97,7 @@ public:
     const juce::StringArray& checksPainted() const { return checkLines; }
     juce::Button& exportButtonForTests() { return exportButton; }
     juce::Button& cancelButtonForTests() { return cancelButton; }
+    juce::Button& backButtonForTests() { return backButton; }
 
     // ---- for the self-test and the screenshots (the same calls the controls make) ----
     void setProfile (const std::string& id);

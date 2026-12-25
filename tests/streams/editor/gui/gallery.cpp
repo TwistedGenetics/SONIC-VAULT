@@ -787,6 +787,37 @@ int main (int argc, char** argv)
             list.folderNameField().setText ("Dropped", juce::sendNotificationSync);
             key (juce::KeyPress::returnKey);
             check (parent == 5 && names == std::vector<std::string> { "Dropped" } && ! list.isVisible(), "places: asked for by a drop on a divider, the name is enough");
+            // D-63 (R06-06): Collections and Pack projects start closed; opened by the person they stay so, in every editor
+            auto section = [&] { for (int i = 0; i < (int) list.rows().size(); ++i) if (list.rows()[(std::size_t) i].kind == K::section) return i; return -1; };
+            now.node = 300;
+            win.openPlacePicker();
+            check (at ("Best of 1994", 1) > 0, "places: the section of the present place is open, so that the place is seen");
+            key (juce::KeyPress::escapeKey);
+            now = {};
+            win.openPlacePicker();
+            check (at ("Best of 1994", 1) < 0, "places: that was not the person's doing: the next time it is closed again");
+            list.scrollTo (section());
+            press (list.chevronBounds (section()));
+            check (at ("Best of 1994", 1) > 0, "places: a click opens it");
+            key (juce::KeyPress::escapeKey);
+            win.openPlacePicker();
+            check (at ("Best of 1994", 1) > 0 && at ("Folder 1", 3) < 0, "places: opened by the person it stays open; the folders are as Groups has them");
+            key (juce::KeyPress::escapeKey);
+            {
+                DestinationPicker other;
+                other.rowsFor = list.rowsFor;
+                win.addAndMakeVisible (other);
+                other.setBounds (0, 0, DestinationPicker::preferredWidth, DestinationPicker::preferredHeight);
+                other.open();
+                check (std::any_of (other.rows().begin(), other.rows().end(), [] (const P::Row& r) { return r.text == "Best of 1994"; }), "places: and in another editor too");
+            }
+            win.openPlacePicker();
+            list.scrollTo (section());
+            press (list.chevronBounds (section()));
+            key (juce::KeyPress::escapeKey);
+            win.openPlacePicker();
+            check (at ("Best of 1994", 1) < 0, "places: closed by the person it stays closed");
+            key (juce::KeyPress::escapeKey);
         }
         // the edited versions of the original, by name
         {

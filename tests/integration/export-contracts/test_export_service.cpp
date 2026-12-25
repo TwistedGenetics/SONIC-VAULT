@@ -2730,3 +2730,332 @@ TEST_CASE ("integration, D-62: a file that is gone, or a library that is not con
     CHECK (hashTree (g.app.lib.root) == left);
     CHECK (g.tree() == g.organisation);
 }
+
+// ---- D-63: sources that go away or change after the check, deep folders, empty folders ------------------------------
+
+namespace {
+/** Changes one source of the library for a while; as it goes, everything is put back and the library compared. */
+struct Tamper
+{
+    enum class How { gone, sameSize, longer, libraryGone };
+    App& app;
+    fs::path file, away;
+    std::string bytes;
+    std::map<std::string, std::string> before;
+    How how;
+    bool done = false;
+    Tamper (App& a, const std::string& rel, How h) : app (a), file (a.lib.root / sv::utf8ToPath (rel)), away (a.lib.tmp.path / "Unplugged"),
+                                                     bytes (fileBytes (file)), before (a.lib.sourcesBefore), how (h) { app.lib.sourcesBefore.clear(); }
+    void now()
+    {
+        if (done) return;
+        done = true;
+        if (how == How::gone) { fs::remove (file); return; }
+        if (how == How::libraryGone) { fs::rename (app.lib.root, away); return; }
+        auto other = bytes;
+        if (how == How::longer) other += std::string (400, '\0');
+        else for (std::size_t i = other.size() - 800; i < other.size() - 400; ++i) other[i] = (char) (other[i] + 5);     // audio, not the header
+        std::ofstream (file, std::ios::binary | std::ios::trunc) << other;
+        fs::last_write_time (file, fs::last_write_time (file) + std::chrono::seconds (3));
+    }
+    ~Tamper()
+    {
+        if (how == How::libraryGone) { if (done) fs::rename (away, app.lib.root); }
+        else std::ofstream (file, std::ios::binary | std::ios::trunc) << bytes;
+        CHECK (hashTree (app.lib.root) == before);
+        app.lib.sourcesBefore = before;
+    }
+};
+} // namespace
+
+TEST_CASE ("integration, D-63: a source that goes away or changes after the check stops the export, which names it and leaves nothing: "
+           "before the press on Export, while the first file is written, and just before the last; folder and ZIP; an original and an edited sample",
+           "[integration][export][app][recheck]")
+{
+    using How = Tamper::How;
+    const bool zip = GENERATE (false, true), edited = GENERATE (false, true);
+    const int moment = GENERATE (0, 1, 2);
+    const auto how = GENERATE (How::gone, How::sameSize, How::longer, How::libraryGone);
+    INFO ((zip ? "ZIP" : "folder") << ", the last is " << (edited ? "an edited sample" : "an original") << ", "
+          << (moment == 0 ? "before the press" : moment == 1 ? "while the first file is written" : "while the second is written") << ", change " << (int) how);
+    App app;
+    const std::string kick = "Drums/Kick 44k1 16 mono.wav", loop = "Breaks/Amen 32k 16 mono.wav", snare = "Drums/Snare 48k 24 mono.wav";
+    ex::ExportScope scope;
+    scope.label = "Pack";
+    scope.items = { app.sample (kick), app.sample (snare), edited ? app.addVirtual (loop, "Loop up", [] (rc::Recipe& r) { r.pitch.transposeSemitones = 3; }) : app.sample (loop) };
+    ex::ExportOptions o;
+    o.destination = app.out;
+    o.kind = zip ? ex::TargetKind::zip : ex::TargetKind::folder;
+    std::ofstream (app.out / "mine.txt") << "mine";
+    fs::create_directories (app.out / "Pack before");
+    std::ofstream (app.out / "Pack before" / "Kick 44k1 16 mono.wav") << "mine too";
+    const auto mine = hashTree (app.out);
+    const auto p = app.service->prepare (scope, o);
+    REQUIRE (p.ok());
+    INFO (blockers (*p));
+    REQUIRE (p->canExport());
+
+    std::optional<sv::Result<ex::ExportOutcome>> r;
+    {
+        Tamper change (app, loop, how);
+        int opened = 0;
+        if (moment == 0) change.now();
+        else app.faults->onOpenRead = [&] (const fs::path&) { if (++opened == moment) change.now(); };
+        c::CancelToken go;
+        ex::ExportProgress progress;
+        r.emplace (app.service->run (*p, go, progress));
+        app.faults->onOpenRead = {};
+        REQUIRE (change.done);
+    }
+    CHECK (hashTree (app.out) == mine);                                     // no pack, no temporary file, what was there untouched
+    REQUIRE (r->ok());                                                      // a job that failed, recorded with its reasons
+    const auto& rep = (**r).report;
+    INFO (rep.destinationError.code << ": " << rep.destinationError.message);
+    CHECK (rep.state == ex::JobState::failed);
+    CHECK (rep.count (ex::ItemState::done) == 0);
+    CHECK (rep.leftover.empty());
+    CHECK (rep.manifestJson.empty());
+    // Without the library the file being opened is the first that is not there; before the press, all of them.
+    const std::size_t first = how != How::libraryGone ? 2 : moment == 0 ? 0 : (std::size_t) moment - 1;
+    for (std::size_t i = 0; i < 3; ++i) { INFO (i); CHECK (rep.items[i].state == (i == first || (how == How::libraryGone && moment == 0) ? ex::ItemState::failed : ex::ItemState::cancelled)); }
+    CHECK (rep.destinationError.message.find (p->plan.items[first].info.name) != std::string::npos);
+    CHECK (rep.destinationError.message.find (how == How::gone ? "missing" : how == How::libraryGone ? "not connected" : "changed") != std::string::npos);
+    CHECK (app.lib.db->scalarText ("SELECT state FROM export_jobs ORDER BY id DESC LIMIT 1") == "failed");
+    CHECK (app.lib.db->scalarInt ("SELECT count(*) FROM export_items WHERE state = 'done'") == 0);
+    CHECK (app.service->renderStore().stats().pinnedEntries == 0);
+    // The file back as it was: the same choice works.
+    const auto again = app.service->prepare (scope, o);
+    REQUIRE (again.ok());
+    c::CancelToken go;
+    CHECK (app.exportOnWorker (*again, go).report.state == ex::JobState::completed);
+}
+
+TEST_CASE ("integration, D-63: a kit one of whose samples goes away after the check is not written without it", "[integration][export][app][recheck][kit]")
+{
+    const int moment = GENERATE (0, 1);
+    App app;
+    ex::ExportScope scope;
+    scope.kind = ex::ExportScope::Kind::kit;
+    scope.kit.name = "Kit";
+    int note = 36;
+    for (const std::string rel : { "Drums/Kick 44k1 16 mono.wav", "Drums/Snare 48k 24 mono.wav" })
+    {
+        ex::KitPad pad;
+        pad.note = note++;
+        pad.layers.push_back ({ app.sample (rel), 1, 127, 0 });
+        scope.kit.pads.push_back (pad);
+    }
+    ex::ExportOptions o;
+    o.destination = app.out;
+    const auto p = app.service->prepare (scope, o);
+    REQUIRE (p.ok());
+    INFO (blockers (*p));
+    REQUIRE (p->canExport());
+    {
+        Tamper change (app, "Drums/Snare 48k 24 mono.wav", Tamper::How::gone);
+        if (moment == 0) change.now(); else app.faults->onOpenRead = [&] (const fs::path&) { change.now(); };
+        c::CancelToken go;
+        ex::ExportProgress progress;
+        const auto r = app.service->run (*p, go, progress);
+        app.faults->onOpenRead = {};
+        CHECK (emptyFolder (app.out));
+        REQUIRE (r.ok());
+        CHECK (r->report.state == ex::JobState::failed);
+        // Nor when it is planned without the file, whatever is asked: a kit has no "leave it out".
+        o.leaveOutUnavailable = true;
+        const auto q = app.service->prepare (scope, o);
+        REQUIRE (q.ok());
+        CHECK_FALSE (q->canExport());
+    }
+}
+
+namespace {
+/** A divider with `folders` folders one inside the other, a sample in the last. */
+std::int64_t deepDivider (GroupPack& g, int folders, bool sample)
+{
+    const auto top = g.node (ex::NodeKind::group, "Deep " + std::to_string (folders), 0);
+    auto at = top;
+    for (int i = 1; i <= folders; ++i) at = g.node (ex::NodeKind::folder, "F" + std::to_string (i), at);
+    if (sample) g.put (at, { g.app.sample (g.kick) });
+    return top;
+}
+} // namespace
+
+TEST_CASE ("integration, D-63: 64 folders one inside the other are written; with 65 the folder is named before anything is written, and all in one folder still works",
+           "[integration][export][app][group][deep]")
+{
+    GroupPack g;
+    const bool zip = GENERATE (false, true);
+    const auto kind = zip ? ex::TargetKind::zip : ex::TargetKind::folder;
+    INFO ((zip ? "ZIP" : "folder"));
+    c::CancelToken go;
+    SECTION ("64")
+    {
+        const auto p = g.prepare (deepDivider (g, 64, true), g.options (ex::Hierarchy::tree, kind));
+        INFO (blockers (p));
+        REQUIRE (p.canExport());
+        const auto o = g.app.exportOnWorker (p, go);
+        INFO (verifyText (o.verify));
+        CHECK (o.report.state == ex::JobState::completed);
+        CHECK (o.verify.passed());
+        const auto paths = writtenPaths (p, o);
+        REQUIRE (paths.size() == 1);
+        CHECK (std::count (paths.begin()->begin(), paths.begin()->end(), '/') == 64);
+    }
+    SECTION ("65")
+    {
+        const auto node = deepDivider (g, 65, true);
+        const auto p = g.prepare (node, g.options (ex::Hierarchy::tree, kind));
+        INFO (blockers (p));
+        CHECK_FALSE (p.canExport());
+        REQUIRE (p.blockers.size() == 1);                                   // said once
+        CHECK (p.blockers[0].find ("F65") != std::string::npos);
+        CHECK (p.blockers[0].find ("64") != std::string::npos);
+        CHECK (p.blockers[0].find ("cycle") == std::string::npos);
+        ex::ExportProgress progress;
+        CHECK_FALSE (g.app.service->run (p, go, progress).ok());
+        CHECK (emptyFolder (g.app.out));
+        const auto flat = g.prepare (node, g.options (ex::Hierarchy::flat, kind));
+        INFO (blockers (flat));
+        REQUIRE (flat.canExport());
+        const auto o = g.app.exportOnWorker (flat, go);
+        CHECK (o.report.state == ex::JobState::completed);
+        CHECK (o.verify.passed());
+        CHECK (writtenPaths (flat, o) == std::set<std::string> { "Kick 44k1 16 mono.wav" });
+    }
+    SECTION ("as deep as Groups goes: all in one folder")
+    {
+        const auto flat = g.prepare (deepDivider (g, sv::virt::maxDepth - 1, true), g.options (ex::Hierarchy::flat, kind));
+        INFO (blockers (flat));
+        REQUIRE (flat.canExport());
+        CHECK (g.app.exportOnWorker (flat, go).report.state == ex::JobState::completed);
+    }
+    SECTION ("65 with nothing in them, beside a folder with a sample: the empty ones are left out, as always")
+    {
+        const auto node = deepDivider (g, 65, false);
+        g.put (g.node (ex::NodeKind::folder, "Full", node), { g.app.sample (g.kick) });
+        const auto p = g.prepare (node, g.options (ex::Hierarchy::tree, kind));
+        INFO (blockers (p));
+        CHECK (p.canExport());
+        CHECK (p.plan.emptyFolders == 65);
+    }
+    CHECK (hashTree (g.app.lib.root) == g.app.lib.sourcesBefore);
+}
+
+TEST_CASE ("integration, D-63: the folders that are not written because they are empty are named in the manifest and the job's report", "[integration][export][app][group][empty]")
+{
+    GroupPack g;
+    const auto inner = g.node (ex::NodeKind::folder, "Never filled", g.amen);
+    (void) g.node (ex::NodeKind::folder, "Nor this", inner);
+    const auto p = g.prepare (g.divider, g.options (ex::Hierarchy::tree));
+    REQUIRE (p.canExport());
+    CHECK (p.plan.emptyFolders == 3);
+    c::CancelToken go;
+    const auto o = g.app.exportOnWorker (p, go);
+    REQUIRE (o.report.state == ex::JobState::completed);
+    const auto report = g.app.lib.db->scalarText ("SELECT report_json FROM export_jobs ORDER BY id DESC LIMIT 1");
+    for (const auto& text : { fileBytes (o.report.target / ex::manifestFileName), report })
+        for (const std::string name : { "Empty", "Breaks/Amen/Never filled", "Breaks/Amen/Never filled/Nor this" }) { INFO (name); CHECK (text.find ("'" + name + "'") != std::string::npos); }
+    if (validate (o.report.target) != -1) CHECK (validate (o.report.target) == 0);
+}
+
+// ---- D-63 (R06-04): all in one folder, each sample once ----------------------------------------------------------------
+
+TEST_CASE ("integration, D-63: all in one folder, each identical sample once: by what it is in the library, never by its sound or its name; the manifest says where each copy was",
+           "[integration][export][app][group][once]")
+{
+    // "Twin" is another file with the very audio, and bytes, of the kick.
+    auto sources = serviceSources();
+    sources.push_back ({ "Copies/Twin.wav", sources[0].interleaved, 44100, 1, sources[0].wav });
+    App app (sources);
+    sv::virt::Organiser organiser (*app.lib.db);
+    const auto node = [&] (ex::NodeKind kind, const std::string& name, std::optional<sv::virt::NodeId> parent)
+    { sv::virt::NewNode n; n.kind = kind; n.name = name; n.parent = parent; const auto r = organiser.create (n); REQUIRE (r.ok()); return *r; };
+    const std::string kickFile = "Drums/Kick 44k1 16 mono.wav", loopFile = "Breaks/Amen 32k 16 mono.wav";
+    const auto kick = app.sample (kickFile), twin = app.sample ("Copies/Twin.wav");
+    const auto up = app.addVirtual (loopFile, "Loop", [] (rc::Recipe& r) { r.pitch.transposeSemitones = 3; });          // two edits, one name
+    const auto down = app.addVirtual (loopFile, "Loop", [] (rc::Recipe& r) { r.pitch.transposeSemitones = -3; });
+    const auto sameAgain = app.addVirtual (loopFile, "Loop again", [] (rc::Recipe& r) { r.pitch.transposeSemitones = 3; });   // another edited sample with the recipe of the first
+    const auto untouched = app.addVirtual (kickFile, "Kick, not changed", [] (rc::Recipe&) {});
+    const auto top = node (ex::NodeKind::group, "Set", {}), a = node (ex::NodeKind::folder, "A", top), b = node (ex::NodeKind::folder, "B", top),
+               c1 = node (ex::NodeKind::folder, "C", b), song = node (ex::NodeKind::folder, "Song", top);
+    REQUIRE (organiser.addItems (a, { kick, up, down }).ok());
+    REQUIRE (organiser.addItems (b, { kick, twin, untouched }).ok());
+    REQUIRE (organiser.addItems (c1, { kick, sameAgain }).ok());
+    REQUIRE (organiser.addItems (song, { up }).ok());
+    ex::ExportScope scope;
+    scope.kind = ex::ExportScope::Kind::node;
+    scope.node = top;
+    const bool zip = GENERATE (false, true);
+    INFO ((zip ? "ZIP" : "folder"));
+    ex::ExportOptions o;
+    o.destination = app.out;
+    o.kind = zip ? ex::TargetKind::zip : ex::TargetKind::folder;
+    c::CancelToken go;
+    const auto planned = [&] { auto p = app.service->prepare (scope, o); REQUIRE (p.ok()); INFO (blockers (*p)); REQUIRE (p->canExport()); return std::move (*p); };
+
+    SECTION ("not asked for, or with folders kept: every place has its file")
+    {
+        o.settings.hierarchy = ex::Hierarchy::flat;
+        auto p = planned();
+        CHECK (p.skipped == 0);
+        CHECK (issuesOf (p, ex::writtenOnceIssueCode) == 0);
+        o.settings.hierarchy = GENERATE (ex::Hierarchy::tree, ex::Hierarchy::sections);
+        o.settings.identicalOnce = true;
+        p = planned();
+        CHECK (p.skipped == 0);
+        CHECK (p.writtenOnce == 0);
+        CHECK (writtenPaths (p, app.exportOnWorker (p, go)).size() == 9);
+    }
+    SECTION ("each once")
+    {
+        o.settings.hierarchy = ex::Hierarchy::flat;
+        o.settings.identicalOnce = true;
+        const auto p = planned();
+        CHECK (p.writtenOnce == 3);                                          // the kick in B and in B/C, the edit in Song
+        CHECK (p.skipped == 3);
+        CHECK (issuesOf (p, "collision-renamed") == 1);                      // only the two edits called "Loop" are left to keep apart
+        const auto out = app.exportOnWorker (p, go);
+        INFO (verifyText (out.verify));
+        REQUIRE (out.report.state == ex::JobState::completed);
+        CHECK (out.verify.passed());
+        CHECK (writtenPaths (p, out) == std::set<std::string> { "Kick 44k1 16 mono.wav", "Loop.wav", "Loop_2.wav", "Twin.wav", "Kick, not changed.wav", "Loop again.wav" });
+        CHECK (out.report.count (ex::ItemState::skipped) == 3);
+        if (validate (out.report.target) != -1) CHECK (validate (out.report.target) == 0);
+        const auto manifest = sv::json::parse (out.report.manifestJson);
+        REQUIRE (manifest.has_value());
+        std::vector<std::string> said;
+        for (const auto& i : (*manifest)["issues"].items()) if (i["code"].asString() == ex::writtenOnceIssueCode) said.push_back (i["detail"].asString());
+        CHECK (said == std::vector<std::string> { "'Kick 44k1 16 mono' in 'B' is not written again: it is the same sample as 'Kick 44k1 16 mono.wav', from 'A'",
+                                                  "'Kick 44k1 16 mono' in 'B/C' is not written again: it is the same sample as 'Kick 44k1 16 mono.wav', from 'A'",
+                                                  "'Loop' in 'Song' is not written again: it is the same sample as 'Loop.wav', from 'A'" });
+        std::size_t skipped = 0;
+        for (const auto& i : (*manifest)["items"].items())
+            if (i["state"].asString() == "skipped") { ++skipped; CHECK (i["skip_reason"].asString().rfind ("the same sample is written once, as '", 0) == 0); }
+        CHECK (skipped == 3);
+        CHECK (app.lib.db->scalarText ("SELECT report_json FROM export_jobs ORDER BY id DESC LIMIT 1").find ("in 'B/C' is not written again") != std::string::npos);
+    }
+    SECTION ("the file of a sample in three folders is missing: refused once; left out, all three places say why, and nothing claims it was written")
+    {
+        o.settings.hierarchy = ex::Hierarchy::flat;
+        o.settings.identicalOnce = true;
+        Tamper change (app, loopFile, Tamper::How::gone);
+        change.now();
+        auto p = app.service->prepare (scope, o);
+        REQUIRE (p.ok());
+        CHECK_FALSE (p->canExport());
+        CHECK (p->unavailable.size() == 3);                                  // the three edits; the second place of the first is no fourth
+        o.leaveOutUnavailable = true;
+        p = app.service->prepare (scope, o);
+        REQUIRE (p.ok());
+        INFO (blockers (*p));
+        REQUIRE (p->canExport());
+        CHECK (p->writtenOnce == 2);
+        CHECK (issuesOf (*p, "left-out") == 4);
+        for (const auto& i : p->plan.items) if (i.info.ref == up) CHECK (i.skipReason == "its file is missing (left out)");
+        for (const auto& i : p->plan.issues) if (i.code == ex::writtenOnceIssueCode) CHECK (i.detail.find ("Loop") == std::string::npos);
+        const auto out = app.exportOnWorker (*p, go);
+        CHECK (out.report.state == ex::JobState::completed);
+        CHECK (writtenPaths (*p, out) == std::set<std::string> { "Kick 44k1 16 mono.wav", "Twin.wav", "Kick, not changed.wav" });
+    }
+}
