@@ -2328,6 +2328,9 @@ public:
 #endif
     }
     void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
+    // SV-ENG-044: after a change of windows the frame itself can have the keyboard. The keys are the content's then; otherwise it has had them already
+    bool keyPressed (const juce::KeyPress& k) override { return hasKeyboardFocus (false) && content != nullptr ? content->keyPressed (k) : juce::DocumentWindow::keyPressed (k); }
+    bool keyStateChanged (bool isDown) override { if (hasKeyboardFocus (false) && content != nullptr) (void) content->keyStateChanged (isDown); return juce::DocumentWindow::keyStateChanged (isDown); }
 
     /** Integration self-test (D-48, integration-work/C): the open sample editors and the window's content. */
     void openEditedFor (std::int64_t id, std::int64_t virtualId) { openEditorOn (id, virtualId); }     // the saved-state test

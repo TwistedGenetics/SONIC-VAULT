@@ -776,6 +776,12 @@ void SavedStateSelfTest::Impl::spaceBar (bool docked)
         on ([&] { key (*w.main, space()); });
         for (int i = 0; i < 5; ++i) { pause (40); on ([&] { key (*w.main, space()); }); }
         on ([&] { check (! m->playing(), "held down there, it stops once and does not start again"); });
+        // SV-ENG-044: the window's own frame has the keyboard, as after a slow change of windows
+        on ([&] { release(); w.window->grabKeyboardFocus(); check (w.window->hasKeyboardFocus (false), "(the main window's frame has the keyboard)"); down(); key (*w.main, space()); release(); });
+        (void) until (plays, "Space with the keyboard at the window's frame to play the docked editor");
+        on ([&] { check (plays(), "with the keyboard at the window's frame Space plays the docked editor"); down(); key (*w.main, space()); release(); });
+        pause (300);
+        on ([&] { check (! m->playing(), "and Space again stops it"); });
         // SV-ENG-042 from the folder lists: the main window tells the editor that the key was let go
         on ([&] { release(); w.main->sidebarView().grabKeyboardFocus(); });
         pause (300);
