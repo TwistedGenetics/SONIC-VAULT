@@ -706,6 +706,7 @@ void SavedStateSelfTest::Impl::windowMenu()
     (void) until ([&] { return b->transportPlaying(); }, "the second editor to play");
     on ([&] { const auto v = menu(); if (! v.empty()) bar->menuItemSelected (v[0].id, at); });
     (void) until ([&] { auto* p = a->editorWindow().getPeer(); return p != nullptr && p->isFocused() && selftest::placeOn (a->editorWindow()).has_value(); }, "the first editor in front, with the keyboard");
+    pause (200);                                                 // the engine stops at its next block
     on ([&]
     {
         check (! m->playing(), "choosing an editor brings it forward, and the other one's sound ends");

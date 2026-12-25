@@ -537,6 +537,9 @@ void OrgDialog::paint (juce::Graphics& g)
 bool OrgDialog::keyPressed (const juce::KeyPress& k)
 {
     if (k == juce::KeyPress::escapeKey) { auto f = setup.onCancel; close(); if (f) f(); return true; }
+    if (k.isKeyCode (juce::KeyPress::tabKey))                                       // D-63: every other key ends here, and with them Tab did
+        if (auto* has = juce::Component::getCurrentlyFocusedComponent(); has != nullptr && (has == this || isParentOf (has)))
+            has->moveKeyboardFocusToSibling (! k.getModifiers().isShiftDown());
     return true;
 }
 
