@@ -1,0 +1,261 @@
+[svrun] 12:02:34 waiting for slot (r07-asan-save-add)
+[svrun] 12:02:34 running (r07-asan-save-add)
+2026-12-25T12:02:35.574Z [info] scan started (incremental): libraries added
+2026-12-25T12:02:44.286Z [info] scan finished: libraries added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 33.1 ms, p95 34.0 ms, max 256.6 ms over 236 ticks; 5 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+the editor's area in a window of 1720 x 1040: 1410 x 844
+ok    a double-click on an original edits it inside the main window
+ok    both folder lists stay in view; the sample lists lie under the editor
+ok    it is a new edit of the original; with nothing edited there is nothing to save
+rendered save-add-1-opened.png
+ok    the pitch box dragged up by 24 pixels: +3 semitones
+ok    End dragged to bar 3: the sound is cropped to 120776 of 240000 frames
+ok    a name is typed; without a folder the button says "Save as new sample"
+ok    a click on "Add to" opens the list with the keyboard on its search field
+rendered save-add-2-places-empty.png
+ok    (that part of the chooser is there)
+ok    named, it is highlighted in the chooser with its path; the section has nothing yet
+ok    Next Track / Breaks is chosen as a new folder; nothing is made or saved yet
+rendered save-add-3-place-chosen.png
+ok    Save & Add: the edited sample is in Next Track / Breaks: Saved “Amen 2 bars up 3” in Next Track › Breaks.
+ok    the editor names the version above the waveform, and nothing is unsaved
+ok    the next name is free, and a number that belongs to the name stays: Amen 2 bars up 3 2
+rendered save-add-4-saved.png
+ok    Undo takes the folder and the reference away; the edit is still here, unsaved
+ok    Redo in the main window brings them back
+the editor followed after 718 ms
+ok    the editor follows what is undone and redone in the main window
+ok    (the folder and the editor's tile can both be in view)
+ok    (the folder's row is in view)
+ok    the tile dragged onto the folder saves and adds a second version (2 items)
+ok    the two are independent: the first keeps its recipe
+rendered save-add-5-dragged.png
+ok    (the divider and the editor's tile can both be in view)
+ok    (the divider's row is in view)
+ok    the question is in front, also of an editor in a window of its own
+ok    the tile on a divider: the folder's name is asked for, and nothing is made or saved yet
+ok    (Cancel)
+ok    Cancel leaves nothing behind: no folder, no saved version, no step to undo
+ok    (the divider's row is in view)
+ok    (Create and add)
+ok    the folder is made in the divider with the new version in it
+ok    one Undo takes back folder, version and reference
+ok    one Redo brings all three back
+ok    docked: two MIDI notes sound, each at its velocity
+ok    docked: a computer key plays
+ok    docked: Command-E does not open what is selected behind the editor
+ok    (a folder closed in Groups, with two levels in it, a collection and a pack project)
+the editor knew it after 116 ms
+ok    docked: the chooser has the tree of Groups, its dividers, order, levels and closed folders: 1Next Track/2Breaks,2Drums,
+ok    docked: the keyboard is in its search field
+the chooser is 460 x 640 at 324,274; the display's free part 0 0 1920 1200
+ok    docked: it lies inside the editor, with room for its list
+ok    docked: and inside the display, also where the editor is larger than that
+ok    docked: a folder closed in Groups opens closed
+ok    (that part of the chooser is there)
+ok    docked: its chevron opens it
+ok    docked: a folder's own picture and a folder's colour are drawn (256 and 86 points)
+ok    docked: Groups keeps it closed: the chooser writes nothing
+ok    (that part of the chooser is there)
+ok    docked: a click highlights a folder and shows its whole path: Next Track › Drums › Tops and hats
+ok    docked: and changes neither the section nor the library
+rendered save-add-d62-tree-docked.png
+ok    (that part of the chooser is there)
+ok    docked: the plus of a nested folder asks for the new folder's name
+rendered save-add-d62-name-docked.png
+ok    (that part of the chooser is there)
+ok    docked: both are in the tree where they will be, the last one highlighted: Next Track › Drums › Tops and hats › Ghost hats › Rolls
+ok    docked: nothing is made yet
+rendered save-add-d62-planned-docked.png
+ok    docked: Cancel: the place is the one it was, no folder, no edited sample, no reference, no step
+ok    (that part of the chooser is there)
+ok    docked: (planned in a closed folder, which opens)
+ok    docked: a click beside the chooser closes it and leaves nothing
+ok    docked: (the chooser is open, and Undo is beside it and could be pressed)
+ok    docked: a click on Undo beside the open chooser closes it and undoes nothing
+ok    docked: Return on "Add to" opens the chooser
+ok    docked: typed words find a folder; Shift-Command-N asks for a new one in it
+ok    docked: named with the keyboard, a folder in a folder: Next Track › Drums › Tops and hats › Ghost hats › Rolls
+ok    docked: the arrow keys go from row to row
+ok    docked: Return hands it to the section, with its path; nothing is made or saved yet
+2026-12-25T12:03:10.305Z [error] Could not save and add: step: refused by the self-test
+rendered save-add-d62-section-docked.png
+ok    docked: a save that fails leaves no folder, no edited sample, no recipe, no reference and no step, and says so: step: refused by the self-test
+ok    docked: the edit and the planned folders are still here
+ok    docked: Save & Add makes both folders and saves into the last: Saved “Chosen in the tree” in Next Track › Drums › Tops and hats › Ghost hats › Rolls.
+ok    docked: one inside the other
+ok    docked: one Undo takes away the folders, the edited sample and the reference
+ok    (the tree for these steps is taken away again)
+ok    docked: Command-Z takes back the editor's last edit and nothing in the folders
+ok    "Separate window" gives the editor a window; the lists are back
+ok    the choice is kept for the next editor
+ok    "Main window" puts it back beside the folders
+in a window 1512 wide: folder lists 230, editor 1220 x 804
+ok    in a window 1512 wide the folder lists become narrower and the editor stays beside them
+rendered save-add-5b-narrow-lists.png
+ok    the main window made smaller than the editor's smallest layout: the editor has its own window, with its edits
+ok    the folder lists have their width back (248)
+ok    a window of its own opens beside the folder lists where the display has room
+ok    on a display 1728 wide it is clear of them; on one 1440 wide it is as narrow as it can be, at the right edge, over 90 points of them
+ok    in its own window: the folder used last is offered, the button waits
+ok    in its own window: Save & Add adds one
+ok    in its own window: Undo takes it back
+ok    (the folder's row is not under the editor's window)
+ok    from its own window the tile is dragged onto a folder in the main window
+ok    (taken back)
+ok    Save & Add undone in the main window: the editor asks before it closes, at once
+the keyboard: app active, window not focused; app active, window focused after 379 ms
+ok    (a folder closed in Groups, with two levels in it, a collection and a pack project)
+the editor knew it after 204 ms
+ok    in its own window: the chooser has the tree of Groups, its dividers, order, levels and closed folders: 1Next Track/2Breaks,2Drums,
+ok    in its own window: the keyboard is in its search field
+the chooser is 460 x 640 at 322,475; the display's free part 0 0 1920 1200
+ok    in its own window: it lies inside the editor, with room for its list
+ok    in its own window: and inside the display, also where the editor is larger than that
+ok    in its own window: a folder closed in Groups opens closed
+ok    (that part of the chooser is there)
+ok    in its own window: its chevron opens it
+ok    in its own window: a folder's own picture and a folder's colour are drawn (256 and 86 points)
+ok    in its own window: Groups keeps it closed: the chooser writes nothing
+ok    (that part of the chooser is there)
+ok    in its own window: a click highlights a folder and shows its whole path: Next Track › Drums › Tops and hats
+ok    in its own window: and changes neither the section nor the library
+rendered save-add-d62-tree-window.png
+rendered save-add-d62-tree-window-editor.png
+ok    (that part of the chooser is there)
+ok    in its own window: the plus of a nested folder asks for the new folder's name
+rendered save-add-d62-name-window.png
+rendered save-add-d62-name-window-editor.png
+ok    (that part of the chooser is there)
+ok    in its own window: both are in the tree where they will be, the last one highlighted: Next Track › Drums › Tops and hats › Ghost hats › Rolls
+ok    in its own window: nothing is made yet
+rendered save-add-d62-planned-window.png
+rendered save-add-d62-planned-window-editor.png
+ok    in its own window: Cancel: the place is the one it was, no folder, no edited sample, no reference, no step
+ok    (that part of the chooser is there)
+ok    in its own window: (planned in a closed folder, which opens)
+ok    in its own window: a click beside the chooser closes it and leaves nothing
+ok    in its own window: (the chooser is open, and Undo is beside it and could be pressed)
+ok    in its own window: a click on Undo beside the open chooser closes it and undoes nothing
+ok    in its own window: Return on "Add to" opens the chooser
+ok    in its own window: typed words find a folder; Shift-Command-N asks for a new one in it
+ok    in its own window: named with the keyboard, a folder in a folder: Next Track › Drums › Tops and hats › Ghost hats › Rolls
+ok    in its own window: the arrow keys go from row to row
+ok    in its own window: Return hands it to the section, with its path; nothing is made or saved yet
+2026-12-25T12:03:39.225Z [error] Could not save and add: step: refused by the self-test
+rendered save-add-d62-section-window.png
+rendered save-add-d62-section-window-editor.png
+ok    in its own window: a save that fails leaves no folder, no edited sample, no recipe, no reference and no step, and says so: step: refused by the self-test
+ok    in its own window: the edit and the planned folders are still here
+ok    in its own window: Save & Add makes both folders and saves into the last: Saved “Chosen in the tree” in Next Track › Drums › Tops and hats › Ghost hats › Rolls.
+ok    in its own window: one inside the other
+ok    in its own window: one Undo takes away the folders, the edited sample and the reference
+ok    (the tree for these steps is taken away again)
+ok    (the divider and the editor's tile can both be in view)
+ok    (the editor's window lies over the middle of the main window)
+ok    (the divider's row is in view)
+ok    the question is in front with the keyboard in its field, and nothing is made or saved yet: Cancel with the keyboard
+ok    Cancel with the keyboard leaves nothing: no folder, no saved version, no step to undo; the editor is in front again
+ok    (the divider's row is in view)
+ok    the question is in front with the keyboard in its field, and nothing is made or saved yet: Cancel with the mouse
+ok    the editor clicked while the question is open keeps the keyboard
+ok    (Cancel with the mouse)
+ok    Cancel with the mouse leaves nothing: no folder, no saved version, no step to undo; the editor is in front again
+ok    (the divider's row is in view)
+ok    the question is in front with the keyboard in its field, and nothing is made or saved yet: "Create and add" with the keyboard
+the question's field kept the keyboard for 300 ms, 355 ms after the window was told
+ok    a window told late that it is in front: the field has the keyboard again, and what was typed is as it was
+ok    "Create and add" with the keyboard: the folder is made with the new version in it, and the editor is in front again
+ok    (taken back)
+ok    (the divider's row is in view)
+ok    the question is in front with the keyboard in its field, and nothing is made or saved yet: "Create and add" with the mouse
+the question's field kept the keyboard for 300 ms, 363 ms after the window was told
+ok    a window told late that it is in front: the field has the keyboard again, and what was typed is as it was
+ok    ("Create and add" with the mouse)
+ok    "Create and add" with the mouse: the folder is made with the new version in it, and the editor is in front again
+ok    (taken back)
+ok    at 1920 x 1170 the editor is docked beside folder lists of their own width
+rendered save-add-size-1920.png
+ok    a folder chosen behind the editor: it says that the lists show it when the editor is closed
+at 150 %: main window 1280 x 780, editor in its own window 1148 x 763 at 132,37, scale 1.412
+ok    at an interface size of 150 % it is docked only where it fits
+ok    and has its whole layout wherever it is
+rendered save-add-size-1920-at-150.png
+rendered save-add-size-1920-at-150-editor.png
+ok    (an unsaved edit, docked)
+ok    quitting with an unsaved edit asks
+ok    Cancel keeps the app and the editor
+ok    saved into the folder used last, which was offered
+ok    "Show it there": the editor closes, the folder shows below, the new sample is chosen
+rendered save-add-6-shown.png
+ok    an original dragged from the library lies beside the edited versions
+ok    after a restart a double-click on the edited sample opens it with its own recipe
+ok    it is heard processed
+rendered save-add-7-reopened.png
+ok    the original opens as a new edit, with its three versions named
+ok    a click on a version's name opens it in place of the untouched new edit
+ok    the one rule: larger than a small display from its top left corner, made to fit a laptop's, left alone where it fits
+ok    opened at a place chosen earlier, at 100 %: 420 32 1500 1000 on a display of 0 0 1920 1200 (scale 1.000000): its whole layout, its title bar and Close in view, inside where that fits
+ok    open while the interface goes to 150 %: 0 32 1360 818 on a display of 0 0 1360 850 (scale 1.411765): its whole layout, its title bar and Close in view, inside where that fits
+ok    opened at a place chosen earlier, at 150 %: 0 32 1360 818 on a display of 0 0 1360 850 (scale 1.411765): its whole layout, its title bar and Close in view, inside where that fits
+ok    open while the interface goes back to 100 %: 0 45 1920 1155 on a display of 0 0 1920 1200 (scale 1.000000): its whole layout, its title bar and Close in view, inside where that fits
+ok    the pack holds one original, copied, and three edited samples, rendered
+ok    the pack is written and read back
+exported: 101560 frames, 2 channels, peak 0.593; two bars at +3 semitones: 100908
+ok    the edited sample is written cropped and repitched
+ok    the original in the pack is a copy, byte for byte
+ok    the library's own files are unchanged, byte for byte
+drawn against the exported file: 101560 and 101560 frames, 0 of 1340 columns off by more than a pixel and a half, the worst by 0.50 px
+ok    the drawn waveform of the edited sample has the peaks of its exported file, column by column, both channels
+ok    and is not its original's
+ok    the strip says what it was made from: Edited from Amen_170.wav. The original is never changed. Edit it in the sample editor (⌘E).
+ok    an original keeps the approved line
+rendered save-add-8-edited-waves.png
+ok    a new version shows its own waveform in both lists, and no earlier one comes back (peak 0.593036, now 0.148961)
+ok    a source that is not there: No waveform: its source file is not available
+ok    an edit that cannot be rendered: This edit cannot be drawn: The fade out (226.76 s) is longer than the sound (5.44 s).
+ok    all of it is read in a tile, over 2 lines
+ok    all of it is read in a tile, over 3 lines
+rendered save-add-9-no-waveform.png
+ok    (the source is back, unchanged)
+ok    while something urgent is made, no waveform is rendered
+3,000 edits: 8 rows in view, 8 rendered
+ok    a folder of 3,000 edits renders only what is in view (8 of 8 rows)
+rendered save-add-10-many-edits.png
+scrolled through: 16 rendered in all, 101 dropped, the longest scroll and paint 120.8 ms
+ok    what was scrolled past before its turn is dropped
+FAIL  scrolling and painting never hold the message thread for 50 ms (this machine, this build)
+ok    nothing was read or decoded on the message thread
+scrolled past 128 rows while nothing could be rendered: 12 rendered, 96 dropped, 12 in view at the end
+ok    what was scrolled past is dropped, not rendered: of twelve places, each with four tiles or more, only the last one's are
+ok    the folder of 3,000 edits is undone
+ok    the main window, larger than a small display, is known by its content's place and width
+ok    one that fits is known by its bottom edge
+ok    another height, width or place is another window
+ok    (a row lies under something that stays in front)
+      windows at 443, 279, from front to back:
+      ours: "something that stays in front" 313,159 260 x 180, visible, not opaque, alpha 1.000000
+      ours: "SONIC-VAULT" 0,30 1720 x 1040, visible, opaque, alpha 1.000000  <- the one wanted
+ok    the window is moved aside from it, and the mouse reaches the row
+ok    (taken away again, nothing lies over the row)
+ok    5,000 folders in 50 dividers are made
+5,000 folders: the list opens in 179.4 ms
+5,000 folders: a letter typed ("f") 64.0 ms
+5,000 folders: two words ("divider 4777") 49.0 ms
+5,000 folders: a painted frame of the list 36.6 ms
+ok    one of 5,000 folders is found by its divider's word and its own number
+ok    typed, it is highlighted: Divider 48 › Folder 4777
+ok    (the search taken back, key by key)
+5,000 folders: the slowest of 24 keys in the search field 110.9 ms
+5,000 folders: one wheel step with its painting takes 75.5 ms at most
+FAIL  no step of the wheel takes 50 ms (this machine, this build)
+5,000 folders: scrolled by the wheel and painted, 60 times 1974.8 ms
+ok    the wheel reaches the last row
+5,000 folders: a divider closed and opened 24.6 ms
+FAIL  no step of it takes 50 ms (this machine, this build)
+ok    a folder planned in the section, and one more in the chooser: Divider 7 › Never made › Nor this
+ok    the editor closed: no folder, no edited sample, no reference, no step
+3 check(s) failed of 197
+[svrun] rc=1 in 160s (r07-asan-save-add)

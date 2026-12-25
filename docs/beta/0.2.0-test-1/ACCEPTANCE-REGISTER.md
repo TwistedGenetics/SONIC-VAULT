@@ -56,6 +56,7 @@ pictures of two screens (the question is open).
 | Save & Add tree, planned folders, sections closed at first | yes | yes | no | decisions R06-05, R06-06; app **no** |
 | Open, Locate, Reveal Original; storage; "verified at opening" | yes | yes | no | design approved; app **no** |
 | Editor opens silent; Space; Window menu | yes | yes | no | decisions R06-01, R06-02; app **no** |
-| Question about unsaved changes on every way out | yes | yes | no | **no** |
+| Question about unsaved changes on every way out | yes | yes | no | Review 07: pass on Linux evidence; app **no** |
+| A newer version saved elsewhere is asked about, both kept (D-64) | yes | yes, two editors | no | **no** |
 | Stereo width | formula unchanged; what is heard corrected | simulated device only | no | **FAILED on `1c54aa3e`; retest needed** |
-| Notice for little or no stereo; mono output | yes | yes | no | decision R06-07; look and limit wait for ChatGPT |
+| Notice for little or no stereo; mono output | yes | yes | no | decision R06-07; Review 07: accepted provisionally, new words; the owner looks at it in the app |

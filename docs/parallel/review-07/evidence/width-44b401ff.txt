@@ -1,0 +1,474 @@
+[svrun] 13:49:43 waiting for slot (d63j-width)
+[svrun] 13:49:43 running (d63j-width)
+W1 Tones.wav
+W2 Wide Pad.wav
+W3 Narrow Break.wav
+W4 Twin Channels.wav
+W5 Loud Side.wav
+W6 One Channel.wav
+W7 Long Pad.wav
+W8 Long Tone.wav
+W9 Five Minutes.wav
+registered library 1
+discovering found 0  analysed 0  skipped 0  failed 0  ETA 0 s      analysing   found 9  analysed 1  skipped 0  failed 0        analysing   found 9  analysed 1  skipped 0  failed 0        analysing   found 9  analysed 1  skipped 0  failed 0        analysing   found 9  analysed 1  skipped 0  failed 0        finished    found 9  analysed 9  skipped 0  failed 0  ETA 0 s      
+ok    W1-original: the device got the formula, largest difference 0.000000e-6 (100 %: bit for bit)
+ok    width is accepted on a file of two channels
+ok    the width box of effect 1 takes 0 %
+ok    W1-0: at 0 % left and right are the same at the device, sample for sample
+ok    W1-0: the device got the formula, largest difference 0.000000e-6
+ok    export W1-0
+ok    the width box of effect 1 takes 25 %
+ok    W1-25: the device got the formula, largest difference 0.014901e-6
+ok    export W1-25
+ok    the width box of effect 1 takes 50 %
+ok    W1-50: the device got the formula, largest difference 0.000000e-6
+ok    export W1-50
+ok    the width box of effect 1 takes 100 %
+ok    W1-100: the device got the formula, largest difference 0.000000e-6 (100 %: bit for bit)
+ok    export W1-100
+ok    the width box of effect 1 takes 150 %
+ok    W1-150: the device got the formula, largest difference 0.029802e-6
+ok    export W1-150
+ok    the width box of effect 1 takes 200 %
+ok    W1-200: the device got the formula, largest difference 0.000000e-6
+ok    export W1-200
+ok    W2-original: the device got the formula, largest difference 0.000000e-6 (100 %: bit for bit)
+ok    width is accepted on a file of two channels
+ok    the width box of effect 1 takes 0 %
+ok    W2-0: at 0 % left and right are the same at the device, sample for sample
+ok    W2-0: the device got the formula, largest difference 0.000000e-6
+ok    export W2-0
+ok    the width box of effect 1 takes 25 %
+ok    W2-25: the device got the formula, largest difference 0.014901e-6
+ok    export W2-25
+ok    the width box of effect 1 takes 50 %
+ok    W2-50: the device got the formula, largest difference 0.000000e-6
+ok    export W2-50
+ok    the width box of effect 1 takes 100 %
+ok    W2-100: the device got the formula, largest difference 0.000000e-6 (100 %: bit for bit)
+ok    export W2-100
+ok    the width box of effect 1 takes 150 %
+ok    W2-150: the device got the formula, largest difference 0.000000e-6
+ok    export W2-150
+ok    the width box of effect 1 takes 200 %
+ok    W2-200: the device got the formula, largest difference 0.000000e-6
+ok    export W2-200
+ok    W3-original: the device got the formula, largest difference 0.000000e-6 (100 %: bit for bit)
+ok    width is accepted on a file of two channels
+ok    the width box of effect 1 takes 0 %
+ok    W3-0: at 0 % left and right are the same at the device, sample for sample
+ok    W3-0: the device got the formula, largest difference 0.000000e-6
+ok    export W3-0
+ok    the width box of effect 1 takes 25 %
+ok    W3-25: the device got the formula, largest difference 0.029802e-6
+ok    export W3-25
+ok    the width box of effect 1 takes 50 %
+ok    W3-50: the device got the formula, largest difference 0.029802e-6
+ok    export W3-50
+ok    the width box of effect 1 takes 100 %
+ok    W3-100: the device got the formula, largest difference 0.000000e-6 (100 %: bit for bit)
+ok    export W3-100
+ok    the width box of effect 1 takes 150 %
+ok    W3-150: the device got the formula, largest difference 0.029802e-6
+ok    export W3-150
+ok    the width box of effect 1 takes 200 %
+ok    W3-200: the device got the formula, largest difference 0.000000e-6
+ok    export W3-200
+FINDING  a file with almost no side takes width 200 % and nothing says how little there is to widen
+ok    W4-original: the device got the formula, largest difference 0.000000e-6 (100 %: bit for bit)
+ok    width is accepted on a file of two channels
+ok    the width box of effect 1 takes 0 %
+ok    W4-0: at 0 % left and right are the same at the device, sample for sample
+ok    W4-0: the device got the formula, largest difference 0.000000e-6
+ok    export W4-0
+ok    the width box of effect 1 takes 25 %
+ok    W4-25: the device got the formula, largest difference 0.000000e-6
+ok    export W4-25
+ok    the width box of effect 1 takes 50 %
+ok    W4-50: the device got the formula, largest difference 0.000000e-6
+ok    export W4-50
+ok    the width box of effect 1 takes 100 %
+ok    W4-100: the device got the formula, largest difference 0.000000e-6 (100 %: bit for bit)
+ok    export W4-100
+ok    the width box of effect 1 takes 150 %
+ok    W4-150: the device got the formula, largest difference 0.000000e-6
+ok    export W4-150
+ok    the width box of effect 1 takes 200 %
+ok    W4-200: the device got the formula, largest difference 0.000000e-6
+ok    export W4-200
+FINDING  a file whose two channels are the same takes width 200 % and nothing says that it changes nothing
+ok    W5-original: the device got the formula, largest difference 0.000000e-6 (100 %: bit for bit)
+ok    width is accepted on a file of two channels
+ok    the width box of effect 1 takes 0 %
+ok    W5-0: at 0 % left and right are the same at the device, sample for sample
+ok    W5-0: the device got the formula, largest difference 0.000000e-6
+ok    export W5-0
+ok    the width box of effect 1 takes 25 %
+ok    W5-25: the device got the formula, largest difference 0.029802e-6
+ok    export W5-25
+ok    the width box of effect 1 takes 50 %
+ok    W5-50: the device got the formula, largest difference 0.029802e-6
+ok    export W5-50
+ok    the width box of effect 1 takes 100 %
+ok    W5-100: the device got the formula, largest difference 0.000000e-6 (100 %: bit for bit)
+ok    export W5-100
+ok    the width box of effect 1 takes 150 %
+ok    W5-150: the device got the formula, largest difference 0.059605e-6
+ok    export W5-150
+ok    the width box of effect 1 takes 200 %
+ok    W5-200: the device got the formula, largest difference 0.059605e-6
+ok    export W5-200
+ok    the width box of effect 1 takes 200 %
+ok    live-200: middle 0.212132 (expected 0.212132), side 0.212132 (expected 0.212132)
+ok    while the mouse still holds the width at 0 %, the sound follows (the box shows 0 %)
+ok    live-held-0: at 0 % left and right are the same at the device, sample for sample
+ok    live-held-0: middle 0.212132 (expected 0.212132), side 0.000000 (expected 0.000000)
+ok    the drag sets the width to 0 %
+ok    live-released-0: at 0 % left and right are the same at the device, sample for sample
+ok    live-released-0: middle 0.212132 (expected 0.212132), side 0.000000 (expected 0.000000)
+ok    one undo takes the whole drag back
+ok    live-B: middle 0.212132 (expected 0.212132), side 0.106066 (expected 0.106066)
+ok    A to B and B to A are exchanged with equal power, as before
+ok    live-A-200: middle 0.212132 (expected 0.212132), side 0.212132 (expected 0.212132)
+ok    live-off: middle 0.212132 (expected 0.212132), side 0.106066 (expected 0.106066)
+ok    live-on-200: middle 0.212132 (expected 0.212132), side 0.212132 (expected 0.212132)
+ok    the boxes' edit: fades, equaliser, width, vintage
+ok    width: 1 boxes to drag
+ok    width-width: the box can be dragged
+ok    width-width: heard while the mouse is still down
+ok    width-width: exchanged as the same sound, with equal gain (ADR-0038)
+ok    width-width: the drag sets its last value, as one undo step
+ok    width-width: a drag that ends where it began is no step and changes nothing
+ok    width-width: one undo takes the whole drag back
+ok    width-width: a drag that ends where it began leaves Redo as it was
+ok    gain: 1 boxes to drag
+ok    gain-gain: the box can be dragged
+ok    gain-gain: heard while the mouse is still down
+ok    gain-gain: exchanged as the same sound, with equal gain (ADR-0038)
+ok    gain-gain: the drag sets its last value, as one undo step
+ok    gain-gain: a drag that ends where it began is no step and changes nothing
+ok    gain-gain: one undo takes the whole drag back
+ok    gain-gain: a drag that ends where it began leaves Redo as it was
+ok    fades: 4 boxes to drag
+ok    fades-fade-in: the box can be dragged
+ok    fades-fade-in: heard while the mouse is still down
+ok    fades-fade-in: exchanged as the same sound, with equal gain (ADR-0038)
+ok    fades-fade-in: the drag sets its last value, as one undo step
+ok    fades-fade-in: a drag that ends where it began is no step and changes nothing
+ok    fades-fade-in: one undo takes the whole drag back
+ok    fades-fade-in: a drag that ends where it began leaves Redo as it was
+ok    fades-fade-out: the box can be dragged
+ok    fades-fade-out: heard while the mouse is still down
+ok    fades-fade-out: exchanged as the same sound, with equal gain (ADR-0038)
+ok    fades-fade-out: the drag sets its last value, as one undo step
+ok    fades-fade-out: a drag that ends where it began is no step and changes nothing
+ok    fades-fade-out: one undo takes the whole drag back
+ok    fades-fade-out: a drag that ends where it began leaves Redo as it was
+ok    fades-tension-in: the box can be dragged
+ok    fades-tension-in: heard while the mouse is still down
+ok    fades-tension-in: exchanged as the same sound, with equal gain (ADR-0038)
+ok    fades-tension-in: the drag sets its last value, as one undo step
+ok    fades-tension-in: a drag that ends where it began is no step and changes nothing
+ok    fades-tension-in: one undo takes the whole drag back
+ok    fades-tension-in: a drag that ends where it began leaves Redo as it was
+ok    fades-tension-out: the box can be dragged
+ok    fades-tension-out: heard while the mouse is still down
+ok    fades-tension-out: exchanged as the same sound, with equal gain (ADR-0038)
+ok    fades-tension-out: the drag sets its last value, as one undo step
+ok    fades-tension-out: a drag that ends where it began is no step and changes nothing
+ok    fades-tension-out: one undo takes the whole drag back
+ok    fades-tension-out: a drag that ends where it began leaves Redo as it was
+ok    eq: 3 boxes to drag
+ok    eq-band-0-freq: the box can be dragged
+ok    eq-band-0-freq: heard while the mouse is still down
+ok    eq-band-0-freq: exchanged as the same sound, with equal gain (ADR-0038)
+ok    eq-band-0-freq: the drag sets its last value, as one undo step
+ok    eq-band-0-freq: a drag that ends where it began is no step and changes nothing
+ok    eq-band-0-freq: one undo takes the whole drag back
+ok    eq-band-0-freq: a drag that ends where it began leaves Redo as it was
+ok    eq-band-0-gain: the box can be dragged
+ok    eq-band-0-gain: heard while the mouse is still down
+ok    eq-band-0-gain: exchanged as the same sound, with equal gain (ADR-0038)
+ok    eq-band-0-gain: the drag sets its last value, as one undo step
+ok    eq-band-0-gain: a drag that ends where it began is no step and changes nothing
+ok    eq-band-0-gain: one undo takes the whole drag back
+ok    eq-band-0-gain: a drag that ends where it began leaves Redo as it was
+ok    eq-band-0-q: the box can be dragged
+ok    eq-band-0-q: heard while the mouse is still down
+ok    eq-band-0-q: exchanged as the same sound, with equal gain (ADR-0038)
+ok    eq-band-0-q: the drag sets its last value, as one undo step
+ok    eq-band-0-q: a drag that ends where it began is no step and changes nothing
+ok    eq-band-0-q: one undo takes the whole drag back
+ok    eq-band-0-q: a drag that ends where it began leaves Redo as it was
+ok    vintage: 2 boxes to drag
+ok    vintage-vintage-drive: the box can be dragged
+ok    vintage-vintage-drive: heard while the mouse is still down
+ok    vintage-vintage-drive: exchanged as the same sound, with equal gain (ADR-0038)
+ok    vintage-vintage-drive: the drag sets its last value, as one undo step
+ok    vintage-vintage-drive: a drag that ends where it began is no step and changes nothing
+ok    vintage-vintage-drive: one undo takes the whole drag back
+ok    vintage-vintage-drive: a drag that ends where it began leaves Redo as it was
+ok    vintage-vintage-mix: the box can be dragged
+ok    vintage-vintage-mix: heard while the mouse is still down
+ok    vintage-vintage-mix: exchanged as the same sound, with equal gain (ADR-0038)
+ok    vintage-vintage-mix: the drag sets its last value, as one undo step
+ok    vintage-vintage-mix: a drag that ends where it began is no step and changes nothing
+ok    vintage-vintage-mix: one undo takes the whole drag back
+ok    vintage-vintage-mix: a drag that ends where it began leaves Redo as it was
+ok    pitch-semitones: the box can be dragged
+ok    pitch-semitones: heard while the mouse is still down
+ok    pitch-semitones: another signal, exchanged with equal power as before
+ok    pitch-semitones: the drag sets its last value, as one undo step
+ok    pitch-semitones: a drag that ends where it began is no step and changes nothing
+ok    pitch-semitones: one undo takes the whole drag back
+ok    pitch-semitones: a drag that ends where it began leaves Redo as it was
+ok    pitch-cents: the box can be dragged
+ok    pitch-cents: heard while the mouse is still down
+ok    pitch-cents: another signal, exchanged with equal power as before
+ok    pitch-cents: the drag sets its last value, as one undo step
+ok    pitch-cents: a drag that ends where it began is no step and changes nothing
+ok    pitch-cents: one undo takes the whole drag back
+ok    pitch-cents: a drag that ends where it began leaves Redo as it was
+ok    the width box of effect 1 takes 200 %
+ok    playing, before sweep-short-loop: 24 % of one processor core, the interface's longest wait 20 ms
+ok    sweep-short-loop: 103 % of one processor core, the interface's longest wait 105 ms
+ok    sweep-short-loop: the box is at 0 %, the mouse still down
+ok    sweep-short-loop: 14 renders asked for, 13 heard before the mouse stopped, at most 1 at once
+ok    sweep-short-loop: never more than one render at once
+ok    sweep-short-loop: at least 10 steps are heard on the way
+ok    sweep-short-loop: the interface never waits 250 ms
+ok    sweep-short-loop: the last value is heard 24 ms after the mouse stopped
+ok    the width box of effect 1 takes 200 %
+ok    playing, before sweep-break: 24 % of one processor core, the interface's longest wait 21 ms
+ok    sweep-break: 104 % of one processor core, the interface's longest wait 149 ms
+ok    sweep-break: the box is at 0 %, the mouse still down
+ok    sweep-break: 13 renders asked for, 13 heard before the mouse stopped, at most 1 at once
+ok    sweep-break: never more than one render at once
+ok    sweep-break: at least 10 steps are heard on the way
+ok    sweep-break: the interface never waits 250 ms
+ok    sweep-break: the last value is heard 93 ms after the mouse stopped
+ok    the width box of effect 1 takes 200 %
+ok    playing, before sweep-tone: 29 % of one processor core, the interface's longest wait 22 ms
+ok    sweep-tone: 141 % of one processor core, the interface's longest wait 184 ms
+ok    sweep-tone: the box is at 0 %, the mouse still down
+ok    sweep-tone: 11 renders asked for, 10 heard before the mouse stopped, at most 1 at once
+ok    sweep-tone: never more than one render at once
+ok    sweep-tone: at least 10 steps are heard on the way
+ok    sweep-tone: the interface never waits 250 ms
+ok    sweep-tone: the last value is heard 109 ms after the mouse stopped
+ok    the width box of effect 1 takes 200 %
+ok    playing, before sweep-5min: 27 % of one processor core, the interface's longest wait 21 ms
+ok    sweep-5min: 192 % of one processor core, the interface's longest wait 147 ms
+ok    sweep-5min: the box is at 0 %, the mouse still down
+ok    sweep-5min: 1 renders asked for, 0 heard before the mouse stopped, at most 1 at once
+ok    sweep-5min: never more than one render at once
+ok    sweep-5min: the interface never waits 250 ms
+ok    sweep-5min: the last value is heard 2423 ms after the mouse stopped
+ok    the width box of effect 1 takes 200 %
+ok    playing, before jump-tone: 27 % of one processor core, the interface's longest wait 22 ms
+ok    jump-tone: the box is at 0 %, the mouse still down
+ok    jump-tone: 1 renders asked for, 0 heard before the mouse stopped, at most 1 at once
+ok    jump-tone: never more than one render at once
+ok    jump-tone: the interface never waits 250 ms
+ok    jump-tone: the last value is heard 112 ms after the mouse stopped
+ok    the width box of effect 1 takes 200 %
+ok    playing, before jump-break: 28 % of one processor core, the interface's longest wait 22 ms
+ok    jump-break: the box is at 0 %, the mouse still down
+ok    jump-break: 1 renders asked for, 0 heard before the mouse stopped, at most 1 at once
+ok    jump-break: never more than one render at once
+ok    jump-break: the interface never waits 250 ms
+ok    jump-break: the last value is heard 67 ms after the mouse stopped
+ok    the width box of effect 1 takes 200 %
+ok    the spectrogram is shown
+ok    a long file, 60 values in one drag of 8806 ms: 21 renders asked for, one at a time
+ok    the spectrogram is not rendered while the box is dragged
+ok    the last value of the drag is set
+ok    the spectrogram is rendered once, when the box is let go (1)
+ok    marker-start: heard while the mouse is still down
+ok    marker-start: the drag is one undo step
+ok    marker-start: one undo takes it back
+ok    marker-end: heard while the mouse is still down
+ok    marker-end: the drag is one undo step
+ok    marker-end: one undo takes it back
+ok    marker-slice: dragged with the mouse, it moves, as one undo step
+ok    sensitivity: there is a slider
+ok    sensitivity: dragged with the mouse it follows (100), as one undo step at most
+ok    the width box of effect 1 takes 200 %
+ok    the width box of effect 2 takes 50 %
+ok    two width stages: each box sets its own
+ok    chain-200-then-50: the device got the formula, largest difference 0.000000e-6 (100 %: bit for bit)
+ok    the width box of effect 2 takes 0 %
+ok    chain-200-then-0: at 0 % left and right are the same at the device, sample for sample
+ok    chain-200-then-0: the device got the formula, largest difference 0.000000e-6
+ok    the width box of effect 1 takes 0 %
+ok    chain-0-vintage: at 0 % left and right are the same at the device, sample for sample
+ok    the width box of effect 2 takes 0 %
+ok    chain-vintage-0: at 0 % left and right are the same at the device, sample for sample
+ok    the width box of effect 2 takes 0 %
+ok    chain-eq-0: at 0 % left and right are the same at the device, sample for sample
+ok    the width box of effect 1 takes 0 %
+ok    key-0: at 0 % left and right are the same at the device, sample for sample
+ok    key-0: middle 0.212132 (expected 0.212132), side 0.000000 (expected 0.000000)
+ok    the width box of effect 1 takes 200 %
+ok    key-held-keeps-0: at 0 % left and right are the same at the device, sample for sample
+ok    key-held-keeps-0: middle 0.212132 (expected 0.212132), side 0.000000 (expected 0.000000)
+ok    key-again-200: middle 0.212132 (expected 0.212132), side 0.212132 (expected 0.212132)
+ok    the width box of effect 1 takes 0 %
+ok    slice-key-B: middle 0.212132 (expected 0.212132), side 0.106066 (expected 0.106066)
+ok    the width box of effect 1 takes 0 %
+ok    the width is saved
+ok    the saved edit has an id
+ok    opened again, the width is what was saved
+ok    stored-0: at 0 % left and right are the same at the device, sample for sample
+ok    stored-0: the device got the formula, largest difference 0.000000e-6
+ok    one channel: width is refused by name: Your edit cannot be played, exported or dragged out: stereo width applies to two channels; stage 6 has 1. Play and the keys give the ORIGINAL until that stage is switched off or undone.
+ok    one channel: nothing is exported as if it were widened
+width self-test: 0 failure(s)
+PASS W1-original: device output is the formula at 100 %: largest difference 0.00e+00; side -19.9 dB, side/mid -6.0 dB, correlation 0.600, L-R -13.9 dB, peak -6.9 dBFS, 0 samples above full scale
+PASS W1-0: device output is the formula at 0 %: largest difference 0.00e+00; side -inf dB, side/mid -inf dB, correlation 1.000, L-R -inf dB, peak -10.5 dBFS, 0 samples above full scale
+PASS W1-0: 0 %: left and right are the same, sample for sample
+PASS W1-0: the exported file is what the device got: largest difference 0.00e+00
+PASS W1-25: device output is the formula at 25 %: largest difference 1.49e-08; side -31.9 dB, side/mid -18.1 dB, correlation 0.969, L-R -25.9 dB, peak -9.4 dBFS, 0 samples above full scale
+PASS W1-25: the exported file is what the device got: largest difference 0.00e+00
+PASS W1-50: device output is the formula at 50 %: largest difference 0.00e+00; side -25.8 dB, side/mid -12.0 dB, correlation 0.882, L-R -19.8 dB, peak -8.5 dBFS, 0 samples above full scale
+PASS W1-50: the exported file is what the device got: largest difference 0.00e+00
+PASS W1-100: device output is the formula at 100 %: largest difference 0.00e+00; side -19.9 dB, side/mid -6.0 dB, correlation 0.600, L-R -13.9 dB, peak -6.9 dBFS, 0 samples above full scale
+PASS W1-100: the exported file is what the device got: largest difference 0.00e+00
+PASS W1-150: device output is the formula at 150 %: largest difference 2.98e-08; side -16.3 dB, side/mid -2.5 dB, correlation 0.280, L-R -10.3 dB, peak -5.6 dBFS, 0 samples above full scale
+PASS W1-150: the exported file is what the device got: largest difference 0.00e+00
+PASS W1-200: device output is the formula at 200 %: largest difference 0.00e+00; side -13.8 dB, side/mid -0.0 dB, correlation 0.000, L-R -7.8 dB, peak -4.4 dBFS, 0 samples above full scale
+PASS W1-200: the exported file is what the device got: largest difference 0.00e+00
+PASS W2-original: device output is the formula at 100 %: largest difference 0.00e+00; side -24.7 dB, side/mid -2.1 dB, correlation 0.239, L-R -18.7 dB, peak -8.0 dBFS, 0 samples above full scale
+PASS W2-0: device output is the formula at 0 %: largest difference 0.00e+00; side -inf dB, side/mid -inf dB, correlation 1.000, L-R -inf dB, peak -11.2 dBFS, 0 samples above full scale
+PASS W2-0: 0 %: left and right are the same, sample for sample
+PASS W2-0: the exported file is what the device got: largest difference 0.00e+00
+PASS W2-25: device output is the formula at 25 %: largest difference 1.49e-08; side -36.6 dB, side/mid -14.2 dB, correlation 0.926, L-R -30.6 dB, peak -10.3 dBFS, 0 samples above full scale
+PASS W2-25: the exported file is what the device got: largest difference 0.00e+00
+PASS W2-50: device output is the formula at 50 %: largest difference 0.00e+00; side -30.6 dB, side/mid -8.1 dB, correlation 0.735, L-R -24.6 dB, peak -9.4 dBFS, 0 samples above full scale
+PASS W2-50: the exported file is what the device got: largest difference 0.00e+00
+PASS W2-100: device output is the formula at 100 %: largest difference 0.00e+00; side -24.7 dB, side/mid -2.1 dB, correlation 0.239, L-R -18.7 dB, peak -8.0 dBFS, 0 samples above full scale
+PASS W2-100: the exported file is what the device got: largest difference 0.00e+00
+PASS W2-150: device output is the formula at 150 %: largest difference 0.00e+00; side -21.1 dB, side/mid 1.4 dB, correlation -0.161, L-R -15.1 dB, peak -6.2 dBFS, 0 samples above full scale
+PASS W2-150: the exported file is what the device got: largest difference 0.00e+00
+PASS W2-200: device output is the formula at 200 %: largest difference 0.00e+00; side -18.6 dB, side/mid 3.9 dB, correlation -0.423, L-R -12.6 dB, peak -4.7 dBFS, 0 samples above full scale
+PASS W2-200: the exported file is what the device got: largest difference 0.00e+00
+PASS W3-original: device output is the formula at 100 %: largest difference 0.00e+00; side -43.5 dB, side/mid -24.0 dB, correlation 0.992, L-R -37.5 dB, peak -3.1 dBFS, 0 samples above full scale
+PASS W3-0: device output is the formula at 0 %: largest difference 0.00e+00; side -inf dB, side/mid -inf dB, correlation 1.000, L-R -inf dB, peak -3.8 dBFS, 0 samples above full scale
+PASS W3-0: 0 %: left and right are the same, sample for sample
+PASS W3-0: the exported file is what the device got: largest difference 0.00e+00
+PASS W3-25: device output is the formula at 25 %: largest difference 2.98e-08; side -55.5 dB, side/mid -36.0 dB, correlation 1.000, L-R -49.5 dB, peak -3.6 dBFS, 0 samples above full scale
+PASS W3-25: the exported file is what the device got: largest difference 0.00e+00
+PASS W3-50: device output is the formula at 50 %: largest difference 2.98e-08; side -49.4 dB, side/mid -30.0 dB, correlation 0.998, L-R -43.4 dB, peak -3.4 dBFS, 0 samples above full scale
+PASS W3-50: the exported file is what the device got: largest difference 0.00e+00
+PASS W3-100: device output is the formula at 100 %: largest difference 0.00e+00; side -43.5 dB, side/mid -24.0 dB, correlation 0.992, L-R -37.5 dB, peak -3.1 dBFS, 0 samples above full scale
+PASS W3-100: the exported file is what the device got: largest difference 0.00e+00
+PASS W3-150: device output is the formula at 150 %: largest difference 2.98e-08; side -39.9 dB, side/mid -20.5 dB, correlation 0.982, L-R -33.9 dB, peak -2.8 dBFS, 0 samples above full scale
+PASS W3-150: the exported file is what the device got: largest difference 0.00e+00
+PASS W3-200: device output is the formula at 200 %: largest difference 0.00e+00; side -37.5 dB, side/mid -18.0 dB, correlation 0.969, L-R -31.5 dB, peak -2.5 dBFS, 0 samples above full scale
+PASS W3-200: the exported file is what the device got: largest difference 0.00e+00
+PASS W4-original: device output is the formula at 100 %: largest difference 0.00e+00; side -inf dB, side/mid -inf dB, correlation 1.000, L-R -inf dB, peak -3.8 dBFS, 0 samples above full scale
+PASS W4-0: device output is the formula at 0 %: largest difference 0.00e+00; side -inf dB, side/mid -inf dB, correlation 1.000, L-R -inf dB, peak -3.8 dBFS, 0 samples above full scale
+PASS W4-0: 0 %: left and right are the same, sample for sample
+PASS W4-0: the exported file is what the device got: largest difference 0.00e+00
+PASS W4-25: device output is the formula at 25 %: largest difference 0.00e+00; side -inf dB, side/mid -inf dB, correlation 1.000, L-R -inf dB, peak -3.8 dBFS, 0 samples above full scale
+PASS W4-25: the exported file is what the device got: largest difference 0.00e+00
+PASS W4-50: device output is the formula at 50 %: largest difference 0.00e+00; side -inf dB, side/mid -inf dB, correlation 1.000, L-R -inf dB, peak -3.8 dBFS, 0 samples above full scale
+PASS W4-50: the exported file is what the device got: largest difference 0.00e+00
+PASS W4-100: device output is the formula at 100 %: largest difference 0.00e+00; side -inf dB, side/mid -inf dB, correlation 1.000, L-R -inf dB, peak -3.8 dBFS, 0 samples above full scale
+PASS W4-100: the exported file is what the device got: largest difference 0.00e+00
+PASS W4-150: device output is the formula at 150 %: largest difference 0.00e+00; side -inf dB, side/mid -inf dB, correlation 1.000, L-R -inf dB, peak -3.8 dBFS, 0 samples above full scale
+PASS W4-150: the exported file is what the device got: largest difference 0.00e+00
+PASS W4-200: device output is the formula at 200 %: largest difference 0.00e+00; side -inf dB, side/mid -inf dB, correlation 1.000, L-R -inf dB, peak -3.8 dBFS, 0 samples above full scale
+PASS W4-200: the exported file is what the device got: largest difference 0.00e+00
+PASS W5-original: device output is the formula at 100 %: largest difference 0.00e+00; side -9.5 dB, side/mid 0.9 dB, correlation -0.105, L-R -3.5 dB, peak -0.4 dBFS, 0 samples above full scale
+PASS W5-0: device output is the formula at 0 %: largest difference 0.00e+00; side -inf dB, side/mid -inf dB, correlation 1.000, L-R -inf dB, peak -6.9 dBFS, 0 samples above full scale
+PASS W5-0: 0 %: left and right are the same, sample for sample
+PASS W5-0: the exported file is what the device got: largest difference 0.00e+00
+PASS W5-25: device output is the formula at 25 %: largest difference 2.98e-08; side -21.5 dB, side/mid -11.1 dB, correlation 0.857, L-R -15.5 dB, peak -4.8 dBFS, 0 samples above full scale
+PASS W5-25: the exported file is what the device got: largest difference 0.00e+00
+PASS W5-50: device output is the formula at 50 %: largest difference 2.98e-08; side -15.4 dB, side/mid -5.1 dB, correlation 0.528, L-R -9.4 dB, peak -3.1 dBFS, 0 samples above full scale
+PASS W5-50: the exported file is what the device got: largest difference 0.00e+00
+PASS W5-100: device output is the formula at 100 %: largest difference 0.00e+00; side -9.4 dB, side/mid 0.9 dB, correlation -0.105, L-R -3.4 dB, peak -0.4 dBFS, 0 samples above full scale
+PASS W5-100: the exported file is what the device got: largest difference 0.00e+00
+PASS W5-150: device output is the formula at 150 %: largest difference 5.96e-08; side -5.9 dB, side/mid 4.4 dB, correlation -0.471, L-R 0.1 dB, peak 1.6 dBFS, 15194 samples above full scale
+PASS W5-150: the exported file is what the device got: largest difference 0.00e+00
+PASS W5-200: device output is the formula at 200 %: largest difference 5.96e-08; side -3.4 dB, side/mid 6.9 dB, correlation -0.663, L-R 2.6 dB, peak 3.2 dBFS, 31118 samples above full scale
+PASS W5-200: the exported file is what the device got: largest difference 0.00e+00
+PASS live-200: middle -13.47 dB (expected -13.47), side -13.47 dB (expected -13.47)
+PASS live-held-0: middle -13.47 dB (expected -13.47), side -inf dB (expected -inf)
+PASS live-released-0: middle -13.48 dB (expected -13.47), side -inf dB (expected -inf)
+PASS live-B: middle -13.47 dB (expected -13.47), side -19.49 dB (expected -19.49)
+PASS live-A-200: middle -13.46 dB (expected -13.47), side -13.47 dB (expected -13.47)
+PASS live-off: middle -13.47 dB (expected -13.47), side -19.49 dB (expected -19.49)
+PASS live-on-200: middle -13.47 dB (expected -13.47), side -13.47 dB (expected -13.47)
+PASS long-80: the last value of the drag is what plays: the side is 0.8000 of the original's
+PASS chain-200-then-50: device output is the formula at 100 %: largest difference 0.00e+00; side -19.8 dB, side/mid -6.0 dB, correlation 0.600, L-R -13.8 dB, peak -6.9 dBFS, 0 samples above full scale
+PASS chain-200-then-0: device output is the formula at 0 %: largest difference 0.00e+00; side -inf dB, side/mid -inf dB, correlation 1.000, L-R -inf dB, peak -10.5 dBFS, 0 samples above full scale
+PASS chain-200-then-0: 0 %: left and right are the same, sample for sample
+PASS chain-0-vintage: 0 % beside another stage: left and right are the same, sample for sample (level -13.9 dB)
+PASS chain-vintage-0: 0 % beside another stage: left and right are the same, sample for sample (level -13.9 dB)
+PASS chain-eq-0: 0 % beside another stage: left and right are the same, sample for sample (level -12.6 dB)
+PASS key-0: middle -13.48 dB (expected -13.47), side -inf dB (expected -inf)
+PASS key-held-keeps-0: middle -13.47 dB (expected -13.47), side -inf dB (expected -inf)
+PASS key-again-200: middle -13.47 dB (expected -13.47), side -13.47 dB (expected -13.47)
+PASS slice-key-B: middle -13.47 dB (expected -13.47), side -19.49 dB (expected -19.49)
+PASS stored-0: device output is the formula at 0 %: largest difference 0.00e+00; side -inf dB, side/mid -inf dB, correlation 1.000, L-R -inf dB, peak -11.2 dBFS, 0 samples above full scale
+PASS stored-0: 0 %: left and right are the same, sample for sample
+PASS width-width: heard while the mouse is still down: the drag changes the sound by 21.5 dB; while held it is 0.3 dB from the final sound and 21.5 dB from the earlier one
+PASS gain-gain: heard while the mouse is still down: the drag changes the sound by 9.6 dB; while held it is 0.4 dB from the final sound and 9.4 dB from the earlier one
+PASS fades-fade-in: heard while the mouse is still down: the drag changes the sound by 13.6 dB; while held it is 0.2 dB from the final sound and 13.8 dB from the earlier one
+PASS fades-fade-out: heard while the mouse is still down: the drag changes the sound by 13.8 dB; while held it is 0.4 dB from the final sound and 13.5 dB from the earlier one
+PASS fades-tension-in: heard while the mouse is still down: the drag changes the sound by 3.3 dB; while held it is 1.3 dB from the final sound and 4.6 dB from the earlier one
+PASS fades-tension-out: heard while the mouse is still down: the drag changes the sound by 3.4 dB; while held it is 1.2 dB from the final sound and 4.6 dB from the earlier one
+PASS eq-band-0-freq: heard while the mouse is still down: the drag changes the sound by 5.1 dB; while held it is 0.5 dB from the final sound and 5.4 dB from the earlier one
+PASS eq-band-0-gain: heard while the mouse is still down: the drag changes the sound by 6.2 dB; while held it is 1.1 dB from the final sound and 5.4 dB from the earlier one
+PASS eq-band-0-q: heard while the mouse is still down: the drag changes the sound by 3.5 dB; while held it is 0.1 dB from the final sound and 3.5 dB from the earlier one
+PASS vintage-vintage-drive: heard while the mouse is still down: the drag changes the sound by 18.7 dB; while held it is 0.5 dB from the final sound and 18.3 dB from the earlier one
+PASS vintage-vintage-mix: heard while the mouse is still down: the drag changes the sound by 2.4 dB; while held it is 0.8 dB from the final sound and 2.6 dB from the earlier one
+PASS pitch-semitones: heard while the mouse is still down: the drag changes the sound by 20.8 dB; while held it is 0.0 dB from the final sound and 20.8 dB from the earlier one
+PASS pitch-cents: heard while the mouse is still down: the drag changes the sound by 4.0 dB; while held it is 1.0 dB from the final sound and 3.7 dB from the earlier one
+PASS marker-start: heard while the mouse is still down: the drag changes the sound by 3.1 dB; while held it is 0.4 dB from the final sound and 3.4 dB from the earlier one
+PASS marker-end: heard while the mouse is still down: the drag changes the sound by 3.6 dB; while held it is 0.3 dB from the final sound and 3.6 dB from the earlier one
+PASS W1-0: the side is 0.00000 of the original's
+PASS W2-0: the side is 0.00000 of the original's
+PASS W3-0: the side is 0.00000 of the original's
+PASS W5-0: the side is 0.00000 of the original's
+PASS W1-25: the side is 0.25000 of the original's
+PASS W2-25: the side is 0.25000 of the original's
+PASS W3-25: the side is 0.25000 of the original's
+PASS W5-25: the side is 0.25000 of the original's
+PASS W1-50: the side is 0.50000 of the original's
+PASS W2-50: the side is 0.50000 of the original's
+PASS W3-50: the side is 0.50000 of the original's
+PASS W5-50: the side is 0.50000 of the original's
+PASS W1-150: the side is 1.50000 of the original's
+PASS W2-150: the side is 1.50000 of the original's
+PASS W3-150: the side is 1.50000 of the original's
+PASS W5-150: the side is 1.50000 of the original's
+PASS W1-200: the side is 2.00000 of the original's
+PASS W2-200: the side is 2.00000 of the original's
+PASS W3-200: the side is 2.00000 of the original's
+PASS W5-200: the side is 2.00000 of the original's
+PASS W1-100: 100 % is the original bit for bit at the device
+PASS drag: the file dragged out is the formula at 200 % (24 bit, dithered): largest difference 1.19e-07
+127 rows, 0 FAIL
+PASS sweep-short-loop: 14 steps of the side on the way from 200 to 0 %, longest gap 170 ms; values [200, 197, 183, 167, 151, 137, 122, 107, 92, 77, 62, 46, 30, 14, 0]
+      sweep-short-loop: 0 exchanges change the middle, for 0.0 ms each, by at most 0.0000 = 0 % of its peak 0.300; largest step between two samples 0.0188 (the sound's own: 0.0188); above 5 kHz -129.2 dB (its own: -129.2); elsewhere 6.7e-08
+      sweep-short-loop: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.00000 = 0.0 % of the peak 0.599
+PASS sweep-break: 13 steps of the side on the way from 200 to 0 %, longest gap 230 ms; values [200, 197, 192, 172, 156, 137, 122, 101, 84, 67, 52, 38, 22, 0]
+      sweep-break: 0 exchanges change the middle, for 0.0 ms each, by at most 0.0000 = 0 % of its peak 0.649; largest step between two samples 0.6922 (the sound's own: 0.6922); above 5 kHz -16.6 dB (its own: -16.6); elsewhere 8.9e-08
+      sweep-break: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.00000 = 0.0 % of the peak 0.751
+PASS sweep-tone: 11 steps of the side on the way from 200 to 0 %, longest gap 290 ms; values [200, 197, 171, 149, 125, 102, 85, 69, 46, 29, 9, 0]
+      sweep-tone: 0 exchanges change the middle, for 0.0 ms each, by at most 0.0000 = 0 % of its peak 0.300; largest step between two samples 0.0188 (the sound's own: 0.0188); above 5 kHz -132.7 dB (its own: -132.7); elsewhere 7.5e-08
+      sweep-tone: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.00000 = 0.0 % of the peak 0.599
+PASS sweep-5min: 2 steps of the side on the way from 200 to 0 %, longest gap 2320 ms; values [200, 197, 0]
+      sweep-5min: 0 exchanges change the middle, for 0.0 ms each, by at most 0.0000 = 0 % of its peak 0.300; largest step between two samples 0.0188 (the sound's own: 0.0188); above 5 kHz -132.7 dB (its own: -132.7); elsewhere 6.0e-08
+      sweep-5min: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.00000 = 0.0 % of the peak 0.599
+PASS jump-tone: 1 steps of the side on the way from 200 to 0 %, longest gap nan ms; values [200, 0]
+      jump-tone: 0 exchanges change the middle, for 0.0 ms each, by at most 0.0000 = 0 % of its peak 0.300; largest step between two samples 0.0188 (the sound's own: 0.0188); above 5 kHz -132.7 dB (its own: -132.7); elsewhere 6.0e-08
+      jump-tone: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.00000 = 0.0 % of the peak 0.599
+PASS jump-break: 1 steps of the side on the way from 200 to 0 %, longest gap nan ms; values [200, 0]
+      jump-break: 0 exchanges change the middle, for 0.0 ms each, by at most 0.0000 = 0 % of its peak 0.622; largest step between two samples 0.6827 (the sound's own: 0.6827); above 5 kHz -16.6 dB (its own: -16.6); elsewhere 3.7e-08
+      jump-break: highest value of a channel beyond what 0 to 200 % can give at that moment: 0.00000 = 0.0 % of the peak 0.711
+6 sweeps, 0 FAIL
+[svrun] rc=0 in 297s (d63j-width)

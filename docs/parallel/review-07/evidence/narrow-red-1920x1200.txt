@@ -1,0 +1,393 @@
+2026-12-25T09:59:01.521Z [info] scan started (incremental): libraries added
+ok    (Next Track > Breaks)
+2026-12-25T09:59:02.306Z [info] scan finished: libraries added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 33.3 ms, p95 33.9 ms, max 34.1 ms over 21 ticks; 0 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): p50 0.0 ms, p95 0.0 ms over 1 auditions
+ok    docked: nothing edited, Quit: no question (it quits)
+ok    docked: (the pitch box dragged by 3 semitones)
+ok    docked: an edit that was never saved, Quit: it asks (asked)
+ok    docked: an edit that was never saved, Quit: Cancel keeps the app
+ok    docked: (Save & Add: "Amen one" is in Breaks)
+ok    docked: Save & Add, Quit: no question (it quits)
+ok    docked: Save & Add undone, Quit at once: it asks (asked)
+ok    docked: Save & Add undone, Quit at once: Cancel keeps the app
+ok    docked: after Cancel the edit is still in the editor, and nothing was written
+ok    docked: and the editor says that it is not saved
+ok    docked: redone, Quit at once: no question (it quits)
+ok    docked: undone and redone twice, Quit at once: no question (it quits)
+ok    docked: undone, redone and undone, Quit at once: it asks (asked)
+ok    docked: undone, redone and undone, Quit at once: Don't Save lets it quit
+ok    docked: Don't Save writes nothing: 0 edited samples, 1 with the deleted ones
+ok    docked: the same a second later: it asks (asked)
+ok    docked: the same a second later: Cancel keeps the app
+ok    docked: undone, then the editor's Close at once: it asks
+ok    docked: undone, Quit at once: it asks (asked)
+ok    docked: undone, Quit at once: Save lets it quit
+ok    docked: Save writes one edited sample with exactly this recipe, and nothing else: 1, 2
+ok    docked: saved, Quit: no question (it quits)
+ok    docked: the earlier one redone beside it, Quit at once: no question (it quits)
+ok    docked: both are there
+ok    docked: (the pitch box dragged by 1 semitones)
+ok    docked: edited after saving, Quit: it asks (asked)
+ok    docked: edited after saving, Quit: Cancel keeps the app
+ok    docked: taken back in the editor, Quit: no question (it quits)
+ok    docked: (the pitch box dragged by 2 semitones)
+ok    docked: (Save & Add: "Amen early" is in Breaks)
+ok    docked: (the pitch box dragged by 2 semitones)
+ok    docked: (Save & Add: "Amen late" is in Breaks)
+ok    docked: two saved, back at the first of them, Quit: no question (it quits)
+ok    docked: (Save & Add: "Amen early once more" is in Breaks)
+ok    docked: the same edit saved a second time, that one undone, Quit at once: it asks (asked)
+ok    docked: the same edit saved a second time, that one undone, Quit at once: Cancel keeps the app
+ok    docked: and redone, Quit at once: no question (it quits)
+ok    docked: at the second, that one undone, Quit at once: it asks (asked)
+ok    docked: at the second, that one undone, Quit at once: Cancel keeps the app
+ok    docked: (the pitch box dragged by 3 semitones)
+ok    docked: (the pitch box dragged by 5 semitones)
+ok    docked: (Save & Add: "Amen two" is in Breaks)
+ok    docked: (undone, and the other editor's edit saved under the same name: step 4 again, Save & Add “Amen two” to “Next Track › Breaks”)
+ok    docked: the same step number and label for another edit, Quit at once: it asks (asked)
+ok    docked: the same step number and label for another edit, Quit at once: Don't Save lets it quit
+ok    docked: the same a second later: it asks (asked)
+ok    docked: the same a second later: Cancel keeps the app
+ok    docked: Cancel keeps both editors
+ok    docked: only the one whose step was undone is not saved
+ok    docked: (the pitch box dragged by 3 semitones)
+ok    docked: (the pitch box dragged by 5 semitones)
+ok    docked: (Save & Add: "Amen two" is in Breaks)
+ok    docked: (undone, and the other editor's edit saved under the same name: step 5 again, Save & Add “Amen two 2” to “Next Track › Breaks”)
+ok    docked: the same step number and label for another edit, Close at once: it asks
+ok    docked: and after Cancel the editor is open with its edit
+ok    docked: (the pitch box dragged by 3 semitones)
+ok    docked: (the pitch box dragged by 5 semitones)
+ok    docked: (Save & Add: "Amen two" is in Breaks)
+ok    docked: (undone, and the other editor's edit saved under the same name: step 6 again, Save & Add “Amen two 3” to “Next Track › Breaks”)
+ok    docked: Undo in its Save & Add section never takes back the other editor's step
+ok    docked: (the pitch box dragged by 3 semitones)
+ok    docked: (the pitch box dragged by 5 semitones)
+ok    docked: (Save & Add: "Amen two" is in Breaks)
+ok    docked: (undone, and the other editor's edit saved under the same name: step 7 again, Save & Add “Amen two 4” to “Next Track › Breaks”)
+ok    docked: another version opened from it: it stays, with what is not saved (3 editors)
+ok    docked: (the pitch box dragged by 1 semitones)
+ok    docked: (Save & Add: "Amen kept" is in Breaks)
+ok    docked: (the pitch box dragged by 2 semitones)
+ok    docked: (the pitch box dragged by 4 semitones)
+ok    docked: (Save & Add: "Amen undone" is in Breaks)
+ok    docked: three editors, one of them just undone, Quit at once: it asks
+ok    docked: (and goes on)
+ok    docked: Don't Save in the first: the second is asked for too
+ok    docked: Cancel in the second: the app stays, all three editors keep their edits, the first one's too, and nothing was written
+ok    docked: Quit again asks again
+ok    docked: Save and Save: two more edited samples, and the app may quit
+ok    docked: each of the two is in the library once more, with its own recipe; the one saved before is not saved again
+ok    docked: three editors, all saved, Quit: no question (it quits)
+ok    docked: (the pitch box dragged by -2 semitones)
+ok    docked: (saved with Save)
+ok    docked: saved with Save, Quit: no question (it quits)
+ok    docked: (moved to Recently Deleted in the main window)
+ok    docked: the open edited sample deleted, Quit at once: it asks (asked)
+ok    docked: the open edited sample deleted, Quit at once: Cancel keeps the app
+ok    docked: the deletion undone, Quit at once: no question (it quits)
+ok    docked: deleted again, Quit at once: it asks (asked)
+ok    docked: deleted again, Quit at once: Save lets it quit
+ok    docked: Save keeps the edit as an edited sample that is there; the deleted one stays in Recently Deleted
+ok    docked: saved again, Quit: no question (it quits)
+ok    docked: the deletion can still be undone
+ok    docked: (deleted for good)
+ok    docked: deleted for good, Quit: it asks (asked)
+ok    docked: deleted for good, Quit: Save lets it quit
+ok    docked: Save makes it again (12, 2 with this recipe)
+ok    docked: (the pitch box dragged by 4 semitones)
+ok    docked: (another version saved elsewhere)
+ok    docked: another version of the open sample saved elsewhere, Quit at once: it asks (asked)
+ok    docked: another version of the open sample saved elsewhere, Quit at once: Cancel keeps the app
+ok    docked: (another version saved elsewhere)
+ok    docked: this version saved again elsewhere, Quit at once: no question (it quits)
+ok    docked: (another version saved elsewhere)
+FAIL  docked: Save with a newer version elsewhere asks first; the newer one is still the current one
+FAIL  docked: and it still counts as not saved
+ok    docked: (the pitch box dragged by 4 semitones)
+ok    docked: (another version saved elsewhere)
+ok    docked: (another version saved elsewhere)
+ok    docked: (another version saved elsewhere)
+ok    docked: another version again, Quit at once: it asks (asked)
+FAIL  docked: another version again, Quit at once: no question to answer with Save as Newest
+FAIL  docked: Save as Newest adds a version with this edit; all the others stay in the list of versions
+FAIL  docked: saved, Quit: no question (asked)
+ok    docked: saved, Quit: Cancel keeps the app
+ok    docked: (the pitch box dragged by 5 semitones)
+ok    docked: (four equal slices)
+ok    docked: slice markers that are not saved, Quit: it asks (asked)
+ok    docked: slice markers that are not saved, Quit: Cancel keeps the app
+ok    docked: (saved with four markers)
+ok    docked: markers saved, Quit: no question (it quits)
+ok    docked: (none in the library)
+ok    docked: the saved markers undone, Quit at once: it asks (asked)
+ok    docked: the saved markers undone, Quit at once: Cancel keeps the app
+ok    docked: Cancel keeps the markers in the editor, also a second later
+ok    docked: and it still asks: it asks (asked)
+ok    docked: and it still asks: Save lets it quit
+ok    docked: Save writes them: 4
+ok    docked: saved, Quit: no question (it quits)
+ok    docked: undone and redone, Quit at once: no question (it quits)
+ok    docked: undone, Quit at once: it asks (asked)
+ok    docked: undone, Quit at once: Don't Save lets it quit
+ok    docked: Don't Save writes nothing
+ok    docked: (saved again)
+ok    docked: undone in the main window, then looked at: an editor with nothing unsaved shows the markers as the library has them
+ok    docked: and Quit: no question (it quits)
+ok    docked: Redo brings them back, in the library and in the editor
+ok    docked: and Quit then: no question (it quits)
+ok    docked: (eight slices, not saved)
+ok    docked: undone in the main window: the editor keeps its own unsaved markers
+FAIL  docked: and the question says so: Think_172 has changes that are not saved.
+ok    docked: and Quit asks: it asks (asked)
+ok    docked: and Quit asks: Cancel keeps the app
+ok    docked: Cancel, and looked at again: they are still there
+ok    docked: and once more: it asks (asked)
+ok    docked: and once more: Save lets it quit
+ok    docked: Save writes them (8)
+ok    docked: (the pitch box dragged by 6 semitones)
+ok    docked: the library cannot be read, Quit: it asks
+ok    docked: it can be read again, Quit: no question (it quits)
+ok    docked: its library is to be removed, nothing edited: no question
+ok    docked: (the pitch box dragged by 3 semitones)
+ok    docked: another library is to be removed: no question
+ok    docked: its library is to be removed, the edit not saved: it asks
+ok    docked: Cancel: the library is not removed, and the edit stays
+ok    docked: (the pitch box dragged by 2 semitones)
+ok    docked: Space plays the edit
+ok    docked: Space again stops it
+ok    docked: held down it plays on: the repeated key does nothing
+ok    docked: let go and pressed again it stops
+FAIL  docked: two quick presses, each held for a moment, in one breath: play and stop
+FAIL  docked: waited 15 s for three quick presses to play
+FAIL  docked: three quick presses: it plays
+FAIL  docked: and one more stops it
+ok    docked: (the list of places is open, the keyboard in its search field)
+FAIL  docked: in the search field of the list of places Space is typed, and nothing plays
+FAIL  docked: in the name field Space is typed, and nothing plays
+FAIL  docked: waited 15 s for Space after a click in the editor
+FAIL  docked: with a question open, Space neither stops the sound nor answers the question
+FAIL  docked: the question answered: Space stops it
+ok    docked: a click on Play in the moment in which every sound was ended plays
+ok    docked: Space in the moment in which every sound was ended plays
+ok    docked: with the keyboard in the folder lists Space plays the docked editor
+ok    docked: held down there, it stops once and does not start again
+ok    docked: the Window menu with no editor open says so: [No sample editor is open]
+ok    docked: (the pitch box dragged by 1 semitones)
+ok    docked: it names both editors, tells them apart, marks what is not saved and ticks the one used last: [Amen_170 — Edited][Amen_170 (2), ticked]
+ok    docked: (the pitch box dragged by 4 semitones)
+ok    docked: choosing an editor brings it forward, and the other one's sound ends
+ok    docked: both keep their edits and their steps to undo
+ok    docked: the one chosen is ticked: [Amen_170 — Edited, ticked][Amen_170 (2) — Edited]
+ok    docked: (saved as Amen up)
+ok    docked: saved under a name: [Amen up, ticked][Amen_170 — Edited]
+ok    docked: (renamed in the main window)
+ok    docked: renamed in the main window: the menu and the editor's title follow, and nothing is unsaved: [Amen higher, ticked][Amen_170 — Edited] Sample Editor — Amen higher (virtual sample, version 1)
+ok    docked: an editor closed meanwhile: choosing it does nothing
+ok    docked: the menu names the one that is left: [Amen_170 — Edited]
+ok    docked: all closed: [No sample editor is open]
+ok    own window: nothing edited, Quit: no question (it quits)
+ok    own window: (the pitch box dragged by 3 semitones)
+ok    own window: an edit that was never saved, Quit: it asks (asked)
+ok    own window: an edit that was never saved, Quit: Cancel keeps the app
+ok    own window: (Save & Add: "Amen one" is in Breaks)
+ok    own window: Save & Add, Quit: no question (it quits)
+ok    own window: Save & Add undone, Quit at once: it asks (asked)
+ok    own window: Save & Add undone, Quit at once: Cancel keeps the app
+ok    own window: after Cancel the edit is still in the editor, and nothing was written
+ok    own window: and the editor says that it is not saved
+ok    own window: redone, Quit at once: no question (it quits)
+ok    own window: undone and redone twice, Quit at once: no question (it quits)
+ok    own window: undone, redone and undone, Quit at once: it asks (asked)
+ok    own window: undone, redone and undone, Quit at once: Don't Save lets it quit
+ok    own window: Don't Save writes nothing: 17 edited samples, 25 with the deleted ones
+ok    own window: the same a second later: it asks (asked)
+ok    own window: the same a second later: Cancel keeps the app
+ok    own window: undone, then the editor's Close at once: it asks
+ok    own window: undone, Quit at once: it asks (asked)
+ok    own window: undone, Quit at once: Save lets it quit
+ok    own window: Save writes one edited sample with exactly this recipe, and nothing else: 18, 26
+ok    own window: saved, Quit: no question (it quits)
+ok    own window: the earlier one redone beside it, Quit at once: no question (it quits)
+ok    own window: both are there
+ok    own window: (the pitch box dragged by 1 semitones)
+ok    own window: edited after saving, Quit: it asks (asked)
+ok    own window: edited after saving, Quit: Cancel keeps the app
+ok    own window: taken back in the editor, Quit: no question (it quits)
+ok    own window: (the pitch box dragged by 2 semitones)
+ok    own window: (Save & Add: "Amen early" is in Breaks)
+ok    own window: (the pitch box dragged by 2 semitones)
+ok    own window: (Save & Add: "Amen late" is in Breaks)
+ok    own window: two saved, back at the first of them, Quit: no question (it quits)
+ok    own window: (Save & Add: "Amen early once more" is in Breaks)
+ok    own window: the same edit saved a second time, that one undone, Quit at once: it asks (asked)
+ok    own window: the same edit saved a second time, that one undone, Quit at once: Cancel keeps the app
+ok    own window: and redone, Quit at once: no question (it quits)
+ok    own window: at the second, that one undone, Quit at once: it asks (asked)
+ok    own window: at the second, that one undone, Quit at once: Cancel keeps the app
+ok    own window: (the pitch box dragged by 3 semitones)
+ok    own window: (the pitch box dragged by 5 semitones)
+ok    own window: (Save & Add: "Amen two" is in Breaks)
+ok    own window: (undone, and the other editor's edit saved under the same name: step 14 again, Save & Add “Amen two 5” to “Next Track › Breaks”)
+ok    own window: the same step number and label for another edit, Quit at once: it asks (asked)
+ok    own window: the same step number and label for another edit, Quit at once: Don't Save lets it quit
+ok    own window: the same a second later: it asks (asked)
+ok    own window: the same a second later: Cancel keeps the app
+ok    own window: Cancel keeps both editors
+ok    own window: only the one whose step was undone is not saved
+ok    own window: (the pitch box dragged by 3 semitones)
+ok    own window: (the pitch box dragged by 5 semitones)
+ok    own window: (Save & Add: "Amen two" is in Breaks)
+ok    own window: (undone, and the other editor's edit saved under the same name: step 15 again, Save & Add “Amen two 6” to “Next Track › Breaks”)
+ok    own window: the same step number and label for another edit, Close at once: it asks
+ok    own window: and after Cancel the editor is open with its edit
+ok    own window: (the pitch box dragged by 3 semitones)
+ok    own window: (the pitch box dragged by 5 semitones)
+ok    own window: (Save & Add: "Amen two" is in Breaks)
+ok    own window: (undone, and the other editor's edit saved under the same name: step 16 again, Save & Add “Amen two 7” to “Next Track › Breaks”)
+ok    own window: Undo in its Save & Add section never takes back the other editor's step
+ok    own window: (the pitch box dragged by 3 semitones)
+ok    own window: (the pitch box dragged by 5 semitones)
+ok    own window: (Save & Add: "Amen two" is in Breaks)
+ok    own window: (undone, and the other editor's edit saved under the same name: step 17 again, Save & Add “Amen two 8” to “Next Track › Breaks”)
+ok    own window: another version opened from it: it stays, with what is not saved (3 editors)
+ok    own window: (the pitch box dragged by 1 semitones)
+ok    own window: (Save & Add: "Amen kept" is in Breaks)
+ok    own window: (the pitch box dragged by 2 semitones)
+ok    own window: (the pitch box dragged by 4 semitones)
+ok    own window: (Save & Add: "Amen undone" is in Breaks)
+ok    own window: three editors, one of them just undone, Quit at once: it asks
+ok    own window: (and goes on)
+ok    own window: Don't Save in the first: the second is asked for too
+ok    own window: Cancel in the second: the app stays, all three editors keep their edits, the first one's too, and nothing was written
+ok    own window: Quit again asks again
+ok    own window: Save and Save: two more edited samples, and the app may quit
+ok    own window: each of the two is in the library once more, with its own recipe; the one saved before is not saved again
+ok    own window: three editors, all saved, Quit: no question (it quits)
+ok    own window: (the pitch box dragged by -2 semitones)
+ok    own window: (saved with Save)
+ok    own window: saved with Save, Quit: no question (it quits)
+ok    own window: (moved to Recently Deleted in the main window)
+ok    own window: the open edited sample deleted, Quit at once: it asks (asked)
+ok    own window: the open edited sample deleted, Quit at once: Cancel keeps the app
+ok    own window: the deletion undone, Quit at once: no question (it quits)
+ok    own window: deleted again, Quit at once: it asks (asked)
+ok    own window: deleted again, Quit at once: Save lets it quit
+ok    own window: Save keeps the edit as an edited sample that is there; the deleted one stays in Recently Deleted
+ok    own window: saved again, Quit: no question (it quits)
+ok    own window: the deletion can still be undone
+ok    own window: (deleted for good)
+ok    own window: deleted for good, Quit: it asks (asked)
+ok    own window: deleted for good, Quit: Save lets it quit
+ok    own window: Save makes it again (29, 4 with this recipe)
+ok    own window: (the pitch box dragged by 4 semitones)
+ok    own window: (another version saved elsewhere)
+ok    own window: another version of the open sample saved elsewhere, Quit at once: it asks (asked)
+ok    own window: another version of the open sample saved elsewhere, Quit at once: Cancel keeps the app
+ok    own window: (another version saved elsewhere)
+ok    own window: this version saved again elsewhere, Quit at once: no question (it quits)
+ok    own window: (another version saved elsewhere)
+FAIL  own window: Save with a newer version elsewhere asks first; the newer one is still the current one
+FAIL  own window: and it still counts as not saved
+ok    own window: (the pitch box dragged by 4 semitones)
+ok    own window: (another version saved elsewhere)
+ok    own window: (another version saved elsewhere)
+ok    own window: (another version saved elsewhere)
+ok    own window: another version again, Quit at once: it asks (asked)
+FAIL  own window: another version again, Quit at once: no question to answer with Save as Newest
+FAIL  own window: Save as Newest adds a version with this edit; all the others stay in the list of versions
+FAIL  own window: saved, Quit: no question (asked)
+ok    own window: saved, Quit: Cancel keeps the app
+ok    own window: (the pitch box dragged by 5 semitones)
+ok    own window: (four equal slices)
+ok    own window: slice markers that are not saved, Quit: it asks (asked)
+ok    own window: slice markers that are not saved, Quit: Cancel keeps the app
+ok    own window: (saved with four markers)
+ok    own window: markers saved, Quit: no question (it quits)
+ok    own window: (none in the library)
+ok    own window: the saved markers undone, Quit at once: it asks (asked)
+ok    own window: the saved markers undone, Quit at once: Cancel keeps the app
+ok    own window: Cancel keeps the markers in the editor, also a second later
+ok    own window: and it still asks: it asks (asked)
+ok    own window: and it still asks: Save lets it quit
+ok    own window: Save writes them: 4
+ok    own window: saved, Quit: no question (it quits)
+ok    own window: undone and redone, Quit at once: no question (it quits)
+ok    own window: undone, Quit at once: it asks (asked)
+ok    own window: undone, Quit at once: Don't Save lets it quit
+ok    own window: Don't Save writes nothing
+ok    own window: (saved again)
+ok    own window: undone in the main window, then looked at: an editor with nothing unsaved shows the markers as the library has them
+ok    own window: and Quit: no question (it quits)
+ok    own window: Redo brings them back, in the library and in the editor
+ok    own window: and Quit then: no question (it quits)
+ok    own window: (eight slices, not saved)
+ok    own window: undone in the main window: the editor keeps its own unsaved markers
+FAIL  own window: and the question says so: Think_172 has changes that are not saved.
+ok    own window: and Quit asks: it asks (asked)
+ok    own window: and Quit asks: Cancel keeps the app
+ok    own window: Cancel, and looked at again: they are still there
+ok    own window: and once more: it asks (asked)
+ok    own window: and once more: Save lets it quit
+ok    own window: Save writes them (8)
+ok    own window: (the pitch box dragged by 6 semitones)
+ok    own window: the library cannot be read, Quit: it asks
+ok    own window: it can be read again, Quit: no question (it quits)
+ok    own window: its library is to be removed, nothing edited: no question
+ok    own window: (the pitch box dragged by 3 semitones)
+ok    own window: another library is to be removed: no question
+ok    own window: its library is to be removed, the edit not saved: it asks
+ok    own window: Cancel: the library is not removed, and the edit stays
+ok    own window: (the pitch box dragged by 2 semitones)
+ok    own window: Space plays the edit
+ok    own window: Space again stops it
+ok    own window: held down it plays on: the repeated key does nothing
+ok    own window: let go and pressed again it stops
+FAIL  own window: two quick presses, each held for a moment, in one breath: play and stop
+FAIL  own window: waited 15 s for three quick presses to play
+FAIL  own window: three quick presses: it plays
+FAIL  own window: and one more stops it
+ok    own window: (the list of places is open, the keyboard in its search field)
+FAIL  own window: in the search field of the list of places Space is typed, and nothing plays
+FAIL  own window: in the name field Space is typed, and nothing plays
+FAIL  own window: waited 15 s for Space after a click in the editor
+FAIL  own window: with a question open, Space neither stops the sound nor answers the question
+FAIL  own window: the question answered: Space stops it
+ok    own window: a click on Play in the moment in which every sound was ended plays
+ok    own window: Space in the moment in which every sound was ended plays
+the keyboard: app active, window not focused; app active, window focused after 21 ms
+ok    own window: in the main window Space still plays the list's sample, not the editor in the other window
+ok    own window: the Window menu with no editor open says so: [No sample editor is open]
+ok    own window: (the pitch box dragged by 1 semitones)
+ok    own window: it names both editors, tells them apart, marks what is not saved and ticks the one used last: [Amen_170 — Edited][Amen_170 (2), ticked]
+ok    own window: (the pitch box dragged by 4 semitones)
+ok    own window: choosing an editor brings it forward, and the other one's sound ends
+ok    own window: both keep their edits and their steps to undo
+ok    own window: the one chosen is ticked: [Amen_170 — Edited, ticked][Amen_170 (2) — Edited]
+ok    own window: (saved as Amen up)
+ok    own window: saved under a name: [Amen up, ticked][Amen_170 — Edited]
+ok    own window: (renamed in the main window)
+ok    own window: renamed in the main window: the menu and the editor's title follow, and nothing is unsaved: [Amen higher, ticked][Amen_170 — Edited] Sample Editor — Amen higher (virtual sample, version 1)
+ok    own window: an editor closed meanwhile: choosing it does nothing
+ok    own window: the menu names the one that is left: [Amen_170 — Edited]
+ok    own window: all closed: [No sample editor is open]
+the keyboard: app active, window not focused; app active, window focused after 21 ms
+ok    questions: a question opens with the keyboard in its field
+ok    questions: the window told late that it is in front: the field has it again, with the same text selected
+ok    questions: Tab and Shift-Tab go through the field and the two buttons and stay in the question: N2sv3gui9OrgButtonE Cancel, N2sv3gui9OrgButtonE Create, N4juce10TextEditorE , N2sv3gui9OrgButtonE Cancel, N4juce10TextEditorE , N2sv3gui9OrgButtonE Create, N2sv3gui9OrgButtonE Cancel
+ok    questions: Tab from the field: the keyboard stays on the button, the field does not take it back: N2sv3gui9OrgButtonE Cancel
+rendered question-tab.png
+ok    questions: Escape from a button cancels, once
+ok    questions: a second question over it has the keyboard
+ok    questions: told late again: it is the second's, not the first's: N4juce10TextEditorE 
+ok    questions: the one behind never takes it from the window: N4juce10TextEditorE 
+ok    questions: under another question the field leaves the keyboard alone: N4juce10TextButtonE OK
+the keyboard: app active, window not focused; app active, window focused after 21 ms
+ok    questions: Space is typed in the field, Return takes the text: "Fills  and rolls"
+ok    the library is whole
+ok    the original is unchanged, byte for byte: Amen_170.wav, 5b631de9d71a8f8407e9bd84701180ac
+ok    the original is unchanged, byte for byte: Think_172.wav, 53cb58477fe759035307c7e1cab682e4
+30 check(s) failed of 383
