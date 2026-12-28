@@ -287,6 +287,8 @@ struct SavedStateSelfTest::Impl
     void otherVersion();
     void twoEditors();
     void markers();
+    void slicesTakenBack();
+    void restart();
     void unreadable();
     void libraryGoes();
     void spaceBar (bool docked);
@@ -643,7 +645,7 @@ void SavedStateSelfTest::Impl::markers()
     on ([&] { check (count() == 4 && ! e->unsaved(), "(saved again)"); m->undo(); });
     lookAtIt();
     on ([&] { check (count() == 0 && shown() == 0, "undone in the main window, then looked at: an editor with nothing unsaved shows the markers as the library has them"); });
-    quitAfter ("and Quit", {}, false);
+    quitAfter ("and Quit", {}, true);           // SV-ENG-047 (owner, 28 December): the slices are gone for good when the app closes
     on ([&] { m->redo(); });
     lookAtIt();
     on ([&] { check (count() == 4 && held (*e) == edit, "Redo brings them back, in the library and in the editor"); });
@@ -660,6 +662,88 @@ void SavedStateSelfTest::Impl::markers()
     quitAfter ("and once more", {}, true, "Save");
     on ([&] { check (held (*e) == own && count() == 8, "Save writes them (" + std::to_string (count()) + ")"); });
     closeAll();
+}
+
+/** SV-ENG-047, found by the owner: slices saved, Command-Z in the main window, Command-Q. A hand needs a few tenths of a second between the two, and an
+    editor inside the main window follows the library twice a second: it had followed, nothing was unsaved, and the app closed without a word. The
+    slices were gone: Redo does not outlive the app. */
+void SavedStateSelfTest::Impl::slicesTakenBack()
+{
+    auto* e = openSample (think);
+    if (e == nullptr) return;
+    std::int64_t id = 0;
+    std::string edit;
+    on ([&] { e->editorWindow().onEvent ({ "slices-detected", 4, 2, "50" }); e->editorWindow().onEvent ({ "save" }); if (e->document().virtualSample()) id = e->document().virtualSample()->id; edit = held (*e); });
+    auto count = [&] { return number ("SELECT count(*) FROM virtual_slices WHERE virtual_id = " + std::to_string (id)); };
+    auto shown = [&] { return e->document().controller().session().sliceMarkers().size(); };
+    const juce::KeyPress undo ('z', juce::ModifierKeys::commandModifier, 0), redo ('z', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
+    // as a person does it: the keyboard is in the main window's lists; the window is changed when the editor has its own
+    auto keys = [&] (juce::KeyPress k)
+    {
+        on ([&] { w.window->toFront (true); w.main->sidebarView().grabKeyboardFocus(); });
+        keyboard ([this]() -> juce::Component* { return w.window.get(); });
+        on ([&] { w.main->sidebarView().grabKeyboardFocus(); key (*w.main, k); });
+    };
+    on ([&] { check (count() == 4 && ! e->unsaved(), "(four slices saved)"); });
+    for (const int ms : { 0, 150, 400, 700, 1500 })
+    {
+        const auto when = "Command-Z in the lists, " + std::to_string (ms) + " ms, Command-Q";
+        keys (undo);
+        on ([&] { check (count() == 0, "(undone: none in the library)"); });
+        pause (ms);
+        quitAfter (when, {}, true);
+        keys (redo);
+        pause (1300);
+        on ([&] { check (count() == 4, "(redone)"); });
+        quitAfter ("redone, Command-Q", {}, false);
+    }
+    // Save puts them back
+    keys (undo);
+    pause (1300);
+    quitAfter ("undone, more than a second, Command-Q", {}, true, "Save");
+    on ([&] { check (count() == 4 && shown() == 3, "Save puts the slices back: " + std::to_string (count())); });
+    quitAfter ("put back, Command-Q", {}, false);
+    // Don't Save leaves them undone
+    keys (undo);
+    pause (1300);
+    std::string before;
+    on ([&] { before = stored(); });
+    quitAfter ("undone once more, Command-Q", {}, true, "Don't Save");
+    on ([&] { check (stored() == before && count() == 0, "Don't Save writes nothing"); });
+    auto closed = std::make_shared<bool> (false);
+    on ([&, closed] { e->askToSave ([closed] (bool go) { *closed = go; }); check (question() != nullptr && ! *closed, "the editor's Close asks too"); });
+    (void) press ("Cancel");
+    keys (redo);
+    pause (1300);
+    // two steps back and one forward
+    on ([&] { e->editorWindow().onEvent ({ "slices-detected", 8, 2, "50" }); e->editorWindow().onEvent ({ "save" }); check (count() == 8, "(eight slices saved)"); });
+    keys (undo);
+    pause (1300);
+    quitAfter ("back to four of eight, Command-Q", {}, true);
+    keys (undo);
+    pause (1300);
+    keys (redo);
+    pause (1300);
+    quitAfter ("back to none, then four again, Command-Q", {}, true, "Save");
+    on ([&] { check (count() == 8, "Save puts all eight back: " + std::to_string (count())); });
+    closeAll();
+}
+
+/** Why SV-ENG-047 matters: what Undo took away cannot be brought back after a restart. */
+void SavedStateSelfTest::Impl::restart()
+{
+    auto* e = openSample (think);
+    if (e == nullptr) return;
+    std::int64_t id = 0;
+    on ([&] { e->editorWindow().onEvent ({ "slices-detected", 4, 2, "50" }); e->editorWindow().onEvent ({ "save" }); if (e->document().virtualSample()) id = e->document().virtualSample()->id; });
+    auto count = [&] { return number ("SELECT count(*) FROM virtual_slices WHERE virtual_id = " + std::to_string (id)); };
+    on ([&] { check (count() == 4, "(four slices saved)"); m->undo(); });
+    // why it matters: after a restart Redo is not offered
+    closeAll();
+    on ([&] { stop(); start(); });
+    keyboard ([this]() -> juce::Component* { return w.window.get(); });
+    (void) until ([&] { return ! m->scanRunning() && ! m->countsBusy(); }, "the library after a restart", 60000);
+    on ([&] { std::printf ("after a restart: %lld slice markers, Redo %s\n", (long long) count(), m->canRedo() ? "is offered" : "is not offered"); });
 }
 
 /** What cannot be read is not taken for saved. */
@@ -936,6 +1020,17 @@ void SavedStateSelfTest::Impl::questions()
     on ([&] { check (question() != nullptr && ! field (d)->hasKeyboardFocus (true), "under another question the field leaves the keyboard alone: " + who()); });
     (void) press ("OK");
     keyboard ([this]() -> juce::Component* { return w.window.get(); });
+    // SV-ENG-046: on a Mac the other question's window may come up without the keyboard. The field below had it still, and macOS gives typed text
+    // to the field that has the keyboard, whatever lies over it
+    (void) until ([&] { return field (d)->hasKeyboardFocus (true); }, "the field to have the keyboard again", 3000);
+    // inside the same window, so that it is the same on every system: a window of its own takes the keyboard under Xvfb
+    auto over = std::make_shared<juce::Component>();
+    on ([&] { over->setBounds (0, 0, 40, 40); w.main->addAndMakeVisible (*over); over->enterModalState (false); check (field (d)->hasKeyboardFocus (true), "(the field still has the keyboard in that moment)"); });
+    pause (400);
+    on ([&] { check (over->isCurrentlyModal (false) && ! field (d)->hasKeyboardFocus (true), "under a question that did not take the keyboard the field gives it up: " + who()); });
+    on ([&] { over->exitModalState (0); w.main->removeChildComponent (over.get()); });
+    (void) until ([&] { return field (d)->hasKeyboardFocus (true); }, "the field to have it again when that is answered", 3000);
+    keyboard ([this]() -> juce::Component* { return w.window.get(); });
     pause (200);
     // Return confirms what was typed
     on ([&] { field (d)->grabKeyboardFocus(); field (d)->setCaretPosition (5); key (*w.main, space()); key (*w.main, juce::KeyPress (juce::KeyPress::returnKey)); });
@@ -1016,6 +1111,7 @@ void SavedStateSelfTest::Impl::steps()
         otherVersion();
         twoEditors();
         markers();
+        slicesTakenBack();
         unreadable();
         libraryGoes();
         spaceBar (docked);
@@ -1023,6 +1119,8 @@ void SavedStateSelfTest::Impl::steps()
     }
     where = "questions: ";
     questions();
+    where = "restart: ";
+    restart();
     where.clear();
     on ([&] { check (m->database().checkIntegrity (false).ok, "the library is whole"); });
     on ([&] { stop(); for (const auto& [f, b] : before) check (bytesOf (lib / "Breaks" / f) == b, "the original is unchanged, byte for byte: " + f + ", " + xxh3_128 (b.data(), b.size()).hex()); });

@@ -457,7 +457,7 @@ OrgDialog* OrgDialog::show (juce::Component& owner, Setup setup)
     auto* d = new OrgDialog (std::move (setup));
     d->setBounds (owner.getLocalBounds());
     owner.addAndMakeVisible (d);
-    if (d->setup.textField) { d->field.grabKeyboardFocus(); d->keepKeyboard(); } else d->grabKeyboardFocus();
+    if (d->setup.textField) { d->field.grabKeyboardFocus(); d->keepKeyboard(); d->startTimer (100); } else d->grabKeyboardFocus();
     return d;
 }
 
@@ -478,6 +478,19 @@ void OrgDialog::keepKeyboard()
         self->field.grabKeyboardFocus();
         if (selected.isEmpty()) self->field.setCaretPosition (caret); else self->field.setHighlightedRegion (selected);
     });
+}
+
+/** SV-ENG-046: another of the app's questions can come up without taking the keyboard (on a Mac), and nothing tells the field. macOS gives typed text to
+    the field that has the keyboard, whatever lies over it. So the field gives it up while it is covered, and has it again afterwards. */
+void OrgDialog::timerCallback()
+{
+    if (! isShowing()) return;
+    if (juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0)
+    {
+        covered = true;
+        if (field.hasKeyboardFocus (true)) field.giveAwayKeyboardFocus();
+    }
+    else if (std::exchange (covered, false)) keepKeyboard();
 }
 
 /** D-63: no other question lies over it, in this window or as one of the app's own. */

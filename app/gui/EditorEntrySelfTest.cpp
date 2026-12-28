@@ -464,7 +464,15 @@ void EditorEntrySelfTest::Impl::otherWindow()
     quiet();
     typeWidth ("0");
     clickRow (ListId::library, other.file, 1);
-    (void) until ([&] { return m->playing(); }, "the other sample to play");
+    const auto clickedAt = juce::Time::getMillisecondCounter();
+    if (! until ([&] { return m->playing(); }, "the other sample to play"))
+        on ([&]        // SV-ENG-045, seen once on a Mac (run 285): what the app itself says about it
+        {
+            auto* f = juce::Component::getCurrentlyFocusedComponent();
+            std::printf ("SV-ENG-045: %u ms since the click; app %s; main window %s, editor %s; keyboard in %s; chosen %lld\n%s\n", juce::Time::getMillisecondCounter() - clickedAt,
+                         juce::Process::isForegroundProcess() ? "active" : "not active", w.window->isActiveWindow() ? "active" : "not active", editor()->isActiveWindow() ? "active" : "not active",
+                         f != nullptr ? typeid (*f).name() : "nothing", (long long) m->selectedId().value_or (0), m->soundText().c_str());
+        });
     auto h = listen ("window-other", other, "width 100");
     check (isWidth (h, 100), where + "with the editor open, a click in the list still plays that sample: " + h.text);
     on ([&] { editor()->toFront (true); });

@@ -1016,6 +1016,7 @@ bool sameStored (const std::vector<virt::SliceMarker>& a, const std::vector<virt
 void EditorHost::loadSlices()
 {
     markersElsewhere = false;
+    takenBack.clear();
     storedStart.reset();
     lastStored.clear();
     if (! doc->virtualSample()) return;   // a new virtual sample: nothing stored yet
@@ -1056,7 +1057,12 @@ void EditorHost::refreshSliceLinks()
     {
         // the library's markers changed under the editor (Edit > Undo or Redo of a marker save in the main
         // window): the editor reads them again, so a later Save does not store the earlier set back
+        auto shown = takenBack.empty() ? session.sliceMarkers() : takenBack;       // the most there was, also over several steps
+        const bool told = ! takenBack.empty();
         loadSlices();
+        takenBack = std::move (shown);
+        if (! slicesTakenBack()) takenBack.clear();
+        else if (! told) window.showHint ("Undo in the main window took slices away here. Redo brings them back until you quit.");
         binding->refresh();
         showIdentity();
         return;
@@ -1661,10 +1667,26 @@ void EditorHost::closeButtonPressed()
 
 void EditorHost::askToSave (std::function<void (bool)> then)
 {
-    if (! unsaved()) { then (true); return; }
+    const bool edited = unsaved();
+    juce::Component::SafePointer<EditorHost> safe (this);
+    if (! edited && slicesTakenBack())
+    {
+        auto* q = new juce::AlertWindow ("Save changes?", juce::String::fromUTF8 (("Undo in the main window took slices away from \u201c" + doc->name()
+                                         + "\u201d. After you quit, Redo cannot bring them back. Save puts them back.").c_str()), juce::MessageBoxIconType::QuestionIcon, &window);
+        q->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
+        q->addButton ("Don't Save", 2);
+        q->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        q->enterModalState (true, juce::ModalCallbackFunction::create ([safe, then] (int result)
+        {
+            if (result == 0) { then (false); return; }
+            if (result == 1 && safe != nullptr) { if (safe->putSlicesBack()) safe->save (then); else then (false); return; }
+            then (true);
+        }), true);
+        return;
+    }
+    if (! edited) { then (true); return; }
     holdEdit();
     showIdentity();
-    juce::Component::SafePointer<EditorHost> safe (this);
     const bool newer = newerElsewhere();
     auto* w = new juce::AlertWindow ("Save changes?", juce::String::fromUTF8 (unsavedText().c_str()),
                                      juce::MessageBoxIconType::QuestionIcon, &window);
@@ -1691,17 +1713,40 @@ void EditorHost::confirmQuit (std::vector<juce::Component::SafePointer<EditorHos
 void EditorHost::askEach (std::vector<std::pair<juce::Component::SafePointer<EditorHost>, bool>> editors, std::function<void (bool)> done)
 {
     // From the first again after every answer: while a question was open, or by its answer, another editor's edit may have come to be not saved.
-    const auto next = std::find_if (editors.begin(), editors.end(), [] (const auto& e) { return ! e.second && e.first != nullptr && e.first->unsaved(); });
+    const auto next = std::find_if (editors.begin(), editors.end(), [] (const auto& e) { return ! e.second && e.first != nullptr && (e.first->unsaved() || e.first->slicesTakenBack()); });
     if (next == editors.end()) { done (true); return; }
     next->second = true;
     auto* e = next->first.getComponent();
-    e->holdEdit();                       // before the window comes forward and reads the markers again
+    if (e->unsaved()) e->holdEdit();     // before the window comes forward and reads the markers again
     e->bringForward();
     e->askToSave ([editors, done] (bool proceed)
     {
         if (! proceed) { done (false); return; }
         askEach (editors, done);
     });
+}
+
+bool EditorHost::slicesTakenBack() const
+{
+    if (takenBack.empty() || ! doc->virtualSample()) return false;
+    const auto now = virt::sliceMarkers (model.database(), doc->virtualSample()->id);
+    if (! now) return true;              // cannot be read: not taken for being back
+    return std::any_of (takenBack.begin(), takenBack.end(), [&] (const auto& t) { return std::none_of (now->begin(), now->end(), [&] (const auto& m) { return m.startFrame == t.frame; }); });
+}
+
+bool EditorHost::putSlicesBack()
+{
+    auto back = takenBack;
+    for (auto& m : back) m.sliceId.reset();          // a slice made from it may be gone too; the library's own links are read below
+    if (auto r = doc->controller().session().loadSliceMarkers (std::move (back)); ! r.ok())
+    {
+        failed ("Could not put the slices back", r.errors.empty() ? std::string ("refused") : r.errors[0].message);
+        return false;
+    }
+    holdEdit();                                      // against the library: not saved
+    binding->refresh();
+    showIdentity();
+    return true;
 }
 
 std::string EditorHost::unsavedText() const

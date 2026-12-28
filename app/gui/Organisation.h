@@ -99,7 +99,7 @@ private:
 /** A small dialogue in the approved dialogue style (`.dlg`: scrim, panel, 56 px header, 64 px footer):
     a message, an optional text field, and Cancel with one primary (or destructive) action. Used for the
     folder description and the delete confirmation of screen 02. */
-class OrgDialog final : public juce::Component
+class OrgDialog final : public juce::Component, private juce::Timer
 {
 public:
     struct Setup
@@ -121,6 +121,8 @@ public:
 private:
     juce::Rectangle<int> box() const;
     void keepKeyboard();
+    void timerCallback() override;        // SV-ENG-046
+    bool covered = false;
     bool inFront() const;
     Setup setup;
     juce::TextEditor field;
