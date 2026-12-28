@@ -60,3 +60,18 @@ pictures of two screens (the question is open).
 | A newer version saved elsewhere is asked about, both kept (D-64) | yes | yes, two editors | no | **no** |
 | Stereo width | formula unchanged; what is heard corrected | simulated device only | no | **FAILED on `1c54aa3e`; retest needed** |
 | Notice for little or no stereo; mono output | yes | yes | no | decision R06-07; Review 07: accepted provisionally, new words; the owner looks at it in the app |
+
+## Owner's results for `44b401ff`, 28 December 2026 (D-66)
+
+13 pass, 1 fail, 3 manual checks deferred ([his words](../../parallel/owner-instructions/2026-12-28-d65-owner-results.md)). This replaces the "app **no**" above for the lines named here, and only for these.
+
+| Work | Owner |
+|---|---|
+| Stereo width: five tests, with live adjustment, A/B and Ableton export (SV-BETA-002) | **accepted** |
+| Window menu | **accepted** |
+| Groups, folders opening by themselves during a drag, pack export, library after a restart | **accepted** |
+| Undo, then Command-Q at once | **FAILED**: SV-ENG-047, corrected on `6cfc4223`, not yet on a Mac |
+| Conflicting versions; protection of a deleted edited sample; warning when the source changed | **deferred by the owner: not owner-verified.** Automated evidence stays: Linux, and Mac run 285 |
+| SV-ENG-045 (no sound once) | not reproduced; stays open |
+
+Everything not named in his message keeps the state it had. Accepted functions are not given to the owner to test again without a demonstrated regression risk (his testing policy).

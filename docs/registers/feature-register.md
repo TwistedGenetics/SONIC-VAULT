@@ -8,6 +8,8 @@ Status key: **Planned** (scheduled, no code), **Partial** (some of it exists; th
 
 | Feature | Title | Phase | Status |
 |---|---|---|---|
+**The Status column below was not kept up to date. The state as checked in the code on 28 December 2026 is in [feature-status.md](feature-status.md).**
+
 | F-01 | Rapid AI classification review | 4 | Planned |
 | F-02 | Quick-tag keyboard shortcuts | 2 (approval keys for AI suggestions in 4) | Planned |
 | F-03 | Sample lineage | 3b (packs and exports added in 6) | Planned |

@@ -1,8 +1,14 @@
-# Development roadmap (updated 25 December 2026)
+# Development roadmap (updated 28 December 2026)
 
 This updates the Phase 0 roadmap ([doc 12](../phase-0/12-development-roadmap.md), kept unchanged as the approved baseline) with the owner's second approval set: decisions D-09 to D-19, the 22 approved features (D-20, [feature register](feature-register.md)) the review findings SV-R01 to SV-R12 and the owner's testing findings SV-R13 to SV-R22 ([engineering issue register](engineering-issues.md)), and the round 4 decisions D-21 to D-26. Nothing approved earlier has been removed or deferred. The phase gate is unchanged: a phase starts only after the owner has reviewed the previous phase's exit evidence.
 
-## Where the work is now (25 December 2026, D-64)
+## Where the work is now (28 December 2026, D-66)
+
+**What is built and what the owner accepted, feature by feature: [feature-status.md](feature-status.md).** In short: library, search, Groups, editing, width and packs are built and accepted.
+Behind the plan are processing, time and breaks: no time stretch, no filter, compressor, saturation or transient shaper, no tempo fit, no groove export. The next cycle is proposed for that gap:
+[package D-66](../parallel/package-d66/README.md), for independent review. Not started. No approved feature is dropped.
+
+## The cycles before (25 December 2026, D-64)
 
 1. **Done and owner-tested (48 of 49):** 0.2.0 Integrated Beta Test 1 at `3e40c8d6`. Stereo width is the open check.
 2. **Built in this cycle, for the owner's retest (D-59 to D-61):** Libraries above and Groups below with one bar; dividers, nested folders and own PNG icons;
