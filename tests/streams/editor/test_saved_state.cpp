@@ -139,3 +139,56 @@ TEST_CASE ("saved state: a library that cannot be read is never taken for saved;
     auto empty = sv::db::Database::openInMemory();
     CHECK (inLibrary (*empty, v.id, v.uuid, r, hash, m).state == State::unreadable);
 }
+
+// D-67, before recipe 1.1 is written into any library: what THIS version (recipe 1.0; sv_recipe and RecipeStore are byte for byte those of the
+// fallback build 3e40c8d6 and of 44b401ff) does with a library that a later version has saved a 1.1 recipe in.
+TEST_CASE ("recipe 1.1 in a library: refused by a 1.0 app wherever it is read, and nothing is changed", "[editor][recipe][compat11]")
+{
+    Lib l;
+    const auto v = *l.add (3).variation;
+    auto json = [&] { auto s = l.db->prepare ("SELECT r.json FROM recipes r JOIN virtual_samples v ON v.recipe_id = r.id WHERE v.id = ?"); s.bind (1, v.id); REQUIRE (s.step()); return s.text (0); };
+    std::int64_t recipeId = 0;
+    auto put = [&] (const std::string& j)          // as a later version saves: a new row (stored recipes cannot be changed), made the current one
+    {
+        static unsigned char n = 0;
+        std::vector<unsigned char> hash (32, ++n);
+        auto s = l.db->prepare ("INSERT INTO recipes (hash, schema_version, render_version, json, created_at) VALUES (?, '1.1.0', '0.4.0', ?, 'now')");
+        s.bindBlob (1, hash.data(), hash.size()).bind (2, j);
+        s.exec();
+        recipeId = l.db->lastInsertId();
+        auto u = l.db->prepare ("UPDATE virtual_samples SET recipe_id = ? WHERE id = ?");
+        u.bind (1, recipeId).bind (2, v.id);
+        u.exec();
+    };
+    const auto old = json();
+    auto with = [&] (const std::string& time)
+    {
+        auto j = old;
+        const auto ver = j.find ("\"1.0.0\"");
+        REQUIRE (ver != std::string::npos);
+        j.replace (ver, 7, "\"1.1.0\"");
+        const auto t = j.find ("\"time\":{\"mode\":\"none\"}");
+        REQUIRE (t != std::string::npos);
+        j.replace (t, std::string ("\"time\":{\"mode\":\"none\"}").size(), "\"time\":" + time);
+        return j;
+    };
+    // each new thing alone is enough: the new algorithm, or the new members with an old algorithm
+    for (const auto& time : { R"({"algorithm":"slices","mode":"bpm_sync","source_bpm":136,"target_bpm":170})",
+                              R"({"algorithm":"akai_classic","mode":"ratio","ratio":0.8,"slice_points":[0,11025]})",
+                              R"({"algorithm":"akai_classic","mode":"ratio","ratio":0.8,"tail":"gap"})" })
+    {
+        const auto j = with (time);
+        put (j);
+        CHECK_FALSE (sv::recipe::parse (j).ok());
+        RecipeStore store (*l.db);
+        const auto r = store.recipe (recipeId);
+        REQUIRE_FALSE (r.ok());
+        CHECK (r.error().code == "invalid_recipe");
+        CHECK (inLibrary (*l.db, v.id, v.uuid, l.recipe (3), sv::recipe::recipeHash (l.recipe (3)), {}).state != State::same);
+        CHECK (json() == j);
+    }
+    // why 1.1 may only be written when something new is used: with nothing new in it, a 1.0 app reads it, and would save on from it
+    const auto plain = sv::recipe::parse (with (R"({"mode":"none"})"));
+    REQUIRE (plain.ok());
+    CHECK (plain.warnings.size() == 1);
+}
