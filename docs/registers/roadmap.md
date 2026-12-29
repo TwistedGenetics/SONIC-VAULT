@@ -10,13 +10,13 @@ Behind the plan are processing, time and breaks: no time stretch, no filter, com
 
 | Package | State, 29 December 2026 |
 |---|---|
-| A Classic Akai style stretch | approved. Independent reference written and checked against the original code (252 runs). Port not written |
-| B Break to tempo by slices | approved. Refusal of recipe 1.1 by 1.0 apps proven by test. Nothing writes 1.1 |
-| D Filter, transient shaper, SV-ENG-018 | approved, not begun |
+| A Classic Akai style stretch | **in work** on `integration-work/d67-akai`. Independent reference checked against the original code (252 runs) |
+| B Break to tempo by slices | **in work** on `integration-work/d67-slices`. Not in the owner's library before the compatibility gate passes |
+| D Filter, transient shaper, SV-ENG-018 | SV-ENG-018 and the two specifications **in work** on `integration-work/d67-processing`; filter and shaper are coded only after ChatGPT accepts the specifications |
 | C Break workflow | after A and B |
 | E Transparent stretch | separate research, holds up nothing |
 
-A, B and D wait for the text of Review 08, whose requirements they must meet.
+All gates: [REQUIREMENTS.md](../parallel/review-08/REQUIREMENTS.md).
 
 ## The cycles before (25 December 2026, D-64)
 
