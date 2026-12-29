@@ -1226,10 +1226,23 @@ private:
                 quitAnswer = -1;
                 EditorHost::confirmQuit ({ host.get() }, [this] (bool q) { quitAnswer = q ? 1 : 0; });
                 check (quitAnswer == 1 && juce::Component::getCurrentlyModalComponent() == nullptr, "with nothing unsaved, quitting asks nothing");
+                // The slice markers were undone above, and Redo can still bring them back: closing says so (SV-ENG-047, Review 08).
                 host->onClosed = [this] (EditorHost*) { closed = true; };
                 host->closeButtonPressed();
+                auto* undone = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent());
+                check (! closed && undone != nullptr && undone->getName() == "Undone slices", "Close with slice markers undone asks about them (answered Cancel)");
+                if (undone != nullptr) undone->exitModalState (0);
+                break;
+            }
+            case 26:
+            {
+                check (! closed && juce::Component::getCurrentlyModalComponent() == nullptr && storedMarkers().empty(), "Cancel in that question keeps the editor open and changes nothing");
+                while (model->canRedo()) model->redo();
+                host->refreshSliceLinks();
+                check (storedMarkers().size() == expectedMarkers.size() + 1 && ! host->unsaved(), "Edit > Redo brings the undone markers back");
+                host->closeButtonPressed();
                 host->onClosed = nullptr;
-                check (closed, "Close with nothing unsaved closes at once");
+                check (closed && juce::Component::getCurrentlyModalComponent() == nullptr, "Close with nothing unsaved closes at once");
                 juce::MemoryBlock sourceAfter;
                 const bool read = sourceFile.loadFileAsData (sourceAfter);
                 const auto hashAfter = sv::xxh3_128 (sourceAfter.getData(), sourceAfter.getSize()).hex();
