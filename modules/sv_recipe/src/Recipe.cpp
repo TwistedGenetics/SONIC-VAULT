@@ -13,6 +13,7 @@ std::string_view toString (RootSource e) { return detail::name (e); }
 std::string_view toString (PitchMode e) { return detail::name (e); }
 std::string_view toString (TimeMode e) { return detail::name (e); }
 std::string_view toString (TimeAlgorithm e) { return detail::name (e); }
+std::string_view toString (SliceTail e) { return detail::name (e); }
 std::string_view toString (LoopMode e) { return detail::name (e); }
 std::string_view toString (NormaliseMode e) { return detail::name (e); }
 std::string_view toString (FilterShape e) { return detail::name (e); }
@@ -46,6 +47,39 @@ Recipe makeNeutral (const SourceDescription& s, std::string_view renderVersion)
     return r;
 }
 
+bool usesSchema11 (const Recipe& r)
+{
+    return r.time.algorithm == TimeAlgorithm::slices || r.time.slicePoints || r.time.tail;
+}
+
+void setSlices (Recipe& r, std::vector<std::int64_t> points, double sourceBpm, double targetBpm, SliceTail tail)
+{
+    r.schemaVersion = std::string (slicesSchemaVersion);
+    r.engine.algorithms.stretcher = std::string (slicesMethod);
+    r.time = {};
+    r.time.mode = TimeMode::bpmSync;
+    r.time.sourceBpm = sourceBpm;
+    r.time.targetBpm = targetBpm;
+    r.time.algorithm = TimeAlgorithm::slices;
+    r.time.slicePoints = std::move (points);
+    r.time.tail = tail;
+}
+
+void clearSlices (Recipe& r)
+{
+    if (! usesSchema11 (r)) return;
+    r.schemaVersion = std::string (currentSchemaVersion);
+    r.engine.algorithms.stretcher.reset();
+    r.time = {};
+}
+
+std::vector<std::int64_t> slicePointsOf (const Region& region, const std::vector<std::int64_t>& markers)
+{
+    std::vector<std::int64_t> out { region.startFrame };
+    for (const auto m : markers) if (m > region.startFrame && m < region.endFrame) out.push_back (m);
+    return out;
+}
+
 std::optional<SchemaVersion> parseSchemaVersion (std::string_view t)
 {
     SchemaVersion v;
@@ -68,6 +102,7 @@ VersionSupport schemaVersionSupport (std::string_view t)
     const auto v = parseSchemaVersion (t);
     const auto cur = parseSchemaVersion (currentSchemaVersion);
     if (! v) return VersionSupport::malformed;
+    if (t == slicesSchemaVersion) return VersionSupport::currentSlices;
     if (v->major != cur->major) return VersionSupport::unsupportedMajor;
     if (v->minor > cur->minor || (v->minor == cur->minor && v->patch > cur->patch)) return VersionSupport::newerMinor;
     if (v->minor == cur->minor && v->patch == cur->patch) return VersionSupport::current;

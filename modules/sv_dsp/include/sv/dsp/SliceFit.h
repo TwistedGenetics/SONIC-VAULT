@@ -1,0 +1,62 @@
+#pragma once
+// Break to tempo by slices, method tg.slicefit/1 (docs/research/editor/SLICEFIT-SPEC.md, ADR-0041): every slice keeps its
+// sound and pitch and moves to its place at the new tempo. A slot shorter than the slice cuts it with a 3 ms fade; a longer
+// one is left silent (tail gap) or filled with the slice's end, backwards and forwards, falling in level (tail repeat).
+// The start of a slice is never changed. All positions depend on the points, the ratio and the rate only.
+//
+// Offline, whole buffer; not for the audio thread. Everything is checked before the first output frame: a refusal or a
+// cancellation leaves the caller's output as it was.
+#include "sv/core/Result.h"
+#include <cstdint>
+#include <vector>
+
+namespace sv::dsp {
+
+inline constexpr const char* sliceFitMethod = "tg.slicefit/1";
+inline constexpr std::int64_t sliceFitMaxSlices = 4096;
+inline constexpr double sliceFitMinRatio = 0.5, sliceFitMaxRatio = 2.0;
+
+enum class SliceTail { gap, repeat };
+
+struct SliceFitRequest
+{
+    std::int64_t sampleRate = 0;
+    std::int64_t frames = 0;                  // of the region
+    double ratio = 1;                         // output length / input length
+    std::vector<std::int64_t> starts;         // slice starts from the region start: 0 first, strictly ascending, < frames
+    SliceTail tail = SliceTail::gap;
+};
+
+/** What happens to one slice. All frames; ends exclusive. */
+struct SliceFitSlice
+{
+    std::int64_t source = 0, material = 0;    // s_i, m_i
+    std::int64_t output = 0, slot = 0;        // o_i, d_i
+    std::int64_t copied = 0;                  // frames copied from the source at the start of the slot, before any fade gain
+    std::int64_t fade = 0;                    // length of the fade-out
+    std::int64_t sounding = 0;                // frames of the slot up to the end of the fade (or of the copy); silence after them
+    std::int64_t leg = 0;                     // L of the repeated tail; 0 = no tail
+};
+
+struct SliceFitPlan
+{
+    std::int64_t frames = 0, outputFrames = 0, fadeFrames = 0;   // n, N, F
+    bool bypass = false;                                         // ratio 1
+    std::vector<SliceFitSlice> slices;
+};
+
+/** F: round-half-even (rate x 3 / 1000), in integers. */
+std::int64_t sliceFitFadeFrames (std::int64_t sampleRate);
+/** round-half-even (frames x ratio): the position of a slice start, and the output length. */
+std::int64_t sliceFitPosition (std::int64_t frames, double ratio);
+
+/** The whole plan, or why not: slices_none, slices_too_many, slices_start, slices_order, slices_outside, slices_ratio,
+    slices_too_close, slices_format. */
+Result<SliceFitPlan> planSliceFit (const SliceFitRequest& request);
+
+/** Renders `in` (planar, every channel plan.frames long) into `out`, which is replaced only when everything went well.
+    Errors: planSliceFit's, slices_format, cancelled. `cancelled` may be empty. */
+Result<void> applySliceFit (const SliceFitRequest& request, const std::vector<std::vector<double>>& in, std::vector<std::vector<double>>& out,
+                            bool (*cancelled) (const void*) = nullptr, const void* context = nullptr);
+
+} // namespace sv::dsp

@@ -5,6 +5,7 @@
 #include "sv/editor/SaveAndAdd.h"
 #include "sv/editor/SavedState.h"
 #include "sv/recipe/RecipeIO.h"
+#include "compat10/RecipeIO.h"
 #include "sv/virtual/Organiser.h"
 #include "sv/virtual/VirtualSamples.h"
 #include <catch2/catch_test_macros.hpp>
@@ -140,8 +141,10 @@ TEST_CASE ("saved state: a library that cannot be read is never taken for saved;
     CHECK (inLibrary (*empty, v.id, v.uuid, r, hash, m).state == State::unreadable);
 }
 
-// D-67, before recipe 1.1 is written into any library: what THIS version (recipe 1.0; sv_recipe and RecipeStore are byte for byte those of the
-// fallback build 3e40c8d6 and of 44b401ff) does with a library that a later version has saved a 1.1 recipe in.
+// D-67, before recipe 1.1 is written into any library: what a 1.0 app does with a library that a later version has saved a 1.1 recipe in. Written on
+// 6b1e3487, where sv_recipe and RecipeStore were byte for byte those of the fallback build 3e40c8d6 and of 44b401ff. Since this version reads 1.1 itself,
+// the 1.0 reader is a kept copy of those commits' (compat10/, sv::recipe10; tools/make_compat10.py --check), and a later version still, 1.2, stands for
+// what 1.1 is to a 1.0 app.
 TEST_CASE ("recipe 1.1 in a library: refused by a 1.0 app wherever it is read, and nothing is changed", "[editor][recipe][compat11]")
 {
     Lib l;
@@ -179,7 +182,8 @@ TEST_CASE ("recipe 1.1 in a library: refused by a 1.0 app wherever it is read, a
     {
         const auto j = with (time);
         put (j);
-        CHECK_FALSE (sv::recipe::parse (j).ok());
+        CHECK_FALSE (sv::recipe10::parse (j).ok());
+        CHECK_FALSE (sv::recipe::parse (j).ok());       // to this version they are incomplete
         RecipeStore store (*l.db);
         const auto r = store.recipe (recipeId);
         REQUIRE_FALSE (r.ok());
@@ -188,7 +192,34 @@ TEST_CASE ("recipe 1.1 in a library: refused by a 1.0 app wherever it is read, a
         CHECK (json() == j);
     }
     // why 1.1 may only be written when something new is used: with nothing new in it, a 1.0 app reads it, and would save on from it
-    const auto plain = sv::recipe::parse (with (R"({"mode":"none"})"));
+    const auto plain = sv::recipe10::parse (with (R"({"mode":"none"})"));
     REQUIRE (plain.ok());
     CHECK (plain.warnings.size() == 1);
+    // ... so this version neither writes nor accepts one
+    CHECK_FALSE (sv::recipe::parse (with (R"({"mode":"none"})")).ok());
+
+    // a complete 1.1 recipe, as this version makes it: refused by the 1.0 reader, for more than one reason
+    auto sliced = l.recipe (3);
+    sv::recipe::setSlices (sliced, { sliced.region.startFrame, sliced.region.startFrame + 100 }, 136, 170);
+    const auto whole = sv::recipe::canonicalJson (sliced);
+    REQUIRE (sv::recipe::parse (whole).ok());
+    CHECK (sv::recipe::parse (whole).warnings.empty());
+    const auto refused = sv::recipe10::parse (whole);
+    REQUIRE_FALSE (refused.ok());
+    CHECK (refused.errors.size() == 3);                 // the algorithm, slice_points and tail
+    CHECK (refused.warnings.size() == 1);               // and the newer version
+
+    // and this version, with the store of the app, treats what it does not know in the same way: a fictive 1.2
+    for (const auto& [from, to] : { std::pair<std::string, std::string> { "\"tail\":\"gap\"", "\"tail\":\"echo\"" }, { "\"tail\":\"gap\"", "\"swing\":0.5,\"tail\":\"gap\"" } })
+    {
+        auto j = whole;
+        j.replace (j.find ("\"1.1.0\""), 7, "\"1.2.0\"");
+        j.replace (j.find (from), from.size(), to);
+        put (j);
+        const auto r = RecipeStore (*l.db).recipe (recipeId);
+        REQUIRE_FALSE (r.ok());
+        CHECK (r.error().code == "invalid_recipe");
+        CHECK (inLibrary (*l.db, v.id, v.uuid, l.recipe (3), sv::recipe::recipeHash (l.recipe (3)), {}).state != State::same);
+        CHECK (json() == j);
+    }
 }

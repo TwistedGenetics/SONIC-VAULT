@@ -4,6 +4,7 @@
 #include "sv/db/Database.h"
 #include "sv/recipe/RecipeIO.h"
 #include "sv/render/Render.h"
+#include "sv/render/SliceStage.h"
 #include <cmath>
 #include <exception>
 
@@ -29,7 +30,8 @@ std::optional<double> outBpm (const recipe::Recipe& r)
 std::int64_t outDurationMs (const recipe::Recipe& r)
 {
     if (r.source.sampleRate <= 0) return 0;
-    return (std::int64_t) std::llround ((double) render::outputFrames (r) * 1000.0 / (double) r.source.sampleRate);
+    const auto frames = recipe::usesSchema11 (r) ? render::sliceStageFrames (r).value_or (0) : render::outputFrames (r);
+    return (std::int64_t) std::llround ((double) frames * 1000.0 / (double) r.source.sampleRate);
 }
 
 VirtualSampleRecord readVirtual (db::Statement& s)
@@ -54,6 +56,8 @@ Result<std::int64_t> RecipeStore::put (const recipe::Recipe& r)
 {
     if (const auto errors = recipe::validate (r); ! errors.empty())
         return Error { "invalid_recipe", (errors[0].path.empty() ? "" : errors[0].path + ": ") + errors[0].message };
+    if (recipe::usesSchema11 (r) && ! schema11)
+        return Error { "recipe_version_off", "Break to tempo by slices is not switched on in this version, so the edit is not saved" };
     try
     {
         const auto hash = recipe::recipeHashBytes (r);

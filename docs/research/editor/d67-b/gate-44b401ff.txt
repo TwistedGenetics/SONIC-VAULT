@@ -1,0 +1,78 @@
+=== open: exit 0
+    edit Kick quieter                          done     (virtual sample, version 1)
+    edit Think plain                           done     (virtual sample, version 1)
+    edit Think 10 then 11                      REFUSED  invalid_recipe: stored recipe 4: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer
+    edit Think 11 then 10                      done     (virtual sample, version 2)
+    edit Amen at 140                           REFUSED  invalid_recipe: stored recipe 7: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer
+    edit Funky chopped                         done     (virtual sample, version 1)
+    edit Funky chopped S01                     done     (virtual sample, version 1)
+    edit Funky chopped S02                     REFUSED  invalid_recipe: stored recipe 12: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer
+    edit Funky chopped S03                     done     (virtual sample, version 1)
+    edit Reese fitted                          REFUSED  invalid_recipe: stored recipe 13: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer
+    original Kick_01.wav                       done     (new virtual sample, not saved)
+    original Reese_F.wav                       done     (new virtual sample, not saved)
+    original Amen_170.wav                      done     (new virtual sample, not saved)
+    original Funky_165.wav                     done     (new virtual sample, not saved)
+    original Think_136.wav                     done     (new virtual sample, not saved)
+    rows: no difference
+=== original: exit 0
+    save another edit beside it                done     
+    save as variation                          done     
+    rows: new edits: "Saved by the old build" (1.0.0), "Variation by the old build" (1.0.0)
+=== versions: exit 0
+    open version 2                             done     
+    open version 1                             REFUSED  stored recipe 5: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer
+    save                                       done     version 2
+    rows: no difference
+=== copy: exit 0
+    copy Amen at 140                           REFUSED  stored recipe 7: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer
+    copy Think plain                           done     
+    duplicate the folder Breaks                REFUSED  stored recipe 4: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer
+    rows: new edits: "Think plain" (1.0.0)
+=== export: exit 0
+    export Kick quieter                        done     renders 1
+    export Think plain                         done     renders 1
+    export Think 10 then 11                    REFUSED  1 reasons, first: 'Think 10 then 11': its recipe cannot be read (stored recipe 4: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer)
+    export Think 11 then 10                    done     renders 1
+    export Amen at 140                         REFUSED  1 reasons, first: 'Amen at 140': its recipe cannot be read (stored recipe 7: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer)
+    export Funky chopped                       done     renders 1
+    export Funky chopped S01                   done     renders 1
+    export Funky chopped S02                   REFUSED  1 reasons, first: 'Funky chopped S02': its recipe cannot be read (stored recipe 12: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer)
+    export Funky chopped S03                   done     renders 1
+    export Reese fitted                        REFUSED  1 reasons, first: 'Reese fitted': its recipe cannot be read (stored recipe 13: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer)
+    export all edits together                  REFUSED  4 reasons, first: 'Think 10 then 11': its recipe cannot be read (stored recipe 4: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer)
+    rows: no difference
+    written: Funky chopped/Funky chopped.wav 157750f4d5f8, Funky chopped S01/Funky chopped S01.wav 84c7a663cfae, Funky chopped S03/Funky chopped S03.wav 8ab38db9e9ed, Kick quieter/Kick quieter.wav b79966e0734d, Think 11 then 10/Think 11 then 10.wav a733f68ac9c7, Think plain/Think plain.wav 751841338b54
+=== collection: exit 0
+    export the collection                      done     
+    read it back                               done     9 recipes
+    plan its import                            done     10 edits matched, 0 not
+    import it                                  done     11 items
+    rows: no difference
+=== backup: exit 0
+    remove a folder and restore the backup     done     11 items, 0 not found
+    rows: no difference
+=== undo: exit 0
+    after undo: 6 edits not in Recently deleted, 4 recipes of 1.1
+    undo and redo                              done     13 undone, 13 redone
+    rows: no difference
+=== rows: exit 0
+    Breaks: Think_136                          done     
+    Breaks: Think plain                        done     Gain −2.0 dB
+    Breaks: Think 10 then 11                   REFUSED  The stored recipe cannot be read.
+    Breaks: Think 11 then 10                   done     Gain −5.0 dB
+    Breaks: Amen at 140                        REFUSED  The stored recipe cannot be read.
+    Breaks: Reese fitted                       REFUSED  The stored recipe cannot be read.
+    Drums: Kick quieter                        done     Gain −3.0 dB
+    Drums: Amen at 140                         REFUSED  The stored recipe cannot be read.
+    rows: no difference
+=== trash: exit 0
+    move a 1.1 edit to Recently deleted        done     
+    undo that                                  done     
+    rows: no difference
+=== slices: exit 0
+    taken for moved: slice "Funky chopped S02" (stored recipe 12: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer)
+    save new versions of 1 slices              done     the slice is OVERWRITTEN by a 1.0 version
+    rows: UNSAFE: edit "Funky chopped S02" had 1.1.0 5D9B2A64, now 1.0.0 9C722F0F
+
+44b401ff: 11 steps, 1 unsafe

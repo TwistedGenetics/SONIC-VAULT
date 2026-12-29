@@ -308,6 +308,46 @@ std::vector<Diagnostic> validate (const Recipe& r)
         case TimeMode::fitFrames: if (! r.time.targetFrames) v.error ("/time/target_frames", "time mode fit_frames needs target_frames"); break;
         case TimeMode::none: break;
     }
+    // schema 1.1 (ADR-0041): slices, exactly in a recipe of that version
+    const auto version = parseSchemaVersion (r.schemaVersion);
+    const bool sliced = r.time.algorithm == TimeAlgorithm::slices;
+    if (usesSchema11 (r) && version && version->major == 1 && version->minor < 1)
+        v.error ("/schema_version", "break to tempo by slices needs schema 1.1.0");
+    if (! usesSchema11 (r) && version && version->major == 1 && version->minor == 1)
+        v.error ("/schema_version", "schema 1.1 is only for recipes that use slices; this one is 1.0.0");
+    if (! sliced && r.time.slicePoints) v.error ("/time/slice_points", "slice_points are only for the algorithm slices");
+    if (! sliced && r.time.tail) v.error ("/time/tail", "tail is only for the algorithm slices");
+    if (sliced)
+    {
+        if (r.time.mode != TimeMode::ratio && r.time.mode != TimeMode::bpmSync) v.error ("/time/mode", "slices need time mode ratio or bpm_sync");
+        if (! r.time.tail) v.error ("/time/tail", "slices need tail (gap or repeat)");
+        if (r.engine.algorithms.stretcher != std::optional<std::string> (std::string (slicesMethod)))
+            v.error ("/engine/algorithms/stretcher", "slices need the method " + std::string (slicesMethod));
+        auto unused = [&] (bool there, const char* path) { if (there) v.error (path, "is not used with slices and must be absent"); };
+        unused (r.time.akai.has_value(), "/time/akai");
+        unused (r.time.transientPreserve.has_value(), "/time/transient_preserve");
+        unused (r.time.targetFrames.has_value(), "/time/target_frames");
+        unused (r.time.mode == TimeMode::bpmSync && r.time.ratio.has_value(), "/time/ratio");
+        unused (r.time.mode == TimeMode::ratio && r.time.sourceBpm.has_value(), "/time/source_bpm");
+        unused (r.time.mode == TimeMode::ratio && r.time.targetBpm.has_value(), "/time/target_bpm");
+        if (! r.time.slicePoints) v.error ("/time/slice_points", "slices need slice_points");
+        else
+        {
+            const auto& p = *r.time.slicePoints;
+            if (p.size() < 2) v.error ("/time/slice_points", "has " + std::to_string (p.size()) + " points; the region start and at least one marker are needed");
+            else if (p.size() > maxSlicePoints) v.error ("/time/slice_points", "has " + std::to_string (p.size()) + " points; at most " + std::to_string (maxSlicePoints) + " are allowed");
+            else if (p[0] != reg.startFrame)
+                v.error ("/time/slice_points/0", "the first slice point (" + std::to_string (p[0]) + ") must be the region start (" + std::to_string (reg.startFrame)
+                                                 + "); the crop was changed after the slices were set");
+            for (std::size_t i = 1; i < p.size() && p.size() <= maxSlicePoints; ++i)
+                if (p[i] <= p[i - 1] || p[i] >= reg.endFrame)
+                {
+                    v.error ("/time/slice_points/" + std::to_string (i), p[i] == p[i - 1] ? "is the same frame as the point before it"
+                                                                         : p[i] < p[i - 1] ? "is before the point in front of it" : "is not inside the region");
+                    break;
+                }
+        }
+    }
     std::set<std::string> ids;
     for (std::size_t i = 0; i < r.effects.size(); ++i)
         if (! ids.insert (r.effects[i].id).second) v.error ("/effects/" + std::to_string (i) + "/id", "duplicate stage id " + r.effects[i].id);

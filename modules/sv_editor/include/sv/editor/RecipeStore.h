@@ -40,9 +40,12 @@ struct RecipeVersion
 class RecipeStore
 {
 public:
-    explicit RecipeStore (db::Database& database) : db (database) {}
+    /** schema11: whether recipes of schema 1.1 may be stored (ADR-0041). The app never passes it: recipe::writeSchema11
+        decides, and it is off. Tests pass true, for libraries of their own. Reading is not affected. */
+    explicit RecipeStore (db::Database& database, bool schema11Allowed = recipe::writeSchema11) : db (database), schema11 (schema11Allowed) {}
 
-    /** The recipe's row id, inserted when its hash is new. Refuses an invalid recipe. */
+    /** The recipe's row id, inserted when its hash is new. Refuses an invalid recipe, and one of schema 1.1
+        unless allowed (recipe_version_off). */
     Result<std::int64_t> put (const recipe::Recipe&);
     /** A stored recipe, parsed (strictly, as any recipe file). */
     Result<recipe::Recipe> recipe (std::int64_t recipeId);
@@ -63,6 +66,7 @@ public:
 
 private:
     db::Database& db;
+    bool schema11;
 };
 
 } // namespace sv::editor

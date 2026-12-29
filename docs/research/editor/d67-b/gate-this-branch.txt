@@ -1,0 +1,77 @@
+=== open: exit 0
+    edit Kick quieter                          done     (virtual sample, version 1)
+    edit Think plain                           done     (virtual sample, version 1)
+    edit Think 10 then 11                      done     (virtual sample, version 2)
+    edit Think 11 then 10                      done     (virtual sample, version 2)
+    edit Amen at 140                           done     (virtual sample, version 1)
+    edit Funky chopped                         done     (virtual sample, version 1)
+    edit Funky chopped S01                     done     (virtual sample, version 1)
+    edit Funky chopped S02                     done     (virtual sample, version 2)
+    edit Funky chopped S03                     done     (virtual sample, version 1)
+    edit Reese fitted                          done     (virtual sample, version 1)
+    original Kick_01.wav                       done     (new virtual sample, not saved)
+    original Reese_F.wav                       done     (new virtual sample, not saved)
+    original Amen_170.wav                      done     (new virtual sample, not saved)
+    original Funky_165.wav                     done     (new virtual sample, not saved)
+    original Think_136.wav                     done     (new virtual sample, not saved)
+    rows: no difference
+=== original: exit 0
+    save another edit beside it                done     
+    save as variation                          done     
+    rows: new edits: "Saved by the old build" (1.0.0), "Variation by the old build" (1.0.0)
+=== versions: exit 0
+    open version 2                             done     
+    open version 1                             done     
+    save                                       REFUSED  Break to tempo by slices is not switched on in this version, so the edit is not saved
+    rows: no difference
+=== copy: exit 0
+    copy Amen at 140                           REFUSED  Break to tempo by slices is not switched on in this version, so the edit is not saved
+    copy Think plain                           done     
+    duplicate the folder Breaks                REFUSED  Break to tempo by slices is not switched on in this version, so the edit is not saved
+    rows: new edits: "Think plain" (1.0.0)
+=== export: exit 0
+    export Kick quieter                        done     renders 1
+    export Think plain                         done     renders 1
+    export Think 10 then 11                    REFUSED  1 reasons, first: 'Think 10 then 11': time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export Think 11 then 10                    done     renders 1
+    export Amen at 140                         REFUSED  1 reasons, first: 'Amen at 140': time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export Funky chopped                       done     renders 1
+    export Funky chopped S01                   done     renders 1
+    export Funky chopped S02                   REFUSED  1 reasons, first: 'Funky chopped S02': time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export Funky chopped S03                   done     renders 1
+    export Reese fitted                        REFUSED  1 reasons, first: 'Reese fitted': time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export all edits together                  REFUSED  4 reasons, first: 'Think 10 then 11': time stretching (stage 5b) is not implemented in renderer 0.3.0
+    rows: no difference
+    written: Funky chopped/Funky chopped.wav 157750f4d5f8, Funky chopped S01/Funky chopped S01.wav 84c7a663cfae, Funky chopped S03/Funky chopped S03.wav 8ab38db9e9ed, Kick quieter/Kick quieter.wav b79966e0734d, Think 11 then 10/Think 11 then 10.wav a733f68ac9c7, Think plain/Think plain.wav 751841338b54
+=== collection: exit 0
+    export the collection                      done     
+    read it back                               done     9 recipes
+    plan its import                            done     10 edits matched, 0 not
+    import it                                  done     11 items
+    rows: no difference
+=== backup: exit 0
+    remove a folder and restore the backup     done     11 items, 0 not found
+    rows: no difference
+=== undo: exit 0
+    after undo: 6 edits not in Recently deleted, 4 recipes of 1.1
+    undo and redo                              done     13 undone, 13 redone
+    rows: no difference
+=== rows: exit 0
+    Breaks: Think_136                          done     
+    Breaks: Think plain                        done     Gain −2.0 dB
+    Breaks: Think 10 then 11                   REFUSED  Time stretchedtime stretching (stage 5b) is not implemented in renderer 0.3.0
+    Breaks: Think 11 then 10                   done     Gain −5.0 dB
+    Breaks: Amen at 140                        REFUSED  Time stretchedtime stretching (stage 5b) is not implemented in renderer 0.3.0
+    Breaks: Reese fitted                       REFUSED  Time stretchedtime stretching (stage 5b) is not implemented in renderer 0.3.0
+    Drums: Kick quieter                        done     Gain −3.0 dB
+    Drums: Amen at 140                         REFUSED  Time stretchedtime stretching (stage 5b) is not implemented in renderer 0.3.0
+    rows: no difference
+=== trash: exit 0
+    move a 1.1 edit to Recently deleted        done     
+    undo that                                  done     
+    rows: no difference
+=== slices: exit 0
+    no slice is taken for moved                done     
+    rows: no difference
+
+this: 11 steps, 0 unsafe

@@ -1,0 +1,396 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://twistedgenetics.co.uk/schemas/sonic-vault/recipe-1.0.0.json",
+  "title": "Sonic Vault processing recipe",
+  "description": "Everything needed to reproduce an edited (virtual) sample deterministically from its source audio. Phase 0 proposal, schema version 1.0.0. Semantic rules that JSON Schema cannot express (pitch consistency, frame ranges, unique stage ids) are listed in docs/phase-0/09-processing-recipe-spec.md and enforced by tools/phase0/check_schemas.py and later by sv_recipe.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "schema_version", "engine", "source", "region", "channels", "pitch", "time", "effects", "loop", "envelope", "level"],
+  "properties": {
+    "format": { "const": "tg.sonicvault.recipe" },
+    "schema_version": { "type": "string", "pattern": "^1\\.[0-9]+\\.[0-9]+$" },
+
+    "engine": {
+      "description": "Renderer and algorithm versions the recipe was authored with. Rendering with other versions must either be bit-compatible or warn.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["render_version", "algorithms"],
+      "properties": {
+        "render_version": { "$ref": "#/$defs/semver" },
+        "algorithms": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["resampler"],
+          "properties": {
+            "resampler": { "$ref": "#/$defs/algorithm_id" },
+            "stretcher": { "$ref": "#/$defs/algorithm_id" },
+            "fft": { "$ref": "#/$defs/algorithm_id" }
+          }
+        }
+      }
+    },
+
+    "source": {
+      "description": "The original sample this recipe applies to. The renderer refuses to render if the decoded audio no longer matches audio_hash (unless the user re-links and confirms).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sample_uuid", "audio_hash", "sample_rate", "channels", "frames"],
+      "properties": {
+        "sample_uuid": { "$ref": "#/$defs/uuid" },
+        "audio_hash": { "type": "string", "pattern": "^xxh3-128:[0-9a-f]{32}$" },
+        "sample_rate": { "type": "integer", "minimum": 1000, "maximum": 768000 },
+        "channels": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "frames": { "type": "integer", "minimum": 1 }
+      }
+    },
+
+    "region": {
+      "description": "Stage 2. Part of the source used, in SOURCE frames; end is exclusive. 'Remove leading/trailing silence' in the editor sets these values.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start_frame", "end_frame", "reverse"],
+      "properties": {
+        "start_frame": { "type": "integer", "minimum": 0 },
+        "end_frame": { "type": "integer", "minimum": 1 },
+        "reverse": { "type": "boolean", "description": "Stage 4: play the region backwards." },
+        "dc_remove": { "type": "boolean", "default": false, "description": "Stage 3: subtract per-channel DC (high-pass at 5 Hz, zero-phase in offline render)." }
+      }
+    },
+
+    "channels": {
+      "description": "Stage 3b. Input channel configuration before processing.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": { "enum": ["preserve", "mono_sum", "left", "right", "swap", "mid", "side", "mono_to_stereo"] },
+        "invert_polarity": {
+          "type": "array", "items": { "type": "boolean" }, "maxItems": 8,
+          "description": "Per output channel; empty or absent = no inversion."
+        }
+      }
+    },
+
+    "pitch": {
+      "description": "Stage 5a. The seven pitch quantities of spec §14: detected pitch is analysis data (not here); root_note = assigned root; the auditioned MIDI note is never stored implicitly; transpose_semitones + fine_cents are the ONLY values the renderer uses; target_note is the captured pitch, kept for display and must equal root_note + transpose when both notes are present; final pitch is derived.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "transpose_semitones", "fine_cents"],
+      "properties": {
+        "root_note": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["midi", "source"],
+          "properties": {
+            "midi": { "$ref": "#/$defs/midi_note" },
+            "source": { "enum": ["detected", "embedded", "filename", "user"] }
+          }
+        },
+        "target_note": { "oneOf": [{ "$ref": "#/$defs/midi_note" }, { "type": "null" }] },
+        "transpose_semitones": { "type": "integer", "minimum": -48, "maximum": 48 },
+        "fine_cents": { "type": "number", "minimum": -100, "maximum": 100 },
+        "mode": {
+          "enum": ["repitch", "shift", "shift_formant"],
+          "description": "repitch = sampler-style, duration scales by 1/ratio; shift = pitch shift preserving duration; shift_formant = shift with formant preservation."
+        }
+      }
+    },
+
+    "time": {
+      "description": "Stage 5b. Time stretching independent of pitch. Final duration = region length x (1/pitch_ratio if pitch.mode = repitch) x time ratio. For bpm_sync the renderer derives the ratio so that the result matches target_bpm after any repitch.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": { "enum": ["none", "ratio", "bpm_sync", "fit_frames"] },
+        "ratio": { "type": "number", "exclusiveMinimum": 0.05, "maximum": 20, "description": "output length / input length (mode = ratio)" },
+        "source_bpm": { "type": "number", "minimum": 20, "maximum": 999 },
+        "target_bpm": { "type": "number", "minimum": 20, "maximum": 999 },
+        "target_frames": { "type": "integer", "minimum": 1, "description": "mode = fit_frames, at the source sample rate" },
+        "algorithm": { "enum": ["transparent", "akai_classic", "akai_revised", "akai_hard", "akaizer"], "default": "transparent" },
+        "transient_preserve": { "type": "boolean", "default": true },
+        "akai": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cycle_length": { "type": "integer", "minimum": 20, "maximum": 2000 },
+            "cycle_freq": { "type": "integer", "minimum": 0, "maximum": 2050, "description": "0 = linked to cycle length" }
+          }
+        }
+      }
+    },
+
+    "effects": {
+      "description": "Stage 6. Ordered, reorderable, individually bypassable processing chain.",
+      "type": "array",
+      "maxItems": 32,
+      "items": { "$ref": "#/$defs/effect" }
+    },
+
+    "loop": {
+      "description": "Stage 7. Loop points in SOURCE frames (inside the region); the renderer maps them through reverse/pitch/time to output frames for smpl/acid chunks. The crossfade is baked into the rendered audio.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "start_frame": { "type": "integer", "minimum": 0 },
+        "end_frame": { "type": "integer", "minimum": 1 },
+        "mode": { "enum": ["forward", "ping_pong"], "default": "forward" },
+        "crossfade_frames": { "type": "integer", "minimum": 0 },
+        "crossfade_curve": { "$ref": "#/$defs/curve" }
+      }
+    },
+
+    "envelope": {
+      "description": "Stage 8. Fades (in output frames, applied after pitch/time) and an optional amplitude envelope.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fade_in", "fade_out"],
+      "properties": {
+        "fade_in": { "$ref": "#/$defs/fade" },
+        "fade_out": { "$ref": "#/$defs/fade" },
+        "amp": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["attack_ms", "hold_ms", "decay_ms", "sustain", "release_ms"],
+          "properties": {
+            "attack_ms": { "type": "number", "minimum": 0, "maximum": 60000 },
+            "hold_ms": { "type": "number", "minimum": 0, "maximum": 60000 },
+            "decay_ms": { "type": "number", "minimum": 0, "maximum": 60000 },
+            "sustain": { "type": "number", "minimum": 0, "maximum": 1 },
+            "release_ms": { "type": "number", "minimum": 0, "maximum": 60000 },
+            "note_length_ms": { "type": "number", "minimum": 0, "description": "When set, release starts here (rendered gate length)." }
+          }
+        }
+      }
+    },
+
+    "level": {
+      "description": "Stage 9-10. Gain then optional normalisation (last stage before export conversion).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gain_db", "normalise"],
+      "properties": {
+        "gain_db": { "type": "number", "minimum": -96, "maximum": 48 },
+        "normalise": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode"],
+          "properties": {
+            "mode": { "enum": ["none", "peak", "true_peak", "loudness"] },
+            "target": { "type": "number", "minimum": -70, "maximum": 0, "description": "dBFS (peak), dBTP (true_peak) or LUFS (loudness)" },
+            "ceiling_dbtp": { "type": "number", "minimum": -20, "maximum": 0 }
+          }
+        }
+      }
+    },
+
+    "metadata_out": {
+      "description": "Optional values written into exported files (root note, loop points are added automatically). Not used for rendering.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "write_root_note": { "type": "boolean", "default": true },
+        "write_loop_points": { "type": "boolean", "default": true },
+        "write_tempo": { "type": "boolean", "default": true }
+      }
+    }
+  },
+
+  "$defs": {
+    "semver": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.]+)?$" },
+    "uuid": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+    "algorithm_id": { "type": "string", "pattern": "^[a-z0-9_.-]+/[0-9]+(\\.[0-9]+)*$" },
+    "midi_note": { "type": "integer", "minimum": 0, "maximum": 127 },
+    "curve": { "enum": ["linear", "equal_power", "exponential", "logarithmic", "s_curve"] },
+    "fade": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["frames", "curve"],
+      "properties": {
+        "frames": { "type": "integer", "minimum": 0 },
+        "curve": { "$ref": "#/$defs/curve" },
+        "shape": { "type": "number", "minimum": -1, "maximum": 1, "default": 0, "description": "Curve tension for exponential/logarithmic." }
+      }
+    },
+    "oversampling": { "enum": [1, 2, 4, 8] },
+    "stage_common": {
+      "type": "object",
+      "required": ["id", "type", "bypass", "algorithm", "params"],
+      "properties": {
+        "id": { "$ref": "#/$defs/uuid" },
+        "bypass": { "type": "boolean" },
+        "algorithm": { "$ref": "#/$defs/algorithm_id" },
+        "label": { "type": "string", "maxLength": 64 }
+      }
+    },
+    "effect": {
+      "oneOf": [
+        { "$ref": "#/$defs/fx_filter" },
+        { "$ref": "#/$defs/fx_eq" },
+        { "$ref": "#/$defs/fx_compressor" },
+        { "$ref": "#/$defs/fx_saturation" },
+        { "$ref": "#/$defs/fx_soft_clip" },
+        { "$ref": "#/$defs/fx_transient" },
+        { "$ref": "#/$defs/fx_stereo_width" },
+        { "$ref": "#/$defs/fx_vintage_sampler" }
+      ]
+    },
+    "fx_filter": {
+      "allOf": [{ "$ref": "#/$defs/stage_common" }],
+      "properties": {
+        "id": true, "bypass": true, "algorithm": true, "label": true,
+        "type": { "const": "filter" },
+        "params": {
+          "type": "object", "additionalProperties": false,
+          "required": ["shape", "cutoff_hz", "resonance", "slope_db_oct"],
+          "properties": {
+            "shape": { "enum": ["highpass", "lowpass", "bandpass", "notch"] },
+            "cutoff_hz": { "type": "number", "minimum": 10, "maximum": 30000 },
+            "resonance": { "type": "number", "minimum": 0, "maximum": 1 },
+            "slope_db_oct": { "enum": [6, 12, 18, 24, 36, 48] }
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "fx_eq": {
+      "allOf": [{ "$ref": "#/$defs/stage_common" }],
+      "properties": {
+        "id": true, "bypass": true, "algorithm": true, "label": true,
+        "type": { "const": "eq" },
+        "params": {
+          "type": "object", "additionalProperties": false,
+          "required": ["bands"],
+          "properties": {
+            "phase": { "enum": ["minimum", "linear"], "default": "minimum" },
+            "bands": {
+              "type": "array", "maxItems": 8,
+              "items": {
+                "type": "object", "additionalProperties": false,
+                "required": ["kind", "freq_hz", "gain_db", "q"],
+                "properties": {
+                  "kind": { "enum": ["peak", "low_shelf", "high_shelf", "highpass", "lowpass"] },
+                  "freq_hz": { "type": "number", "minimum": 10, "maximum": 30000 },
+                  "gain_db": { "type": "number", "minimum": -36, "maximum": 36 },
+                  "q": { "type": "number", "minimum": 0.05, "maximum": 40 }
+                }
+              }
+            }
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "fx_compressor": {
+      "allOf": [{ "$ref": "#/$defs/stage_common" }],
+      "properties": {
+        "id": true, "bypass": true, "algorithm": true, "label": true,
+        "type": { "const": "compressor" },
+        "params": {
+          "type": "object", "additionalProperties": false,
+          "required": ["threshold_db", "ratio", "attack_ms", "release_ms", "knee_db", "makeup_db"],
+          "properties": {
+            "threshold_db": { "type": "number", "minimum": -80, "maximum": 0 },
+            "ratio": { "type": "number", "minimum": 1, "maximum": 100 },
+            "attack_ms": { "type": "number", "minimum": 0, "maximum": 500 },
+            "release_ms": { "type": "number", "minimum": 1, "maximum": 5000 },
+            "knee_db": { "type": "number", "minimum": 0, "maximum": 24 },
+            "makeup_db": { "type": "number", "minimum": -24, "maximum": 48 },
+            "detector": { "enum": ["peak", "rms"], "default": "peak" },
+            "stereo_link": { "type": "boolean", "default": true },
+            "lookahead_ms": { "type": "number", "minimum": 0, "maximum": 20, "default": 0 }
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "fx_saturation": {
+      "allOf": [{ "$ref": "#/$defs/stage_common" }],
+      "properties": {
+        "id": true, "bypass": true, "algorithm": true, "label": true,
+        "type": { "const": "saturation" },
+        "params": {
+          "type": "object", "additionalProperties": false,
+          "required": ["model", "drive_db", "mix", "output_db", "oversampling"],
+          "properties": {
+            "model": { "enum": ["tanh", "tape", "tube", "diode", "fold"] },
+            "drive_db": { "type": "number", "minimum": 0, "maximum": 48 },
+            "mix": { "type": "number", "minimum": 0, "maximum": 1 },
+            "output_db": { "type": "number", "minimum": -48, "maximum": 12 },
+            "oversampling": { "$ref": "#/$defs/oversampling" }
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "fx_soft_clip": {
+      "allOf": [{ "$ref": "#/$defs/stage_common" }],
+      "properties": {
+        "id": true, "bypass": true, "algorithm": true, "label": true,
+        "type": { "const": "soft_clip" },
+        "params": {
+          "type": "object", "additionalProperties": false,
+          "required": ["ceiling_dbfs", "knee", "oversampling"],
+          "properties": {
+            "ceiling_dbfs": { "type": "number", "minimum": -24, "maximum": 0 },
+            "knee": { "type": "number", "minimum": 0, "maximum": 1 },
+            "oversampling": { "$ref": "#/$defs/oversampling" }
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "fx_transient": {
+      "allOf": [{ "$ref": "#/$defs/stage_common" }],
+      "properties": {
+        "id": true, "bypass": true, "algorithm": true, "label": true,
+        "type": { "const": "transient_shaper" },
+        "params": {
+          "type": "object", "additionalProperties": false,
+          "required": ["attack_db", "sustain_db"],
+          "properties": {
+            "attack_db": { "type": "number", "minimum": -24, "maximum": 24 },
+            "sustain_db": { "type": "number", "minimum": -24, "maximum": 24 },
+            "speed": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.5 }
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "fx_stereo_width": {
+      "allOf": [{ "$ref": "#/$defs/stage_common" }],
+      "properties": {
+        "id": true, "bypass": true, "algorithm": true, "label": true,
+        "type": { "const": "stereo_width" },
+        "params": {
+          "type": "object", "additionalProperties": false,
+          "required": ["width"],
+          "properties": {
+            "width": { "type": "number", "minimum": 0, "maximum": 2, "description": "0 = mono, 1 = unchanged, 2 = double side level" },
+            "bass_mono_hz": { "type": "number", "minimum": 0, "maximum": 500, "default": 0 }
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "fx_vintage_sampler": {
+      "allOf": [{ "$ref": "#/$defs/stage_common" }],
+      "properties": {
+        "id": true, "bypass": true, "algorithm": true, "label": true,
+        "type": { "const": "vintage_sampler" },
+        "params": {
+          "type": "object", "additionalProperties": false,
+          "required": ["machine", "drive", "mix"],
+          "properties": {
+            "machine": { "enum": ["sp1200", "mpc60", "s950", "s1000", "amiga"] },
+            "drive": { "type": "number", "minimum": 0, "maximum": 1 },
+            "mix": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    }
+  }
+}

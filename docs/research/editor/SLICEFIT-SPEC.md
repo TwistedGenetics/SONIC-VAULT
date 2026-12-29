@@ -96,7 +96,7 @@ All at the stage itself, on its input and output in binary64, before any other e
 
 | # | Measurement |
 |---|---|
-| B1 | `N` against an independent Python calculation in exact fractions, for ratios 0.5, 0.8, 0.9, 1, 1.1, 1.25, 2 and tempo pairs, at 44.1, 48 and 96 kHz |
+| B1 | `N` against an independent Python calculation (*), for ratios 0.5, 0.8, 0.9, 1, 1.1, 1.25, 2 and tempo pairs, at 44.1, 48 and 96 kHz |
 | B2 | the first frames of every slice found at `o_i`, compared bit by bit |
 | B3 | every slice compared bit by bit up to its fade or the end of its material |
 | B4 | whole output compared bit by bit at ratio 1, both tails |
@@ -104,6 +104,10 @@ All at the stage itself, on its input and output in binary64, before any other e
 | B6 | the last frame of every fade is 0; at every turning frame both steps are compared with the largest step in that slice |
 | B7 | two runs compared; identical channels; a channel alone and in a pair; a hash printed for other platforms |
 | B8 | 100 random marker sets: positions, and guard frames with a marked value (NaN) around the region and in the other slices |
+
+(*) Corrected on 29 December, after the first run: this row said "in exact fractions", which contradicts section 1. The double nearest to 1.1 is a little
+more than 1.1, so an exact product with it turns a true half (47,560.5) into 47,561, where section 1 and decimal arithmetic give 47,560. 9 of 2,028 places
+differed, each by 1 frame, all at such a half. The reference now uses the product of section 1. The rule and the C++ code were not changed.
 
 An independent Python reference is written from this text, not from the C++ code.
 
