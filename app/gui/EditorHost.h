@@ -130,7 +130,7 @@ public:
     /** Before quitting: asks each editor with unsaved changes in turn (askToSave); `done (true)` when every
         one may close, `done (false)` at the first Cancel (rule 4: the user's work wins). D-63: each editor is looked at again after every
         answer, against the library as it is then; none is asked twice. */
-    static void confirmQuit (std::vector<juce::Component::SafePointer<EditorHost>> editors, std::function<void (bool quit)> done);
+    static void confirmQuit (std::vector<juce::Component::SafePointer<EditorHost>> editors, std::function<void (bool quit)> done, AppModel* quitting = nullptr);
 
     std::int64_t sampleId() const { return doc->source().sampleId; }
     /** The virtual sample this window was asked to open (a virtual row of a saved order, doc 10), or nothing
@@ -282,11 +282,12 @@ private:
     bool spaceHeld = false;
     std::int64_t versionSeen = 0;        // the newest version of this edited sample when this window opened or saved it, or opened a version from the list
     std::int64_t newestVersion() const;  // in the library now; 0: none, or it cannot be read
-    /** SV-ENG-047: slice markers that this window showed and that Undo in the main window (or another change there) has taken away since. The window
-        follows the library, but Redo does not outlive the app: Close and Quit ask until they are back, or the person saves without them. */
-    std::vector<editor::SliceMarker> takenBack;
-    bool slicesTakenBack() const;        // as the library is now
-    bool putSlicesBack();                // into the editor, not saved yet
+    /** SV-ENG-047: Undo in the main window took saved slices of this edited sample back, and Redo can bring them back until the app quits. */
+    std::optional<virt::UndoneSlices> undoneHere() const;
+    /** This window differs from the library by exactly those slices and by nothing else: it has not followed the Undo yet. */
+    bool onlyUndone() const;
+    bool undoneTold = false;             // the window has said so
+    void askAboutUndone (std::function<void (bool proceed)> then);          // closing this editor, the app goes on
     bool markersElsewhere = false;       // its stored markers were changed in the main window while it has unsaved ones of its own
     void askAboutNewer (std::function<void (int choice)> then);      // 0 Cancel, 1 as the newest version, 2 as a new sample
     void saveChosen (int choice, std::function<void (bool)> then);
@@ -312,7 +313,7 @@ private:
     editor::InLibrary ownInLibrary() const;      // this window's edited sample against what the window shows
     void takeSavedState();               // the session's "saved" is the library's: another version, or none
     void holdEdit();                     // before a question: what is shown stays, also markers whose saving was undone
-    static void askEach (std::vector<std::pair<juce::Component::SafePointer<EditorHost>, bool>> editors, std::function<void (bool)> done);   // second: asked already
+    static void askEach (std::vector<std::pair<juce::Component::SafePointer<EditorHost>, bool>> editors, std::function<void (bool)> done, bool quitting);   // second: asked already
     void leaveDock();                    // out of the main window, not shown anywhere yet
     std::vector<std::int64_t> markerFrames() const;
     EditorDock dock;

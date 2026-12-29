@@ -9,6 +9,7 @@
 #include "sv/platform/Platform.h"
 #include "sv/recipe/RecipeIO.h"
 #include <algorithm>
+#include <set>
 #include <cmath>
 #include <cstdio>
 
@@ -1016,7 +1017,6 @@ bool sameStored (const std::vector<virt::SliceMarker>& a, const std::vector<virt
 void EditorHost::loadSlices()
 {
     markersElsewhere = false;
-    takenBack.clear();
     storedStart.reset();
     lastStored.clear();
     if (! doc->virtualSample()) return;   // a new virtual sample: nothing stored yet
@@ -1057,12 +1057,10 @@ void EditorHost::refreshSliceLinks()
     {
         // the library's markers changed under the editor (Edit > Undo or Redo of a marker save in the main
         // window): the editor reads them again, so a later Save does not store the earlier set back
-        auto shown = takenBack.empty() ? session.sliceMarkers() : takenBack;       // the most there was, also over several steps
-        const bool told = ! takenBack.empty();
         loadSlices();
-        takenBack = std::move (shown);
-        if (! slicesTakenBack()) takenBack.clear();
-        else if (! told) window.showHint ("Undo in the main window took slices away here. Redo brings them back until you quit.");
+        const bool undone = undoneHere().has_value();
+        if (undone && ! std::exchange (undoneTold, true)) window.showHint ("Undo in the main window took slices away here. Redo brings them back until you quit.");
+        undoneTold = undone;
         binding->refresh();
         showIdentity();
         return;
@@ -1659,32 +1657,18 @@ bool EditorHost::shouldDropFilesWhenDraggedExternally (const juce::DragAndDropTa
 void EditorHost::closeButtonPressed()
 {
     juce::Component::SafePointer<EditorHost> safe (this);
-    askToSave ([safe] (bool proceed)
+    askToSave ([safe] (bool saved)
     {
-        if (proceed && safe != nullptr && safe->onClosed) safe->onClosed (safe.getComponent());
+        if (! saved || safe == nullptr) return;
+        safe->askAboutUndone ([safe] (bool proceed) { if (proceed && safe != nullptr && safe->onClosed) safe->onClosed (safe.getComponent()); });
     });
 }
 
 void EditorHost::askToSave (std::function<void (bool)> then)
 {
-    const bool edited = unsaved();
+    if (! unsaved()) { then (true); return; }
+    if (onlyUndone()) { holdEdit(); then (true); return; }       // the question about undone slices follows (closing: askAboutUndone)
     juce::Component::SafePointer<EditorHost> safe (this);
-    if (! edited && slicesTakenBack())
-    {
-        auto* q = new juce::AlertWindow ("Save changes?", juce::String::fromUTF8 (("Undo in the main window took slices away from \u201c" + doc->name()
-                                         + "\u201d. After you quit, Redo cannot bring them back. Save puts them back.").c_str()), juce::MessageBoxIconType::QuestionIcon, &window);
-        q->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
-        q->addButton ("Don't Save", 2);
-        q->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-        q->enterModalState (true, juce::ModalCallbackFunction::create ([safe, then] (int result)
-        {
-            if (result == 0) { then (false); return; }
-            if (result == 1 && safe != nullptr) { if (safe->putSlicesBack()) safe->save (then); else then (false); return; }
-            then (true);
-        }), true);
-        return;
-    }
-    if (! edited) { then (true); return; }
     holdEdit();
     showIdentity();
     const bool newer = newerElsewhere();
@@ -1703,50 +1687,121 @@ void EditorHost::askToSave (std::function<void (bool)> then)
     }), true);
 }
 
-void EditorHost::confirmQuit (std::vector<juce::Component::SafePointer<EditorHost>> editors, std::function<void (bool)> done)
+namespace { void askBeforeRedoIsLost (AppModel&, const std::set<std::int64_t>& answered, std::function<void (bool)>); }
+
+void EditorHost::confirmQuit (std::vector<juce::Component::SafePointer<EditorHost>> editors, std::function<void (bool)> done, AppModel* quitting)
 {
     std::vector<std::pair<juce::Component::SafePointer<EditorHost>, bool>> all;
     for (auto& e : editors) all.emplace_back (e, false);
-    askEach (std::move (all), std::move (done));
+    if (quitting != nullptr)
+        done = [quitting, editors, done] (bool proceed)
+        {
+            if (! proceed) { done (false); return; }
+            // An editor that still holds the slices has just been asked about them, as an edit that is not saved
+            std::set<std::int64_t> answered;
+            for (const auto& u : quitting->undoneSlices())
+                for (const auto& e : editors)
+                    if (e != nullptr && e->onlyUndone()) e->holdEdit();        // Cancel must not lose what the window shows
+                    else if (e != nullptr && e->doc->virtualSample() && e->doc->virtualSample()->id == u.virtualId)
+                    {
+                        auto& session = e->doc->controller().session();
+                        const auto start = session.recipe().region.startFrame;
+                        const auto holds = [&] (const auto& m) { return m.startFrame == start || std::any_of (session.sliceMarkers().begin(), session.sliceMarkers().end(), [&] (const auto& h) { return h.frame == m.startFrame; }); };
+                        if (! session.sliceMarkers().empty() && std::all_of (u.markers.begin(), u.markers.end(), holds)) answered.insert (u.virtualId);
+                    }
+            askBeforeRedoIsLost (*quitting, answered, done);
+        };
+    askEach (std::move (all), std::move (done), quitting != nullptr);
 }
 
-void EditorHost::askEach (std::vector<std::pair<juce::Component::SafePointer<EditorHost>, bool>> editors, std::function<void (bool)> done)
+void EditorHost::askEach (std::vector<std::pair<juce::Component::SafePointer<EditorHost>, bool>> editors, std::function<void (bool)> done, bool quitting)
 {
     // From the first again after every answer: while a question was open, or by its answer, another editor's edit may have come to be not saved.
-    const auto next = std::find_if (editors.begin(), editors.end(), [] (const auto& e) { return ! e.second && e.first != nullptr && (e.first->unsaved() || e.first->slicesTakenBack()); });
+    const auto next = std::find_if (editors.begin(), editors.end(), [quitting] (const auto& e) { return ! e.second && e.first != nullptr && e.first->unsaved() && ! (quitting && e.first->onlyUndone()); });
     if (next == editors.end()) { done (true); return; }
     next->second = true;
     auto* e = next->first.getComponent();
-    if (e->unsaved()) e->holdEdit();     // before the window comes forward and reads the markers again
+    e->holdEdit();                       // before the window comes forward and reads the markers again
     e->bringForward();
-    e->askToSave ([editors, done] (bool proceed)
+    e->askToSave ([editors, done, quitting] (bool proceed)
     {
         if (! proceed) { done (false); return; }
-        askEach (editors, done);
+        askEach (editors, done, quitting);
     });
 }
 
-bool EditorHost::slicesTakenBack() const
+std::optional<virt::UndoneSlices> EditorHost::undoneHere() const
 {
-    if (takenBack.empty() || ! doc->virtualSample()) return false;
-    const auto now = virt::sliceMarkers (model.database(), doc->virtualSample()->id);
-    if (! now) return true;              // cannot be read: not taken for being back
-    return std::any_of (takenBack.begin(), takenBack.end(), [&] (const auto& t) { return std::none_of (now->begin(), now->end(), [&] (const auto& m) { return m.startFrame == t.frame; }); });
+    if (! doc->virtualSample()) return std::nullopt;
+    for (auto& u : model.undoneSlices()) if (u.virtualId == doc->virtualSample()->id) return u;
+    return std::nullopt;
 }
 
-bool EditorHost::putSlicesBack()
+bool EditorHost::onlyUndone() const
 {
-    auto back = takenBack;
-    for (auto& m : back) m.sliceId.reset();          // a slice made from it may be gone too; the library's own links are read below
-    if (auto r = doc->controller().session().loadSliceMarkers (std::move (back)); ! r.ok())
+    if (ownInLibrary().state != editor::InLibrary::State::otherMarkers) return false;
+    const auto undone = undoneHere();
+    if (! undone) return false;
+    const auto& session = doc->controller().session();
+    std::set<std::int64_t> here, there;
+    for (const auto& m : session.sliceMarkers()) here.insert (m.frame);
+    for (const auto& m : undone->markers) if (m.startFrame != session.recipe().region.startFrame) there.insert (m.startFrame);
+    here.erase (session.recipe().region.startFrame);
+    return ! here.empty() && here == there;
+}
+
+namespace {
+juce::String slicesOf (std::size_t n) { return juce::String (n) + (n == 1 ? " slice marker" : " slice markers"); }
+
+/** The question of Review 08, section 6. 1: restore, 2: keep Undo, 0: Cancel. */
+void askAboutSlices (juce::Component* over, const juce::String& text, const juce::String& restore, const juce::String& keep, std::function<void (int)> then)
+{
+    auto* q = new juce::AlertWindow ("Undone slices", text, juce::MessageBoxIconType::QuestionIcon, over);
+    q->setDescription (text);              // for screen readers, and for the self-test
+    q->addButton (restore, 1, juce::KeyPress (juce::KeyPress::returnKey));
+    q->addButton (keep, 2);
+    q->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    q->enterModalState (true, juce::ModalCallbackFunction::create (std::move (then)), true);
+}
+
+void sayNotRestored (juce::Component* over, const std::string& why)
+{
+    auto* w = new juce::AlertWindow ("The slices were not restored", juce::String::fromUTF8 ((why + "\n\nNothing was changed, and SONIC-VAULT stays open.").c_str()), juce::MessageBoxIconType::WarningIcon, over);
+    w->addButton ("OK", 0, juce::KeyPress (juce::KeyPress::returnKey), juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, nullptr, true);
+}
+
+/** Quit: Redo does not outlive the app. `answered`: samples whose own question already was about these slices. */
+void askBeforeRedoIsLost (AppModel& model, const std::set<std::int64_t>& answered, std::function<void (bool)> done)
+{
+    auto lost = model.undoneSlices();
+    std::erase_if (lost, [&] (const auto& u) { return answered.count (u.virtualId) > 0; });
+    if (lost.empty()) { done (true); return; }
+    juce::String text = "You have undone previously saved slice markers. After quitting SONIC-VAULT, Redo cannot bring them back.\n";
+    for (std::size_t i = 0; i < lost.size() && i < 5; ++i) text << "\n" << juce::String::fromUTF8 (("\u201c" + lost[i].name + "\u201d: ").c_str()) << slicesOf (lost[i].missing);
+    if (lost.size() > 5) text << "\nand " << juce::String (lost.size() - 5) << " more";
+    auto* over = juce::TopLevelWindow::getActiveTopLevelWindow();
+    askAboutSlices (over, text, "Restore slices and quit", "Quit keeping Undo", [&model, done, safe = juce::Component::SafePointer<juce::Component> (over)] (int choice)
     {
-        failed ("Could not put the slices back", r.errors.empty() ? std::string ("refused") : r.errors[0].message);
-        return false;
-    }
-    holdEdit();                                      // against the library: not saved
-    binding->refresh();
-    showIdentity();
-    return true;
+        if (choice == 0) { done (false); return; }
+        if (choice == 1) if (const auto why = model.restoreUndoneSlices()) { sayNotRestored (safe.getComponent(), *why); done (false); return; }
+        done (true);
+    });
+}
+} // namespace
+
+void EditorHost::askAboutUndone (std::function<void (bool)> then)
+{
+    const auto undone = undoneHere();
+    if (! undone || ! undone->plainRedo) { then (true); return; }        // nothing is lost by closing: Redo and the question at Quit remain
+    askAboutSlices (&window, juce::String::fromUTF8 (("You have undone previously saved slice markers of \u201c" + doc->name() + "\u201d (").c_str()) + slicesOf (undone->missing)
+                             + "). Edit > Redo can bring them back until you quit SONIC-VAULT.",
+                    "Restore slices and close", "Close keeping Undo", [safe = juce::Component::SafePointer<EditorHost> (this), id = undone->virtualId, then] (int choice)
+    {
+        if (choice == 0 || safe == nullptr) { then (false); return; }
+        if (choice == 1) if (const auto why = safe->model.restoreUndoneSlices (id)) { sayNotRestored (safe.getComponent(), *why); then (false); return; }
+        then (true);
+    });
 }
 
 std::string EditorHost::unsavedText() const

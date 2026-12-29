@@ -125,7 +125,14 @@ private:
     bool covered = false;
     bool inFront() const;
     Setup setup;
-    juce::TextEditor field;
+    /** SV-ENG-046: takes no text from the moment another question lies over it. macOS gives typed text straight to the field that has the keyboard. */
+    struct Field final : juce::TextEditor
+    {
+        bool isTextInputActive() const override { return ! isCurrentlyBlockedByAnotherModalComponent() && juce::TextEditor::isTextInputActive(); }
+        void insertTextAtCaret (const juce::String& text) override { if (! isCurrentlyBlockedByAnotherModalComponent()) juce::TextEditor::insertTextAtCaret (text); }
+        bool keyPressed (const juce::KeyPress& k) override { return ! isCurrentlyBlockedByAnotherModalComponent() && juce::TextEditor::keyPressed (k); }
+    };
+    Field field;
     OrgButton cancel { "Cancel" }, confirm;
 };
 

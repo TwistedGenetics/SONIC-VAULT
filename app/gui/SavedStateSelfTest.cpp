@@ -171,10 +171,11 @@ struct SavedStateSelfTest::Impl
         auto a = std::make_shared<int> (-1);
         std::vector<juce::Component::SafePointer<EditorHost>> list;
         for (auto* e : open()) list.emplace_back (e);
-        EditorHost::confirmQuit (std::move (list), [a] (bool q) { *a = q ? 1 : 0; });
+        EditorHost::confirmQuit (std::move (list), [a] (bool q) { *a = q ? 1 : 0; }, m.get());
         return a;
     }
-    bool asks (const Answer& a) { return *a == -1 && question() != nullptr && question()->getName() == "Save changes?"; }
+    bool asks (const Answer& a) { return *a == -1 && question() != nullptr && (question()->getName() == "Save changes?" || question()->getName() == "Undone slices"); }
+    bool aboutUndone() { return question() != nullptr && question()->getName() == "Undone slices"; }
     bool quits (const Answer& a) { return *a == 1 && question() == nullptr; }
     /** A click on a button of the question. False when there is none. */
     bool press (const juce::String& text)
@@ -624,12 +625,12 @@ void SavedStateSelfTest::Impl::markers()
     quitAfter ("the saved markers undone, Quit at once", [&] { m->undo(); check (count() == 0, "(none in the library)"); before = stored(); }, true);
     pause (1300);
     on ([&] { check (held (*e) == edit && stored() == before, "Cancel keeps the markers in the editor, also a second later"); });
-    quitAfter ("and it still asks", {}, true, "Save");
-    on ([&] { check (held (*e) == edit && count() == 4, "Save writes them: " + std::to_string (count())); });
+    quitAfter ("and it still asks", {}, true, "Restore slices and quit");       // Review 08: words and actions of its own
+    on ([&] { check (held (*e) == edit && count() == 4, "Restore brings them back: " + std::to_string (count())); });
     quitAfter ("saved, Quit", {}, false);
     quitAfter ("undone and redone, Quit at once", [&] { m->undo(); m->redo(); }, false);
-    quitAfter ("undone, Quit at once", [&] { m->undo(); before = stored(); }, true, "Don't Save");
-    on ([&] { check (stored() == before && held (*e) == edit, "Don't Save writes nothing"); });
+    quitAfter ("undone, Quit at once", [&] { m->undo(); before = stored(); }, true, "Quit keeping Undo");
+    on ([&] { check (stored() == before && held (*e) == edit, "Quit keeping Undo writes nothing"); });
     // Review 07, 2. Saved again, then undone; a look at the editor before Quit. Nothing of its own is unsaved: it follows the library, back and forth
     on ([&] { e->editorWindow().onEvent ({ "save" }); });
     auto lookAtIt = [&]
@@ -697,22 +698,34 @@ void SavedStateSelfTest::Impl::slicesTakenBack()
         on ([&] { check (count() == 4, "(redone)"); });
         quitAfter ("redone, Command-Q", {}, false);
     }
-    // Save puts them back
+    const juce::String restore = "Restore slices and quit", keep = "Quit keeping Undo";
     keys (undo);
     pause (1300);
-    quitAfter ("undone, more than a second, Command-Q", {}, true, "Save");
-    on ([&] { check (count() == 4 && shown() == 3, "Save puts the slices back: " + std::to_string (count())); });
+    on ([&]
+    {
+        auto a = quitNow();
+        check (asks (a) && aboutUndone(), "after a second it is the question about undone slices");
+        const auto* q = dynamic_cast<juce::AlertWindow*> (question());
+        check (q != nullptr && q->getDescription().contains ("After quitting SONIC-VAULT, Redo cannot bring them back.") && q->getDescription().contains ("4 slice markers"), "its words: " + (q != nullptr ? q->getDescription().replace ("\n", " / ").toStdString() : std::string()));
+    });
+    (void) press ("Cancel");
+    on ([&] { check (count() == 0 && m->canRedo(), "Cancel changes nothing, and Redo is still there"); });
+    quitAfter ("undone, more than a second, Command-Q", {}, true, restore);
+    on ([&] { check (count() == 4, "Restore puts the slices back: " + std::to_string (count())); });
+    pause (1300);
+    on ([&] { check (shown() == 3 && held (*e) == edit && ! e->unsaved(), "and the editor shows them"); });
     quitAfter ("put back, Command-Q", {}, false);
-    // Don't Save leaves them undone
     keys (undo);
     pause (1300);
     std::string before;
     on ([&] { before = stored(); });
-    quitAfter ("undone once more, Command-Q", {}, true, "Don't Save");
-    on ([&] { check (stored() == before && count() == 0, "Don't Save writes nothing"); });
-    auto closed = std::make_shared<bool> (false);
-    on ([&, closed] { e->askToSave ([closed] (bool go) { *closed = go; }); check (question() != nullptr && ! *closed, "the editor's Close asks too"); });
+    quitAfter ("undone once more, Command-Q", {}, true, keep);
+    on ([&] { check (stored() == before && count() == 0, "Quit keeping Undo writes nothing"); });
+    // closing the editor: the app goes on, so the words are others
+    auto closing = [&] { on ([&] { e->closeButtonPressed(); const auto* q = dynamic_cast<juce::AlertWindow*> (question()); check (aboutUndone() && q != nullptr && q->getDescription().contains ("until you quit SONIC-VAULT"), "the editor's Close asks, in words of its own"); }); };
+    closing();
     (void) press ("Cancel");
+    on ([&] { check (open().size() == 1 && count() == 0, "Cancel: the editor stays open"); });
     keys (redo);
     pause (1300);
     // two steps back and one forward
@@ -724,12 +737,42 @@ void SavedStateSelfTest::Impl::slicesTakenBack()
     pause (1300);
     keys (redo);
     pause (1300);
-    quitAfter ("back to none, then four again, Command-Q", {}, true, "Save");
-    on ([&] { check (count() == 8, "Save puts all eight back: " + std::to_string (count())); });
+    quitAfter ("back to none, then four again, Command-Q", {}, true, restore);
+    on ([&] { check (count() == 8, "Restore puts all eight back: " + std::to_string (count())); });
+    // markers changed by hand are no Undo: saved with fewer slices, nothing is asked
+    pause (1300);
+    on ([&] { e->editorWindow().onEvent ({ "slices-detected", 2, 2, "50" }); e->editorWindow().onEvent ({ "save" }); check (count() == 2, "(saved again with two)"); });
+    quitAfter ("fewer slices saved by hand, Command-Q", {}, false);
+    // an unrelated change undone too: it stays undone, the slices alone come back
+    std::string named;
+    on ([&] { named = m->database().scalarText ("SELECT name FROM virtual_samples WHERE id = " + std::to_string (id)); });
+    virt::NodeId folder;
+    on ([&] { check (m->organise ("make a group", [&]() -> Result<void> { virt::NewNode n; n.kind = virt::NodeKind::group; n.name = "Undone group"; auto r = m->organisation().create (n); if (! r) return r.error(); folder = *r; return {}; }), "(an unrelated group made after the slices)"); });
+    on ([&] { e->editorWindow().onEvent ({ "slices-detected", 4, 2, "50" }); e->editorWindow().onEvent ({ "save" }); check (count() == 4, "(four slices saved after it)"); });
+    auto groups = [&] { return number ("SELECT count(*) FROM collection_nodes WHERE name = 'Undone group'"); };
+    keys (undo); keys (undo); keys (undo);
+    pause (1300);
+    on ([&] { check (count() == 8 && groups() == 0, "(three steps back: eight slices as before, no group)"); });
+    keys (redo);
+    pause (1300);
+    on ([&] { check (count() == 2 && groups() == 0, "(one forward: two)"); });
+    quitAfter ("four slices behind an unrelated undone change, Command-Q", {}, true, restore);
+    on ([&] { check (count() == 4 && groups() == 0, "the four slices are back, the unrelated group stays undone"); });
+    // the editor is closed: the slices are asked about all the same
+    pause (1300);
+    keys (undo);
+    pause (1300);
+    closing();
+    (void) press ("Close keeping Undo");
+    (void) until ([&] { return open().empty(); }, "the editor to close");
+    on ([&] { check (count() == 2, "Close keeping Undo leaves them undone"); });
+    quitAfter ("no editor open, Command-Q", {}, true, restore);
+    on ([&] { check (count() == 4, "restored without an editor"); });
+    quitAfter ("a clean Quit with no editor", {}, false);
     closeAll();
 }
 
-/** Why SV-ENG-047 matters: what Undo took away cannot be brought back after a restart. */
+/** Why SV-ENG-047 matters: Redo does not outlive the app. What was restored does, and what was left undone stays undone. */
 void SavedStateSelfTest::Impl::restart()
 {
     auto* e = openSample (think);
@@ -737,13 +780,26 @@ void SavedStateSelfTest::Impl::restart()
     std::int64_t id = 0;
     on ([&] { e->editorWindow().onEvent ({ "slices-detected", 4, 2, "50" }); e->editorWindow().onEvent ({ "save" }); if (e->document().virtualSample()) id = e->document().virtualSample()->id; });
     auto count = [&] { return number ("SELECT count(*) FROM virtual_slices WHERE virtual_id = " + std::to_string (id)); };
+    auto again = [&]
+    {
+        closeAll();
+        on ([&] { stop(); start(); });
+        keyboard ([this]() -> juce::Component* { return w.window.get(); });
+        (void) until ([&] { return ! m->scanRunning() && ! m->countsBusy(); }, "the library after a restart", 60000);
+    };
     on ([&] { check (count() == 4, "(four slices saved)"); m->undo(); });
-    // why it matters: after a restart Redo is not offered
-    closeAll();
-    on ([&] { stop(); start(); });
-    keyboard ([this]() -> juce::Component* { return w.window.get(); });
-    (void) until ([&] { return ! m->scanRunning() && ! m->countsBusy(); }, "the library after a restart", 60000);
-    on ([&] { std::printf ("after a restart: %lld slice markers, Redo %s\n", (long long) count(), m->canRedo() ? "is offered" : "is not offered"); });
+    pause (1300);
+    quitAfter ("undone, Command-Q", {}, true, "Restore slices and quit");
+    again();
+    on ([&] { check (count() == 4, "restored at Quit: there after a restart"); });
+    quitAfter ("after the restart, Command-Q", {}, false);
+    if ((e = openSample (think)) == nullptr) return;
+    on ([&] { e->editorWindow().onEvent ({ "slices-detected", 4, 2, "50" }); e->editorWindow().onEvent ({ "save" }); if (e->document().virtualSample()) id = e->document().virtualSample()->id; check (count() == 4, "(four more)"); m->undo(); });
+    pause (1300);
+    quitAfter ("undone, Command-Q", {}, true, "Quit keeping Undo");
+    again();
+    on ([&] { check (count() == 0 && ! m->canRedo(), "left undone at Quit: still undone after a restart, and Redo is not offered"); });
+    quitAfter ("nothing of this session is undone, Command-Q", {}, false);
 }
 
 /** What cannot be read is not taken for saved. */
@@ -1025,7 +1081,13 @@ void SavedStateSelfTest::Impl::questions()
     (void) until ([&] { return field (d)->hasKeyboardFocus (true); }, "the field to have the keyboard again", 3000);
     // inside the same window, so that it is the same on every system: a window of its own takes the keyboard under Xvfb
     auto over = std::make_shared<juce::Component>();
-    on ([&] { over->setBounds (0, 0, 40, 40); w.main->addAndMakeVisible (*over); over->enterModalState (false); check (field (d)->hasKeyboardFocus (true), "(the field still has the keyboard in that moment)"); });
+    on ([&] { over->setBounds (0, 0, 40, 40); w.main->addAndMakeVisible (*over); over->enterModalState (false); check (field (d)->hasKeyboardFocus (true), "(the field still has the keyboard in that moment)");
+        // at once, before any timer: typed text does not reach it, by the way macOS takes nor by a key
+        const auto was = field (d)->getText();
+        check (w.window->getPeer()->findCurrentTextInputTarget() == nullptr, "covered, the field is no place for typed text, at once");
+        field (d)->insertTextAtCaret ("leak");
+        key (*w.main, juce::KeyPress ('x', juce::ModifierKeys(), 'x'));
+        check (field (d)->getText() == was, "text typed at once does not reach the covered field: \"" + field (d)->getText().toStdString() + "\""); });
     pause (400);
     on ([&] { check (over->isCurrentlyModal (false) && ! field (d)->hasKeyboardFocus (true), "under a question that did not take the keyboard the field gives it up: " + who()); });
     on ([&] { over->exitModalState (0); w.main->removeChildComponent (over.get()); });

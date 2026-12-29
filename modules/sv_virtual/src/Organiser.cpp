@@ -522,6 +522,18 @@ std::size_t Organiser::undoCount() const
     catch (const db::Error&) { return 0; }
 }
 
+Result<ChangeSet> Organiser::step (std::int64_t journalId) const
+{
+    try
+    {
+        auto st = db.prepare ("SELECT id, payload_json FROM command_journal WHERE command = ?1 AND id = ?2");
+        st.bind (1, journalCommand).bind (2, journalId);
+        if (! st.step()) return fail (errc::notFound, "The undo history has no step " + std::to_string (journalId) + ".");
+        return parseStep ({ st.int64 (0), st.text (1) });
+    }
+    catch (const db::Error& e) { return fail (errc::database, e.what()); }
+}
+
 Result<ChangeSet> Organiser::lastChange() const
 {
     try

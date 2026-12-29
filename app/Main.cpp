@@ -2423,7 +2423,7 @@ public:
         {
             if (safe != nullptr) safe->quitRequested = false;
             if (quit) juce::JUCEApplication::quit();
-        });
+        }, &model);
     }
 
     juce::StringArray getMenuBarNames() override { return { "File", "Edit", "View", "Library", "Window", "Help" }; }

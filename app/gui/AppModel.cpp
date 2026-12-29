@@ -2954,6 +2954,24 @@ void AppModel::redo()
     afterOrganisationChange();
 }
 
+std::vector<virt::UndoneSlices> AppModel::undoneSlices()
+{
+    if (undoSession == nullptr || organiser == nullptr || ! undoSession->canRedo()) return {};
+    auto found = virt::undoneSlices (*undoSession, *organiser);
+    if (! found) { log::error ("Undone slices: " + found.error().message); return {}; }
+    return *std::move (found);
+}
+
+std::optional<std::string> AppModel::restoreUndoneSlices (std::optional<std::int64_t> onlyFor)
+{
+    if (refuseWhileOrganisationJob ("Could not restore the slices")) return "Another change to the library is running. Try again when it has finished.";
+    const auto r = onlyFor ? virt::redoUndoneSlices (*undoSession, *organiser, *onlyFor)
+                           : virt::restoreUndoneSlices (*undoSession, *organiser, []() -> std::optional<std::string> { return std::nullopt; });
+    if (! r) return r.error().message;
+    afterOrganisationChange();
+    return std::nullopt;
+}
+
 void AppModel::undoEarlier()
 {
     if (refuseWhileOrganisationJob ("Could not undo")) return;

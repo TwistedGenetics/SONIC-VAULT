@@ -24,6 +24,7 @@
 #include "sv/virtual/Organiser.h"
 #include "sv/virtual/OrganisationWorker.h"
 #include "sv/virtual/UndoSession.h"
+#include "sv/virtual/UndoneSlices.h"
 #include "sv/recipe/Recipe.h"
 #include "sv/waveform/Service.h"
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -612,6 +613,10 @@ public:
     bool canUndoEarlier() const { return undoSession->canUndoEarlier(); }
     std::string undoEarlierLabel() const { return undoSession->undoEarlierLabel(); }
     void undoEarlier();
+    /** SV-ENG-047: slices that Undo took back and that only Redo brings back; empty when there are none or it cannot be read. */
+    std::vector<virt::UndoneSlices> undoneSlices();
+    /** All of them (Quit), or those of one edited sample (closing its editor). Nothing on success, else why nothing was changed. */
+    std::optional<std::string> restoreUndoneSlices (std::optional<std::int64_t> onlyFor = std::nullopt);
     /** The organisation model (Stream B): every organisation change, collapse included, goes through it. */
     virt::Organiser& organisation() { return *organiser; }
     /** SV-R29: acknowledge (or withdraw) a quality warning for files; measurements are kept. */
