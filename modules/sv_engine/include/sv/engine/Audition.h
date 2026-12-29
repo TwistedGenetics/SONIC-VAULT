@@ -3,7 +3,8 @@
 // touches disk: clips are decoded and converted to the device rate on a loader thread, handed over
 // through a wait-free queue, and returned through a second queue to be released off the audio thread.
 // Switching samples cross-fades the outgoing sound with an equal-power curve over declickMs. Only an exchange for another
-// render of the same sound at the same place, which the caller declares, uses an equal-gain curve (ADR-0038).
+// render of the same sound at the same place, which the caller declares, uses an equal-gain curve (ADR-0038). When the new render has another
+// length, start or speed (pitch, crop, A/B), the audio thread works out the same place of the source itself (ADR-0042).
 #include "sv/core/SpscQueue.h"
 #include <atomic>
 #include <condition_variable>
@@ -55,6 +56,16 @@ bool operator== (const DefaultInitAllocator<T>&, const DefaultInitAllocator<U>&)
 template <typename T, typename U>
 bool operator!= (const DefaultInitAllocator<T>&, const DefaultInitAllocator<U>&) noexcept { return false; }
 
+/** Which part of which sound a clip holds (ADR-0042): its frame p is the frame start + p * step of the source; step is negative when it plays
+    backwards. Written before the clip is handed over, only read afterwards. */
+struct Timeline
+{
+    const void* source = nullptr;     // what the clip was rendered from: compared, never followed; null = not known
+    double start = 0, step = 1;
+    double at (double pos) const noexcept { return start + pos * step; }
+    bool operator== (const Timeline&) const = default;
+};
+
 using ClipSamples = std::vector<float, DefaultInitAllocator<float>>;
 
 struct AudioClip
@@ -77,6 +88,7 @@ struct AudioClip
         whole once the drive is back. The reader does not tell an error from the end, so every such clip is read again
         when it is next asked for. Never read by the audio thread. */
     bool shorterThanHeader = false;
+    Timeline timeline;
     LoadTiming timing;
     std::int64_t capacityFrames() const { return channels > 0 ? (std::int64_t) samples.size() / channels : 0; }
     std::int64_t frames() const { const auto e = endFrames.load (std::memory_order_acquire); return e >= 0 ? std::min (e, capacityFrames()) : capacityFrames(); }
@@ -105,6 +117,14 @@ public:
         engine does not guess. The audio thread takes the place from the sound it replaces, so not a frame is repeated or left
         out; startFrame is used only when nothing plays (then it is play()). A sound still in play()'s own fade keeps that curve. */
     void exchange (ClipPtr clip, bool loop, std::int64_t startFrame);
+    /** Which place of the new clip belongs to the place that sounds: the same place of the source, or the same time from the clip's start. */
+    enum class Place { source, time };
+    enum class Curve { equalPower, equalGain };
+    /** ADR-0042: replaces the sound that plays by another render of the same source, of any length, start or speed. The audio thread takes the place
+        from the voice that sounds, at the moment of the exchange, so nothing is repeated or left out. A place that the new clip does not have
+        (it was cropped away) gives its beginning, with the sample's own attack. When nothing plays any more, or another sound does, the clip is
+        dropped: an exchange never starts a sound. `curve`: equal gain for two renders that carry the same signal there. */
+    void exchangeAtPlace (ClipPtr clip, bool loop, Place place, Curve curve);
     void stop();
     void setLoop (bool loop) { loopFlag.store (loop); }
     void setVolume (float linearGain) { targetGain.store (linearGain); }
@@ -190,12 +210,16 @@ private:
         int key = 0;                  // noteOn, noteOff
         float gain = 1;               // noteOn
         bool same = false;            // play: exchange()
+        bool placed = false;          // play: exchangeAtPlace(), with these two
+        Place place = Place::source;
+        Curve curve = Curve::equalPower;
     };
     struct Voice
     {
         ClipPtr clip;                 // ownership parked here; moved to the retire queue when done
         const AudioClip* raw = nullptr;
         std::int64_t pos = 0;
+        double between = 0;           // -0.5..0.5: the exact place is pos + between (exchangeAtPlace), so that many exchanges do not drift
         float gain = 1, step = 0;     // cross-fade gain and per-frame change (equal-power via phase)
         float phase = 1;              // 0..1 along the fade curve
         int fade = 0;                 // +1 fading in, -1 fading out, 0 steady
@@ -217,6 +241,8 @@ private:
     };
     void mix (float* const* out, int numChannels, int numFrames) noexcept;
     void startVoice (Command& c) noexcept;
+    void exchangeVoice (Command& c) noexcept;
+    Voice& freeVoice() noexcept;
     void retire (Voice& v) noexcept;
     void retireClip (ClipPtr&& c) noexcept;
     void startNote (Command& c) noexcept;

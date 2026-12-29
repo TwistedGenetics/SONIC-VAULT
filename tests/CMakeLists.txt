@@ -7,6 +7,7 @@ add_executable(sv_tests
   unit/test_library.cpp
   unit/test_search.cpp
   unit/test_engine.cpp
+  unit/test_exchange_place.cpp
   unit/test_findings.cpp
   unit/test_pitch_and_type.cpp
   unit/test_waveform.cpp
