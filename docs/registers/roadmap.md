@@ -1,4 +1,4 @@
-# Development roadmap (updated 28 December 2026)
+# Development roadmap (updated 29 December 2026)
 
 This updates the Phase 0 roadmap ([doc 12](../phase-0/12-development-roadmap.md), kept unchanged as the approved baseline) with the owner's second approval set: decisions D-09 to D-19, the 22 approved features (D-20, [feature register](feature-register.md)) the review findings SV-R01 to SV-R12 and the owner's testing findings SV-R13 to SV-R22 ([engineering issue register](engineering-issues.md)), and the round 4 decisions D-21 to D-26. Nothing approved earlier has been removed or deferred. The phase gate is unchanged: a phase starts only after the owner has reviewed the previous phase's exit evidence.
 
@@ -6,7 +6,17 @@ This updates the Phase 0 roadmap ([doc 12](../phase-0/12-development-roadmap.md)
 
 **What is built and what the owner accepted, feature by feature: [feature-status.md](feature-status.md).** In short: library, search, Groups, editing, width and packs are built and accepted.
 Behind the plan are processing, time and breaks: no time stretch, no filter, compressor, saturation or transient shaper, no tempo fit, no groove export. The next cycle is proposed for that gap:
-[package D-66](../parallel/package-d66/README.md), for independent review. Not started. No approved feature is dropped.
+[package D-66](../parallel/package-d66/README.md), reviewed in Review 08 and accepted by the owner (D-67). No approved feature is dropped.
+
+| Package | State, 29 December 2026 |
+|---|---|
+| A Classic Akai style stretch | approved. Independent reference written and checked against the original code (252 runs). Port not written |
+| B Break to tempo by slices | approved. Refusal of recipe 1.1 by 1.0 apps proven by test. Nothing writes 1.1 |
+| D Filter, transient shaper, SV-ENG-018 | approved, not begun |
+| C Break workflow | after A and B |
+| E Transparent stretch | separate research, holds up nothing |
+
+A, B and D wait for the text of Review 08, whose requirements they must meet.
 
 ## The cycles before (25 December 2026, D-64)
 

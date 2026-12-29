@@ -92,7 +92,7 @@ Everything else is covered by automatic tests. Nothing accepted before is tested
 
 - A: no change; `akai_classic`, `akai_revised` and `akai_hard` are already in recipe 1.0.
 - B: recipe **1.1**, a minor version as doc 09 allows: `time.algorithm` gains `slices`, and `time.slice_points` (source frames) and `time.tail` are added. The points must be in the recipe: markers can change later, a recipe cannot. Recipes that do not use them stay 1.0 with the same bytes and the same hash.
-- **An older app must refuse a 1.1 recipe clearly and never save over it.** Read in the code: today a newer minor version gives only a warning, so this is a real risk, not a formality. The fallback build `3e40c8d6` is tested for this on a copy before 1.1 is written into any library. If it does not, B waits.
+- **An older app must refuse a 1.1 recipe clearly and never save over it.** Corrected on 29 December: a newer version number alone gives only a warning, but every new field or mode is refused, proven by the test `[compat11]` on `6b1e3487`; the recipe reader is byte for byte the one of `3e40c8d6`. So 1.1 may be written only when something new is used. Still to do: the fallback app itself. The fallback build `3e40c8d6` is tested for this on a copy before 1.1 is written into any library. If it does not, B waits.
 - No new database version. Originals stay read-only; results are recipes as before.
 - One ADR for A and one for B.
 

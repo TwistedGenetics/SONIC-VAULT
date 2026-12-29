@@ -1,12 +1,12 @@
 # SONIC-VAULT status
 
-**Checkpoint (resume from it):** [docs/parallel/CHECKPOINT.md](docs/parallel/CHECKPOINT.md), 28 December 2026, D-66. The owner's retest and Review 05: ([record](docs/parallel/review-05/INDEPENDENT-REVIEW-D61-OWNER-RETEST.md)).
+**Checkpoint (resume from it):** [docs/parallel/CHECKPOINT.md](docs/parallel/CHECKPOINT.md), 29 December 2026, D-67. The owner's retest and Review 05: ([record](docs/parallel/review-05/INDEPENDENT-REVIEW-D61-OWNER-RETEST.md)).
 Everything this file said before 24 December is kept word for word in [STATUS-ARCHIVE-2026-12-24.md](docs/parallel/STATUS-ARCHIVE-2026-12-24.md); its open items still stand unless a register closes them.
 
 ## Now
 - Milestone: 0.2.0 Integrated Beta Test 1. Owner-tested build `44b401ff` = `integration/2026-12-14` (draft PR #15), run 285, schema 14: [DELIVERY-D65.md](docs/beta/0.2.0-test-1/DELIVERY-D65.md). Fallback build: `3e40c8d6` (48 of 49).
 - **Owner's test of `44b401ff`, 28 December: 13 pass (stereo width among them), 1 fail, 3 deferred** (conflicting versions, deleted edited sample, changed source: automated evidence only). His failure, SV-ENG-047 (Undo, then Command-Q: saved slices lost without a question), and SV-ENG-046 are corrected on `integration-work/d66-lead`, `6cfc4223`, Linux only: [CORRECTIONS.md](docs/parallel/package-d66/CORRECTIONS.md).
-- **Next package (Akai stretch, break to tempo, breaks, filter) written, not started:** [package-d66](docs/parallel/package-d66/README.md). Features against code: [feature-status.md](docs/registers/feature-status.md).
+- **Packages A, B and D approved (D-67), prepared, not yet built:** [package-d66](docs/parallel/package-d66/README.md), [roadmap](docs/registers/roadmap.md). Features against code: [feature-status.md](docs/registers/feature-status.md).
 
 ## Implemented, awaiting review (built and tested by Claude; not accepted)
 - Width heard while dragging, equal-gain exchange (ADR-0038), root note in render settings (ADR-0037): conditional rulings in Review 05, sections 3 to 5.
@@ -21,7 +21,8 @@ Everything this file said before 24 December is kept word for word in [STATUS-AR
 
 ## Waiting on
 - **Jamie:** screen and interface size; a "drum kit / instrument" line in the export window; new reference pictures (new window, search, Analysis, wording); side meter and peak warning for width; repository visibility (recorded wish: private; it is still public); the unanswered questions of the [owner packages](docs/parallel/owner-package-2026-12-22/README.md).
-- **ChatGPT:** [package D-66](docs/parallel/package-d66/README.md) and its [corrections](docs/parallel/package-d66/CORRECTIONS.md); the rest of [Review 05](docs/parallel/review-05/README.md) (similarity length rule, ADR-0034 to 0036, two-list model), Review 04, ADR-0028 to 0032.
+- **Jamie or ChatGPT: the text of Review 08**, into `docs/parallel/review-08/`.
+- **ChatGPT:** the rest of [Review 05](docs/parallel/review-05/README.md) (similarity length rule, ADR-0034 to 0036, two-list model), Review 04, ADR-0028 to 0032.
 
 ## Accepted (last 5)
 - Owner, 28 December: stereo width (SV-BETA-002 closed), Window menu, Groups, folders opening during a drag, pack export, persistence.
@@ -29,11 +30,11 @@ Everything this file said before 24 December is kept word for word in [STATUS-AR
 - Owner, 23 December: 48 of 49 checks on `3e40c8d6` ([ACCEPTANCE-REGISTER.md](docs/beta/0.2.0-test-1/ACCEPTANCE-REGISTER.md)). ChatGPT, 24 December: the width formula.
 
 ## Decided (all: [decision-register.md](docs/registers/decision-register.md))
-- Jamie: D-59 to D-66; the Collections tab stays; the [four workflow designs](docs/parallel/review-05/owner-approved-designs/README.md) of 24 December (direction only; no build authorised).
+- Jamie: D-59 to D-67; the Collections tab stays; the [four workflow designs](docs/parallel/review-05/owner-approved-designs/README.md) of 24 December (direction only; no build authorised).
 - ChatGPT: short-loop tempo stays off; the fine-cents proposal is not adopted yet; wider slice sensitivity only as a new method version.
 
 ## Standing restrictions
 - [CLAUDE.md](CLAUDE.md), AGENTS.md, handover §8 and the [owner instructions](docs/parallel/owner-instructions/). No merge into `main`, no beta or release without Jamie; nothing runs on his computers; source audio read-only; no baseline replaced; Paula's Revenge, DSP-Lab and TG-Development not modified.
 
 ## Next
-1. ChatGPT's review of package D-66 and the corrections. 2. Jamie's yes to start its parts A, B and D. 3. A Mac build only with his yes; then he tests SV-ENG-047 and what is new, nothing else.
+1. Read Review 08. 2. Quit question: its wording, conflicting edits, Mac check. 3. Packages A, B, D; then C. 4. Consolidated report to ChatGPT. 5. Ask Jamie for a Mac build; he tests only what is new or affected.
