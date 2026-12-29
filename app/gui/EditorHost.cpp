@@ -502,14 +502,20 @@ void EditorHost::play (int slice, bool keepPosition)
             safe->renderPending = false;
             if (stops != safe->model.everySoundStops()) { safe->showTransport(); return; }   // D-62: another editor was opened meanwhile
             if (! clip) { safe->showTransport(); safe->failed ("Could not play", error); return; }
-            std::int64_t from = 0;
-            bool same = false, keepsPlace = true;
+            using Engine = engine::AuditionEngine;
+            bool same = false;
+            auto place = Engine::Place::source;
+            auto curve = Engine::Curve::equalPower;
             if (keepPosition)
             {
                 if (! safe->transportPlaying()) { safe->showTransport(); return; }   // it ended meanwhile: nothing starts by itself
-                from = (std::int64_t) std::llround (safe->model.positionSeconds() * clip->sampleRate);
-                if (from < 0 || from >= clip->frames()) { from = 0; keepsPlace = false; }
-                same = keepsPlace && processed && ! safe->playingOriginal && slice == safe->playingSlice && safe->playingRecipe && editor::sameSoundSamePlace (*safe->playingRecipe, rec);
+                // ADR-0042: the audio thread takes the place, from what sounds when the clip arrives. Here only what the two sounds are to each other.
+                if (processed && ! safe->playingOriginal && slice == safe->playingSlice && safe->playingRecipe)
+                {
+                    same = editor::sameSoundSamePlace (*safe->playingRecipe, rec);
+                    if (editor::sameSoundOtherCrop (*safe->playingRecipe, rec)) curve = Engine::Curve::equalGain;
+                    if (safe->playingRecipe->region.reverse != rec.region.reverse) place = Engine::Place::time;   // Reverse goes on after the same time, as before
+                }
             }
             ++safe->auditionRendersStarted;
             safe->replayHeard = editsBefore;
@@ -520,8 +526,13 @@ void EditorHost::play (int slice, bool keepPosition)
             safe->playedAtStops = stops;
             safe->playingSeconds = clip->sampleRate > 0 ? (double) clip->frames() / clip->sampleRate : 0;
             const char* what = processed ? "the sample editor: A, processed" : "the sample editor: B, the original";
-            if (same) { ++safe->exchangesMade; safe->model.exchangeEditorClip (clip, safe->model.looping(), from, what); }
-            else safe->model.playEditorClip (clip, safe->model.looping(), from, what);
+            if (keepPosition)
+            {
+                ++(same ? safe->exchangesMade : safe->placesTaken);
+                safe->model.exchangeEditorClip (clip, safe->model.looping(), place, curve, ! same, what);
+            }
+            else safe->model.playEditorClip (clip, safe->model.looping(), 0, what);
+            safe->tookOver = keepPosition;
             safe->startSeen = false;
             safe->startWaitTicks = 0;
             safe->startTimerHz (30);
@@ -571,7 +582,7 @@ void EditorHost::timerCallback()
     {
         // the engine takes a new clip at its next audio block: "not playing" before it has been seen
         // playing is not the end (for up to a second), or a note would lose its key before it sounds
-        if (! startSeen && ++startWaitTicks < 30) return;
+        if (! startSeen && ! tookOver && ++startWaitTicks < 30) return;
         stopTimer();
         playingClipId = 0;
         showTransport();

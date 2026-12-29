@@ -791,12 +791,14 @@ public:
         engine.play (std::move (clip), loopIt, startFrame);
         notify (onTransport);
     }
-    /** ADR-0038: another render of the sound that plays, from the same place of it (AuditionEngine::exchange). */
-    void exchangeEditorClip (engine::ClipPtr clip, bool loopIt, std::int64_t startFrame, const char* what)
+    /** ADR-0038, ADR-0042: another render of what plays takes over at its place, which the audio thread finds itself (AuditionEngine::exchangeAtPlace).
+        `another`: not the same sound with another level or colour, but another pitch, crop or side: as playEditorClip, it wins over a browser sound still loading. */
+    void exchangeEditorClip (engine::ClipPtr clip, bool loopIt, engine::AuditionEngine::Place place, engine::AuditionEngine::Curve curve, bool another, const char* what)
     {
         if (! clip || ! audioAvailable()) return;
+        if (another) { dropPendingBrowserSounds(); browserSounds = false; }
         lastPlayed = what;
-        engine.exchange (std::move (clip), loopIt, startFrame);
+        engine.exchangeAtPlace (std::move (clip), loopIt, place, curve);
         notify (onTransport);
     }
     /** P-11 (GUI-DEVIATIONS K-1, K-2): the editor's keyboard plays on the engine's note voices, beside the

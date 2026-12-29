@@ -206,6 +206,7 @@ public:
     int playRenders() const { return playRendersAsked; }              // renders asked for, those cancelled before they ended included
     int spectrogramRenders() const { return spectrogramRendersAsked; }
     int exchanges() const { return exchangesMade; }                  // clips replaced by the same sound rendered again (ADR-0038)
+    int placedExchanges() const { return placesTaken; }              // another pitch, crop or side that took over at the place that sounded (ADR-0042)
     int mostRendersAtOnce() const { return renderLoad->most; }       // of the transport's renders, since the window opened
     /** How often the sound follows a rack box that is being dragged, at most. */
     static constexpr int replayRhythmMs = 100;
@@ -408,7 +409,8 @@ private:
     int playRendersAsked = 0, spectrogramRendersAsked = 0, replayHeard = 0;
     bool valueDragging = false;   // a rack box is being dragged: the sound follows, the spectrogram waits for the end
     int replayWanted = 0;                // counts recipe changes: more than replayHeard means that the newest is not heard yet
-    int exchangesMade = 0;
+    int exchangesMade = 0, placesTaken = 0;
+    bool tookOver = false;               // the clip started last replaced one that played: when nothing plays now, that one had ended
     std::optional<recipe::Recipe> playingRecipe;   // what the clip started last was rendered from; nothing: the original as decoded
     int replayRunning = 0;               // the generation of the transport's render that runs, or 0
     bool replayArmed = false, replayRhythmic = false;
