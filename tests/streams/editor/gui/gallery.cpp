@@ -589,9 +589,9 @@ int main (int argc, char** argv)
     {
         auto has = [&] (const std::string& what) { for (const auto& u : win.unavailable()) if (u.first.find (what) != std::string::npos) return true; return false; };
         check (! has ("Spectrogram") && has ("Keep length") && has ("Keep formants") && has ("Transparent") && has ("Percussive") && has ("Tonal")
-                   && has ("Classic Akai") && has ("Vintage sampler") && has ("Compressor") && has ("DC removal") && has ("virtual samples")
+                   && ! has ("Classic Akai") && has ("5b Time stretch mode: Repitch") && has ("Vintage sampler") && has ("Compressor") && has ("DC removal") && has ("virtual samples")
                    && has ("Render to store") && has ("Export") && has ("A \xc2\xb7 Processed") && has ("WAV drag tile"),
-               "window: every control without an engine feature is listed as unavailable, with its reason (the Spectrogram tab is built: S-6, 14 December)");
+               "window: every control without an engine feature is listed as unavailable, with its reason (the Spectrogram tab is built: S-6, 14 December; the Classic Akai style: D-67, 29 December)");
         bool reasons = true;
         for (const auto& u : win.unavailable()) reasons = reasons && ! u.second.empty();
         check (reasons, "window: no unavailable control is without a reason");
@@ -858,7 +858,15 @@ int main (int argc, char** argv)
         check (win.content().effects[0].state == StageState::bypassed && events.back().name == "effect", "window: an effect's status bypasses it (Filter)");
         click ({ fx.getRight() - 30, fx.getCentreY() });
         click (win.modeBounds (5).getCentre());
-        check (win.content().timeMode == 5 && events.back().name == "time-mode", "window: Off is the one time-stretch mode that can be chosen");
+        check (win.content().timeMode == 5 && events.back().name == "time-mode", "window: Off can be chosen in Time stretch");
+        click (win.modeBounds (3).getCentre());                 // D-67: and Classic Akai, whose boxes then stand under the modes
+        check (win.content().timeMode == 3 && events.back().name == "time-mode" && events.back().a == 3 && win.timeBody().isVisible() && ! win.toggle ("Transients")->isVisible()
+                   && overlaps (win).empty(), "window: Classic Akai can be chosen; its boxes open in the module, on nothing else");
+        check (win.timeBody().typeInto ("time-to", "160") && events.back().name == "time-set" && events.back().text == "to 160.0" && win.timeBody().press ("time-mode-2") && events.back().text == "mode 2.0",
+               "window: its boxes and buttons report what was set");
+        save (win, out, "akai");
+        click (win.modeBounds (5).getCentre());
+        check (win.content().timeMode == 5 && ! win.timeBody().isVisible(), "window: Off takes the boxes away");
         // the pitch value boxes drag
         {
             const auto b = win.pitchBoxBounds (0).getCentre();

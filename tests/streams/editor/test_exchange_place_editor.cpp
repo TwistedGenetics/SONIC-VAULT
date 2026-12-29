@@ -26,6 +26,7 @@ std::shared_ptr<rd::SourcePcm> source()
     return p;
 }
 rc::Recipe neutral (const rd::SourcePcm& p) { return rc::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", rd::pcmHash (p), p.sampleRate, 1, p.frames() }); }
+double render_step (double source, double out) { return source / out; }
 struct Change { const char* name; std::int64_t start, end, semitones; double cents; bool reverse; };
 const Change changes[] = { { "neutral", 0, frames, 0, 0, false }, { "crop", 1234, 50001, 0, 0, false }, { "+7", 0, frames, 7, 0, false }, { "-12, 5 cents", 0, frames, -12, 5, false },
                            { "crop, +3", 5000, 47111, 3, 0, false }, { "reversed", 0, frames, 0, 0, true }, { "reversed, crop, -5", 2000, 55555, -5, 0, true } };
@@ -97,4 +98,27 @@ TEST_CASE ("ADR-0042: only a crop, beside what ADR-0038 allows, is the same sign
     auto y = x; y.pitch.fineCents = 5; CHECK_FALSE (sameSoundOtherCrop (plain, y));
     y = x; y.region.reverse = true; CHECK_FALSE (sameSoundOtherCrop (plain, y));
     y = x; y.source.audioHash = "xxh3-128:00000000000000000000000000000000"; CHECK_FALSE (sameSoundOtherCrop (plain, y));
+}
+
+TEST_CASE ("ADR-0042 with ADR-0040: a clip of the Classic Akai style says which place of the source it is at, by the rule of the stretch", "[editor][d3][akai]")
+{
+    const auto pcm = source();
+    for (const auto algorithm : { rc::TimeAlgorithm::akaiClassic, rc::TimeAlgorithm::akaiRevised, rc::TimeAlgorithm::akaiHard })
+        for (const double ratio : { 0.25, 0.8, 1.6, 4.0 })
+            for (const auto& c : { Change { "whole", 0, frames, 0, 0, false }, Change { "crop, +3", 5000, 47111, 3, 0, false } })
+                for (const double device : { 44100.0, 48000.0 })
+                {
+                    auto r = with (*pcm, c);
+                    r.time.mode = rc::TimeMode::ratio; r.time.ratio = ratio; r.time.algorithm = algorithm; r.time.akai = rc::AkaiParams {}; r.time.akai->cycleLength = 400;
+                    const auto made = EditorDocument::processedClip (pcm, r, device, 1);
+                    REQUIRE (made.ok());
+                    const auto& clip = **made;
+                    // stage 5b reads at output place / ratio, before it the pitch at its own speed: together straight from the first to the last source frame
+                    const double n = (double) (c.end - c.start), step = render_step (n, (double) clip.frames());
+                    double worst = 0;
+                    for (std::int64_t i = 0; i < clip.frames(); i += 997) worst = std::max (worst, std::abs (clip.timeline.at ((double) i) - ((double) c.start + (double) i * step)));
+                    INFO (ratio << " " << c.name << " " << device);
+                    CHECK (clip.timeline.source == pcm.get());
+                    CHECK (worst < 4.0);          // rounded lengths at both rates: under one output frame of 4 source frames
+                }
 }

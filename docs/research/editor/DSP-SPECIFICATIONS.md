@@ -1008,3 +1008,29 @@ the machines' published nominal word length and sample rate, and every other cho
     - The case is rendered with step 5's limit in place, so it fixes the processing as changed after
       measurement. It does not settle the two reviewer items above ((Ve)'s stimulus and step 5's limit);
       if the reviewer rejects the limit, the case's hash changes and is recorded again.
+
+## 13. Stage 5b, the Classic Akai style: `tg.akai.classic/1`, `tg.akai.revised/1`, `tg.akai.hard/1` (F-11, D-67; 29 December 2026)
+
+A **character stage** (§8), ported from Twisted Genetics' own `cyclicStretch` (Paula's Revenge, commit `e9348ec2`; D-19). The name says a
+style; **no emulation of any hardware is claimed** (D-41). That file's fourth mode, AKAIZER, is not ported: its licence is not cleared.
+
+- **Recipe 1.0, unchanged.** `time.algorithm` = `akai_classic`, `akai_revised` or `akai_hard`; `time.akai.cycle_length` L, 20 to 2,000
+  samples at 44.1 kHz. `time.mode` = `ratio`, `bpm_sync` or `fit_frames`.
+- **Length** (doc 09 §3), rounded once, half to even: n region frames, pitch ratio ρ, `ratio`: n · r / ρ; `bpm_sync`: n · source / target;
+  `fit_frames`: exactly the frames asked for. The stretch ratio T of the stage itself is r, source · ρ / target, or frames / round(n / ρ).
+- **Definition**, in double precision, for the frames x of stage 5a, silent outside it, read between two frames on a straight line:
+  - cycle C = max (4, round (L · fs / 44,100)) frames; output cycle k starts at frame kC;
+  - its source position is s_k = kC / T; its frames are x (s_k + j), j = 0 … C − 1;
+  - every cycle but the first is cross-faded with what the last one would have gone on to read, over its first F frames, with the
+    weight (j + 1) / (F + 1): **Classic** F = round (2C / 3); **Revised** F = round (0.3 C); **Hard** F = 0;
+  - **Revised** moves s_k by a whole number of frames d, |d| ≤ max (1, ⌊C / 20⌋), to the greatest normalised correlation between the two over
+    max (32, F) frames, every second one, on the mean of all channels. The first of equal ones wins;
+  - a cycle that goes on exactly where the last one stopped is not cross-faded with itself.
+- All channels share the joins. Only +, −, ×, ÷, √ and rounding are used, so the bytes do not depend on the platform.
+- **T = 1 exactly**: the renderer does not run the stage; the audio stays bit for bit.
+- **Named characteristics (V3):** the cycle rate fs / C is heard as a tone; hits repeat (T > 1) or are skipped (T < 1); Classic's long
+  cross-fades comb; Hard clicks at joins. At T > 1 the last cycles, about C · (T − 1) frames, run past the end of the source, so they hold
+  parts of silence. A steady tone keeps its pitch inside each cycle, but the cycles' phases jump (see A4 in [D67-A.md](D67-A.md)).
+- **Refused, with the reason:** `transparent` (also when `algorithm` is absent), `akaizer`, `cycle_freq` other than 0, no `cycle_length`,
+  T outside 0.25 to 4, an output of no frames.
+- Criteria: V1 to V6 ([S5-CRITERIA.md](S5-CRITERIA.md)) and A1 to A9 ([package D-66](https://github.com/TwistedGenetics/SONIC-VAULT/blob/develop/docs/parallel/package-d66/README.md)).

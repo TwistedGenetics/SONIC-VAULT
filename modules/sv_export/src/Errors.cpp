@@ -66,6 +66,8 @@ const std::map<std::string, const char*>& table()
         { "fade_too_long", "a fade is longer than the sound" },
         { "loop_crossfade_undefined", "the loop's crossfade does not work with this loop" },
         { "loop_crossfade_no_room", "the loop's crossfade is too long" },
+        { "akai_cycle_missing", "the time stretch has no cycle length" },
+        { "time_ratio_out_of_range", "the time stretch is outside a quarter to four times the length" },
         { "loop_crossfade_curve_missing", "the loop's crossfade has no curve" },
         { "normalise_target_missing", "the edit normalises without a level" },
         { "loudness_too_short", "the sound is too short for a loudness measurement" },

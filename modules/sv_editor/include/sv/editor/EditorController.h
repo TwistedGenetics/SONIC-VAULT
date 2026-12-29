@@ -22,6 +22,8 @@
 //   eq-band-remove      b = effect, a = band
 //   width               b = effect, text = the width (0..2)
 //   vintage             b = effect, text = "<machine> <drive> <mix>" (the schema's machine names; drive and mix 0..1)
+//   time-mode           a = 3: the Classic Akai style on; 5: off (the others are not implemented)
+//   time-set            text = "mode 0|1|2" (Classic, Revised, Hard), "from <bpm>", "to <bpm>", "ratio <r>" or "cycle <n>"
 // Numbers are JSON number text (recipe::parseDouble; U+2212 is read as a minus). The ranges are the schema's
 // (ParameterRanges.h): validation refuses a value outside them, with its reason. An edit that would make the
 // renderer refuse the recipe for a new reason (a fade longer than the output, a band at or above Nyquist, a
@@ -30,6 +32,7 @@
 // Threading: message thread only, like EditSession. renderForAudition() may run on a worker from a copy
 // of recipe() (Audition.h).
 #include "sv/editor/EditSession.h"
+#include "sv/editor/ParameterRanges.h"
 #include "sv/render/Renderer.h"
 #include <cstdint>
 #include <functional>
@@ -126,9 +129,13 @@ struct EditorView
     std::string pitchUnavailable;    // when the recipe asks for a pitch mode renderer 0.3.0 refuses
     bool timeOn = false;
     int timeMode = 5;                // 0 Transparent, 1 Percussive, 2 Tonal, 3 Classic Akai, 4 Repitch, 5 Off
-    double tempoFrom = 0, tempoTo = 0;
+    double tempoFrom = 0, tempoTo = 0;   // the sound's tempo and the one it is heard at; 0: not known
+    double timeRatio = 1;            // the length after stage 5b over the length before it
+    int akaiMode = 0;                // 0 Classic, 1 Revised, 2 Hard
+    std::int64_t akaiCycle = 0;      // samples at 44.1 kHz
+    double secondsBefore = 0, secondsAfter = 0;   // the sound without stage 5b, and with it
     bool transients = true;
-    std::string timeUnavailable;     // the renderer's refusal when a stretch is asked for
+    std::string timeUnavailable;     // the renderer's refusal when a stretch it does not have is asked for
     std::vector<EffectView> effects;
 
     // the parameter controls' values (PB): fades, gain, and what bounds a fade
@@ -184,6 +191,9 @@ private:
     Applied applyEdit (const std::string& label, const std::function<EditResult()>& edit);
     Applied stage (const std::string& number, bool on);
     Applied parameter (const Command&);
+    Applied time (const Command&);
+    /** The Classic Akai style as the window switches it on: as it was, else from the known tempo to itself, else ratio 1. */
+    recipe::Time akaiTime() const;
     /** The renderer's messages for `probe` that it does not give for the current recipe. */
     std::vector<std::string> newRefusals (const recipe::Recipe& probe) const;
 
@@ -198,6 +208,7 @@ private:
     std::optional<std::pair<std::int64_t, std::int64_t>> savedRegion;
     std::optional<std::pair<std::int64_t, double>> savedPitch;
     std::optional<recipe::Loop> savedLoop;
+    std::optional<recipe::Time> savedTime;
     std::optional<std::pair<recipe::Fade, recipe::Fade>> savedFades;
     std::optional<double> savedGain;
     std::optional<recipe::Normalise> savedNormalise;

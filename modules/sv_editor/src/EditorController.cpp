@@ -1,5 +1,6 @@
 #include "sv/editor/EditorController.h"
 #include "sv/core/Util.h"
+#include "sv/dsp/AkaiStretch.h"
 #include "sv/dsp/Eq.h"
 #include "sv/dsp/StereoWidth.h"
 #include "sv/dsp/Vintage.h"
@@ -191,6 +192,22 @@ std::optional<EqBandKind> kindNamed (const std::string& n)
     return std::nullopt;
 }
 
+/** 0 Classic, 1 Revised, 2 Hard; nullopt for a stretch that is not the Classic Akai style. */
+std::optional<int> akaiIndex (const Time& t)
+{
+    if (t.mode == TimeMode::none || ! t.algorithm) return std::nullopt;
+    switch (*t.algorithm)
+    {
+        case TimeAlgorithm::akaiClassic: return 0;
+        case TimeAlgorithm::akaiRevised: return 1;
+        case TimeAlgorithm::akaiHard: return 2;
+        case TimeAlgorithm::transparent: case TimeAlgorithm::akaizer: break;
+    }
+    return std::nullopt;
+}
+std::string plain (double v) { char b[32]; std::snprintf (b, sizeof b, "%.7g", v); return b; }
+const char* const akaiNames[] = { "Classic", "Revised", "Hard" };
+
 std::string percent (double w) { return std::to_string ((std::int64_t) std::llround (w * 100)) + " %"; }
 
 } // namespace
@@ -375,6 +392,107 @@ Applied EditorController::parameter (const Command& c)
     return judged (probe, label (title, bandText (b)), [&] { return edit.setEffectParams (i, p); });
 }
 
+recipe::Time EditorController::akaiTime() const
+{
+    if (savedTime) return *savedTime;
+    const auto& now = edit.recipe().time;
+    Time t;
+    t.algorithm = TimeAlgorithm::akaiClassic;
+    t.akai = AkaiParams { dsp::akaiDefaultCycle, std::nullopt };
+    if (now.mode == TimeMode::bpmSync) { t.mode = now.mode; t.sourceBpm = now.sourceBpm; t.targetBpm = now.targetBpm; }   // asked for with another stretch
+    else if (now.mode == TimeMode::none && beatGridTempo() && tempoRange.contains (*beatGridTempo()))
+    {
+        t.mode = TimeMode::bpmSync;
+        t.sourceBpm = beatGridTempo();
+        t.targetBpm = std::clamp (*t.sourceBpm * render::pitchRatio (edit.recipe()), tempoRange.lo, tempoRange.hi);   // as it is heard: nothing changes yet
+    }
+    else { t.mode = TimeMode::ratio; t.ratio = now.mode == TimeMode::none ? 1.0 : render::timeRatio (edit.recipe()); }
+    return t;
+}
+
+Applied EditorController::time (const Command& c)
+{
+    const auto& r = edit.recipe();
+    auto refused = [] (std::vector<std::string> why) { Applied x; x.kind = Applied::Kind::refused; x.errors = std::move (why); return x; };
+    const bool turnOff = (c.name == "time-mode" && c.a == 5) || (c.name == "stage" && c.a == 0);
+    if (turnOff)
+    {
+        if (r.time.mode == TimeMode::none && r.time == Time {}) { Applied x; x.kind = Applied::Kind::view; return x; }
+        const auto keep = akaiIndex (r.time) ? std::optional<Time> (r.time) : std::nullopt;
+        auto a = applyEdit (label ("Time stretch off"), [&] { return edit.clearTime(); });
+        if (a.kind == Applied::Kind::recipe && keep) savedTime = keep;
+        return a;
+    }
+    Time t = r.time;
+    std::string title = "Time stretch on";
+    if (c.name != "time-set")                       // the stage's switch, or a mode of the window's six
+    {
+        if (c.name == "time-mode" && c.a != 3)
+            return refused ({ "this time stretch (stage 5b) is not implemented in renderer " + std::string (render::rendererVersion) + "; the Classic Akai style is" });
+        if (akaiIndex (r.time)) { Applied x; x.kind = Applied::Kind::view; return x; }
+        t = akaiTime();
+    }
+    else
+    {
+        if (! akaiIndex (r.time)) return refused ({ "choose Classic Akai first" });
+        const auto w = words (c.text);
+        const auto v = w.size() == 2 ? number (w[1]) : std::nullopt;
+        if (! v) return refused ({ "a time stretch setting is \"<mode, from, to, ratio or cycle> <number>\", not \"" + c.text + "\"" });
+        // out of range, said in the window's words; the renderer's own rules follow below
+        if ((w[0] == "from" || w[0] == "to") && ! tempoRange.contains (*v)) return refused ({ "a tempo is 20 to 999 BPM, not " + plain (*v) });
+        if (w[0] == "ratio" && ! stretchRange.contains (*v)) return refused ({ "the length can be \xc3\x97" "0.25 to \xc3\x97" "4, not \xc3\x97" + plain (*v) });
+        if (w[0] == "cycle" && ! cycleRange.contains (*v)) return refused ({ "a cycle is 20 to 2,000 samples, not " + plain (*v) });
+        if (w[0] == "mode" && (*v == 0 || *v == 1 || *v == 2))
+        {
+            static constexpr TimeAlgorithm algorithms[] = { TimeAlgorithm::akaiClassic, TimeAlgorithm::akaiRevised, TimeAlgorithm::akaiHard };
+            t.algorithm = algorithms[(int) *v];
+            title = std::string ("Time stretch ") + akaiNames[(int) *v];
+        }
+        else if (w[0] == "from")                    // what the sound is; by ratio it only names the tempo, by tempo it changes the length
+        {
+            t.sourceBpm = *v;
+            title = "Tempo from " + fixed (*v, 1) + " BPM";
+        }
+        else if (w[0] == "to")
+        {
+            const auto from = beatGridTempo();
+            if (! from) return refused ({ "type the tempo the sound has now first (the box on the left)" });
+            t.mode = TimeMode::bpmSync;
+            t.sourceBpm = from;
+            t.targetBpm = *v;
+            t.ratio.reset();
+            t.targetFrames.reset();
+            title = "Tempo to " + fixed (*v, 1) + " BPM";
+        }
+        else if (w[0] == "ratio")
+        {
+            t.mode = TimeMode::ratio;
+            t.ratio = *v;
+            t.targetBpm.reset();
+            t.targetFrames.reset();
+            title = "Time stretch \xc3\x97" + fixed (*v, 3);
+        }
+        else if (w[0] == "cycle" && *v == std::floor (*v) && std::abs (*v) < 1e9)
+        {
+            if (! t.akai) t.akai = AkaiParams {};
+            t.akai->cycleLength = (std::int64_t) *v;
+            title = "Cycle length " + std::to_string ((std::int64_t) *v);
+        }
+        else return refused ({ "\"" + c.text + "\" is not a time stretch setting" });
+    }
+    Recipe probe = r;
+    probe.time = t;
+    const auto now = render::checkRenderable (r, options);
+    std::vector<std::string> why;
+    for (const auto& e : render::checkRenderable (probe, options))
+        if (e.code != "fade_too_long" && e.code != "loop_crossfade_no_room"        // the edit shortens those itself (EditSession::fitToEdit)
+            && std::none_of (now.begin(), now.end(), [&] (const Error& o) { return o.message == e.message; })) why.push_back (render::inPlainWords (e, probe));
+    if (! why.empty()) return refused (std::move (why));
+    auto a = applyEdit (label (title), [&] { return edit.setTime (t); });
+    if (a.kind == Applied::Kind::recipe) savedTime.reset();
+    return a;
+}
+
 Applied EditorController::stage (const std::string& n, bool on)
 {
     const auto& r = edit.recipe();
@@ -423,6 +541,7 @@ Applied EditorController::stage (const std::string& n, bool on)
         if (a.kind != Applied::Kind::refused) { pitchBypassed = false; savedPitch.reset(); a.kind = Applied::Kind::recipe; }
         return a;
     }
+    if (n == "5b") return time ({ "stage", on ? 1 : 0, 0, n, {}, false });
     if (n == "7")
     {
         if (! on)
@@ -643,12 +762,7 @@ Applied EditorController::applyCommand (const Command& c)
         if (c.a != 0) return refused ("pitch shift keeping the length or the formants is not implemented in renderer " + std::string (render::rendererVersion));
         return applyEdit (label ("Pitch mode", "repitch"), [&] { return edit.setPitchMode (PitchMode::repitch); });
     }
-    if (c.name == "time-mode")
-    {
-        if (c.a != 5) return refused ("time stretching (stage 5b) is not implemented in renderer " + std::string (render::rendererVersion));
-        if (r.time.mode == TimeMode::none && r.time == Time {}) return kind (Applied::Kind::view);
-        return applyEdit (label ("Time stretch off"), [&] { return edit.clearTime(); });
-    }
+    if (c.name == "time-mode" || c.name == "time-set") return time (c);
     if (c.name == "effect")
     {
         if (c.b < 0 || (std::size_t) c.b >= r.effects.size()) return refused ("no such effect");
@@ -763,10 +877,22 @@ EditorView EditorController::view() const
             case TimeAlgorithm::transparent: v.timeMode = 0; break;
             default: v.timeMode = 3; break;
         }
-        v.timeUnavailable = "time stretching (stage 5b) is not implemented in renderer " + std::string (render::rendererVersion);
+        if (! akaiIndex (r.time)) v.timeUnavailable = "this time stretch (stage 5b) is not implemented in renderer " + std::string (render::rendererVersion);
     }
     v.tempoFrom = r.time.sourceBpm.value_or (0);
     v.tempoTo = r.time.targetBpm.value_or (0);
+    if (const auto mode = akaiIndex (r.time))
+    {
+        v.akaiMode = *mode;
+        v.akaiCycle = r.time.akai ? r.time.akai->cycleLength.value_or (0) : 0;
+        v.timeRatio = render::timeRatio (r);
+        v.tempoFrom = beatGridTempo().value_or (0);
+        if (r.time.mode != TimeMode::bpmSync) v.tempoTo = v.tempoFrom * render::timelineRatio (r);
+        Recipe without = r;
+        without.time = Time {};
+        v.secondsBefore = (double) render::outputFrames (without) / (double) r.source.sampleRate;
+        v.secondsAfter = (double) outN / (double) r.source.sampleRate;
+    }
     v.transients = r.time.transientPreserve.value_or (true);
 
     // effects: each one's refusal is what the renderer says about it alone (on), beyond the rest of the recipe
@@ -838,7 +964,7 @@ Applied EditorController::openRecipe (recipe::Recipe r, const std::string& stepL
     auto a = applyEdit (label (stepLabel), [&] { return edit.replaceRecipe (std::move (r), stepLabel); });
     if (a.kind == Applied::Kind::recipe)
     {
-        savedRegion.reset(); savedPitch.reset(); savedLoop.reset(); savedFades.reset(); savedGain.reset(); savedNormalise.reset();
+        savedRegion.reset(); savedPitch.reset(); savedLoop.reset(); savedTime.reset(); savedFades.reset(); savedGain.reset(); savedNormalise.reset();
         pitchBypassed = false;
     }
     return a;

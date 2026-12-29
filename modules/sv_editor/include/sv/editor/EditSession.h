@@ -191,8 +191,10 @@ public:
     EditResult replaceRecipe (recipe::Recipe next, const std::string& label = "Open Version");
     /** Stage 10 restored exactly as it was (any mode), e.g. switching a normalisation back on. */
     EditResult setNormalise (recipe::Normalise normalise);
-    /** Stage 5b off: time.mode none and no other time member (a recipe that asked for a stretch, which
-        renderer 0.3.0 refuses, renders again). */
+    /** Stage 5b as given (the Classic Akai style: ratio, tempo or frames). */
+    EditResult setTime (recipe::Time time);
+    /** Stage 5b off: time.mode none and no other time member (a recipe that asked for a stretch
+        renderer 0.3.0 refuses renders again). */
     EditResult clearTime();
 
     // ---- stage 6 (effects chain, in order) ---------------------------------------------------------
@@ -256,7 +258,7 @@ public:
     void markSlicesSaved();
     /** One recipe per slice of the current recipe: region [slice start, next slice start) (the last
         ends at the region end), loop off, fades shortened to fit; every other stage as the current
-        recipe. Slices outside the current region are ignored. */
+        recipe (a stretch to a number of frames becomes the ratio it is for the whole region). Slices outside the current region are ignored. */
     std::vector<recipe::Recipe> sliceRecipes() const;
 
     /** Zero crossing near a source frame (requires PCM). */
