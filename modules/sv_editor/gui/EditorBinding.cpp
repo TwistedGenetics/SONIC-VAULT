@@ -77,6 +77,12 @@ void applyView (const EditorView& v, EditorWindowA::Content& c)
     c.timeMode = v.timeMode;
     c.tempoFrom = v.tempoFrom;
     c.tempoTo = v.tempoTo;
+    c.timeRefused = ! v.timeUnavailable.empty();
+    c.timeRatio = v.timeRatio;
+    c.akaiMode = v.akaiMode;
+    c.akaiCycle = v.akaiCycle;
+    c.secondsBefore = v.secondsBefore;
+    c.secondsAfter = v.secondsAfter;
     c.transients = v.transients;
     c.effects.clear();
     for (const auto& e : v.effects)

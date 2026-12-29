@@ -26,6 +26,12 @@ inline constexpr ParameterRange eqGainRange { -36, 36 };
 inline constexpr ParameterRange eqQRange { 0.05, 40 };
 /** At most this many bands in one eq effect. */
 inline constexpr std::size_t eqMaxBands = 8;
+/** time.source_bpm and target_bpm. */
+inline constexpr ParameterRange tempoRange { 20, 999 };
+/** time.ratio, as the Classic Akai style stretch takes it (dsp::akaiMinRatio, akaiMaxRatio; the schema allows more). */
+inline constexpr ParameterRange stretchRange { 0.25, 4 };
+/** time.akai.cycle_length: whole samples at 44.1 kHz. */
+inline constexpr ParameterRange cycleRange { 20, 2000 };
 /** stereo_width.width: 0 mono, 1 unchanged, 2 double the side. */
 inline constexpr ParameterRange widthRange { 0, 2 };
 

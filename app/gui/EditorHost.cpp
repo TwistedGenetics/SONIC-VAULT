@@ -560,7 +560,7 @@ void EditorHost::renderForSpectrogram()
             if (! alive->load() || safe == nullptr) return;
             if (safe->spectrogramRendering == hash) safe->spectrogramRendering.clear();
             if (out == nullptr) return;   // refused or cancelled: the tab keeps saying it is not ready
-            safe->window.setProcessedAudio (out, hash, rec.region.startFrame, rec.region.endFrame, render::pitchRatio (rec), rec.region.reverse);
+            safe->window.setProcessedAudio (out, hash, rec.region.startFrame, rec.region.endFrame, render::timelineRatio (rec), rec.region.reverse);
         });
     });
 }

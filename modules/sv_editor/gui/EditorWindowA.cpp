@@ -18,15 +18,16 @@ std::string sliceCount (std::size_t n) { return std::to_string (n) + (n == 1 ? "
 
 // ------------------------------------------------------------------------------------------ reasons
 // Why a control is unavailable. Each names the decision or measurement it waits for.
-const std::string kStretch = "Time stretching (stage 5b) is refused by renderer 0.3.0 until S-5 passes its preregistered criteria "
+const std::string kStretch = "Transparent time stretching (stage 5b) is refused by renderer 0.3.0 until S-5 passes its preregistered criteria "
                              "(S5-CRITERIA.md T1-T11): the current instrument fails the 4.0 dB guard at all four ratios "
                              "(log-spectral distance 5.14 to 8.50 dB, S5-EVALUATION-PLAN.md). Percussive and tonal are presets "
                              "proposed for recipe 1.1 (P-9); recipe 1.0 cannot store them yet.";
-const std::string kAkai = "Classic Akai is a character mode: it needs the S-5 vintage criteria (S5-CRITERIA.md V1-V6) measured and "
-                          "the documented algorithm or hardware recordings (F-10). An AKAIZER-like mode also waits for the owner's "
-                          "licence answer (S5-LICENCES.md).";
-const std::string kTimeRepitch = "A tempo change by speed is stage 5b in the recipe, which renderer 0.3.0 does not implement; "
+const std::string kAkai = "Classic Akai style: the sound is read in short cycles that repeat or are skipped, as 1990s samplers did it. The cycles are "
+                          "heard; that is the style. No machine is emulated.";
+const std::string kAkaizer = "This recipe asks for the akaizer stretch. It is not implemented: its licence is not cleared (S5-LICENCES.md).";
+const std::string kTimeRepitch = "A tempo change by speed in stage 5b is not implemented in renderer 0.3.0; "
                                  "5a Repitch changes the speed.";
+const std::string kTempoOff = "Choose Classic Akai to set a tempo or a length.";
 const std::string kShift = "Pitch shift keeping the length (or the formants) is refused by renderer 0.3.0 until S-5 passes "
                            "(S5-CRITERIA.md T1-T11; the instrument fails its 4.0 dB guard).";
 const std::string kVintage = "Refused: renderer 0.3.0 renders the vintage sampler's SP-1200, MPC60 and S1000 styles with tg.vintage/1 "
@@ -198,6 +199,7 @@ std::string actionName (const std::string& title)
 
 constexpr float kTitle = 36, kToolbar = 64;
 constexpr int kStageH = 33, kRackGap = 4, kModHead = 34;
+constexpr float kTimeControls = 8 + 34 + 7 + 55.5f + 7 + 55.5f + 7 + 21 + 8;     // the mode; the tempos; length and cycle; the seconds
 const char* const timeModes[] = { "Transparent", "Percussive", "Tonal", "Classic Akai", "Repitch", "Off" };
 
 // ---- PB: the parameter bodies' text
@@ -561,8 +563,9 @@ void ParameterBody::paint (juce::Graphics& g)
                 break;
             }
             case Cell::Type::button:
-                valueBox (g, b, active, barColour);
-                drawText (g, c.text, b.reduced (4, 0), 15, Weight::semibold, C.ink, juce::Justification::centred);
+                if (c.selected) { g.setColour (barColour); g.fillRoundedRectangle (b, 7.f); }      // as a chosen mode of the module
+                else valueBox (g, b, active, barColour);
+                drawText (g, c.text, b.reduced (4, 0), 15, c.selected ? Weight::bold : Weight::semibold, c.selected ? C.moduleInk : C.ink, juce::Justification::centred);
                 break;
             case Cell::Type::add:
                 // .addfx: 1 px dashed line, radius 7, 15 px semibold ink2
@@ -783,7 +786,8 @@ EditorWindowA::EditorWindowA()
     for (juce::Component* c : std::initializer_list<juce::Component*> { &pitchHead, &timeHead, &effectsHead, &pitchMode, &transients })
         rackClip.addAndMakeVisible (c);
     rackClip.addChildComponent (paramBody);   // PB: opened under a stage row or an effect
-    paramBody.onRefused = [this] (const std::string& why) { showRefusal ({ why }); };
+    rackClip.addChildComponent (timeControls);
+    for (auto* b : { &paramBody, &timeControls }) b->onRefused = [this] (const std::string& why) { showRefusal ({ why }); };
     history.setRowHeight (29);   // variant A: .left .hist li { min-height: 29px }
     versions.setRowHeight (27);  //            .left .vers li { min-height: 27px }
     ab.setStretch (true);
@@ -794,7 +798,6 @@ EditorWindowA::EditorWindowA()
     pitchMode.setUnavailable (2, kShift);
     hostReasons["slices-to-virtual"] = kSlicesToVirtual;   // until a host that stores slices clears it (D-40)
     transients.setUnavailable (kStretch);
-    timeHead.setUnavailable (kStretch);
     effectsHead.setHint ("drag to reorder \xc2\xb7 + Add");
 
     // toolbar
@@ -818,7 +821,7 @@ EditorWindowA::EditorWindowA()
     exportButton.onClick = [this] { emit ({ "export" }); };
     close.onClick = [this] { emit ({ "close" }); };
     // left
-    paramBody.onDragging = [this] (bool on) { emit ({ "value-drag", on ? 1 : 0 }); };
+    for (auto* b : { &paramBody, &timeControls }) b->onDragging = [this] (bool on) { emit ({ "value-drag", on ? 1 : 0 }); };
     history.onStepClicked = [this] (int i) { model.historyCurrent = i; emit ({ "history", i }); refresh(); };
     versions.onVersionClicked = [this] (int i) { if (! hostConnected) return; model.openVersion = i; emit ({ "version", i }); refresh(); };
     tile.fileToDrag = [this]() -> std::optional<juce::File> { return fileToDrag ? fileToDrag() : std::nullopt; };
@@ -921,6 +924,7 @@ EditorWindowA::EditorWindowA()
     };
     // rack
     pitchHead.onStateChange = [this] (StageState s) { model.pitchOn = s == StageState::on; emit ({ "stage", model.pitchOn ? 1 : 0, 0, "5a" }); };
+    timeHead.onStateChange = [this] (StageState s) { emit ({ "stage", s == StageState::on ? 1 : 0, 0, "5b" }); };
     pitchMode.onChange = [this] (int i) { model.pitchMode = i; emit ({ "pitch-mode", i }); };
     for (auto* h : { &pitchHead, &timeHead, &effectsHead })
         h->onHeaderClicked = [this, h] (juce::Point<float> p)
@@ -1060,9 +1064,11 @@ void EditorWindowA::setContent (Content c)
     noteNames.setSelected (model.keys.c3is60 ? 0 : 1);
     midi.setState (model.midiDevice, model.midiChannel, model.midiActivity);
     pitchHead.setState (model.pitchOn ? StageState::on : StageState::bypassed);
+    timeHead.setUnavailable (akaiOn() || model.timeMode == 5 ? std::string() : model.timeMode == 3 ? kAkaizer : model.timeMode == 4 ? kTimeRepitch : kStretch);
+    timeHead.setState (akaiOn() ? StageState::on : StageState::off);
     refresh();
     measureSide();                                // D-63
-    if (! paramsOpen.empty()) layoutChildren();   // PB: the body's height and values
+    if (! paramsOpen.empty() || akaiOn() || timeControls.isVisible()) layoutChildren();   // PB: the body's height and values
     updateSpectrogramSide();
 }
 
@@ -1595,7 +1601,7 @@ std::vector<EditorWindowA::RackItem> EditorWindowA::rackLayout (const Geometry& 
     };
     for (int i = 0; i < (int) model.stagesBefore.size(); ++i) stageRow (model.stagesBefore[(std::size_t) i], i);
     add (RackItem::pitch, 0, isCollapsed ("Pitch") ? kModHead : kModHead + 140.5f);
-    add (RackItem::time, 0, isCollapsed ("Time stretch") ? kModHead : kModHead + 174.f);
+    add (RackItem::time, 0, isCollapsed ("Time stretch") ? kModHead : akaiOn() ? kModHead + 8 + 68 + 7 + kTimeControls + 8 : kModHead + 174.f);
     float fxBody = 8 + (float) model.effects.size() * 42 + (float) std::max<int> (0, (int) model.effects.size() - 1) * 5 + 8;
     if (openEffect() >= 0) fxBody += 5 + parametersHeight();
     add (RackItem::effects, 0, isCollapsed ("Effects") ? kModHead : kModHead + fxBody);
@@ -1708,6 +1714,7 @@ void EditorWindowA::layoutChildren()
     }
     const auto ro = rackClip.getPosition().toFloat();
     auto atRack = [&] (juce::Component& c, float x, float y, float w, float h) { atR (c, x - ro.x, y - ro.y, w, h); };
+    timeControls.setVisible (false);
     pitchHead.setVisible (false); timeHead.setVisible (false); effectsHead.setVisible (false); pitchMode.setVisible (false); transients.setVisible (false);
     pitchHead.setCollapsed (isCollapsed ("Pitch")); timeHead.setCollapsed (isCollapsed ("Time stretch")); effectsHead.setCollapsed (isCollapsed ("Effects"));
     for (const auto& it : rackLayout (g))
@@ -1724,7 +1731,13 @@ void EditorWindowA::layoutChildren()
         {
             timeHead.setVisible (true);
             atRack (timeHead, r.getX(), r.getY(), r.getWidth(), kModHead);
-            transients.setVisible (! isCollapsed ("Time stretch"));
+            transients.setVisible (! isCollapsed ("Time stretch") && ! akaiOn());      // the transparent stretch's alone
+            if (akaiOn() && ! isCollapsed ("Time stretch"))
+            {
+                timeControls.setVisible (true);
+                atRack (timeControls, r.getX() + 10, r.getY() + kModHead + 8 + 68 + 7, r.getWidth() - 20, kTimeControls);
+                buildTime();
+            }
             const float tw = (float) transients.preferredWidth();
             atRack (transients, r.getRight() - 10 - tw, r.getY() + kModHead + 8 + 68 + 7 + 7, tw, 20);
         }
@@ -1913,8 +1926,9 @@ std::vector<std::pair<std::string, std::string>> EditorWindowA::unavailable() co
     addSeg (pitchMode, { "Repitch", "Keep length", "Keep formants" }, "5a Pitch mode");
     addSeg (ab, { "A \xc2\xb7 Processed", "B \xc2\xb7 Original" }, "audition");
     if (! timeHead.unavailableReason().empty()) out.push_back ({ "5b Time stretch (stage)", timeHead.unavailableReason() });
-    for (int i = 0; i < 5; ++i) out.push_back ({ std::string ("5b Time stretch mode: ") + timeModes[i], i < 3 ? kStretch : i == 3 ? kAkai : kTimeRepitch });
-    out.push_back ({ "5b Tempo (from, to)", kStretch });
+    for (int i : { 0, 1, 2, 4 }) out.push_back ({ std::string ("5b Time stretch mode: ") + timeModes[i], i < 3 ? kStretch : kTimeRepitch });
+    if (model.timeMode == 3 && model.timeRefused) out.push_back ({ "5b Time stretch mode: akaizer", kAkaizer });
+    if (! akaiOn()) out.push_back ({ "5b Tempo (from, to)", kTempoOff });
     if (! transients.isAvailable()) out.push_back ({ "5b Transients", kStretch });
     for (const auto& e : model.effects) if (! e.unavailable.empty()) out.push_back ({ "6 Effects: " + e.name, e.unavailable });
     for (const auto* v : { &model.stagesBefore, &model.stagesAfter })
@@ -2341,7 +2355,7 @@ void EditorWindowA::paintRack (juce::Graphics& g, const Geometry& geo)
             for (int i = 0; i < 6; ++i)
             {
                 const auto c = modeBounds (i);
-                const bool on = i == model.timeMode, available = i == 5;
+                const bool on = i == model.timeMode, available = i == 5 || (i == 3 && ! (on && model.timeRefused));
                 juce::Colour bg = C.well, border = C.line, ink = C.ink2;
                 Weight w = Weight::semibold;
                 if (on && available) { bg = C.amber; border = C.amber; ink = C.moduleInk; w = Weight::bold; }
@@ -2353,7 +2367,8 @@ void EditorWindowA::paintRack (juce::Graphics& g, const Geometry& geo)
                 g.drawRoundedRectangle (c.reduced (0.5f), 6.f, 1.f);
                 drawText (g, timeModes[i], c, 15, w, ink, juce::Justification::centred);
             }
-            // .bpm: Tempo, from -> to BPM (dimmed: stage 5b is refused), the Transients toggle at the right (a child)
+            if (akaiOn()) continue;      // its boxes are a child (timeControls)
+            // .bpm: Tempo, from -> to BPM (dimmed: no stretch that renders is on), the Transients toggle at the right (a child)
             const float rowY = by + 68 + 7;
             g.beginTransparencyLayer (0.4f);
             // the row is a flex row that overflows in the mockup: the two values (min-width 0) shrink by the
@@ -2384,10 +2399,10 @@ void EditorWindowA::paintRack (juce::Graphics& g, const Geometry& geo)
             // .res: what the renderer does with this stage
             const float ry = rowY + 34 + 7;
             const bool requested = model.timeMode != 5;
-            rich (g, requested ? "**Not rendered:** renderer 0.3.0 refuses stage 5b" : "Off: renderer 0.3.0 has no stage 5b yet",
+            rich (g, requested ? "**Not rendered:** renderer 0.3.0 has no such stretch" : "Off. Choose **Classic Akai** to change the tempo.",
                   bx, baselineIn (ry, 21, 15), 15, Weight::regular, C.ink2, Weight::bold, requested ? C.warnInk : C.ink);
-            const std::string until = "until S-5 passes (log-spectral distance > 4.0 dB).";
-            baseText (g, measureText (until, 15, Weight::regular) <= bw + 1 ? until : "until S-5 passes (distance > 4.0 dB).", bx, baselineIn (ry + 21, 21, 15), 15, Weight::regular, C.ink2);
+            const std::string until = "The others are not available yet (S-5).";
+            baseText (g, until, bx, baselineIn (ry + 21, 21, 15), 15, Weight::regular, C.ink2);
         }
         if (it.kind == RackItem::effects && ! isCollapsed ("Effects"))
         {
@@ -2579,7 +2594,14 @@ void EditorWindowA::mouseUp (const juce::MouseEvent& e)
     for (int i = 0; i < 6; ++i)
         if (modeBounds (i).contains (p))
         {
-            if (i == 5) { model.timeMode = 5; emit ({ "time-mode", 5 }); repaint(); }
+            if ((i == 5 || i == 3) && ! (i == model.timeMode && i == 3 && model.timeRefused))
+            {
+                model.timeMode = i;
+                model.timeRefused = false;
+                layoutChildren();
+                emit ({ "time-mode", i });
+                repaint();
+            }
             return;
         }
     for (int i = 0; i < (int) model.effects.size(); ++i)
@@ -2721,10 +2743,10 @@ void EditorWindowA::releaseNote (int note)
 std::string EditorWindowA::reasonAt (juce::Point<float> p) const
 {
     if (chipBounds.contains (p)) return model.lockText + (model.lockTooltip.empty() ? "" : ". " + model.lockTooltip);
-    for (int i = 0; i < 5; ++i) if (modeBounds (i).contains (p)) return i < 3 ? kStretch : i == 3 ? kAkai : kTimeRepitch;
+    for (int i = 0; i < 5; ++i) if (modeBounds (i).contains (p)) return i < 3 ? kStretch : i == 3 ? (model.timeMode == 3 && model.timeRefused ? kAkaizer : kAkai) : kTimeRepitch;
     for (const auto& it : rackLayout (geometry()))
         if (it.kind == RackItem::time && ! isCollapsed ("Time stretch") && juce::Rectangle<float> (it.bounds.getX(), it.bounds.getY() + kModHead + 8 + 68 + 7, it.bounds.getWidth(), 34 + 7 + 42).contains (p))
-            return kStretch;
+            return akaiOn() ? std::string() : kTempoOff;
     for (int i = 0; i < (int) model.effects.size(); ++i)
         if (effectBounds (i).contains (p))
         {
@@ -3166,6 +3188,109 @@ void EditorWindowA::buildParameters()
         }
     }
     paramBody.setCells (std::move (cells), bar, stageStyle);
+}
+
+void EditorWindowA::buildTime()
+{
+    using Cell = ParameterBody::Cell;
+    std::vector<Cell> cells;
+    const float x0 = 14, right = (float) timeControls.getWidth() - 10, bw = (right - x0 - 8) / 2, third = (right - x0 - 16) / 3;
+    auto set = [this] (const std::string& what, double v) { emit ({ "time-set", 0, 0, what + " " + num (v) }); };
+    static const char* const names[] = { "Classic", "Revised", "Hard" };
+    static const char* const tips[] = { "Each cycle fades into the next over two thirds of its length.",
+                                        "Each cycle starts where its wave fits the last one best: the joins are heard least.",
+                                        "The cycles are put end to end: every join can click." };
+    float y = 8;
+    for (int i = 0; i < 3; ++i)
+    {
+        Cell c;
+        c.type = Cell::Type::button;
+        c.id = "time-mode-" + std::to_string (i);
+        c.text = names[i];
+        c.selected = i == model.akaiMode;
+        c.bounds = { x0 + (float) i * (third + 8), y, third, 34 };
+        c.click = [set, i] { set ("mode", i); };
+        c.tooltip = tips[i];
+        cells.push_back (std::move (c));
+    }
+    auto box = [&] (const char* id, const char* title, double value, int column)
+    {
+        Cell c;
+        c.type = Cell::Type::big;
+        c.id = id;
+        c.label = title;
+        c.value = value;
+        c.bounds = { x0 + (float) column * (bw + 8), y, bw, 55.5f };
+        return c;
+    };
+    auto tempo = [] (double v) { return v > 0 ? fixed (v, 1) + " BPM" : std::string ("\xe2\x80\x94"); };
+    auto readTempo = [] (const std::string& t) -> std::optional<double> { const auto v = typedNumber (t, { "bpm" }); return v ? std::optional<double> (v->first) : std::nullopt; };
+    y += 34 + 7;
+    {
+        // a drag stays where the length stays between a quarter and four times
+        const double T = model.timeRatio > 0 ? model.timeRatio : 1;
+        auto range = [] (double a, double b) { return std::make_pair (std::max (tempoRange.lo, a), std::max (std::max (tempoRange.lo, a), std::min (tempoRange.hi, b))); };
+        auto f = box ("time-from", "Tempo from", model.tempoFrom, 0);
+        const auto rf = model.tempoFrom > 0 ? range (model.tempoFrom * stretchRange.lo / T, model.tempoFrom * stretchRange.hi / T) : range (tempoRange.lo, tempoRange.hi);
+        f.format = tempo;
+        f.drag = [rf] (double from, float dy) { return juce::jlimit (rf.first, rf.second, std::round ((from - dy * 0.25) * 10) / 10); };
+        f.parse = readTempo;
+        f.what = "a tempo in BPM";
+        f.commit = [set] (double v) { set ("from", v); };
+        f.tooltip = "The tempo the sound has: drag, or click to type.";
+        cells.push_back (std::move (f));
+        auto t = box ("time-to", "Tempo to", model.tempoTo, 1);
+        const auto rt = range (model.tempoTo * T / stretchRange.hi, model.tempoTo * T / stretchRange.lo);
+        t.format = tempo;
+        t.drag = [rt] (double from, float dy) { return juce::jlimit (rt.first, rt.second, std::round ((from - dy * 0.25) * 10) / 10); };
+        t.parse = readTempo;
+        t.what = "a tempo in BPM";
+        t.commit = [set] (double v) { set ("to", v); };
+        t.unavailable = model.tempoFrom > 0 ? std::string() : "Type the tempo the sound has now first (the box on the left), or set the length.";
+        t.tooltip = "The tempo to hear it at: drag, or click to type.";
+        cells.push_back (std::move (t));
+    }
+    y += 55.5f + 7;
+    {
+        auto l = box ("time-ratio", "Length", model.timeRatio, 0);
+        l.format = [] (double v) { return "\xc3\x97" + fixed (v, 3); };
+        l.drag = [] (double from, float dy) { return juce::jlimit (stretchRange.lo, stretchRange.hi, std::round (from * std::pow (2.0, -dy / 96.0) * 1000) / 1000); };
+        l.parse = [] (const std::string& text) -> std::optional<double>
+        {
+            auto s = lowerAscii (trimmed (text));
+            if (s.rfind ("\xc3\x97", 0) == 0) s = s.substr (2);
+            else if (s.rfind ("x", 0) == 0) s = s.substr (1);
+            const auto v = typedNumber (s, { "%" });
+            return v ? std::optional<double> (v->second == "%" ? v->first / 100 : v->first) : std::nullopt;
+        };
+        l.what = "a length (\xc3\x97" "0.25 to \xc3\x97" "4, or in %)";
+        l.commit = [set] (double v) { set ("ratio", v); };
+        l.tooltip = "The new length, \xc3\x97" "0.25 to \xc3\x97" "4 of the old one: drag, or click to type.";
+        cells.push_back (std::move (l));
+        auto c = box ("time-cycle", "Cycle", (double) model.akaiCycle, 1);
+        c.format = [] (double v) { return fmtInt ((std::int64_t) std::llround (v)); };
+        c.drag = [] (double from, float dy) { return juce::jlimit (cycleRange.lo, cycleRange.hi, std::round (from * std::pow (2.0, -dy / 64.0))); };
+        c.parse = [] (const std::string& text) -> std::optional<double>
+        {
+            std::string s;
+            for (char ch : text) if (ch != ',') s += ch;             // as it is shown: 1,000
+            const auto v = typedNumber (s, { "samples" });
+            return v && v->first == std::floor (v->first) ? std::optional<double> (v->first) : std::nullopt;
+        };
+        c.what = "a cycle length (20 to 2,000 samples)";
+        c.commit = [set] (double v) { set ("cycle", v); };
+        c.tooltip = "The length of a cycle, 20 to 2,000 samples at 44.1 kHz: short is metallic, long repeats whole hits. Drag, or click to type.";
+        cells.push_back (std::move (c));
+    }
+    y += 55.5f + 7;
+    Cell s;
+    s.type = Cell::Type::label;
+    s.id = "time-seconds";
+    s.selected = true;
+    s.text = fixed (model.secondsBefore, 3) + " s \xe2\x86\x92 " + fixed (model.secondsAfter, 3) + " s";
+    s.bounds = { x0, y, right - x0, 21 };
+    cells.push_back (std::move (s));
+    timeControls.setCells (std::move (cells), Theme::colours().amber, false);
 }
 
 juce::Rectangle<float> EditorWindowA::refusalBounds (const Geometry& g) const

@@ -336,6 +336,12 @@ std::vector<Recipe> EditSession::sliceRecipes() const
         r.region.startFrame = starts[i];
         r.region.endFrame = i + 1 < starts.size() ? starts[i + 1] : current.region.endFrame;
         r.loop = Loop {};
+        if (r.time.mode == TimeMode::fitFrames)      // that length is the whole region's
+        {
+            r.time.mode = TimeMode::ratio;
+            r.time.ratio = render::timeRatio (current);
+            r.time.targetFrames.reset();
+        }
         EditResult ignored;
         fitFades (r, ignored);
         out.push_back (std::move (r));
@@ -705,6 +711,13 @@ EditResult EditSession::setNormalise (Normalise normalise)
     const bool on = normalise.mode != NormaliseMode::none;
     next.level.normalise = std::move (normalise);
     return commit (std::move (next), on ? "Normalise" : "Remove Normalise");
+}
+
+EditResult EditSession::setTime (Time time)
+{
+    Recipe next = current;
+    next.time = std::move (time);
+    return commit (std::move (next), "Time Stretch");
 }
 
 EditResult EditSession::clearTime()

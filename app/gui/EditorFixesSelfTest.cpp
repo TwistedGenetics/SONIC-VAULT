@@ -129,6 +129,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         slicing();
         markers();
         pitchBox();
+        stretching();
         saving();
         stored();
         larger();
@@ -541,6 +542,112 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             check (win().content().semitones == start && s.undoDepth() == depth && s.canRedo() && ! host->unsaved(), "pitch: one Undo takes the whole drag back, and nothing is changed any more: " + state());
             drag ({ -8, -16, 0 });
             check (win().content().semitones == start && s.undoDepth() == depth && s.canRedo(), "pitch: a drag that ends where it began leaves Redo as it was: " + state());
+        });
+    }
+
+    /** D-67, package A: the Classic Akai style in the Time stretch module, set as a person sets it; heard, bypassed, compared, undone, exported,
+        saved and opened again. */
+    void stretching()
+    {
+        const auto typed = [this] (const char* box, const char* text) { return win().timeBody().typeInto (box, text); };
+        const auto shownIn = [this] (const char* box) { const auto* c = win().timeBody().cell (box); return c == nullptr ? std::string() : c->format ? c->format (c->value) : c->text; };
+        const auto time = [this] { return host->document().controller().recipe().time; };
+        const auto length = [this] { return render::outputFrames (host->document().controller().recipe()); };
+        now ([this] { model->setLoop (true); open (wideId, host); });
+        until ("the editor for the time stretch", [this] { return host != nullptr; });
+        now ([=, this]
+        {
+            const auto depth = host->document().controller().session().undoDepth();
+            check (! win().timeBody().isVisible() && win().timeHeader().unavailableReason().empty() && win().content().timeMode == 5, "akai: the module is off, and can be switched on");
+            for (int i : { 0, 1, 2, 4 }) click (win(), win().modeBounds (i).getCentre());
+            check (win().content().timeMode == 5 && host->document().controller().session().undoDepth() == depth, "akai: the stretches that are not built do nothing");
+            click (win(), win().modeBounds (3).getCentre());
+            check (win().timeBody().isVisible() && time().algorithm == recipe::TimeAlgorithm::akaiClassic && length() == 88200 && win().standingNotice().empty(), "akai: Classic Akai is switched on by a click, and changes no length by itself");
+            check (typed ("time-from", "120 BPM") && typed ("time-to", "150") && time().mode == recipe::TimeMode::bpmSync && length() == 70560,
+                   "akai: 120 to 150 BPM typed into its boxes: 88,200 frames become 70,560");
+            check (shownIn ("time-ratio") == "\xc3\x97" "0.800" && shownIn ("time-seconds") == "2.000 s \xe2\x86\x92 1.600 s", "akai: the length and the seconds follow: " + shownIn ("time-ratio") + ", " + shownIn ("time-seconds"));
+            check (win().timeBody().press ("time-mode-1") && time().algorithm == recipe::TimeAlgorithm::akaiRevised && win().timeBody().press ("time-mode-2")
+                       && time().algorithm == recipe::TimeAlgorithm::akaiHard && win().timeBody().press ("time-mode-0") && time().algorithm == recipe::TimeAlgorithm::akaiClassic,
+                   "akai: Classic, Revised and Hard are each chosen by a click");
+            check (typed ("time-cycle", "600") && time().akai->cycleLength == 600, "akai: the cycle is typed");
+            const auto kept = host->document().controller().session().recipeHash();
+            check (typed ("time-cycle", "5000") && host->document().controller().session().recipeHash() == kept && ! win().refusalShown().empty(), "akai: a cycle outside its range is refused, with the reason: " + win().refusalShown());
+            snapshot ("akai.png");
+            const auto was = win().getBounds();
+            for (const auto& size : { std::make_pair (W::dockedMinimumWidth, W::dockedMinimumHeight), std::make_pair (1512, 900) })
+            {
+                win().setSize (size.first, size.second);
+                bool fits = true;
+                std::string which;
+                for (const auto& c : win().timeBody().cells())
+                    if (! win().timeBody().getLocalBounds().toFloat().contains (c.bounds) || editor::gui::measureText (c.format ? c.format (c.value) : c.text, c.type == editor::gui::ParameterBody::Cell::Type::big ? 21.f : 15.f, editor::gui::Weight::bold) > c.bounds.getWidth() - 8)
+                        { fits = false; which += " " + c.id; }
+                check (fits, "akai: at " + std::to_string (size.first) + " x " + std::to_string (size.second) + " every box is inside the module and holds its text" + which);
+                snapshot (size.first == 1512 ? "akai-1512.png" : "akai-smallest.png");
+            }
+            win().setSize (was.getWidth(), was.getHeight());
+            // a drag of the Length box: one undo step
+            const auto steps = host->document().controller().session().undoDepth();
+            auto& b = win().timeBody();
+            const auto p = b.cell ("time-ratio")->bounds.getCentre();
+            b.mouseDown (mouse (b, p, p, false));
+            for (float dy : { -10.f, -40.f, -96.f }) b.mouseDrag (mouse (b, p.translated (0, dy), p, true));
+            b.mouseUp (mouse (b, p.translated (0, -96), p, true));
+            check (time().mode == recipe::TimeMode::ratio && time().ratio == 1.6 && host->document().controller().session().undoDepth() == steps + 1, "akai: the Length box dragged 96 px doubles the length, in one undo step");
+            event ("undo");
+            check (host->document().controller().session().recipeHash() == kept && shownIn ("time-to") == "150.0 BPM", "akai: Undo takes the whole drag back, in the boxes too");
+            clickPlay();
+        });
+        until ("the stretched sound to play", [this] { return host->transportPlaying(); });
+        now ([this]
+        {
+            check (! host->transportPlaysOriginal() && win().content().refusals.empty(), "akai: A plays the stretched sound");
+            win().segmented ("A \xc2\xb7 Processed")->setSelected (1, true);
+        });
+        until ("B to be heard", [this] { return host->transportPlaying() && host->transportPlaysOriginal(); });
+        now ([this] { win().segmented ("A \xc2\xb7 Processed")->setSelected (0, true); });
+        until ("A to be heard again", [this] { return host->transportPlaying() && ! host->transportPlaysOriginal(); });
+        now ([=, this] { rendersBefore = host->auditionRenders(); typed ("time-to", "160"); });
+        until ("the new tempo to be heard without pressing Play again", [this] { return host->auditionRenders() > rendersBefore && host->transportPlaying(); });
+        now ([=, this]
+        {
+            check (length() == 66150, "akai: a tempo set while it plays is heard at once");
+            clickStop();
+            const auto kept = host->document().controller().session().recipeHash();
+            auto& h = win().timeHeader();
+            click (h, h.powerDotBounds().getCentre());
+            check (time() == recipe::Time {} && ! win().timeBody().isVisible() && length() == 88200, "akai: the module's switch bypasses it");
+            click (h, h.powerDotBounds().getCentre());
+            check (host->document().controller().session().recipeHash() == kept && win().timeBody().isVisible(), "akai: and gives it back as it was");
+            exportsTo = fs::absolute (out / "akai-exports");
+            fs::remove_all (exportsTo);
+            fs::create_directories (exportsTo);
+            host->dragFolder = fs::absolute (out / "akai-dragged");
+            fs::remove_all (host->dragFolder);
+        });
+        write ("Export Audio of the stretched sound", [this] { return exportsTo; }, "Akai", { 32, true }, false);
+        now ([this]
+        {
+            check (written->ok() && preview()[0].size() == 66150 && worst (readBack ((*written)->file), preview()) == 0.0, "akai: the exported file is, sample for sample, what A plays");
+            event ("save");
+            check (! host->unsaved(), "akai: Save keeps it");
+            win().wavTile().mouseEnter (mouse (win().wavTile(), { 5, 5 }, { 5, 5 }, false));
+        });
+        until ("the WAV to drag", [this] { return host->dragFile().has_value(); });
+        now ([this]
+        {
+            check (worst (readBack (*host->dragFile()), preview()) <= 2.0 / 8388608, "akai: the WAV to drag is what A plays, at 24 bits");
+            const auto id = host->document().virtualSample()->id;
+            check (number ("SELECT out_duration_ms FROM virtual_samples WHERE id = " + std::to_string (id)) == 1500 && number ("SELECT CAST(out_bpm AS INTEGER) FROM virtual_samples WHERE id = " + std::to_string (id)) == 160,
+                   "akai: the library knows its new length (1.5 s) and tempo (160)");
+            open (wideId, host, id);
+        });
+        until ("the stretched sample to open again", [this] { return host != nullptr; });
+        now ([=, this]
+        {
+            check (! host->unsaved() && win().timeBody().isVisible() && shownIn ("time-from") == "120.0 BPM" && shownIn ("time-to") == "160.0 BPM" && shownIn ("time-cycle") == "600" && length() == 66150,
+                   "akai: opened again, it is as it was saved");
+            model->setLoop (false);
         });
     }
 

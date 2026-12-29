@@ -1,5 +1,6 @@
 // The pure renderer core (no file system, no clock, no globals).
 #include "sv/render/Render.h"
+#include "TimeStage.h"
 #include "sv/core/Hash.h"
 #include "sv/dsp/DetMath.h"
 #include "sv/dsp/Eq.h"
@@ -55,24 +56,36 @@ double pitchRatio (const Recipe& r)
 
 std::int64_t outputFrames (const Recipe& r)
 {
-    const auto n = r.region.endFrame - r.region.startFrame;
-    const double rho = pitchRatio (r);
-    return rho == 1.0 ? n : (std::int64_t) std::nearbyint ((double) n / rho);
+    if (r.time.mode == TimeMode::none) return repitchedFrames (r);
+    return (std::int64_t) std::nearbyint (toOutputOffset (r, r.region.endFrame - r.region.startFrame));
 }
+
+double timelineRatio (const Recipe& r) { return pitchRatio (r) / timeRatio (r); }
+
+namespace {
+/** A length or an offset in source frames, in output frames. */
+std::int64_t toOutputFrames (const Recipe& r, std::int64_t source)
+{
+    if (r.time.mode != TimeMode::none) return (std::int64_t) std::nearbyint (toOutputOffset (r, source));
+    const double rho = pitchRatio (r);
+    return rho == 1.0 ? source : (std::int64_t) std::nearbyint ((double) source / rho);
+}
+} // namespace
 
 std::optional<std::int64_t> sourceToOutputBoundary (const Recipe& r, std::int64_t p)
 {
     if (p < r.region.startFrame || p > r.region.endFrame) return std::nullopt;
     const auto o = r.region.reverse ? r.region.endFrame - p : p - r.region.startFrame;
-    const double rho = pitchRatio (r);
-    return rho == 1.0 ? o : (std::int64_t) std::nearbyint ((double) o / rho);
+    return toOutputFrames (r, o);
 }
 
 std::optional<std::int64_t> outputToSourceBoundary (const Recipe& r, std::int64_t o)
 {
     if (o < 0 || o > outputFrames (r)) return std::nullopt;
     const double rho = pitchRatio (r);
-    const auto rel = rho == 1.0 ? o : std::min<std::int64_t> (r.region.endFrame - r.region.startFrame, (std::int64_t) std::nearbyint ((double) o * rho));
+    const auto length = r.region.endFrame - r.region.startFrame;
+    const auto rel = r.time.mode != TimeMode::none ? std::min<std::int64_t> (length, (std::int64_t) std::nearbyint (toRegionOffset (r, o)))
+                     : rho == 1.0 ? o : std::min<std::int64_t> (length, (std::int64_t) std::nearbyint ((double) o * rho));
     return r.region.reverse ? r.region.endFrame - rel : r.region.startFrame + rel;
 }
 
@@ -192,9 +205,9 @@ std::vector<Error> checkRenderable (const Recipe& r, const RenderOptions& option
             out.push_back ({ "unsupported_algorithm", "the recipe pins resampler " + r.engine.algorithms.resampler + "; renderer "
                                                       + std::string (rendererVersion) + " repitches with " + std::string (repitchResampler)
                                                       + " (warn the user first)" });
-        if (outputFrames (r) < 1) out.push_back ({ "empty_output", "the repitched region would have no frames" });
+        if (repitchedFrames (r) < 1) out.push_back ({ "empty_output", "the repitched region would have no frames" });
     }
-    if (r.time.mode != TimeMode::none) unsupported ("time stretching (stage 5b)");
+    for (auto& e : checkTimeStage (r)) out.push_back (std::move (e));      // stage 5b
     // stage 6: eq (tg.eq.biquad/1, §10), stereo width (tg.width/1, §11) and the vintage sampler's measured
     // styles (tg.vintage/1, §12); every other effect type needs a decision first (docs/research/editor/REFUSED-STAGES.md)
     for (const auto& e : r.effects)
@@ -246,8 +259,7 @@ std::vector<Error> checkRenderable (const Recipe& r, const RenderOptions& option
         if (! r.loop.crossfadeCurve)
             out.push_back ({ "loop_crossfade_curve_missing", "a loop crossfade needs loop.crossfade_curve; there is no hidden default" });
         const auto a = sourceToOutputBoundary (r, *r.loop.startFrame), b = sourceToOutputBoundary (r, *r.loop.endFrame);
-        const double rho = pitchRatio (r);
-        const auto xf = rho == 1.0 ? *r.loop.crossfadeFrames : (std::int64_t) std::nearbyint ((double) *r.loop.crossfadeFrames / rho);
+        const auto xf = toOutputFrames (r, *r.loop.crossfadeFrames);
         if (a && b && ! dsp::loopCrossfadeFits (std::min (*a, *b), std::max (*a, *b), xf))
             out.push_back ({ "loop_crossfade_no_room", "the loop crossfade (" + std::to_string (xf) + " output frames) is longer than the audio before "
                                                        "the loop start or half the loop, in the rendered order" });
@@ -342,7 +354,7 @@ Result<RenderedAudio> renderRegion (RenderedAudio out, const Recipe& r, CancelCh
     // ---- stage 5a: repitch (sampler-style: duration / ratio), r8brain-free-src 24-bit profile, per channel
     if (const double rho = pitchRatio (r); rho != 1.0)
     {
-        const std::int64_t outN = outputFrames (r);
+        const std::int64_t outN = repitchedFrames (r);
         out.methods.emplace_back (repitchResampler);
         for (auto& c : out.channels)
         {
@@ -353,6 +365,9 @@ Result<RenderedAudio> renderRegion (RenderedAudio out, const Recipe& r, CancelCh
             if (cancelled()) return cancelError;
         }
     }
+
+    // ---- stage 5b: time (TimeStage.cpp)
+    if (auto stopped = applyTimeStage (out, r, cancelled)) return *stopped;
     const std::int64_t m = outputFrames (r);   // frames from here on
 
     // ---- stage 6: effects, in the chain's order (eq, stereo width, the vintage sampler's styles; checkRenderable refused the rest)
@@ -390,8 +405,7 @@ Result<RenderedAudio> renderRegion (RenderedAudio out, const Recipe& r, CancelCh
         out.loop = std::make_pair (std::min (*a, *b), std::max (*a, *b));
         if (const auto xfSource = r.loop.crossfadeFrames.value_or (0); xfSource > 0)
         {
-            const double rho = pitchRatio (r);
-            const auto xf = rho == 1.0 ? xfSource : (std::int64_t) std::nearbyint ((double) xfSource / rho);
+            const auto xf = toOutputFrames (r, xfSource);
             out.methods.emplace_back (dsp::loopCrossfadeMethodVersion);
             for (auto& c : out.channels)
                 dsp::applyLoopCrossfade (c.data(), m, out.loop->first, out.loop->second, xf, fadeCurve (*r.loop.crossfadeCurve));
