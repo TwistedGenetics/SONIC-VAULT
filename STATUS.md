@@ -6,7 +6,7 @@ Everything this file said before 24 December is kept word for word in [STATUS-AR
 ## Now
 - Milestone: 0.2.0 Integrated Beta Test 1. Owner-tested build `44b401ff` = `integration/2026-12-14` (draft PR #15), run 285, schema 14: [DELIVERY-D65.md](docs/beta/0.2.0-test-1/DELIVERY-D65.md). Fallback build: `3e40c8d6` (48 of 49).
 - **Owner's test of `44b401ff`, 28 December: 13 pass (stereo width among them), 1 fail, 3 deferred** (conflicting versions, deleted edited sample, changed source: automated evidence only). His failure, SV-ENG-047 (Undo, then Command-Q: saved slices lost without a question), and SV-ENG-046 are corrected on `integration-work/d66-lead`, `6cfc4223`, Linux only: [CORRECTIONS.md](docs/parallel/package-d66/CORRECTIONS.md).
-- **Packages A, B and D in work under Review 08 ([requirements](docs/parallel/review-08/REQUIREMENTS.md)):** [package-d66](docs/parallel/package-d66/README.md), [roadmap](docs/registers/roadmap.md). Features against code: [feature-status.md](docs/registers/feature-status.md).
+- **Packages A, B, D are built; [evidence package 09](docs/parallel/review-09/README.md) goes to ChatGPT.** A and D are in the joint candidate `integration-work/d66-lead`. B is held on its branch, switched off. [Requirements](docs/parallel/review-08/REQUIREMENTS.md), [roadmap](docs/registers/roadmap.md), [features against code](docs/registers/feature-status.md).
 
 ## Implemented, awaiting review (built and tested by Claude; not accepted)
 - Width heard while dragging, equal-gain exchange (ADR-0038), root note in render settings (ADR-0037): conditional rulings in Review 05, sections 3 to 5.
@@ -16,12 +16,12 @@ Everything this file said before 24 December is kept word for word in [STATUS-AR
 ## Open items (outstanding)
 - **The question about unsaved changes (blocker of Review 06, SV-ENG-032)** is corrected with red and green tests; Review 07: pass; passes on GitHub's Mac too. Open, cause not known: **SV-ENG-045 (Mac, once: a click in the list gave no sound)**, SV-ENG-040 (list of 5,000 folders at times over 50 ms), SV-ENG-041 (steps heard while Width moves quickly).
 - Windows, Linux and sanitizer jobs on GitHub last ran on `b576c818`, not on the final code.
-- SV-ENG-018 (rare repeat of about 0.01 s on pitch, crop, A/B). Four intended test failures stay failing. Off until reviewed: short-loop tempo, mono export, length-preserving stretch, formants.
+- **Failing gates (for ChatGPT):** Classic Akai A4 and A6; slices to tempo B5 on dense breaks and the compatibility gate. **SV-ENG-047 stays open until a Mac has run it;** SV-ENG-049 is open. SV-ENG-018 is corrected on Linux, still in the owner's build. Four intended test failures stay failing. Off until reviewed: short-loop tempo, mono export, length-preserving stretch, formants.
 - Older defects, search gates and limits: [known-issues.md](docs/registers/known-issues.md), `docs/beta/0.2.0-test-1/KNOWN-LIMITATIONS.md` (on `integration/2026-12-14`), the archive.
 
 ## Waiting on
 - **Jamie:** screen and interface size; a "drum kit / instrument" line in the export window; new reference pictures (new window, search, Analysis, wording); side meter and peak warning for width; repository visibility (recorded wish: private; it is still public); the unanswered questions of the [owner packages](docs/parallel/owner-package-2026-12-22/README.md).
-- **ChatGPT:** the rest of [Review 05](docs/parallel/review-05/README.md) (similarity length rule, ADR-0034 to 0036, two-list model), Review 04, ADR-0028 to 0032.
+- **ChatGPT:** [package 09](docs/parallel/review-09/README.md), six rulings; the rest of [Review 05](docs/parallel/review-05/README.md) (similarity length rule, ADR-0034 to 0036, two-list model), Review 04, ADR-0028 to 0032.
 
 ## Accepted (last 5)
 - Owner, 28 December: stereo width (SV-BETA-002 closed), Window menu, Groups, folders opening during a drag, pack export, persistence.
@@ -36,4 +36,4 @@ Everything this file said before 24 December is kept word for word in [STATUS-AR
 - [CLAUDE.md](CLAUDE.md), AGENTS.md, handover §8 and the [owner instructions](docs/parallel/owner-instructions/). No merge into `main`, no beta or release without Jamie; nothing runs on his computers; source audio read-only; no baseline replaced; Paula's Revenge, DSP-Lab and TG-Development not modified.
 
 ## Next
-1. Quit question as Review 08 asks. 2. Packages A, B, D; then C. 3. Evidence package to ChatGPT. 4. Ask Jamie for a Mac build; he tests only what is new or affected.
+1. ChatGPT reviews package 09. 2. Its findings; then C, and the filter and shaper once accepted. 3. Ask Jamie for one Mac build; he tests only what is new or affected.

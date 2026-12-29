@@ -78,6 +78,8 @@ method is integrated; a clash is resolved by the lead.
 | ~~Export names~~ | ~~`export-names/1.0`~~ | F | — | **withdrawn**: Stream F confirmed it was only a proposed name, never in code. The name pipeline is covered by `naming-template/1.0` and ADR-0027 with Stream F |
 | Export manifest | `export-manifest/1.1` (E-107; 1.0 lacked `source_format`, `output_format`, `programs`, `source_pcm_hash`) | F | `sv_export` | the manifest written with an export |
 | SFZ program | `program-sfz/0.1` | F | `sv_export` (`Programs`) | SFZ programs for an export |
+| Classic Akai style time stretch | `tg.akai.classic/1`, `tg.akai.revised/1`, `tg.akai.hard/1` | F | `sv_dsp` (`AkaiStretch`), `sv_render` (`TimeStage`) | stage 5b, ratios 0.25 to 4 (ADR-0040). In the joint candidate of D-68; criteria A4 and A6 fail, not accepted |
+| Slices to tempo | `tg.slicefit/1` | F | `sv_dsp` (`SliceFit`), on `integration-work/d67-slices` only | recipe 1.1, switched off, not merged (ADR-0041) |
 | Decent Sampler program | `program-dspreset/0.1` | F | `sv_export` (`Programs`) | `.dspreset` programs for an export |
 | Pack QA | `pack-qa/0.2` | F | `sv_export` (`PackQa`) | read-only checks of plans and written packs (integrity, targets, metadata, Phase 1 content measurements); mixed sample rates are an error only when the target's `audio.uniform_sample_rate` fact is verified, otherwise a warning (Review 02, F `4fd501d`); content thresholds wait for the owner |
 | Kit | `kit/0.1` | F | `sv_export` (`Kit`) | kit data model (pads on MIDI notes, layers over velocity ranges, optional round-robin) and its `KitIssue` codes; programs written as SFZ or Decent Sampler (F `d1d90d6`); engine only, no GUI |

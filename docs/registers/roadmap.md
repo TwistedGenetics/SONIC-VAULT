@@ -10,11 +10,13 @@ Behind the plan are processing, time and breaks: no time stretch, no filter, com
 
 | Package | State, 29 December 2026 |
 |---|---|
-| A Classic Akai style stretch | **in work** on `integration-work/d67-akai`. Independent reference checked against the original code (252 runs) |
-| B Break to tempo by slices | **in work** on `integration-work/d67-slices`. Not in the owner's library before the compatibility gate passes |
-| D Filter, transient shaper, SV-ENG-018 | SV-ENG-018 and the two specifications **in work** on `integration-work/d67-processing`; filter and shaper are coded only after ChatGPT accepts the specifications |
+| A Classic Akai style stretch | **built**, in the joint candidate. Two criteria fail (A4 pitch, A6 level): ChatGPT rules |
+| B Break to tempo by slices | **built, held apart, switched off.** The compatibility gate failed on one path; a safe design waits for ChatGPT |
+| D Filter, transient shaper, SV-ENG-018 | SV-ENG-018 **corrected**. Filter and shaper: specifications written, coded only after ChatGPT accepts them |
 | C Break workflow | after A and B |
-| E Transparent stretch | separate research, holds up nothing |
+| E Transparent stretch | separate research, not started, holds up nothing |
+
+**Next:** ChatGPT's review of [package 09](../parallel/review-09/README.md), then the owner is asked for one Mac build.
 
 All gates: [REQUIREMENTS.md](../parallel/review-08/REQUIREMENTS.md).
 

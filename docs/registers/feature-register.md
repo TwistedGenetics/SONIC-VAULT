@@ -17,7 +17,7 @@ Status key: **Planned** (scheduled, no code), **Partial** (some of it exists; th
 | F-05 | Sample usage tracking | 2 (audition, collections, drag-out), 3a (variations), 6 (packs, exports) | Planned |
 | F-06 | Undo journal | 2 (recipes added in 3a) | Planned |
 | F-10 | Vintage sampler processing | 3b | Planned |
-| F-11 | Classic Akai time stretching | 3b | Planned |
+| F-11 | Classic Akai time stretching | 3b | Built, awaiting review (D-68) |
 | F-12 | Automatic breakbeat slicing | 3b (drum-hit confidence improved in 4) | Planned |
 | F-13 | REX2 import | 3b | Planned |
 | F-14 | Spectrum-coloured waveforms | 3a | Planned |

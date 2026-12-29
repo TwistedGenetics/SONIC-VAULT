@@ -34,7 +34,7 @@ in the code of `integration-work/d66-lead` and in the [acceptance register](../b
 | F-05 | Usage tracking | Not built | |
 | F-06 | Undo | Partly | works in a session; Redo does not outlive the app (see SV-ENG-047) |
 | F-10 | Vintage sampler | Partly | three of five styles; review |
-| F-11 | Classic Akai stretch | **Not built** | package A |
+| F-11 | Classic Akai stretch | **Built, awaiting review**, joint candidate of D-68, not in the owner's build | two criteria fail, ChatGPT rules; Linux only |
 | F-12 | Breakbeat slicing | Partly | drum classes, harvesting; packages B and C |
 | F-13 | REX2 import | Not built | licence not read |
 | F-14 | Spectrum-coloured waveforms | Not built | |
