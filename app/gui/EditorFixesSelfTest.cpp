@@ -571,7 +571,8 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
                    "akai: Classic, Revised and Hard are each chosen by a click");
             check (typed ("time-cycle", "600") && time().akai->cycleLength == 600, "akai: the cycle is typed");
             const auto kept = host->document().controller().session().recipeHash();
-            check (typed ("time-cycle", "5000") && host->document().controller().session().recipeHash() == kept && ! win().refusalShown().empty(), "akai: a cycle outside its range is refused, with the reason: " + win().refusalShown());
+            typed ("time-cycle", "5000");
+            check (host->document().controller().session().recipeHash() == kept && win().refusalShown() == "a cycle is 20 to 2,000 samples, not 5000", "akai: a cycle outside its range is refused, with the reason: " + win().refusalShown());
             snapshot ("akai.png");
             const auto was = win().getBounds();
             for (const auto& size : { std::make_pair (W::dockedMinimumWidth, W::dockedMinimumHeight), std::make_pair (1512, 900) })
@@ -583,6 +584,11 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
                     if (! win().timeBody().getLocalBounds().toFloat().contains (c.bounds) || editor::gui::measureText (c.format ? c.format (c.value) : c.text, c.type == editor::gui::ParameterBody::Cell::Type::big ? 21.f : 15.f, editor::gui::Weight::bold) > c.bounds.getWidth() - 8)
                         { fits = false; which += " " + c.id; }
                 check (fits, "akai: at " + std::to_string (size.first) + " x " + std::to_string (size.second) + " every box is inside the module and holds its text" + which);
+                click (win(), win().modeBounds (5).getCentre());
+                click (win(), win().modeBounds (3).getCentre());             // switched on again, the rack shows all of the module
+                const auto shown = win().getLocalArea (&win().timeBody(), win().timeBody().getLocalBounds());
+                check (host->document().controller().session().recipeHash() == kept && win().getLocalBounds().contains (shown) && win().timeBody().getParentComponent()->getLocalBounds().contains (win().timeBody().getBounds()),
+                       "akai: and all of its boxes are in view when it is switched on");
                 snapshot (size.first == 1512 ? "akai-1512.png" : "akai-smallest.png");
             }
             win().setSize (was.getWidth(), was.getHeight());
@@ -602,6 +608,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         now ([this]
         {
             check (! host->transportPlaysOriginal() && win().content().refusals.empty(), "akai: A plays the stretched sound");
+            snapshot ("akai-playing.png");
             win().segmented ("A \xc2\xb7 Processed")->setSelected (1, true);
         });
         until ("B to be heard", [this] { return host->transportPlaying() && host->transportPlaysOriginal(); });

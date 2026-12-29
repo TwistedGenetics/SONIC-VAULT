@@ -445,6 +445,7 @@ private:
     int openEffect() const;            // the effect whose body is open, or -1
     void buildParameters();            // the open body's cells from the content
     bool akaiOn() const { return model.timeMode == 3 && ! model.timeRefused; }
+    void showTime();                   // scrolls the rack so that the whole Time stretch module is in view
     void buildTime();                  // the Classic Akai style's cells
     juce::Rectangle<float> refusalBounds (const Geometry&) const;
     void emit (Event e) const { if (onEvent) onEvent (e); }

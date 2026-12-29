@@ -205,8 +205,8 @@ std::optional<int> akaiIndex (const Time& t)
     }
     return std::nullopt;
 }
+std::string plain (double v) { char b[32]; std::snprintf (b, sizeof b, "%.7g", v); return b; }
 const char* const akaiNames[] = { "Classic", "Revised", "Hard" };
-const std::string kAkaiStyle = "Classic Akai style";
 
 std::string percent (double w) { return std::to_string ((std::int64_t) std::llround (w * 100)) + " %"; }
 
@@ -438,6 +438,10 @@ Applied EditorController::time (const Command& c)
         const auto w = words (c.text);
         const auto v = w.size() == 2 ? number (w[1]) : std::nullopt;
         if (! v) return refused ({ "a time stretch setting is \"<mode, from, to, ratio or cycle> <number>\", not \"" + c.text + "\"" });
+        // out of range, said in the window's words; the renderer's own rules follow below
+        if ((w[0] == "from" || w[0] == "to") && ! tempoRange.contains (*v)) return refused ({ "a tempo is 20 to 999 BPM, not " + plain (*v) });
+        if (w[0] == "ratio" && ! stretchRange.contains (*v)) return refused ({ "the length can be \xc3\x97" "0.25 to \xc3\x97" "4, not \xc3\x97" + plain (*v) });
+        if (w[0] == "cycle" && ! cycleRange.contains (*v)) return refused ({ "a cycle is 20 to 2,000 samples, not " + plain (*v) });
         if (w[0] == "mode" && (*v == 0 || *v == 1 || *v == 2))
         {
             static constexpr TimeAlgorithm algorithms[] = { TimeAlgorithm::akaiClassic, TimeAlgorithm::akaiRevised, TimeAlgorithm::akaiHard };
@@ -484,7 +488,7 @@ Applied EditorController::time (const Command& c)
         if (e.code != "fade_too_long" && e.code != "loop_crossfade_no_room"        // the edit shortens those itself (EditSession::fitToEdit)
             && std::none_of (now.begin(), now.end(), [&] (const Error& o) { return o.message == e.message; })) why.push_back (render::inPlainWords (e, probe));
     if (! why.empty()) return refused (std::move (why));
-    auto a = applyEdit (label (title, lower (kAkaiStyle)), [&] { return edit.setTime (t); });
+    auto a = applyEdit (label (title), [&] { return edit.setTime (t); });
     if (a.kind == Applied::Kind::recipe) savedTime.reset();
     return a;
 }

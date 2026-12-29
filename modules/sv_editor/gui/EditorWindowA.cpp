@@ -924,7 +924,7 @@ EditorWindowA::EditorWindowA()
     };
     // rack
     pitchHead.onStateChange = [this] (StageState s) { model.pitchOn = s == StageState::on; emit ({ "stage", model.pitchOn ? 1 : 0, 0, "5a" }); };
-    timeHead.onStateChange = [this] (StageState s) { emit ({ "stage", s == StageState::on ? 1 : 0, 0, "5b" }); };
+    timeHead.onStateChange = [this] (StageState s) { emit ({ "stage", s == StageState::on ? 1 : 0, 0, "5b" }); showTime(); };
     pitchMode.onChange = [this] (int i) { model.pitchMode = i; emit ({ "pitch-mode", i }); };
     for (auto* h : { &pitchHead, &timeHead, &effectsHead })
         h->onHeaderClicked = [this, h] (juce::Point<float> p)
@@ -2600,7 +2600,7 @@ void EditorWindowA::mouseUp (const juce::MouseEvent& e)
                 model.timeRefused = false;
                 layoutChildren();
                 emit ({ "time-mode", i });
-                repaint();
+                showTime();
             }
             return;
         }
@@ -3188,6 +3188,20 @@ void EditorWindowA::buildParameters()
         }
     }
     paramBody.setCells (std::move (cells), bar, stageStyle);
+}
+
+void EditorWindowA::showTime()
+{
+    const auto rack = geometry().rack;
+    for (const auto& it : rackLayout (geometry()))
+        if (it.kind == RackItem::time && akaiOn() && ! isCollapsed ("Time stretch"))
+        {
+            // the bottom first; when the rack is lower than the module, its top stays
+            rackScroll += std::min (std::max (0.f, it.bounds.getBottom() + 8 - rack.getBottom()), std::max (0.f, it.bounds.getY() - 8 - rack.getY()));
+            break;
+        }
+    layoutChildren();
+    repaint();
 }
 
 void EditorWindowA::buildTime()
