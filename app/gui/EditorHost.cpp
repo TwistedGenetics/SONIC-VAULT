@@ -1192,7 +1192,10 @@ std::vector<virt::SliceVersion> EditorHost::movedSlices (std::vector<std::string
         q.bind (1, *ids[i]);
         if (! q.step()) continue;
         const auto current = store.recipe (q.int64 (0));
-        if (current && current->region.startFrame == recipes[i].region.startFrame && current->region.endFrame == recipes[i].region.endFrame) continue;
+        // Package B's gate (D-68): a slice whose recipe this version cannot read (saved by a later one) is not a moved marker. It is left alone;
+        // when its marker did move, saving the markers refuses and says why.
+        if (! current) continue;
+        if (current->region.startFrame == recipes[i].region.startFrame && current->region.endFrame == recipes[i].region.endFrame) continue;
         out.push_back ({ *at, recipes[i] });
         if (names != nullptr) names->push_back (q.text (1));
     }

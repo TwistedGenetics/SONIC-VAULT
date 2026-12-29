@@ -290,6 +290,7 @@ struct SavedStateSelfTest::Impl
     void markers();
     void slicesTakenBack();
     void restart();
+    void sliceOfLaterVersion();
     void unreadable();
     void libraryGoes();
     void spaceBar (bool docked);
@@ -772,6 +773,35 @@ void SavedStateSelfTest::Impl::slicesTakenBack()
     closeAll();
 }
 
+/** Package B's gate: a slice that a later version of the app has saved with a recipe this one cannot read. Saving the break, or making its slices,
+    must not put a version of ours over it. */
+void SavedStateSelfTest::Impl::sliceOfLaterVersion()
+{
+    auto* e = openSample (think);
+    if (e == nullptr) return;
+    std::int64_t slice = 0, later = 0;
+    on ([&]
+    {
+        e->editorWindow().onEvent ({ "slices-detected", 4, 2, "50" });
+        std::size_t made = 0;
+        const auto why = e->makeSlicesNow (made);
+        check (! why && made == 4, "(four slices made)");
+        slice = number ("SELECT max(id) FROM virtual_samples");
+        auto& db = m->database();
+        db.exec ("INSERT INTO recipes (hash, schema_version, render_version, json, created_at) SELECT randomblob(32), '1.9.0', '9.0.0', replace(replace(json, '\"schema_version\":\"1.0.0\"', '\"schema_version\":\"1.9.0\"'), "
+                 "'\"time\":{', '\"time\":{\"of_a_later_version\":1,'), 'now' FROM recipes WHERE id = (SELECT recipe_id FROM virtual_samples WHERE id = " + std::to_string (slice) + ")");
+        later = db.lastInsertId();
+        db.exec ("UPDATE virtual_samples SET recipe_id = " + std::to_string (later) + " WHERE id = " + std::to_string (slice));
+        check (! editor::RecipeStore (db).recipe (later), "(its recipe cannot be read here)");
+    });
+    auto current = [&] { return number ("SELECT recipe_id FROM virtual_samples WHERE id = " + std::to_string (slice)); };
+    on ([&] { e->editorWindow().onEvent ({ "save" }); check (question() == nullptr && current() == later, "Save asks nothing about it and leaves it"); });
+    pitch (e, 2);
+    on ([&] { e->editorWindow().onEvent ({ "save" }); check (question() == nullptr && current() == later && ! e->unsaved(), "Save after an edit of the break: the same"); });
+    on ([&] { std::size_t made = 0; (void) e->makeSlicesNow (made); check (current() == later, "Make slices leaves it"); });
+    closeAll();
+}
+
 /** Why SV-ENG-047 matters: Redo does not outlive the app. What was restored does, and what was left undone stays undone. */
 void SavedStateSelfTest::Impl::restart()
 {
@@ -1181,6 +1211,8 @@ void SavedStateSelfTest::Impl::steps()
     }
     where = "questions: ";
     questions();
+    where = "a later version: ";
+    sliceOfLaterVersion();
     where = "restart: ";
     restart();
     where.clear();
