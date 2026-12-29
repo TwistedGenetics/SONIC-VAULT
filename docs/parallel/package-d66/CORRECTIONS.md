@@ -46,6 +46,6 @@ again afterwards. The second half was a fault on Linux too. The test was checked
 - All other app self-tests at three sizes: 0 fail. Way into the editor 442, 442, 249. Save & Add 197, 197, 155.
 - Full suite 921: 913 pass, the **4 intended failures**, 4 skipped, as before.
 - Width: 127 rows, 6 sweeps, 0 fail. Reference pictures: the same two of seven differ; none replaced.
-- Memory checker on the saved-state test: running when this was written; result to follow.
+- Memory checker (ASan, UBSan), saved-state test on `6cfc4223`: 513 checks, 0 fail, 0 reports. The other self-tests were not repeated with it.
 
 Raw output: [evidence](evidence/).

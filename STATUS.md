@@ -4,10 +4,9 @@
 Everything this file said before 24 December is kept word for word in [STATUS-ARCHIVE-2026-12-24.md](docs/parallel/STATUS-ARCHIVE-2026-12-24.md); its open items still stand unless a register closes them.
 
 ## Now
-- Milestone: 0.2.0 Integrated Beta Test 1. Owner-tested build `44b401ff` = `integration/2026-12-14` (draft PR #15), run 285, schema 14: [DELIVERY-D65.md](docs/beta/0.2.0-test-1/DELIVERY-D65.md).
+- Milestone: 0.2.0 Integrated Beta Test 1. Owner-tested build `44b401ff` = `integration/2026-12-14` (draft PR #15), run 285, schema 14: [DELIVERY-D65.md](docs/beta/0.2.0-test-1/DELIVERY-D65.md). Fallback build: `3e40c8d6` (48 of 49).
 - **Owner's test of `44b401ff`, 28 December: 13 pass (stereo width among them), 1 fail, 3 deferred** (conflicting versions, deleted edited sample, changed source: automated evidence only). His failure, SV-ENG-047 (Undo, then Command-Q: saved slices lost without a question), and SV-ENG-046 are corrected on `integration-work/d66-lead`, `6cfc4223`, Linux only: [CORRECTIONS.md](docs/parallel/package-d66/CORRECTIONS.md).
 - **Next package (Akai stretch, break to tempo, breaks, filter) written, not started:** [package-d66](docs/parallel/package-d66/README.md). Features against code: [feature-status.md](docs/registers/feature-status.md).
-- Earlier: owner's retest of `1c54aa3e`, 24 December (20 of 24). Fallback build: `3e40c8d6` (48 of 49).
 
 ## Implemented, awaiting review (built and tested by Claude; not accepted)
 - Width heard while dragging, equal-gain exchange (ADR-0038), root note in render settings (ADR-0037): conditional rulings in Review 05, sections 3 to 5.
