@@ -862,7 +862,7 @@ int main (int argc, char** argv)
         click (win.modeBounds (3).getCentre());                 // D-67: and Classic Akai, whose boxes then stand under the modes
         check (win.content().timeMode == 3 && events.back().name == "time-mode" && events.back().a == 3 && win.timeBody().isVisible() && ! win.toggle ("Transients")->isVisible()
                    && overlaps (win).empty(), "window: Classic Akai can be chosen; its boxes open in the module, on nothing else");
-        check (win.timeBody().typeInto ("time-to", "160") && events.back().name == "time-set" && events.back().text == "to 160" && win.timeBody().press ("time-mode-2") && events.back().text == "mode 2",
+        check (win.timeBody().typeInto ("time-to", "160") && events.back().name == "time-set" && events.back().text == "to 160.0" && win.timeBody().press ("time-mode-2") && events.back().text == "mode 2.0",
                "window: its boxes and buttons report what was set");
         save (win, out, "akai");
         click (win.modeBounds (5).getCentre());
