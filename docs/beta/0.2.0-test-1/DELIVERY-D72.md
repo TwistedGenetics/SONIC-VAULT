@@ -9,6 +9,6 @@
 - **Checked:** GitHub's digest of the ZIP (`bbb83b8f...c25dac`) is the one the build printed when it uploaded it, and the DMG's checksum was printed in the same job. **Not checked:** the downloaded file itself; it cannot be downloaded from the development workspace.
 - **Results:** [RUN-287.md](RUN-287.md). **Owner's list:** [OWNER-ACCEPTANCE-D69.md](OWNER-ACCEPTANCE-D69.md).
 
-**Known:** SV-ENG-045 (a click in the list that gets lost) is open though it did not happen in this run. The click on the note under Width was not run on a Mac. Not covered: Windows, sanitizers on this commit, a real sound device. Not in the build: slices to tempo, filter, transient shaper.
+**Known:** SV-ENG-045 (a click in the list that gets lost) is open though it did not happen in this run. The click on the note under Width was not run on a Mac. Found after the delivery: with a pitch change in front, Akai Revised may join at other places on a Mac than on Linux (SV-ENG-053); not a risk for the library. Not covered: Windows, sanitizers on this commit, a real sound device. Not in the build: slices to tempo, filter, transient shaper.
 
 **Way back:** `44b401ff`, [run 285](https://github.com/TwistedGenetics/SONIC-VAULT/actions/runs/51796136439), the same database version. Do not save edits made with the Classic Akai stretch there: it would store the wrong length.

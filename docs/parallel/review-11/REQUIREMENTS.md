@@ -13,7 +13,7 @@ Working list of [INDEPENDENT-REVIEW.md](INDEPENDENT-REVIEW.md) (`4631c56b`), acc
 | R11-M6 | 045 stays open even if the run passes. Step 8a in the checklist | checklist done |
 | **Akai** | | |
 | R11-A1 | Criteria version 2 for the prototype only; `/2` not in the product before the owner's listening; `/1` failures stay | kept |
-| R11-A2 | Check the real build flags (no fused multiply-add), with the pitch stage in front, not only made-up sounds | in work |
+| R11-A2 | Check the real build flags (no fused multiply-add), with the pitch stage in front, not only made-up sounds | done on Linux, `c4f25e98`: K1, K2, K4, K5 PASS; **K3 (the app's link order) FAIL on arm64**, SV-ENG-053. **Decision for the reviewer:** same flag for every user of r8brain, and what happens to existing renders. Real breaks not run |
 | **Slices (B), isolated, 1.1 off** | | |
 | R11-B1 | Close or guard statements outside a transaction; tests for damaged state and partial failure | in work |
 | R11-B2 | Gap: recipe and render stage on the held branch, hidden, checked on real breaks. Repeat: research only | in work |
