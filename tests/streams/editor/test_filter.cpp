@@ -45,7 +45,7 @@ TEST_CASE ("filter F1 F2 F4: the response is the analytic one, every shape and s
                 for (const int slope : { 12, 24 })
                     for (const double r : { 0.0, 0.0939509, 0.5 })
                     {
-                        std::vector<float> x ((std::size_t) (fs / 4), 0.0f);
+                        std::vector<float> x ((std::size_t) fs, 0.0f);      // 53 nepers of the slowest setting: long enough that nothing is cut off
                         x[0] = 1;
                         const auto h = through (x, filter (shape, fc, r, slope), fs);
                         for (double f = 20; f < 0.4 * fs; f *= 1.7)

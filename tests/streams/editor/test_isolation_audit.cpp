@@ -44,7 +44,7 @@ TEST_CASE ("isolation audit: every unvalidated editor/DSP function is refused wi
         { "pitch shift keeping the length", "no stretcher passes S-5", [] (rc::Recipe& r) { r.pitch.transposeSemitones = 3; r.pitch.mode = rc::PitchMode::shift; } },
         { "pitch shift keeping the formants", "no stretcher passes S-5", [] (rc::Recipe& r) { r.pitch.transposeSemitones = 3; r.pitch.mode = rc::PitchMode::shiftFormant; } },
         { "time stretch by ratio", "no stretcher passes S-5", [] (rc::Recipe& r) { r.time.mode = rc::TimeMode::ratio; r.time.ratio = 1.5; } },
-        { "effect filter (tg.svf/1)", "not implemented", [id] (rc::Recipe& r) { r.effects.push_back ({ id, false, "tg.svf/1", std::nullopt, rc::FilterParams {} }); } },
+        { "effect filter, 48 dB per octave", "outside tg.svf/1 (Review 09)", [id] (rc::Recipe& r) { r.effects.push_back ({ id, false, "tg.svf/1", std::nullopt, rc::FilterParams { rc::FilterShape::lowpass, 1000, 0, 48 } }); } },
         { "effect compressor", "not implemented", [id] (rc::Recipe& r) { r.effects.push_back ({ id, false, "tg.comp/1", std::nullopt, rc::CompressorParams {} }); } },
         { "effect saturation", "not implemented", [id] (rc::Recipe& r) { r.effects.push_back ({ id, false, "tg.sat/1", std::nullopt, rc::SaturationParams {} }); } },
         { "effect soft clip", "not implemented", [id] (rc::Recipe& r) { r.effects.push_back ({ id, false, "tg.softclip/1", std::nullopt, rc::SoftClipParams {} }); } },

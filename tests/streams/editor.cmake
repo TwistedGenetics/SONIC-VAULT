@@ -113,3 +113,7 @@ endif()
 # Package A (D-67): the Classic Akai style port on a file, for tests/dsp/akai/measure.py. Test tool, never shipped.
 add_executable(sv_akai_port ${CMAKE_CURRENT_LIST_DIR}/../dsp/akai/port.cpp)
 target_link_libraries(sv_akai_port PRIVATE sv_dsp)
+
+# Package D (D-69): the product's render as a program for tests/dsp/svf/measure.py and tests/dsp/transient/measure.py. Test tool, never shipped.
+add_executable(sv_effect_tool ${CMAKE_CURRENT_LIST_DIR}/../dsp/effects/render_tool.cpp)
+target_link_libraries(sv_effect_tool PRIVATE sv_render sv_recipe sv_dsp sv_core)

@@ -435,7 +435,11 @@ TEST_CASE ("the renderer refuses what it cannot reproduce exactly, and writes no
     CHECK (with ([] (rc::Recipe& r) { r.time.mode = rc::TimeMode::ratio; r.time.ratio = 2.0; }) == "unsupported_stage");
     // stage 6: an effect type that needs a decision is refused, bypassed or not active (until the eighth
     // increment this checked stereo width, which is now rendered: DSP-SPECIFICATIONS §11)
-    CHECK (with ([] (rc::Recipe& r) { r.effects.push_back ({ "11111111-2222-4333-8444-555555555555", false, "tg.svf/1", std::nullopt, rc::FilterParams {} }); }) == "unsupported_stage");
+    // (since D-69 the filter renders within its limits, SPEC-SVF-1; saturation is refused in its place)
+    CHECK (with ([] (rc::Recipe& r) { r.effects.push_back ({ "11111111-2222-4333-8444-555555555555", false, "tg.sat/1", std::nullopt, rc::SaturationParams {} }); }) == "unsupported_stage");
+    CHECK (with ([] (rc::Recipe& r) { r.effects.push_back ({ "11111111-2222-4333-8444-555555555555", true, "tg.sat/1", std::nullopt, rc::SaturationParams {} }); }) == "ok");   // bypassed
+    CHECK (with ([] (rc::Recipe& r) { r.effects.push_back ({ "11111111-2222-4333-8444-555555555555", false, "tg.svf/1", std::nullopt, rc::FilterParams {} }); }) == "ok");
+    CHECK (with ([] (rc::Recipe& r) { r.effects.push_back ({ "11111111-2222-4333-8444-555555555555", false, "tg.svf/1", std::nullopt, rc::FilterParams { rc::FilterShape::lowpass, 1000, 0, 48 } }); }) == "unsupported_stage");
     CHECK (with ([] (rc::Recipe& r) { r.effects.push_back ({ "11111111-2222-4333-8444-555555555555", true, "tg.svf/1", std::nullopt, rc::FilterParams {} }); }) == "ok");   // bypassed
     CHECK (with ([] (rc::Recipe& r) { r.effects.push_back ({ "11111111-2222-4333-8444-555555555555", false, "tg.width/1", std::nullopt, rc::StereoWidthParams {} }); }) == "ok");
     CHECK (with ([] (rc::Recipe& r) { r.effects.push_back ({ "11111111-2222-4333-8444-555555555555", false, "tg.width/2", std::nullopt, rc::StereoWidthParams {} }); }) == "unsupported_algorithm");
