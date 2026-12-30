@@ -284,7 +284,7 @@ private:
 struct Mark final : juce::Component
 {
     Mark() { setOpaque (true); }
-    void paint (juce::Graphics& g) override { g.fillAll (juce::Colours::grey); }
+    void paint (juce::Graphics& g) override { g.fillAll (findColour (juce::ResizableWindow::backgroundColourId)); }
     void broughtToFront() override { came = came || armed; }
     static constexpr int w = 37, h = 23;                             // no other window has this size
     bool armed = false, came = false;
