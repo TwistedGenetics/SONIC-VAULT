@@ -1,0 +1,769 @@
+set	break	name	hits	ratio	tail	baseline	all	present	new	gone	chance	new_same_part	new_changed_part	new_at_cut_off	R1	R2	weakest_attack_dB	tail_p95_dB	tail_worst_dB	over_hits_7	new_over_hits_7
+dense	0	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344001	28	0.8	gap	0	0	0	0	0	0	0	0	0	0.9643	0.9643	0.00			0	0
+dense	1	dense, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344002	29	0.8	gap	0	0	0	0	0	0	0	0	0	0.9310	0.9630	0.00			0	0
+dense	2	dense, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344003	30	0.8	gap	0	0	0	0	0	0	0	0	0	0.9667	1.0000	0.00			0	0
+dense	3	dense, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344004	22	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	4	dense, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344005	28	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	5	dense, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344006	29	0.8	gap	1	1	1	0	0	0	0	0	0	0.9655	0.9655	0.00			0	0
+dense	6	dense, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344007	30	0.8	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	7	dense, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344008	22	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	8	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344009	28	0.8	gap	0	0	0	0	0	0	0	0	0	0.9643	1.0000	0.00			0	0
+dense	9	dense, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344010	29	0.8	gap	0	0	0	0	0	0	0	0	0	0.9655	0.9643	0.00			0	0
+dense	10	dense, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344011	30	0.8	gap	0	0	0	0	0	0	0	0	0	0.9667	0.9667	0.00			0	0
+dense	11	dense, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344012	22	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	12	dense, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344013	28	0.8	gap	0	0	0	0	0	0	0	0	0	0.9286	1.0000	0.00			0	0
+dense	13	dense, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344014	29	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	14	dense, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344015	30	0.8	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	15	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344016	22	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	16	dense, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344017	28	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	17	dense, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344018	29	0.8	gap	1	1	1	0	0	0	0	0	0	0.9655	1.0000	0.00			0	0
+dense	18	dense, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344019	30	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	19	dense, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344020	22	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	20	dense, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344021	28	0.8	gap	2	1	1	0	1	1	0	0	0	0.9643	1.0000	0.00			0	0
+dense	21	dense, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344022	29	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	22	dense, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344023	30	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	23	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344024	22	0.8	gap	1	1	1	0	0	0	0	0	0	0.9545	1.0000	0.00			0	0
+dense	0	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344001	28	0.8	repeat	0	0	0	0	0	0	0	0	0	0.9643	0.9643	0.00			0	0
+dense	1	dense, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344002	29	0.8	repeat	0	0	0	0	0	0	0	0	0	0.9310	0.9630	0.00			0	0
+dense	2	dense, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344003	30	0.8	repeat	0	0	0	0	0	0	0	0	0	0.9667	1.0000	0.00			0	0
+dense	3	dense, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344004	22	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	4	dense, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344005	28	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	5	dense, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344006	29	0.8	repeat	1	1	1	0	0	0	0	0	0	0.9655	0.9655	0.00			0	0
+dense	6	dense, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344007	30	0.8	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	7	dense, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344008	22	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	8	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344009	28	0.8	repeat	0	0	0	0	0	0	0	0	0	0.9643	1.0000	0.00			0	0
+dense	9	dense, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344010	29	0.8	repeat	0	0	0	0	0	0	0	0	0	0.9655	0.9643	0.00			0	0
+dense	10	dense, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344011	30	0.8	repeat	0	0	0	0	0	0	0	0	0	0.9667	0.9667	0.00			0	0
+dense	11	dense, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344012	22	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	12	dense, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344013	28	0.8	repeat	0	0	0	0	0	0	0	0	0	0.9286	1.0000	0.00			0	0
+dense	13	dense, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344014	29	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	14	dense, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344015	30	0.8	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	15	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344016	22	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	16	dense, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344017	28	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	17	dense, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344018	29	0.8	repeat	1	1	1	0	0	0	0	0	0	0.9655	1.0000	0.00			0	0
+dense	18	dense, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344019	30	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	19	dense, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344020	22	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	20	dense, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344021	28	0.8	repeat	2	1	1	0	1	1	0	0	0	0.9643	1.0000	0.00			0	0
+dense	21	dense, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344022	29	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	22	dense, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344023	30	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	23	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344024	22	0.8	repeat	1	1	1	0	0	0	0	0	0	0.9545	1.0000	0.00			0	0
+dense	0	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344001	28	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	1	dense, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344002	29	0.9	gap	0	0	0	0	0	0	0	0	0	0.9655	1.0000	0.00			0	0
+dense	2	dense, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344003	30	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	3	dense, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344004	22	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	4	dense, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344005	28	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	5	dense, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344006	29	0.9	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	6	dense, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344007	30	0.9	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	7	dense, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344008	22	0.9	gap	0	0	0	0	0	0	0	0	0	0.9545	1.0000	0.00			0	0
+dense	8	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344009	28	0.9	gap	0	0	0	0	0	0	0	0	0	0.9643	1.0000	0.00			0	0
+dense	9	dense, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344010	29	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	10	dense, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344011	30	0.9	gap	0	0	0	0	0	0	0	0	0	0.9667	0.9667	0.00			0	0
+dense	11	dense, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344012	22	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	12	dense, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344013	28	0.9	gap	0	0	0	0	0	0	0	0	0	0.9643	1.0000	0.00			0	0
+dense	13	dense, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344014	29	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	14	dense, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344015	30	0.9	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	15	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344016	22	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	16	dense, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344017	28	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	17	dense, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344018	29	0.9	gap	1	1	1	0	0	0	0	0	0	0.9655	1.0000	0.00			0	0
+dense	18	dense, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344019	30	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	19	dense, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344020	22	0.9	gap	0	0	0	0	0	0	0	0	0	0.9545	0.9524	0.00			0	0
+dense	20	dense, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344021	28	0.9	gap	2	2	2	0	0	1	0	0	0	0.9643	1.0000	0.00			0	0
+dense	21	dense, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344022	29	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	22	dense, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344023	30	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	23	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344024	22	0.9	gap	1	1	1	0	0	0	0	0	0	0.9545	1.0000	0.00			0	0
+dense	0	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344001	28	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	1	dense, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344002	29	0.9	repeat	0	0	0	0	0	0	0	0	0	0.9655	1.0000	0.00			0	0
+dense	2	dense, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344003	30	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	3	dense, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344004	22	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	4	dense, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344005	28	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	5	dense, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344006	29	0.9	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	6	dense, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344007	30	0.9	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	7	dense, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344008	22	0.9	repeat	0	0	0	0	0	0	0	0	0	0.9545	1.0000	0.00			0	0
+dense	8	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344009	28	0.9	repeat	0	0	0	0	0	0	0	0	0	0.9643	1.0000	0.00			0	0
+dense	9	dense, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344010	29	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	10	dense, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344011	30	0.9	repeat	0	0	0	0	0	0	0	0	0	0.9667	0.9667	0.00			0	0
+dense	11	dense, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344012	22	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	12	dense, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344013	28	0.9	repeat	0	0	0	0	0	0	0	0	0	0.9643	1.0000	0.00			0	0
+dense	13	dense, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344014	29	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	14	dense, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344015	30	0.9	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	15	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344016	22	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	16	dense, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344017	28	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	17	dense, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344018	29	0.9	repeat	1	1	1	0	0	0	0	0	0	0.9655	1.0000	0.00			0	0
+dense	18	dense, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344019	30	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	19	dense, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344020	22	0.9	repeat	0	0	0	0	0	0	0	0	0	0.9545	0.9524	0.00			0	0
+dense	20	dense, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344021	28	0.9	repeat	2	2	2	0	0	1	0	0	0	0.9643	1.0000	0.00			0	0
+dense	21	dense, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344022	29	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	22	dense, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344023	30	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	23	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344024	22	0.9	repeat	1	1	1	0	0	0	0	0	0	0.9545	1.0000	0.00			0	0
+dense	0	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344001	28	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.12	0.13	0	0
+dense	1	dense, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344002	29	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.27	0.28	0	0
+dense	2	dense, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344003	30	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.28	0.35	0	0
+dense	3	dense, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344004	22	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.17	0.18	0	0
+dense	4	dense, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344005	28	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.38	0.42	0	0
+dense	5	dense, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344006	29	1.1	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.28	0.39	0	0
+dense	6	dense, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344007	30	1.1	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.14	0.16	0	0
+dense	7	dense, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344008	22	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.22	0.24	0	0
+dense	8	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344009	28	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.36	0.46	0	0
+dense	9	dense, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344010	29	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.37	0.42	0	0
+dense	10	dense, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344011	30	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.19	0.21	0	0
+dense	11	dense, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344012	22	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.25	0.25	0	0
+dense	12	dense, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344013	28	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.23	0.24	0	0
+dense	13	dense, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344014	29	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.35	0.37	0	0
+dense	14	dense, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344015	30	1.1	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.52	0.72	0	0
+dense	15	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344016	22	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.12	0.13	0	0
+dense	16	dense, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344017	28	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.25	0.26	0	0
+dense	17	dense, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344018	29	1.1	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.35	0.36	0	0
+dense	18	dense, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344019	30	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.24	0.24	0	0
+dense	19	dense, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344020	22	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.34	0.35	0	0
+dense	20	dense, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344021	28	1.1	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.29	0.35	0	0
+dense	21	dense, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344022	29	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.27	0.46	0	0
+dense	22	dense, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344023	30	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.29	0.30	0	0
+dense	23	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344024	22	1.1	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.33	0.34	0	0
+dense	0	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344001	28	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.12	0.13	0	0
+dense	1	dense, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344002	29	1.1	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.27	0.28	0	0
+dense	2	dense, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344003	30	1.1	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.28	0.35	0	0
+dense	3	dense, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344004	22	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.17	0.18	0	0
+dense	4	dense, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344005	28	1.1	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.38	0.42	0	0
+dense	5	dense, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344006	29	1.1	repeat	1	2	1	1	0	0	0	1	0	1.0000	1.0000	0.00	0.28	0.39	0	0
+dense	6	dense, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344007	30	1.1	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.14	0.16	0	0
+dense	7	dense, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344008	22	1.1	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.22	0.24	0	0
+dense	8	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344009	28	1.1	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.36	0.46	0	0
+dense	9	dense, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344010	29	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.37	0.42	0	0
+dense	10	dense, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344011	30	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.19	0.21	0	0
+dense	11	dense, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344012	22	1.1	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.25	0.25	0	0
+dense	12	dense, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344013	28	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.23	0.24	0	0
+dense	13	dense, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344014	29	1.1	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.35	0.37	0	0
+dense	14	dense, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344015	30	1.1	repeat	1	2	1	1	0	0	0	1	0	1.0000	1.0000	0.00	0.52	0.72	0	0
+dense	15	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344016	22	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.12	0.13	0	0
+dense	16	dense, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344017	28	1.1	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.25	0.26	0	0
+dense	17	dense, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344018	29	1.1	repeat	1	2	1	1	0	0	0	1	0	1.0000	1.0000	0.00	0.35	0.36	0	0
+dense	18	dense, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344019	30	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.24	0.24	0	0
+dense	19	dense, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344020	22	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.34	0.35	0	0
+dense	20	dense, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344021	28	1.1	repeat	2	3	2	1	0	0	0	1	0	1.0000	1.0000	0.00	0.29	0.35	0	0
+dense	21	dense, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344022	29	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.27	0.46	0	0
+dense	22	dense, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344023	30	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.29	0.30	0	0
+dense	23	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344024	22	1.1	repeat	1	2	1	1	0	0	0	1	0	1.0000	1.0000	0.00	0.33	0.34	0	0
+dense	0	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344001	28	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.12	0.13	0	0
+dense	1	dense, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344002	29	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.27	0.28	0	0
+dense	2	dense, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344003	30	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.28	0.35	0	0
+dense	3	dense, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344004	22	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.17	0.18	0	0
+dense	4	dense, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344005	28	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.38	0.42	0	0
+dense	5	dense, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344006	29	1.25	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.28	0.39	0	0
+dense	6	dense, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344007	30	1.25	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.14	0.16	0	0
+dense	7	dense, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344008	22	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.22	0.24	0	0
+dense	8	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344009	28	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.36	0.46	0	0
+dense	9	dense, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344010	29	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.37	0.42	0	0
+dense	10	dense, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344011	30	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.19	0.21	0	0
+dense	11	dense, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344012	22	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.25	0.25	0	0
+dense	12	dense, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344013	28	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.23	0.24	0	0
+dense	13	dense, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344014	29	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.35	0.37	0	0
+dense	14	dense, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344015	30	1.25	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.52	0.72	0	0
+dense	15	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344016	22	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.12	0.13	0	0
+dense	16	dense, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344017	28	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.25	0.26	0	0
+dense	17	dense, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344018	29	1.25	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.35	0.36	0	0
+dense	18	dense, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344019	30	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.24	0.24	0	0
+dense	19	dense, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344020	22	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.34	0.35	0	0
+dense	20	dense, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344021	28	1.25	gap	2	3	2	1	0	1	0	1	0	1.0000	1.0000	0.00	0.29	0.35	0	0
+dense	21	dense, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344022	29	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.27	0.46	0	0
+dense	22	dense, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344023	30	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.29	0.30	0	0
+dense	23	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344024	22	1.25	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.33	0.34	0	0
+dense	0	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344001	28	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.12	0.14	0	0
+dense	1	dense, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344002	29	1.25	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.27	0.30	0	0
+dense	2	dense, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344003	30	1.25	repeat	0	2	0	2	0	0	0	2	0	1.0000	1.0000	0.00	0.26	0.36	0	0
+dense	3	dense, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344004	22	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.17	0.18	0	0
+dense	4	dense, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344005	28	1.25	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.38	0.41	0	0
+dense	5	dense, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344006	29	1.25	repeat	1	2	1	1	0	0	0	1	0	1.0000	1.0000	0.00	0.29	0.39	0	0
+dense	6	dense, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344007	30	1.25	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.13	0.16	0	0
+dense	7	dense, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344008	22	1.25	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.18	0.22	0	0
+dense	8	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344009	28	1.25	repeat	0	2	0	2	0	0	0	2	0	1.0000	1.0000	0.00	0.37	0.45	0	0
+dense	9	dense, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344010	29	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.35	0.39	0	0
+dense	10	dense, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344011	30	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.19	0.21	0	0
+dense	11	dense, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344012	22	1.25	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.21	0.24	0	0
+dense	12	dense, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344013	28	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.24	0.25	0	0
+dense	13	dense, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344014	29	1.25	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.34	0.39	0	0
+dense	14	dense, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344015	30	1.25	repeat	1	2	1	1	0	0	0	1	0	1.0000	1.0000	0.00	0.46	0.80	0	0
+dense	15	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344016	22	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.11	0.14	0	0
+dense	16	dense, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344017	28	1.25	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.25	0.26	0	0
+dense	17	dense, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344018	29	1.25	repeat	1	2	1	1	0	0	0	1	0	1.0000	1.0000	0.00	0.32	0.35	0	0
+dense	18	dense, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344019	30	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.21	0.24	0	0
+dense	19	dense, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344020	22	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.35	0.37	0	0
+dense	20	dense, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344021	28	1.25	repeat	2	5	2	3	0	1	0	3	0	1.0000	1.0000	0.00	0.30	0.36	1	0
+dense	21	dense, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344022	29	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.27	0.46	0	0
+dense	22	dense, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344023	30	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.31	0.32	0	0
+dense	23	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344024	22	1.25	repeat	1	2	1	1	0	0	0	1	0	1.0000	1.0000	0.00	0.32	0.34	0	0
+dense	0	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344001	28	0.5	gap	0	0	0	0	0	0	0	0	0	0.9286	0.9286	0.00			0	0
+dense	1	dense, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344002	29	0.5	gap	0	0	0	0	0	0	0	0	0	0.8621	0.9259	0.00			0	0
+dense	2	dense, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344003	30	0.5	gap	0	0	0	0	0	0	0	0	0	0.9667	1.0000	0.00			0	0
+dense	3	dense, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344004	22	0.5	gap	0	0	0	0	0	0	0	0	0	0.9091	0.9091	0.00			0	0
+dense	4	dense, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344005	28	0.5	gap	0	0	0	0	0	0	0	0	0	0.9643	0.9643	0.00			0	0
+dense	5	dense, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344006	29	0.5	gap	1	0	0	0	1	0	0	0	0	0.9310	0.9310	0.00			0	0
+dense	6	dense, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344007	30	0.5	gap	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	7	dense, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344008	22	0.5	gap	0	0	0	0	0	0	0	0	0	0.9091	0.9524	0.00			0	0
+dense	8	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344009	28	0.5	gap	0	0	0	0	0	0	0	0	0	0.8929	0.9583	0.00			0	0
+dense	9	dense, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344010	29	0.5	gap	0	0	0	0	0	0	0	0	0	0.9310	0.9286	0.00			0	0
+dense	10	dense, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344011	30	0.5	gap	0	0	0	0	0	0	0	0	0	0.9667	0.9667	0.00			0	0
+dense	11	dense, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344012	22	0.5	gap	0	0	0	0	0	0	0	0	0	0.8636	0.9048	0.00			0	0
+dense	12	dense, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344013	28	0.5	gap	0	0	0	0	0	0	0	0	0	0.8929	0.9615	0.00			0	0
+dense	13	dense, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344014	29	0.5	gap	0	0	0	0	0	0	0	0	0	0.8621	0.8621	0.00			0	0
+dense	14	dense, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344015	30	0.5	gap	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	15	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344016	22	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	16	dense, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344017	28	0.5	gap	0	0	0	0	0	0	0	0	0	0.9286	0.9615	0.00			0	0
+dense	17	dense, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344018	29	0.5	gap	1	1	1	0	0	0	0	0	0	0.9310	1.0000	0.00			0	0
+dense	18	dense, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344019	30	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	19	dense, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344020	22	0.5	gap	0	0	0	0	0	0	0	0	0	0.9091	0.9524	0.00			0	0
+dense	20	dense, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344021	28	0.5	gap	2	0	0	0	2	0	0	0	0	0.9286	0.9615	0.00			0	0
+dense	21	dense, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344022	29	0.5	gap	0	0	0	0	0	0	0	0	0	0.9310	0.9310	0.00			0	0
+dense	22	dense, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344023	30	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	23	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344024	22	0.5	gap	1	0	0	0	1	0	0	0	0	0.9091	0.9500	0.00			0	0
+dense	0	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344001	28	0.5	repeat	0	0	0	0	0	0	0	0	0	0.9286	0.9286	0.00			0	0
+dense	1	dense, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344002	29	0.5	repeat	0	0	0	0	0	0	0	0	0	0.8621	0.9259	0.00			0	0
+dense	2	dense, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344003	30	0.5	repeat	0	0	0	0	0	0	0	0	0	0.9667	1.0000	0.00			0	0
+dense	3	dense, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344004	22	0.5	repeat	0	0	0	0	0	0	0	0	0	0.9091	0.9091	0.00			0	0
+dense	4	dense, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344005	28	0.5	repeat	0	0	0	0	0	0	0	0	0	0.9643	0.9643	0.00			0	0
+dense	5	dense, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344006	29	0.5	repeat	1	0	0	0	1	0	0	0	0	0.9310	0.9310	0.00			0	0
+dense	6	dense, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344007	30	0.5	repeat	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	7	dense, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344008	22	0.5	repeat	0	0	0	0	0	0	0	0	0	0.9091	0.9524	0.00			0	0
+dense	8	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344009	28	0.5	repeat	0	0	0	0	0	0	0	0	0	0.8929	0.9583	0.00			0	0
+dense	9	dense, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344010	29	0.5	repeat	0	0	0	0	0	0	0	0	0	0.9310	0.9286	0.00			0	0
+dense	10	dense, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344011	30	0.5	repeat	0	0	0	0	0	0	0	0	0	0.9667	0.9667	0.00			0	0
+dense	11	dense, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344012	22	0.5	repeat	0	0	0	0	0	0	0	0	0	0.8636	0.9048	0.00			0	0
+dense	12	dense, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344013	28	0.5	repeat	0	0	0	0	0	0	0	0	0	0.8929	0.9615	0.00			0	0
+dense	13	dense, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344014	29	0.5	repeat	0	0	0	0	0	0	0	0	0	0.8621	0.8621	0.00			0	0
+dense	14	dense, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344015	30	0.5	repeat	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	15	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344016	22	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	16	dense, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344017	28	0.5	repeat	0	0	0	0	0	0	0	0	0	0.9286	0.9615	0.00			0	0
+dense	17	dense, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344018	29	0.5	repeat	1	1	1	0	0	0	0	0	0	0.9310	1.0000	0.00			0	0
+dense	18	dense, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344019	30	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	19	dense, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344020	22	0.5	repeat	0	0	0	0	0	0	0	0	0	0.9091	0.9524	0.00			0	0
+dense	20	dense, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344021	28	0.5	repeat	2	0	0	0	2	0	0	0	0	0.9286	0.9615	0.00			0	0
+dense	21	dense, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344022	29	0.5	repeat	0	0	0	0	0	0	0	0	0	0.9310	0.9310	0.00			0	0
+dense	22	dense, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344023	30	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	23	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344024	22	0.5	repeat	1	0	0	0	1	0	0	0	0	0.9091	0.9500	0.00			0	0
+dense	0	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344001	28	0.67	gap	0	0	0	0	0	0	0	0	0	0.9643	0.9643	0.00			0	0
+dense	1	dense, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344002	29	0.67	gap	0	0	0	0	0	0	0	0	0	0.8966	0.9259	0.00			0	0
+dense	2	dense, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344003	30	0.67	gap	0	0	0	0	0	0	0	0	0	0.9667	1.0000	0.00			0	0
+dense	3	dense, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344004	22	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	4	dense, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344005	28	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	5	dense, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344006	29	0.67	gap	1	1	1	0	0	0	0	0	0	0.9655	0.9655	0.00			0	0
+dense	6	dense, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344007	30	0.67	gap	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	7	dense, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344008	22	0.67	gap	0	0	0	0	0	0	0	0	0	0.9091	0.9524	0.00			0	0
+dense	8	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344009	28	0.67	gap	0	0	0	0	0	0	0	0	0	0.9643	1.0000	0.00			0	0
+dense	9	dense, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344010	29	0.67	gap	0	0	0	0	0	0	0	0	0	0.9655	0.9643	0.00			0	0
+dense	10	dense, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344011	30	0.67	gap	0	0	0	0	0	0	0	0	0	0.9667	0.9667	0.00			0	0
+dense	11	dense, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344012	22	0.67	gap	0	0	0	0	0	0	0	0	0	0.9545	0.9524	0.00			0	0
+dense	12	dense, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344013	28	0.67	gap	0	0	0	0	0	0	0	0	0	0.9286	1.0000	0.00			0	0
+dense	13	dense, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344014	29	0.67	gap	0	0	0	0	0	0	0	0	0	0.9655	0.9655	0.00			0	0
+dense	14	dense, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344015	30	0.67	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	15	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344016	22	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	16	dense, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344017	28	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	17	dense, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344018	29	0.67	gap	1	1	1	0	0	0	0	0	0	0.9310	1.0000	0.00			0	0
+dense	18	dense, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344019	30	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	19	dense, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344020	22	0.67	gap	0	0	0	0	0	0	0	0	0	0.9091	0.9524	0.00			0	0
+dense	20	dense, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344021	28	0.67	gap	2	1	1	0	1	1	0	0	0	0.9286	0.9615	0.00			0	0
+dense	21	dense, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344022	29	0.67	gap	0	0	0	0	0	0	0	0	0	0.9655	0.9655	0.00			0	0
+dense	22	dense, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344023	30	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	23	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344024	22	0.67	gap	1	1	1	0	0	0	0	0	0	0.9545	1.0000	0.00			0	0
+dense	0	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344001	28	0.67	repeat	0	0	0	0	0	0	0	0	0	0.9643	0.9643	0.00			0	0
+dense	1	dense, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344002	29	0.67	repeat	0	0	0	0	0	0	0	0	0	0.8966	0.9259	0.00			0	0
+dense	2	dense, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344003	30	0.67	repeat	0	0	0	0	0	0	0	0	0	0.9667	1.0000	0.00			0	0
+dense	3	dense, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344004	22	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	4	dense, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344005	28	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	5	dense, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344006	29	0.67	repeat	1	1	1	0	0	0	0	0	0	0.9655	0.9655	0.00			0	0
+dense	6	dense, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344007	30	0.67	repeat	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	7	dense, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344008	22	0.67	repeat	0	0	0	0	0	0	0	0	0	0.9091	0.9524	0.00			0	0
+dense	8	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344009	28	0.67	repeat	0	0	0	0	0	0	0	0	0	0.9643	1.0000	0.00			0	0
+dense	9	dense, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344010	29	0.67	repeat	0	0	0	0	0	0	0	0	0	0.9655	0.9643	0.00			0	0
+dense	10	dense, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344011	30	0.67	repeat	0	0	0	0	0	0	0	0	0	0.9667	0.9667	0.00			0	0
+dense	11	dense, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344012	22	0.67	repeat	0	0	0	0	0	0	0	0	0	0.9545	0.9524	0.00			0	0
+dense	12	dense, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344013	28	0.67	repeat	0	0	0	0	0	0	0	0	0	0.9286	1.0000	0.00			0	0
+dense	13	dense, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344014	29	0.67	repeat	0	0	0	0	0	0	0	0	0	0.9655	0.9655	0.00			0	0
+dense	14	dense, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344015	30	0.67	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	15	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344016	22	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	16	dense, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344017	28	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	17	dense, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344018	29	0.67	repeat	1	1	1	0	0	0	0	0	0	0.9310	1.0000	0.00			0	0
+dense	18	dense, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344019	30	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	19	dense, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344020	22	0.67	repeat	0	0	0	0	0	0	0	0	0	0.9091	0.9524	0.00			0	0
+dense	20	dense, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344021	28	0.67	repeat	2	1	1	0	1	1	0	0	0	0.9286	0.9615	0.00			0	0
+dense	21	dense, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344022	29	0.67	repeat	0	0	0	0	0	0	0	0	0	0.9655	0.9655	0.00			0	0
+dense	22	dense, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344023	30	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	23	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344024	22	0.67	repeat	1	1	1	0	0	0	0	0	0	0.9545	1.0000	0.00			0	0
+dense	0	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344001	28	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.12	0.13	0	0
+dense	1	dense, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344002	29	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.27	0.28	0	0
+dense	2	dense, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344003	30	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.28	0.35	0	0
+dense	3	dense, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344004	22	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.17	0.18	0	0
+dense	4	dense, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344005	28	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.38	0.42	0	0
+dense	5	dense, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344006	29	1.5	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.28	0.39	0	0
+dense	6	dense, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344007	30	1.5	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.14	0.16	0	0
+dense	7	dense, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344008	22	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.22	0.24	0	0
+dense	8	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344009	28	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.36	0.46	0	0
+dense	9	dense, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344010	29	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.37	0.42	0	0
+dense	10	dense, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344011	30	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.19	0.21	0	0
+dense	11	dense, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344012	22	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.25	0.25	0	0
+dense	12	dense, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344013	28	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.23	0.24	0	0
+dense	13	dense, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344014	29	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.35	0.37	0	0
+dense	14	dense, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344015	30	1.5	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.52	0.72	0	0
+dense	15	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344016	22	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.12	0.13	0	0
+dense	16	dense, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344017	28	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.25	0.26	0	0
+dense	17	dense, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344018	29	1.5	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.35	0.36	0	0
+dense	18	dense, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344019	30	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.24	0.24	0	0
+dense	19	dense, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344020	22	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.34	0.35	0	0
+dense	20	dense, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344021	28	1.5	gap	2	3	2	1	0	1	0	1	0	1.0000	1.0000	0.00	0.29	0.35	0	0
+dense	21	dense, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344022	29	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.27	0.46	0	0
+dense	22	dense, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344023	30	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.29	0.30	0	0
+dense	23	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344024	22	1.5	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.33	0.34	0	0
+dense	0	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344001	28	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.12	0.14	0	0
+dense	1	dense, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344002	29	1.5	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.27	0.30	0	0
+dense	2	dense, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344003	30	1.5	repeat	0	2	0	2	0	0	0	2	0	1.0000	1.0000	0.00	0.26	0.36	0	0
+dense	3	dense, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344004	22	1.5	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.17	0.18	0	0
+dense	4	dense, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344005	28	1.5	repeat	0	3	0	3	0	0	0	3	0	1.0000	1.0000	0.00	0.38	0.41	0	0
+dense	5	dense, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344006	29	1.5	repeat	1	2	1	1	0	0	0	1	0	1.0000	1.0000	0.00	0.29	0.39	0	0
+dense	6	dense, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344007	30	1.5	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.13	0.16	0	0
+dense	7	dense, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344008	22	1.5	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.18	0.22	0	0
+dense	8	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344009	28	1.5	repeat	0	2	0	2	0	0	0	2	0	1.0000	1.0000	0.00	0.37	0.45	0	0
+dense	9	dense, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344010	29	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.35	0.39	0	0
+dense	10	dense, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344011	30	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.19	0.21	0	0
+dense	11	dense, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344012	22	1.5	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.21	0.24	0	0
+dense	12	dense, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344013	28	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.24	0.25	0	0
+dense	13	dense, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344014	29	1.5	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.34	0.39	0	0
+dense	14	dense, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344015	30	1.5	repeat	1	3	1	2	0	0	0	2	0	1.0000	1.0000	0.00	0.46	0.80	0	0
+dense	15	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344016	22	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.11	0.14	0	0
+dense	16	dense, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344017	28	1.5	repeat	0	4	0	4	0	0	0	4	0	1.0000	1.0000	0.00	0.25	0.26	0	0
+dense	17	dense, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344018	29	1.5	repeat	1	3	1	2	0	0	0	2	0	1.0000	1.0000	0.00	0.32	0.35	0	0
+dense	18	dense, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344019	30	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.21	0.24	0	0
+dense	19	dense, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344020	22	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.35	0.37	0	0
+dense	20	dense, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344021	28	1.5	repeat	2	6	2	4	0	1	0	4	0	1.0000	1.0000	0.00	0.30	0.36	1	0
+dense	21	dense, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344022	29	1.5	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.27	0.46	0	0
+dense	22	dense, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344023	30	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.31	0.32	0	0
+dense	23	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344024	22	1.5	repeat	1	2	1	1	0	0	0	1	0	1.0000	1.0000	0.00	0.32	0.34	0	0
+dense	0	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344001	28	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.12	0.13	0	0
+dense	1	dense, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344002	29	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.27	0.28	0	0
+dense	2	dense, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344003	30	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.28	0.35	0	0
+dense	3	dense, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344004	22	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.17	0.18	0	0
+dense	4	dense, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344005	28	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.38	0.42	0	0
+dense	5	dense, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344006	29	2.0	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.28	0.39	0	0
+dense	6	dense, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344007	30	2.0	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.14	0.16	0	0
+dense	7	dense, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344008	22	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.22	0.24	0	0
+dense	8	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344009	28	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.36	0.46	0	0
+dense	9	dense, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344010	29	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.37	0.42	0	0
+dense	10	dense, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344011	30	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.19	0.21	0	0
+dense	11	dense, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344012	22	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.25	0.25	0	0
+dense	12	dense, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344013	28	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.23	0.24	0	0
+dense	13	dense, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344014	29	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.35	0.37	0	0
+dense	14	dense, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344015	30	2.0	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.52	0.72	0	0
+dense	15	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344016	22	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.12	0.13	0	0
+dense	16	dense, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344017	28	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.25	0.26	0	0
+dense	17	dense, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344018	29	2.0	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.35	0.36	0	0
+dense	18	dense, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344019	30	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.24	0.24	0	0
+dense	19	dense, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344020	22	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.34	0.35	0	0
+dense	20	dense, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344021	28	2.0	gap	2	3	2	1	0	1	0	1	0	1.0000	1.0000	0.00	0.29	0.35	0	0
+dense	21	dense, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344022	29	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.27	0.46	0	0
+dense	22	dense, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344023	30	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.29	0.30	0	0
+dense	23	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344024	22	2.0	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.33	0.34	0	0
+dense	0	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344001	28	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.12	0.14	0	0
+dense	1	dense, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344002	29	2.0	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.27	0.30	0	0
+dense	2	dense, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344003	30	2.0	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.26	0.36	0	0
+dense	3	dense, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344004	22	2.0	repeat	0	2	0	2	0	0	0	2	0	1.0000	1.0000	0.00	0.17	0.18	0	0
+dense	4	dense, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344005	28	2.0	repeat	0	3	0	3	0	0	0	3	0	1.0000	1.0000	0.00	0.38	0.41	0	0
+dense	5	dense, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344006	29	2.0	repeat	1	2	1	1	0	0	0	1	0	1.0000	1.0000	0.00	0.29	0.39	0	0
+dense	6	dense, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344007	30	2.0	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.13	0.16	0	0
+dense	7	dense, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344008	22	2.0	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.18	0.22	0	0
+dense	8	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344009	28	2.0	repeat	0	3	0	3	0	0	0	3	0	1.0000	1.0000	0.00	0.37	0.45	0	0
+dense	9	dense, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344010	29	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.35	0.39	0	0
+dense	10	dense, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344011	30	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.19	0.21	0	0
+dense	11	dense, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344012	22	2.0	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.21	0.24	0	0
+dense	12	dense, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344013	28	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.24	0.25	0	0
+dense	13	dense, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344014	29	2.0	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.34	0.39	0	0
+dense	14	dense, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344015	30	2.0	repeat	1	3	1	2	0	0	0	2	0	1.0000	1.0000	0.00	0.46	0.80	0	0
+dense	15	dense, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344016	22	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.11	0.14	0	0
+dense	16	dense, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344017	28	2.0	repeat	0	4	0	4	0	0	0	4	0	1.0000	1.0000	0.00	0.25	0.26	0	0
+dense	17	dense, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344018	29	2.0	repeat	1	3	1	2	0	0	0	2	0	1.0000	1.0000	0.00	0.32	0.35	0	0
+dense	18	dense, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344019	30	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.21	0.24	0	0
+dense	19	dense, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344020	22	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.35	0.37	0	0
+dense	20	dense, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344021	28	2.0	repeat	2	6	2	4	0	1	0	4	0	1.0000	1.0000	0.00	0.30	0.36	1	0
+dense	21	dense, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344022	29	2.0	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.27	0.46	0	0
+dense	22	dense, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344023	30	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.31	0.32	0	0
+dense	23	dense, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344024	22	2.0	repeat	1	2	1	1	0	0	0	1	0	1.0000	1.0000	0.00	0.32	0.34	0	0
+separated	0	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344101	14	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	1	separated, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344102	15	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	2	separated, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344103	14	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	3	separated, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344104	16	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	4	separated, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344105	14	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	5	separated, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344106	15	0.8	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	6	separated, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344107	14	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	7	separated, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344108	16	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	8	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344109	14	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	9	separated, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344110	15	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	10	separated, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344111	14	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	11	separated, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344112	16	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	12	separated, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344113	14	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	13	separated, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344114	15	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	14	separated, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344115	14	0.8	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	15	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344116	16	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	16	separated, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344117	14	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	17	separated, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344118	15	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	18	separated, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344119	14	0.8	gap	4	1	1	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	19	separated, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344120	16	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	20	separated, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344121	14	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	21	separated, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344122	15	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	22	separated, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344123	14	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	23	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344124	16	0.8	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	0	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344101	14	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	1	separated, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344102	15	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	2	separated, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344103	14	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	3	separated, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344104	16	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	4	separated, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344105	14	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	5	separated, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344106	15	0.8	repeat	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	6	separated, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344107	14	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	7	separated, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344108	16	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	8	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344109	14	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	9	separated, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344110	15	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	10	separated, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344111	14	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	11	separated, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344112	16	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	12	separated, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344113	14	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	13	separated, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344114	15	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	14	separated, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344115	14	0.8	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	15	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344116	16	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	16	separated, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344117	14	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	17	separated, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344118	15	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	18	separated, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344119	14	0.8	repeat	4	1	1	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	19	separated, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344120	16	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	20	separated, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344121	14	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	21	separated, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344122	15	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	22	separated, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344123	14	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	23	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344124	16	0.8	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	0	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344101	14	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	1	separated, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344102	15	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	2	separated, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344103	14	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	3	separated, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344104	16	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	4	separated, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344105	14	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	5	separated, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344106	15	0.9	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	6	separated, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344107	14	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	7	separated, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344108	16	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	8	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344109	14	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	9	separated, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344110	15	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	10	separated, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344111	14	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	11	separated, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344112	16	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	12	separated, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344113	14	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	13	separated, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344114	15	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	14	separated, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344115	14	0.9	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	15	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344116	16	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	16	separated, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344117	14	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	17	separated, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344118	15	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	18	separated, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344119	14	0.9	gap	4	1	1	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	19	separated, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344120	16	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	20	separated, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344121	14	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	21	separated, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344122	15	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	22	separated, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344123	14	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	23	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344124	16	0.9	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	0	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344101	14	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	1	separated, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344102	15	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	2	separated, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344103	14	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	3	separated, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344104	16	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	4	separated, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344105	14	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	5	separated, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344106	15	0.9	repeat	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	6	separated, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344107	14	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	7	separated, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344108	16	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	8	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344109	14	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	9	separated, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344110	15	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	10	separated, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344111	14	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	11	separated, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344112	16	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	12	separated, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344113	14	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	13	separated, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344114	15	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	14	separated, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344115	14	0.9	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	15	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344116	16	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	16	separated, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344117	14	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	17	separated, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344118	15	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	18	separated, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344119	14	0.9	repeat	4	1	1	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	19	separated, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344120	16	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	20	separated, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344121	14	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	21	separated, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344122	15	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	22	separated, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344123	14	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	23	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344124	16	0.9	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	0	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344101	14	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	1	separated, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344102	15	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	2	separated, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344103	14	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	3	separated, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344104	16	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	4	separated, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344105	14	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	5	separated, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344106	15	1.1	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	6	separated, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344107	14	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	7	separated, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344108	16	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	8	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344109	14	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	9	separated, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344110	15	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	10	separated, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344111	14	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	11	separated, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344112	16	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	12	separated, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344113	14	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	13	separated, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344114	15	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	14	separated, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344115	14	1.1	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.01	0.01	0	0
+separated	15	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344116	16	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	16	separated, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344117	14	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	17	separated, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344118	15	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	18	separated, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344119	14	1.1	gap	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	1	0
+separated	19	separated, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344120	16	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	20	separated, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344121	14	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	21	separated, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344122	15	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	22	separated, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344123	14	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	23	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344124	16	1.1	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	0	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344101	14	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	1	separated, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344102	15	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	2	separated, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344103	14	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	3	separated, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344104	16	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	4	separated, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344105	14	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	5	separated, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344106	15	1.1	repeat	2	3	2	1	0	0	0	1	0	1.0000	1.0000	0.00	0.00	0.00	1	0
+separated	6	separated, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344107	14	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	7	separated, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344108	16	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	8	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344109	14	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	9	separated, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344110	15	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	10	separated, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344111	14	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	11	separated, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344112	16	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	12	separated, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344113	14	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	13	separated, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344114	15	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	14	separated, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344115	14	1.1	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.01	0	0
+separated	15	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344116	16	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	16	separated, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344117	14	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	17	separated, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344118	15	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	18	separated, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344119	14	1.1	repeat	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	1	0
+separated	19	separated, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344120	16	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	20	separated, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344121	14	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	21	separated, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344122	15	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	22	separated, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344123	14	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	23	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344124	16	1.1	repeat	1	2	1	1	0	0	0	1	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	0	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344101	14	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	1	separated, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344102	15	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	2	separated, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344103	14	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	3	separated, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344104	16	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	4	separated, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344105	14	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	5	separated, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344106	15	1.25	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	6	separated, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344107	14	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	7	separated, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344108	16	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	8	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344109	14	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	9	separated, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344110	15	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	10	separated, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344111	14	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	11	separated, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344112	16	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	12	separated, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344113	14	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	13	separated, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344114	15	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	14	separated, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344115	14	1.25	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.01	0.01	0	0
+separated	15	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344116	16	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	16	separated, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344117	14	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	17	separated, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344118	15	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	18	separated, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344119	14	1.25	gap	4	5	4	1	0	0	0	1	0	1.0000	1.0000	0.00	0.00	0.00	1	0
+separated	19	separated, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344120	16	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	20	separated, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344121	14	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	21	separated, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344122	15	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	22	separated, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344123	14	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	23	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344124	16	1.25	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	0	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344101	14	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	1	separated, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344102	15	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	2	separated, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344103	14	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	3	separated, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344104	16	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	4	separated, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344105	14	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	5	separated, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344106	15	1.25	repeat	2	3	2	1	0	0	0	1	0	1.0000	1.0000	0.00	0.00	0.00	1	0
+separated	6	separated, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344107	14	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	7	separated, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344108	16	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	8	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344109	14	1.25	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	9	separated, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344110	15	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	10	separated, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344111	14	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	11	separated, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344112	16	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	12	separated, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344113	14	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	13	separated, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344114	15	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	14	separated, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344115	14	1.25	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.01	0	0
+separated	15	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344116	16	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	16	separated, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344117	14	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	17	separated, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344118	15	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	18	separated, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344119	14	1.25	repeat	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	1	0
+separated	19	separated, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344120	16	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	20	separated, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344121	14	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	21	separated, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344122	15	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	22	separated, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344123	14	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	23	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344124	16	1.25	repeat	1	2	1	1	0	0	0	1	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	0	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344101	14	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	1	separated, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344102	15	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	2	separated, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344103	14	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	3	separated, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344104	16	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	4	separated, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344105	14	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	5	separated, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344106	15	0.5	gap	2	0	0	0	2	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	6	separated, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344107	14	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	7	separated, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344108	16	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	8	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344109	14	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	9	separated, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344110	15	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	10	separated, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344111	14	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	11	separated, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344112	16	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	12	separated, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344113	14	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	13	separated, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344114	15	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	14	separated, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344115	14	0.5	gap	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	15	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344116	16	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	16	separated, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344117	14	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	17	separated, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344118	15	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	18	separated, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344119	14	0.5	gap	4	1	1	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	19	separated, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344120	16	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	20	separated, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344121	14	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	21	separated, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344122	15	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	22	separated, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344123	14	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	23	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344124	16	0.5	gap	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	0	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344101	14	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	1	separated, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344102	15	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	2	separated, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344103	14	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	3	separated, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344104	16	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	4	separated, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344105	14	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	5	separated, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344106	15	0.5	repeat	2	0	0	0	2	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	6	separated, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344107	14	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	7	separated, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344108	16	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	8	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344109	14	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	9	separated, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344110	15	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	10	separated, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344111	14	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	11	separated, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344112	16	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	12	separated, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344113	14	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	13	separated, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344114	15	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	14	separated, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344115	14	0.5	repeat	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	15	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344116	16	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	16	separated, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344117	14	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	17	separated, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344118	15	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	18	separated, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344119	14	0.5	repeat	4	1	1	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	19	separated, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344120	16	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	20	separated, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344121	14	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	21	separated, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344122	15	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	22	separated, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344123	14	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	23	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344124	16	0.5	repeat	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	0	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344101	14	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	1	separated, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344102	15	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	2	separated, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344103	14	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	3	separated, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344104	16	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	4	separated, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344105	14	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	5	separated, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344106	15	0.67	gap	2	1	1	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	6	separated, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344107	14	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	7	separated, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344108	16	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	8	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344109	14	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	9	separated, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344110	15	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	10	separated, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344111	14	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	11	separated, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344112	16	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	12	separated, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344113	14	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	13	separated, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344114	15	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	14	separated, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344115	14	0.67	gap	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	15	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344116	16	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	16	separated, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344117	14	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	17	separated, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344118	15	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	18	separated, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344119	14	0.67	gap	4	1	1	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	19	separated, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344120	16	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	20	separated, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344121	14	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	21	separated, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344122	15	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	22	separated, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344123	14	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	23	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344124	16	0.67	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	0	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344101	14	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	1	separated, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344102	15	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	2	separated, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344103	14	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	3	separated, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344104	16	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	4	separated, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344105	14	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	5	separated, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344106	15	0.67	repeat	2	1	1	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	6	separated, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344107	14	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	7	separated, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344108	16	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	8	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344109	14	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	9	separated, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344110	15	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	10	separated, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344111	14	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	11	separated, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344112	16	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	12	separated, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344113	14	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	13	separated, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344114	15	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	14	separated, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344115	14	0.67	repeat	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	15	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344116	16	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	16	separated, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344117	14	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	17	separated, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344118	15	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	18	separated, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344119	14	0.67	repeat	4	1	1	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	19	separated, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344120	16	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	20	separated, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344121	14	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	21	separated, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344122	15	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	22	separated, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344123	14	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	23	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344124	16	0.67	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	0	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344101	14	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	1	separated, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344102	15	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	2	separated, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344103	14	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	3	separated, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344104	16	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	4	separated, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344105	14	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	5	separated, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344106	15	1.5	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	6	separated, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344107	14	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	7	separated, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344108	16	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	8	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344109	14	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	9	separated, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344110	15	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	10	separated, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344111	14	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	11	separated, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344112	16	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	12	separated, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344113	14	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	13	separated, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344114	15	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	14	separated, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344115	14	1.5	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.01	0.01	0	0
+separated	15	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344116	16	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	16	separated, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344117	14	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	17	separated, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344118	15	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	18	separated, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344119	14	1.5	gap	4	5	4	1	0	0	0	1	0	1.0000	1.0000	0.00	0.00	0.00	1	0
+separated	19	separated, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344120	16	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	20	separated, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344121	14	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	21	separated, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344122	15	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	22	separated, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344123	14	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	23	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344124	16	1.5	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	0	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344101	14	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	1	separated, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344102	15	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	2	separated, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344103	14	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	3	separated, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344104	16	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	4	separated, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344105	14	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	5	separated, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344106	15	1.5	repeat	2	3	2	1	0	0	0	1	0	1.0000	1.0000	0.00	0.00	0.00	1	0
+separated	6	separated, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344107	14	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	7	separated, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344108	16	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	8	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344109	14	1.5	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	9	separated, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344110	15	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	10	separated, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344111	14	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	11	separated, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344112	16	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	12	separated, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344113	14	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	13	separated, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344114	15	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	14	separated, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344115	14	1.5	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.01	0	0
+separated	15	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344116	16	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	16	separated, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344117	14	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	17	separated, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344118	15	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	18	separated, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344119	14	1.5	repeat	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	1	0
+separated	19	separated, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344120	16	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	20	separated, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344121	14	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	21	separated, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344122	15	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	22	separated, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344123	14	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	23	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344124	16	1.5	repeat	1	2	1	1	0	0	0	1	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	0	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344101	14	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	1	separated, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344102	15	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	2	separated, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344103	14	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	3	separated, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344104	16	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	4	separated, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344105	14	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	5	separated, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344106	15	2.0	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	6	separated, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344107	14	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	7	separated, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344108	16	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	8	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344109	14	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	9	separated, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344110	15	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	10	separated, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344111	14	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	11	separated, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344112	16	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	12	separated, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344113	14	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	13	separated, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344114	15	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	14	separated, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344115	14	2.0	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.01	0.01	0	0
+separated	15	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344116	16	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	16	separated, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344117	14	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	17	separated, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344118	15	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	18	separated, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344119	14	2.0	gap	4	5	4	1	0	0	0	1	0	1.0000	1.0000	0.00	0.00	0.00	1	0
+separated	19	separated, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344120	16	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	20	separated, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344121	14	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	21	separated, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344122	15	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	22	separated, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344123	14	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	23	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344124	16	2.0	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	0	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, seed 812344101	14	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	1	separated, 129.2 BPM, decay x1, 48000 Hz, 2 ch, swing, room, seed 812344102	15	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	2	separated, 136.6 BPM, decay x1.4, 44100 Hz, 1 ch, seed 812344103	14	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	3	separated, 143.3 BPM, decay x0.7, 96000 Hz, 2 ch, flams, seed 812344104	16	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	4	separated, 177.1 BPM, decay x1, 48000 Hz, 2 ch, 12 bit, seed 812344105	14	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	5	separated, 124.5 BPM, decay x1.4, 44100 Hz, 2 ch, swing, seed 812344106	15	2.0	repeat	2	3	2	1	0	0	0	1	0	1.0000	1.0000	0.00	0.00	0.00	1	0
+separated	6	separated, 129.2 BPM, decay x0.7, 96000 Hz, 2 ch, room, seed 812344107	14	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	7	separated, 136.6 BPM, decay x1, 44100 Hz, 2 ch, seed 812344108	16	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	8	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344109	14	2.0	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	9	separated, 177.1 BPM, decay x0.7, 96000 Hz, 2 ch, swing, flams, seed 812344110	15	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	10	separated, 124.5 BPM, decay x1, 44100 Hz, 1 ch, seed 812344111	14	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	11	separated, 129.2 BPM, decay x1.4, 48000 Hz, 2 ch, room, 12 bit, seed 812344112	16	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	12	separated, 155.4 BPM, decay x0.7, 96000 Hz, 2 ch, seed 812344113	14	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	13	separated, 162.8 BPM, decay x1, 44100 Hz, 2 ch, swing, seed 812344114	15	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	14	separated, 177.1 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344115	14	2.0	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.01	0	0
+separated	15	separated, 124.5 BPM, decay x0.7, 44100 Hz, 2 ch, flams, seed 812344116	16	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	16	separated, 149.7 BPM, decay x1, 44100 Hz, 2 ch, room, seed 812344117	14	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	17	separated, 155.4 BPM, decay x1.4, 48000 Hz, 2 ch, swing, seed 812344118	15	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	18	separated, 162.8 BPM, decay x0.7, 44100 Hz, 1 ch, 12 bit, seed 812344119	14	2.0	repeat	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	1	0
+separated	19	separated, 177.1 BPM, decay x1, 96000 Hz, 2 ch, seed 812344120	16	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	20	separated, 143.3 BPM, decay x1.4, 48000 Hz, 2 ch, seed 812344121	14	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	21	separated, 149.7 BPM, decay x0.7, 44100 Hz, 2 ch, swing, flams, room, seed 812344122	15	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	22	separated, 155.4 BPM, decay x1, 96000 Hz, 2 ch, seed 812344123	14	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	23	separated, 162.8 BPM, decay x1.4, 44100 Hz, 2 ch, seed 812344124	16	2.0	repeat	1	2	1	1	0	0	0	1	0	1.0000	1.0000	0.00	0.00	0.00	0	0

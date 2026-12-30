@@ -1,0 +1,769 @@
+set	break	name	hits	ratio	tail	baseline	all	present	new	gone	chance	new_same_part	new_changed_part	new_at_cut_off	R1	R2	weakest_attack_dB	tail_p95_dB	tail_worst_dB	over_hits_7	new_over_hits_7
+dense	0	pattern 0, 139 BPM, seed 812355001, humanised, 44100 Hz	19	0.8	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	1	pattern 1, 168 BPM, seed 812355002, room, 44100 Hz	23	0.8	gap	0	0	0	0	0	0	0	0	0	0.9565	1.0000	0.00			0	0
+dense	2	pattern 2, 152 BPM, seed 812355003, humanised, mono, 44100 Hz	17	0.8	gap	4	1	1	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	3	pattern 3, 134 BPM, seed 812355004, humanised, flams, 96000 Hz	27	0.8	gap	2	2	2	0	0	0	0	0	0	0.9630	0.9615	0.00			0	0
+dense	4	pattern 0, 163 BPM, seed 812355005, 12-bit, 44100 Hz	19	0.8	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	5	pattern 1, 145 BPM, seed 812355006, humanised, 44100 Hz	23	0.8	gap	3	3	2	1	1	0	1	0	1	1.0000	1.0000	0.00			0	0
+dense	6	pattern 2, 128 BPM, seed 812355007, humanised, room, 48000 Hz	17	0.8	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	7	pattern 3, 158 BPM, seed 812355008, flams, 44100 Hz	27	0.8	gap	5	4	4	0	1	0	0	0	0	1.0000	1.0000	0.00			1	0
+dense	8	pattern 0, 139 BPM, seed 812355009, humanised, 44100 Hz	19	0.8	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	9	pattern 1, 168 BPM, seed 812355010, humanised, mono, 44100 Hz	23	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	10	pattern 2, 152 BPM, seed 812355011, 12-bit, 44100 Hz	17	0.8	gap	4	1	1	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	11	pattern 3, 134 BPM, seed 812355012, humanised, flams, room, 96000 Hz	27	0.8	gap	3	3	3	0	0	1	0	0	0	0.9630	1.0000	0.00			0	0
+dense	12	pattern 0, 163 BPM, seed 812355013, humanised, 44100 Hz	19	0.8	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	13	pattern 1, 145 BPM, seed 812355014, 44100 Hz	23	0.8	gap	3	2	2	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	14	pattern 2, 128 BPM, seed 812355015, humanised, 48000 Hz	17	0.8	gap	3	3	3	0	0	0	0	0	0	1.0000	1.0000	0.00			1	0
+dense	15	pattern 3, 158 BPM, seed 812355016, humanised, flams, 44100 Hz	27	0.8	gap	4	4	4	0	0	0	0	0	0	0.9630	0.9630	0.00			1	0
+dense	16	pattern 0, 139 BPM, seed 812355017, room, 12-bit, mono, 44100 Hz	19	0.8	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	17	pattern 1, 168 BPM, seed 812355018, humanised, 44100 Hz	23	0.8	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	18	pattern 2, 152 BPM, seed 812355019, humanised, 44100 Hz	17	0.8	gap	4	1	1	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	19	pattern 3, 134 BPM, seed 812355020, flams, 96000 Hz	27	0.8	gap	2	2	2	0	0	0	0	0	0	0.9630	1.0000	0.00			0	0
+dense	20	pattern 0, 163 BPM, seed 812355021, humanised, 44100 Hz	19	0.8	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	21	pattern 1, 145 BPM, seed 812355022, humanised, room, 44100 Hz	23	0.8	gap	3	2	2	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	22	pattern 2, 128 BPM, seed 812355023, 12-bit, 48000 Hz	17	0.8	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	23	pattern 3, 158 BPM, seed 812355024, humanised, flams, mono, 44100 Hz	27	0.8	gap	6	5	5	0	1	0	0	0	0	1.0000	1.0000	0.00			1	0
+dense	0	pattern 0, 139 BPM, seed 812355001, humanised, 44100 Hz	19	0.8	repeat	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	1	pattern 1, 168 BPM, seed 812355002, room, 44100 Hz	23	0.8	repeat	0	0	0	0	0	0	0	0	0	0.9565	1.0000	0.00			0	0
+dense	2	pattern 2, 152 BPM, seed 812355003, humanised, mono, 44100 Hz	17	0.8	repeat	4	1	1	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	3	pattern 3, 134 BPM, seed 812355004, humanised, flams, 96000 Hz	27	0.8	repeat	2	2	2	0	0	0	0	0	0	0.9630	0.9615	0.00			0	0
+dense	4	pattern 0, 163 BPM, seed 812355005, 12-bit, 44100 Hz	19	0.8	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	5	pattern 1, 145 BPM, seed 812355006, humanised, 44100 Hz	23	0.8	repeat	3	3	2	1	1	0	1	0	1	1.0000	1.0000	0.00			0	0
+dense	6	pattern 2, 128 BPM, seed 812355007, humanised, room, 48000 Hz	17	0.8	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	7	pattern 3, 158 BPM, seed 812355008, flams, 44100 Hz	27	0.8	repeat	5	4	4	0	1	0	0	0	0	1.0000	1.0000	0.00			1	0
+dense	8	pattern 0, 139 BPM, seed 812355009, humanised, 44100 Hz	19	0.8	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	9	pattern 1, 168 BPM, seed 812355010, humanised, mono, 44100 Hz	23	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	10	pattern 2, 152 BPM, seed 812355011, 12-bit, 44100 Hz	17	0.8	repeat	4	1	1	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	11	pattern 3, 134 BPM, seed 812355012, humanised, flams, room, 96000 Hz	27	0.8	repeat	3	3	3	0	0	1	0	0	0	0.9630	1.0000	0.00			0	0
+dense	12	pattern 0, 163 BPM, seed 812355013, humanised, 44100 Hz	19	0.8	repeat	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	13	pattern 1, 145 BPM, seed 812355014, 44100 Hz	23	0.8	repeat	3	2	2	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	14	pattern 2, 128 BPM, seed 812355015, humanised, 48000 Hz	17	0.8	repeat	3	3	3	0	0	0	0	0	0	1.0000	1.0000	0.00			1	0
+dense	15	pattern 3, 158 BPM, seed 812355016, humanised, flams, 44100 Hz	27	0.8	repeat	4	4	4	0	0	0	0	0	0	0.9630	0.9630	0.00			1	0
+dense	16	pattern 0, 139 BPM, seed 812355017, room, 12-bit, mono, 44100 Hz	19	0.8	repeat	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	17	pattern 1, 168 BPM, seed 812355018, humanised, 44100 Hz	23	0.8	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	18	pattern 2, 152 BPM, seed 812355019, humanised, 44100 Hz	17	0.8	repeat	4	1	1	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	19	pattern 3, 134 BPM, seed 812355020, flams, 96000 Hz	27	0.8	repeat	2	2	2	0	0	0	0	0	0	0.9630	1.0000	0.00			0	0
+dense	20	pattern 0, 163 BPM, seed 812355021, humanised, 44100 Hz	19	0.8	repeat	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	21	pattern 1, 145 BPM, seed 812355022, humanised, room, 44100 Hz	23	0.8	repeat	3	2	2	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	22	pattern 2, 128 BPM, seed 812355023, 12-bit, 48000 Hz	17	0.8	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	23	pattern 3, 158 BPM, seed 812355024, humanised, flams, mono, 44100 Hz	27	0.8	repeat	6	5	5	0	1	0	0	0	0	1.0000	1.0000	0.00			1	0
+dense	0	pattern 0, 139 BPM, seed 812355001, humanised, 44100 Hz	19	0.9	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	1	pattern 1, 168 BPM, seed 812355002, room, 44100 Hz	23	0.9	gap	0	0	0	0	0	0	0	0	0	0.9565	1.0000	0.00			0	0
+dense	2	pattern 2, 152 BPM, seed 812355003, humanised, mono, 44100 Hz	17	0.9	gap	4	2	2	0	2	1	0	0	0	1.0000	1.0000	0.00			0	0
+dense	3	pattern 3, 134 BPM, seed 812355004, humanised, flams, 96000 Hz	27	0.9	gap	2	2	2	0	0	0	0	0	0	0.9259	0.9615	0.00			0	0
+dense	4	pattern 0, 163 BPM, seed 812355005, 12-bit, 44100 Hz	19	0.9	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	5	pattern 1, 145 BPM, seed 812355006, humanised, 44100 Hz	23	0.9	gap	3	4	3	1	0	0	1	0	1	1.0000	1.0000	0.00			1	0
+dense	6	pattern 2, 128 BPM, seed 812355007, humanised, room, 48000 Hz	17	0.9	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	7	pattern 3, 158 BPM, seed 812355008, flams, 44100 Hz	27	0.9	gap	5	4	4	0	1	0	0	0	0	0.9630	0.9630	0.00			1	0
+dense	8	pattern 0, 139 BPM, seed 812355009, humanised, 44100 Hz	19	0.9	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	9	pattern 1, 168 BPM, seed 812355010, humanised, mono, 44100 Hz	23	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	10	pattern 2, 152 BPM, seed 812355011, 12-bit, 44100 Hz	17	0.9	gap	4	2	2	0	2	1	0	0	0	1.0000	1.0000	0.00			0	0
+dense	11	pattern 3, 134 BPM, seed 812355012, humanised, flams, room, 96000 Hz	27	0.9	gap	3	3	3	0	0	1	0	0	0	1.0000	1.0000	0.00			0	0
+dense	12	pattern 0, 163 BPM, seed 812355013, humanised, 44100 Hz	19	0.9	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	13	pattern 1, 145 BPM, seed 812355014, 44100 Hz	23	0.9	gap	3	3	3	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	14	pattern 2, 128 BPM, seed 812355015, humanised, 48000 Hz	17	0.9	gap	3	3	3	0	0	0	0	0	0	1.0000	1.0000	0.00			1	0
+dense	15	pattern 3, 158 BPM, seed 812355016, humanised, flams, 44100 Hz	27	0.9	gap	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00			1	0
+dense	16	pattern 0, 139 BPM, seed 812355017, room, 12-bit, mono, 44100 Hz	19	0.9	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	17	pattern 1, 168 BPM, seed 812355018, humanised, 44100 Hz	23	0.9	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	18	pattern 2, 152 BPM, seed 812355019, humanised, 44100 Hz	17	0.9	gap	4	2	2	0	2	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	19	pattern 3, 134 BPM, seed 812355020, flams, 96000 Hz	27	0.9	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	20	pattern 0, 163 BPM, seed 812355021, humanised, 44100 Hz	19	0.9	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	21	pattern 1, 145 BPM, seed 812355022, humanised, room, 44100 Hz	23	0.9	gap	3	3	3	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	22	pattern 2, 128 BPM, seed 812355023, 12-bit, 48000 Hz	17	0.9	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	23	pattern 3, 158 BPM, seed 812355024, humanised, flams, mono, 44100 Hz	27	0.9	gap	6	5	5	0	1	0	0	0	0	1.0000	1.0000	0.00			1	0
+dense	0	pattern 0, 139 BPM, seed 812355001, humanised, 44100 Hz	19	0.9	repeat	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	1	pattern 1, 168 BPM, seed 812355002, room, 44100 Hz	23	0.9	repeat	0	0	0	0	0	0	0	0	0	0.9565	1.0000	0.00			0	0
+dense	2	pattern 2, 152 BPM, seed 812355003, humanised, mono, 44100 Hz	17	0.9	repeat	4	2	2	0	2	1	0	0	0	1.0000	1.0000	0.00			0	0
+dense	3	pattern 3, 134 BPM, seed 812355004, humanised, flams, 96000 Hz	27	0.9	repeat	2	2	2	0	0	0	0	0	0	0.9259	0.9615	0.00			0	0
+dense	4	pattern 0, 163 BPM, seed 812355005, 12-bit, 44100 Hz	19	0.9	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	5	pattern 1, 145 BPM, seed 812355006, humanised, 44100 Hz	23	0.9	repeat	3	4	3	1	0	0	1	0	1	1.0000	1.0000	0.00			1	0
+dense	6	pattern 2, 128 BPM, seed 812355007, humanised, room, 48000 Hz	17	0.9	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	7	pattern 3, 158 BPM, seed 812355008, flams, 44100 Hz	27	0.9	repeat	5	4	4	0	1	0	0	0	0	0.9630	0.9630	0.00			1	0
+dense	8	pattern 0, 139 BPM, seed 812355009, humanised, 44100 Hz	19	0.9	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	9	pattern 1, 168 BPM, seed 812355010, humanised, mono, 44100 Hz	23	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	10	pattern 2, 152 BPM, seed 812355011, 12-bit, 44100 Hz	17	0.9	repeat	4	2	2	0	2	1	0	0	0	1.0000	1.0000	0.00			0	0
+dense	11	pattern 3, 134 BPM, seed 812355012, humanised, flams, room, 96000 Hz	27	0.9	repeat	3	3	3	0	0	1	0	0	0	1.0000	1.0000	0.00			0	0
+dense	12	pattern 0, 163 BPM, seed 812355013, humanised, 44100 Hz	19	0.9	repeat	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	13	pattern 1, 145 BPM, seed 812355014, 44100 Hz	23	0.9	repeat	3	3	3	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	14	pattern 2, 128 BPM, seed 812355015, humanised, 48000 Hz	17	0.9	repeat	3	3	3	0	0	0	0	0	0	1.0000	1.0000	0.00			1	0
+dense	15	pattern 3, 158 BPM, seed 812355016, humanised, flams, 44100 Hz	27	0.9	repeat	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00			1	0
+dense	16	pattern 0, 139 BPM, seed 812355017, room, 12-bit, mono, 44100 Hz	19	0.9	repeat	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	17	pattern 1, 168 BPM, seed 812355018, humanised, 44100 Hz	23	0.9	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	18	pattern 2, 152 BPM, seed 812355019, humanised, 44100 Hz	17	0.9	repeat	4	2	2	0	2	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	19	pattern 3, 134 BPM, seed 812355020, flams, 96000 Hz	27	0.9	repeat	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	20	pattern 0, 163 BPM, seed 812355021, humanised, 44100 Hz	19	0.9	repeat	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	21	pattern 1, 145 BPM, seed 812355022, humanised, room, 44100 Hz	23	0.9	repeat	3	3	3	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	22	pattern 2, 128 BPM, seed 812355023, 12-bit, 48000 Hz	17	0.9	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	23	pattern 3, 158 BPM, seed 812355024, humanised, flams, mono, 44100 Hz	27	0.9	repeat	6	5	5	0	1	0	0	0	0	1.0000	1.0000	0.00			1	0
+dense	0	pattern 0, 139 BPM, seed 812355001, humanised, 44100 Hz	19	1.1	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.13	0.24	0	0
+dense	1	pattern 1, 168 BPM, seed 812355002, room, 44100 Hz	23	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.20	0.22	0	0
+dense	2	pattern 2, 152 BPM, seed 812355003, humanised, mono, 44100 Hz	17	1.1	gap	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00	0.23	0.25	1	0
+dense	3	pattern 3, 134 BPM, seed 812355004, humanised, flams, 96000 Hz	27	1.1	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.21	0.22	0	0
+dense	4	pattern 0, 163 BPM, seed 812355005, 12-bit, 44100 Hz	19	1.1	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.14	0.31	0	0
+dense	5	pattern 1, 145 BPM, seed 812355006, humanised, 44100 Hz	23	1.1	gap	3	4	3	1	0	0	1	0	1	1.0000	1.0000	0.00	0.18	0.20	1	0
+dense	6	pattern 2, 128 BPM, seed 812355007, humanised, room, 48000 Hz	17	1.1	gap	1	5	1	4	0	0	0	4	4	1.0000	1.0000	0.00	0.11	0.15	1	1
+dense	7	pattern 3, 158 BPM, seed 812355008, flams, 44100 Hz	27	1.1	gap	5	9	5	4	0	0	4	0	4	1.0000	1.0000	0.00	0.27	0.28	1	1
+dense	8	pattern 0, 139 BPM, seed 812355009, humanised, 44100 Hz	19	1.1	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.12	0.20	0	0
+dense	9	pattern 1, 168 BPM, seed 812355010, humanised, mono, 44100 Hz	23	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.27	0.30	0	0
+dense	10	pattern 2, 152 BPM, seed 812355011, 12-bit, 44100 Hz	17	1.1	gap	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00	0.20	0.20	1	0
+dense	11	pattern 3, 134 BPM, seed 812355012, humanised, flams, room, 96000 Hz	27	1.1	gap	3	3	3	0	0	1	0	0	0	1.0000	1.0000	0.00	0.19	0.23	0	0
+dense	12	pattern 0, 163 BPM, seed 812355013, humanised, 44100 Hz	19	1.1	gap	2	3	2	1	0	0	0	1	1	1.0000	1.0000	0.00	0.18	0.25	1	0
+dense	13	pattern 1, 145 BPM, seed 812355014, 44100 Hz	23	1.1	gap	3	3	3	0	0	0	0	0	0	1.0000	1.0000	0.00	0.19	0.24	0	0
+dense	14	pattern 2, 128 BPM, seed 812355015, humanised, 48000 Hz	17	1.1	gap	3	6	3	3	0	0	2	1	3	1.0000	1.0000	0.00	0.18	0.18	1	1
+dense	15	pattern 3, 158 BPM, seed 812355016, humanised, flams, 44100 Hz	27	1.1	gap	4	9	4	5	0	0	4	1	5	1.0000	1.0000	0.00	0.29	0.32	1	1
+dense	16	pattern 0, 139 BPM, seed 812355017, room, 12-bit, mono, 44100 Hz	19	1.1	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.06	0.06	0	0
+dense	17	pattern 1, 168 BPM, seed 812355018, humanised, 44100 Hz	23	1.1	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.25	0.32	0	0
+dense	18	pattern 2, 152 BPM, seed 812355019, humanised, 44100 Hz	17	1.1	gap	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00	0.27	0.28	1	0
+dense	19	pattern 3, 134 BPM, seed 812355020, flams, 96000 Hz	27	1.1	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.22	0.36	0	0
+dense	20	pattern 0, 163 BPM, seed 812355021, humanised, 44100 Hz	19	1.1	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.16	0.25	0	0
+dense	21	pattern 1, 145 BPM, seed 812355022, humanised, room, 44100 Hz	23	1.1	gap	3	3	3	0	0	0	0	0	0	1.0000	1.0000	0.00	0.16	0.23	0	0
+dense	22	pattern 2, 128 BPM, seed 812355023, 12-bit, 48000 Hz	17	1.1	gap	1	4	1	3	0	0	0	3	3	1.0000	1.0000	0.00	0.16	0.18	1	1
+dense	23	pattern 3, 158 BPM, seed 812355024, humanised, flams, mono, 44100 Hz	27	1.1	gap	6	9	5	4	1	0	2	2	4	1.0000	1.0000	0.00	0.30	0.34	1	1
+dense	0	pattern 0, 139 BPM, seed 812355001, humanised, 44100 Hz	19	1.1	repeat	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.13	0.24	0	0
+dense	1	pattern 1, 168 BPM, seed 812355002, room, 44100 Hz	23	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.20	0.22	0	0
+dense	2	pattern 2, 152 BPM, seed 812355003, humanised, mono, 44100 Hz	17	1.1	repeat	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00	0.23	0.25	1	0
+dense	3	pattern 3, 134 BPM, seed 812355004, humanised, flams, 96000 Hz	27	1.1	repeat	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.21	0.22	0	0
+dense	4	pattern 0, 163 BPM, seed 812355005, 12-bit, 44100 Hz	19	1.1	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.14	0.31	0	0
+dense	5	pattern 1, 145 BPM, seed 812355006, humanised, 44100 Hz	23	1.1	repeat	3	4	3	1	0	0	1	0	1	1.0000	1.0000	0.00	0.18	0.20	1	0
+dense	6	pattern 2, 128 BPM, seed 812355007, humanised, room, 48000 Hz	17	1.1	repeat	1	5	1	4	0	0	0	4	4	1.0000	1.0000	0.00	0.11	0.15	1	1
+dense	7	pattern 3, 158 BPM, seed 812355008, flams, 44100 Hz	27	1.1	repeat	5	9	5	4	0	0	4	0	4	1.0000	1.0000	0.00	0.27	0.28	1	1
+dense	8	pattern 0, 139 BPM, seed 812355009, humanised, 44100 Hz	19	1.1	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.12	0.20	0	0
+dense	9	pattern 1, 168 BPM, seed 812355010, humanised, mono, 44100 Hz	23	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.27	0.30	0	0
+dense	10	pattern 2, 152 BPM, seed 812355011, 12-bit, 44100 Hz	17	1.1	repeat	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00	0.20	0.20	1	0
+dense	11	pattern 3, 134 BPM, seed 812355012, humanised, flams, room, 96000 Hz	27	1.1	repeat	3	3	3	0	0	1	0	0	0	1.0000	1.0000	0.00	0.19	0.23	0	0
+dense	12	pattern 0, 163 BPM, seed 812355013, humanised, 44100 Hz	19	1.1	repeat	2	3	2	1	0	0	0	1	1	1.0000	1.0000	0.00	0.18	0.25	1	0
+dense	13	pattern 1, 145 BPM, seed 812355014, 44100 Hz	23	1.1	repeat	3	3	3	0	0	0	0	0	0	1.0000	1.0000	0.00	0.19	0.24	0	0
+dense	14	pattern 2, 128 BPM, seed 812355015, humanised, 48000 Hz	17	1.1	repeat	3	6	3	3	0	0	2	1	3	1.0000	1.0000	0.00	0.18	0.18	1	1
+dense	15	pattern 3, 158 BPM, seed 812355016, humanised, flams, 44100 Hz	27	1.1	repeat	4	9	4	5	0	0	4	1	5	1.0000	1.0000	0.00	0.29	0.32	1	1
+dense	16	pattern 0, 139 BPM, seed 812355017, room, 12-bit, mono, 44100 Hz	19	1.1	repeat	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.06	0.06	0	0
+dense	17	pattern 1, 168 BPM, seed 812355018, humanised, 44100 Hz	23	1.1	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.25	0.32	0	0
+dense	18	pattern 2, 152 BPM, seed 812355019, humanised, 44100 Hz	17	1.1	repeat	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00	0.27	0.28	1	0
+dense	19	pattern 3, 134 BPM, seed 812355020, flams, 96000 Hz	27	1.1	repeat	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.22	0.36	0	0
+dense	20	pattern 0, 163 BPM, seed 812355021, humanised, 44100 Hz	19	1.1	repeat	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.16	0.25	0	0
+dense	21	pattern 1, 145 BPM, seed 812355022, humanised, room, 44100 Hz	23	1.1	repeat	3	3	3	0	0	0	0	0	0	1.0000	1.0000	0.00	0.16	0.23	0	0
+dense	22	pattern 2, 128 BPM, seed 812355023, 12-bit, 48000 Hz	17	1.1	repeat	1	4	1	3	0	0	0	3	3	1.0000	1.0000	0.00	0.16	0.18	1	1
+dense	23	pattern 3, 158 BPM, seed 812355024, humanised, flams, mono, 44100 Hz	27	1.1	repeat	6	9	5	4	1	0	2	2	4	1.0000	1.0000	0.00	0.30	0.34	1	1
+dense	0	pattern 0, 139 BPM, seed 812355001, humanised, 44100 Hz	19	1.25	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.13	0.24	0	0
+dense	1	pattern 1, 168 BPM, seed 812355002, room, 44100 Hz	23	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.20	0.22	0	0
+dense	2	pattern 2, 152 BPM, seed 812355003, humanised, mono, 44100 Hz	17	1.25	gap	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00	0.23	0.25	1	0
+dense	3	pattern 3, 134 BPM, seed 812355004, humanised, flams, 96000 Hz	27	1.25	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.21	0.22	0	0
+dense	4	pattern 0, 163 BPM, seed 812355005, 12-bit, 44100 Hz	19	1.25	gap	1	3	1	2	0	0	0	2	2	1.0000	1.0000	0.00	0.14	0.31	1	0
+dense	5	pattern 1, 145 BPM, seed 812355006, humanised, 44100 Hz	23	1.25	gap	3	4	3	1	0	0	1	0	1	1.0000	1.0000	0.00	0.18	0.20	1	0
+dense	6	pattern 2, 128 BPM, seed 812355007, humanised, room, 48000 Hz	17	1.25	gap	1	6	1	5	0	0	0	5	5	1.0000	1.0000	0.00	0.11	0.15	1	1
+dense	7	pattern 3, 158 BPM, seed 812355008, flams, 44100 Hz	27	1.25	gap	5	9	5	4	0	0	4	0	4	1.0000	1.0000	0.00	0.27	0.28	1	1
+dense	8	pattern 0, 139 BPM, seed 812355009, humanised, 44100 Hz	19	1.25	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.12	0.20	0	0
+dense	9	pattern 1, 168 BPM, seed 812355010, humanised, mono, 44100 Hz	23	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.27	0.30	0	0
+dense	10	pattern 2, 152 BPM, seed 812355011, 12-bit, 44100 Hz	17	1.25	gap	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00	0.20	0.20	1	0
+dense	11	pattern 3, 134 BPM, seed 812355012, humanised, flams, room, 96000 Hz	27	1.25	gap	3	3	3	0	0	1	0	0	0	1.0000	1.0000	0.00	0.19	0.23	0	0
+dense	12	pattern 0, 163 BPM, seed 812355013, humanised, 44100 Hz	19	1.25	gap	2	4	2	2	0	0	0	2	2	1.0000	1.0000	0.00	0.18	0.25	1	0
+dense	13	pattern 1, 145 BPM, seed 812355014, 44100 Hz	23	1.25	gap	3	3	3	0	0	0	0	0	0	1.0000	1.0000	0.00	0.19	0.24	0	0
+dense	14	pattern 2, 128 BPM, seed 812355015, humanised, 48000 Hz	17	1.25	gap	3	8	3	5	0	0	1	4	5	1.0000	1.0000	0.00	0.18	0.18	1	1
+dense	15	pattern 3, 158 BPM, seed 812355016, humanised, flams, 44100 Hz	27	1.25	gap	4	9	4	5	0	0	4	1	5	1.0000	1.0000	0.00	0.29	0.32	1	1
+dense	16	pattern 0, 139 BPM, seed 812355017, room, 12-bit, mono, 44100 Hz	19	1.25	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.06	0.06	0	0
+dense	17	pattern 1, 168 BPM, seed 812355018, humanised, 44100 Hz	23	1.25	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.25	0.32	0	0
+dense	18	pattern 2, 152 BPM, seed 812355019, humanised, 44100 Hz	17	1.25	gap	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00	0.27	0.28	1	0
+dense	19	pattern 3, 134 BPM, seed 812355020, flams, 96000 Hz	27	1.25	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.22	0.36	0	0
+dense	20	pattern 0, 163 BPM, seed 812355021, humanised, 44100 Hz	19	1.25	gap	2	3	2	1	0	0	0	1	1	1.0000	1.0000	0.00	0.16	0.25	1	0
+dense	21	pattern 1, 145 BPM, seed 812355022, humanised, room, 44100 Hz	23	1.25	gap	3	3	3	0	0	0	0	0	0	1.0000	1.0000	0.00	0.16	0.23	0	0
+dense	22	pattern 2, 128 BPM, seed 812355023, 12-bit, 48000 Hz	17	1.25	gap	1	6	1	5	0	0	0	5	5	1.0000	1.0000	0.00	0.16	0.18	1	1
+dense	23	pattern 3, 158 BPM, seed 812355024, humanised, flams, mono, 44100 Hz	27	1.25	gap	6	10	5	5	1	0	3	2	5	1.0000	1.0000	0.00	0.30	0.34	1	1
+dense	0	pattern 0, 139 BPM, seed 812355001, humanised, 44100 Hz	19	1.25	repeat	2	5	2	3	0	0	0	3	1	1.0000	1.0000	0.00	0.12	0.22	1	1
+dense	1	pattern 1, 168 BPM, seed 812355002, room, 44100 Hz	23	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.19	0.21	0	0
+dense	2	pattern 2, 152 BPM, seed 812355003, humanised, mono, 44100 Hz	17	1.25	repeat	4	5	4	1	0	1	0	1	0	1.0000	1.0000	0.00	0.20	0.24	1	0
+dense	3	pattern 3, 134 BPM, seed 812355004, humanised, flams, 96000 Hz	27	1.25	repeat	2	3	2	1	0	0	0	1	0	1.0000	1.0000	0.00	0.22	0.22	0	0
+dense	4	pattern 0, 163 BPM, seed 812355005, 12-bit, 44100 Hz	19	1.25	repeat	1	3	1	2	0	0	0	2	2	1.0000	1.0000	0.00	0.14	0.32	1	0
+dense	5	pattern 1, 145 BPM, seed 812355006, humanised, 44100 Hz	23	1.25	repeat	3	4	3	1	0	0	1	0	1	1.0000	1.0000	0.00	0.17	0.19	1	0
+dense	6	pattern 2, 128 BPM, seed 812355007, humanised, room, 48000 Hz	17	1.25	repeat	1	6	1	5	0	0	0	5	5	1.0000	1.0000	0.00	0.09	0.14	1	1
+dense	7	pattern 3, 158 BPM, seed 812355008, flams, 44100 Hz	27	1.25	repeat	5	10	5	5	0	0	4	1	4	1.0000	1.0000	0.00	0.26	0.27	1	1
+dense	8	pattern 0, 139 BPM, seed 812355009, humanised, 44100 Hz	19	1.25	repeat	1	3	1	2	0	0	0	2	1	1.0000	1.0000	0.00	0.10	0.14	1	0
+dense	9	pattern 1, 168 BPM, seed 812355010, humanised, mono, 44100 Hz	23	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.24	0.29	0	0
+dense	10	pattern 2, 152 BPM, seed 812355011, 12-bit, 44100 Hz	17	1.25	repeat	4	5	4	1	0	1	0	1	0	1.0000	1.0000	0.00	0.16	0.19	1	0
+dense	11	pattern 3, 134 BPM, seed 812355012, humanised, flams, room, 96000 Hz	27	1.25	repeat	3	4	3	1	0	1	0	1	0	1.0000	1.0000	0.00	0.16	0.22	1	0
+dense	12	pattern 0, 163 BPM, seed 812355013, humanised, 44100 Hz	19	1.25	repeat	2	4	2	2	0	0	0	2	2	1.0000	1.0000	0.00	0.15	0.19	1	0
+dense	13	pattern 1, 145 BPM, seed 812355014, 44100 Hz	23	1.25	repeat	3	4	3	1	0	0	0	1	0	1.0000	1.0000	0.00	0.20	0.22	1	0
+dense	14	pattern 2, 128 BPM, seed 812355015, humanised, 48000 Hz	17	1.25	repeat	3	8	3	5	0	0	1	4	5	1.0000	1.0000	0.00	0.16	0.17	1	1
+dense	15	pattern 3, 158 BPM, seed 812355016, humanised, flams, 44100 Hz	27	1.25	repeat	4	9	4	5	0	0	4	1	5	1.0000	1.0000	0.00	0.27	0.35	1	1
+dense	16	pattern 0, 139 BPM, seed 812355017, room, 12-bit, mono, 44100 Hz	19	1.25	repeat	2	4	2	2	0	0	0	2	0	1.0000	1.0000	0.00	0.06	0.06	1	0
+dense	17	pattern 1, 168 BPM, seed 812355018, humanised, 44100 Hz	23	1.25	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.26	0.34	0	0
+dense	18	pattern 2, 152 BPM, seed 812355019, humanised, 44100 Hz	17	1.25	repeat	4	5	4	1	0	1	0	1	0	1.0000	1.0000	0.00	0.27	0.30	1	0
+dense	19	pattern 3, 134 BPM, seed 812355020, flams, 96000 Hz	27	1.25	repeat	2	4	2	2	0	0	0	2	0	1.0000	1.0000	0.00	0.24	0.37	1	0
+dense	20	pattern 0, 163 BPM, seed 812355021, humanised, 44100 Hz	19	1.25	repeat	2	3	2	1	0	0	0	1	0	1.0000	1.0000	0.00	0.15	0.19	1	0
+dense	21	pattern 1, 145 BPM, seed 812355022, humanised, room, 44100 Hz	23	1.25	repeat	3	4	3	1	0	0	0	1	0	1.0000	1.0000	0.00	0.16	0.16	1	0
+dense	22	pattern 2, 128 BPM, seed 812355023, 12-bit, 48000 Hz	17	1.25	repeat	1	6	1	5	0	0	0	5	5	1.0000	1.0000	0.00	0.12	0.16	1	1
+dense	23	pattern 3, 158 BPM, seed 812355024, humanised, flams, mono, 44100 Hz	27	1.25	repeat	6	11	5	6	1	0	3	3	5	1.0000	1.0000	0.00	0.25	0.33	1	1
+dense	0	pattern 0, 139 BPM, seed 812355001, humanised, 44100 Hz	19	0.5	gap	2	0	0	0	2	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	1	pattern 1, 168 BPM, seed 812355002, room, 44100 Hz	23	0.5	gap	0	0	0	0	0	0	0	0	0	0.9565	1.0000	0.00			0	0
+dense	2	pattern 2, 152 BPM, seed 812355003, humanised, mono, 44100 Hz	17	0.5	gap	4	1	1	0	3	0	0	0	0	0.9412	0.9412	0.00			0	0
+dense	3	pattern 3, 134 BPM, seed 812355004, humanised, flams, 96000 Hz	27	0.5	gap	2	1	1	0	1	0	0	0	0	0.9259	0.9615	0.00			0	0
+dense	4	pattern 0, 163 BPM, seed 812355005, 12-bit, 44100 Hz	19	0.5	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	5	pattern 1, 145 BPM, seed 812355006, humanised, 44100 Hz	23	0.5	gap	3	0	0	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	6	pattern 2, 128 BPM, seed 812355007, humanised, room, 48000 Hz	17	0.5	gap	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	7	pattern 3, 158 BPM, seed 812355008, flams, 44100 Hz	27	0.5	gap	5	1	1	0	4	0	0	0	0	0.9259	0.9259	0.00			0	0
+dense	8	pattern 0, 139 BPM, seed 812355009, humanised, 44100 Hz	19	0.5	gap	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	9	pattern 1, 168 BPM, seed 812355010, humanised, mono, 44100 Hz	23	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	10	pattern 2, 152 BPM, seed 812355011, 12-bit, 44100 Hz	17	0.5	gap	4	1	1	0	3	0	0	0	0	0.8824	0.8824	0.00			0	0
+dense	11	pattern 3, 134 BPM, seed 812355012, humanised, flams, room, 96000 Hz	27	0.5	gap	3	2	2	0	1	1	0	0	0	0.9630	1.0000	0.00			0	0
+dense	12	pattern 0, 163 BPM, seed 812355013, humanised, 44100 Hz	19	0.5	gap	2	1	1	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	13	pattern 1, 145 BPM, seed 812355014, 44100 Hz	23	0.5	gap	3	0	0	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	14	pattern 2, 128 BPM, seed 812355015, humanised, 48000 Hz	17	0.5	gap	3	0	0	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	15	pattern 3, 158 BPM, seed 812355016, humanised, flams, 44100 Hz	27	0.5	gap	4	1	1	0	3	0	0	0	0	0.9259	0.9259	0.00			0	0
+dense	16	pattern 0, 139 BPM, seed 812355017, room, 12-bit, mono, 44100 Hz	19	0.5	gap	2	0	0	0	2	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	17	pattern 1, 168 BPM, seed 812355018, humanised, 44100 Hz	23	0.5	gap	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	18	pattern 2, 152 BPM, seed 812355019, humanised, 44100 Hz	17	0.5	gap	4	1	1	0	3	0	0	0	0	0.8824	0.8824	0.00			0	0
+dense	19	pattern 3, 134 BPM, seed 812355020, flams, 96000 Hz	27	0.5	gap	2	1	1	0	1	0	0	0	0	0.9630	1.0000	0.00			0	0
+dense	20	pattern 0, 163 BPM, seed 812355021, humanised, 44100 Hz	19	0.5	gap	2	1	1	0	1	0	0	0	0	0.9474	0.9474	0.00			0	0
+dense	21	pattern 1, 145 BPM, seed 812355022, humanised, room, 44100 Hz	23	0.5	gap	3	0	0	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	22	pattern 2, 128 BPM, seed 812355023, 12-bit, 48000 Hz	17	0.5	gap	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	23	pattern 3, 158 BPM, seed 812355024, humanised, flams, mono, 44100 Hz	27	0.5	gap	6	2	2	0	4	0	0	0	0	0.9259	0.9259	0.00			0	0
+dense	0	pattern 0, 139 BPM, seed 812355001, humanised, 44100 Hz	19	0.5	repeat	2	0	0	0	2	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	1	pattern 1, 168 BPM, seed 812355002, room, 44100 Hz	23	0.5	repeat	0	0	0	0	0	0	0	0	0	0.9565	1.0000	0.00			0	0
+dense	2	pattern 2, 152 BPM, seed 812355003, humanised, mono, 44100 Hz	17	0.5	repeat	4	1	1	0	3	0	0	0	0	0.9412	0.9412	0.00			0	0
+dense	3	pattern 3, 134 BPM, seed 812355004, humanised, flams, 96000 Hz	27	0.5	repeat	2	1	1	0	1	0	0	0	0	0.9259	0.9615	0.00			0	0
+dense	4	pattern 0, 163 BPM, seed 812355005, 12-bit, 44100 Hz	19	0.5	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	5	pattern 1, 145 BPM, seed 812355006, humanised, 44100 Hz	23	0.5	repeat	3	0	0	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	6	pattern 2, 128 BPM, seed 812355007, humanised, room, 48000 Hz	17	0.5	repeat	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	7	pattern 3, 158 BPM, seed 812355008, flams, 44100 Hz	27	0.5	repeat	5	1	1	0	4	0	0	0	0	0.9259	0.9259	0.00			0	0
+dense	8	pattern 0, 139 BPM, seed 812355009, humanised, 44100 Hz	19	0.5	repeat	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	9	pattern 1, 168 BPM, seed 812355010, humanised, mono, 44100 Hz	23	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	10	pattern 2, 152 BPM, seed 812355011, 12-bit, 44100 Hz	17	0.5	repeat	4	1	1	0	3	0	0	0	0	0.8824	0.8824	0.00			0	0
+dense	11	pattern 3, 134 BPM, seed 812355012, humanised, flams, room, 96000 Hz	27	0.5	repeat	3	2	2	0	1	1	0	0	0	0.9630	1.0000	0.00			0	0
+dense	12	pattern 0, 163 BPM, seed 812355013, humanised, 44100 Hz	19	0.5	repeat	2	1	1	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	13	pattern 1, 145 BPM, seed 812355014, 44100 Hz	23	0.5	repeat	3	0	0	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	14	pattern 2, 128 BPM, seed 812355015, humanised, 48000 Hz	17	0.5	repeat	3	0	0	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	15	pattern 3, 158 BPM, seed 812355016, humanised, flams, 44100 Hz	27	0.5	repeat	4	1	1	0	3	0	0	0	0	0.9259	0.9259	0.00			0	0
+dense	16	pattern 0, 139 BPM, seed 812355017, room, 12-bit, mono, 44100 Hz	19	0.5	repeat	2	0	0	0	2	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	17	pattern 1, 168 BPM, seed 812355018, humanised, 44100 Hz	23	0.5	repeat	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	18	pattern 2, 152 BPM, seed 812355019, humanised, 44100 Hz	17	0.5	repeat	4	1	1	0	3	0	0	0	0	0.8824	0.8824	0.00			0	0
+dense	19	pattern 3, 134 BPM, seed 812355020, flams, 96000 Hz	27	0.5	repeat	2	1	1	0	1	0	0	0	0	0.9630	1.0000	0.00			0	0
+dense	20	pattern 0, 163 BPM, seed 812355021, humanised, 44100 Hz	19	0.5	repeat	2	1	1	0	1	0	0	0	0	0.9474	0.9474	0.00			0	0
+dense	21	pattern 1, 145 BPM, seed 812355022, humanised, room, 44100 Hz	23	0.5	repeat	3	0	0	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	22	pattern 2, 128 BPM, seed 812355023, 12-bit, 48000 Hz	17	0.5	repeat	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	23	pattern 3, 158 BPM, seed 812355024, humanised, flams, mono, 44100 Hz	27	0.5	repeat	6	2	2	0	4	0	0	0	0	0.9259	0.9259	0.00			0	0
+dense	0	pattern 0, 139 BPM, seed 812355001, humanised, 44100 Hz	19	0.67	gap	2	1	1	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	1	pattern 1, 168 BPM, seed 812355002, room, 44100 Hz	23	0.67	gap	0	0	0	0	0	0	0	0	0	0.9565	1.0000	0.00			0	0
+dense	2	pattern 2, 152 BPM, seed 812355003, humanised, mono, 44100 Hz	17	0.67	gap	4	1	1	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	3	pattern 3, 134 BPM, seed 812355004, humanised, flams, 96000 Hz	27	0.67	gap	2	2	2	0	0	0	0	0	0	0.9259	0.9615	0.00			0	0
+dense	4	pattern 0, 163 BPM, seed 812355005, 12-bit, 44100 Hz	19	0.67	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	5	pattern 1, 145 BPM, seed 812355006, humanised, 44100 Hz	23	0.67	gap	3	2	1	1	2	0	1	0	1	1.0000	1.0000	0.00			0	0
+dense	6	pattern 2, 128 BPM, seed 812355007, humanised, room, 48000 Hz	17	0.67	gap	1	1	1	0	0	0	0	0	0	0.9412	0.9412	0.00			0	0
+dense	7	pattern 3, 158 BPM, seed 812355008, flams, 44100 Hz	27	0.67	gap	5	4	4	0	1	0	0	0	0	0.9630	0.9630	0.00			1	0
+dense	8	pattern 0, 139 BPM, seed 812355009, humanised, 44100 Hz	19	0.67	gap	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	9	pattern 1, 168 BPM, seed 812355010, humanised, mono, 44100 Hz	23	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	10	pattern 2, 152 BPM, seed 812355011, 12-bit, 44100 Hz	17	0.67	gap	4	1	1	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	11	pattern 3, 134 BPM, seed 812355012, humanised, flams, room, 96000 Hz	27	0.67	gap	3	3	3	0	0	1	0	0	0	0.9630	1.0000	0.00			0	0
+dense	12	pattern 0, 163 BPM, seed 812355013, humanised, 44100 Hz	19	0.67	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	13	pattern 1, 145 BPM, seed 812355014, 44100 Hz	23	0.67	gap	3	2	2	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	14	pattern 2, 128 BPM, seed 812355015, humanised, 48000 Hz	17	0.67	gap	3	2	2	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	15	pattern 3, 158 BPM, seed 812355016, humanised, flams, 44100 Hz	27	0.67	gap	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00			1	0
+dense	16	pattern 0, 139 BPM, seed 812355017, room, 12-bit, mono, 44100 Hz	19	0.67	gap	2	1	1	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	17	pattern 1, 168 BPM, seed 812355018, humanised, 44100 Hz	23	0.67	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	18	pattern 2, 152 BPM, seed 812355019, humanised, 44100 Hz	17	0.67	gap	4	1	1	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	19	pattern 3, 134 BPM, seed 812355020, flams, 96000 Hz	27	0.67	gap	2	2	2	0	0	0	0	0	0	0.9630	1.0000	0.00			0	0
+dense	20	pattern 0, 163 BPM, seed 812355021, humanised, 44100 Hz	19	0.67	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	21	pattern 1, 145 BPM, seed 812355022, humanised, room, 44100 Hz	23	0.67	gap	3	1	1	0	2	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	22	pattern 2, 128 BPM, seed 812355023, 12-bit, 48000 Hz	17	0.67	gap	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	23	pattern 3, 158 BPM, seed 812355024, humanised, flams, mono, 44100 Hz	27	0.67	gap	6	5	5	0	1	0	0	0	0	0.9259	0.9259	0.00			1	0
+dense	0	pattern 0, 139 BPM, seed 812355001, humanised, 44100 Hz	19	0.67	repeat	2	1	1	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	1	pattern 1, 168 BPM, seed 812355002, room, 44100 Hz	23	0.67	repeat	0	0	0	0	0	0	0	0	0	0.9565	1.0000	0.00			0	0
+dense	2	pattern 2, 152 BPM, seed 812355003, humanised, mono, 44100 Hz	17	0.67	repeat	4	1	1	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	3	pattern 3, 134 BPM, seed 812355004, humanised, flams, 96000 Hz	27	0.67	repeat	2	2	2	0	0	0	0	0	0	0.9259	0.9615	0.00			0	0
+dense	4	pattern 0, 163 BPM, seed 812355005, 12-bit, 44100 Hz	19	0.67	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	5	pattern 1, 145 BPM, seed 812355006, humanised, 44100 Hz	23	0.67	repeat	3	2	1	1	2	0	1	0	1	1.0000	1.0000	0.00			0	0
+dense	6	pattern 2, 128 BPM, seed 812355007, humanised, room, 48000 Hz	17	0.67	repeat	1	1	1	0	0	0	0	0	0	0.9412	0.9412	0.00			0	0
+dense	7	pattern 3, 158 BPM, seed 812355008, flams, 44100 Hz	27	0.67	repeat	5	4	4	0	1	0	0	0	0	0.9630	0.9630	0.00			1	0
+dense	8	pattern 0, 139 BPM, seed 812355009, humanised, 44100 Hz	19	0.67	repeat	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	9	pattern 1, 168 BPM, seed 812355010, humanised, mono, 44100 Hz	23	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	10	pattern 2, 152 BPM, seed 812355011, 12-bit, 44100 Hz	17	0.67	repeat	4	1	1	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	11	pattern 3, 134 BPM, seed 812355012, humanised, flams, room, 96000 Hz	27	0.67	repeat	3	3	3	0	0	1	0	0	0	0.9630	1.0000	0.00			0	0
+dense	12	pattern 0, 163 BPM, seed 812355013, humanised, 44100 Hz	19	0.67	repeat	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	13	pattern 1, 145 BPM, seed 812355014, 44100 Hz	23	0.67	repeat	3	2	2	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	14	pattern 2, 128 BPM, seed 812355015, humanised, 48000 Hz	17	0.67	repeat	3	2	2	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	15	pattern 3, 158 BPM, seed 812355016, humanised, flams, 44100 Hz	27	0.67	repeat	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00			1	0
+dense	16	pattern 0, 139 BPM, seed 812355017, room, 12-bit, mono, 44100 Hz	19	0.67	repeat	2	1	1	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	17	pattern 1, 168 BPM, seed 812355018, humanised, 44100 Hz	23	0.67	repeat	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	18	pattern 2, 152 BPM, seed 812355019, humanised, 44100 Hz	17	0.67	repeat	4	1	1	0	3	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	19	pattern 3, 134 BPM, seed 812355020, flams, 96000 Hz	27	0.67	repeat	2	2	2	0	0	0	0	0	0	0.9630	1.0000	0.00			0	0
+dense	20	pattern 0, 163 BPM, seed 812355021, humanised, 44100 Hz	19	0.67	repeat	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	21	pattern 1, 145 BPM, seed 812355022, humanised, room, 44100 Hz	23	0.67	repeat	3	1	1	0	2	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	22	pattern 2, 128 BPM, seed 812355023, 12-bit, 48000 Hz	17	0.67	repeat	1	0	0	0	1	0	0	0	0	1.0000	1.0000	0.00			0	0
+dense	23	pattern 3, 158 BPM, seed 812355024, humanised, flams, mono, 44100 Hz	27	0.67	repeat	6	5	5	0	1	0	0	0	0	0.9259	0.9259	0.00			1	0
+dense	0	pattern 0, 139 BPM, seed 812355001, humanised, 44100 Hz	19	1.5	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.13	0.24	0	0
+dense	1	pattern 1, 168 BPM, seed 812355002, room, 44100 Hz	23	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.20	0.22	0	0
+dense	2	pattern 2, 152 BPM, seed 812355003, humanised, mono, 44100 Hz	17	1.5	gap	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00	0.23	0.25	1	0
+dense	3	pattern 3, 134 BPM, seed 812355004, humanised, flams, 96000 Hz	27	1.5	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.21	0.22	0	0
+dense	4	pattern 0, 163 BPM, seed 812355005, 12-bit, 44100 Hz	19	1.5	gap	1	3	1	2	0	0	0	2	2	1.0000	1.0000	0.00	0.14	0.31	1	0
+dense	5	pattern 1, 145 BPM, seed 812355006, humanised, 44100 Hz	23	1.5	gap	3	4	3	1	0	0	1	0	1	1.0000	1.0000	0.00	0.18	0.20	1	0
+dense	6	pattern 2, 128 BPM, seed 812355007, humanised, room, 48000 Hz	17	1.5	gap	1	6	1	5	0	0	0	5	5	1.0000	1.0000	0.00	0.11	0.15	1	1
+dense	7	pattern 3, 158 BPM, seed 812355008, flams, 44100 Hz	27	1.5	gap	5	9	5	4	0	0	4	0	4	1.0000	1.0000	0.00	0.27	0.28	1	1
+dense	8	pattern 0, 139 BPM, seed 812355009, humanised, 44100 Hz	19	1.5	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.12	0.20	0	0
+dense	9	pattern 1, 168 BPM, seed 812355010, humanised, mono, 44100 Hz	23	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.27	0.30	0	0
+dense	10	pattern 2, 152 BPM, seed 812355011, 12-bit, 44100 Hz	17	1.5	gap	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00	0.20	0.20	1	0
+dense	11	pattern 3, 134 BPM, seed 812355012, humanised, flams, room, 96000 Hz	27	1.5	gap	3	3	3	0	0	1	0	0	0	1.0000	1.0000	0.00	0.19	0.23	0	0
+dense	12	pattern 0, 163 BPM, seed 812355013, humanised, 44100 Hz	19	1.5	gap	2	4	2	2	0	0	0	2	2	1.0000	1.0000	0.00	0.18	0.25	1	0
+dense	13	pattern 1, 145 BPM, seed 812355014, 44100 Hz	23	1.5	gap	3	3	3	0	0	0	0	0	0	1.0000	1.0000	0.00	0.19	0.24	0	0
+dense	14	pattern 2, 128 BPM, seed 812355015, humanised, 48000 Hz	17	1.5	gap	3	8	3	5	0	0	2	3	5	1.0000	1.0000	0.00	0.18	0.18	1	1
+dense	15	pattern 3, 158 BPM, seed 812355016, humanised, flams, 44100 Hz	27	1.5	gap	4	9	4	5	0	0	4	1	5	1.0000	1.0000	0.00	0.29	0.32	1	1
+dense	16	pattern 0, 139 BPM, seed 812355017, room, 12-bit, mono, 44100 Hz	19	1.5	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.06	0.06	0	0
+dense	17	pattern 1, 168 BPM, seed 812355018, humanised, 44100 Hz	23	1.5	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.25	0.32	0	0
+dense	18	pattern 2, 152 BPM, seed 812355019, humanised, 44100 Hz	17	1.5	gap	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00	0.27	0.28	1	0
+dense	19	pattern 3, 134 BPM, seed 812355020, flams, 96000 Hz	27	1.5	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.22	0.36	0	0
+dense	20	pattern 0, 163 BPM, seed 812355021, humanised, 44100 Hz	19	1.5	gap	2	3	2	1	0	0	0	1	1	1.0000	1.0000	0.00	0.16	0.25	1	0
+dense	21	pattern 1, 145 BPM, seed 812355022, humanised, room, 44100 Hz	23	1.5	gap	3	3	3	0	0	0	0	0	0	1.0000	1.0000	0.00	0.16	0.23	0	0
+dense	22	pattern 2, 128 BPM, seed 812355023, 12-bit, 48000 Hz	17	1.5	gap	1	6	1	5	0	0	0	5	5	1.0000	1.0000	0.00	0.16	0.18	1	1
+dense	23	pattern 3, 158 BPM, seed 812355024, humanised, flams, mono, 44100 Hz	27	1.5	gap	6	10	5	5	1	0	3	2	5	1.0000	1.0000	0.00	0.30	0.34	1	1
+dense	0	pattern 0, 139 BPM, seed 812355001, humanised, 44100 Hz	19	1.5	repeat	2	8	2	6	0	0	0	6	1	1.0000	1.0000	0.00	0.12	0.22	1	1
+dense	1	pattern 1, 168 BPM, seed 812355002, room, 44100 Hz	23	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.19	0.21	0	0
+dense	2	pattern 2, 152 BPM, seed 812355003, humanised, mono, 44100 Hz	17	1.5	repeat	4	5	4	1	0	1	0	1	0	1.0000	1.0000	0.00	0.20	0.24	1	0
+dense	3	pattern 3, 134 BPM, seed 812355004, humanised, flams, 96000 Hz	27	1.5	repeat	2	10	2	8	0	0	0	8	2	1.0000	1.0000	0.00	0.22	0.22	1	1
+dense	4	pattern 0, 163 BPM, seed 812355005, 12-bit, 44100 Hz	19	1.5	repeat	1	4	1	3	0	0	0	3	3	1.0000	1.0000	0.00	0.14	0.32	1	1
+dense	5	pattern 1, 145 BPM, seed 812355006, humanised, 44100 Hz	23	1.5	repeat	3	13	3	10	0	1	1	9	10	1.0000	1.0000	0.00	0.17	0.19	1	1
+dense	6	pattern 2, 128 BPM, seed 812355007, humanised, room, 48000 Hz	17	1.5	repeat	1	7	1	6	0	0	0	6	5	1.0000	1.0000	0.00	0.09	0.14	1	1
+dense	7	pattern 3, 158 BPM, seed 812355008, flams, 44100 Hz	27	1.5	repeat	5	17	5	12	0	0	4	8	6	1.0000	1.0000	0.00	0.26	0.27	1	1
+dense	8	pattern 0, 139 BPM, seed 812355009, humanised, 44100 Hz	19	1.5	repeat	1	6	1	5	0	0	0	5	1	1.0000	1.0000	0.00	0.10	0.14	1	1
+dense	9	pattern 1, 168 BPM, seed 812355010, humanised, mono, 44100 Hz	23	1.5	repeat	0	4	0	4	0	0	0	4	0	1.0000	1.0000	0.00	0.24	0.29	1	1
+dense	10	pattern 2, 152 BPM, seed 812355011, 12-bit, 44100 Hz	17	1.5	repeat	4	5	4	1	0	1	0	1	0	1.0000	1.0000	0.00	0.16	0.19	1	0
+dense	11	pattern 3, 134 BPM, seed 812355012, humanised, flams, room, 96000 Hz	27	1.5	repeat	3	10	3	7	0	1	0	7	2	1.0000	1.0000	0.00	0.16	0.22	1	1
+dense	12	pattern 0, 163 BPM, seed 812355013, humanised, 44100 Hz	19	1.5	repeat	2	4	2	2	0	0	0	2	2	1.0000	1.0000	0.00	0.15	0.19	1	0
+dense	13	pattern 1, 145 BPM, seed 812355014, 44100 Hz	23	1.5	repeat	3	14	3	11	0	2	0	11	10	1.0000	1.0000	0.00	0.20	0.22	1	1
+dense	14	pattern 2, 128 BPM, seed 812355015, humanised, 48000 Hz	17	1.5	repeat	3	11	3	8	0	0	2	6	5	1.0000	1.0000	0.00	0.16	0.17	1	1
+dense	15	pattern 3, 158 BPM, seed 812355016, humanised, flams, 44100 Hz	27	1.5	repeat	4	14	4	10	0	0	4	6	6	1.0000	1.0000	0.00	0.27	0.35	1	1
+dense	16	pattern 0, 139 BPM, seed 812355017, room, 12-bit, mono, 44100 Hz	19	1.5	repeat	2	8	2	6	0	0	0	6	2	1.0000	1.0000	0.00	0.06	0.06	1	1
+dense	17	pattern 1, 168 BPM, seed 812355018, humanised, 44100 Hz	23	1.5	repeat	1	5	1	4	0	0	0	4	1	1.0000	1.0000	0.00	0.26	0.34	1	1
+dense	18	pattern 2, 152 BPM, seed 812355019, humanised, 44100 Hz	17	1.5	repeat	4	5	4	1	0	1	0	1	0	1.0000	1.0000	0.00	0.27	0.30	1	0
+dense	19	pattern 3, 134 BPM, seed 812355020, flams, 96000 Hz	27	1.5	repeat	2	11	2	9	0	0	0	9	1	1.0000	1.0000	0.00	0.24	0.37	1	1
+dense	20	pattern 0, 163 BPM, seed 812355021, humanised, 44100 Hz	19	1.5	repeat	2	3	2	1	0	0	0	1	0	1.0000	1.0000	0.00	0.15	0.19	1	0
+dense	21	pattern 1, 145 BPM, seed 812355022, humanised, room, 44100 Hz	23	1.5	repeat	3	13	3	10	0	0	0	10	7	1.0000	1.0000	0.00	0.16	0.16	1	1
+dense	22	pattern 2, 128 BPM, seed 812355023, 12-bit, 48000 Hz	17	1.5	repeat	1	8	1	7	0	0	0	7	5	1.0000	1.0000	0.00	0.12	0.16	1	1
+dense	23	pattern 3, 158 BPM, seed 812355024, humanised, flams, mono, 44100 Hz	27	1.5	repeat	6	17	5	12	1	0	3	9	9	1.0000	1.0000	0.00	0.25	0.33	1	1
+dense	0	pattern 0, 139 BPM, seed 812355001, humanised, 44100 Hz	19	2.0	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.13	0.24	0	0
+dense	1	pattern 1, 168 BPM, seed 812355002, room, 44100 Hz	23	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.20	0.22	0	0
+dense	2	pattern 2, 152 BPM, seed 812355003, humanised, mono, 44100 Hz	17	2.0	gap	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00	0.23	0.25	1	0
+dense	3	pattern 3, 134 BPM, seed 812355004, humanised, flams, 96000 Hz	27	2.0	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.21	0.22	0	0
+dense	4	pattern 0, 163 BPM, seed 812355005, 12-bit, 44100 Hz	19	2.0	gap	1	3	1	2	0	0	0	2	2	1.0000	1.0000	0.00	0.14	0.31	1	0
+dense	5	pattern 1, 145 BPM, seed 812355006, humanised, 44100 Hz	23	2.0	gap	3	4	3	1	0	0	1	0	1	1.0000	1.0000	0.00	0.18	0.20	1	0
+dense	6	pattern 2, 128 BPM, seed 812355007, humanised, room, 48000 Hz	17	2.0	gap	1	6	1	5	0	0	0	5	5	1.0000	1.0000	0.00	0.11	0.15	1	1
+dense	7	pattern 3, 158 BPM, seed 812355008, flams, 44100 Hz	27	2.0	gap	5	9	5	4	0	0	4	0	4	1.0000	1.0000	0.00	0.27	0.28	1	1
+dense	8	pattern 0, 139 BPM, seed 812355009, humanised, 44100 Hz	19	2.0	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.12	0.20	0	0
+dense	9	pattern 1, 168 BPM, seed 812355010, humanised, mono, 44100 Hz	23	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.27	0.30	0	0
+dense	10	pattern 2, 152 BPM, seed 812355011, 12-bit, 44100 Hz	17	2.0	gap	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00	0.20	0.20	1	0
+dense	11	pattern 3, 134 BPM, seed 812355012, humanised, flams, room, 96000 Hz	27	2.0	gap	3	3	3	0	0	1	0	0	0	1.0000	1.0000	0.00	0.19	0.23	0	0
+dense	12	pattern 0, 163 BPM, seed 812355013, humanised, 44100 Hz	19	2.0	gap	2	4	2	2	0	0	0	2	2	1.0000	1.0000	0.00	0.18	0.25	1	0
+dense	13	pattern 1, 145 BPM, seed 812355014, 44100 Hz	23	2.0	gap	3	3	3	0	0	0	0	0	0	1.0000	1.0000	0.00	0.19	0.24	0	0
+dense	14	pattern 2, 128 BPM, seed 812355015, humanised, 48000 Hz	17	2.0	gap	3	8	3	5	0	0	1	4	5	1.0000	1.0000	0.00	0.18	0.18	1	1
+dense	15	pattern 3, 158 BPM, seed 812355016, humanised, flams, 44100 Hz	27	2.0	gap	4	9	4	5	0	0	4	1	5	1.0000	1.0000	0.00	0.29	0.32	1	1
+dense	16	pattern 0, 139 BPM, seed 812355017, room, 12-bit, mono, 44100 Hz	19	2.0	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.06	0.06	0	0
+dense	17	pattern 1, 168 BPM, seed 812355018, humanised, 44100 Hz	23	2.0	gap	1	1	1	0	0	0	0	0	0	1.0000	1.0000	0.00	0.25	0.32	0	0
+dense	18	pattern 2, 152 BPM, seed 812355019, humanised, 44100 Hz	17	2.0	gap	4	4	4	0	0	0	0	0	0	1.0000	1.0000	0.00	0.27	0.28	1	0
+dense	19	pattern 3, 134 BPM, seed 812355020, flams, 96000 Hz	27	2.0	gap	2	2	2	0	0	0	0	0	0	1.0000	1.0000	0.00	0.22	0.36	0	0
+dense	20	pattern 0, 163 BPM, seed 812355021, humanised, 44100 Hz	19	2.0	gap	2	3	2	1	0	0	0	1	1	1.0000	1.0000	0.00	0.16	0.25	1	0
+dense	21	pattern 1, 145 BPM, seed 812355022, humanised, room, 44100 Hz	23	2.0	gap	3	3	3	0	0	0	0	0	0	1.0000	1.0000	0.00	0.16	0.23	0	0
+dense	22	pattern 2, 128 BPM, seed 812355023, 12-bit, 48000 Hz	17	2.0	gap	1	6	1	5	0	0	0	5	5	1.0000	1.0000	0.00	0.16	0.18	1	1
+dense	23	pattern 3, 158 BPM, seed 812355024, humanised, flams, mono, 44100 Hz	27	2.0	gap	6	10	5	5	1	0	3	2	5	1.0000	1.0000	0.00	0.30	0.34	1	1
+dense	0	pattern 0, 139 BPM, seed 812355001, humanised, 44100 Hz	19	2.0	repeat	2	8	2	6	0	0	0	6	1	1.0000	1.0000	0.00	0.12	0.22	1	1
+dense	1	pattern 1, 168 BPM, seed 812355002, room, 44100 Hz	23	2.0	repeat	0	1	0	1	0	0	0	1	0	1.0000	1.0000	0.00	0.19	0.21	0	0
+dense	2	pattern 2, 152 BPM, seed 812355003, humanised, mono, 44100 Hz	17	2.0	repeat	4	5	4	1	0	1	0	1	0	1.0000	1.0000	0.00	0.20	0.24	1	0
+dense	3	pattern 3, 134 BPM, seed 812355004, humanised, flams, 96000 Hz	27	2.0	repeat	2	10	2	8	0	0	0	8	2	1.0000	1.0000	0.00	0.22	0.22	1	1
+dense	4	pattern 0, 163 BPM, seed 812355005, 12-bit, 44100 Hz	19	2.0	repeat	1	4	1	3	0	0	0	3	3	1.0000	1.0000	0.00	0.14	0.32	1	1
+dense	5	pattern 1, 145 BPM, seed 812355006, humanised, 44100 Hz	23	2.0	repeat	3	15	3	12	0	1	1	11	10	1.0000	1.0000	0.00	0.17	0.19	1	1
+dense	6	pattern 2, 128 BPM, seed 812355007, humanised, room, 48000 Hz	17	2.0	repeat	1	9	1	8	0	0	0	8	5	1.0000	1.0000	0.00	0.09	0.14	1	1
+dense	7	pattern 3, 158 BPM, seed 812355008, flams, 44100 Hz	27	2.0	repeat	5	19	5	14	0	1	4	10	6	1.0000	1.0000	0.00	0.26	0.27	1	1
+dense	8	pattern 0, 139 BPM, seed 812355009, humanised, 44100 Hz	19	2.0	repeat	1	7	1	6	0	0	0	6	1	1.0000	1.0000	0.00	0.10	0.14	1	1
+dense	9	pattern 1, 168 BPM, seed 812355010, humanised, mono, 44100 Hz	23	2.0	repeat	0	4	0	4	0	0	0	4	0	1.0000	1.0000	0.00	0.24	0.29	1	1
+dense	10	pattern 2, 152 BPM, seed 812355011, 12-bit, 44100 Hz	17	2.0	repeat	4	6	4	2	0	2	0	2	0	1.0000	1.0000	0.00	0.16	0.19	1	0
+dense	11	pattern 3, 134 BPM, seed 812355012, humanised, flams, room, 96000 Hz	27	2.0	repeat	3	10	3	7	0	1	0	7	2	1.0000	1.0000	0.00	0.16	0.22	1	1
+dense	12	pattern 0, 163 BPM, seed 812355013, humanised, 44100 Hz	19	2.0	repeat	2	5	2	3	0	0	0	3	2	1.0000	1.0000	0.00	0.15	0.19	1	1
+dense	13	pattern 1, 145 BPM, seed 812355014, 44100 Hz	23	2.0	repeat	3	19	3	16	0	2	0	16	10	1.0000	1.0000	0.00	0.20	0.22	1	1
+dense	14	pattern 2, 128 BPM, seed 812355015, humanised, 48000 Hz	17	2.0	repeat	3	13	3	10	0	0	1	9	5	1.0000	1.0000	0.00	0.16	0.17	1	1
+dense	15	pattern 3, 158 BPM, seed 812355016, humanised, flams, 44100 Hz	27	2.0	repeat	4	16	4	12	0	0	4	8	6	1.0000	1.0000	0.00	0.27	0.35	1	1
+dense	16	pattern 0, 139 BPM, seed 812355017, room, 12-bit, mono, 44100 Hz	19	2.0	repeat	2	8	2	6	0	0	0	6	2	1.0000	1.0000	0.00	0.06	0.06	1	1
+dense	17	pattern 1, 168 BPM, seed 812355018, humanised, 44100 Hz	23	2.0	repeat	1	5	1	4	0	0	0	4	1	1.0000	1.0000	0.00	0.26	0.34	1	1
+dense	18	pattern 2, 152 BPM, seed 812355019, humanised, 44100 Hz	17	2.0	repeat	4	6	4	2	0	2	0	2	0	1.0000	1.0000	0.00	0.27	0.30	1	0
+dense	19	pattern 3, 134 BPM, seed 812355020, flams, 96000 Hz	27	2.0	repeat	2	11	2	9	0	0	0	9	1	1.0000	1.0000	0.00	0.24	0.37	1	1
+dense	20	pattern 0, 163 BPM, seed 812355021, humanised, 44100 Hz	19	2.0	repeat	2	3	2	1	0	0	0	1	0	1.0000	1.0000	0.00	0.15	0.19	1	0
+dense	21	pattern 1, 145 BPM, seed 812355022, humanised, room, 44100 Hz	23	2.0	repeat	3	14	3	11	0	0	0	11	8	1.0000	1.0000	0.00	0.16	0.16	1	1
+dense	22	pattern 2, 128 BPM, seed 812355023, 12-bit, 48000 Hz	17	2.0	repeat	1	11	1	10	0	0	0	10	5	1.0000	1.0000	0.00	0.12	0.16	1	1
+dense	23	pattern 3, 158 BPM, seed 812355024, humanised, flams, mono, 44100 Hz	27	2.0	repeat	6	18	5	13	1	0	3	10	9	1.0000	1.0000	0.00	0.25	0.33	1	1
+separated	0	separated, 132.400000 BPM, seed 812355101, 44100 Hz, 2 ch	12	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	1	separated, 150.400000 BPM, seed 812355102, 44100 Hz, 2 ch	11	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	2	separated, 172.400000 BPM, seed 812355103, 48000 Hz, 2 ch	15	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	3	separated, 138.400000 BPM, seed 812355104, 44100 Hz, 1 ch	14	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	4	separated, 157.400000 BPM, seed 812355105, 44100 Hz, 2 ch	13	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	5	separated, 126.400000 BPM, seed 812355106, 96000 Hz, 2 ch	14	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	6	separated, 144.400000 BPM, seed 812355107, 44100 Hz, 2 ch	12	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	7	separated, 165.400000 BPM, seed 812355108, 44100 Hz, 2 ch	14	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	8	separated, 132.400000 BPM, seed 812355109, 48000 Hz, 2 ch	12	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	9	separated, 150.400000 BPM, seed 812355110, 44100 Hz, 2 ch	14	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	10	separated, 172.400000 BPM, seed 812355111, 44100 Hz, 1 ch	12	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	11	separated, 138.400000 BPM, seed 812355112, 96000 Hz, 2 ch	13	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	12	separated, 157.400000 BPM, seed 812355113, 44100 Hz, 2 ch	12	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	13	separated, 126.400000 BPM, seed 812355114, 44100 Hz, 2 ch	14	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	14	separated, 144.400000 BPM, seed 812355115, 48000 Hz, 2 ch	15	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	15	separated, 165.400000 BPM, seed 812355116, 44100 Hz, 2 ch	11	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	16	separated, 132.400000 BPM, seed 812355117, 44100 Hz, 2 ch	15	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	17	separated, 150.400000 BPM, seed 812355118, 96000 Hz, 1 ch	15	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	18	separated, 172.400000 BPM, seed 812355119, 44100 Hz, 2 ch	14	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	19	separated, 138.400000 BPM, seed 812355120, 44100 Hz, 2 ch	12	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	20	separated, 157.400000 BPM, seed 812355121, 48000 Hz, 2 ch	12	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	21	separated, 126.400000 BPM, seed 812355122, 44100 Hz, 2 ch	15	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	22	separated, 144.400000 BPM, seed 812355123, 44100 Hz, 2 ch	12	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	23	separated, 165.400000 BPM, seed 812355124, 96000 Hz, 2 ch	15	0.8	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	0	separated, 132.400000 BPM, seed 812355101, 44100 Hz, 2 ch	12	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	1	separated, 150.400000 BPM, seed 812355102, 44100 Hz, 2 ch	11	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	2	separated, 172.400000 BPM, seed 812355103, 48000 Hz, 2 ch	15	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	3	separated, 138.400000 BPM, seed 812355104, 44100 Hz, 1 ch	14	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	4	separated, 157.400000 BPM, seed 812355105, 44100 Hz, 2 ch	13	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	5	separated, 126.400000 BPM, seed 812355106, 96000 Hz, 2 ch	14	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	6	separated, 144.400000 BPM, seed 812355107, 44100 Hz, 2 ch	12	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	7	separated, 165.400000 BPM, seed 812355108, 44100 Hz, 2 ch	14	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	8	separated, 132.400000 BPM, seed 812355109, 48000 Hz, 2 ch	12	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	9	separated, 150.400000 BPM, seed 812355110, 44100 Hz, 2 ch	14	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	10	separated, 172.400000 BPM, seed 812355111, 44100 Hz, 1 ch	12	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	11	separated, 138.400000 BPM, seed 812355112, 96000 Hz, 2 ch	13	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	12	separated, 157.400000 BPM, seed 812355113, 44100 Hz, 2 ch	12	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	13	separated, 126.400000 BPM, seed 812355114, 44100 Hz, 2 ch	14	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	14	separated, 144.400000 BPM, seed 812355115, 48000 Hz, 2 ch	15	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	15	separated, 165.400000 BPM, seed 812355116, 44100 Hz, 2 ch	11	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	16	separated, 132.400000 BPM, seed 812355117, 44100 Hz, 2 ch	15	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	17	separated, 150.400000 BPM, seed 812355118, 96000 Hz, 1 ch	15	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	18	separated, 172.400000 BPM, seed 812355119, 44100 Hz, 2 ch	14	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	19	separated, 138.400000 BPM, seed 812355120, 44100 Hz, 2 ch	12	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	20	separated, 157.400000 BPM, seed 812355121, 48000 Hz, 2 ch	12	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	21	separated, 126.400000 BPM, seed 812355122, 44100 Hz, 2 ch	15	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	22	separated, 144.400000 BPM, seed 812355123, 44100 Hz, 2 ch	12	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	23	separated, 165.400000 BPM, seed 812355124, 96000 Hz, 2 ch	15	0.8	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	0	separated, 132.400000 BPM, seed 812355101, 44100 Hz, 2 ch	12	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	1	separated, 150.400000 BPM, seed 812355102, 44100 Hz, 2 ch	11	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	2	separated, 172.400000 BPM, seed 812355103, 48000 Hz, 2 ch	15	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	3	separated, 138.400000 BPM, seed 812355104, 44100 Hz, 1 ch	14	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	4	separated, 157.400000 BPM, seed 812355105, 44100 Hz, 2 ch	13	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	5	separated, 126.400000 BPM, seed 812355106, 96000 Hz, 2 ch	14	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	6	separated, 144.400000 BPM, seed 812355107, 44100 Hz, 2 ch	12	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	7	separated, 165.400000 BPM, seed 812355108, 44100 Hz, 2 ch	14	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	8	separated, 132.400000 BPM, seed 812355109, 48000 Hz, 2 ch	12	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	9	separated, 150.400000 BPM, seed 812355110, 44100 Hz, 2 ch	14	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	10	separated, 172.400000 BPM, seed 812355111, 44100 Hz, 1 ch	12	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	11	separated, 138.400000 BPM, seed 812355112, 96000 Hz, 2 ch	13	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	12	separated, 157.400000 BPM, seed 812355113, 44100 Hz, 2 ch	12	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	13	separated, 126.400000 BPM, seed 812355114, 44100 Hz, 2 ch	14	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	14	separated, 144.400000 BPM, seed 812355115, 48000 Hz, 2 ch	15	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	15	separated, 165.400000 BPM, seed 812355116, 44100 Hz, 2 ch	11	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	16	separated, 132.400000 BPM, seed 812355117, 44100 Hz, 2 ch	15	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	17	separated, 150.400000 BPM, seed 812355118, 96000 Hz, 1 ch	15	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	18	separated, 172.400000 BPM, seed 812355119, 44100 Hz, 2 ch	14	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	19	separated, 138.400000 BPM, seed 812355120, 44100 Hz, 2 ch	12	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	20	separated, 157.400000 BPM, seed 812355121, 48000 Hz, 2 ch	12	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	21	separated, 126.400000 BPM, seed 812355122, 44100 Hz, 2 ch	15	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	22	separated, 144.400000 BPM, seed 812355123, 44100 Hz, 2 ch	12	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	23	separated, 165.400000 BPM, seed 812355124, 96000 Hz, 2 ch	15	0.9	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	0	separated, 132.400000 BPM, seed 812355101, 44100 Hz, 2 ch	12	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	1	separated, 150.400000 BPM, seed 812355102, 44100 Hz, 2 ch	11	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	2	separated, 172.400000 BPM, seed 812355103, 48000 Hz, 2 ch	15	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	3	separated, 138.400000 BPM, seed 812355104, 44100 Hz, 1 ch	14	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	4	separated, 157.400000 BPM, seed 812355105, 44100 Hz, 2 ch	13	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	5	separated, 126.400000 BPM, seed 812355106, 96000 Hz, 2 ch	14	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	6	separated, 144.400000 BPM, seed 812355107, 44100 Hz, 2 ch	12	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	7	separated, 165.400000 BPM, seed 812355108, 44100 Hz, 2 ch	14	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	8	separated, 132.400000 BPM, seed 812355109, 48000 Hz, 2 ch	12	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	9	separated, 150.400000 BPM, seed 812355110, 44100 Hz, 2 ch	14	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	10	separated, 172.400000 BPM, seed 812355111, 44100 Hz, 1 ch	12	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	11	separated, 138.400000 BPM, seed 812355112, 96000 Hz, 2 ch	13	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	12	separated, 157.400000 BPM, seed 812355113, 44100 Hz, 2 ch	12	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	13	separated, 126.400000 BPM, seed 812355114, 44100 Hz, 2 ch	14	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	14	separated, 144.400000 BPM, seed 812355115, 48000 Hz, 2 ch	15	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	15	separated, 165.400000 BPM, seed 812355116, 44100 Hz, 2 ch	11	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	16	separated, 132.400000 BPM, seed 812355117, 44100 Hz, 2 ch	15	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	17	separated, 150.400000 BPM, seed 812355118, 96000 Hz, 1 ch	15	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	18	separated, 172.400000 BPM, seed 812355119, 44100 Hz, 2 ch	14	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	19	separated, 138.400000 BPM, seed 812355120, 44100 Hz, 2 ch	12	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	20	separated, 157.400000 BPM, seed 812355121, 48000 Hz, 2 ch	12	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	21	separated, 126.400000 BPM, seed 812355122, 44100 Hz, 2 ch	15	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	22	separated, 144.400000 BPM, seed 812355123, 44100 Hz, 2 ch	12	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	23	separated, 165.400000 BPM, seed 812355124, 96000 Hz, 2 ch	15	0.9	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	0	separated, 132.400000 BPM, seed 812355101, 44100 Hz, 2 ch	12	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	1	separated, 150.400000 BPM, seed 812355102, 44100 Hz, 2 ch	11	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	2	separated, 172.400000 BPM, seed 812355103, 48000 Hz, 2 ch	15	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	3	separated, 138.400000 BPM, seed 812355104, 44100 Hz, 1 ch	14	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	4	separated, 157.400000 BPM, seed 812355105, 44100 Hz, 2 ch	13	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	5	separated, 126.400000 BPM, seed 812355106, 96000 Hz, 2 ch	14	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	6	separated, 144.400000 BPM, seed 812355107, 44100 Hz, 2 ch	12	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	7	separated, 165.400000 BPM, seed 812355108, 44100 Hz, 2 ch	14	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	8	separated, 132.400000 BPM, seed 812355109, 48000 Hz, 2 ch	12	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	9	separated, 150.400000 BPM, seed 812355110, 44100 Hz, 2 ch	14	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	10	separated, 172.400000 BPM, seed 812355111, 44100 Hz, 1 ch	12	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	11	separated, 138.400000 BPM, seed 812355112, 96000 Hz, 2 ch	13	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	12	separated, 157.400000 BPM, seed 812355113, 44100 Hz, 2 ch	12	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	13	separated, 126.400000 BPM, seed 812355114, 44100 Hz, 2 ch	14	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	14	separated, 144.400000 BPM, seed 812355115, 48000 Hz, 2 ch	15	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	15	separated, 165.400000 BPM, seed 812355116, 44100 Hz, 2 ch	11	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	16	separated, 132.400000 BPM, seed 812355117, 44100 Hz, 2 ch	15	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	17	separated, 150.400000 BPM, seed 812355118, 96000 Hz, 1 ch	15	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	18	separated, 172.400000 BPM, seed 812355119, 44100 Hz, 2 ch	14	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	19	separated, 138.400000 BPM, seed 812355120, 44100 Hz, 2 ch	12	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	20	separated, 157.400000 BPM, seed 812355121, 48000 Hz, 2 ch	12	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	21	separated, 126.400000 BPM, seed 812355122, 44100 Hz, 2 ch	15	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	22	separated, 144.400000 BPM, seed 812355123, 44100 Hz, 2 ch	12	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	23	separated, 165.400000 BPM, seed 812355124, 96000 Hz, 2 ch	15	1.1	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	0	separated, 132.400000 BPM, seed 812355101, 44100 Hz, 2 ch	12	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	1	separated, 150.400000 BPM, seed 812355102, 44100 Hz, 2 ch	11	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	2	separated, 172.400000 BPM, seed 812355103, 48000 Hz, 2 ch	15	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	3	separated, 138.400000 BPM, seed 812355104, 44100 Hz, 1 ch	14	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	4	separated, 157.400000 BPM, seed 812355105, 44100 Hz, 2 ch	13	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	5	separated, 126.400000 BPM, seed 812355106, 96000 Hz, 2 ch	14	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	6	separated, 144.400000 BPM, seed 812355107, 44100 Hz, 2 ch	12	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	7	separated, 165.400000 BPM, seed 812355108, 44100 Hz, 2 ch	14	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	8	separated, 132.400000 BPM, seed 812355109, 48000 Hz, 2 ch	12	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	9	separated, 150.400000 BPM, seed 812355110, 44100 Hz, 2 ch	14	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	10	separated, 172.400000 BPM, seed 812355111, 44100 Hz, 1 ch	12	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	11	separated, 138.400000 BPM, seed 812355112, 96000 Hz, 2 ch	13	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	12	separated, 157.400000 BPM, seed 812355113, 44100 Hz, 2 ch	12	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	13	separated, 126.400000 BPM, seed 812355114, 44100 Hz, 2 ch	14	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	14	separated, 144.400000 BPM, seed 812355115, 48000 Hz, 2 ch	15	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	15	separated, 165.400000 BPM, seed 812355116, 44100 Hz, 2 ch	11	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	16	separated, 132.400000 BPM, seed 812355117, 44100 Hz, 2 ch	15	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	17	separated, 150.400000 BPM, seed 812355118, 96000 Hz, 1 ch	15	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	18	separated, 172.400000 BPM, seed 812355119, 44100 Hz, 2 ch	14	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	19	separated, 138.400000 BPM, seed 812355120, 44100 Hz, 2 ch	12	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	20	separated, 157.400000 BPM, seed 812355121, 48000 Hz, 2 ch	12	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	21	separated, 126.400000 BPM, seed 812355122, 44100 Hz, 2 ch	15	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	22	separated, 144.400000 BPM, seed 812355123, 44100 Hz, 2 ch	12	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	23	separated, 165.400000 BPM, seed 812355124, 96000 Hz, 2 ch	15	1.1	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	0	separated, 132.400000 BPM, seed 812355101, 44100 Hz, 2 ch	12	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	1	separated, 150.400000 BPM, seed 812355102, 44100 Hz, 2 ch	11	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	2	separated, 172.400000 BPM, seed 812355103, 48000 Hz, 2 ch	15	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	3	separated, 138.400000 BPM, seed 812355104, 44100 Hz, 1 ch	14	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	4	separated, 157.400000 BPM, seed 812355105, 44100 Hz, 2 ch	13	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	5	separated, 126.400000 BPM, seed 812355106, 96000 Hz, 2 ch	14	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	6	separated, 144.400000 BPM, seed 812355107, 44100 Hz, 2 ch	12	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	7	separated, 165.400000 BPM, seed 812355108, 44100 Hz, 2 ch	14	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	8	separated, 132.400000 BPM, seed 812355109, 48000 Hz, 2 ch	12	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	9	separated, 150.400000 BPM, seed 812355110, 44100 Hz, 2 ch	14	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	10	separated, 172.400000 BPM, seed 812355111, 44100 Hz, 1 ch	12	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	11	separated, 138.400000 BPM, seed 812355112, 96000 Hz, 2 ch	13	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	12	separated, 157.400000 BPM, seed 812355113, 44100 Hz, 2 ch	12	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	13	separated, 126.400000 BPM, seed 812355114, 44100 Hz, 2 ch	14	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	14	separated, 144.400000 BPM, seed 812355115, 48000 Hz, 2 ch	15	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	15	separated, 165.400000 BPM, seed 812355116, 44100 Hz, 2 ch	11	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	16	separated, 132.400000 BPM, seed 812355117, 44100 Hz, 2 ch	15	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	17	separated, 150.400000 BPM, seed 812355118, 96000 Hz, 1 ch	15	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	18	separated, 172.400000 BPM, seed 812355119, 44100 Hz, 2 ch	14	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	19	separated, 138.400000 BPM, seed 812355120, 44100 Hz, 2 ch	12	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	20	separated, 157.400000 BPM, seed 812355121, 48000 Hz, 2 ch	12	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	21	separated, 126.400000 BPM, seed 812355122, 44100 Hz, 2 ch	15	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	22	separated, 144.400000 BPM, seed 812355123, 44100 Hz, 2 ch	12	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	23	separated, 165.400000 BPM, seed 812355124, 96000 Hz, 2 ch	15	1.25	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	0	separated, 132.400000 BPM, seed 812355101, 44100 Hz, 2 ch	12	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	1	separated, 150.400000 BPM, seed 812355102, 44100 Hz, 2 ch	11	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	2	separated, 172.400000 BPM, seed 812355103, 48000 Hz, 2 ch	15	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	3	separated, 138.400000 BPM, seed 812355104, 44100 Hz, 1 ch	14	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	4	separated, 157.400000 BPM, seed 812355105, 44100 Hz, 2 ch	13	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	5	separated, 126.400000 BPM, seed 812355106, 96000 Hz, 2 ch	14	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	6	separated, 144.400000 BPM, seed 812355107, 44100 Hz, 2 ch	12	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	7	separated, 165.400000 BPM, seed 812355108, 44100 Hz, 2 ch	14	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	8	separated, 132.400000 BPM, seed 812355109, 48000 Hz, 2 ch	12	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	9	separated, 150.400000 BPM, seed 812355110, 44100 Hz, 2 ch	14	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	10	separated, 172.400000 BPM, seed 812355111, 44100 Hz, 1 ch	12	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	11	separated, 138.400000 BPM, seed 812355112, 96000 Hz, 2 ch	13	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	12	separated, 157.400000 BPM, seed 812355113, 44100 Hz, 2 ch	12	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	13	separated, 126.400000 BPM, seed 812355114, 44100 Hz, 2 ch	14	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	14	separated, 144.400000 BPM, seed 812355115, 48000 Hz, 2 ch	15	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	15	separated, 165.400000 BPM, seed 812355116, 44100 Hz, 2 ch	11	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	16	separated, 132.400000 BPM, seed 812355117, 44100 Hz, 2 ch	15	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	17	separated, 150.400000 BPM, seed 812355118, 96000 Hz, 1 ch	15	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	18	separated, 172.400000 BPM, seed 812355119, 44100 Hz, 2 ch	14	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	19	separated, 138.400000 BPM, seed 812355120, 44100 Hz, 2 ch	12	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	20	separated, 157.400000 BPM, seed 812355121, 48000 Hz, 2 ch	12	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	21	separated, 126.400000 BPM, seed 812355122, 44100 Hz, 2 ch	15	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	22	separated, 144.400000 BPM, seed 812355123, 44100 Hz, 2 ch	12	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	23	separated, 165.400000 BPM, seed 812355124, 96000 Hz, 2 ch	15	1.25	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	0	separated, 132.400000 BPM, seed 812355101, 44100 Hz, 2 ch	12	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	1	separated, 150.400000 BPM, seed 812355102, 44100 Hz, 2 ch	11	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	2	separated, 172.400000 BPM, seed 812355103, 48000 Hz, 2 ch	15	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	3	separated, 138.400000 BPM, seed 812355104, 44100 Hz, 1 ch	14	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	4	separated, 157.400000 BPM, seed 812355105, 44100 Hz, 2 ch	13	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	5	separated, 126.400000 BPM, seed 812355106, 96000 Hz, 2 ch	14	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	6	separated, 144.400000 BPM, seed 812355107, 44100 Hz, 2 ch	12	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	7	separated, 165.400000 BPM, seed 812355108, 44100 Hz, 2 ch	14	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	8	separated, 132.400000 BPM, seed 812355109, 48000 Hz, 2 ch	12	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	9	separated, 150.400000 BPM, seed 812355110, 44100 Hz, 2 ch	14	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	10	separated, 172.400000 BPM, seed 812355111, 44100 Hz, 1 ch	12	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	11	separated, 138.400000 BPM, seed 812355112, 96000 Hz, 2 ch	13	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	12	separated, 157.400000 BPM, seed 812355113, 44100 Hz, 2 ch	12	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	13	separated, 126.400000 BPM, seed 812355114, 44100 Hz, 2 ch	14	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	14	separated, 144.400000 BPM, seed 812355115, 48000 Hz, 2 ch	15	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	15	separated, 165.400000 BPM, seed 812355116, 44100 Hz, 2 ch	11	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	16	separated, 132.400000 BPM, seed 812355117, 44100 Hz, 2 ch	15	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	17	separated, 150.400000 BPM, seed 812355118, 96000 Hz, 1 ch	15	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	18	separated, 172.400000 BPM, seed 812355119, 44100 Hz, 2 ch	14	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	19	separated, 138.400000 BPM, seed 812355120, 44100 Hz, 2 ch	12	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	20	separated, 157.400000 BPM, seed 812355121, 48000 Hz, 2 ch	12	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	21	separated, 126.400000 BPM, seed 812355122, 44100 Hz, 2 ch	15	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	22	separated, 144.400000 BPM, seed 812355123, 44100 Hz, 2 ch	12	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	23	separated, 165.400000 BPM, seed 812355124, 96000 Hz, 2 ch	15	0.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	0	separated, 132.400000 BPM, seed 812355101, 44100 Hz, 2 ch	12	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	1	separated, 150.400000 BPM, seed 812355102, 44100 Hz, 2 ch	11	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	2	separated, 172.400000 BPM, seed 812355103, 48000 Hz, 2 ch	15	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	3	separated, 138.400000 BPM, seed 812355104, 44100 Hz, 1 ch	14	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	4	separated, 157.400000 BPM, seed 812355105, 44100 Hz, 2 ch	13	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	5	separated, 126.400000 BPM, seed 812355106, 96000 Hz, 2 ch	14	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	6	separated, 144.400000 BPM, seed 812355107, 44100 Hz, 2 ch	12	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	7	separated, 165.400000 BPM, seed 812355108, 44100 Hz, 2 ch	14	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	8	separated, 132.400000 BPM, seed 812355109, 48000 Hz, 2 ch	12	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	9	separated, 150.400000 BPM, seed 812355110, 44100 Hz, 2 ch	14	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	10	separated, 172.400000 BPM, seed 812355111, 44100 Hz, 1 ch	12	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	11	separated, 138.400000 BPM, seed 812355112, 96000 Hz, 2 ch	13	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	12	separated, 157.400000 BPM, seed 812355113, 44100 Hz, 2 ch	12	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	13	separated, 126.400000 BPM, seed 812355114, 44100 Hz, 2 ch	14	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	14	separated, 144.400000 BPM, seed 812355115, 48000 Hz, 2 ch	15	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	15	separated, 165.400000 BPM, seed 812355116, 44100 Hz, 2 ch	11	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	16	separated, 132.400000 BPM, seed 812355117, 44100 Hz, 2 ch	15	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	17	separated, 150.400000 BPM, seed 812355118, 96000 Hz, 1 ch	15	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	18	separated, 172.400000 BPM, seed 812355119, 44100 Hz, 2 ch	14	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	19	separated, 138.400000 BPM, seed 812355120, 44100 Hz, 2 ch	12	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	20	separated, 157.400000 BPM, seed 812355121, 48000 Hz, 2 ch	12	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	21	separated, 126.400000 BPM, seed 812355122, 44100 Hz, 2 ch	15	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	22	separated, 144.400000 BPM, seed 812355123, 44100 Hz, 2 ch	12	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	23	separated, 165.400000 BPM, seed 812355124, 96000 Hz, 2 ch	15	0.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	0	separated, 132.400000 BPM, seed 812355101, 44100 Hz, 2 ch	12	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	1	separated, 150.400000 BPM, seed 812355102, 44100 Hz, 2 ch	11	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	2	separated, 172.400000 BPM, seed 812355103, 48000 Hz, 2 ch	15	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	3	separated, 138.400000 BPM, seed 812355104, 44100 Hz, 1 ch	14	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	4	separated, 157.400000 BPM, seed 812355105, 44100 Hz, 2 ch	13	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	5	separated, 126.400000 BPM, seed 812355106, 96000 Hz, 2 ch	14	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	6	separated, 144.400000 BPM, seed 812355107, 44100 Hz, 2 ch	12	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	7	separated, 165.400000 BPM, seed 812355108, 44100 Hz, 2 ch	14	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	8	separated, 132.400000 BPM, seed 812355109, 48000 Hz, 2 ch	12	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	9	separated, 150.400000 BPM, seed 812355110, 44100 Hz, 2 ch	14	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	10	separated, 172.400000 BPM, seed 812355111, 44100 Hz, 1 ch	12	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	11	separated, 138.400000 BPM, seed 812355112, 96000 Hz, 2 ch	13	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	12	separated, 157.400000 BPM, seed 812355113, 44100 Hz, 2 ch	12	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	13	separated, 126.400000 BPM, seed 812355114, 44100 Hz, 2 ch	14	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	14	separated, 144.400000 BPM, seed 812355115, 48000 Hz, 2 ch	15	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	15	separated, 165.400000 BPM, seed 812355116, 44100 Hz, 2 ch	11	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	16	separated, 132.400000 BPM, seed 812355117, 44100 Hz, 2 ch	15	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	17	separated, 150.400000 BPM, seed 812355118, 96000 Hz, 1 ch	15	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	18	separated, 172.400000 BPM, seed 812355119, 44100 Hz, 2 ch	14	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	19	separated, 138.400000 BPM, seed 812355120, 44100 Hz, 2 ch	12	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	20	separated, 157.400000 BPM, seed 812355121, 48000 Hz, 2 ch	12	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	21	separated, 126.400000 BPM, seed 812355122, 44100 Hz, 2 ch	15	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	22	separated, 144.400000 BPM, seed 812355123, 44100 Hz, 2 ch	12	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	23	separated, 165.400000 BPM, seed 812355124, 96000 Hz, 2 ch	15	0.67	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	0	separated, 132.400000 BPM, seed 812355101, 44100 Hz, 2 ch	12	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	1	separated, 150.400000 BPM, seed 812355102, 44100 Hz, 2 ch	11	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	2	separated, 172.400000 BPM, seed 812355103, 48000 Hz, 2 ch	15	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	3	separated, 138.400000 BPM, seed 812355104, 44100 Hz, 1 ch	14	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	4	separated, 157.400000 BPM, seed 812355105, 44100 Hz, 2 ch	13	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	5	separated, 126.400000 BPM, seed 812355106, 96000 Hz, 2 ch	14	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	6	separated, 144.400000 BPM, seed 812355107, 44100 Hz, 2 ch	12	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	7	separated, 165.400000 BPM, seed 812355108, 44100 Hz, 2 ch	14	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	8	separated, 132.400000 BPM, seed 812355109, 48000 Hz, 2 ch	12	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	9	separated, 150.400000 BPM, seed 812355110, 44100 Hz, 2 ch	14	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	10	separated, 172.400000 BPM, seed 812355111, 44100 Hz, 1 ch	12	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	11	separated, 138.400000 BPM, seed 812355112, 96000 Hz, 2 ch	13	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	12	separated, 157.400000 BPM, seed 812355113, 44100 Hz, 2 ch	12	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	13	separated, 126.400000 BPM, seed 812355114, 44100 Hz, 2 ch	14	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	14	separated, 144.400000 BPM, seed 812355115, 48000 Hz, 2 ch	15	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	15	separated, 165.400000 BPM, seed 812355116, 44100 Hz, 2 ch	11	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	16	separated, 132.400000 BPM, seed 812355117, 44100 Hz, 2 ch	15	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	17	separated, 150.400000 BPM, seed 812355118, 96000 Hz, 1 ch	15	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	18	separated, 172.400000 BPM, seed 812355119, 44100 Hz, 2 ch	14	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	19	separated, 138.400000 BPM, seed 812355120, 44100 Hz, 2 ch	12	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	20	separated, 157.400000 BPM, seed 812355121, 48000 Hz, 2 ch	12	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	21	separated, 126.400000 BPM, seed 812355122, 44100 Hz, 2 ch	15	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	22	separated, 144.400000 BPM, seed 812355123, 44100 Hz, 2 ch	12	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	23	separated, 165.400000 BPM, seed 812355124, 96000 Hz, 2 ch	15	0.67	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00			0	0
+separated	0	separated, 132.400000 BPM, seed 812355101, 44100 Hz, 2 ch	12	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	1	separated, 150.400000 BPM, seed 812355102, 44100 Hz, 2 ch	11	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	2	separated, 172.400000 BPM, seed 812355103, 48000 Hz, 2 ch	15	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	3	separated, 138.400000 BPM, seed 812355104, 44100 Hz, 1 ch	14	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	4	separated, 157.400000 BPM, seed 812355105, 44100 Hz, 2 ch	13	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	5	separated, 126.400000 BPM, seed 812355106, 96000 Hz, 2 ch	14	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	6	separated, 144.400000 BPM, seed 812355107, 44100 Hz, 2 ch	12	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	7	separated, 165.400000 BPM, seed 812355108, 44100 Hz, 2 ch	14	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	8	separated, 132.400000 BPM, seed 812355109, 48000 Hz, 2 ch	12	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	9	separated, 150.400000 BPM, seed 812355110, 44100 Hz, 2 ch	14	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	10	separated, 172.400000 BPM, seed 812355111, 44100 Hz, 1 ch	12	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	11	separated, 138.400000 BPM, seed 812355112, 96000 Hz, 2 ch	13	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	12	separated, 157.400000 BPM, seed 812355113, 44100 Hz, 2 ch	12	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	13	separated, 126.400000 BPM, seed 812355114, 44100 Hz, 2 ch	14	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	14	separated, 144.400000 BPM, seed 812355115, 48000 Hz, 2 ch	15	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	15	separated, 165.400000 BPM, seed 812355116, 44100 Hz, 2 ch	11	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	16	separated, 132.400000 BPM, seed 812355117, 44100 Hz, 2 ch	15	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	17	separated, 150.400000 BPM, seed 812355118, 96000 Hz, 1 ch	15	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	18	separated, 172.400000 BPM, seed 812355119, 44100 Hz, 2 ch	14	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	19	separated, 138.400000 BPM, seed 812355120, 44100 Hz, 2 ch	12	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	20	separated, 157.400000 BPM, seed 812355121, 48000 Hz, 2 ch	12	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	21	separated, 126.400000 BPM, seed 812355122, 44100 Hz, 2 ch	15	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	22	separated, 144.400000 BPM, seed 812355123, 44100 Hz, 2 ch	12	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	23	separated, 165.400000 BPM, seed 812355124, 96000 Hz, 2 ch	15	1.5	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	0	separated, 132.400000 BPM, seed 812355101, 44100 Hz, 2 ch	12	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	1	separated, 150.400000 BPM, seed 812355102, 44100 Hz, 2 ch	11	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	2	separated, 172.400000 BPM, seed 812355103, 48000 Hz, 2 ch	15	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	3	separated, 138.400000 BPM, seed 812355104, 44100 Hz, 1 ch	14	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	4	separated, 157.400000 BPM, seed 812355105, 44100 Hz, 2 ch	13	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	5	separated, 126.400000 BPM, seed 812355106, 96000 Hz, 2 ch	14	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	6	separated, 144.400000 BPM, seed 812355107, 44100 Hz, 2 ch	12	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	7	separated, 165.400000 BPM, seed 812355108, 44100 Hz, 2 ch	14	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	8	separated, 132.400000 BPM, seed 812355109, 48000 Hz, 2 ch	12	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	9	separated, 150.400000 BPM, seed 812355110, 44100 Hz, 2 ch	14	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	10	separated, 172.400000 BPM, seed 812355111, 44100 Hz, 1 ch	12	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	11	separated, 138.400000 BPM, seed 812355112, 96000 Hz, 2 ch	13	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	12	separated, 157.400000 BPM, seed 812355113, 44100 Hz, 2 ch	12	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	13	separated, 126.400000 BPM, seed 812355114, 44100 Hz, 2 ch	14	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	14	separated, 144.400000 BPM, seed 812355115, 48000 Hz, 2 ch	15	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	15	separated, 165.400000 BPM, seed 812355116, 44100 Hz, 2 ch	11	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	16	separated, 132.400000 BPM, seed 812355117, 44100 Hz, 2 ch	15	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	17	separated, 150.400000 BPM, seed 812355118, 96000 Hz, 1 ch	15	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	18	separated, 172.400000 BPM, seed 812355119, 44100 Hz, 2 ch	14	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	19	separated, 138.400000 BPM, seed 812355120, 44100 Hz, 2 ch	12	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	20	separated, 157.400000 BPM, seed 812355121, 48000 Hz, 2 ch	12	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	21	separated, 126.400000 BPM, seed 812355122, 44100 Hz, 2 ch	15	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	22	separated, 144.400000 BPM, seed 812355123, 44100 Hz, 2 ch	12	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	23	separated, 165.400000 BPM, seed 812355124, 96000 Hz, 2 ch	15	1.5	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	0	separated, 132.400000 BPM, seed 812355101, 44100 Hz, 2 ch	12	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	1	separated, 150.400000 BPM, seed 812355102, 44100 Hz, 2 ch	11	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	2	separated, 172.400000 BPM, seed 812355103, 48000 Hz, 2 ch	15	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	3	separated, 138.400000 BPM, seed 812355104, 44100 Hz, 1 ch	14	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	4	separated, 157.400000 BPM, seed 812355105, 44100 Hz, 2 ch	13	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	5	separated, 126.400000 BPM, seed 812355106, 96000 Hz, 2 ch	14	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	6	separated, 144.400000 BPM, seed 812355107, 44100 Hz, 2 ch	12	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	7	separated, 165.400000 BPM, seed 812355108, 44100 Hz, 2 ch	14	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	8	separated, 132.400000 BPM, seed 812355109, 48000 Hz, 2 ch	12	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	9	separated, 150.400000 BPM, seed 812355110, 44100 Hz, 2 ch	14	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	10	separated, 172.400000 BPM, seed 812355111, 44100 Hz, 1 ch	12	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	11	separated, 138.400000 BPM, seed 812355112, 96000 Hz, 2 ch	13	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	12	separated, 157.400000 BPM, seed 812355113, 44100 Hz, 2 ch	12	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	13	separated, 126.400000 BPM, seed 812355114, 44100 Hz, 2 ch	14	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	14	separated, 144.400000 BPM, seed 812355115, 48000 Hz, 2 ch	15	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	15	separated, 165.400000 BPM, seed 812355116, 44100 Hz, 2 ch	11	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	16	separated, 132.400000 BPM, seed 812355117, 44100 Hz, 2 ch	15	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	17	separated, 150.400000 BPM, seed 812355118, 96000 Hz, 1 ch	15	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	18	separated, 172.400000 BPM, seed 812355119, 44100 Hz, 2 ch	14	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	19	separated, 138.400000 BPM, seed 812355120, 44100 Hz, 2 ch	12	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	20	separated, 157.400000 BPM, seed 812355121, 48000 Hz, 2 ch	12	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	21	separated, 126.400000 BPM, seed 812355122, 44100 Hz, 2 ch	15	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	22	separated, 144.400000 BPM, seed 812355123, 44100 Hz, 2 ch	12	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	23	separated, 165.400000 BPM, seed 812355124, 96000 Hz, 2 ch	15	2.0	gap	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	0	separated, 132.400000 BPM, seed 812355101, 44100 Hz, 2 ch	12	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	1	separated, 150.400000 BPM, seed 812355102, 44100 Hz, 2 ch	11	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	2	separated, 172.400000 BPM, seed 812355103, 48000 Hz, 2 ch	15	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	3	separated, 138.400000 BPM, seed 812355104, 44100 Hz, 1 ch	14	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	4	separated, 157.400000 BPM, seed 812355105, 44100 Hz, 2 ch	13	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	5	separated, 126.400000 BPM, seed 812355106, 96000 Hz, 2 ch	14	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	6	separated, 144.400000 BPM, seed 812355107, 44100 Hz, 2 ch	12	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	7	separated, 165.400000 BPM, seed 812355108, 44100 Hz, 2 ch	14	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	8	separated, 132.400000 BPM, seed 812355109, 48000 Hz, 2 ch	12	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	9	separated, 150.400000 BPM, seed 812355110, 44100 Hz, 2 ch	14	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	10	separated, 172.400000 BPM, seed 812355111, 44100 Hz, 1 ch	12	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	11	separated, 138.400000 BPM, seed 812355112, 96000 Hz, 2 ch	13	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	12	separated, 157.400000 BPM, seed 812355113, 44100 Hz, 2 ch	12	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	13	separated, 126.400000 BPM, seed 812355114, 44100 Hz, 2 ch	14	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	14	separated, 144.400000 BPM, seed 812355115, 48000 Hz, 2 ch	15	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	15	separated, 165.400000 BPM, seed 812355116, 44100 Hz, 2 ch	11	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	16	separated, 132.400000 BPM, seed 812355117, 44100 Hz, 2 ch	15	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	17	separated, 150.400000 BPM, seed 812355118, 96000 Hz, 1 ch	15	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	18	separated, 172.400000 BPM, seed 812355119, 44100 Hz, 2 ch	14	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	19	separated, 138.400000 BPM, seed 812355120, 44100 Hz, 2 ch	12	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	20	separated, 157.400000 BPM, seed 812355121, 48000 Hz, 2 ch	12	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	21	separated, 126.400000 BPM, seed 812355122, 44100 Hz, 2 ch	15	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	22	separated, 144.400000 BPM, seed 812355123, 44100 Hz, 2 ch	12	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
+separated	23	separated, 165.400000 BPM, seed 812355124, 96000 Hz, 2 ch	15	2.0	repeat	0	0	0	0	0	0	0	0	0	1.0000	1.0000	0.00	0.00	0.00	0	0
