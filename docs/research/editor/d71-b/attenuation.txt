@@ -1,0 +1,153 @@
+1. One slice of each length, 48 kHz, ratio 1.25. Loss in dB of the slice's own frames against the source: first 10 ms (attack), the whole slice, its last 30 ms (or all of it if shorter).
+
+   slice     fade  untouched | tail   |      steady noise      | hit, falls 20 dB in 50 ms  | hit, falls 20 dB in 400 ms
+    2 ms   1.0 ms     1.0 ms | /2 gap    |    1.76    1.76    1.76 |    1.47    1.47    1.47 |    1.67    1.67    1.67
+    2 ms   1.0 ms     1.0 ms | /2 repeat |    1.65    1.65    1.65 |    1.57    1.57    1.57 |    1.64    1.64    1.64
+    2 ms   1.0 ms     1.0 ms | /1 gap    |    1.68    1.68    1.68 |    1.66    1.66    1.66 |    1.55    1.55    1.55
+    4 ms   2.0 ms     2.0 ms | /2 gap    |    1.67    1.67    1.67 |    1.44    1.44    1.44 |    1.67    1.67    1.67
+    4 ms   2.0 ms     2.0 ms | /2 repeat |    1.57    1.57    1.57 |    1.42    1.42    1.42 |    1.75    1.75    1.75
+    4 ms   2.0 ms     2.0 ms | /1 gap    |    1.63    1.63    1.63 |    1.41    1.41    1.41 |    1.68    1.68    1.68
+    8 ms   4.0 ms     4.0 ms | /2 gap    |    1.61    1.61    1.61 |    1.24    1.24    1.24 |    1.58    1.58    1.58
+    8 ms   4.0 ms     4.0 ms | /2 repeat |    1.69    1.69    1.69 |    1.19    1.19    1.19 |    1.61    1.61    1.61
+    8 ms   3.0 ms     5.0 ms | /1 gap    |    1.19    1.19    1.19 |    0.83    0.83    0.83 |    1.14    1.14    1.14
+   10 ms   5.0 ms     5.0 ms | /2 gap    |    1.61    1.61    1.61 |    1.08    1.08    1.08 |    1.57    1.57    1.57
+   10 ms   5.0 ms     5.0 ms | /2 repeat |    1.62    1.62    1.62 |    1.15    1.15    1.15 |    1.49    1.49    1.49
+   10 ms   3.0 ms     7.0 ms | /1 gap    |    0.91    0.91    0.91 |    0.59    0.59    0.59 |    0.83    0.83    0.83
+   15 ms   7.5 ms     7.5 ms | /2 gap    |    0.16    1.66    1.66 |    0.12    0.92    0.92 |    0.16    1.51    1.51
+   15 ms   7.5 ms     7.5 ms | /2 repeat |    0.18    1.66    1.66 |    0.12    0.91    0.91 |    0.17    1.53    1.53
+   15 ms   3.0 ms    12.0 ms | /1 gap    |    0.00    0.57    0.57 |    0.00    0.29    0.29 |    0.00    0.53    0.53
+   20 ms  10.0 ms    10.0 ms | /2 gap    |    0.00    1.61    1.61 |    0.00    0.71    0.71 |    0.00    1.50    1.50
+   20 ms  10.0 ms    10.0 ms | /2 repeat |    0.00    1.65    1.65 |    0.00    0.70    0.70 |    0.00    1.47    1.47
+   20 ms   3.0 ms    17.0 ms | /1 gap    |    0.00    0.43    0.43 |    0.00    0.15    0.15 |    0.00    0.38    0.38
+   25 ms  12.5 ms    12.5 ms | /2 gap    |    0.00    1.60    1.60 |    0.00    0.55    0.55 |    0.00    1.47    1.47
+   25 ms  12.5 ms    12.5 ms | /2 repeat |    0.00    1.60    1.60 |    0.00    0.56    0.56 |    0.00    1.44    1.44
+   25 ms   3.0 ms    22.0 ms | /1 gap    |    0.00    0.36    0.36 |    0.00    0.09    0.09 |    0.00    0.31    0.31
+   30 ms  15.0 ms    15.0 ms | /2 gap    |    0.00    1.65    1.65 |    0.00    0.45    0.45 |    0.00    1.40    1.40
+   30 ms  15.0 ms    15.0 ms | /2 repeat |    0.00    1.61    1.61 |    0.00    0.46    0.46 |    0.00    1.44    1.44
+   30 ms   3.0 ms    27.0 ms | /1 gap    |    0.00    0.28    0.28 |    0.00    0.06    0.06 |    0.00    0.23    0.23
+   40 ms  15.0 ms    25.0 ms | /2 gap    |    0.00    1.16    1.62 |    0.00    0.17    0.45 |    0.00    0.96    1.42
+   40 ms  15.0 ms    25.0 ms | /2 repeat |    0.00    1.17    1.65 |    0.00    0.17    0.45 |    0.00    0.96    1.42
+   40 ms   3.0 ms    37.0 ms | /1 gap    |    0.00    0.21    0.28 |    0.00    0.02    0.06 |    0.00    0.16    0.24
+   59 ms  15.0 ms    44.0 ms | /2 gap    |    0.00    0.75    1.64 |    0.00    0.03    0.45 |    0.00    0.54    1.39
+   59 ms  15.0 ms    44.0 ms | /2 repeat |    0.00    0.72    1.58 |    0.00    0.03    0.45 |    0.00    0.56    1.43
+   59 ms   3.0 ms    56.0 ms | /1 gap    |    0.00    0.14    0.27 |    0.00    0.00    0.06 |    0.00    0.10    0.24
+   60 ms  15.0 ms    45.0 ms | /2 gap    |    0.00    0.73    1.60 |    0.00    0.03    0.44 |    0.00    0.54    1.42
+   60 ms  15.0 ms    45.0 ms | /2 repeat |    0.00    0.70    1.52 |    0.00    0.02    0.39 |    0.00    0.49    1.29
+   60 ms   3.0 ms    57.0 ms | /1 gap    |    0.00    0.14    0.29 |    0.00    0.00    0.06 |    0.00    0.10    0.24
+   90 ms  15.0 ms    75.0 ms | /2 gap    |    0.00    0.48    1.65 |    0.00    0.00    0.45 |    0.00    0.29    1.43
+   90 ms  15.0 ms    75.0 ms | /2 repeat |    0.00    0.45    1.54 |    0.00    0.00    0.38 |    0.00    0.26    1.29
+   90 ms   3.0 ms    87.0 ms | /1 gap    |    0.00    0.09    0.27 |    0.00    0.00    0.06 |    0.00    0.05    0.23
+  120 ms  15.0 ms   105.0 ms | /2 gap    |    0.00    0.35    1.61 |    0.00    0.00    0.44 |    0.00    0.17    1.43
+  120 ms  15.0 ms   105.0 ms | /2 repeat |    0.00    0.33    1.50 |    0.00    0.00    0.40 |    0.00    0.16    1.31
+  120 ms   3.0 ms   117.0 ms | /1 gap    |    0.00    0.07    0.28 |    0.00    0.00    0.05 |    0.00    0.03    0.24
+  250 ms  15.0 ms   235.0 ms | /2 gap    |    0.00    0.17    1.61 |    0.00    0.00    0.45 |    0.00    0.03    1.41
+  250 ms  15.0 ms   235.0 ms | /2 repeat |    0.00    0.15    1.52 |    0.00    0.00    0.38 |    0.00    0.03    1.29
+  250 ms   3.0 ms   247.0 ms | /1 gap    |    0.00    0.03    0.29 |    0.00    0.00    0.06 |    0.00    0.01    0.24
+
+2. Development breaks, slices at the hits, by the length of the slice. Loss in dB: median / 95th percentile / worst.
+
+/2 gap    natural dense     x1.1  40 to 80 ms     7 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.27 / 0.52 / 0.56 | last 30 ms 1.35 / 1.66 / 1.73
+/2 gap    natural dense     x1.1  80 to 160 ms  407 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.17 / 0.36 / 0.63 | last 30 ms 1.33 / 1.67 / 2.44
+/2 gap    natural dense     x1.1  over 160 ms   186 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.04 / 0.10 / 0.16 | last 30 ms 1.31 / 1.64 / 2.20
+/2 gap    natural dense     x1.25 40 to 80 ms     7 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.27 / 0.52 / 0.56 | last 30 ms 1.35 / 1.66 / 1.73
+/2 gap    natural dense     x1.25 80 to 160 ms  407 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.17 / 0.36 / 0.63 | last 30 ms 1.33 / 1.67 / 2.44
+/2 gap    natural dense     x1.25 over 160 ms   186 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.04 / 0.10 / 0.16 | last 30 ms 1.31 / 1.64 / 2.20
+/2 gap    natural dense     x2.0  40 to 80 ms     7 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.27 / 0.52 / 0.56 | last 30 ms 1.35 / 1.66 / 1.73
+/2 gap    natural dense     x2.0  80 to 160 ms  407 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.17 / 0.36 / 0.63 | last 30 ms 1.33 / 1.67 / 2.44
+/2 gap    natural dense     x2.0  over 160 ms   186 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.04 / 0.10 / 0.16 | last 30 ms 1.31 / 1.64 / 2.20
+/2 gap    natural dense     x0.8  40 to 80 ms     7 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 gap    natural dense     x0.8  80 to 160 ms  407 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 gap    natural dense     x0.8  over 160 ms   186 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 gap    natural dense     x0.5  40 to 80 ms     7 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 gap    natural dense     x0.5  80 to 160 ms  407 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 gap    natural dense     x0.5  over 160 ms   186 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 gap    natural separated x1.1  over 160 ms   366 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.00 / 0.00 | last 30 ms 1.01 / 1.82 / 63.32
+/2 gap    natural separated x1.25 over 160 ms   366 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.00 / 0.00 | last 30 ms 1.01 / 1.82 / 63.32
+/2 gap    natural separated x2.0  over 160 ms   366 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.00 / 0.00 | last 30 ms 1.01 / 1.82 / 63.32
+/2 gap    natural separated x0.8  over 160 ms   366 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 gap    natural separated x0.5  over 160 ms   366 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 gap    stress dense      x1.1  80 to 160 ms  276 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.16 / 0.30 / 0.43 | last 30 ms 1.31 / 1.63 / 2.38
+/2 gap    stress dense      x1.1  over 160 ms   240 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.02 / 0.09 / 0.20 | last 30 ms 1.39 / 1.65 / 1.82
+/2 gap    stress dense      x1.25 80 to 160 ms  276 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.16 / 0.30 / 0.43 | last 30 ms 1.31 / 1.63 / 2.38
+/2 gap    stress dense      x1.25 over 160 ms   240 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.02 / 0.09 / 0.20 | last 30 ms 1.39 / 1.65 / 1.82
+/2 gap    stress dense      x2.0  80 to 160 ms  276 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.16 / 0.30 / 0.43 | last 30 ms 1.31 / 1.63 / 2.38
+/2 gap    stress dense      x2.0  over 160 ms   240 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.02 / 0.09 / 0.20 | last 30 ms 1.39 / 1.65 / 1.82
+/2 gap    stress dense      x0.8  80 to 160 ms  276 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 gap    stress dense      x0.8  over 160 ms   240 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 gap    stress dense      x0.5  80 to 160 ms  276 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 gap    stress dense      x0.5  over 160 ms   240 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 gap    stress separated  x1.1  over 160 ms   337 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.00 / 0.00 | last 30 ms 1.63 / 1.72 / 1.76
+/2 gap    stress separated  x1.25 over 160 ms   337 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.00 / 0.00 | last 30 ms 1.63 / 1.72 / 1.76
+/2 gap    stress separated  x2.0  over 160 ms   337 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.00 / 0.00 | last 30 ms 1.63 / 1.72 / 1.76
+/2 gap    stress separated  x0.8  over 160 ms   337 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 gap    stress separated  x0.5  over 160 ms   337 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 repeat natural dense     x1.1  40 to 80 ms     7 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.27 / 0.52 / 0.56 | last 30 ms 1.35 / 1.66 / 1.73
+/2 repeat natural dense     x1.1  80 to 160 ms  407 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.17 / 0.36 / 0.63 | last 30 ms 1.33 / 1.67 / 2.44
+/2 repeat natural dense     x1.1  over 160 ms   186 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.03 / 0.10 / 0.17 | last 30 ms 1.13 / 1.68 / 2.32
+/2 repeat natural dense     x1.25 40 to 80 ms     7 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.26 / 0.46 / 0.47 | last 30 ms 1.29 / 1.63 / 1.66
+/2 repeat natural dense     x1.25 80 to 160 ms  407 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.15 / 0.33 / 0.61 | last 30 ms 1.15 / 1.75 / 2.69
+/2 repeat natural dense     x1.25 over 160 ms   186 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.03 / 0.10 / 0.17 | last 30 ms 1.13 / 1.68 / 2.32
+/2 repeat natural dense     x2.0  40 to 80 ms     7 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.26 / 0.46 / 0.47 | last 30 ms 1.29 / 1.63 / 1.66
+/2 repeat natural dense     x2.0  80 to 160 ms  407 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.15 / 0.33 / 0.61 | last 30 ms 1.15 / 1.75 / 2.69
+/2 repeat natural dense     x2.0  over 160 ms   186 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.03 / 0.10 / 0.17 | last 30 ms 1.13 / 1.68 / 2.32
+/2 repeat natural dense     x0.8  40 to 80 ms     7 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 repeat natural dense     x0.8  80 to 160 ms  407 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 repeat natural dense     x0.8  over 160 ms   186 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 repeat natural dense     x0.5  40 to 80 ms     7 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 repeat natural dense     x0.5  80 to 160 ms  407 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 repeat natural dense     x0.5  over 160 ms   186 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 repeat natural separated x1.1  over 160 ms   366 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.00 / 0.00 | last 30 ms 0.94 / 1.69 / 63.31
+/2 repeat natural separated x1.25 over 160 ms   366 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.00 / 0.00 | last 30 ms 0.94 / 1.69 / 63.31
+/2 repeat natural separated x2.0  over 160 ms   366 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.00 / 0.00 | last 30 ms 0.94 / 1.69 / 63.31
+/2 repeat natural separated x0.8  over 160 ms   366 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 repeat natural separated x0.5  over 160 ms   366 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 repeat stress dense      x1.1  80 to 160 ms  276 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.16 / 0.30 / 0.43 | last 30 ms 1.31 / 1.63 / 2.38
+/2 repeat stress dense      x1.1  over 160 ms   240 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.02 / 0.09 / 0.21 | last 30 ms 1.21 / 1.62 / 1.69
+/2 repeat stress dense      x1.25 80 to 160 ms  276 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.14 / 0.28 / 0.44 | last 30 ms 1.11 / 1.66 / 2.69
+/2 repeat stress dense      x1.25 over 160 ms   240 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.02 / 0.09 / 0.21 | last 30 ms 1.21 / 1.62 / 1.69
+/2 repeat stress dense      x2.0  80 to 160 ms  276 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.14 / 0.28 / 0.44 | last 30 ms 1.11 / 1.66 / 2.69
+/2 repeat stress dense      x2.0  over 160 ms   240 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.02 / 0.09 / 0.21 | last 30 ms 1.21 / 1.62 / 1.69
+/2 repeat stress dense      x0.8  80 to 160 ms  276 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 repeat stress dense      x0.8  over 160 ms   240 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 repeat stress dense      x0.5  80 to 160 ms  276 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 repeat stress dense      x0.5  over 160 ms   240 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 repeat stress separated  x1.1  over 160 ms   337 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.00 / 0.00 | last 30 ms 1.52 / 1.60 / 1.65
+/2 repeat stress separated  x1.25 over 160 ms   337 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.00 / 0.00 | last 30 ms 1.52 / 1.60 / 1.65
+/2 repeat stress separated  x2.0  over 160 ms   337 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.00 / 0.00 | last 30 ms 1.52 / 1.60 / 1.65
+/2 repeat stress separated  x0.8  over 160 ms   337 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/2 repeat stress separated  x0.5  over 160 ms   337 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/1 gap    natural dense     x1.1  40 to 80 ms     7 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.04 / 0.10 / 0.11 | last 30 ms 0.19 / 0.34 / 0.36
+/1 gap    natural dense     x1.1  80 to 160 ms  407 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.03 / 0.09 / 0.24 | last 30 ms 0.20 / 0.47 / 0.67
+/1 gap    natural dense     x1.1  over 160 ms   186 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.02 / 0.06 | last 30 ms 0.18 / 0.46 / 0.59
+/1 gap    natural dense     x1.25 40 to 80 ms     7 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.04 / 0.10 / 0.11 | last 30 ms 0.19 / 0.34 / 0.36
+/1 gap    natural dense     x1.25 80 to 160 ms  407 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.03 / 0.09 / 0.24 | last 30 ms 0.20 / 0.47 / 0.67
+/1 gap    natural dense     x1.25 over 160 ms   186 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.02 / 0.06 | last 30 ms 0.18 / 0.46 / 0.59
+/1 gap    natural dense     x2.0  40 to 80 ms     7 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.04 / 0.10 / 0.11 | last 30 ms 0.19 / 0.34 / 0.36
+/1 gap    natural dense     x2.0  80 to 160 ms  407 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.03 / 0.09 / 0.24 | last 30 ms 0.20 / 0.47 / 0.67
+/1 gap    natural dense     x2.0  over 160 ms   186 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.02 / 0.06 | last 30 ms 0.18 / 0.46 / 0.59
+/1 gap    natural dense     x0.8  40 to 80 ms     7 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/1 gap    natural dense     x0.8  80 to 160 ms  407 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/1 gap    natural dense     x0.8  over 160 ms   186 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/1 gap    natural dense     x0.5  40 to 80 ms     7 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/1 gap    natural dense     x0.5  80 to 160 ms  407 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/1 gap    natural dense     x0.5  over 160 ms   186 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/1 gap    natural separated x1.1  over 160 ms   366 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.00 / 0.00 | last 30 ms 0.18 / 0.46 / 62.92
+/1 gap    natural separated x1.25 over 160 ms   366 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.00 / 0.00 | last 30 ms 0.18 / 0.46 / 62.92
+/1 gap    natural separated x2.0  over 160 ms   366 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.00 / 0.00 | last 30 ms 0.18 / 0.46 / 62.92
+/1 gap    natural separated x0.8  over 160 ms   366 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/1 gap    natural separated x0.5  over 160 ms   366 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/1 gap    stress dense      x1.1  80 to 160 ms  276 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.02 / 0.08 / 0.15 | last 30 ms 0.18 / 0.44 / 0.67
+/1 gap    stress dense      x1.1  over 160 ms   240 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.02 / 0.05 | last 30 ms 0.22 / 0.47 / 0.52
+/1 gap    stress dense      x1.25 80 to 160 ms  276 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.02 / 0.08 / 0.15 | last 30 ms 0.18 / 0.44 / 0.67
+/1 gap    stress dense      x1.25 over 160 ms   240 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.02 / 0.05 | last 30 ms 0.22 / 0.47 / 0.52
+/1 gap    stress dense      x2.0  80 to 160 ms  276 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.02 / 0.08 / 0.15 | last 30 ms 0.18 / 0.44 / 0.67
+/1 gap    stress dense      x2.0  over 160 ms   240 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.02 / 0.05 | last 30 ms 0.22 / 0.47 / 0.52
+/1 gap    stress dense      x0.8  80 to 160 ms  276 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/1 gap    stress dense      x0.8  over 160 ms   240 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/1 gap    stress dense      x0.5  80 to 160 ms  276 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/1 gap    stress dense      x0.5  over 160 ms   240 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/1 gap    stress separated  x1.1  over 160 ms   337 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.00 / 0.00 | last 30 ms 0.28 / 0.31 / 0.34
+/1 gap    stress separated  x1.25 over 160 ms   337 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.00 / 0.00 | last 30 ms 0.28 / 0.31 / 0.34
+/1 gap    stress separated  x2.0  over 160 ms   337 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole 0.00 / 0.00 / 0.00 | last 30 ms 0.28 / 0.31 / 0.34
+/1 gap    stress separated  x0.8  over 160 ms   337 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
+/1 gap    stress separated  x0.5  over 160 ms   337 slices | first 10 ms 0.00 / 0.00 / 0.00 | whole cut on purpose | last 30 ms cut on purpose
