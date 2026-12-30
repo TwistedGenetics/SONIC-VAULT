@@ -29,11 +29,11 @@ Everything this file said before 24 December is kept word for word in [STATUS-AR
 - Owner, 23 December: 48 of 49 checks on `3e40c8d6` ([ACCEPTANCE-REGISTER.md](docs/beta/0.2.0-test-1/ACCEPTANCE-REGISTER.md)). ChatGPT, 24 December: the width formula.
 
 ## Decided (all: [decision-register.md](docs/registers/decision-register.md))
-- Jamie: D-59 to D-71; the Collections tab stays; the [four workflow designs](docs/parallel/review-05/owner-approved-designs/README.md) of 24 December (direction only; no build authorised).
+- Jamie: D-59 to D-72; the Collections tab stays; the [four workflow designs](docs/parallel/review-05/owner-approved-designs/README.md) of 24 December (direction only; no build authorised).
 - ChatGPT: short-loop tempo stays off; the fine-cents proposal is not adopted yet; wider slice sensitivity only as a new method version.
 
 ## Standing restrictions
 - [CLAUDE.md](CLAUDE.md), AGENTS.md, handover §8 and the [owner instructions](docs/parallel/owner-instructions/). No merge into `main`, no beta or release without Jamie; nothing runs on his computers; source audio read-only; no baseline replaced; Paula's Revenge, DSP-Lab and TG-Development not modified.
 
 ## Next
-1. **Mac run 286 (`e8ccb518`) is on hold, not delivered:** [RUN-286](docs/beta/0.2.0-test-1/RUN-286.md). Corrected: `480edb50`, **[run 287](docs/beta/0.2.0-test-1/RUN-287.md): no required check failed; Jamie decides one open point before delivery**. 2. By the [Review 11 list](docs/parallel/review-11/REQUIREMENTS.md). 3. A, B, D in parallel. 4. C. No further paid build without Jamie.
+1. **Mac run 286 (`e8ccb518`) is on hold, not delivered:** [RUN-286](docs/beta/0.2.0-test-1/RUN-286.md). Corrected: `480edb50`, **[run 287](docs/beta/0.2.0-test-1/RUN-287.md): no required check failed; delivered as DIAGNOSTIC, [D-72](docs/beta/0.2.0-test-1/DELIVERY-D72.md)**; Jamie tests. 2. By the [Review 11 list](docs/parallel/review-11/REQUIREMENTS.md). 3. A, B, D in parallel. 4. C. No further paid build without Jamie.

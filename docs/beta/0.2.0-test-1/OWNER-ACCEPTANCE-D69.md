@@ -1,6 +1,6 @@
-# Owner checklist: diagnostic Mac build `480edb50` (run 287)
+# Owner checklist: diagnostic Mac build `480edb50` (DIAGNOSTIC, run 287)
 
-Only what is new or was changed. 16 steps and one short extra (8a), about 26 minutes. **Not a release.** Corrected after Reviews 10 and 11.
+Only what is new or was changed. 16 steps and two short extras (8a, 8b), about 27 minutes. **Not a release.** Corrected after Reviews 10 and 11.
 For each step write **OK**, **Fail** or **Not tried**, and a comment if you like.
 
 | Fill in | |
@@ -33,6 +33,7 @@ For each step write **OK**, **Fail** or **Not tried**, and a comment if you like
 | 7 | Command-Q, then Cancel | It asks about the two others only. Both stay open | |
 | 8 | Make a new folder. While the name question is open: type a name at once, then press Tab a few times and Shift-Tab a few times | Every letter arrives in the box. The keyboard stays inside the question. No sample starts to play. Say if anything behind it reacts, even for a moment | |
 | 8a | The click that got lost twice in the Mac's own test. Open the Sample Editor in a window of its own and stop its sound. Click **once** on another sample in the Browse list. Go back to the editor. Do this three times | Each time the **first** click chooses that sample and plays exactly that one. Back in the editor, the list's sound stops. If a click is missed: was it the choice, the sound or both? Does a second click work? Stop if anything is saved or played that you did not expect | |
+| 8b | The note under the Width box. In an editor window that is large enough, take a **mono** sound saved as a stereo file (or one with almost no stereo). Add Stereo width, set it to **150 %**. Click on the text of the note below the box. Then close and open the Stereo width row. No note or no such sample: write **Not tried** | Width stays at 150 %. No text box opens, nothing else changes, and Command-Z has no extra step for the click. The row closes and opens as usual. You do not need to test the sound of the width again | |
 
 ## 3. Classic Akai, by ear
 

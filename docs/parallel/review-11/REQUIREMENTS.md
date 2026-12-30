@@ -7,7 +7,7 @@ Working list of [INDEPENDENT-REVIEW.md](INDEPENDENT-REVIEW.md) (`4631c56b`), acc
 | **Mac build** | | |
 | R11-M1 | One macOS-only run of exactly `480edb50`; no second run | done once: [run 287](../../beta/0.2.0-test-1/RUN-287.md) |
 | R11-M2 | Required self-tests pass; 39 Akai hashes and 12 near-tie comparisons equal to Linux | met: 0 failed, 39 of 39, 12 of 12 |
-| R11-M3 | "THE DISPLAY DID NOT ANSWER" anywhere, or no proof that a target could be reached: hold, even with green checks | marker: 0 timeouts. **One target outside the Mac's display (note under Width): owner's decision** |
+| R11-M3 | "THE DISPLAY DID NOT ANSWER" anywhere, or no proof that a target could be reached: hold, even with green checks | marker: 0 timeouts. One target outside the Mac's display (note under Width): NOT RUN, narrow exception accepted (D-72), manual step 8b |
 | R11-M4 | Logs, run, DMG hash, totals kept; if 045 comes back: who got the press, row, chosen sample, question, sound | kept; 045 did not happen |
 | R11-M5 | 045 exception: only its two known checks fail, nothing else is wrong, logs clear. DMG then marked DIAGNOSTIC / KNOWN ISSUE SV-ENG-045 | owner accepted, D-71; not needed this time |
 | R11-M6 | 045 stays open even if the run passes. Step 8a in the checklist | checklist done |
