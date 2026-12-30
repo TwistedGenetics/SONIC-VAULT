@@ -112,11 +112,25 @@ std::pair<std::string, std::string> describe (const Effect& e)
         return { "Vintage sampler", machineName (v->machine) + kDot + "drive " + fixed (v->drive, 2)
                                         + (v->mix != 1 ? kDot + "mix " + std::to_string ((std::int64_t) std::llround (v->mix * 100)) + " %" : std::string()) };
     if (const auto* f = std::get_if<FilterParams> (&e.params))
-        return { "Filter", std::string (toString (f->shape)) + " " + hz (f->cutoffHz) + kDot + std::to_string (f->slopeDbOct) + " dB/oct" };
+    {
+        // SPEC-SVF-1 section 2: for band and notch 12 and 24 are 2 and 4 poles, not slopes
+        const bool poles = f->shape == FilterShape::bandpass || f->shape == FilterShape::notch;
+        return { "Filter", std::string (toString (f->shape)) + " " + hz (f->cutoffHz) + kDot + (poles ? std::to_string (f->slopeDbOct / 6) + "-pole" : std::to_string (f->slopeDbOct) + " dB/oct") };
+    }
     if (std::holds_alternative<SaturationParams> (e.params)) return { "Saturation", std::string (toString (std::get<SaturationParams> (e.params).model)) };
     if (std::holds_alternative<SoftClipParams> (e.params)) return { "Soft clip", fixed (std::get<SoftClipParams> (e.params).ceilingDbfs, 1) + " dBFS" };
-    if (std::holds_alternative<TransientParams> (e.params)) return { "Transient shaper", {} };
+    if (const auto* t = std::get_if<TransientParams> (&e.params))
+        return { "Transient shaper", "attack " + fixed (t->attackDb, 1, true) + " dB" + kDot + "sustain " + fixed (t->sustainDb, 1, true) + " dB" };
     return { std::string (e.type()), {} };
+}
+
+/** Review 10, decision 7: the filter and the transient shaper render, and have no controls until the owner approves some. Until then no command makes one or
+    switches one on. This is the only place that says which effects these are. */
+std::string withoutControls (const Effect& e)
+{
+    if (! std::holds_alternative<FilterParams> (e.params) && ! std::holds_alternative<TransientParams> (e.params)) return {};
+    return "The " + std::string (std::holds_alternative<FilterParams> (e.params) ? "filter" : "transient shaper")
+           + " has no controls in this version. A sample that already has one is played and exported with it, as it was saved.";
 }
 
 std::string lower (std::string s)
@@ -771,6 +785,8 @@ Applied EditorController::applyCommand (const Command& c)
         const bool on = c.a != 0;
         if (on)
         {
+            if (const auto why = withoutControls (r.effects[i]); ! why.empty() && r.effects[i].bypass)
+                return refused (why + " It cannot be switched on here. If you have just switched it off, Undo brings it back.");
             Recipe probe = r;
             probe.effects = { r.effects[i] };
             probe.effects[0].bypass = false;
@@ -911,6 +927,7 @@ EditorView EditorController::view() const
         for (const auto& m : messages (render::checkRenderable (probe, options)))
             if (std::find (without.begin(), without.end(), m) == without.end()) own.push_back (m);
         ev.unavailable = joined (own);
+        ev.withoutControls = withoutControls (e);
         if (const auto* eq = std::get_if<EqParams> (&e.params)) ev.bands = eq->bands;
         if (const auto* w = std::get_if<StereoWidthParams> (&e.params)) ev.width = w->width;
         if (const auto* vs = std::get_if<VintageSamplerParams> (&e.params)) ev.vintage = EffectView::Vintage { std::string (toString (vs->machine)), vs->drive, vs->mix };

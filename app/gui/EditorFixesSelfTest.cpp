@@ -6,6 +6,7 @@
 #include "sv/audio_io/PcmReader.h"
 #include "sv/core/Util.h"
 #include "sv/dsp/ZeroCrossing.h"
+#include "sv/editor/RecipeStore.h"
 #include "sv/db/Database.h"
 #include "sv/library/Edits.h"
 #include "sv/library/Library.h"
@@ -134,6 +135,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         stored();
         larger();
         closedTwice();
+        withoutControls();
         now ([this] { host.reset(); second.reset(); });
     }
 
@@ -929,6 +931,70 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         write ("Export Audio with a refused stage", here, "refused", { 24, false }, false);
         now ([this] { check (monoId == 0 || (! written->ok() && written->error().message.find ("stereo width") != std::string::npos && ! fs::exists (exportsTo / "refused.wav")), "D-58: Export Audio with a refused stage writes nothing and names it"); });
     }
+
+    // ---- D-70 (Review 10, decision 7): the filter and the transient shaper render and have no controls: nothing here makes or switches on one, and a sample that has them keeps them
+    void withoutControls()
+    {
+        now ([this]
+        {
+            int usable = 0; bool named = false;
+            juce::PopupMenu menu = W::addEffectMenu();
+            for (juce::PopupMenu::MenuItemIterator i (menu); i.next();)
+            {
+                const auto& item = i.getItem();
+                if (item.itemID == 0) continue;
+                const bool gated = item.text.containsIgnoreCase ("filter") || item.text.containsIgnoreCase ("transient");
+                named = named || gated;
+                if (item.isEnabled) { ++usable; check (! gated && (item.itemID == 1 || item.itemID == 2 || item.itemID == 4), "D-70: + Add offers " + item.text.toStdString()); }
+            }
+            check (usable == 3 && named, "D-70: + Add offers three effects; the filter and the transient shaper are named and cannot be chosen");
+            const auto source = host ? host->document().source().sampleId : stereoId;
+            open (source, host);
+        });
+        until ("an editor for D-70", [this] { return host != nullptr; });
+        now ([this]
+        {
+            auto r = host->document().controller().recipe();
+            r.effects = { { "0c6270f9-3f9b-5ced-8d6d-18f970136a4a", false, "tg.svf/1", std::nullopt, recipe::FilterParams { recipe::FilterShape::lowpass, 900, 0.4, 24 } },
+                          { "0c6270f9-3f9b-5ced-8d6d-18f970136a4b", true, "tg.transient/1", std::nullopt, recipe::TransientParams { 6, -3, 0.5 } } };
+            gatedRecipe = r;
+            const auto made = editor::RecipeStore (model->database()).create (host->document().source().sampleId, "With a filter", r);
+            check (made.ok(), "D-70: (a sample with a filter that is on and a shaper that is off)");
+            gatedId = made ? made->id : 0;
+            open (host->document().source().sampleId, host, gatedId);
+        });
+        until ("the sample with a filter", [this] { return host != nullptr && host->document().virtualSample(); });
+        now ([this]
+        {
+            const auto& fx = win().content().effects;
+            check (fx.size() == 2 && fx[0].name == "Filter" && fx[0].unavailable.empty() && ! fx[0].editable && fx[0].withoutControls.find ("no controls") != std::string::npos
+                       && fx[1].name == "Transient shaper" && fx[1].state == editor::gui::StageState::bypassed && ! fx[1].editable && ! fx[1].withoutControls.empty(),
+                   "D-70: the rack shows both, says that they have no controls, and opens nothing to set");
+            check (win().content().refusals.empty() && ! host->unsaved(), "D-70: it renders, and opening it changes nothing");
+            snapshot ("fix-filter-without-controls.png");
+            for (int i = 0; i < 2; ++i) click (win(), win().effectBounds (i).getCentre());
+            check (host->document().controller().recipe() == gatedRecipe, "D-70: a click on either row changes nothing");
+            click (win(), { win().effectBounds (1).getRight() - 40, win().effectBounds (1).getCentreY() });
+            check (host->document().controller().recipe() == gatedRecipe && ! host->unsaved() && win().content().effects[1].state == editor::gui::StageState::bypassed,
+                   "D-70: a click on the switch of the shaper that is off leaves it off, in the edit and in the picture");
+            click (win(), { win().effectBounds (0).getRight() - 40, win().effectBounds (0).getCentreY() });
+            check (host->document().controller().recipe().effects[0].bypass, "D-70: the filter that is on can be switched off");
+            click (win(), { win().effectBounds (0).getRight() - 40, win().effectBounds (0).getCentreY() });
+            check (host->document().controller().recipe().effects[0].bypass && win().content().effects[0].state == editor::gui::StageState::bypassed, "D-70: and not on again by its switch");
+            event ("undo");
+            check (host->document().controller().recipe() == gatedRecipe, "D-70: Undo brings it back as it was");
+            event ("effect-add", 0, 0, "Filter");
+            event ("effect-add", 0, 0, "Transient shaper");
+            check (host->document().controller().recipe() == gatedRecipe, "D-70: neither is added when the window is asked for it by name");
+            event ("gain", 0, 0, "-3");
+            check (host->saveNow().has_value() == false, "D-70: another edit of it is saved");
+            const auto kept = editor::RecipeStore (model->database()).recipe (number ("SELECT recipe_id FROM virtual_samples WHERE id = " + std::to_string (gatedId)));
+            check (kept.ok() && kept->effects == gatedRecipe.effects && kept->level.gainDb == -3 && kept->schemaVersion == gatedRecipe.schemaVersion, "D-70: with both stages as they were, in the same recipe version");
+        });
+    }
+    recipe::Recipe gatedRecipe;
+    std::int64_t gatedId = 0;
+
     fs::path exportsTo, dragged;
     std::optional<Result<EditorAudioFile>> written;
     juce::MemoryBlock firstBytes, draggedBytes;

@@ -157,6 +157,7 @@ public:
         juce::Colour colour;
         StageState state = StageState::on;
         std::string unavailable;         // not built or refused: dimmed, "Unavailable", no switching
+        std::string withoutControls;     // rendered as it was saved, nothing to set here: the tooltip says it, and it cannot be switched on
         // PB: an equaliser or a stereo width the renderer implements opens a body that sets its values
         bool editable = false;
         std::vector<recipe::EqBand> bands;
@@ -342,6 +343,8 @@ public:
     juce::Rectangle<float> stageBounds (const std::string& number) const;
     juce::Rectangle<float> modeBounds (int mode) const;
     juce::Rectangle<float> effectBounds (int index) const;
+    /** What "+ Add" offers. The filter and the transient shaper are named and cannot be chosen (Review 10, decision 7). */
+    static juce::PopupMenu addEffectMenu();
     juce::Rectangle<float> pitchBoxBounds (int which) const;   // 0 semitones, 1 cents
     juce::Rectangle<float> headerBounds (const std::string& section) const;
 

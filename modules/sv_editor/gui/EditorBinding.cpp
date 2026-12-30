@@ -89,6 +89,7 @@ void applyView (const EditorView& v, EditorWindowA::Content& c)
     {
         EditorWindowA::EffectRow row { e.name, e.detail, effectColour (e), e.bypassed ? StageState::bypassed : StageState::on, effectReason (e) };
         row.editable = e.editable;
+        row.withoutControls = e.withoutControls;
         row.bands = e.bands;
         row.width = e.width;
         if (e.vintage) row.vintage = EditorWindowA::EffectRow::Vintage { e.vintage->machine, e.vintage->drive, e.vintage->mix };

@@ -13,6 +13,13 @@ double step (double ms, double sampleRate) { return 1.0 - det::exp (-1000.0 / (m
 /** 0 within 2 dB, 1 from 8 dB. */
 double strength (double dB) { return std::min (1.0, std::max (0.0, dB - 2.0) / 6.0); }
 double flushed (double v) { return v < tiny ? 0.0 : v; }
+constexpr double leastNormal = 0x1p-126;   // of a 32-bit float
+/** Addendum 2: a result under the smallest normal float whose source was not under it becomes 0. A source value that small itself is never set to 0. */
+double times (double x, double by)
+{
+    const double y = x * by;
+    return std::abs (y) < leastNormal && std::abs (x) >= leastNormal ? 0.0 : y;
+}
 } // namespace
 
 std::int64_t transientLookAhead (double sampleRate) { return (std::int64_t) std::nearbyint (sampleRate / 1000.0); }
@@ -55,8 +62,8 @@ void applyTransient (std::vector<std::vector<double>>& channels, double attackDb
         if (n < frames) for (const auto& c : channels) level = std::max (level, std::abs (c[n]));
         const double g = follow.next (level);
         if (n < ahead || g == 0) continue;
-        const double times = det::dbToGain (g);
-        for (auto& c : channels) c[n - ahead] *= times;              // frames up to n - ahead are not read again
+        const double by = det::dbToGain (g);
+        for (auto& c : channels) c[n - ahead] = times (c[n - ahead], by);              // frames up to n - ahead are not read again
     }
 }
 

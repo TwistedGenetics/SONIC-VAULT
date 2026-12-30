@@ -2,7 +2,8 @@
 // The transient shaper, method tg.transient/1 (docs/research/editor/SPEC-TRANSIENT-1.md): one fast follower of the level is compared with one that
 // rises slowly (the attack) and one that falls slowly (the decay). One gain for all channels, at most 12 dB either way, no threshold down to
 // -60 dBFS, 1 ms of look-ahead that the offline render takes from the sound itself (no latency). Double precision, elementary functions from DetMath.
-// It never limits or clips. Quiet material up to 1 ms before a loud hit, and after it until the followers have fallen, is changed with the hit.
+// It never limits or clips, and never makes a number too small for a normal 32-bit float out of one that was not (addendum 2).
+// Quiet material up to 1 ms before a loud hit, and after it until the followers have fallen, is changed with the hit.
 #include <cstdint>
 #include <vector>
 
