@@ -313,6 +313,9 @@ private:
     // D-63: the library as it is now. Every way out of the editor goes through unsaved(); the half-second look serves the display only.
     editor::InLibrary ownInLibrary() const;      // this window's edited sample against what the window shows
     void takeSavedState();               // the session's "saved" is the library's: another version, or none
+    /** Before a question about closing: slices that Redo or a restore has put back in the library are shown here too. The window looks only now and then, and a Quit in
+        between must not call them changes that are not saved. Markers that only this window holds are left alone. */
+    void followLibrary();
     void holdEdit();                     // before a question: what is shown stays, also markers whose saving was undone
     static void askEach (std::vector<std::pair<juce::Component::SafePointer<EditorHost>, bool>> editors, std::function<void (bool)> done, bool quitting);   // second: asked already
     void leaveDock();                    // out of the main window, not shown anywhere yet

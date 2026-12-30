@@ -1,0 +1,233 @@
+grid: 4860 runs, 1620 settings, complete
+P2 PASS: 4860 within 1 cent, 0 not, 0 ERROR
+  P2 CLASSIC, all ratios: 1620 of 1620 runs pass, 540 of 540 settings
+  P2 CLASSIC, without x1: 1458 of 1458 runs pass, 486 of 486 settings
+  P2 REVISED, all ratios: 1620 of 1620 runs pass, 540 of 540 settings
+  P2 REVISED, without x1: 1458 of 1458 runs pass, 486 of 486 settings
+  P2 HARD, all ratios: 1620 of 1620 runs pass, 540 of 540 settings
+  P2 HARD, without x1: 1458 of 1458 runs pass, 486 of 486 settings
+  CLASSIC: worst -0.00455 cents (CLASSIC rate 44100 cycle 20 x0.8 55.770 Hz); greatest 3 standard errors 0.0537; shortest interior 3 frames; second method's worst 0.0076; original's worst 0.00455
+  REVISED: worst -0.00092 cents (REVISED rate 22050 cycle 20 x0.5 65.650 Hz); greatest 3 standard errors 0.0038; shortest interior 7 frames; second method's worst 0.0010; original's worst 0.00121
+  HARD: worst 0.00035 cents (HARD rate 22050 cycle 20 x0.25 66.134 Hz); greatest 3 standard errors 0.0021; shortest interior 10 frames; second method's worst 0.0005; original's worst 0.00035
+P3 (reported) whole output, 1620 settings; differs from the original by over 0.01 cent or in ERROR: 0; side lines differ by over 0.1 dB: 0
+  CLASSIC mode CLASSIC: 65 of 540 within 1 cent, 0 ERROR; worst -2400.000 (original -2400.000) at rate 192000 cycle 20 x4.0 110.218 Hz; median side line 84.8 dB, worst 146.28 (original 146.29) at -0.02 cycle rates, rate 192000 cycle 20 x2.0 4513.530 Hz
+  REVISED mode REVISED: 245 of 540 within 1 cent, 1 ERROR; worst -3392.829 (original -3392.829) at rate 48000 cycle 100 x0.3737 173.711 Hz; median side line -12.1 dB, worst 154.76 (original 154.80) at -0.30 cycle rates, rate 96000 cycle 20 x4.0 879.307 Hz
+  HARD mode HARD: 66 of 540 within 1 cent, 0 ERROR; worst 2400.870 (original 2400.870) at rate 88200 cycle 100 x0.25 57.982 Hz; median side line 87.8 dB, worst 161.77 (original 161.77) at -0.34 cycle rates, rate 44100 cycle 20 x4.0 999.493 Hz
+  CLASSIC rate 22050: 12 of 90 within 1 cent, 0 ERROR; worst -2400.000 (original -2400.000) at rate 22050 cycle 20 x4.0 66.625 Hz; median side line 76.1 dB, worst 137.25 (original 137.26) at 0.33 cycle rates, rate 22050 cycle 20 x1.25 7431.583 Hz
+  CLASSIC rate 44100: 11 of 90 within 1 cent, 0 ERROR; worst -2400.000 (original -2400.000) at rate 44100 cycle 20 x4.0 1248.550 Hz; median side line 92.7 dB, worst 146.02 (original 146.02) at -0.42 cycle rates, rate 44100 cycle 20 x4.0 1248.550 Hz
+  CLASSIC rate 48000: 11 of 90 within 1 cent, 0 ERROR; worst 2400.000 (original 2400.000) at rate 48000 cycle 20 x0.25 93.599 Hz; median side line 81.5 dB, worst 139.17 (original 139.19) at 0.29 cycle rates, rate 48000 cycle 50 x4.0 2025.614 Hz
+  CLASSIC rate 88200: 11 of 90 within 1 cent, 0 ERROR; worst -2400.000 (original -2400.000) at rate 88200 cycle 20 x4.0 1013.664 Hz; median side line 89.4 dB, worst 145.44 (original 145.41) at -0.34 cycle rates, rate 88200 cycle 20 x4.0 1013.664 Hz
+  CLASSIC rate 96000: 9 of 90 within 1 cent, 0 ERROR; worst -2400.000 (original -2400.000) at rate 96000 cycle 20 x4.0 656.855 Hz; median side line 84.1 dB, worst 143.92 (original 143.93) at -0.23 cycle rates, rate 96000 cycle 20 x4.0 656.855 Hz
+  CLASSIC rate 192000: 11 of 90 within 1 cent, 0 ERROR; worst -2400.000 (original -2400.000) at rate 192000 cycle 20 x4.0 110.218 Hz; median side line 76.6 dB, worst 146.28 (original 146.29) at -0.02 cycle rates, rate 192000 cycle 20 x2.0 4513.530 Hz
+  REVISED rate 22050: 37 of 90 within 1 cent, 0 ERROR; worst 2400.000 (original 2400.000) at rate 22050 cycle 20 x0.25 80.609 Hz; median side line 1.7 dB, worst 142.47 (original 142.49) at 0.32 cycle rates, rate 22050 cycle 20 x4.0 1994.192 Hz
+  REVISED rate 44100: 42 of 90 within 1 cent, 0 ERROR; worst -2400.000 (original -2400.000) at rate 44100 cycle 20 x4.0 1079.139 Hz; median side line -16.5 dB, worst 141.98 (original 141.97) at -0.37 cycle rates, rate 44100 cycle 20 x4.0 1079.139 Hz
+  REVISED rate 48000: 41 of 90 within 1 cent, 0 ERROR; worst -3392.829 (original -3392.829) at rate 48000 cycle 100 x0.3737 173.711 Hz; median side line -16.8 dB, worst 137.75 (original 137.73) at -0.03 cycle rates, rate 48000 cycle 20 x4.0 84.161 Hz
+  REVISED rate 88200: 43 of 90 within 1 cent, 0 ERROR; worst -2924.232 (original -2924.232) at rate 88200 cycle 20 x0.25 526.921 Hz; median side line -19.4 dB, worst 148.12 (original 148.12) at -0.04 cycle rates, rate 88200 cycle 100 x4.0 8040.499 Hz
+  REVISED rate 96000: 44 of 90 within 1 cent, 1 ERROR; worst -2400.000 (original -2400.000) at rate 96000 cycle 20 x4.0 879.307 Hz; median side line -16.6 dB, worst 154.76 (original 154.80) at -0.30 cycle rates, rate 96000 cycle 20 x4.0 879.307 Hz
+  REVISED rate 192000: 38 of 90 within 1 cent, 0 ERROR; worst -3131.518 (original -3131.518) at rate 192000 cycle 50 x0.5 479.662 Hz; median side line -11.3 dB, worst 137.07 (original 137.06) at -0.36 cycle rates, rate 192000 cycle 20 x1.618 2103.912 Hz
+  HARD rate 22050: 12 of 90 within 1 cent, 0 ERROR; worst -2400.000 (original -2400.000) at rate 22050 cycle 20 x4.0 1147.667 Hz; median side line 93.0 dB, worst 144.68 (original 144.67) at -0.39 cycle rates, rate 22050 cycle 20 x4.0 1147.667 Hz
+  HARD rate 44100: 9 of 90 within 1 cent, 0 ERROR; worst 2400.000 (original 2400.000) at rate 44100 cycle 20 x0.25 92.809 Hz; median side line 68.2 dB, worst 161.77 (original 161.77) at -0.34 cycle rates, rate 44100 cycle 20 x4.0 999.493 Hz
+  HARD rate 48000: 10 of 90 within 1 cent, 0 ERROR; worst -2400.000 (original -2400.000) at rate 48000 cycle 20 x4.0 1089.072 Hz; median side line 87.9 dB, worst 152.77 (original 152.77) at 0.30 cycle rates, rate 48000 cycle 50 x4.0 2012.951 Hz
+  HARD rate 88200: 11 of 90 within 1 cent, 0 ERROR; worst 2400.870 (original 2400.870) at rate 88200 cycle 100 x0.25 57.982 Hz; median side line 77.7 dB, worst 153.65 (original 153.65) at -0.30 cycle rates, rate 88200 cycle 50 x2.0 523.848 Hz
+  HARD rate 96000: 12 of 90 within 1 cent, 0 ERROR; worst 2400.000 (original 2400.000) at rate 96000 cycle 20 x0.25 84.816 Hz; median side line 93.6 dB, worst 151.02 (original 151.02) at -0.04 cycle rates, rate 96000 cycle 20 x2.0 172.666 Hz
+  HARD rate 192000: 12 of 90 within 1 cent, 0 ERROR; worst 2400.000 (original 2400.000) at rate 192000 cycle 20 x0.25 82.421 Hz; median side line 87.9 dB, worst 143.39 (original 143.38) at -0.27 cycle rates, rate 192000 cycle 20 x2.0 1186.150 Hz
+  CLASSIC ratio 0.25: 1 of 54 within 1 cent, 0 ERROR; worst 2400.000 (original 2400.000) at rate 48000 cycle 20 x0.25 93.599 Hz; median side line 36.3 dB, worst 127.68 (original 127.69) at 0.07 cycle rates, rate 192000 cycle 20 x0.25 408.548 Hz
+  CLASSIC ratio 0.3737: 2 of 54 within 1 cent, 0 ERROR; worst 1704.057 (original 1704.057) at rate 192000 cycle 20 x0.3737 88.207 Hz; median side line 75.7 dB, worst 132.41 (original 132.41) at 0.15 cycle rates, rate 48000 cycle 50 x0.3737 1142.575 Hz
+  CLASSIC ratio 0.5: 1 of 54 within 1 cent, 0 ERROR; worst -1479.966 (original -1479.966) at rate 48000 cycle 20 x0.5 1385.582 Hz; median side line 88.4 dB, worst 131.90 (original 131.93) at 0.08 cycle rates, rate 22050 cycle 20 x0.5 171.203 Hz
+  CLASSIC ratio 0.8: 1 of 54 within 1 cent, 0 ERROR; worst -468.175 (original -468.175) at rate 22050 cycle 700 x0.8 129.370 Hz; median side line 93.0 dB, worst 141.63 (original 141.64) at 0.04 cycle rates, rate 88200 cycle 20 x0.8 349.538 Hz
+  CLASSIC ratio 1.0: 54 of 54 within 1 cent, 0 ERROR; worst 0.000 (original 0.000) at rate 192000 cycle 20 x1.0 1750.459 Hz; median side line -92.1 dB, worst -91.81 (original -91.81) at -0.03 cycle rates, rate 44100 cycle 100 x1.0 55.329 Hz
+  CLASSIC ratio 1.0375: 0 of 54 within 1 cent, 0 ERROR; worst -63.734 (original -63.734) at rate 192000 cycle 20 x1.0375 159.118 Hz; median side line 74.1 dB, worst 135.63 (original 135.63) at -0.05 cycle rates, rate 96000 cycle 50 x1.0375 1135.464 Hz
+  CLASSIC ratio 1.25: 1 of 54 within 1 cent, 0 ERROR; worst -386.314 (original -386.314) at rate 192000 cycle 50 x1.25 1737.372 Hz; median side line 99.4 dB, worst 137.57 (original 137.56) at 0.33 cycle rates, rate 96000 cycle 20 x1.25 7266.196 Hz
+  CLASSIC ratio 1.618: 2 of 54 within 1 cent, 0 ERROR; worst -833.054 (original -833.054) at rate 192000 cycle 20 x1.618 2634.930 Hz; median side line 83.4 dB, worst 137.11 (original 137.11) at -0.46 cycle rates, rate 192000 cycle 20 x1.618 2634.930 Hz
+  CLASSIC ratio 2.0: 2 of 54 within 1 cent, 0 ERROR; worst -1200.000 (original -1200.000) at rate 192000 cycle 50 x2.0 147.084 Hz; median side line 112.7 dB, worst 146.28 (original 146.29) at -0.02 cycle rates, rate 192000 cycle 20 x2.0 4513.530 Hz
+  CLASSIC ratio 4.0: 1 of 54 within 1 cent, 0 ERROR; worst -2400.000 (original -2400.000) at rate 192000 cycle 20 x4.0 110.218 Hz; median side line 114.3 dB, worst 146.02 (original 146.02) at -0.42 cycle rates, rate 44100 cycle 20 x4.0 1248.550 Hz
+  REVISED ratio 0.25: 18 of 54 within 1 cent, 0 ERROR; worst -2924.232 (original -2924.232) at rate 88200 cycle 20 x0.25 526.921 Hz; median side line -7.2 dB, worst 126.52 (original 126.52) at -0.23 cycle rates, rate 96000 cycle 20 x0.25 2745.587 Hz
+  REVISED ratio 0.3737: 24 of 54 within 1 cent, 0 ERROR; worst -3392.829 (original -3392.829) at rate 48000 cycle 100 x0.3737 173.711 Hz; median side line -21.0 dB, worst 124.56 (original 124.56) at 0.13 cycle rates, rate 88200 cycle 50 x0.3737 67.253 Hz
+  REVISED ratio 0.5: 20 of 54 within 1 cent, 0 ERROR; worst -3131.518 (original -3131.518) at rate 192000 cycle 50 x0.5 479.662 Hz; median side line -13.7 dB, worst 131.84 (original 131.85) at 0.24 cycle rates, rate 96000 cycle 20 x0.5 2702.359 Hz
+  REVISED ratio 0.8: 25 of 54 within 1 cent, 0 ERROR; worst 386.314 (original 386.314) at rate 192000 cycle 20 x0.8 804.711 Hz; median side line -4.8 dB, worst 138.90 (original 138.93) at -0.09 cycle rates, rate 22050 cycle 20 x0.8 8019.260 Hz
+  REVISED ratio 1.0: 54 of 54 within 1 cent, 0 ERROR; worst 0.000 (original 0.000) at rate 192000 cycle 20 x1.0 111.607 Hz; median side line -92.1 dB, worst -91.84 (original -91.84) at -0.01 cycle rates, rate 44100 cycle 50 x1.0 112.583 Hz
+  REVISED ratio 1.0375: 22 of 54 within 1 cent, 1 ERROR; worst -63.757 (original -63.757) at rate 22050 cycle 100 x1.0375 457.970 Hz; median side line -12.6 dB, worst 120.34 (original 120.35) at -0.03 cycle rates, rate 96000 cycle 20 x1.0375 1617.983 Hz
+  REVISED ratio 1.25: 21 of 54 within 1 cent, 0 ERROR; worst -386.314 (original -386.314) at rate 192000 cycle 20 x1.25 4225.741 Hz; median side line 15.1 dB, worst 134.02 (original 134.02) at 0.05 cycle rates, rate 22050 cycle 20 x1.25 5010.996 Hz
+  REVISED ratio 1.618: 20 of 54 within 1 cent, 0 ERROR; worst -833.056 (original -833.056) at rate 192000 cycle 400 x1.618 67.689 Hz; median side line 62.9 dB, worst 137.07 (original 137.06) at -0.36 cycle rates, rate 192000 cycle 20 x1.618 2103.912 Hz
+  REVISED ratio 2.0: 21 of 54 within 1 cent, 0 ERROR; worst -1200.000 (original -1200.000) at rate 192000 cycle 200 x2.0 130.871 Hz; median side line 54.8 dB, worst 140.70 (original 140.73) at -0.15 cycle rates, rate 44100 cycle 20 x2.0 681.170 Hz
+  REVISED ratio 4.0: 20 of 54 within 1 cent, 0 ERROR; worst -2400.000 (original -2400.000) at rate 192000 cycle 20 x4.0 126.447 Hz; median side line 75.6 dB, worst 154.76 (original 154.80) at -0.30 cycle rates, rate 96000 cycle 20 x4.0 879.307 Hz
+  HARD ratio 0.25: 1 of 54 within 1 cent, 0 ERROR; worst 2400.870 (original 2400.870) at rate 88200 cycle 100 x0.25 57.982 Hz; median side line 60.2 dB, worst 140.94 (original 140.94) at 0.40 cycle rates, rate 88200 cycle 100 x0.25 57.982 Hz
+  HARD ratio 0.3737: 1 of 54 within 1 cent, 0 ERROR; worst 1704.190 (original 1704.190) at rate 22050 cycle 100 x0.3737 86.606 Hz; median side line 66.7 dB, worst 123.95 (original 123.95) at 0.16 cycle rates, rate 48000 cycle 50 x0.3737 83.904 Hz
+  HARD ratio 0.5: 3 of 54 within 1 cent, 0 ERROR; worst -2253.009 (original -2253.009) at rate 22050 cycle 20 x0.5 1276.155 Hz; median side line 89.5 dB, worst 143.77 (original 143.77) at 0.12 cycle rates, rate 22050 cycle 50 x0.5 2750.253 Hz
+  HARD ratio 0.8: 1 of 54 within 1 cent, 0 ERROR; worst 388.991 (original 388.991) at rate 44100 cycle 400 x0.8 89.570 Hz; median side line 99.7 dB, worst 141.21 (original 141.20) at 0.17 cycle rates, rate 48000 cycle 100 x0.8 301.014 Hz
+  HARD ratio 1.0: 54 of 54 within 1 cent, 0 ERROR; worst 0.000 (original 0.000) at rate 192000 cycle 20 x1.0 3532.063 Hz; median side line -92.0 dB, worst -91.84 (original -91.84) at 0.05 cycle rates, rate 44100 cycle 200 x1.0 55.056 Hz
+  HARD ratio 1.0375: 0 of 54 within 1 cent, 0 ERROR; worst -63.782 (original -63.782) at rate 96000 cycle 1000 x1.0375 275.043 Hz; median side line 55.6 dB, worst 125.49 (original 125.49) at -0.20 cycle rates, rate 192000 cycle 200 x1.0375 1190.465 Hz
+  HARD ratio 1.25: 1 of 54 within 1 cent, 0 ERROR; worst -386.318 (original -386.318) at rate 22050 cycle 1000 x1.25 70.322 Hz; median side line 100.8 dB, worst 141.78 (original 141.78) at -0.30 cycle rates, rate 88200 cycle 400 x1.25 1266.019 Hz
+  HARD ratio 1.618: 4 of 54 within 1 cent, 0 ERROR; worst -833.054 (original -833.054) at rate 192000 cycle 20 x1.618 94.797 Hz; median side line 103.2 dB, worst 133.92 (original 133.92) at -0.18 cycle rates, rate 88200 cycle 20 x1.618 1025.873 Hz
+  HARD ratio 2.0: 0 of 54 within 1 cent, 0 ERROR; worst -1200.075 (original -1200.075) at rate 48000 cycle 400 x2.0 104.951 Hz; median side line 115.8 dB, worst 153.65 (original 153.65) at -0.30 cycle rates, rate 88200 cycle 50 x2.0 523.848 Hz
+  HARD ratio 4.0: 1 of 54 within 1 cent, 0 ERROR; worst -2400.000 (original -2400.000) at rate 192000 cycle 20 x4.0 144.426 Hz; median side line 120.2 dB, worst 161.77 (original 161.77) at -0.34 cycle rates, rate 44100 cycle 20 x4.0 999.493 Hz
+  CLASSIC cycle 20: 6 of 60 within 1 cent, 0 ERROR; worst -2400.000 (original -2400.000) at rate 192000 cycle 20 x4.0 110.218 Hz; median side line 123.0 dB, worst 146.28 (original 146.29) at -0.02 cycle rates, rate 192000 cycle 20 x2.0 4513.530 Hz
+  CLASSIC cycle 50: 6 of 60 within 1 cent, 0 ERROR; worst -2400.000 (original -2400.000) at rate 192000 cycle 50 x4.0 466.965 Hz; median side line 119.5 dB, worst 139.17 (original 139.19) at 0.29 cycle rates, rate 48000 cycle 50 x4.0 2025.614 Hz
+  CLASSIC cycle 100: 8 of 60 within 1 cent, 0 ERROR; worst -2400.000 (original -2400.000) at rate 192000 cycle 100 x4.0 280.729 Hz; median side line 109.2 dB, worst 133.87 (original 133.87) at -0.17 cycle rates, rate 88200 cycle 100 x2.0 2799.405 Hz
+  CLASSIC cycle 200: 7 of 60 within 1 cent, 0 ERROR; worst -2400.000 (original -2400.000) at rate 48000 cycle 200 x4.0 80.554 Hz; median side line 102.3 dB, worst 132.77 (original 132.76) at -0.06 cycle rates, rate 96000 cycle 200 x1.25 60.135 Hz
+  CLASSIC cycle 400: 7 of 60 within 1 cent, 0 ERROR; worst -1200.000 (original -1200.000) at rate 96000 cycle 400 x2.0 55.305 Hz; median side line 62.9 dB, worst 118.57 (original 118.57) at -0.12 cycle rates, rate 192000 cycle 400 x1.0375 358.335 Hz
+  CLASSIC cycle 700: 8 of 60 within 1 cent, 0 ERROR; worst -519.215 (original -519.215) at rate 44100 cycle 700 x0.5 100.067 Hz; median side line 74.0 dB, worst 122.24 (original 122.24) at 0.20 cycle rates, rate 48000 cycle 700 x4.0 67.472 Hz
+  CLASSIC cycle 1000: 7 of 60 within 1 cent, 0 ERROR; worst -386.296 (original -386.296) at rate 96000 cycle 1000 x1.25 91.039 Hz; median side line 57.5 dB, worst 118.91 (original 118.91) at 0.21 cycle rates, rate 44100 cycle 1000 x4.0 7631.468 Hz
+  CLASSIC cycle 1400: 7 of 60 within 1 cent, 0 ERROR; worst -386.275 (original -386.275) at rate 88200 cycle 1400 x1.25 56.246 Hz; median side line 62.8 dB, worst 108.62 (original 108.62) at -0.33 cycle rates, rate 48000 cycle 1400 x4.0 433.931 Hz
+  CLASSIC cycle 2000: 9 of 60 within 1 cent, 0 ERROR; worst -242.791 (original -242.791) at rate 192000 cycle 2000 x2.0 59.744 Hz; median side line 41.2 dB, worst 98.22 (original 98.22) at -0.22 cycle rates, rate 44100 cycle 2000 x4.0 2623.206 Hz
+  REVISED cycle 20: 6 of 60 within 1 cent, 0 ERROR; worst -2924.232 (original -2924.232) at rate 88200 cycle 20 x0.25 526.921 Hz; median side line 122.4 dB, worst 154.76 (original 154.80) at -0.30 cycle rates, rate 96000 cycle 20 x4.0 879.307 Hz
+  REVISED cycle 50: 7 of 60 within 1 cent, 0 ERROR; worst -3131.518 (original -3131.518) at rate 192000 cycle 50 x0.5 479.662 Hz; median side line 116.2 dB, worst 139.89 (original 139.84) at -0.27 cycle rates, rate 22050 cycle 50 x4.0 321.096 Hz
+  REVISED cycle 100: 12 of 60 within 1 cent, 0 ERROR; worst -3392.829 (original -3392.829) at rate 48000 cycle 100 x0.3737 173.711 Hz; median side line 99.4 dB, worst 148.12 (original 148.12) at -0.04 cycle rates, rate 88200 cycle 100 x4.0 8040.499 Hz
+  REVISED cycle 200: 19 of 60 within 1 cent, 0 ERROR; worst -1909.204 (original -1909.204) at rate 22050 cycle 200 x0.5 132.189 Hz; median side line 26.1 dB, worst 135.15 (original 135.14) at -0.16 cycle rates, rate 192000 cycle 200 x1.618 89.717 Hz
+  REVISED cycle 400: 31 of 60 within 1 cent, 0 ERROR; worst -2145.876 (original -2145.876) at rate 192000 cycle 400 x0.5 64.473 Hz; median side line -22.3 dB, worst 117.85 (original 117.85) at 0.23 cycle rates, rate 96000 cycle 400 x4.0 407.090 Hz
+  REVISED cycle 700: 35 of 60 within 1 cent, 0 ERROR; worst -1199.938 (original -1199.938) at rate 22050 cycle 700 x2.0 56.256 Hz; median side line -38.4 dB, worst 106.76 (original 106.76) at -0.45 cycle rates, rate 22050 cycle 700 x2.0 56.256 Hz
+  REVISED cycle 1000: 46 of 60 within 1 cent, 0 ERROR; worst -386.184 (original -386.184) at rate 192000 cycle 1000 x1.25 60.143 Hz; median side line -47.2 dB, worst 103.94 (original 103.94) at -0.28 cycle rates, rate 44100 cycle 1000 x4.0 134.353 Hz
+  REVISED cycle 1400: 42 of 60 within 1 cent, 0 ERROR; worst -452.513 (original -452.513) at rate 22050 cycle 1400 x4.0 60.577 Hz; median side line -47.5 dB, worst 81.61 (original 81.61) at 0.25 cycle rates, rate 44100 cycle 1400 x2.0 110.457 Hz
+  REVISED cycle 2000: 47 of 60 within 1 cent, 1 ERROR; worst 195.189 (original 195.189) at rate 192000 cycle 2000 x0.25 61.248 Hz; median side line -52.3 dB, worst 67.39 (original 67.39) at -0.29 cycle rates, rate 22050 cycle 2000 x0.3737 61.993 Hz
+  HARD cycle 20: 6 of 60 within 1 cent, 0 ERROR; worst 2400.000 (original 2400.000) at rate 192000 cycle 20 x0.25 82.421 Hz; median side line 123.8 dB, worst 161.77 (original 161.77) at -0.34 cycle rates, rate 44100 cycle 20 x4.0 999.493 Hz
+  HARD cycle 50: 6 of 60 within 1 cent, 0 ERROR; worst -2400.000 (original -2400.000) at rate 44100 cycle 50 x4.0 271.410 Hz; median side line 122.2 dB, worst 153.65 (original 153.65) at -0.30 cycle rates, rate 88200 cycle 50 x2.0 523.848 Hz
+  HARD cycle 100: 6 of 60 within 1 cent, 0 ERROR; worst 2400.870 (original 2400.870) at rate 88200 cycle 100 x0.25 57.982 Hz; median side line 114.7 dB, worst 148.76 (original 148.76) at -0.10 cycle rates, rate 88200 cycle 100 x4.0 6526.815 Hz
+  HARD cycle 200: 8 of 60 within 1 cent, 0 ERROR; worst 1704.062 (original 1704.062) at rate 48000 cycle 200 x0.3737 62.449 Hz; median side line 102.3 dB, worst 141.64 (original 141.64) at -0.19 cycle rates, rate 192000 cycle 200 x2.0 82.962 Hz
+  HARD cycle 400: 7 of 60 within 1 cent, 0 ERROR; worst -1200.075 (original -1200.075) at rate 48000 cycle 400 x2.0 104.951 Hz; median side line 85.5 dB, worst 151.17 (original 151.17) at -0.22 cycle rates, rate 44100 cycle 400 x2.0 490.316 Hz
+  HARD cycle 700: 8 of 60 within 1 cent, 0 ERROR; worst 599.370 (original 599.370) at rate 44100 cycle 700 x0.25 73.080 Hz; median side line 45.0 dB, worst 129.14 (original 129.14) at 0.16 cycle rates, rate 192000 cycle 700 x4.0 2506.218 Hz
+  HARD cycle 1000: 8 of 60 within 1 cent, 0 ERROR; worst 386.339 (original 386.339) at rate 48000 cycle 1000 x0.8 63.847 Hz; median side line 37.2 dB, worst 140.19 (original 140.19) at -0.30 cycle rates, rate 22050 cycle 1000 x4.0 782.004 Hz
+  HARD cycle 1400: 8 of 60 within 1 cent, 0 ERROR; worst 181.774 (original 181.774) at rate 22050 cycle 1400 x1.618 63.939 Hz; median side line 43.7 dB, worst 131.19 (original 131.19) at -0.49 cycle rates, rate 22050 cycle 1400 x4.0 3758.596 Hz
+  HARD cycle 2000: 9 of 60 within 1 cent, 0 ERROR; worst -152.658 (original -152.658) at rate 22050 cycle 2000 x0.3737 100.208 Hz; median side line 37.4 dB, worst 117.19 (original 117.19) at -0.27 cycle rates, rate 22050 cycle 2000 x1.25 139.455 Hz
+L1 FAIL: CLASSIC and REVISED, 3209 of 3240 within 1 dB from the second cycle on, 0 without two steady cycles
+  L1 CLASSIC, all ratios: 1607 of 1620 runs pass, 529 of 540 settings
+  L1 CLASSIC, without x1: 1445 of 1458 runs pass, 475 of 486 settings
+  L1 REVISED, all ratios: 1602 of 1620 runs pass, 524 of 540 settings
+  L1 REVISED, without x1: 1440 of 1458 runs pass, 470 of 486 settings
+  L1 HARD, all ratios: 1596 of 1620 runs pass, 521 of 540 settings
+  L1 HARD, without x1: 1434 of 1458 runs pass, 467 of 486 settings
+  CLASSIC 55 to 500 Hz, whole-frame step: 381 of 381; worst 0.0000 dB (original 0.0000), CLASSIC rate 192000 cycle 20 x0.25 408.548 Hz
+  CLASSIC 55 to 500 Hz, step with a fraction: 351 of 351; worst 0.0114 dB (original 0.0114), CLASSIC rate 22050 cycle 50 x4.0 451.859 Hz
+  CLASSIC 500 to 2000 Hz, whole-frame step: 240 of 240; worst 0.0000 dB (original 0.0000), CLASSIC rate 192000 cycle 20 x0.5 749.475 Hz
+  CLASSIC 500 to 2000 Hz, step with a fraction: 180 of 180; worst 0.1825 dB (original 0.1825), CLASSIC rate 22050 cycle 100 x1.0375 1987.315 Hz
+  CLASSIC 2000 to 5000 Hz, whole-frame step: 135 of 135; worst 0.0000 dB (original 0.0000), CLASSIC rate 192000 cycle 20 x0.25 2730.256 Hz
+  CLASSIC 2000 to 5000 Hz, step with a fraction: 133 of 134; worst 1.1273 dB (original 1.1273), CLASSIC rate 22050 cycle 50 x2.0 4467.289 Hz
+  CLASSIC 5000 to 10000 Hz, whole-frame step: 111 of 111; worst 0.0000 dB (original 0.0000), CLASSIC rate 192000 cycle 50 x0.25 5981.136 Hz
+  CLASSIC 5000 to 10000 Hz, step with a fraction: 76 of 88; worst 4.9484 dB (original 4.9484), CLASSIC rate 22050 cycle 50 x0.8 8194.266 Hz
+  REVISED 55 to 500 Hz, whole-frame step: 355 of 355; worst 0.6894 dB (original 0.6894), REVISED rate 88200 cycle 1000 x0.5 163.025 Hz
+  REVISED 55 to 500 Hz, step with a fraction: 333 of 333; worst 0.6018 dB (original 0.6018), REVISED rate 96000 cycle 400 x1.25 340.955 Hz
+  REVISED 500 to 2000 Hz, whole-frame step: 215 of 215; worst 0.7089 dB (original 0.7089), REVISED rate 48000 cycle 200 x2.0 723.514 Hz
+  REVISED 500 to 2000 Hz, step with a fraction: 196 of 196; worst 0.6883 dB (original 0.6883), REVISED rate 48000 cycle 100 x0.8 1085.261 Hz
+  REVISED 2000 to 5000 Hz, whole-frame step: 158 of 158; worst 0.5160 dB (original 0.5160), REVISED rate 44100 cycle 50 x0.25 4260.628 Hz
+  REVISED 2000 to 5000 Hz, step with a fraction: 133 of 137; worst 1.4364 dB (original 1.4364), REVISED rate 22050 cycle 400 x1.618 4445.771 Hz
+  REVISED 5000 to 10000 Hz, whole-frame step: 139 of 139; worst 0.8261 dB (original 0.8261), REVISED rate 44100 cycle 20 x1.25 7420.074 Hz
+  REVISED 5000 to 10000 Hz, step with a fraction: 73 of 87; worst 6.5385 dB (original 6.5385), REVISED rate 22050 cycle 50 x1.618 8698.341 Hz
+  HARD 55 to 500 Hz, whole-frame step: 406 of 406; worst 0.0000 dB (original 0.0000), HARD rate 192000 cycle 20 x0.25 82.421 Hz
+  HARD 55 to 500 Hz, step with a fraction: 334 of 334; worst 0.0145 dB (original 0.0145), HARD rate 22050 cycle 20 x0.8 406.018 Hz
+  HARD 500 to 2000 Hz, whole-frame step: 209 of 209; worst 0.0000 dB (original 0.0000), HARD rate 192000 cycle 20 x0.5 1059.883 Hz
+  HARD 500 to 2000 Hz, step with a fraction: 203 of 203; worst 0.2220 dB (original 0.2220), HARD rate 22050 cycle 20 x1.0375 1645.560 Hz
+  HARD 2000 to 5000 Hz, whole-frame step: 143 of 143; worst 0.0000 dB (original 0.0000), HARD rate 192000 cycle 20 x0.25 2032.553 Hz
+  HARD 2000 to 5000 Hz, step with a fraction: 124 of 130; worst 1.6369 dB (original 1.6369), HARD rate 22050 cycle 700 x1.0375 4462.453 Hz
+  HARD 5000 to 10000 Hz, whole-frame step: 109 of 109; worst 0.0000 dB (original 0.0000), HARD rate 192000 cycle 50 x0.5 9712.017 Hz
+  HARD 5000 to 10000 Hz, step with a fraction: 68 of 86; worst 6.6705 dB (original 6.6705), HARD rate 22050 cycle 100 x0.8 7638.786 Hz
+    over 1 dB: CLASSIC rate 22050 cycle 20 x0.8 8086.770 Hz 2.1242 original 2.1242
+    over 1 dB: CLASSIC rate 22050 cycle 50 x0.8 8194.266 Hz 4.9484 original 4.9484
+    over 1 dB: CLASSIC rate 22050 cycle 50 x2.0 4467.289 Hz 1.1273 original 1.1273
+    over 1 dB: CLASSIC rate 22050 cycle 50 x2.0 8178.181 Hz 3.2505 original 3.2505
+    over 1 dB: CLASSIC rate 22050 cycle 100 x1.0375 5387.592 Hz 1.4466 original 1.4466
+    over 1 dB: CLASSIC rate 22050 cycle 200 x1.618 8279.793 Hz 4.1497 original 4.1497
+    over 1 dB: CLASSIC rate 22050 cycle 400 x1.618 8306.504 Hz 4.0367 original 4.0367
+    over 1 dB: CLASSIC rate 22050 cycle 700 x0.8 7581.330 Hz 2.0342 original 2.0342
+    over 1 dB: CLASSIC rate 22050 cycle 700 x0.8 5112.129 Hz 1.1401 original 1.1401
+    over 1 dB: CLASSIC rate 22050 cycle 700 x1.618 5548.443 Hz 2.1860 original 2.1860
+    over 1 dB: CLASSIC rate 22050 cycle 700 x4.0 7881.257 Hz 2.3945 original 2.3945
+    over 1 dB: CLASSIC rate 44100 cycle 20 x1.0375 8563.073 Hz 1.0067 original 1.0067
+    over 1 dB: CLASSIC rate 48000 cycle 2000 x0.8 9473.176 Hz 1.1949 original 1.1949
+    over 1 dB: REVISED rate 22050 cycle 20 x0.3737 6508.833 Hz 2.6563 original 2.6563
+    over 1 dB: REVISED rate 22050 cycle 20 x0.3737 3365.844 Hz 1.0611 original 1.0611
+    over 1 dB: REVISED rate 22050 cycle 20 x0.8 8019.260 Hz 5.0101 original 5.0101
+    over 1 dB: REVISED rate 22050 cycle 20 x1.618 5873.475 Hz 1.6673 original 1.6673
+    over 1 dB: REVISED rate 22050 cycle 50 x1.618 8698.341 Hz 6.5385 original 6.5385
+    over 1 dB: REVISED rate 22050 cycle 50 x4.0 3991.652 Hz 1.0813 original 1.0813
+    over 1 dB: REVISED rate 22050 cycle 50 x4.0 6101.010 Hz 2.3003 original 2.3003
+    over 1 dB: REVISED rate 22050 cycle 200 x1.0375 6740.155 Hz 3.6867 original 3.6867
+    over 1 dB: REVISED rate 22050 cycle 200 x1.618 6110.654 Hz 1.9412 original 1.9412
+    over 1 dB: REVISED rate 22050 cycle 400 x1.618 4445.771 Hz 1.4364 original 1.4364
+    over 1 dB: REVISED rate 22050 cycle 700 x0.3737 7529.523 Hz 4.1041 original 4.1041
+    over 1 dB: REVISED rate 22050 cycle 700 x0.8 3950.666 Hz 1.0161 original 1.0161
+    over 1 dB: REVISED rate 22050 cycle 1400 x1.0375 6410.922 Hz 2.7797 original 2.7797
+    over 1 dB: REVISED rate 22050 cycle 2000 x0.3737 8466.665 Hz 1.2798 original 1.2798
+    over 1 dB: REVISED rate 48000 cycle 20 x1.25 6483.295 Hz 1.2926 original 1.2926
+    over 1 dB: REVISED rate 48000 cycle 200 x1.25 9561.809 Hz 1.4073 original 1.4073
+    over 1 dB: REVISED rate 48000 cycle 400 x1.0375 9089.039 Hz 1.1079 original 1.1079
+    over 1 dB: REVISED rate 48000 cycle 2000 x1.25 8732.303 Hz 1.1620 original 1.1620
+L2 PASS: first to second cycle, 4860 of 4860 not worse than the original by over 0.001 dB; greatest difference 0.000010 dB, at 16 bit 0.000050
+  CLASSIC: worst loss -6.15137 dB (original -6.15137), CLASSIC rate 22050 cycle 50 x2.0 8178.181 Hz; over 1 dB either way: 687 of 1620
+  REVISED: worst loss -6.86616 dB (original -6.86616), REVISED rate 22050 cycle 50 x1.618 8698.341 Hz; over 1 dB either way: 27 of 1620
+  HARD: worst loss -6.67050 dB (original -6.67050), HARD rate 22050 cycle 100 x0.8 7638.786 Hz; over 1 dB either way: 25 of 1620
+L3 FAIL: over 1 LSB at 16 bit from the original: 2 of 6120 runs; first cycle not the source bit for bit: 0
+    over 1 LSB: {'mode': 'REVISED', 'cycle': '2000', 'ratio': '1.0375', 'period': '100', 'frames_in': '22000', 'frames_out': '22825', 'seam_step': '0.000', 'seam_step_original': '0.000', 'silence_before_seam': '0', 'lsb': '16378'}
+    over 1 LSB: {'mode': 'REVISED', 'cycle': '2000', 'ratio': '1.618', 'period': '45', 'frames_in': '22050', 'frames_out': '35677', 'seam_step': '0.000', 'seam_step_original': '0.000', 'silence_before_seam': '540', 'lsb': '16342'}
+P4 short samples: 900, refused (no frames) 0
+  joined: 338; within 1 cent 290, not 0, not measurable 48 (TOO_SHORT 45, UNSURE 3); worst 0.00616 cents
+  one cycle: 562; within 1 cent 378, not 0, not measurable 184 (TOO_SHORT 136, UNSURE 48); worst 0.01473 cents
+  steady level, CLASSIC and REVISED: 134 of 138 within 1 dB; first pair worse than the original by over 0.001 dB: 0 of 236, worst loss -5.30432 dB
+    over 1 dB: CLASSIC rate 22050 cycle 66 x0.4862 8562.047 Hz 2.9263
+    over 1 dB: REVISED rate 22050 cycle 198 x1.6307 3962.608 Hz 1.0154
+    over 1 dB: REVISED rate 22050 cycle 194 x0.4037 7731.889 Hz 3.2283
+    over 1 dB: REVISED rate 22050 cycle 22 x1.684 6113.919 Hz 2.8967
+T1 tail (reported): 1350 runs; the same as the original's: 1350; begins earlier than the rule's bound: 0; at ratios of 1 or less with missing sound: 0
+  CLASSIC cycle 400 x1.0375: affected over the last 0.6 ms at most; silence up to 0.2 ms in up to 1 gaps, longest 0.2 ms; output ends in silence 7 of 9
+  CLASSIC cycle 400 x1.25: affected over the last 3.5 ms at most; silence up to 1.7 ms in up to 2 gaps, longest 1.7 ms; output ends in silence 9 of 9
+  CLASSIC cycle 400 x1.618: affected over the last 8.8 ms at most; silence up to 3.3 ms in up to 2 gaps, longest 3.3 ms; output ends in silence 9 of 9
+  CLASSIC cycle 400 x2.0: affected over the last 14.8 ms at most; silence up to 4.5 ms in up to 2 gaps, longest 4.4 ms; output ends in silence 9 of 9
+  CLASSIC cycle 400 x4.0: affected over the last 44.5 ms at most; silence up to 13.6 ms in up to 4 gaps, longest 6.6 ms; output ends in silence 9 of 9
+  CLASSIC cycle 1000 x1.0375: affected over the last 1.1 ms at most; silence up to 0.6 ms in up to 2 gaps, longest 0.6 ms; output ends in silence 7 of 9
+  CLASSIC cycle 1000 x1.25: affected over the last 8.0 ms at most; silence up to 3.5 ms in up to 1 gaps, longest 3.5 ms; output ends in silence 9 of 9
+  CLASSIC cycle 1000 x1.618: affected over the last 22.3 ms at most; silence up to 8.6 ms in up to 2 gaps, longest 8.6 ms; output ends in silence 9 of 9
+  CLASSIC cycle 1000 x2.0: affected over the last 34.1 ms at most; silence up to 11.3 ms in up to 2 gaps, longest 11.2 ms; output ends in silence 9 of 9
+  CLASSIC cycle 1000 x4.0: affected over the last 102.4 ms at most; silence up to 34.0 ms in up to 4 gaps, longest 16.9 ms; output ends in silence 9 of 9
+  CLASSIC cycle 2000 x1.0375: affected over the last 1.9 ms at most; silence up to 1.5 ms in up to 2 gaps, longest 1.5 ms; output ends in silence 7 of 9
+  CLASSIC cycle 2000 x1.25: affected over the last 16.9 ms at most; silence up to 7.8 ms in up to 1 gaps, longest 7.8 ms; output ends in silence 9 of 9
+  CLASSIC cycle 2000 x1.618: affected over the last 46.0 ms at most; silence up to 13.7 ms in up to 2 gaps, longest 13.7 ms; output ends in silence 9 of 9
+  CLASSIC cycle 2000 x2.0: affected over the last 67.5 ms at most; silence up to 22.7 ms in up to 2 gaps, longest 22.2 ms; output ends in silence 9 of 9
+  CLASSIC cycle 2000 x4.0: affected over the last 202.5 ms at most; silence up to 68.0 ms in up to 4 gaps, longest 32.4 ms; output ends in silence 9 of 9
+  REVISED cycle 400 x1.0375: affected over the last 0.0 ms at most; silence up to 0.0 ms in up to 0 gaps, longest 0.0 ms; output ends in silence 0 of 9
+  REVISED cycle 400 x1.25: affected over the last 2.3 ms at most; silence up to 1.2 ms in up to 1 gaps, longest 1.2 ms; output ends in silence 9 of 9
+  REVISED cycle 400 x1.618: affected over the last 6.3 ms at most; silence up to 2.9 ms in up to 2 gaps, longest 2.9 ms; output ends in silence 9 of 9
+  REVISED cycle 400 x2.0: affected over the last 9.9 ms at most; silence up to 3.9 ms in up to 2 gaps, longest 3.9 ms; output ends in silence 6 of 9
+  REVISED cycle 400 x4.0: affected over the last 32.0 ms at most; silence up to 11.8 ms in up to 4 gaps, longest 6.2 ms; output ends in silence 9 of 9
+  REVISED cycle 1000 x1.0375: affected over the last 0.0 ms at most; silence up to 0.0 ms in up to 0 gaps, longest 0.0 ms; output ends in silence 0 of 9
+  REVISED cycle 1000 x1.25: affected over the last 4.8 ms at most; silence up to 2.5 ms in up to 1 gaps, longest 2.5 ms; output ends in silence 9 of 9
+  REVISED cycle 1000 x1.618: affected over the last 16.1 ms at most; silence up to 7.5 ms in up to 2 gaps, longest 7.5 ms; output ends in silence 9 of 9
+  REVISED cycle 1000 x2.0: affected over the last 26.4 ms at most; silence up to 10.1 ms in up to 2 gaps, longest 10.1 ms; output ends in silence 8 of 9
+  REVISED cycle 1000 x4.0: affected over the last 82.3 ms at most; silence up to 30.2 ms in up to 4 gaps, longest 15.7 ms; output ends in silence 8 of 9
+  REVISED cycle 2000 x1.0375: affected over the last 1.9 ms at most; silence up to 1.9 ms in up to 1 gaps, longest 1.9 ms; output ends in silence 3 of 9
+  REVISED cycle 2000 x1.25: affected over the last 12.5 ms at most; silence up to 5.7 ms in up to 1 gaps, longest 5.7 ms; output ends in silence 9 of 9
+  REVISED cycle 2000 x1.618: affected over the last 31.0 ms at most; silence up to 11.4 ms in up to 2 gaps, longest 11.4 ms; output ends in silence 9 of 9
+  REVISED cycle 2000 x2.0: affected over the last 53.1 ms at most; silence up to 19.9 ms in up to 2 gaps, longest 19.9 ms; output ends in silence 9 of 9
+  REVISED cycle 2000 x4.0: affected over the last 166.2 ms at most; silence up to 60.7 ms in up to 4 gaps, longest 30.2 ms; output ends in silence 9 of 9
+  HARD cycle 400 x1.0375: affected over the last 0.3 ms at most; silence up to 0.2 ms in up to 1 gaps, longest 0.2 ms; output ends in silence 7 of 9
+  HARD cycle 400 x1.25: affected over the last 2.2 ms at most; silence up to 1.7 ms in up to 2 gaps, longest 1.7 ms; output ends in silence 9 of 9
+  HARD cycle 400 x1.618: affected over the last 5.3 ms at most; silence up to 3.3 ms in up to 2 gaps, longest 3.3 ms; output ends in silence 9 of 9
+  HARD cycle 400 x2.0: affected over the last 8.5 ms at most; silence up to 4.5 ms in up to 2 gaps, longest 4.4 ms; output ends in silence 9 of 9
+  HARD cycle 400 x4.0: affected over the last 25.6 ms at most; silence up to 13.6 ms in up to 4 gaps, longest 6.6 ms; output ends in silence 9 of 9
+  HARD cycle 1000 x1.0375: affected over the last 0.8 ms at most; silence up to 0.6 ms in up to 2 gaps, longest 0.6 ms; output ends in silence 7 of 9
+  HARD cycle 1000 x1.25: affected over the last 3.5 ms at most; silence up to 3.5 ms in up to 1 gaps, longest 3.5 ms; output ends in silence 9 of 9
+  HARD cycle 1000 x1.618: affected over the last 13.7 ms at most; silence up to 8.6 ms in up to 2 gaps, longest 8.6 ms; output ends in silence 9 of 9
+  HARD cycle 1000 x2.0: affected over the last 22.2 ms at most; silence up to 11.3 ms in up to 2 gaps, longest 11.2 ms; output ends in silence 9 of 9
+  HARD cycle 1000 x4.0: affected over the last 66.5 ms at most; silence up to 34.0 ms in up to 4 gaps, longest 16.9 ms; output ends in silence 9 of 9
+  HARD cycle 2000 x1.0375: affected over the last 1.6 ms at most; silence up to 1.5 ms in up to 2 gaps, longest 1.5 ms; output ends in silence 7 of 9
+  HARD cycle 2000 x1.25: affected over the last 7.8 ms at most; silence up to 7.8 ms in up to 1 gaps, longest 7.8 ms; output ends in silence 9 of 9
+  HARD cycle 2000 x1.618: affected over the last 25.9 ms at most; silence up to 13.7 ms in up to 2 gaps, longest 13.7 ms; output ends in silence 9 of 9
+  HARD cycle 2000 x2.0: affected over the last 44.8 ms at most; silence up to 22.7 ms in up to 2 gaps, longest 22.2 ms; output ends in silence 9 of 9
+  HARD cycle 2000 x4.0: affected over the last 134.5 ms at most; silence up to 68.0 ms in up to 4 gaps, longest 32.4 ms; output ends in silence 9 of 9
+  below x1: the source's last frames are never played in 536 of 540; most 128.8 ms (REVISED cycle 2000 x0.25)
+T2 loop of the whole output (reported): step at the seam as a share of the source's greatest step; silence before it
+  CLASSIC below x1: seam no greater than the source's own step in 13 of 48, worst 67.698 (original 67.698); silence right before it in 0, up to 0.0 ms
+  CLASSIC x1: seam no greater than the source's own step in 12 of 12, worst 1.0 (original 1.0); silence right before it in 0, up to 0.0 ms
+  CLASSIC above x1: seam no greater than the source's own step in 60 of 60, worst 0.368 (original 0.368); silence right before it in 58, up to 34.0 ms
+  REVISED below x1: seam no greater than the source's own step in 18 of 48, worst 70.184 (original 70.184); silence right before it in 0, up to 0.0 ms
+  REVISED x1: seam no greater than the source's own step in 12 of 12, worst 1.0 (original 1.0); silence right before it in 0, up to 0.0 ms
+  REVISED above x1: seam no greater than the source's own step in 56 of 60, worst 7.759 (original 7.759); silence right before it in 44, up to 31.7 ms
+  HARD below x1: seam no greater than the source's own step in 13 of 48, worst 67.698 (original 67.698); silence right before it in 0, up to 0.0 ms
+  HARD x1: seam no greater than the source's own step in 12 of 12, worst 1.0 (original 1.0); silence right before it in 0, up to 0.0 ms
+  HARD above x1: seam no greater than the source's own step in 60 of 60, worst 1.0 (original 1.0); silence right before it in 58, up to 34.0 ms
+T3 halves: 523 exact halves; ours one frame shorter 262, same length 261, other 0; the frames both have are equal: 521 of 521; refused 2
+  x0.25: 50 halves among 1 to 201 frames, 25 shorter; not a half in double arithmetic: 0
+  x0.5: 101 halves among 1 to 201 frames, 51 shorter; not a half in double arithmetic: 0
+  x0.75: 50 halves among 1 to 201 frames, 25 shorter; not a half in double arithmetic: 0
+  x1.25: 50 halves among 1 to 201 frames, 25 shorter; not a half in double arithmetic: 0
+  x1.5: 101 halves among 1 to 201 frames, 50 shorter; not a half in double arithmetic: 0
+  x1.7: 20 halves among 1 to 201 frames, 10 shorter; not a half in double arithmetic: 0
+  x2.5: 101 halves among 1 to 201 frames, 51 shorter; not a half in double arithmetic: 0
+  x3.75: 50 halves among 1 to 201 frames, 25 shorter; not a half in double arithmetic: 0

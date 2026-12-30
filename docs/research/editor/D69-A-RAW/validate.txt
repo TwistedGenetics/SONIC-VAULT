@@ -1,0 +1,4 @@
+1476 cases, 1476 measurable; the others: 
+worst error of a measurable case, cents: -0.00816 {'kind': 'own phases', 'mode': 'CLASSIC', 'rate': 22050, 'cycle': 20, 'ratio': 0.25, 'hz': '116.913', 'known': 0.9, 'cents': '0.89184', 'error': '-0.00816', 'three_se': '0.01862', 'status': 'OK', 'second_error': '-0.00816'}
+measurable cases on the wrong side of 1 cent: 0
+ESTIMATOR PASS

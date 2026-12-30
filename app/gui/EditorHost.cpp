@@ -986,6 +986,17 @@ void EditorHost::takeSavedState()
     if (const auto own = ownInLibrary(); own.state != editor::InLibrary::State::unreadable) doc->controller().session().savedRecipeIs (own.recipeHash);
 }
 
+void EditorHost::followLibrary()
+{
+    if (! doc->virtualSample() || ownInLibrary().state != editor::InLibrary::State::otherMarkers) return;
+    const auto& session = doc->controller().session();
+    const auto stored = virt::sliceMarkers (model.database(), doc->virtualSample()->id);
+    if (! stored || session.slicesModified()) return;
+    for (const auto& m : session.sliceMarkers())
+        if (std::none_of (stored->begin(), stored->end(), [&] (const auto& k) { return k.startFrame == m.frame; })) return;       // held here only: that is asked about
+    refreshSliceLinks();
+}
+
 void EditorHost::holdEdit()
 {
     takeSavedState();
@@ -1680,6 +1691,7 @@ void EditorHost::closeButtonPressed()
 
 void EditorHost::askToSave (std::function<void (bool)> then)
 {
+    followLibrary();
     if (! unsaved()) { then (true); return; }
     if (onlyUndone()) { holdEdit(); then (true); return; }       // the question about undone slices follows (closing: askAboutUndone)
     juce::Component::SafePointer<EditorHost> safe (this);
@@ -1706,7 +1718,7 @@ namespace { void askBeforeRedoIsLost (AppModel&, const std::set<std::int64_t>& a
 void EditorHost::confirmQuit (std::vector<juce::Component::SafePointer<EditorHost>> editors, std::function<void (bool)> done, AppModel* quitting)
 {
     std::vector<std::pair<juce::Component::SafePointer<EditorHost>, bool>> all;
-    for (auto& e : editors) all.emplace_back (e, false);
+    for (auto& e : editors) { if (e != nullptr) e->followLibrary(); all.emplace_back (e, false); }
     if (quitting != nullptr)
         done = [quitting, editors, done] (bool proceed)
         {

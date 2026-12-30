@@ -1029,8 +1029,8 @@ style; **no emulation of any hardware is claimed** (D-41). That file's fourth mo
 - All channels share the joins. Only +, −, ×, ÷, √ and rounding are used, so the bytes do not depend on the platform.
 - **T = 1 exactly**: the renderer does not run the stage; the audio stays bit for bit.
 - **Named characteristics (V3):** the cycle rate fs / C is heard as a tone; hits repeat (T > 1) or are skipped (T < 1); Classic's long
-  cross-fades comb; Hard clicks at joins. At T > 1 the last cycles, about C · (T − 1) frames, run past the end of the source, so they hold
-  parts of silence. A steady tone keeps its pitch inside each cycle, but the cycles' phases jump (see A4 in [D67-A.md](D67-A.md)).
+  cross-fades comb; Hard clicks at joins. At T > 1 the last cycles run past the end of the source, so they hold parts of silence: at most
+  (C + F + R)(T − 1) + R frames before the end, R being Revised's search range (measured in D-69, [D69-A.md](D69-A.md)). The pitch of the whole is not guaranteed. A steady tone keeps its pitch inside each cycle, but the cycles' phases jump (see A4 in [D67-A.md](D67-A.md)).
 - **Refused, with the reason:** `transparent` (also when `algorithm` is absent), `akaizer`, `cycle_freq` other than 0, no `cycle_length`,
   T outside 0.25 to 4, an output of no frames.
 - Criteria: V1 to V6 ([S5-CRITERIA.md](S5-CRITERIA.md)) and A1 to A9 ([package D-66](https://github.com/TwistedGenetics/SONIC-VAULT/blob/develop/docs/parallel/package-d66/README.md)).

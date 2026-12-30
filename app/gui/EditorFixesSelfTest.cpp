@@ -589,6 +589,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
                 const auto shown = win().getLocalArea (&win().timeBody(), win().timeBody().getLocalBounds());
                 check (host->document().controller().session().recipeHash() == kept && win().getLocalBounds().contains (shown) && win().timeBody().getParentComponent()->getLocalBounds().contains (win().timeBody().getBounds()),
                        "akai: and all of its boxes are in view when it is switched on");
+                check (shownIn ("time-note") == "Pitch can change", "akai: the module says in view that the pitch can change");
                 snapshot (size.first == 1512 ? "akai-1512.png" : "akai-smallest.png");
             }
             win().setSize (was.getWidth(), was.getHeight());

@@ -22,8 +22,8 @@ const std::string kStretch = "Transparent time stretching (stage 5b) is refused 
                              "(S5-CRITERIA.md T1-T11): the current instrument fails the 4.0 dB guard at all four ratios "
                              "(log-spectral distance 5.14 to 8.50 dB, S5-EVALUATION-PLAN.md). Percussive and tonal are presets "
                              "proposed for recipe 1.1 (P-9); recipe 1.0 cannot store them yet.";
-const std::string kAkai = "Classic Akai style: the sound is read in short cycles that repeat or are skipped, as 1990s samplers did it. The cycles are "
-                          "heard; that is the style. No machine is emulated.";
+const std::string kAkai = "Classic Akai style: a character effect. The sound is read in short cycles that repeat or are skipped. The cycles are "
+                          "heard, and the pitch can change. No machine is emulated.";
 const std::string kAkaizer = "This recipe asks for the akaizer stretch. It is not implemented: its licence is not cleared (S5-LICENCES.md).";
 const std::string kTimeRepitch = "A tempo change by speed in stage 5b is not implemented in renderer 0.3.0; "
                                  "5a Repitch changes the speed.";
@@ -3212,7 +3212,7 @@ void EditorWindowA::buildTime()
     auto set = [this] (const std::string& what, double v) { emit ({ "time-set", 0, 0, what + " " + num (v) }); };
     static const char* const names[] = { "Classic", "Revised", "Hard" };
     static const char* const tips[] = { "Each cycle fades into the next over two thirds of its length.",
-                                        "Each cycle starts where its wave fits the last one best: the joins are heard least.",
+                                        "Each cycle starts, within a twentieth of its length, where its wave fits the last one best. Steady tones are often smoother.",
                                         "The cycles are put end to end: every join can click." };
     float y = 8;
     for (int i = 0; i < 3; ++i)
@@ -3279,7 +3279,7 @@ void EditorWindowA::buildTime()
         };
         l.what = "a length (\xc3\x97" "0.25 to \xc3\x97" "4, or in %)";
         l.commit = [set] (double v) { set ("ratio", v); };
-        l.tooltip = "The new length, \xc3\x97" "0.25 to \xc3\x97" "4 of the old one: drag, or click to type.";
+        l.tooltip = "The new length, \xc3\x97" "0.25 to \xc3\x97" "4 of the old one: drag, or click to type. Above \xc3\x97" "1 the end can have gaps.";
         cells.push_back (std::move (l));
         auto c = box ("time-cycle", "Cycle", (double) model.akaiCycle, 1);
         c.format = [] (double v) { return fmtInt ((std::int64_t) std::llround (v)); };
@@ -3293,7 +3293,7 @@ void EditorWindowA::buildTime()
         };
         c.what = "a cycle length (20 to 2,000 samples)";
         c.commit = [set] (double v) { set ("cycle", v); };
-        c.tooltip = "The length of a cycle, 20 to 2,000 samples at 44.1 kHz: short is metallic, long repeats whole hits. Drag, or click to type.";
+        c.tooltip = "The length of a cycle, 20 to 2,000 samples at 44.1 kHz. Very short cycles also move the pitch, bass first. Drag, or click to type.";
         cells.push_back (std::move (c));
     }
     y += 55.5f + 7;
@@ -3302,8 +3302,15 @@ void EditorWindowA::buildTime()
     s.id = "time-seconds";
     s.selected = true;
     s.text = fixed (model.secondsBefore, 3) + " s \xe2\x86\x92 " + fixed (model.secondsAfter, 3) + " s";
-    s.bounds = { x0, y, right - x0, 21 };
+    const float half = measureText (s.text, 15, Weight::bold) + 12;
+    s.bounds = { x0, y, half, 21 };
     cells.push_back (std::move (s));
+    Cell n;                                                          // Review 09: the limit is said where it applies, not only on hover
+    n.type = Cell::Type::label;
+    n.id = "time-note";
+    n.text = "Pitch can change";
+    n.bounds = { x0 + half, y, right - x0 - half, 21 };
+    cells.push_back (std::move (n));
     timeControls.setCells (std::move (cells), Theme::colours().amber, false);
 }
 
