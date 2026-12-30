@@ -2,6 +2,8 @@
 // Break to tempo by slices, method tg.slicefit/1 (docs/research/editor/SLICEFIT-SPEC.md, ADR-0041): every slice keeps its
 // sound and pitch and moves to its place at the new tempo. A slot shorter than the slice cuts it with a 3 ms fade; a longer
 // one is left silent (tail gap) or filled with the slice's end, backwards and forwards, falling in level (tail repeat).
+// Method tg.slicefit/2 (SLICEFIT2-SPEC.md) differs only where a slot is longer than its slice: the last 15 ms of the slice's sound fade out before
+// the silence, and the repeated tail turns by a 15 ms cross-fade and falls faster. Version 1 stays as it was, frame for frame.
 // The start of a slice is never changed. All positions depend on the points, the ratio and the rate only.
 //
 // Offline, whole buffer; not for the audio thread. Everything is checked before the first output frame: a refusal or a
@@ -13,6 +15,7 @@
 namespace sv::dsp {
 
 inline constexpr const char* sliceFitMethod = "tg.slicefit/1";
+inline constexpr const char* sliceFitMethod2 = "tg.slicefit/2";
 inline constexpr std::int64_t sliceFitMaxSlices = 4096;
 inline constexpr double sliceFitMinRatio = 0.5, sliceFitMaxRatio = 2.0;
 
@@ -25,6 +28,7 @@ struct SliceFitRequest
     double ratio = 1;                         // output length / input length
     std::vector<std::int64_t> starts;         // slice starts from the region start: 0 first, strictly ascending, < frames
     SliceTail tail = SliceTail::gap;
+    int version = 1;                          // of the method: 1 or 2
 };
 
 /** What happens to one slice. All frames; ends exclusive. */
@@ -35,7 +39,8 @@ struct SliceFitSlice
     std::int64_t copied = 0;                  // frames copied from the source at the start of the slot, before any fade gain
     std::int64_t fade = 0;                    // length of the fade-out
     std::int64_t sounding = 0;                // frames of the slot up to the end of the fade (or of the copy); silence after them
-    std::int64_t leg = 0;                     // L of the repeated tail; 0 = no tail
+    std::int64_t leg = 0;                     // the repeated tail: L of version 1, T of version 2; 0 = no tail
+    std::int64_t cross = 0;                   // version 2: X of the turns. The slice is untouched up to material - cross
 };
 
 struct SliceFitPlan
@@ -47,6 +52,8 @@ struct SliceFitPlan
 
 /** F: round-half-even (rate x 3 / 1000), in integers. */
 std::int64_t sliceFitFadeFrames (std::int64_t sampleRate);
+/** X of version 2: round-half-even (rate x 15 / 1000), in integers. */
+std::int64_t sliceFitTailFadeFrames (std::int64_t sampleRate);
 /** round-half-even (frames x ratio): the position of a slice start, and the output length. */
 std::int64_t sliceFitPosition (std::int64_t frames, double ratio);
 

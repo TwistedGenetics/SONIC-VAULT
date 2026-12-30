@@ -1,4 +1,5 @@
 #include "sv/dsp/SliceFit.h"
+#include "sv/dsp/DetMath.h"
 #include "sv/dsp/Fades.h"
 #include <algorithm>
 #include <cmath>
@@ -33,12 +34,30 @@ void fadeOut (double* s, std::int64_t end, std::int64_t fade)
     s[end - 1] = 0.0;
 }
 
-void render (const SliceFitSlice& c, const double* in, double* out)
+// Version 2, section 3 of SLICEFIT2-SPEC.md: legs of T frames, backwards and forwards, each cross-faded over X frames into the one before; the first into the slice itself
+void turnTail (const SliceFitSlice& c, const double* material, double* slot, double rate)
+{
+    const std::int64_t m = c.material, T = c.leg, X = c.cross, H = m - X;
+    const auto in = [X] (std::int64_t t) { return raised ((double) (t + 1) / (double) (X + 1)); };
+    for (std::int64_t k = H; k < m; ++k) slot[k] *= 1.0 - in (k - H);
+    for (std::int64_t k = m; k < c.slot; ++k) slot[k] = 0.0;
+    std::int64_t q = 0;
+    for (std::int64_t from = H; from < c.slot; from += T - X, ++q)
+        for (std::int64_t t = 0; t < T && from + t < c.slot; ++t)
+        {
+            const double x = material[(q & 1) == 0 ? m - 1 - t : m - T + t];
+            slot[from + t] += x * (t < X ? in (t) : t >= T - X ? 1.0 - in (t - (T - X)) : 1.0);
+        }
+    for (std::int64_t k = H; k < c.slot; ++k) slot[k] *= det::exp (-46.0517018598809136804 * ((double) (k - H) / rate));   // 20 ln 10: 0.4 dB a millisecond
+}
+
+void render (const SliceFitSlice& c, const double* in, double* out, double rate)
 {
     const double* material = in + c.source;
     double* slot = out + c.output;             // silent already
     std::copy_n (material, c.copied, slot);
-    if (c.leg > 0)
+    if (c.cross > 0) turnTail (c, material, slot, rate);
+    else if (c.leg > 0)
     {
         const std::int64_t m = c.material, L = c.leg;
         double level = 1.0;                    // 2^-q
@@ -57,12 +76,15 @@ void render (const SliceFitSlice& c, const double* in, double* out)
 
 std::int64_t sliceFitFadeFrames (std::int64_t rate) { return milliseconds (rate, 3); }
 
+std::int64_t sliceFitTailFadeFrames (std::int64_t rate) { return milliseconds (rate, 15); }
+
 std::int64_t sliceFitPosition (std::int64_t frames, double ratio) { return (std::int64_t) std::nearbyint ((double) frames * ratio); }
 
 Result<SliceFitPlan> planSliceFit (const SliceFitRequest& rq)
 {
     auto refuse = [] (const char* code, std::string why) { return Error { code, std::move (why) }; };
     if (rq.sampleRate < 1000 || rq.sampleRate > 768000) return refuse ("slices_format", "a sample rate of " + n (rq.sampleRate) + " Hz is not supported");
+    if (rq.version != 1 && rq.version != 2) return refuse ("slices_format", "break to tempo by slices has no version " + n (rq.version));
     if (rq.frames < 1 || rq.frames > maxFrames) return refuse ("slices_format", "a region of " + n (rq.frames) + " frames is not supported");
     if (! std::isfinite (rq.ratio) || rq.ratio < sliceFitMinRatio || rq.ratio > sliceFitMaxRatio)
         return refuse ("slices_ratio", "break to tempo by slices works from half to double the length");
@@ -85,7 +107,7 @@ Result<SliceFitPlan> planSliceFit (const SliceFitRequest& rq)
     plan.fadeFrames = sliceFitFadeFrames (rq.sampleRate);
     plan.bypass = rq.ratio == 1.0;
     plan.outputFrames = plan.bypass ? rq.frames : sliceFitPosition (rq.frames, rq.ratio);
-    const std::int64_t F = plan.fadeFrames, tailFrames = milliseconds (rq.sampleRate, 50);
+    const std::int64_t F = plan.fadeFrames, tailFrames = milliseconds (rq.sampleRate, 50), X = sliceFitTailFadeFrames (rq.sampleRate);
     plan.slices.reserve ((std::size_t) count);
     for (std::int64_t i = 0; i < count; ++i)
     {
@@ -109,6 +131,17 @@ Result<SliceFitPlan> planSliceFit (const SliceFitRequest& rq)
         c.copied = std::min (m, d);
         c.sounding = c.copied;
         if (d < m) c.fade = std::min (F, d / 2);
+        else if (d > m && rq.version == 2)
+        {
+            const std::int64_t T = std::min (tailFrames, m / 2);
+            c.fade = std::min (X, m / 2);
+            if (rq.tail == SliceTail::repeat && T >= 2 * X && d - m >= X)
+            {
+                c.leg = T;
+                c.cross = X;
+                c.sounding = d;
+            }
+        }
         else if (d > m)
         {
             const std::int64_t gap = d - m, L = std::min (tailFrames, m / 4) - 1;
@@ -148,7 +181,7 @@ Result<void> applySliceFit (const SliceFitRequest& rq, const std::vector<std::ve
         for (std::size_t i = 0; i < plan->slices.size(); ++i)
         {
             if ((i & 63) == 0 && cancelled != nullptr && cancelled (context)) return Error { "cancelled", "the render was cancelled" };
-            render (plan->slices[i], in[c].data(), result[c].data());
+            render (plan->slices[i], in[c].data(), result[c].data(), (double) rq.sampleRate);
         }
     }
     out = std::move (result);
