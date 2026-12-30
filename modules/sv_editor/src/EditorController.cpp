@@ -120,7 +120,10 @@ std::pair<std::string, std::string> describe (const Effect& e)
     if (std::holds_alternative<SaturationParams> (e.params)) return { "Saturation", std::string (toString (std::get<SaturationParams> (e.params).model)) };
     if (std::holds_alternative<SoftClipParams> (e.params)) return { "Soft clip", fixed (std::get<SoftClipParams> (e.params).ceilingDbfs, 1) + " dBFS" };
     if (const auto* t = std::get_if<TransientParams> (&e.params))
-        return { "Transient shaper", "attack " + fixed (t->attackDb, 1, true) + " dB" + kDot + "sustain " + fixed (t->sustainDb, 1, true) + " dB" };
+    {
+        const auto dB = [] (double v) { return fixed (v, v == std::floor (v) ? 0 : 1, true); };       // short: both fit in the row
+        return { "Transient shaper", "attack " + dB (t->attackDb) + kDot + "sustain " + dB (t->sustainDb) + " dB" };
+    }
     return { std::string (e.type()), {} };
 }
 
