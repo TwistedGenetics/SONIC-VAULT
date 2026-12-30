@@ -1,0 +1,174 @@
+=== open: exit 0
+    Kick plain                                 done     no effects
+    Amen filter                                done     Filter [lowpass 900 Hz · 24 dB/oct] on UNAVAILABLE
+        cannot be played: effect filter (stage 6) is not implemented in renderer 0.3.0
+    Think shaper                               done     Transient shaper [] on UNAVAILABLE
+        cannot be played: effect transient_shaper (stage 6) is not implemented in renderer 0.3.0
+    Reese both                                 done     Filter [bandpass 400 Hz · 12 dB/oct] on UNAVAILABLE; Transient shaper [] on UNAVAILABLE
+        cannot be played: effect filter (stage 6) is not implemented in renderer 0.3.0
+    Kick both off                              done     Filter [highpass 60 Hz · 12 dB/oct] off UNAVAILABLE; Transient shaper [] off UNAVAILABLE
+    Filter then plain                          done     no effects
+    Plain then shaper                          done     Transient shaper [] on UNAVAILABLE
+        cannot be played: effect transient_shaper (stage 6) is not implemented in renderer 0.3.0
+    Funky chopped                              done     Filter [lowpass 2 kHz · 12 dB/oct] on UNAVAILABLE; Transient shaper [] on UNAVAILABLE
+        cannot be played: effect filter (stage 6) is not implemented in renderer 0.3.0
+    Funky chopped S01                          done     Filter [lowpass 2 kHz · 12 dB/oct] on UNAVAILABLE; Transient shaper [] on UNAVAILABLE
+        cannot be played: effect filter (stage 6) is not implemented in renderer 0.3.0
+    Funky chopped S02                          done     Filter [lowpass 2 kHz · 12 dB/oct] on UNAVAILABLE; Transient shaper [] on UNAVAILABLE
+        cannot be played: effect filter (stage 6) is not implemented in renderer 0.3.0
+    Funky chopped S03                          done     Filter [lowpass 2 kHz · 12 dB/oct] on UNAVAILABLE; Transient shaper [] on UNAVAILABLE
+        cannot be played: effect filter (stage 6) is not implemented in renderer 0.3.0
+    Reese to chop                              done     Transient shaper [] on UNAVAILABLE
+        cannot be played: effect transient_shaper (stage 6) is not implemented in renderer 0.3.0
+=== play: exit 0
+    A of Kick plain                            done     
+    A of Amen filter                           REFUSED  effect filter (stage 6) is not implemented in renderer 0.3.0
+    A of Think shaper                          REFUSED  effect transient_shaper (stage 6) is not implemented in renderer 0.3.0
+    A of Reese both                            REFUSED  effect filter (stage 6) is not implemented in renderer 0.3.0; effect transient_shaper (stage 6) is not implemented in renderer 0.3.0
+    A of Kick both off                         done     
+    A of Filter then plain                     done     
+    A of Plain then shaper                     REFUSED  effect transient_shaper (stage 6) is not implemented in renderer 0.3.0
+    A of Funky chopped                         REFUSED  effect filter (stage 6) is not implemented in renderer 0.3.0; effect transient_shaper (stage 6) is not implemented in renderer 0.3.0
+    A of Funky chopped S01                     REFUSED  effect filter (stage 6) is not implemented in renderer 0.3.0; effect transient_shaper (stage 6) is not implemented in renderer 0.3.0
+    A of Funky chopped S02                     REFUSED  effect filter (stage 6) is not implemented in renderer 0.3.0; effect transient_shaper (stage 6) is not implemented in renderer 0.3.0
+    A of Funky chopped S03                     REFUSED  effect filter (stage 6) is not implemented in renderer 0.3.0; effect transient_shaper (stage 6) is not implemented in renderer 0.3.0
+    A of Reese to chop                         REFUSED  effect transient_shaper (stage 6) is not implemented in renderer 0.3.0
+=== save-as-is: exit 0
+    save Kick plain                            done     version 1
+    save Amen filter                           done     version 1
+    save Think shaper                          done     version 1
+    save Reese both                            done     version 1
+    save Kick both off                         done     version 1
+    save Filter then plain                     done     version 2
+    save Plain then shaper                     done     version 2
+    save Funky chopped                         done     version 1
+    save Funky chopped S01                     done     version 1
+    save Funky chopped S02                     done     version 1
+    save Funky chopped S03                     done     version 1
+    save Reese to chop                         done     version 1
+=== gain: exit 0
+    gain -7, save Kick plain                   done     version 2
+    gain -7, save Amen filter                  done     version 2
+    gain -7, save Think shaper                 done     version 2
+    gain -7, save Reese both                   done     version 2
+    gain -7, save Kick both off                done     version 2
+    gain -7, save Filter then plain            done     version 3
+    gain -7, save Plain then shaper            done     version 3
+    gain -7, save Funky chopped                done     version 2
+    gain -7, save Funky chopped S01            done     version 2
+    gain -7, save Funky chopped S02            done     version 2
+    gain -7, save Funky chopped S03            done     version 2
+    gain -7, save Reese to chop                done     version 2
+    changed on purpose: "Kick plain" (level); "Amen filter" (level); "Think shaper" (level); "Reese both" (level); "Kick both off" (level); "Filter then plain" (level); "Plain then shaper" (level); "Funky chopped" (level); "Funky chopped S01" (level); "Funky chopped S02" (level); "Funky chopped S03" (level); "Reese to chop" (level)
+=== crop: exit 0
+    crop, save Kick plain                      done     version 2
+    crop, save Amen filter                     done     version 2
+    crop, save Think shaper                    done     version 2
+    crop, save Reese both                      done     version 2
+    crop, save Kick both off                   done     version 2
+    crop, save Filter then plain               done     version 3
+    crop, save Plain then shaper               done     version 3
+    crop, save Funky chopped                   done     version 2
+    crop, save Funky chopped S01               done     version 2
+    crop, save Funky chopped S02               done     version 2
+    crop, save Funky chopped S03               done     version 2
+    crop, save Reese to chop                   done     version 2
+    changed on purpose: "Kick plain" (region); "Amen filter" (region); "Think shaper" (region); "Reese both" (region); "Kick both off" (region); "Filter then plain" (region); "Plain then shaper" (region); "Funky chopped" (region); "Funky chopped S01" (region); "Funky chopped S02" (region); "Funky chopped S03" (region); "Reese to chop" (region)
+=== pitch: exit 0
+    pitch +12, save Kick plain                 done     version 2
+    pitch +12, save Amen filter                done     version 2
+    pitch +12, save Think shaper               done     version 2
+    pitch +12, save Reese both                 done     version 2
+    pitch +12, save Kick both off              done     version 2
+    pitch +12, save Filter then plain          done     version 3
+    pitch +12, save Plain then shaper          done     version 3
+    pitch +12, save Funky chopped              done     version 2
+    pitch +12, save Funky chopped S01          done     version 2
+    pitch +12, save Funky chopped S02          done     version 2
+    pitch +12, save Funky chopped S03          done     version 2
+    pitch +12, save Reese to chop              done     version 2
+    changed on purpose: "Kick plain" (pitch); "Amen filter" (pitch); "Think shaper" (pitch); "Reese both" (pitch); "Kick both off" (pitch); "Filter then plain" (pitch); "Plain then shaper" (pitch); "Funky chopped" (pitch); "Funky chopped S01" (pitch); "Funky chopped S02" (pitch); "Funky chopped S03" (pitch); "Reese to chop" (pitch)
+=== add-eq: exit 0
+    add an equaliser, save Kick plain          done     version 2
+    add an equaliser, save Amen filter         done     version 2
+    add an equaliser, save Think shaper        done     version 2
+    add an equaliser, save Reese both          done     version 2
+    add an equaliser, save Kick both off       done     version 2
+    add an equaliser, save Filter then plain   done     version 3
+    add an equaliser, save Plain then shaper   done     version 3
+    add an equaliser, save Funky chopped       done     version 2
+    add an equaliser, save Funky chopped S01   done     version 2
+    add an equaliser, save Funky chopped S02   done     version 2
+    add an equaliser, save Funky chopped S03   done     version 2
+    add an equaliser, save Reese to chop       done     version 2
+    changed on purpose: "Kick plain" (effects); "Amen filter" (effects); "Think shaper" (effects); "Reese both" (effects); "Kick both off" (effects); "Filter then plain" (effects); "Plain then shaper" (effects); "Funky chopped" (effects); "Funky chopped S01" (effects); "Funky chopped S02" (effects); "Funky chopped S03" (effects); "Reese to chop" (effects)
+=== off-undo: exit 0
+    first effect off, Undo, save Kick plain    REFUSED  effect : no such effect
+    first effect off, Undo, save Amen filter   done     version 2
+    first effect off, Undo, save Think shaper  done     version 2
+    first effect off, Undo, save Reese both    done     version 2
+    first effect off, Undo, save Kick both off REFUSED  undo : nothing to undo
+    first effect off, Undo, save Filter then plain REFUSED  effect : no such effect
+    first effect off, Undo, save Plain then shaper done     version 3
+    first effect off, Undo, save Funky chopped done     version 2
+    first effect off, Undo, save Funky chopped S01 done     version 2
+    first effect off, Undo, save Funky chopped S02 done     version 2
+    first effect off, Undo, save Funky chopped S03 done     version 2
+    first effect off, Undo, save Reese to chop done     version 2
+    changed on purpose: "Amen filter" (level); "Think shaper" (level); "Reese both" (level); "Plain then shaper" (level); "Funky chopped" (level); "Funky chopped S01" (level); "Funky chopped S02" (level); "Funky chopped S03" (level); "Reese to chop" (level)
+=== on: exit 0
+    first effect on, save Kick plain           REFUSED  effect : no such effect
+    first effect on, save Amen filter          REFUSED  effect : effect filter (stage 6) is not implemented in renderer 0.3.0
+    first effect on, save Think shaper         REFUSED  effect : effect transient_shaper (stage 6) is not implemented in renderer 0.3.0
+    first effect on, save Reese both           REFUSED  effect : effect filter (stage 6) is not implemented in renderer 0.3.0
+    first effect on, save Kick both off        REFUSED  effect : effect filter (stage 6) is not implemented in renderer 0.3.0
+    first effect on, save Filter then plain    REFUSED  effect : no such effect
+    first effect on, save Plain then shaper    REFUSED  effect : effect transient_shaper (stage 6) is not implemented in renderer 0.3.0
+    first effect on, save Funky chopped        REFUSED  effect : effect filter (stage 6) is not implemented in renderer 0.3.0
+    first effect on, save Funky chopped S01    REFUSED  effect : effect filter (stage 6) is not implemented in renderer 0.3.0
+    first effect on, save Funky chopped S02    REFUSED  effect : effect filter (stage 6) is not implemented in renderer 0.3.0
+    first effect on, save Funky chopped S03    REFUSED  effect : effect filter (stage 6) is not implemented in renderer 0.3.0
+    first effect on, save Reese to chop        REFUSED  effect : effect transient_shaper (stage 6) is not implemented in renderer 0.3.0
+=== versions: exit 0
+    Filter then plain: open version 2          done     0 effects
+    Filter then plain: open version 1          done     1 effects
+    Plain then shaper: open version 2          done     1 effects
+    Plain then shaper: open version 1          done     0 effects
+=== variation: exit 0
+    save as variation: Amen filter             done     
+    save as new: Amen filter                   done     
+    save as variation: Reese both              done     
+    save as new: Reese both                    done     
+    save as variation: Kick both off           done     
+    save as new: Kick both off                 done     
+    new: "Amen filter, variation": filter; "Amen filter, new": filter; "Reese both, variation": filter, transient_shaper; "Reese both, new": filter, transient_shaper; "Kick both off, variation": filter off, transient_shaper off; "Kick both off, new": filter off, transient_shaper off
+=== make-slices: exit 0
+    make slices of Reese to chop               done     3 made, 0 there already
+    make slices of Funky chopped               done     0 made, 3 there already
+    new: "Reese to chop S01": transient_shaper; "Reese to chop S02": transient_shaper; "Reese to chop S03": transient_shaper
+=== copy: exit 0
+    copy Amen filter                           done     
+    duplicate the folder Breaks                done     
+    new: "Amen filter": filter; "Kick plain": no filter or shaper; "Amen filter": filter; "Think shaper": transient_shaper; "Reese both": filter, transient_shaper; "Kick both off": filter off, transient_shaper off; "Filter then plain": no filter or shaper; "Plain then shaper": transient_shaper
+=== export: exit 0
+    export Kick plain                          done     renders 0
+    export Amen filter                         REFUSED  1 reasons, first: 'Amen filter': effect filter (stage 6) is not implemented in renderer 0.3.0
+    export Think shaper                        REFUSED  1 reasons, first: 'Think shaper': effect transient_shaper (stage 6) is not implemented in renderer 0.3.0
+    export Reese both                          REFUSED  2 reasons, first: 'Reese both': effect filter (stage 6) is not implemented in renderer 0.3.0
+    export Kick both off                       done     renders 0
+    export Filter then plain                   done     renders 0
+    export Plain then shaper                   REFUSED  1 reasons, first: 'Plain then shaper': effect transient_shaper (stage 6) is not implemented in renderer 0.3.0
+    export Funky chopped                       REFUSED  2 reasons, first: 'Funky chopped': effect filter (stage 6) is not implemented in renderer 0.3.0
+    export Funky chopped S01                   REFUSED  2 reasons, first: 'Funky chopped S01': effect filter (stage 6) is not implemented in renderer 0.3.0
+    export Funky chopped S02                   REFUSED  2 reasons, first: 'Funky chopped S02': effect filter (stage 6) is not implemented in renderer 0.3.0
+    export Funky chopped S03                   REFUSED  2 reasons, first: 'Funky chopped S03': effect filter (stage 6) is not implemented in renderer 0.3.0
+    export Reese to chop                       REFUSED  1 reasons, first: 'Reese to chop': effect transient_shaper (stage 6) is not implemented in renderer 0.3.0
+    export all edits as one pack               REFUSED  14 reasons, first: 'Amen filter': effect filter (stage 6) is not implemented in renderer 0.3.0
+    written: Filter then plain/Filter then plain.wav as this tree, Kick both off/Kick both off.wav as this tree, Kick plain/Kick plain.wav as this tree
+=== collection: exit 0
+    collection out and in                      done     14 items
+=== undo: exit 0
+    undo step 10                               REFUSED  Cannot undo “Make slices of “Funky chopped””: export_items now refers to virtual_samples row 9. Nothing was changed.
+    undo and redo                              done     9 undone, 9 redone
+
+44b401ff: 16 steps, 0 with a fault
