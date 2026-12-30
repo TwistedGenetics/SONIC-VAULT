@@ -21,3 +21,9 @@ Recipe 1.0 has had an effect `filter` since the start, and every renderer refuse
 - *The equaliser's high- and low-pass* stay as they are; they have one stage, no band or notch.
 - *Limit a value that is out of range:* the recipe would say one thing and the sound another.
 - *Set both states to 0 together:* quicker silence, but not the accepted definition.
+
+## Review 10 (30 December 2026) and D-70
+- **Merged for the next joint candidate, hidden:** no command, menu or saved setting makes one of these stages or switches one on. The one place that says so is `withoutControls()` in `EditorController.cpp`; the controls,
+  when the owner has approved them, begin by changing it. A stage that is on can be switched off, and Undo brings it back.
+- An edit that already holds one is heard, saved, copied, cut into slices and exported with it. Its row says that there are no controls. Nothing is dropped, and the recipe version stays 1.0.
+- **The slow silence** (decision 6) is the decay of the filter's state inside the render. The render has the length of the region, always; nothing is appended.

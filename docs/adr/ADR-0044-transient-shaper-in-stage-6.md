@@ -21,3 +21,10 @@ Recipe 1.0 has an effect `transient_shaper` with `attack_db`, `sustain_db` and `
 ## Alternatives
 - *Two followers:* the attack of a fast break is lost (SPEC-TRANSIENT-1, section 3).
 - *No look-ahead:* the first click of a hit escapes Attack -12.
+
+## Review 10 (30 December 2026) and D-70
+- **Merged for the next joint candidate, hidden:** no command, menu or saved setting makes one of these stages or switches one on. The one place that says so is `withoutControls()` in `EditorController.cpp`; the controls,
+  when the owner has approved them, begin by changing it. A stage that is on can be switched off, and Undo brings it back.
+- An edit that already holds one is heard, saved, copied, cut into slices and exported with it. Its row says that there are no controls. Nothing is dropped, and the recipe version stays 1.0.
+- **No new tiny values** (SPEC-TRANSIENT-1, addendum 2): a result under 2^-126 whose source was not under it becomes 0. Values that small in the source pass unchanged where the gain is 0. For the reviewer to confirm: it is one
+  line more in the definition of `/1`, made before any app had it; no recorded hash changed.
