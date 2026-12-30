@@ -1,0 +1,36 @@
+dev: 2282 runs, 2282 REVISED; NOT COMPLETE {'B': 120, 'E': 60, 'G': 540, 'L': 122, 'T': 240, 'T-16': 240, 'T-24': 240, 'T-60': 240, 'T-90': 240, 'T-ulp': 240}
+
+Runs that are not as x64-gcc-O2: other places (REVISED, 2282) | other bytes (all, 2282)
+| build | group | /1 places | /1 bytes | /2 places | /2 bytes |
+|---|---|---|---|---|---|
+| x64-gcc-O2 | app | 0 | 0 | 0 | 0 |
+| x64-clang-O2 | app | 0 | 0 | 0 | 0 |
+| x64-gcc-O2-fma | fused | 19 | 2165 | 0 | 2180 |
+| x64-gcc-O3-native-fma | fused | 10 | 2161 | 0 | 2176 |
+| x64-gcc-fastmath | other | 24 | 2165 | 0 | 2180 |
+
+REVISED /1, runs with other places in any fused build, by family: B 0 of 120, E 12 of 60, G 0 of 540, L 7 of 122, T 0 of 240, T-16 0 of 240, T-24 0 of 240, T-60 0 of 240, T-90 0 of 240, T-ulp 0 of 240
+T1 FAIL: 0 differences of /2 in builds as the app (places, bytes) and fused (places)
+T2 FAIL: places equal to the reference in 2282 of 2282 runs; cycles of family T with an exactly equal place earlier: 0
+   T-ulp: runs that keep every place: /1 0, /2 240 of 240 (limit 100%); cycles moved: /1 4704, /2 0 of 7334
+   T-24: runs that keep every place: /1 0, /2 240 of 240 (limit 100%); cycles moved: /1 4783, /2 0 of 7334
+   T-16: runs that keep every place: /1 0, /2 240 of 240 (limit 99%); cycles moved: /1 4741, /2 0 of 7334
+   T-90: runs that keep every place: /1 0, /2 237 of 240 (limit 99%); cycles moved: /1 4799, /2 5 of 7334
+   T-60: runs that keep every place: /1 0, /2 152 of 240 (limit 0%); cycles moved: /1 4933, /2 870 of 7334
+T3 FAIL: disturbed ties, as above
+   B: /1 and /2 choose other places in 110 of 120 runs, 2108 of 19442 cycles; the bytes differ in 110; greatest shift 232 frames; greatest difference of the output: median -16.8, worst -5.2 dB of full scale; over -60 dB in 105
+   E: /1 and /2 choose other places in 23 of 60 runs, 613 of 9436 cycles; the bytes differ in 23; greatest shift 102 frames; greatest difference of the output: median -61.8, worst -17.1 dB of full scale; over -60 dB in 11
+   G: /1 and /2 choose other places in 80 of 540 runs, 8488 of 124695 cycles; the bytes differ in 80; greatest shift 195 frames; greatest difference of the output: median -32.8, worst -2.6 dB of full scale; over -60 dB in 76
+   L: /1 and /2 choose other places in 24 of 122 runs, 702 of 11955 cycles; the bytes differ in 24; greatest shift 180 frames; greatest difference of the output: median -42.9, worst -6.0 dB of full scale; over -60 dB in 18
+   T: /1 and /2 choose other places in 7 of 240 runs, 171 of 7334 cycles; the bytes differ in 7; greatest shift 98 frames; greatest difference of the output: median -8.7, worst -4.2 dB of full scale; over -60 dB in 7
+   T-16: /1 and /2 choose other places in 240 of 240 runs, 4815 of 7334 cycles; the bytes differ in 240; greatest shift 380 frames; greatest difference of the output: median -84.3, worst -4.2 dB of full scale; over -60 dB in 100
+   T-24: /1 and /2 choose other places in 240 of 240 runs, 4859 of 7334 cycles; the bytes differ in 240; greatest shift 406 frames; greatest difference of the output: median -132.5, worst -4.2 dB of full scale; over -60 dB in 97
+   T-60: /1 and /2 choose other places in 240 of 240 runs, 4590 of 7334 cycles; the bytes differ in 240; greatest shift 406 frames; greatest difference of the output: median -45.2, worst -2.6 dB of full scale; over -60 dB in 240
+   T-90: /1 and /2 choose other places in 240 of 240 runs, 4867 of 7334 cycles; the bytes differ in 240; greatest shift 380 frames; greatest difference of the output: median -75.2, worst -4.2 dB of full scale; over -60 dB in 93
+   T-ulp: /1 and /2 choose other places in 240 of 240 runs, 4785 of 7334 cycles; the bytes differ in 240; greatest shift 380 frames; greatest difference of the output: median -144.5, worst -4.2 dB of full scale; over -60 dB in 97
+T4 FAIL: 1444 runs differ; greatest difference of the squared correlations where they first differ 2.43e-04, limit 2.75e-04
+T5 FAIL: 540 of 540 within 1 cent, 0 ERROR, worst 0.00092
+T6 FAIL: over 1 dB: /1 18, /2 18 of 540, worst 6.5385 and 6.5385 dB; worse than /1 by over 0.1 dB: 0, most 0.0170 dB
+T7 FAIL: CLASSIC and HARD equal to /1, bit for bit: 0 of 0
+T8, T9: test suite (test_akai.cpp, test_akai_ties.cpp)
+T10 (reported) seconds for all runs, reading and writing the files included: x64-clang-O2 /1 5; x64-clang-O2 /2 6; x64-gcc-O2 /1 8; x64-gcc-O2 /2 8; x64-gcc-O2-fma /1 6; x64-gcc-O2-fma /2 6; x64-gcc-O3-native-fma /1 6; x64-gcc-O3-native-fma /2 5; x64-gcc-fastmath /1 4; x64-gcc-fastmath /2 4

@@ -1,6 +1,6 @@
 #pragma once
 // PROTOTYPE, never shipped (D-70): tg.akai.*/2, the Classic Akai style with a fixed rule for places that fit equally well. It is not
-// part of sv_dsp; the app does not call it and no recipe can name it. Rule, limits: docs/research/editor/AKAI-TIE-CRITERIA-1.md.
+// part of sv_dsp; the app does not call it and no recipe can name it. Rule, limits: docs/research/editor/AKAI-TIE-CRITERIA-1.md and -2.md.
 // classic and hard do not search, so they are the same as /1; they are here only so that this can be shown.
 #include "sv/dsp/AkaiStretch.h"
 

@@ -22,7 +22,7 @@ inline double readAt (const double* d, std::int64_t frames, std::int64_t a, doub
     return d[a] + (d[a + 1] - d[a]) * f;
 }
 
-/** `out.size()` values of the guide from frame a + f on, as whole numbers of at most 16 bits: the block's greatest frame decides the scale (a power of two). */
+/** `out.size()` values of the guide from frame a + f on, as whole numbers up to 2^20: the block's greatest frame decides the scale (a power of two). */
 void readWhole (const std::vector<double>& guide, std::int64_t a, double f, std::vector<std::int64_t>& scaled, std::vector<std::int64_t>& out)
 {
     const auto frames = (std::int64_t) guide.size(), m = (std::int64_t) out.size();
@@ -32,12 +32,13 @@ void readWhole (const std::vector<double>& guide, std::int64_t a, double f, std:
     int e = 0;
     (void) std::frexp (peak, &e);
     scaled.resize ((std::size_t) m + 1);
-    for (std::int64_t i = 0; i <= m; ++i) scaled[(std::size_t) i] = peak > 0 ? std::llround (std::ldexp (at (a + i), 15 - e)) : 0;
-    const auto phi = (std::int64_t) std::floor (f * 256 + 0.5);
+    for (std::int64_t i = 0; i <= m; ++i) scaled[(std::size_t) i] = peak > 0 ? std::llround (std::ldexp (at (a + i), 20 - e)) : 0;
+    constexpr std::int64_t one = 1 << 20;
+    const auto phi = (std::int64_t) std::floor (f * (double) one + 0.5);
     for (std::int64_t i = 0; i < m; ++i)
     {
         const auto x = scaled[(std::size_t) i], y = scaled[(std::size_t) i + 1];
-        out[(std::size_t) i] = a + i < 0 ? 0 : a + i + 1 >= frames ? x : (x * (256 - phi) + y * phi + 128) >> 8;      // C++20: rounds down
+        out[(std::size_t) i] = a + i < 0 ? 0 : a + i + 1 >= frames ? x : (x * (one - phi) + y * phi + one / 2) >> 20;      // C++20: rounds down
     }
 }
 
@@ -93,7 +94,7 @@ bool AkaiStretcher2::process (const StretchRequest& q, const double* const* in, 
                 const double r = (double) xy, s = yy > 0 ? r * r / (double) yy : 0.0;
                 scores[(std::size_t) d] = xy < 0 ? -s : s;
             }
-            const double enough = *std::max_element (scores.begin() + first, scores.end()) - (double) xx / 65536.0;
+            const double enough = *std::max_element (scores.begin() + first, scores.end()) - (double) xx / 4096.0;
             std::int64_t d = first;
             while (scores[(std::size_t) d] < enough) ++d;
             start.source += d - range;

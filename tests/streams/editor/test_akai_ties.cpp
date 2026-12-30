@@ -1,5 +1,5 @@
 // The PROTOTYPE tg.akai.*/2 (D-70): a fixed rule for joins that fit equally well. Not part of the app (tests/dsp/akai/AkaiStretch2.h).
-// The rule and the criteria T1 to T10 are in docs/research/editor/AKAI-TIE-CRITERIA-1.md; T1 to T7 are measured by tests/dsp/akai/ties.py.
+// The rule and the criteria T1 to T10 are in docs/research/editor/AKAI-TIE-CRITERIA-1.md and -2.md; T1 to T7 are measured by tests/dsp/akai/ties.py.
 #include "AkaiStretch2.h"
 #include "EditorTestSupport.h"
 #include "sv/recipe/RecipeIO.h"
