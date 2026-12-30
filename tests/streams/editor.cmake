@@ -2,11 +2,12 @@
 set(SV_EDITOR_TEST_SOURCES
   ${PROJECT_SOURCE_DIR}/tests/unit/test_main.cpp
   ${CMAKE_CURRENT_LIST_DIR}/editor/test_recipe.cpp)
-foreach(sv_editor_optional test_dsp test_render test_editor_session test_slicing test_processing test_measure test_stretch_eval test_golden test_resampling test_convert test_loudness test_effects test_editor_controller test_render_interface test_editor_document test_editor_keyboard test_slice_detectors test_spectrogram_lanes test_editor_params test_vintage test_channels test_stretch_harness_checks test_h1_proposal_eval test_channels_more test_isolation_audit test_width_paths test_exchange_place_editor test_side_level test_fades_fit test_saved_state test_akai)
+foreach(sv_editor_optional test_dsp test_render test_editor_session test_slicing test_processing test_measure test_stretch_eval test_golden test_resampling test_convert test_loudness test_effects test_editor_controller test_render_interface test_editor_document test_editor_keyboard test_slice_detectors test_spectrogram_lanes test_editor_params test_vintage test_channels test_stretch_harness_checks test_h1_proposal_eval test_channels_more test_isolation_audit test_width_paths test_exchange_place_editor test_side_level test_fades_fit test_saved_state test_akai test_akai_ties)
   if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/editor/${sv_editor_optional}.cpp")
     list(APPEND SV_EDITOR_TEST_SOURCES "${CMAKE_CURRENT_LIST_DIR}/editor/${sv_editor_optional}.cpp")
   endif()
 endforeach()
+list(APPEND SV_EDITOR_TEST_SOURCES "${CMAKE_CURRENT_LIST_DIR}/../dsp/akai/AkaiStretch2.cpp")   # D-70: a prototype, in the test tree only; nothing in the app links it
 list(APPEND SV_EDITOR_TEST_SOURCES "${CMAKE_CURRENT_LIST_DIR}/editor/test_integration_render_keys.cpp")   # integration branch only (INTEGRATION-TESTS.md, Rendering)
 add_executable(sv_tests_editor ${SV_EDITOR_TEST_SOURCES})
 set(SV_EDITOR_TEST_LIBS sv_recipe sv_core)
@@ -18,7 +19,7 @@ endforeach()
 # sv_platform: tests/unit/TestSupport.h includes sv/platform/Platform.h since SV-R44 (develop 6253a90).
 target_link_libraries(sv_tests_editor PRIVATE ${SV_EDITOR_TEST_LIBS} sv_audio_io sv_engine sv_platform sv_tp_ebur128 Catch2::Catch2 sv_build_flags)
 target_compile_definitions(sv_tests_editor PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-target_include_directories(sv_tests_editor PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/editor")
+target_include_directories(sv_tests_editor PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/editor" "${CMAKE_CURRENT_LIST_DIR}/../dsp/akai")
 target_compile_options(sv_tests_editor PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>)
 # Catch2 tags become ctest labels: the golden render test is tagged [print-on-pass], so CI prints its
 # per-platform hash table even when it passes (tests/streams/README.md). PRE_TEST discovery names the
