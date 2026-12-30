@@ -4,6 +4,7 @@
 //     answers "ok", with encode "ok <clipped at 16 bit> <clipped at 24 bit> <over in float>", or "refused <code>: <message>"
 //   decay <noise|square> <rate> <most frames> filter ...   the filter's own state after 10 s of full scale: "ok <frames of silence until all is 0, -1: not in time or not finite>"
 //   time <rate> filter ...   "ok <seconds for 10 s of noise> <seconds for the 10 s of silence after it>", the median of 5
+//   cost <rate> <channels> <in> <effect> [+ ...], or "none"   "ok <seconds, median of 5, of renderAudio> <frames of the result> <frames of the source>"
 #include "sv/dsp/Svf.h"
 #include "sv/recipe/RecipeIO.h"
 #include "sv/render/Encode.h"
@@ -25,7 +26,7 @@ static std::vector<rc::Effect> effectsOf (std::istream& in)
     std::vector<rc::Effect> out;
     for (std::string word; in >> word;)
     {
-        if (word == "+") continue;
+        if (word == "+" || word == "none") continue;
         rc::Effect e;
         e.id = "11111111-2222-4333-8444-00000000000" + std::to_string (out.size());
         if (word == "bypass") { e.bypass = true; in >> word; }
@@ -56,10 +57,8 @@ static dsp::Svf svfOf (const rc::Effect& e, double rate)
 
 struct Noise { std::uint64_t x = 6909; double next() { x ^= x << 13; x ^= x >> 7; x ^= x << 17; return (double) (x >> 12) / 2251799813685248.0 - 1; } };
 
-static std::string rendered (std::istream& in)
+static render::SourcePcm soundOf (const std::string& from, int rate, int channels)
 {
-    int rate, channels, encode; std::string from, to;
-    in >> rate >> channels >> encode >> from >> to;
     render::SourcePcm pcm;
     pcm.sampleRate = rate;
     std::ifstream f (from, std::ios::binary | std::ios::ate);
@@ -67,8 +66,21 @@ static std::string rendered (std::istream& in)
     f.seekg (0);
     pcm.channels.assign ((std::size_t) channels, std::vector<float> (frames));
     for (auto& c : pcm.channels) f.read ((char*) c.data(), (std::streamsize) (frames * 4));
-    auto r = rc::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", render::pcmHash (pcm), rate, channels, (std::int64_t) frames });
+    return pcm;
+}
+static rc::Recipe recipeOf (const render::SourcePcm& pcm, std::istream& in)
+{
+    auto r = rc::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", render::pcmHash (pcm), pcm.sampleRate, (std::int64_t) pcm.channels.size(), pcm.frames() });
     r.effects = effectsOf (in);
+    return r;
+}
+
+static std::string rendered (std::istream& in)
+{
+    int rate, channels, encode; std::string from, to;
+    in >> rate >> channels >> encode >> from >> to;
+    const auto pcm = soundOf (from, rate, channels);
+    const auto r = recipeOf (pcm, in);
     const auto out = render::renderAudio (pcm, r);
     if (! out.ok()) return "refused " + out.error().code + ": " + out.error().message;
     std::ofstream o (to, std::ios::binary);
@@ -126,12 +138,32 @@ static std::string timed (std::istream& in)
     return o.str();
 }
 
+static std::string cost (std::istream& in)
+{
+    int rate, channels; std::string from;
+    in >> rate >> channels >> from;
+    const auto pcm = soundOf (from, rate, channels);
+    const auto r = recipeOf (pcm, in);
+    std::vector<double> took; std::int64_t frames = 0;
+    for (int i = 0; i < 5; ++i)
+    {
+        const auto a = std::chrono::steady_clock::now();
+        const auto out = render::renderAudio (pcm, r);
+        took.push_back (std::chrono::duration<double> (std::chrono::steady_clock::now() - a).count());
+        if (! out.ok()) return "refused " + out.error().code + ": " + out.error().message;
+        frames = out->frames();
+    }
+    std::sort (took.begin(), took.end());
+    std::ostringstream o; o << "ok " << took[2] << " " << frames << " " << pcm.frames();
+    return o.str();
+}
+
 int main()
 {
     for (std::string line; std::getline (std::cin, line);)
     {
         std::istringstream in (line);
         std::string what; in >> what;
-        std::cout << (what == "render" ? rendered (in) : what == "decay" ? decay (in) : what == "time" ? timed (in) : std::string ("refused: no such job")) << std::endl;
+        std::cout << (what == "render" ? rendered (in) : what == "decay" ? decay (in) : what == "time" ? timed (in) : what == "cost" ? cost (in) : std::string ("refused: no such job")) << std::endl;
     }
 }
