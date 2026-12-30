@@ -15,10 +15,10 @@ Working list of [INDEPENDENT-REVIEW.md](INDEPENDENT-REVIEW.md) (`4631c56b`), acc
 | R11-A1 | Criteria version 2 for the prototype only; `/2` not in the product before the owner's listening; `/1` failures stay | kept |
 | R11-A2 | Check the real build flags (no fused multiply-add), with the pitch stage in front, not only made-up sounds | done on Linux, `c4f25e98`: K1, K2, K4, K5 PASS; **K3 (the app's link order) FAIL on arm64**, SV-ENG-053. **Decision for the reviewer:** same flag for every user of r8brain, and what happens to existing renders. Real breaks not run |
 | **Slices (B), isolated, 1.1 off** | | |
-| R11-B1 | Close or guard statements outside a transaction; tests for damaged state and partial failure | in work |
-| R11-B2 | Gap: recipe and render stage on the held branch, hidden, checked on real breaks. Repeat: research only | in work |
-| R11-B3 | B6 step limit accepted: largest step in the turn <= largest step of the slice + 4A/X, and an exact zero at the end; edge cases listed in the review | in work |
-| R11-B4 | Results per break, all original scores kept; a supplementary baseline-aware gate registered first; B5 verdicts unchanged | in work |
+| R11-B1 | Close or guard statements outside a transaction; tests for damaged state and partial failure | done, Linux, `66b2f1bd` |
+| R11-B2 | Gap: recipe and render stage on the held branch, hidden, checked on real breaks. Repeat: research only | recipe and renderer done, off; **real breaks NOT RUN** |
+| R11-B3 | B6 step limit accepted: largest step in the turn <= largest step of the slice + 4A/X, and an exact zero at the end; edge cases listed in the review | PASS; the fade before a gap in very short slices is outside the rule, question in [package 12](../review-12/README.md) |
+| R11-B4 | Results per break, all original scores kept; a supplementary baseline-aware gate registered first; B5 verdicts unchanged | done: natural PASS, stress **FAIL**, in both gates |
 | R11-B5 | Real older builds again, with the real recipe and renderer, before activation | open |
 | **Filter, shaper, hidden** | | |
 | R11-D1 | Tiny-result rule only for newly made values; zero sign, processor modes and ARM documented | done on Linux x86, `3c90c461`; ARM and Windows not run. For the reviewer: border at 32-bit float precision, new tiny results become +0; the filter's own older rule (below 2^-100 becomes 0, also from a tiny source) beside "never source subnormals" |
