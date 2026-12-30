@@ -244,7 +244,8 @@ TEST_CASE ("akai A7: the same input gives the same bytes, here and on every plat
 }
 
 // D-70, Review 10 decision 2 (L3): the two sounds for which the port and the original program chose different joins in D-69. Both are waves whose
-// periods fit equally well, so many places are candidates and the scores differ in the last digits only. The sounds are stored as
+// periods fit almost equally well: they are not exactly periodic (about 2 % of the frames differ from the first period, by up to 3e-13), so
+// many places are candidates and the scores differ in the last digits only. A period repeated bit for bit gives true ties. The sounds are stored as
 // they were measured (32-bit float); "repeated" is their first period, repeated bit for bit. The recording was made on Linux, x86-64, GCC 13.
 // It is a file of its own: akai_golden.json is the required set and is not changed by it. L3 stays FAIL whatever this test says: it compares
 // this program with itself on two platforms, not with the original.

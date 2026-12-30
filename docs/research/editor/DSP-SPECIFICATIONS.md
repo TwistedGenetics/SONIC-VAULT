@@ -1024,9 +1024,11 @@ style; **no emulation of any hardware is claimed** (D-41). That file's fourth mo
   - every cycle but the first is cross-faded with what the last one would have gone on to read, over its first F frames, with the
     weight (j + 1) / (F + 1): **Classic** F = round (2C / 3); **Revised** F = round (0.3 C); **Hard** F = 0;
   - **Revised** moves s_k by a whole number of frames d, |d| ≤ max (1, ⌊C / 20⌋), to the greatest normalised correlation between the two over
-    max (32, F) frames, every second one, on the mean of all channels. The first of equal ones wins;
+    max (32, F) frames, every second one, on the mean of all channels. The first of equal ones wins. (That settles exact ties, a period repeated bit for bit. A sound
+    that is periodic but for its last bits has *near*-ties, and there rounding decides: D-70, [D70-A.md](D70-A.md) section 2);
   - a cycle that goes on exactly where the last one stopped is not cross-faded with itself.
-- All channels share the joins. Only +, −, ×, ÷, √ and rounding are used, so the bytes do not depend on the platform.
+- All channels share the joins. Only +, −, ×, ÷, √ and rounding are used, so the bytes do not depend on the platform,
+  **as long as the compiler does not fuse × and +** (`-ffp-contract=off`; added 30 December 2026, D-70 and D-71).
 - **T = 1 exactly**: the renderer does not run the stage; the audio stays bit for bit.
 - **Named characteristics (V3):** the cycle rate fs / C is heard as a tone; hits repeat (T > 1) or are skipped (T < 1); Classic's long
   cross-fades comb; Hard clicks at joins. At T > 1 the last cycles run past the end of the source, so they hold parts of silence: at most

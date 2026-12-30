@@ -32,7 +32,7 @@ and recipe 1.0 already names its modes. Review 08 approved Classic, Revised and 
 - **Own criteria for the three modes**: [AKAI-CHARACTER-CRITERIA-1](../research/editor/AKAI-CHARACTER-CRITERIA-1.md), committed before the measurement. The transparent criteria are unchanged.
 - **Results** ([D69-A](../research/editor/D69-A.md)): pitch inside the cycles passes in 4,860 of 4,860 runs. The level from the second cycle on **fails** in 31 of 3,240, all tones above 3.3 kHz, because cycles that start
   between two frames are read on a straight line. The first pair is as in the original, to 0.00001 dB.
-- **Port and original can differ in Revised** for an exactly periodic sound and a long cycle: several joins fit equally well and rounding decides (2 of 6,120 runs). The rule "the first of equal ones wins" does not settle it, because the values are equal only before rounding.
+- **Port and original can differ in Revised** for an exactly periodic sound and a long cycle: several joins fit equally well and rounding decides (2 of 6,120 runs). The rule "the first of equal ones wins" does not settle it, because the values are equal only before rounding. **(Corrected in the addition of D-70 below: the two sounds were not exactly periodic. They differed in their last bits; true repeats agree.)**
 - **The end:** above x1 sound is missing from up to (C + F + R)(T - 1) + R frames before the end, partly silence; below x1 the source's last frames, up to about C (1/T - 1), are not played. Both as in the original.
 - **Later, only if the owner's ears ask for it:** a method `/2` with another name, which mends the end or reads between frames without dulling. It needs its own criteria and a new renderer version. Not proposed now.
 
