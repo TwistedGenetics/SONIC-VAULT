@@ -61,6 +61,8 @@ struct SavedStateSelfTest::Impl
     selftest::HeldWindows system;
     selftest::Hand mouse;
     bool stepRunning = false;
+    std::unique_ptr<selftest::WindowOrder> order;
+    int lost = 0;                                                // presses that reached nothing without being meant to
     juce::int64 clock = 0;
     std::string where;
     using Answer = std::shared_ptr<int>;                         // -1: none yet; 0: stay; 1: quit
@@ -70,8 +72,13 @@ struct SavedStateSelfTest::Impl
     {
         if (stopping) return;
         auto ready = std::make_shared<juce::WaitableEvent>();
-        juce::MessageManager::callAsync ([this, f = std::move (f), ready] { { const selftest::OneStep one (stepRunning); if (one.alone()) f(); else check (false, one.fault); } ready->signal(); });
+        juce::MessageManager::callAsync ([this, f = std::move (f), ready] { { const selftest::OneStep one (stepRunning); if (one.alone()) { look(); f(); look(); } else check (false, one.fault); } ready->signal(); });
         while (! ready->wait (50)) if (stopping) return;
+    }
+    void look()
+    {
+        if (order == nullptr) { order = std::make_unique<selftest::WindowOrder>(); order->inStep = &stepRunning; }
+        order->look();
     }
     bool until (const std::function<bool()>& f, const std::string& what, int ms = 15000)
     {
@@ -100,12 +107,31 @@ struct SavedStateSelfTest::Impl
     }
 
     // ---- hands
+    bool pressed = false, meant = false;
+    std::optional<std::string> pressedOn;                        // the library, when a press reached nothing
+    static std::string hashOf (const std::string& t) { return xxh3_128 (t.data(), t.size()).hex(); }
     static constexpr int left = juce::ModifierKeys::leftButtonModifier;
     void event (juce::Component& c, juce::Point<float> p, int mods)
     {
         clock = std::max (clock + 12, juce::Time::currentTimeMillis());
         auto* top = c.getTopLevelComponent();
-        const bool goes = mouse.goes (*top, top->getLocalPoint (&c, p), juce::ModifierKeys (mods).isAnyMouseButtonDown());
+        const bool down = juce::ModifierKeys (mods).isAnyMouseButtonDown(), hits = selftest::reached (*top, top->getLocalPoint (&c, p));
+        const bool goes = mouse.goes (*top, top->getLocalPoint (&c, p), down);
+        if (down && ! pressed && ! hits)
+        {
+            if (! meant) ++lost;
+            auto* modal = juce::Component::getCurrentlyModalComponent();
+            auto* has = juce::Component::getCurrentlyFocusedComponent();
+            std::printf ("      modal: %s; the keyboard: %s in \"%s\"; library %s\n%s", modal != nullptr ? modal->getName().toRawUTF8() : "none", has != nullptr ? typeid (*has).name() : "nowhere",
+                         has != nullptr ? has->getTopLevelComponent()->getName().toRawUTF8() : "", hashOf (stored()).c_str(), order != nullptr && ! meant ? order->text().c_str() : "");
+            std::fflush (stdout);
+            pressedOn = stored();
+        }
+        if (std::exchange (pressed, down) && ! down && pressedOn)
+        {
+            check (stored() == *pressedOn, "(a press that reached nothing wrote nothing to the library)");
+            pressedOn.reset();
+        }
         if (auto* peer = top->getPeer(); peer != nullptr && goes)
             peer->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, top->getLocalPoint (&c, p), juce::ModifierKeys (mods),
                                     juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation, clock);
@@ -192,7 +218,7 @@ struct SavedStateSelfTest::Impl
     void quitAfter (const std::string& what, const std::function<void()>& first, bool asked, const juce::String& button = "Cancel")
     {
         auto a = std::make_shared<Answer>();
-        on ([&, a] { if (first) first(); *a = quitNow(); check (asked ? asks (*a) : quits (*a), what + (asked ? ": it asks" : ": no question") + (asks (*a) ? " (asked)" : quits (*a) ? " (it quits)" : " (neither)")); });
+        on ([&, a] { if (first) first(); *a = quitNow(); check (asked ? asks (*a) : quits (*a), what + (asked ? ": it asks" : ": no question") + (asks (*a) ? " (asked: " + question()->getName().toStdString() + ": " + question()->getDescription().replace ("\n", " ").toStdString() + ")" : quits (*a) ? " (it quits)" : " (neither)")); });
         if (! press (button)) { if (asked) check (false, what + ": no question to answer with " + button.toStdString()); return; }
         (void) until ([a] { return **a != -1; }, "the answer");
         on ([&, a] { check (**a == (button == "Cancel" ? 0 : 1), what + ": " + button.toStdString() + (button == "Cancel" ? " keeps the app" : " lets it quit")); });
@@ -290,6 +316,8 @@ struct SavedStateSelfTest::Impl
     void markers();
     void slicesTakenBack();
     void restart();
+    void manyEditors();
+    void changedSource (const fs::path& file);
     void sliceOfLaterVersion();
     void unreadable();
     void libraryGoes();
@@ -802,6 +830,117 @@ void SavedStateSelfTest::Impl::sliceOfLaterVersion()
     closeAll();
 }
 
+/** SV-ENG-049: three editors of the same size, one over the other. Another one comes in front between the look and the press: the press reaches nothing, and the app must neither
+    write, nor take the wrong editor, nor think it saved. Then each save by the mouse: the right recipe, the right place, nothing else. */
+void SavedStateSelfTest::Impl::manyEditors()
+{
+    std::vector<EditorHost*> e;
+    for (const char* f : { amen, think }) if (auto* x = openSample (f)) e.push_back (x);
+    if (e.size() == 2) { pitch (e[0], 5); if (auto* x = another (e[0])) e.push_back (x); }
+    if (e.size() != 3) { check (false, "(three editors)"); closeAll(); return; }
+    pitch (e[1], 6);
+    pitch (e[2], 7);
+    auto save = [&] (EditorHost* x) -> juce::Component& { return x->editorWindow().saveAndAdd().saveButton(); };
+    for (std::size_t i = 0; i < 3; ++i)
+    {
+        auto* mine = e[i];
+        auto* other = e[(i + 1) % 3];
+        const auto name = "editor " + std::to_string (i + 1);
+        std::string before, recipe, others;
+        on ([&] { mine->bringForward(); mine->choosePlace (node ("Breaks")); mine->editorWindow().saveAndAdd().setName ("Many " + std::to_string (i + 1)); });
+        bring ([&] { return selftest::Target { &save (mine) }; });
+        on ([&]
+        {
+            before = stored(); recipe = hash (*mine); others = held (*other);
+            other->toFront (true);
+            check (! selftest::placeOn (save (mine)).has_value(), name + ": (another editor lies over it)");
+            meant = true; click (save (mine)); meant = false;
+            check (stored() == before && mine->unsaved() && other->unsaved() == (i < 2) && held (*other) == others && question() == nullptr, name + ": a press meant for it while another lies over it: nothing written, nothing taken for saved");
+        });
+        quitAfter (name + ": not saved, Quit", {}, true);
+        on ([&] { check (stored() == before && open().size() == 3 && mine->unsaved(), name + ": after Cancel nothing is written or closed"); });
+        // the window opened last is moved a little, as a late message of the system does: it must not come in front
+        on ([&] { mine->bringForward(); });
+        on ([&] { auto b = e[2]->getBounds(); e[2]->setBounds (b.translated (0, 3)); });
+        pause (200);
+        on ([&]
+        {
+            const bool front = mine == e[2] || selftest::placeOn (save (mine)).has_value();
+            if (! front) std::printf ("%s", order->text().c_str());
+            check (front, name + ": a moved window behind it stays behind it");
+        });
+        on ([&] { auto b = e[2]->getBounds(); e[2]->setBounds (b.translated (0, -3)); });
+        pause (200);
+        bring ([&] { return selftest::Target { &save (mine) }; });
+        std::int64_t samples = 0, places = 0, last = 0;
+        on ([&] { samples = all(); places = items(); last = number ("SELECT max(id) FROM virtual_samples"); click (save (mine)); });
+        on ([&]
+        {
+            const auto made = number ("SELECT max(id) FROM virtual_samples");
+            check (all() == samples + 1 && made > last && items() == places + 1 && ! mine->unsaved(), name + ": Save & Add saves one edited sample and one place");
+            check (number ("SELECT count(*) FROM virtual_samples v JOIN recipes r ON r.id = v.recipe_id WHERE v.id = " + std::to_string (made) + " AND lower(hex(r.hash)) = '" + recipe + "'") == 1
+                       && number ("SELECT count(*) FROM collection_items WHERE virtual_id = " + std::to_string (made) + " AND node_id = " + std::to_string (node ("Breaks"))) == 1
+                       && number ("SELECT count(*) FROM collection_items WHERE virtual_id = " + std::to_string (made)) == 1, name + ": with its own recipe, in the place chosen for it, and nowhere else");
+            check (stored().size() > before.size() && held (*other) == others && other->unsaved() == (i < 2), name + ": the other editor is as it was");
+        });
+    }
+    std::string before;
+    on ([&] { before = stored(); });
+    quitAfter ("all three saved, Quit", {}, false);
+    pitch (e[1], 1);
+    quitAfter ("one of three edited again, Quit", {}, true, "Don't Save");
+    on ([&] { check (stored() == before, "Don't Save and a clean Quit write nothing"); });
+    closeAll();
+}
+
+/** Review 09, section 2: slices undone, and meanwhile the original on disk is another sound, or gone. The slices are restored or refused; the file is only looked at. */
+void SavedStateSelfTest::Impl::changedSource (const fs::path& file)
+{
+    const auto original = bytesOf (file);
+    for (const bool gone : { false, true })
+    {
+        const std::string what = gone ? "gone" : "changed";
+        auto* e = openSample (think);
+        if (e == nullptr) return;
+        std::string saved, undone, other;
+        on ([&] { e->editorWindow().onEvent ({ "slices-detected", 4, 2, "50" }); e->editorWindow().onEvent ({ "save" }); saved = stored(); m->undo(); undone = stored(); check (undone != saved, "(four slices saved, and undone)"); });
+        pause (1300);
+        if (gone) { std::error_code ec; fs::remove (file, ec); }
+        else writeSound (file, 311);
+        other = bytesOf (file);
+        on ([&] { m->rescan (false); });
+        (void) until ([&] { return ! m->scanRunning() && ! m->countsBusy(); }, "the library after the scan", 60000);
+        on ([&] { check (stored() == undone, "original " + what + ": the scan alone changes no edited sample, slice or folder"); });
+        quitAfter ("original " + what + ", Command-Q", {}, true);
+        on ([&] { check (stored() == undone, "original " + what + ": Cancel writes nothing"); });
+        // somebody else saved slices meanwhile: refused, and nothing written over them
+        std::int64_t id = 0;
+        std::string theirs;
+        on ([&]
+        {
+            id = e->document().virtualSample() ? e->document().virtualSample()->id : 0;
+            m->database().exec ("INSERT INTO virtual_slices (virtual_id, seq, start_frame, detector, created_at) VALUES (" + std::to_string (id) + ", 0, 777, 'user', 'now')");
+            theirs = stored();
+            const auto why = m->restoreUndoneSlices();
+            check (why && stored() == theirs, "original " + what + ": slices saved elsewhere meanwhile: refused, nothing written (" + why.value_or ("NOT refused") + ")");
+            m->database().exec ("DELETE FROM virtual_slices WHERE virtual_id = " + std::to_string (id) + " AND start_frame = 777");
+            check (stored() == undone, "(theirs taken away again)");
+        });
+        quitAfter ("original " + what + ", Command-Q", {}, true, "Restore slices and quit");
+        on ([&] { check (stored() == saved, "original " + what + ": exactly the slices are back, and nothing else is written"); });
+        check (bytesOf (file) == other && fs::exists (file) == ! gone, "original " + what + ": the file is as it was found");
+        quitAfter ("a clean Quit after it", {}, false);
+        on ([&] { m->undo(); });
+        pause (1300);
+        quitAfter ("undone, seen by the editor, redone, Quit at once", [&] { m->redo(); }, false);
+        on ([&] { check (stored() == saved, "original " + what + ": nothing written by that"); });
+        closeAll();
+        { std::ofstream (file, std::ios::binary) << original; }
+        on ([&] { m->rescan (false); });
+        (void) until ([&] { return ! m->scanRunning() && ! m->countsBusy(); }, "the library after the scan", 60000);
+    }
+}
+
 /** Why SV-ENG-047 matters: Redo does not outlive the app. What was restored does, and what was left undone stays undone. */
 void SavedStateSelfTest::Impl::restart()
 {
@@ -1213,9 +1352,14 @@ void SavedStateSelfTest::Impl::steps()
     questions();
     where = "a later version: ";
     sliceOfLaterVersion();
+    where = "many editors: ";
+    manyEditors();
     where = "restart: ";
     restart();
+    where = "changed source: ";
+    changedSource (lib / "Breaks" / think);
     where.clear();
+    on ([&] { check (lost == 0, "every press of this test reached what it was meant for" + (lost > 0 ? ": " + std::to_string (lost) + " did not" : std::string())); });
     on ([&] { check (m->database().checkIntegrity (false).ok, "the library is whole"); });
     on ([&] { stop(); for (const auto& [f, b] : before) check (bytesOf (lib / "Breaks" / f) == b, "the original is unchanged, byte for byte: " + f + ", " + xxh3_128 (b.data(), b.size()).hex()); });
 }

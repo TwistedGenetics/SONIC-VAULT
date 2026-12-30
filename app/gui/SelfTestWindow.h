@@ -7,6 +7,8 @@
 //  - a window is shown, raised and taken away by the system a little after the call: what follows waits for it;
 //  - JUCE asks the system which window lies under the pointer, so a press beyond the display, or under another window, reaches nothing.
 // SV_SELFTEST_DISPLAY="1024x768,23,68" (width x height, menu bar, Dock) makes any system behave like that; only self-tests read it.
+#include <algorithm>
+#include <deque>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <atomic>
 #include <cmath>
@@ -107,6 +109,56 @@ inline std::optional<juce::Point<float>> placeOn (juce::Component& c)
         }
     return best;
 }
+
+/** SV-ENG-049: which window lies in front, and why. Every time a window of ours comes to the front this says when, and from where in the code.
+    A display without a window manager (Xvfb) keeps for ever the window opened last in front, whatever the app asks for; JUCE takes the next move
+    or resize of that window for "came to the front" (XWindowSystem::handleConfigureNotifyEvent) and lays it over the one a person works in. A desktop has a window
+    manager that puts the window in front that the app asks for. So the display's own order follows ours here. SV_SELFTEST_ORDER=off leaves it as it was. */
+class WindowOrder : private juce::ComponentListener
+{
+public:
+    ~WindowOrder() override { for (auto& w : windows) if (w != nullptr) w->removeComponentListener (this); }
+    /** For the message thread, before and after every step: windows opened since are looked after too. */
+    void look()
+    {
+        auto& d = juce::Desktop::getInstance();
+        for (int i = d.getNumComponents(); --i >= 0;)
+            if (auto* c = d.getComponent (i); titled (*c) && std::none_of (windows.begin(), windows.end(), [c] (auto& w) { return w == c; }))
+            {
+                c->addComponentListener (this);
+                windows.emplace_back (c);
+            }
+        windows.erase (std::remove_if (windows.begin(), windows.end(), [] (auto& w) { return w == nullptr; }), windows.end());
+    }
+    /** The last times a window came to the front, newest first. `inStep`: by a step of the test, or while none ran. */
+    std::string text() const
+    {
+        std::string s = "      came to the front, newest first:\n";
+        for (auto e = events.rbegin(); e != events.rend(); ++e) s += "      " + *e;
+        return s;
+    }
+    const bool* inStep = nullptr;
+private:
+    void componentBroughtToFront (juce::Component& c) override
+    {
+        events.push_back (std::to_string (juce::Time::getMillisecondCounter() % 1000000) + " ms " + (inStep != nullptr && *inStep ? "in a step" : "between steps") + ": \"" + c.getName().toStdString() + "\"\n" + trace());
+        while (events.size() > 8) events.pop_front();
+       #if JUCE_LINUX
+        static const bool off = juce::SystemStats::getEnvironmentVariable ("SV_SELFTEST_ORDER", {}) == "off";
+        if (off || c.getPeer() == nullptr) return;
+        for (auto& w : windows) if (w != nullptr && w != &c && w->getPeer() != nullptr && w->isVisible()) c.getPeer()->toBehind (w->getPeer());      // on X11: puts the other one right below this one
+       #endif
+    }
+    static std::string trace()
+    {
+        std::string s;
+        const auto lines = juce::StringArray::fromLines (juce::SystemStats::getStackBacktrace());
+        for (int i = 0; i < std::min (16, lines.size()); ++i) s += "        " + lines[i].fromLastOccurrenceOf ("(", false, false).upToFirstOccurrenceOf (")", false, false).toStdString();
+        return s + "\n";
+    }
+    std::vector<juce::Component::SafePointer<juce::Component>> windows;
+    std::deque<std::string> events;
+};
 
 /** What the mouse is to reach: a place on a component, or any part of it. */
 struct Target { juce::Component* c = nullptr; std::optional<juce::Point<float>> at = std::nullopt; };
