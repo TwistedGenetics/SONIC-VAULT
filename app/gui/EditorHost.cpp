@@ -179,6 +179,7 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d, 
     binding->onHostEvent = [this] (const W::Event& e) { hostEvent (e); };
     binding->onRecipeChanged = [this] { showSaveAndAddSoon(); showIdentity(); showHonestly(); recipeChangedWhilePlaying(); if (window.wavTile().isMouseOver()) prepareDragFile(); };
     binding->onRefused = [this] (const std::vector<std::string>& why) { window.showRefusal (why); };   // PB: the reason, in the window
+    binding->askFirst = [this] (const std::string& stage, const std::string& text, std::function<void (bool)> answer) { askSwitchOff (stage, text, std::move (answer)); };
     showIdentity();
     // S-6: the spectrogram's lanes are computed as the model's background jobs, their results posted back here
     // (dropped when the app is closing); the processed side is rendered on a worker when the tab asks for it
@@ -356,7 +357,20 @@ void EditorHost::showHonestly()
     if (why.empty()) { window.setStandingNotice ({}); return; }
     std::string t = "Your edit cannot be played, exported or dragged out: ";
     for (std::size_t i = 0; i < why.size(); ++i) t += (i ? "; " : "") + why[i];
-    window.setStandingNotice (t + ". Play and the keys give the ORIGINAL until that stage is switched off or undone.");
+    // Review 11: the original is named; and an effect that cannot be rendered here has no switch that works, so none is offered
+    const auto& fx = window.content().effects;
+    const bool noSwitch = std::any_of (fx.begin(), fx.end(), [] (const auto& f) { return f.state == editor::gui::StageState::on && ! f.unavailable.empty(); });
+    window.setStandingNotice (t + ". Play and the keys give the ORIGINAL, " + doc->source().fileName
+                              + (noSwitch ? ", until that stage is undone or an earlier version is opened." : ", until that stage is switched off or undone."));
+}
+
+// D-71 (Review 11, decision 7): before a stage without controls is switched off. No Return key: it is not to happen by habit.
+void EditorHost::askSwitchOff (const std::string& stage, const std::string& text, std::function<void (bool)> answer)
+{
+    auto* w = new juce::AlertWindow ("Switch off the " + juce::String::fromUTF8 (stage.c_str()).toLowerCase() + "?", juce::String::fromUTF8 (text.c_str()), juce::MessageBoxIconType::WarningIcon, &window);
+    w->addButton ("Switch Off", 1);
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<EditorHost> (this), answer = std::move (answer)] (int result) { if (safe != nullptr) answer (result == 1); }), true);
 }
 
 void EditorHost::stopPlaying()

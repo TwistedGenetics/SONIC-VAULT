@@ -3326,7 +3326,7 @@ juce::Rectangle<float> EditorWindowA::refusalBounds (const Geometry& g) const
     if (banner.empty()) return {};
     const float w = g.main.getWidth() - 24;
     const float textW = measureText (banner, 15, Weight::semibold);
-    const int lines = juce::jlimit (1, 3, (int) std::ceil (textW / juce::jmax (1.f, w - 24)));
+    const int lines = juce::jlimit (1, 4, (int) std::ceil (textW / juce::jmax (1.f, w - 24)));
     return { g.main.getX() + 12, g.main.getY() + 40, w, 16 + (float) lines * lineHeight (15) };
 }
 

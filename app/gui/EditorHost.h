@@ -343,6 +343,7 @@ private:
     bool saveOnCreate = false;           // the tile was dropped on a divider: the folder named next gets the edit at once
     void hostEvent (const editor::gui::EditorWindowA::Event&);
     void fitDisplay();
+    void askSwitchOff (const std::string& stage, const std::string& text, std::function<void (bool)> answer);
     void showIdentity();                 // name, title, versions: the host's part of the window's content
     /** The selected audition (A processed, B original), or one slice of it; keepPosition: the sound that plays is
         replaced in place, at the same moment of it (the recipe, or A/B, changed while it plays). */

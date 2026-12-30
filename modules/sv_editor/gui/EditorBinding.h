@@ -30,9 +30,9 @@ public:
     std::function<void (const EditorWindowA::Event&)> onHostEvent;
     /** An edit was refused: the reasons, for the application to show. */
     std::function<void (const std::vector<std::string>&)> onRefused;
-    /** Review 11, decision 7: something its own switch cannot take back is about to be done (EditorController::warningBefore). Shows the text and
+    /** Review 11, decision 7: something its own switch cannot take back is about to be done (EditorController::warningBefore). Shows the text about the stage and
         calls `answer` once; the Event is applied only on true, and only if the edit is still the one asked about. Without it nothing is applied. */
-    std::function<void (std::string text, std::function<void (bool yes)> answer)> askFirst;
+    std::function<void (const std::string& stage, const std::string& text, std::function<void (bool yes)> answer)> askFirst;
     /** Called after every Event the engine applied (recipe changed), e.g. to re-render for audition. */
     std::function<void()> onRecipeChanged;
 
@@ -42,6 +42,7 @@ public:
 
 private:
     void handle (const EditorWindowA::Event&);
+    void apply (const Command&, const EditorWindowA::Event&);
     EditorWindowA& window;
     EditorController& controller;
     Applied last;

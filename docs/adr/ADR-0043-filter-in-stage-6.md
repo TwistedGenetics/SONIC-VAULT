@@ -27,3 +27,6 @@ Recipe 1.0 has had an effect `filter` since the start, and every renderer refuse
   when the owner has approved them, begin by changing it. A stage that is on can be switched off, and Undo brings it back.
 - An edit that already holds one is heard, saved, copied, cut into slices and exported with it. Its row says that there are no controls. Nothing is dropped, and the recipe version stays 1.0.
 - **The slow silence** (decision 6) is the decay of the filter's state inside the render. The render has the length of the region, always; nothing is appended.
+
+## Review 11 (30 December 2026) and D-71
+Switching it off asks first and is one way; a filter this version cannot render stays as it is. See ADR-0044, the same heading.

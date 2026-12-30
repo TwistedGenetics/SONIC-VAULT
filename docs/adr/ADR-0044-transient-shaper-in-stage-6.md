@@ -28,3 +28,10 @@ Recipe 1.0 has an effect `transient_shaper` with `attack_db`, `sustain_db` and `
 - An edit that already holds one is heard, saved, copied, cut into slices and exported with it. Its row says that there are no controls. Nothing is dropped, and the recipe version stays 1.0.
 - **No new tiny values** (SPEC-TRANSIENT-1, addendum 2): a result under 2^-126 whose source was not under it becomes 0. Values that small in the source pass unchanged where the gain is 0. For the reviewer to confirm: it is one
   line more in the definition of `/1`, made before any app had it; no recorded hash changed.
+
+## Review 11 (30 December 2026) and D-71
+- **One way off.** Switching off a filter or a shaper that is on asks first: it has no controls in this version, and only Undo or an earlier version brings it back. The text comes from `EditorController::warningBefore`, the window only asks
+  (`EditorBinding::askFirst`); without someone to ask, nothing is switched. Its row says the same as a tooltip. Applies to ADR-0043 too.
+- **A stage this version cannot render** (another method, a value outside the range) is not switched off here either: the edit would sound, and not as it was made. The window plays the original and names it. An edit with an unknown kind of stage does not open; the message names the original.
+- **The tiny rule at the precision of a float** (SPEC-TRANSIENT-1, addendum 3): the border is where a double becomes a subnormal 32-bit float. No recorded hash changed.
+- Alternative not taken: refuse to switch off at all. The person must be able to get out of a sound that is too loud.

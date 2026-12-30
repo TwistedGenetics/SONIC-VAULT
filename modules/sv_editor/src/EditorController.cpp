@@ -132,8 +132,10 @@ std::pair<std::string, std::string> describe (const Effect& e)
 std::string withoutControls (const Effect& e)
 {
     if (! std::holds_alternative<FilterParams> (e.params) && ! std::holds_alternative<TransientParams> (e.params)) return {};
-    return "The " + std::string (std::holds_alternative<FilterParams> (e.params) ? "filter" : "transient shaper")
-           + " has no controls in this version. A sample that already has one is played and exported with it, as it was saved.";
+    const std::string name = std::holds_alternative<FilterParams> (e.params) ? "filter" : "transient shaper";
+    if (e.bypass) return "The " + name + " is switched off in this edit. It has no controls in this version, so it cannot be switched on here. "
+                         "If it was on before, Undo or an earlier version brings it back. Its settings are kept.";
+    return "The " + name + " has no controls in this version. This edit is played and exported with it, as it was saved. It can be switched off; then only Undo or an earlier version brings it back.";
 }
 
 std::string lower (std::string s)
@@ -147,6 +149,20 @@ std::vector<std::string> messages (const std::vector<Error>& errors)
     std::vector<std::string> out;
     for (const auto& e : errors) out.push_back (e.message);
     return out;
+}
+
+/** What the renderer says against this effect, switched on, beyond the rest of the recipe. */
+std::vector<std::string> refusalsOf (const Effect& e, const Recipe& r, const render::RenderOptions& options)
+{
+    Recipe probe = r, base = r;
+    base.effects.clear();
+    probe.effects = { e };
+    probe.effects[0].bypass = false;
+    const auto without = messages (render::checkRenderable (base, options));
+    std::vector<std::string> own;
+    for (auto& m : messages (render::checkRenderable (probe, options)))
+        if (std::find (without.begin(), without.end(), m) == without.end()) own.push_back (std::move (m));
+    return own;
 }
 
 /** The refusals as a person reads them (render::inPlainWords), without a full stop: they are put into sentences. */
@@ -788,16 +804,13 @@ Applied EditorController::applyCommand (const Command& c)
         const bool on = c.a != 0;
         if (on)
         {
-            if (const auto why = withoutControls (r.effects[i]); ! why.empty() && r.effects[i].bypass)
-                return refused (why + " It cannot be switched on here. If you have just switched it off, Undo brings it back.");
-            Recipe probe = r;
-            probe.effects = { r.effects[i] };
-            probe.effects[0].bypass = false;
-            Recipe base = r;
-            base.effects.clear();
-            const auto with = messages (render::checkRenderable (probe, options)), without = messages (render::checkRenderable (base, options));
-            for (const auto& m : with)
-                if (std::find (without.begin(), without.end(), m) == without.end()) return refused (m);
+            if (const auto why = withoutControls (r.effects[i]); ! why.empty() && r.effects[i].bypass) return refused (why);
+            if (const auto own = refusalsOf (r.effects[i], r, options); ! own.empty()) return refused (own[0]);
+        }
+        else if (! r.effects[i].bypass && ! withoutControls (r.effects[i]).empty())
+        {
+            // Review 11: a stage this version cannot render fails closed. Switched off here, the edit would sound, and not as it was made
+            if (const auto own = refusalsOf (r.effects[i], r, options); ! own.empty()) return refused ("The " + lower (name) + " is not switched off here: this version cannot render it (" + own[0] + "). The edit is kept as it was saved.");
         }
         return applyEdit (label (on ? name + " on" : "Bypass " + lower (name)), [&] { return edit.setEffectBypass (i, ! on); });
     }
@@ -825,7 +838,15 @@ Applied EditorController::applyCommand (const Command& c)
     return a;
 }
 
-std::string EditorController::warningBefore (const Command&) const { return {}; }
+std::string EditorController::warningBefore (const Command& c) const
+{
+    const auto& fx = edit.recipe().effects;
+    if (c.name != "effect" || c.a != 0 || c.b < 0 || (std::size_t) c.b >= fx.size()) return {};
+    const auto& e = fx[(std::size_t) c.b];
+    if (e.bypass || withoutControls (e).empty() || ! refusalsOf (e, edit.recipe(), options).empty()) return {};
+    const auto name = lower (describe (e).first);
+    return "The " + name + " has no controls in this version, so its switch cannot switch it on again.\n\nUndo brings it back, and so does an earlier version of this edit that was saved with it. Its settings are kept.";
+}
 
 EditorView EditorController::view() const
 {
