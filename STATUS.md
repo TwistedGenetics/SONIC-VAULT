@@ -36,4 +36,4 @@ Everything this file said before 24 December is kept word for word in [STATUS-AR
 - [CLAUDE.md](CLAUDE.md), AGENTS.md, handover §8 and the [owner instructions](docs/parallel/owner-instructions/). No merge into `main`, no beta or release without Jamie; nothing runs on his computers; source audio read-only; no baseline replaced; Paula's Revenge, DSP-Lab and TG-Development not modified.
 
 ## Next
-1. **Mac run 286 (`e8ccb518`) is on hold, not delivered:** [RUN-286](docs/beta/0.2.0-test-1/RUN-286.md). Corrected: `480edb50`, **approved run 287 (D-71)**. 2. Deliver or hold by the [Review 11 list](docs/parallel/review-11/REQUIREMENTS.md). 3. A, B, D in parallel. 4. C. No further paid build without Jamie.
+1. **Mac run 286 (`e8ccb518`) is on hold, not delivered:** [RUN-286](docs/beta/0.2.0-test-1/RUN-286.md). Corrected: `480edb50`, **[run 287](docs/beta/0.2.0-test-1/RUN-287.md): no required check failed; Jamie decides one open point before delivery**. 2. By the [Review 11 list](docs/parallel/review-11/REQUIREMENTS.md). 3. A, B, D in parallel. 4. C. No further paid build without Jamie.

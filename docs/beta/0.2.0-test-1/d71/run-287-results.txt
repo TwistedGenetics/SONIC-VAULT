@@ -1,0 +1,166 @@
+# Run 287, macOS arm64, 480edb50, 30 December 2026: excerpts of the log
+--- totals
+3616:99% tests passed, 4 tests failed out of 956
+3819:	955 - export: profiles against the JSON schema (python jsonschema) (Skipped)
+3822:	296 - key/0.3.0: the opening bass gives natural-minor loops their key; one detuned note has none (Failed)
+3823:	382 - editor: S-5 harness: length, pitch, transients and spectrum measured for a stretcher (Failed) editor s5 stretch
+3824:	453 - editor: S-5 harness FINDING (H1): the four-parameter fit started at the nominal 440 Hz, as evaluate() starts it, on tones detuned by +1.186 and -0.739 cents (Failed) editor harness
+3825:	951 - ai_dsp_port_validation_report (Failed)
+4196:493: 39 of 39 identical to the recording
+5112:0 check(s) failed
+5232:not run: the display is 1024 x 677, this needs 1360 x 856: 43 b: at 115 % the editor window opens inside the display
+5239:editor fixes: 0 check(s) failed; 1 not run on this display
+5386:0 check(s) failed
+5511:0 of 68 check(s) failed
+5664:0 check(s) failed
+5959:0 of 157 check(s) failed
+6091:0 of 95 check(s) failed
+6322:not run: the display is 1024 x 768, this needs a main window whose editor area is 1220 x 748 (here 1410 x 556): the editor inside the main window: opened there with both folder lists in view, "Separate window" and "Main window", narrower lists at 1512, it
+6417:not run: the display is 1024 x 768, this needs 1528 points of width and 788 of height: a window of its own opens beside the folder lists
+6543:0 check(s) failed of 155; 2 not run on this display
+7063:not run: the display is 1024 x 768: the editor inside the main window
+7431:0 check(s) failed of 249; 1 not run on this display
+7627:not run: the display is 1024 x 768: the editor inside the main window
+8059:0 check(s) failed of 366; 1 not run on this display
+8440:FAIL  main-grid-analysis.png       mean 1.579163125 big% 1.1104375 
+8441:FAIL  main-grid-search.png         mean 1.876205 big% 1.2878749999999999 
+--- near ties
+494: revised/1, cycle 2000, x1.0375, period 100, as measured in D-69
+494: source SHA-256: 1b81cc5e18130d48af5d44e9015c0c024c68e3afb85aa9fdcb58a9bbc5ba0dc4 | EQUAL to Linux
+494: moved by: -28 -56 -84 -12 -40 -68 -96 -24 -52 -80 92 | EQUAL to Linux
+494: output SHA-256: 5278fc130e521cb99f27b1c1a96a100eeb8e85ea5634a6c1dbc624f450a233dc | EQUAL to Linux
+494: revised/1, cycle 2000, x1.0375, period 100, repeated bit for bit
+494: source SHA-256: 0c769e365a2f0a67d45da3afc218fbc330598736bd8c6de024724fcfd8476e02 | EQUAL to Linux
+494: moved by: -28 -56 -84 -12 -40 -68 -96 -24 -52 -80 -8 | EQUAL to Linux
+494: output SHA-256: 22f1fc9b8bddd4aeb23df8ccd8815f14ca7ec4e78102618ee0f2c7e6fca2e000 | EQUAL to Linux
+494: revised/1, cycle 2000, x1.618, period 45, as measured in D-69
+494: source SHA-256: 0fb240865b3e7b2edfad4d16c12a5dacabb52542ed930527caa7724ff482c5df | EQUAL to Linux
+494: moved by: -91 -92 -93 86 -95 39 -7 -8 -54 -55 -56 -57 -58 -14 30 29 28 | EQUAL to Linux
+494: output SHA-256: 9fa4f1a2b8cbaafaef602f685b7490de4c154e1fea8367bd0e91ef9106c3fb9c | EQUAL to Linux
+494: revised/1, cycle 2000, x1.618, period 45, repeated bit for bit
+494: source SHA-256: b16f61511105ebd73b1568288a64bd001e51fde901583ac0a486e301edaca2f2 | EQUAL to Linux
+494: moved by: -91 -92 -93 -94 -95 -96 -97 -98 -99 -100 -56 -57 -58 -59 -60 -61 -62 | EQUAL to Linux
+494: output SHA-256: b6ccef0218c7e44406c386615139353fa1980f937645fd0afc312d1a55678cc0 | EQUAL to Linux
+--- DISPLAY DID NOT ANSWER: 0 lines
+--- several editors
+ok    many editors: editor 1: (another editor lies over it)
+the mouse does not reach 120, 579 of the display (Sample Editor — Amen_170 (new virtual sample, not saved) — Edited)
+      windows at 120, 579, from front to back:
+      ours: "Sample Editor — Think_172 (new virtual sample, not saved) — Edited" 0,63 1220 x 716, visible, opaque, alpha 1.000000
+      ours: "Sample Editor — Amen_170 (new virtual sample, not saved) — Edited" 0,63 1220 x 716, visible, opaque, alpha 1.000000  <- the one wanted
+      ours: "Sample Editor — Amen_170 (new virtual sample, not saved) — Edited" 0,63 1220 x 716, visible, opaque, alpha 1.000000
+      ours: "SONIC-VAULT" 0,63 1720 x 728, visible, opaque, alpha 1.000000
+      system: Dock, window "Dock" no. 6, layer 20, 0,0 1024 x 768, alpha 1.000000
+      system: SonicVault (this app), window "Sample Editor — Think_172 (new virtual sample, not saved) — Edited" no. 1468, layer 0, 0,31 1220 x 748, alpha 1.000000
+      system: SonicVault (this app), window "Sample Editor — Amen_170 (new virtual sample, not saved) — Edited" no. 1461, layer 0, 0,31 1220 x 748, alpha 1.000000
+      system: SonicVault (this app), window "Sample Editor — Amen_170 (new virtual sample, not saved) — Edited" no. 1477, layer 0, 0,31 1220 x 748, alpha 1.000000
+      system: SonicVault (this app), window "SONIC-VAULT" no. 786, layer 0, 0,31 1720 x 760, alpha 1.000000
+      system: Finder, window "" no. 9, layer -2147483603, 0,0 1024 x 768, alpha 1.000000
+      system: Dock, window "Wallpaper-" no. 7, layer -2147483624, 0,0 1024 x 768, alpha 1.000000
+      system: Window Server, window "Display 1 Backstop" no. 2, layer -2147483626, 0,0 1024 x 768, alpha 1.000000
+      modal: none; the keyboard: N2sv6editor3gui13EditorWindowAE in "Sample Editor — Think_172 (new virtual sample, not saved) — Edited"; library dc367ef89c15a4bc76bb4e942322f1a0
+ok    many editors: (a press that reached nothing wrote nothing to the library)
+ok    many editors: editor 1: a press meant for it while another lies over it: nothing written, nothing taken for saved
+ok    many editors: editor 1: not saved, Quit: it asks (asked: Save changes?: Save changes?. Amen_170 has changes that are not saved.)
+ok    many editors: editor 1: not saved, Quit: Cancel keeps the app
+ok    many editors: editor 1: after Cancel nothing is written or closed
+ok    many editors: editor 1: a moved window behind it stays behind it
+ok    many editors: editor 1: Save & Add saves one edited sample and one place
+ok    many editors: editor 1: with its own recipe, in the place chosen for it, and nowhere else
+ok    many editors: editor 1: the other editor is as it was
+ok    many editors: editor 2: (another editor lies over it)
+the mouse does not reach 120, 579 of the display (Sample Editor — Think_172 (new virtual sample, not saved) — Edited)
+      windows at 120, 579, from front to back:
+      ours: "Sample Editor — Amen_170 (new virtual sample, not saved) — Edited" 0,63 1220 x 716, visible, opaque, alpha 1.000000
+      ours: "Sample Editor — Think_172 (new virtual sample, not saved) — Edited" 0,63 1220 x 716, visible, opaque, alpha 1.000000  <- the one wanted
+      ours: "Sample Editor — Amen_170 (new virtual sample, not saved)" 0,63 1220 x 716, visible, opaque, alpha 1.000000
+      ours: "SONIC-VAULT" 0,63 1720 x 728, visible, opaque, alpha 1.000000
+      system: Dock, window "Dock" no. 6, layer 20, 0,0 1024 x 768, alpha 1.000000
+      system: SonicVault (this app), window "Sample Editor — Amen_170 (new virtual sample, not saved) — Edited" no. 1477, layer 0, 0,31 1220 x 748, alpha 1.000000
+      system: SonicVault (this app), window "Sample Editor — Think_172 (new virtual sample, not saved) — Edited" no. 1468, layer 0, 0,31 1220 x 748, alpha 1.000000
+      system: SonicVault (this app), window "Sample Editor — Amen_170 (new virtual sample, not saved)" no. 1461, layer 0, 0,31 1220 x 748, alpha 1.000000
+      system: SonicVault (this app), window "SONIC-VAULT" no. 786, layer 0, 0,31 1720 x 760, alpha 1.000000
+      system: Finder, window "" no. 9, layer -2147483603, 0,0 1024 x 768, alpha 1.000000
+      system: Dock, window "Wallpaper-" no. 7, layer -2147483624, 0,0 1024 x 768, alpha 1.000000
+      system: Window Server, window "Display 1 Backstop" no. 2, layer -2147483626, 0,0 1024 x 768, alpha 1.000000
+      modal: none; the keyboard: N2sv6editor3gui13EditorWindowAE in "Sample Editor — Amen_170 (new virtual sample, not saved) — Edited"; library 8044bf2236dbf1478386f688e7b8cfc7
+ok    many editors: (a press that reached nothing wrote nothing to the library)
+ok    many editors: editor 2: a press meant for it while another lies over it: nothing written, nothing taken for saved
+ok    many editors: editor 2: not saved, Quit: it asks (asked: Save changes?: Save changes?. Think_172 has changes that are not saved.)
+ok    many editors: editor 2: not saved, Quit: Cancel keeps the app
+ok    many editors: editor 2: after Cancel nothing is written or closed
+ok    many editors: editor 2: a moved window behind it stays behind it
+ok    many editors: editor 2: Save & Add saves one edited sample and one place
+ok    many editors: editor 2: with its own recipe, in the place chosen for it, and nowhere else
+ok    many editors: editor 2: the other editor is as it was
+ok    many editors: editor 3: (another editor lies over it)
+the mouse does not reach 120, 579 of the display (Sample Editor — Amen_170 (new virtual sample, not saved) — Edited)
+      windows at 120, 579, from front to back:
+      ours: "Sample Editor — Amen_170 (new virtual sample, not saved)" 0,63 1220 x 716, visible, opaque, alpha 1.000000
+      ours: "Sample Editor — Amen_170 (new virtual sample, not saved) — Edited" 0,63 1220 x 716, visible, opaque, alpha 1.000000  <- the one wanted
+      ours: "Sample Editor — Think_172 (new virtual sample, not saved)" 0,63 1220 x 716, visible, opaque, alpha 1.000000
+      ours: "SONIC-VAULT" 0,63 1720 x 728, visible, opaque, alpha 1.000000
+      system: Dock, window "Dock" no. 6, layer 20, 0,0 1024 x 768, alpha 1.000000
+      system: SonicVault (this app), window "Sample Editor — Amen_170 (new virtual sample, not saved)" no. 1461, layer 0, 0,31 1220 x 748, alpha 1.000000
+      system: SonicVault (this app), window "Sample Editor — Amen_170 (new virtual sample, not saved) — Edited" no. 1477, layer 0, 0,31 1220 x 748, alpha 1.000000
+      system: SonicVault (this app), window "Sample Editor — Think_172 (new virtual sample, not saved)" no. 1468, layer 0, 0,31 1220 x 748, alpha 1.000000
+      system: SonicVault (this app), window "SONIC-VAULT" no. 786, layer 0, 0,31 1720 x 760, alpha 1.000000
+      system: Finder, window "" no. 9, layer -2147483603, 0,0 1024 x 768, alpha 1.000000
+      system: Dock, window "Wallpaper-" no. 7, layer -2147483624, 0,0 1024 x 768, alpha 1.000000
+      system: Window Server, window "Display 1 Backstop" no. 2, layer -2147483626, 0,0 1024 x 768, alpha 1.000000
+      modal: none; the keyboard: N4juce10TextEditorE in "Sample Editor — Amen_170 (new virtual sample, not saved)"; library 2e9ca8ccc55cadb2e0c5a338b1911242
+ok    many editors: (a press that reached nothing wrote nothing to the library)
+ok    many editors: editor 3: a press meant for it while another lies over it: nothing written, nothing taken for saved
+ok    many editors: editor 3: not saved, Quit: it asks (asked: Save changes?: Save changes?. Amen_170 has changes that are not saved.)
+ok    many editors: editor 3: not saved, Quit: Cancel keeps the app
+ok    many editors: editor 3: after Cancel nothing is written or closed
+ok    many editors: editor 3: a moved window behind it stays behind it
+ok    many editors: editor 3: Save & Add saves one edited sample and one place
+--- a question under the editor
+ok    (the editor's window lies over the middle of the main window)
+ok    (the divider's row is in view)
+ok    the question is in front with the keyboard in its field, and nothing is made or saved yet: Cancel with the keyboard
+ok    Cancel with the keyboard leaves nothing: no folder, no saved version, no step to undo; the editor is in front again
+ok    (the divider's row is in view)
+ok    the question is in front with the keyboard in its field, and nothing is made or saved yet: Cancel with the mouse
+ok    the editor clicked while the question is open keeps the keyboard
+ok    (Cancel with the mouse)
+ok    Cancel with the mouse leaves nothing: no folder, no saved version, no step to undo; the editor is in front again
+ok    (the divider's row is in view)
+ok    the question is in front with the keyboard in its field, and nothing is made or saved yet: "Create and add" with the keyboard
+the question's field kept the keyboard for 300 ms, 1912 ms after the window was told
+ok    a window told late that it is in front: the field has the keyboard again, and what was typed is as it was
+--- the step of SV-ENG-045
+7103:HEARD own window: window-other: the device got the middle at 1.000 of the original's and the side at 100.0 % (volume 1.00)
+7104:ok    own window: with the editor open, a click in the list still plays that sample: the device got the middle at 1.000 of the original's and the side at 100.0 %
+7105:HEARD own window: window-back: the device got silence (volume 1.00)
+7442:PASS window-other: allowed width 100; the device got width 100.00 %, middle 1.0000
+7443:PASS window-back: allowed silence; the device got silence
+--- places the mouse did not reach, notice of the width
+the mouse does not reach 1042, 725 of the display (Sample Editor — Twin Channels (new virtual sample, not saved) — Edited)
+      windows at 1042, 725, from front to back:
+      ours: "Sample Editor — Twin Channels (new virtual sample, not saved) — Edited" 0,63 1220 x 716, visible, opaque, alpha 1.000000  <- the one wanted
+      ours: "SONIC-VAULT" 0,63 1720 x 728, visible, opaque, alpha 1.000000
+      system: SonicVault (this app), window "Sample Editor — Twin Channels (new virtual sample, not saved) — Edited" no. 561, layer 0, 0,31 1220 x 748, alpha 1.000000
+      system: SonicVault (this app), window "SONIC-VAULT" no. 556, layer 0, 0,31 1720 x 760, alpha 1.000000
+ok    notice, own window: a width is set beside the notice; a click on the notice does nothing
+ok    notice, own window: a click on the row closes the body
+rendered notice-window-closed.png
+the mouse does not reach 1042, 714 of the display (Sample Editor — Nearly Mono (new virtual sample, not saved) — Edited)
+      windows at 1042, 714, from front to back:
+      ours: "Sample Editor — Nearly Mono (new virtual sample, not saved) — Edited" 0,63 1220 x 716, visible, opaque, alpha 1.000000  <- the one wanted
+      ours: "SONIC-VAULT" 0,63 1720 x 728, visible, opaque, alpha 1.000000
+      system: SonicVault (this app), window "Sample Editor — Nearly Mono (new virtual sample, not saved) — Edited" no. 570, layer 0, 0,31 1220 x 748, alpha 1.000000
+      system: SonicVault (this app), window "SONIC-VAULT" no. 556, layer 0, 0,31 1720 x 760, alpha 1.000000
+ok    notice, own window: a width is set beside the notice; a click on the notice does nothing
+ok    notice, own window: a click on the row closes the body
+rendered notice-window-closed.png
+the mouse does not reach 1042, 714 of the display (Sample Editor — Very Quiet Narrow (new virtual sample, not saved) — Edited)
+      windows at 1042, 714, from front to back:
+      ours: "Sample Editor — Very Quiet Narrow (new virtual sample, not saved) — Edited" 0,63 1220 x 716, visible, opaque, alpha 1.000000  <- the one wanted
+      ours: "SONIC-VAULT" -206,63 1720 x 728, visible, opaque, alpha 1.000000
+      system: SonicVault (this app), window "Sample Editor — Very Quiet Narrow (new virtual sample, not saved) — Edited" no. 621, layer 0, 0,31 1220 x 748, alpha 1.000000
+      system: SonicVault (this app), window "SONIC-VAULT" no. 556, layer 0, -206,31 1720 x 760, alpha 1.000000
+ok    notice, own window: a width is set beside the notice; a click on the notice does nothing
+ok    notice, own window: a click on the row closes the body
+rendered notice-window-closed.png
