@@ -3279,7 +3279,8 @@ void EditorWindowA::buildTime()
         };
         l.what = "a length (\xc3\x97" "0.25 to \xc3\x97" "4, or in %)";
         l.commit = [set] (double v) { set ("ratio", v); };
-        l.tooltip = "The new length, \xc3\x97" "0.25 to \xc3\x97" "4 of the old one: drag, or click to type. Above \xc3\x97" "1 the end can have gaps.";
+        l.tooltip = "How long the sound gets, against the cropped sound after Repitch: \xc3\x97" "0.5 is half as long (double the tempo), \xc3\x97" "2 is twice as long (half the tempo). "
+                    "\xc3\x97" "0.25 to \xc3\x97" "4: drag, or click to type. Above \xc3\x97" "1 the end can have gaps.";
         cells.push_back (std::move (l));
         auto c = box ("time-cycle", "Cycle", (double) model.akaiCycle, 1);
         c.format = [] (double v) { return fmtInt ((std::int64_t) std::llround (v)); };
@@ -3293,7 +3294,8 @@ void EditorWindowA::buildTime()
         };
         c.what = "a cycle length (20 to 2,000 samples)";
         c.commit = [set] (double v) { set ("cycle", v); };
-        c.tooltip = "The length of a cycle, 20 to 2,000 samples at 44.1 kHz. Very short cycles also move the pitch, bass first. Drag, or click to type.";
+        c.tooltip = "The length of a cycle, 20 to 2,000 samples, counted at 44.1 kHz. At other sample rates it lasts as long: 1,000 is always about 23 ms (2,177 samples at 96 kHz). "
+                    "Very short cycles also move the pitch, bass first. Drag, or click to type.";
         cells.push_back (std::move (c));
     }
     y += 55.5f + 7;
