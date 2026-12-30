@@ -3302,13 +3302,14 @@ void EditorWindowA::buildTime()
     s.id = "time-seconds";
     s.selected = true;
     s.text = fixed (model.secondsBefore, 3) + " s \xe2\x86\x92 " + fixed (model.secondsAfter, 3) + " s";
-    s.bounds = { x0, y, 165, 21 };
+    const float half = measureText (s.text, 15, Weight::bold) + 12;
+    s.bounds = { x0, y, half, 21 };
     cells.push_back (std::move (s));
     Cell n;                                                          // Review 09: the limit is said where it applies, not only on hover
     n.type = Cell::Type::label;
     n.id = "time-note";
-    n.text = "The pitch can change";
-    n.bounds = { x0 + 165, y, right - x0 - 165, 21 };
+    n.text = "Pitch can change";
+    n.bounds = { x0 + half, y, right - x0 - half, 21 };
     cells.push_back (std::move (n));
     timeControls.setCells (std::move (cells), Theme::colours().amber, false);
 }
