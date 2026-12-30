@@ -28,9 +28,11 @@ def main() -> int:
 
     a = json.loads((V11 / "break_think_136_to_170_slices.json").read_text(encoding="utf-8"))
     b = json.loads((V11 / "break_think_cropped_slower_repeat.json").read_text(encoding="utf-8"))
+    c = json.loads((V11 / "break_think_cropped_slower_gap_2.json").read_text(encoding="utf-8"))
     plain = json.loads((ROOT / "schema" / "examples" / "reese_fsharp.json").read_text(encoding="utf-8"))
     add("example gap", a)
     add("example repeat, cropped", b)
+    add("example gap by method 2, cropped", c)
     m = lambda name, path, value, base=a: add(name, mutate(base, path, value))
     m("version 1.0.0 with slices", "/schema_version", "1.0.0")
     m("version 1.0.9 with slices", "/schema_version", "1.0.9")
@@ -59,7 +61,13 @@ def main() -> int:
     m("no algorithm but points", "/time/algorithm", DELETE)
     m("akai with points", "/time/algorithm", "akai_classic")
     m("no stretcher", "/engine/algorithms/stretcher", DELETE)
-    m("other stretcher", "/engine/algorithms/stretcher", "tg.slicefit/2")
+    m("other stretcher", "/engine/algorithms/stretcher", "tg.slicefit/3")
+    m("method 2, tail gap", "/engine/algorithms/stretcher", "tg.slicefit/2")       # Review 11: a recipe value of its own
+    m("method 2, tail repeat", "/engine/algorithms/stretcher", "tg.slicefit/2", b)  # research only: no recipe value
+    m("method 2, tail repeat by the tail", "/time/tail", "repeat", c)
+    m("method 2.0", "/engine/algorithms/stretcher", "tg.slicefit/2.0")
+    m("method 2 without a tail", "/time/tail", DELETE, c)
+    m("method 2 in a 1.0 recipe", "/schema_version", "1.0.0", c)
     m("mode none", "/time/mode", "none")
     m("mode fit_frames", "/time", {"mode": "fit_frames", "target_frames": 9, "algorithm": "slices", "slice_points": [0, 9], "tail": "gap"})
     m("akai parameters", "/time/akai", {})

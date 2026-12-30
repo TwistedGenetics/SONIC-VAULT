@@ -52,10 +52,10 @@ bool usesSchema11 (const Recipe& r)
     return r.time.algorithm == TimeAlgorithm::slices || r.time.slicePoints || r.time.tail;
 }
 
-void setSlices (Recipe& r, std::vector<std::int64_t> points, double sourceBpm, double targetBpm, SliceTail tail)
+void setSlices (Recipe& r, std::vector<std::int64_t> points, double sourceBpm, double targetBpm, SliceTail tail, std::string_view method)
 {
     r.schemaVersion = std::string (slicesSchemaVersion);
-    r.engine.algorithms.stretcher = std::string (slicesMethod);
+    r.engine.algorithms.stretcher = std::string (method);
     r.time = {};
     r.time.mode = TimeMode::bpmSync;
     r.time.sourceBpm = sourceBpm;

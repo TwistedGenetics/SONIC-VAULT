@@ -95,6 +95,8 @@ struct RenderOptions
         channelsByDefault is true) and loudness normalisation (tg.loudness/1, §4). Off by default: such
         recipes are refused until the definitions are reviewed. */
     bool enableProposedMethods = false;
+    /** Render break to tempo by slices (stage 5b, SliceStage.h, recipe 1.1, ADR-0041). Hidden: false everywhere in the app, and a source check keeps it so (Review 11, section 4). For validation. */
+    bool enableSlices = false;
 };
 
 /** Whether tg.channels/1 (stage 3b channel modes and polarity; convert()'s C -> 1 and 1 -> 2) renders

@@ -1,7 +1,6 @@
 #pragma once
-// Stage 5b for recipes with time.algorithm "slices" (tg.slicefit/1, schema 1.1, ADR-0041). A stage of its own with its own
-// tests; it is NOT connected to renderRegion() or checkRenderable(), which refuse every time mode. The lead connects it in
-// the dispatcher of stage 5b (TimeStage.cpp) after the compatibility gate.
+// Stage 5b for recipes with time.algorithm "slices" (schema 1.1, ADR-0041): tg.slicefit/1, or tg.slicefit/2 with the tail gap, as the recipe pins it.
+// The dispatcher of stage 5b (TimeStage.cpp) calls it only with RenderOptions::enableSlices, which nothing in the app sets.
 #include "sv/render/Render.h"
 
 namespace sv::render {

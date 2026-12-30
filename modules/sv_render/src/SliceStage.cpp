@@ -10,6 +10,7 @@ using namespace sv::recipe;
 namespace {
 
 static_assert (maxSlicePoints == (std::size_t) dsp::sliceFitMaxSlices);
+static_assert (slicesMethod == dsp::sliceFitMethod && slicesMethod2 == dsp::sliceFitMethod2);
 
 dsp::SliceFitRequest requestOf (const Recipe& r)     // of a valid slice recipe
 {
@@ -20,6 +21,7 @@ dsp::SliceFitRequest requestOf (const Recipe& r)     // of a valid slice recipe
     q.starts = *r.time.slicePoints;
     for (auto& p : q.starts) p -= r.region.startFrame;
     q.tail = *r.time.tail == SliceTail::repeat ? dsp::SliceTail::repeat : dsp::SliceTail::gap;
+    q.version = r.engine.algorithms.stretcher == std::optional<std::string> (std::string (slicesMethod2)) ? 2 : 1;
     return q;
 }
 
@@ -58,7 +60,7 @@ Result<void> applySliceStage (const Recipe& r, std::vector<std::vector<double>>&
     if (const auto why = checkSliceStage (r); ! why.empty()) return why.front();
     const auto request = requestOf (r);
     if (auto done = dsp::applySliceFit (request, channels, channels, cancelled.poll, cancelled.context); ! done) return done.error();
-    if (request.ratio != 1.0) methods.emplace_back (dsp::sliceFitMethod);
+    if (request.ratio != 1.0) methods.emplace_back (request.version == 2 ? dsp::sliceFitMethod2 : dsp::sliceFitMethod);
     return {};
 }
 

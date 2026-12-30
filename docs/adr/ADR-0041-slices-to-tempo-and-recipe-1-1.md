@@ -65,3 +65,21 @@ place for them. Older apps read the same library and must never misread or overw
 **Alternatives**
 - *Checking the hash of every recipe in the triggers:* the reader is what decides whether an app can use a recipe; a wrong hash with a readable text harms no older app. `put` does compare the text.
 - *Undo of the break's own version together with the slices:* changes what Undo does for every edited sample. Not asked for.
+
+## Extended 30 December 2026 (Review 11, section 4): statements outside a transaction, and `/2` in recipe and renderer
+
+**Decision**
+- **The rule for slice links is set before a write, not before a transaction.** On a connection that was opened before the library had its slice tables, every statement that writes looks first whether they are there, inside a transaction or not. A text with several
+  statements is run one by one there. If the rule cannot be set in full, the write is refused. All other connections pay one comparison.
+- **`tg.slicefit/2` is a recipe value, with the tail `gap` only.** `/1` stays with both tails. `/2` with `repeat` is refused as an invalid recipe.
+- **The stage is connected to the renderer, hidden:** `RenderOptions::enableSlices` is false, and a source check fails if anything in the product sets it. `writeSchema11` stays false.
+- **Places are mapped slice by slice** (`sourceToOutputBoundary` and back), not in proportion.
+- "Slices to N samples" stays two operations, Save and then the slices, each one transaction and one undo step. A test holds this.
+
+**Consequences**
+- The gate with the two real older apps must run again with `/2` recipes and this renderer before 1.1 is turned on.
+- The editor's play position still assumes one speed for the whole sound (`timelineRatio`). Before there are controls it must use the mapping.
+
+**Alternatives**
+- *Refusing every write outside a transaction:* many present commands and tools write single statements, which SQLite makes whole by itself. The rule was missing, not the transaction.
+- *`repeat` allowed in the recipe and refused in the renderer:* a stored recipe would then have a sound that nobody has accepted.

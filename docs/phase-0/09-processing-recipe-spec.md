@@ -64,9 +64,9 @@ Break to tempo by slices. A recipe has version 1.1.0 exactly when it uses it; ev
 | `time.algorithm` = `slices` | with `time.mode` `ratio` or `bpm_sync`; without `akai`, `transient_preserve`, `target_frames` and the unused one of ratio and tempos |
 | `time.slice_points` | 2 to 4,096 source frames at `source.sample_rate`, strictly ascending, inside the region, the first equal to `region.start_frame` |
 | `time.tail` | `gap` or `repeat`, required |
-| `engine.algorithms.stretcher` | `tg.slicefit/1`, required |
+| `engine.algorithms.stretcher` | `tg.slicefit/1`, or `tg.slicefit/2` with `tail` = `gap` only; required |
 
-Meaning: [SLICEFIT-SPEC.md](../research/editor/SLICEFIT-SPEC.md). Examples: `schema/examples/v1_1/`. The 1.0 schema, kept beside them, refuses each of them.
+Meaning: [SLICEFIT-SPEC.md](../research/editor/SLICEFIT-SPEC.md), [SLICEFIT2-SPEC.md](../research/editor/SLICEFIT2-SPEC.md). Examples: `schema/examples/v1_1/`. The 1.0 schema, kept beside them, refuses each of them.
 
 ## 6. Example: the seven Reese variations of §16
 All reference the same source (`Dark_Jungle_Reese_Bass_F#_174.wav`, 2.0 s, 44.1 kHz stereo, root F#1 = MIDI 30 in the C4 = 60 convention):

@@ -294,11 +294,13 @@ struct Recipe
 /** Slices per recipe, at most (tg.slicefit/1), and the method a 1.1 recipe pins in engine.algorithms.stretcher. */
 inline constexpr std::size_t maxSlicePoints = 4096;
 inline constexpr std::string_view slicesMethod = "tg.slicefit/1";
+/** The second version (SLICEFIT2-SPEC.md): softer ends before a gap. With tail gap only: its repeated tail is research and is no recipe value (Review 11). */
+inline constexpr std::string_view slicesMethod2 = "tg.slicefit/2";
 /** Whether the recipe holds anything that schema 1.0 does not have. */
 bool usesSchema11 (const Recipe& r);
 /** Turns `r` into a slice recipe: schema 1.1, the algorithm and its version, the points, the tail, and the tempos (mode
     bpm_sync). The unused time members are cleared. validate() says whether the result is right. */
-void setSlices (Recipe& r, std::vector<std::int64_t> points, double sourceBpm, double targetBpm, SliceTail tail = SliceTail::gap);
+void setSlices (Recipe& r, std::vector<std::int64_t> points, double sourceBpm, double targetBpm, SliceTail tail = SliceTail::gap, std::string_view method = slicesMethod);
 /** Back to a recipe without a time change, of schema 1.0: the bytes it had before setSlices when it had no time change. */
 void clearSlices (Recipe& r);
 /** The points for a region from its markers (source frames, ascending): the region start, then every marker strictly inside. */

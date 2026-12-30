@@ -321,8 +321,11 @@ std::vector<Diagnostic> validate (const Recipe& r)
     {
         if (r.time.mode != TimeMode::ratio && r.time.mode != TimeMode::bpmSync) v.error ("/time/mode", "slices need time mode ratio or bpm_sync");
         if (! r.time.tail) v.error ("/time/tail", "slices need tail (gap or repeat)");
-        if (r.engine.algorithms.stretcher != std::optional<std::string> (std::string (slicesMethod)))
-            v.error ("/engine/algorithms/stretcher", "slices need the method " + std::string (slicesMethod));
+        const auto method = r.engine.algorithms.stretcher.value_or ("");
+        if (method != slicesMethod && method != slicesMethod2)
+            v.error ("/engine/algorithms/stretcher", "slices need the method " + std::string (slicesMethod) + " or " + std::string (slicesMethod2));
+        if (method == slicesMethod2 && r.time.tail == SliceTail::repeat)
+            v.error ("/time/tail", std::string (slicesMethod2) + " has the tail gap only");
         auto unused = [&] (bool there, const char* path) { if (there) v.error (path, "is not used with slices and must be absent"); };
         unused (r.time.akai.has_value(), "/time/akai");
         unused (r.time.transientPreserve.has_value(), "/time/transient_preserve");

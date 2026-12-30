@@ -54,8 +54,8 @@ TEST_CASE ("recipe 1.1: verdicts, canonical texts and hashes equal the Python re
         CHECK (*again.recipe == *r.recipe);
         CHECK (usesSchema11 (*r.recipe));
     }
-    CHECK (valid == 9);
-    CHECK (invalid == 34);
+    CHECK (valid == 11);
+    CHECK (invalid == 39);
 }
 
 TEST_CASE ("recipe 1.0 is untouched: every example and stored recipe has the same verdict, text and hash as with the 1.0 code", "[editor][recipe][v11][compat11]")
@@ -111,7 +111,12 @@ TEST_CASE ("recipe 1.1 is used exactly when slices are, and everything that shap
     other ([] (Recipe& x) { x.time.mode = TimeMode::ratio; x.time.ratio = 0.8; x.time.sourceBpm.reset(); x.time.targetBpm.reset(); });
     // the algorithm's version is in it, and no other one is accepted
     CHECK (canonicalJson (r).find ("\"stretcher\":\"tg.slicefit/1\"") != std::string::npos);
-    r.engine.algorithms.stretcher = "tg.slicefit/2";
+    r.engine.algorithms.stretcher = "tg.slicefit/3";
+    CHECK_FALSE (validate (r).empty());
+    r.engine.algorithms.stretcher = "tg.slicefit/2";                       // Review 11: known since then, with the tail gap only
+    CHECK (validate (r).empty());
+    CHECK (hashes.insert (recipeHash (r)).second);
+    r.time.tail = SliceTail::repeat;
     CHECK_FALSE (validate (r).empty());
     // taken off again: the bytes of before
     r = sliced();

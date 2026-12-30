@@ -107,7 +107,7 @@
         "source_bpm": { "type": "number", "minimum": 20, "maximum": 999 },
         "target_bpm": { "type": "number", "minimum": 20, "maximum": 999 },
         "target_frames": { "type": "integer", "minimum": 1, "description": "mode = fit_frames, at the source sample rate" },
-        "algorithm": { "enum": ["transparent", "akai_classic", "akai_revised", "akai_hard", "akaizer", "slices"], "default": "transparent", "description": "slices: schema 1.1 (tg.slicefit/1)" },
+        "algorithm": { "enum": ["transparent", "akai_classic", "akai_revised", "akai_hard", "akaizer", "slices"], "default": "transparent", "description": "slices: schema 1.1 (tg.slicefit/1, or tg.slicefit/2 with tail gap only)" },
         "slice_points": {
           "description": "Schema 1.1, algorithm slices only. Slice starts in SOURCE frames at source.sample_rate, strictly ascending; the first is region.start_frame.",
           "type": "array", "minItems": 2, "maxItems": 4096, "items": { "type": "integer", "minimum": 0 }
@@ -213,7 +213,7 @@
   "then": {
     "properties": {
       "schema_version": { "pattern": "^1\\.0*[1-9][0-9]*\\.[0-9]+$" },
-      "engine": { "properties": { "algorithms": { "properties": { "stretcher": { "const": "tg.slicefit/1" } }, "required": ["stretcher"] } } },
+      "engine": { "properties": { "algorithms": { "properties": { "stretcher": { "enum": ["tg.slicefit/1", "tg.slicefit/2"] } }, "required": ["stretcher"] } } },
       "time": {
         "properties": {
           "mode": { "enum": ["ratio", "bpm_sync"] },
@@ -225,7 +225,9 @@
         "then": { "properties": { "source_bpm": false, "target_bpm": false } },
         "else": { "properties": { "ratio": false } }
       }
-    }
+    },
+    "if": { "properties": { "engine": { "properties": { "algorithms": { "properties": { "stretcher": { "const": "tg.slicefit/2" } }, "required": ["stretcher"] } } } } },
+    "then": { "properties": { "time": { "properties": { "tail": { "const": "gap" } } } } }
   },
   "else": { "properties": { "schema_version": { "not": { "pattern": "^1\\.0*1\\.[0-9]+$" } } } },
 

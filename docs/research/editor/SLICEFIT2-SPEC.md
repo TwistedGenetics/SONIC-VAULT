@@ -28,7 +28,8 @@ The tail depends on the places, the ratio and the rate only, never on the audio,
 ## 4. Criteria
 B1, B2, B4, B7, B8 as for `/1`. **B3:** bit-identical up to the last `f` frames (`gap`) or up to `H` (`repeat`).
 **B6:** the last frame of every fade is 0. A turn is no longer one frame, so its step is limited like this: no step between two frames from `H` on is greater than the slice's own greatest step plus `4 A / X`, with `A` the
-slice's highest value (the cross-fade and the falling level themselves move that much at most). **B5** by [RULES.md](../../../tests/dsp/slicefit2/RULES.md).
+slice's highest value (the cross-fade and the falling level themselves move that much at most). Accepted in Review 11 as a check of continuity; it says nothing about what is audible. Tests: `test_slicefit2_b6.cpp`.
+**B5** by [RULES.md](../../../tests/dsp/slicefit2/RULES.md).
 
 ## 5. How the constants were chosen
 On development seeds only. Extra onsets, dense natural breaks, limit 85.7:
@@ -42,3 +43,12 @@ On development seeds only. Extra onsets, dense natural breaks, limit 85.7:
 
 10 ms is as long as the instrument's own window, so it could suit the instrument and not the ear; 15 ms keeps a distance from it and takes little sound away.
 `repeat`: `/1` had 160 at x1.25; a longer end fade and faster falling levels alone did not help (166 to 175); cross-faded turns with 0.12, 0.3, 0.4 and 0.5 dB a millisecond gave 109, 31, 20 and 16.
+
+**Why 4 A / X is enough.** Between two frames the sound itself moves by at most the slice's greatest step. On top: a cross-fade moves `(pi / 2X) x 2A = 3.14 A / X` at most, the falling level `46.05 A / rate = 0.69 A / X`. Together 3.83. The fade at the end of the slot
+adds `1.57 A / X`, but it cannot begin before the first turn is over, and by then the level is at most half: 2.7 at most.
+**Not covered by it:** the fade before a gap, when a slice is shorter than 30 ms. It is then half the slice and steeper: `(pi / 2) A / f`. And the step from a slot's silent end into the next slice: the first frame of a slice is never changed.
+
+## 6. As a recipe value (Review 11; hidden)
+- `engine.algorithms.stretcher` = `tg.slicefit/2`, with `time.tail` = `gap` only. `repeat` with `/2` is refused by the schema and the reader: it is research, and gets a value of its own if it is ever accepted.
+- `/1` recipes keep their text, hash and sound. The version is in the hash, so render keys and cached files of `/1` and `/2` are apart.
+- The renderer has the stage as 5b, behind `RenderOptions::enableSlices`: false, and set nowhere in the app.
