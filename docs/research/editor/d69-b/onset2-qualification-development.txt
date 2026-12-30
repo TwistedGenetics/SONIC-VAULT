@@ -1,0 +1,50 @@
+tg.eval.onset/2, dev, Python sounds from seed 930000
+
+Q1 dense: 24 sounds, 516 hits, recall 0.9729, extra 59 (limit 73.7)  PASS
+    recall by sound: lowest 0.889, 10th percentile 0.935, median 1.000; extra as a share of the limit: median 0.74, highest 1.81; timing error 5 % to 95 %: -5.8 to +0.6 ms
+    alone under a limit: pattern 2, 152 BPM, seed 910002, humanised, mono, 44100 Hz: recall 1.000, extra 1.65 of the limit
+    alone under a limit: pattern 3, 134 BPM, seed 910003, humanised, flams, 96000 Hz: recall 0.926, extra 0.52 of the limit
+    alone under a limit: pattern 2, 152 BPM, seed 910010, 12-bit, 44100 Hz: recall 1.000, extra 1.65 of the limit
+    alone under a limit: pattern 3, 134 BPM, seed 910011, humanised, flams, room, 96000 Hz: recall 0.926, extra 0.52 of the limit
+    alone under a limit: pattern 2, 128 BPM, seed 910014, humanised, 48000 Hz: recall 1.000, extra 1.24 of the limit
+    alone under a limit: pattern 3, 158 BPM, seed 910015, humanised, flams, 44100 Hz: recall 1.000, extra 1.81 of the limit
+    alone under a limit: pattern 2, 152 BPM, seed 910018, humanised, 44100 Hz: recall 1.000, extra 1.65 of the limit
+    alone under a limit: pattern 3, 134 BPM, seed 910019, flams, 96000 Hz: recall 0.889, extra 0.52 of the limit
+    alone under a limit: pattern 3, 158 BPM, seed 910023, humanised, flams, mono, 44100 Hz: recall 1.000, extra 1.81 of the limit
+Q2 separated: 24 sounds, 337 hits, recall 1.0000, extra 0 (limit 48.1)  PASS
+    recall by sound: lowest 1.000, 10th percentile 1.000, median 1.000; extra as a share of the limit: median 0.00, highest 0.00; timing error 5 % to 95 %: -6.0 to -1.1 ms
+Q3 dense, varied: 18 sounds, 446 hits, recall 0.9709, extra 4 (limit 63.7)  PASS
+    recall by sound: lowest 0.893, 10th percentile 0.917, median 0.981; extra as a share of the limit: median 0.00, highest 0.50; timing error 5 % to 95 %: -6.2 to +0.6 ms
+    alone under a limit: dense, 150 BPM, decay x1.6, levels 0 to -12 dB, 96000 Hz, seed 930011: recall 0.917, extra 0.29 of the limit
+    alone under a limit: dense, 176 BPM, decay x1, levels 0 to -0 dB, 96000 Hz, seed 930014: recall 0.917, extra 0.00 of the limit
+    alone under a limit: dense, 176 BPM, decay x1.6, levels 0 to -12 dB, 96000 Hz, seed 930017: recall 0.893, extra 0.50 of the limit
+Q3 separated, varied: 18 sounds, 239 hits, recall 1.0000, extra 0 (limit 34.1)  PASS
+    recall by sound: lowest 1.000, 10th percentile 1.000, median 1.000; extra as a share of the limit: median 0.00, highest 0.00; timing error 5 % to 95 %: -6.8 to -2.5 ms
+    decay x0.5: 12 sounds, 227 hits, recall 0.9956, extra 0 (limit 32.4)  
+    recall by sound: lowest 0.962, 10th percentile 1.000, median 1.000; extra as a share of the limit: median 0.00, highest 0.00; timing error 5 % to 95 %: -6.7 to -0.5 ms
+    decay x1: 12 sounds, 230 hits, recall 0.9783, extra 0 (limit 32.9)  
+    recall by sound: lowest 0.917, 10th percentile 0.957, median 1.000; extra as a share of the limit: median 0.00, highest 0.00; timing error 5 % to 95 %: -6.7 to +0.2 ms
+    alone under a limit: dense, 176 BPM, decay x1, levels 0 to -0 dB, 96000 Hz, seed 930014: recall 0.917, extra 0.00 of the limit
+    decay x1.6: 12 sounds, 228 hits, recall 0.9693, extra 4 (limit 32.6)  
+    recall by sound: lowest 0.893, 10th percentile 0.921, median 1.000; extra as a share of the limit: median 0.00, highest 0.50; timing error 5 % to 95 %: -6.6 to +0.6 ms
+    alone under a limit: dense, 150 BPM, decay x1.6, levels 0 to -12 dB, 96000 Hz, seed 930011: recall 0.917, extra 0.29 of the limit
+    alone under a limit: dense, 176 BPM, decay x1.6, levels 0 to -12 dB, 96000 Hz, seed 930017: recall 0.893, extra 0.50 of the limit
+    equal levels: 18 sounds, 349 hits, recall 0.9857, extra 1 (limit 49.9)  
+    recall by sound: lowest 0.917, 10th percentile 0.961, median 1.000; extra as a share of the limit: median 0.00, highest 0.26; timing error 5 % to 95 %: -6.8 to +0.0 ms
+    alone under a limit: dense, 176 BPM, decay x1, levels 0 to -0 dB, 96000 Hz, seed 930014: recall 0.917, extra 0.00 of the limit
+    levels over 12 dB: 18 sounds, 336 hits, recall 0.9762, extra 3 (limit 48.0)  
+    recall by sound: lowest 0.893, 10th percentile 0.945, median 1.000; extra as a share of the limit: median 0.00, highest 0.50; timing error 5 % to 95 %: -6.4 to +0.4 ms
+    alone under a limit: dense, 150 BPM, decay x1.6, levels 0 to -12 dB, 96000 Hz, seed 930011: recall 0.917, extra 0.29 of the limit
+    alone under a limit: dense, 176 BPM, decay x1.6, levels 0 to -12 dB, 96000 Hz, seed 930017: recall 0.893, extra 0.50 of the limit
+Q4 removed hits still reported, dense (at most 0.05): 0.000  PASS
+Q5 added hits reported, dense (at least 0.7): 0.837  PASS
+Q6 softened attacks (30 ms) noticed by the attack energy, dense (at least 0.65): 0.776  PASS
+Q6 unchanged attacks called softened, dense (at most 0.05): 0.000  PASS
+    of the softened hits the onset detector alone still reports 0.837: it hears that a hit is there, not that it is soft
+Q4 removed hits still reported, separated (at most 0.05): 0.000  PASS
+Q5 added hits reported, separated (at least 0.95): 1.000  PASS
+Q6 softened attacks (30 ms) noticed by the attack energy, separated (at least 0.95): 1.000  PASS
+Q6 unchanged attacks called softened, separated (at most 0.05): 0.000  PASS
+    of the softened hits the onset detector alone still reports 1.000: it hears that a hit is there, not that it is soft
+
+QUALIFIED
