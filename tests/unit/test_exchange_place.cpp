@@ -407,3 +407,28 @@ TEST_CASE ("exchangeAtPlace() from another thread: nothing is allocated, freed, 
     CHECK (frees == 0);
     if (sv::rt::blockingInstrumented()) { CHECK (locks == 0); CHECK (blocking == 0); CHECK (io == 0); }
 }
+
+TEST_CASE ("exchangeAtPlace(): the same full-scale sound on both sides swells by at most 3.01 dB, for the 5 ms of the switch only; a crop not at all (Review 09, D3)", "[engine][d3]")
+{
+    const auto full = [] (double) { return 1.0f; };                          // the most alike two sounds can be
+    for (const auto curve : { Curve::equalPower, Curve::equalGain })
+    {
+        AuditionEngine e;
+        e.prepare (rate, block);
+        e.play (sound (sidesAlike[0], full), false);
+        for (const float v : take (e, 1280)) (void) v;
+        e.exchangeAtPlace (sound (sidesAlike[1], full, 2), false, Place::source, curve);
+        const auto got = take (e, 1280);
+        double peak = 0; std::size_t last = 0;
+        for (std::size_t i = 0; i < got.size(); ++i)
+        {
+            REQUIRE (std::isfinite (got[i]));
+            peak = std::max (peak, (double) got[i]);
+            if (std::abs (got[i] - 1.0f) > 1e-6f) last = i;
+        }
+        std::printf ("full scale, %s: highest value %.5f (%.3f dB), back at the level after %d frames\n", curve == Curve::equalPower ? "equal power" : "equal gain", peak, 20 * std::log10 (peak), (int) last + 1);
+        CHECK (peak <= (curve == Curve::equalPower ? std::sqrt (2.0) + 1e-6 : 1 + 1e-6));
+        if (curve == Curve::equalPower) CHECK (peak > 1.41);               // it is there, and is said in the known limitations
+        CHECK (last < (std::size_t) fadeFrames + 1);
+    }
+}

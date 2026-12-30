@@ -34,3 +34,9 @@ ADR-0038 corrected the first for changes that leave length and place alone (gain
 - *The message thread maps the position:* the place is right, the repeated block stays.
 - *The caller gives a map from the old clip to the new one:* wrong when several exchanges wait in one block, because the caller does not know which one sounds.
 - *Equal gain for pitch and A/B too:* the self-test and Review 05 hold them to equal power. A side that differs little swells by up to 3 dB for 5 ms at the switch, as before. For the reviewer.
+
+## Review 09 (30 December 2026)
+- Accepted on Linux evidence: equal power stays for pitch and A/B, equal gain for a crop. Two equal sounds at full level reach +3.01 dB for up to 240 frames (5 ms at 48 kHz). Tested; nothing limits it, and the
+  known limitations say so. Another curve needs its own measured proposal.
+- **With a Classic Akai stretch the place is nominal.** The clip says "output place ÷ ratio", a straight line. The stretch itself reads a cycle of the source again and again and mixes two of them at each join,
+  so the frame heard can lie up to about one cycle beside the nominal place. An exchange lands on the nominal place. For slices (package B) the map is in pieces: to be checked before B is connected.
