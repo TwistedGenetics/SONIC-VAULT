@@ -180,3 +180,27 @@ the gain of a louder hit, times 10^(-12/20). So section 3's output gets one line
 | N5 | With the processor set to treat tiny numbers as 0 (x86 FTZ and DAZ; ARM FZ): finite, 0 *new*, and different from the normal mode at most where a tiny source value is involved. The app itself never sets that mode (searched in the code) |
 
 N2 to N5 are asked of the filter `tg.svf/1` as well, where its own rule at 2^-100 stands: it gives no tiny result at all, from any source.
+
+## 12. Addendum 3 (30 December 2026, after Review 11, decision 6), committed with its red tests, before the change
+
+Review 11 accepts addendum 2's line, **strictly for newly made nonzero subnormal outputs, at the precision of the output**, which is a 32-bit float. Addendum 2 drew the border in double precision. That is a hair too wide:
+a double from 2^-126 (1 - 2^-24) up is written as 2^-126, a normal float, and must not become 0. So, in place of addendum 2's line:
+
+*tiny (v): v is not 0, and subnormal, once rounded to a 32-bit float (to nearest, ties to even): 2^-150 < |v| < 2^-126 (1 - 2^-24). A result that is tiny while the value the stage got is not tiny becomes +0. Everything else stays as computed.*
+
+| Case | What happens |
+|---|---|
+| A source value of 0 | stays 0 **with its sign**: -0 stays -0 |
+| A new tiny result, of either sign | **+0**. The sign is not kept: the value is gone |
+| A source value that is tiny | never set to 0. Under a gain of 0 dB the same bits; otherwise times the gain |
+| Gain 0 dB everywhere, bypass | nothing is touched |
+| A stage behind another one | "source" is what the stage gets, not the file. A tiny file value that a first shaper raises to a normal one is normal for a second |
+| Fades, gain, normalising, equaliser and other stages | not this rule. They compute as they always did, and a fade can end in tiny numbers; old renders keep their bytes |
+| The filter `tg.svf/1` | its own accepted rule: under 2^-100 everything is 0, so no tiny result at all, also not from a tiny source |
+
+**Processor modes.** The rule compares double numbers around 2^-126, which are ordinary doubles (a double becomes subnormal only under 2^-1022). So FTZ and DAZ (x86) and FZ (ARM 64) change neither the comparison nor the product.
+They act in two other places: reading a tiny source float gives 0, and writing a tiny float gives 0. Both only lose tiny values; neither makes one. The app sets no such mode. ARM: this is how the processor is defined, and the tests set FZ there; **not run on Apple Silicon or Windows.**
+
+Judged (`test_effects_tiny.cpp`): the rule at its exact borders, both signs, in both modes; 54 renders of chains of filter and shaper in both orders, with a second shaper, cropped and reversed: 0 new tiny floats, also in the bytes of the file; the same chains on eight threads, half of them with the mode set.
+The 18 recorded hashes stay. The 48 of 672 of addendum 1 stay FAIL.
+**No saved edit is affected:** no version given to anyone renders this stage.

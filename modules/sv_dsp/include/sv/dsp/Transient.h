@@ -12,6 +12,10 @@ namespace sv::dsp {
 inline constexpr const char* transientMethod = "tg.transient/1";
 inline constexpr double transientMaxDb = 12;       // the caller refuses |attack| and |sustain| above it
 
+/** What the shaper gives for a value `source` that its gain has made `result` (SPEC-TRANSIENT-1, addendum 3): 0 when the result is, as a 32-bit float, not 0 and
+    under the smallest normal one while the source was not; otherwise the result. Compares doubles only, so FTZ, DAZ and FZ change nothing in it. */
+double withoutNewTiny (double source, double result);
+
 /** Frames of look-ahead: 1 ms, rounded half to even. */
 std::int64_t transientLookAhead (double sampleRate);
 
