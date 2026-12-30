@@ -14,7 +14,7 @@ Recipe 1.0 has had an effect `filter` since the start, and every renderer refuse
 
 ## Consequences
 - An older app of version 0.3.0 reads such a recipe, keeps it as it is, says that the stage is not implemented, and does not play or export it. Checked with `3e40c8d6`, `44b401ff` and `85a48458`.
-- After loud sound at a low cut-off and a high rate the output needs up to minutes of silence to be exactly 0, though it is under -500 dBFS long before. A cause is the rule that sets each state to 0 by itself. Another rule would be `/2`.
+- After loud sound at a low cut-off and a high rate the output needs up to minutes of silence to be exactly 0 (near the end what is left is under -500 dBFS). A cause is the rule that sets each state to 0 by itself. Another rule would be `/2`.
 - The window has no control for this filter: the approved design draws only its row. A recipe that has one renders and shows its row.
 
 ## Alternatives

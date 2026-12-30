@@ -1034,3 +1034,13 @@ style; **no emulation of any hardware is claimed** (D-41). That file's fourth mo
 - **Refused, with the reason:** `transparent` (also when `algorithm` is absent), `akaizer`, `cycle_freq` other than 0, no `cycle_length`,
   T outside 0.25 to 4, an output of no frames.
 - Criteria: V1 to V6 ([S5-CRITERIA.md](S5-CRITERIA.md)) and A1 to A9 ([package D-66](https://github.com/TwistedGenetics/SONIC-VAULT/blob/develop/docs/parallel/package-d66/README.md)).
+
+## 14. Effect `filter`: `tg.svf/1` (D-69; 30 December 2026)
+
+Definition, limits and criteria: [SPEC-SVF-1.md](SPEC-SVF-1.md), with its addendum. Decision: [ADR-0043](../../adr/ADR-0043-filter-in-stage-6.md). Measured: [D69-D.md](D69-D.md).
+Slopes 12 and 24, cut-off 20 Hz to 0.45 of the rate (at most 30 kHz). Everything else is refused, nothing is limited.
+
+## 15. Effect `transient_shaper`: `tg.transient/1` (D-69; 30 December 2026)
+
+Definition, limits and criteria: [SPEC-TRANSIENT-1.md](SPEC-TRANSIENT-1.md), with its addendum. Decision: [ADR-0044](../../adr/ADR-0044-transient-shaper-in-stage-6.md). Measured: [D69-D.md](D69-D.md).
+Attack and Sustain -12 to +12 dB. More is refused. Quiet material just before and after a loud hit is changed with it.

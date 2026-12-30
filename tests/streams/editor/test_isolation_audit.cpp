@@ -48,7 +48,7 @@ TEST_CASE ("isolation audit: every unvalidated editor/DSP function is refused wi
         { "effect compressor", "not implemented", [id] (rc::Recipe& r) { r.effects.push_back ({ id, false, "tg.comp/1", std::nullopt, rc::CompressorParams {} }); } },
         { "effect saturation", "not implemented", [id] (rc::Recipe& r) { r.effects.push_back ({ id, false, "tg.sat/1", std::nullopt, rc::SaturationParams {} }); } },
         { "effect soft clip", "not implemented", [id] (rc::Recipe& r) { r.effects.push_back ({ id, false, "tg.softclip/1", std::nullopt, rc::SoftClipParams {} }); } },
-        { "effect transient shaper", "not implemented", [id] (rc::Recipe& r) { r.effects.push_back ({ id, false, "tg.transient/1", std::nullopt, rc::TransientParams {} }); } },
+        { "effect transient shaper, 24 dB", "outside tg.transient/1 (Review 09)", [id] (rc::Recipe& r) { r.effects.push_back ({ id, false, "tg.transient/1", std::nullopt, rc::TransientParams { 24, 0, std::nullopt } }); } },
         { "eq, linear phase", "not implemented", [id] (rc::Recipe& r) { rc::EqParams e; e.phase = rc::EqPhase::linear; r.effects.push_back ({ id, false, "tg.eq.biquad/1", std::nullopt, e }); } },
         { "stereo width with bass mono", "not implemented", [id] (rc::Recipe& r) { r.effects.push_back ({ id, false, "tg.width/1", std::nullopt, rc::StereoWidthParams { 1.2, 120.0 } }); } },
         { "vintage sampler, S950 style", "rate not decided", [id] (rc::Recipe& r) { r.effects.push_back ({ id, false, "tg.vintage/1", std::nullopt, rc::VintageSamplerParams { rc::SamplerMachine::s950, 0.0, 1.0 } }); } },

@@ -2,6 +2,7 @@
 #include "sv/render/Render.h"
 #include "TimeStage.h"
 #include "FilterStage.h"
+#include "TransientStage.h"
 #include "sv/core/Hash.h"
 #include "sv/dsp/DetMath.h"
 #include "sv/dsp/Eq.h"
@@ -210,7 +211,7 @@ std::vector<Error> checkRenderable (const Recipe& r, const RenderOptions& option
     }
     for (auto& e : checkTimeStage (r)) out.push_back (std::move (e));      // stage 5b
     // stage 6: eq (tg.eq.biquad/1, §10), stereo width (tg.width/1, §11), the vintage sampler's measured
-    // styles (tg.vintage/1, §12) and the filter (tg.svf/1, SPEC-SVF-1); every other effect type needs a decision first (docs/research/editor/REFUSED-STAGES.md)
+    // styles (tg.vintage/1, §12), the filter (tg.svf/1, SPEC-SVF-1) and the transient shaper (tg.transient/1, SPEC-TRANSIENT-1); every other effect type needs a decision first (docs/research/editor/REFUSED-STAGES.md)
     for (const auto& e : r.effects)
     {
         if (e.bypass) continue;
@@ -252,6 +253,10 @@ std::vector<Error> checkRenderable (const Recipe& r, const RenderOptions& option
         else if (const auto* f = std::get_if<FilterParams> (&e.params))
         {
             for (auto& why : checkFilterStage (e, *f, r)) out.push_back (std::move (why));
+        }
+        else if (const auto* t = std::get_if<TransientParams> (&e.params))
+        {
+            for (auto& why : checkTransientStage (e, *t)) out.push_back (std::move (why));
         }
         else unsupported ("effect " + std::string (e.type()) + " (stage 6)");
     }
@@ -375,7 +380,7 @@ Result<RenderedAudio> renderRegion (RenderedAudio out, const Recipe& r, CancelCh
     if (auto stopped = applyTimeStage (out, r, cancelled)) return *stopped;
     const std::int64_t m = outputFrames (r);   // frames from here on
 
-    // ---- stage 6: effects, in the chain's order (eq, stereo width, the vintage sampler's styles, the filter; checkRenderable refused the rest)
+    // ---- stage 6: effects, in the chain's order (eq, stereo width, the vintage sampler's styles, the filter, the transient shaper; checkRenderable refused the rest)
     for (const auto& e : r.effects)
     {
         if (e.bypass) continue;
@@ -401,6 +406,7 @@ Result<RenderedAudio> renderRegion (RenderedAudio out, const Recipe& r, CancelCh
             out.methods.emplace_back (dsp::vintageMethod);
         }
         else if (const auto* f = std::get_if<FilterParams> (&e.params)) applyFilterStage (out, *f);
+        else if (const auto* t = std::get_if<TransientParams> (&e.params)) applyTransientStage (out, *t);
         if (cancelled()) return cancelError;
     }
 
