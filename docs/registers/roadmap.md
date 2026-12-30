@@ -17,7 +17,7 @@ Behind the plan are processing, time and breaks: no time stretch, no filter, com
 | C Break workflow | after A and B |
 | E Transparent stretch | separate research, not started, holds up nothing |
 
-**Next:** the owner is asked for one diagnostic Mac build ([preflight](../parallel/preflight-d69/README.md)); ChatGPT reviews [package 10](../parallel/review-10/README.md).
+**Next:** the diagnostic Mac build of `e8ccb518` (D-70, run 286) and the owner's short checklist. In parallel, for the candidate after it: filter and shaper hidden, `tg.slicefit/2`, a fixed rule for Akai ties ([Review 10](../parallel/review-10/REQUIREMENTS.md)).
 
 All gates: [Review 09](../parallel/review-09/REQUIREMENTS.md), [Review 08](../parallel/review-08/REQUIREMENTS.md).
 
