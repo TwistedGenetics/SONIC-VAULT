@@ -1226,10 +1226,23 @@ private:
                 quitAnswer = -1;
                 EditorHost::confirmQuit ({ host.get() }, [this] (bool q) { quitAnswer = q ? 1 : 0; });
                 check (quitAnswer == 1 && juce::Component::getCurrentlyModalComponent() == nullptr, "with nothing unsaved, quitting asks nothing");
+                // The slice markers were undone above, and Redo can still bring them back: closing says so (SV-ENG-047, Review 08).
                 host->onClosed = [this] (EditorHost*) { closed = true; };
                 host->closeButtonPressed();
+                auto* undone = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent());
+                check (! closed && undone != nullptr && undone->getName() == "Undone slices", "Close with slice markers undone asks about them (answered Cancel)");
+                if (undone != nullptr) undone->exitModalState (0);
+                break;
+            }
+            case 26:
+            {
+                check (! closed && juce::Component::getCurrentlyModalComponent() == nullptr && storedMarkers().empty(), "Cancel in that question keeps the editor open and changes nothing");
+                while (model->canRedo()) model->redo();
+                host->refreshSliceLinks();
+                check (storedMarkers().size() == expectedMarkers.size() + 1 && ! host->unsaved(), "Edit > Redo brings the undone markers back");
+                host->closeButtonPressed();
                 host->onClosed = nullptr;
-                check (closed, "Close with nothing unsaved closes at once");
+                check (closed && juce::Component::getCurrentlyModalComponent() == nullptr, "Close with nothing unsaved closes at once");
                 juce::MemoryBlock sourceAfter;
                 const bool read = sourceFile.loadFileAsData (sourceAfter);
                 const auto hashAfter = sv::xxh3_128 (sourceAfter.getData(), sourceAfter.getSize()).hex();
@@ -2091,8 +2104,8 @@ const char* const buildStatusText =
     "- Edited samples and slices are shown only in the folders and collections you put them in: not under their original, "
     "in the library list or in search yet. They cannot be deleted yet, only removed from a folder or collection.\n"
     "- A shared collection file does not carry the audio yet.\n"
-    "- Time stretching and pitch shift that keeps the length: unavailable until the stretcher passes its quality test (S-5). "
-    "Classic Akai: unavailable until measured; no hardware emulation is claimed. The vintage sampler's S950 and Amiga "
+    "- Transparent time stretching and pitch shift that keeps the length: unavailable until the stretcher passes its quality test (S-5). "
+    "Classic Akai style works; no hardware emulation is claimed. The vintage sampler's S950 and Amiga "
     "styles are listed but unavailable until you decide their sample rate (C-16).\n"
     "- Editor effects other than fades, gain, the equaliser, stereo width and the vintage sampler: compressor, saturation, filter, "
     "transient shaper and the others are not implemented. DC removal is unavailable.\n"
@@ -2423,7 +2436,7 @@ public:
         {
             if (safe != nullptr) safe->quitRequested = false;
             if (quit) juce::JUCEApplication::quit();
-        });
+        }, &model);
     }
 
     juce::StringArray getMenuBarNames() override { return { "File", "Edit", "View", "Library", "Window", "Help" }; }

@@ -211,7 +211,12 @@ public:
         int pitchMode = 0;                            // Repitch, Keep length, Keep formants
         bool pitchOn = true, timeOn = false;
         int timeMode = 5;                             // Transparent, Percussive, Tonal, Classic Akai, Repitch, Off
-        double tempoFrom = 0, tempoTo = 0;
+        double tempoFrom = 0, tempoTo = 0;            // 0: not known
+        bool timeRefused = false;                     // the stretch the recipe asks for does not render
+        double timeRatio = 1;                         // Classic Akai: length after over length before
+        int akaiMode = 0;                             // Classic, Revised, Hard
+        std::int64_t akaiCycle = 1000;                // samples at 44.1 kHz
+        double secondsBefore = 0, secondsAfter = 0;
         bool transients = true;
         std::vector<EffectRow> effects;
         // dock
@@ -231,7 +236,7 @@ public:
         ended), playhead (a), slice-select (a), slice-add (a), slice-remove (a = frame), slice-move (a = the frame it
         had when the drag began, b = its new frame; every step of a drag), slice-move-done, slices-detected
         (a = count (Equal: the count asked for), b = method; the starts are content().slices), stage (text = number, a = on), pitch
-        (a = semitones, text = cents), pitch-mode (a), time-mode (a), effect (b = index, text = name,
+        (a = semitones, text = cents), pitch-mode (a), time-mode (a), time-set (text = "<mode, from, to, ratio or cycle> <number>"), effect (b = index, text = name,
         a = on), effect-move (a -> b),
         slices-to-virtual (a = N), effect-add (text), fade-in and fade-out (a = output frames, text = "<curve>" or
         "<curve> <tension>", empty: the curve as it is), gain (text = dB), eq-band (b = effect, a = band; the band
@@ -384,6 +389,10 @@ public:
     void openParameters (const std::string& which);
     const std::string& parametersOpen() const { return paramsOpen; }
     ParameterBody& parameterBody() { return paramBody; }
+    /** The Classic Akai style's boxes in the Time stretch module (shown while that mode is on): time-mode-0 to time-mode-2
+        (Classic, Revised, Hard), time-from, time-to, time-ratio, time-cycle. */
+    ParameterBody& timeBody() { return timeControls; }
+    ModuleHeader& timeHeader() { return timeHead; }
     /** The open body in window coordinates (empty when none). */
     juce::Rectangle<float> parameterBounds() const;
     /** As typing into a box of the open body and pressing Enter; false when there is none. */
@@ -435,6 +444,9 @@ private:
     float parametersHeight() const;    // PB: the open body's height
     int openEffect() const;            // the effect whose body is open, or -1
     void buildParameters();            // the open body's cells from the content
+    bool akaiOn() const { return model.timeMode == 3 && ! model.timeRefused; }
+    void showTime();                   // scrolls the rack so that the whole Time stretch module is in view
+    void buildTime();                  // the Classic Akai style's cells
     juce::Rectangle<float> refusalBounds (const Geometry&) const;
     void emit (Event e) const { if (onEvent) onEvent (e); }
     void paintTitleAndToolbar (juce::Graphics&, const Geometry&);
@@ -544,7 +556,7 @@ private:
     void showLanes (int selected);                      // Stereo (0), Mid, L, R
     // PB: the parameter body open, and the refusal shown
     std::string paramsOpen;
-    ParameterBody paramBody;
+    ParameterBody paramBody, timeControls;
     std::string refusalText, refusalRecipe, notice;
     std::string bannerText() const { return ! refusalText.empty() ? (hint ? "" : "Refused: ") + refusalText : notice; }
     bool hint = false;                   // refusalText is showHint's

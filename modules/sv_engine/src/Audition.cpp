@@ -36,6 +36,16 @@ void AuditionEngine::exchange (ClipPtr clip, bool loop, std::int64_t startFrame)
     commands.push (std::move (c));
 }
 
+void AuditionEngine::exchangeAtPlace (ClipPtr clip, bool loop, Place place, Curve curve)
+{
+    Command c { Command::Type::play, std::move (clip), loop, 0 };
+    c.placed = true;
+    c.place = place;
+    c.curve = curve;
+    loopFlag.store (loop);
+    commands.push (std::move (c));
+}
+
 void AuditionEngine::stop() { commands.push (Command { Command::Type::stop, nullptr, false, 0 }); }
 
 bool AuditionEngine::noteOn (int key, ClipPtr clip, float gain, bool loop)
@@ -101,6 +111,55 @@ void AuditionEngine::retire (Voice& v) noexcept
     retireClip (std::move (v.clip));
 }
 
+/** A voice that does not sound, or the quietest one, cut. */
+AuditionEngine::Voice& AuditionEngine::freeVoice() noexcept
+{
+    for (auto& v : voices) if (! v.active) return v;
+    Voice* slot = &voices[0];
+    for (auto& v : voices) if (v.phase < slot->phase) slot = &v;
+    retire (*slot);
+    return *slot;
+}
+
+// ADR-0042. Everything is read here, on the audio thread, from the voice that sounds now: what the caller saw may be blocks old.
+void AuditionEngine::exchangeVoice (Command& c) noexcept
+{
+    Voice* old = nullptr;
+    for (auto& v : voices) if (v.active && v.primary && v.fade != -1) old = &v;
+    const Timeline& to = c.clip->timeline;
+    if (old == nullptr || c.clip->frames() <= 0 || to.source == nullptr || to.source != old->raw->timeline.source || to.step == 0) return;   // ended, stopped, or another sound: nothing starts
+    startedAtNanos.store ((std::int64_t) std::chrono::duration_cast<std::chrono::nanoseconds> (std::chrono::steady_clock::now().time_since_epoch()).count());
+    startedCount.fetch_add (1);
+
+    const std::int64_t oldLen = old->raw->frames(), len = c.clip->frames();
+    double place = (double) old->pos + old->between;
+    if (old->pos >= oldLen && c.loop) place += (double) (std::min<std::int64_t> (64, oldLen / 4) - oldLen);   // its next frame, as mix() would go round
+    if (c.place == Place::source && ! (to == old->raw->timeline)) place = (old->raw->timeline.at (place) - to.start) / to.step;
+    // Half a frame either way belongs to the clip: only rounding puts a place there. At its very end mix() goes round or ends, as the other would.
+    const bool inside = place >= -0.5 && place < (double) len + 0.5;
+    const std::int64_t pos = inside ? std::clamp<std::int64_t> ((std::int64_t) std::floor (place + 0.5), 0, len) : 0;
+
+    // A curve changes only where both agree (steady, at 1); in the middle of a fade the old voice keeps its own, and the new one takes its counterpart.
+    if (old->fade == 0) old->equalGain = c.curve == Curve::equalGain;
+    const bool equalGain = c.curve == Curve::equalGain && old->equalGain;
+    for (auto& v : voices)
+        if (v.active && v.fade != -1) { v.fade = -1; v.primary = false; v.step = 1.0f / (float) fadeFrames; }
+    Voice& v = freeVoice();
+    v.clip = std::move (c.clip);
+    v.raw = v.clip.get();
+    v.pos = pos;
+    v.between = inside ? place - (double) pos : 0;
+    v.loop = c.loop;
+    v.active = true;
+    v.primary = true;
+    v.equalGain = equalGain;
+    v.fade = inside ? 1 : 0;           // from its beginning, the sample's own attack, as play() does
+    v.phase = inside ? 0.0f : 1.0f;
+    v.step = 1.0f / (float) fadeFrames;
+    v.under = 0;
+    v.underGain = 1.0f;
+}
+
 void AuditionEngine::startVoice (Command& c) noexcept
 {
     // Selection-to-sound measurement: when the audio thread starts rendering this clip (a monotonic
@@ -122,16 +181,9 @@ void AuditionEngine::startVoice (Command& c) noexcept
         }
     for (auto& v : voices)
         if (v.active && v.fade != -1) { v.fade = -1; v.primary = false; v.step = 1.0f / (float) fadeFrames; }
-    Voice* slot = nullptr;
-    for (auto& v : voices) if (! v.active) { slot = &v; break; }
-    if (! slot)
-    {
-        slot = &voices[0];
-        for (auto& v : voices) if (v.phase < slot->phase) slot = &v;
-        retire (*slot);
-    }
-    Voice& v = *slot;
+    Voice& v = freeVoice();
     v.clip = std::move (c.clip);
+    v.between = 0;
     v.raw = v.clip.get();
     v.pos = std::clamp<std::int64_t> (c.start, 0, std::max<std::int64_t> (0, v.raw->frames() - 1));
     if (place >= 0) v.pos = std::min (place, v.raw->frames());   // at the very end: process() repeats or ends, as the other would
@@ -289,7 +341,7 @@ void AuditionEngine::mix (float* const* out, int numChannels, int numFrames) noe
     Command c;
     while (commands.pop (c))
     {
-        if (c.type == Command::Type::play && c.clip) startVoice (c);
+        if (c.type == Command::Type::play && c.clip) { if (c.placed) exchangeVoice (c); else startVoice (c); }
         else if (c.type == Command::Type::stop)
         {
             for (auto& v : voices) if (v.active && v.fade != -1) { v.fade = -1; v.primary = false; v.step = 1.0f / (float) fadeFrames; }

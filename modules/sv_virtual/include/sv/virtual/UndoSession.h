@@ -63,6 +63,10 @@ public:
     std::string redoLabel() const;
     Result<void> undo();
     Result<void> redo();
+    /** The next `count` redo steps, or none of them: when one is refused, all stay as they were, in the library and in the redo order (SV-ENG-047). */
+    Result<void> redoMany (std::size_t count);
+    /** What Redo would take, next first: the journal id of an organisation step, nothing for a step of the other stack. */
+    std::vector<std::optional<std::int64_t>> redoSteps() const;
     /** The newest step undo()/redo() would take is an organisation step (the interface refreshes the tree). */
     bool nextUndoIsOrganisation() const;
     bool nextRedoIsOrganisation() const;

@@ -3,7 +3,7 @@
 
 namespace sv::editor {
 
-engine::ClipPtr makeAuditionClip (const render::RenderedAudio& audio, double deviceRate, std::int64_t clipId)
+engine::ClipPtr makeAuditionClip (const render::RenderedAudio& audio, double deviceRate, std::int64_t clipId, engine::Timeline timeline)
 {
     const int ch = (int) audio.channels.size();
     const std::int64_t frames = audio.frames();
@@ -17,6 +17,8 @@ engine::ClipPtr makeAuditionClip (const render::RenderedAudio& audio, double dev
     clip->sampleId = clipId;
     clip->sampleRate = deviceRate > 0 ? deviceRate : audio.sampleRate;
     clip->channels = ch;
+    timeline.step *= audio.sampleRate / clip->sampleRate;
+    clip->timeline = timeline;
     clip->samples.assign (interleaved.begin(), interleaved.end());
     clip->fullyLoaded = true;
     clip->readyFrames.store (-1);

@@ -24,7 +24,7 @@ class WidthSelfTest final : private juce::Timer
 {
     using W = editor::gui::EditorWindowA;
     static constexpr int seconds = 20;   // more than any one sound here
-    struct Tap { std::vector<float> data = std::vector<float> ((std::size_t) (seconds * 44100 * 2)); std::atomic<std::size_t> used { 0 }; std::atomic<bool> on { false }; std::atomic<int> blocks { 0 }; };
+    struct Tap { std::vector<float> data = std::vector<float> ((std::size_t) (seconds * 44100 * 2)); std::atomic<std::size_t> used { 0 }; std::atomic<bool> on { false }; std::atomic<int> blocks { 0 }; std::atomic<std::int64_t> frames { 0 }; };
 public:
     WidthSelfTest (AppModel::Options o, std::filesystem::path outFolder, std::function<void (int)> finish) : out (std::filesystem::absolute (outFolder)), done (std::move (finish))
     {
@@ -39,6 +39,7 @@ public:
                 for (int i = 0; i < frames && at + 1 < tap.data.size(); ++i) { tap.data[at++] = x[0][i]; tap.data[at++] = x[channels > 1 ? 1 : 0][i]; }
                 tap.used = at;
             }
+            tap.frames += frames;
             ++tap.blocks;
         };
         model = std::make_unique<AppModel> (o);
@@ -219,6 +220,7 @@ private:
         keys();
         stored();
         mono();
+        places();
     }
 
     /** The box dragged with the mouse, A/B and the stage's switch, all while the sound plays. */
@@ -524,6 +526,52 @@ private:
         playAll ("stored-0", file, "width", 0);
     }
 
+    /** SV-ENG-018, ADR-0042: crop and A/B while a long sound plays. Both sides move at one speed, so the frames the device got and the frames the place moved
+        on by in the source are one number at every moment, however late an exchange was. A repeated block would show as its length. */
+    std::int64_t cropStart = 0, lead = 0;
+    bool sideB = false;
+    std::optional<std::int64_t> leadNow()
+    {
+        for (int tries = 0; tries < 50; ++tries)          // the position and the frames given to the device, read when no block is on its way
+        {
+            const auto f = tap.frames.load(); const double p = model->positionSeconds();
+            juce::Thread::sleep (2);
+            if (f == tap.frames.load() && p == model->positionSeconds()) return (std::int64_t) std::llround (p * 44100) + (sideB ? 0 : cropStart) - f;
+        }
+        return {};
+    }
+    void places()
+    {
+        open ("W7 Long Pad.wav");
+        now ([this]
+        {
+            win().toggle ("Snap to zero crossings")->setOn (false, true);
+            model->setLoop (false); renders = host->auditionRenders(); clickPlay();
+        });
+        step ("the long pad to play", [this] { return host->auditionRenders() > renders && host->transportPlaying(); });
+        wait (1200);
+        now ([this] { const auto x = leadNow(); check (x.has_value(), "places: the position can be read between two blocks"); lead = x.value_or (0); swaps = host->placedExchanges(); wrongPlaces = 0; });
+        for (int k = 0; k < 40; ++k)
+        {
+            now ([this, k]
+            {
+                renders = host->auditionRenders();
+                if (k % 2 == 0) { sideB = ! sideB; win().segmented ("A \xc2\xb7 Processed")->setSelected (sideB ? 1 : 0, true); }
+                else if (! sideB) { cropStart = 1000 * (1 + k % 7); event ("region", cropStart, win().content().pcm->frames() - 1000 * k); event ("region-done"); }
+            });
+            step ("the other side or crop", [this, k] { return host->auditionRenders() > renders || (k % 2 == 1 && sideB); });
+            wait (60 + 7 * k % 40);
+            now ([this, k] { const auto x = leadNow(); if (! x || *x != lead) { ++wrongPlaces; std::printf ("      place %d: %s frames off\n", k, x ? std::to_string (*x - lead).c_str() : "?"); if (x) lead = *x; } });
+        }
+        now ([this]
+        {
+            check (host->placedExchanges() - swaps >= 30, "places: " + std::to_string (host->placedExchanges() - swaps) + " exchanges of crop and A/B while the sound plays");
+            check (wrongPlaces == 0, "places: " + std::to_string (wrongPlaces) + " of them repeated or left out a frame");
+            clickStop();
+        });
+        now ([this] { host.reset(); });
+    }
+
     void mono()
     {
         open ("W6 One Channel.wav");
@@ -548,7 +596,7 @@ private:
     std::deque<Step> steps;
     juce::Point<float> from;
     juce::uint32 since = 0;
-    int ticks = 0, failures = 0, renders = 0, blocksAt = 0, root = 60, depth = 0, asked = 0, drawn = 0, swaps = 0;
+    int ticks = 0, failures = 0, renders = 0, blocksAt = 0, root = 60, depth = 0, asked = 0, drawn = 0, swaps = 0, wrongPlaces = 0;
     double value0 = 0, tickBefore = 0, longestTick = 0, at = 0;
     std::clock_t cpu = 0;
     float dy = 0;

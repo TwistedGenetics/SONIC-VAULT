@@ -2,7 +2,7 @@
 set(SV_EDITOR_TEST_SOURCES
   ${PROJECT_SOURCE_DIR}/tests/unit/test_main.cpp
   ${CMAKE_CURRENT_LIST_DIR}/editor/test_recipe.cpp)
-foreach(sv_editor_optional test_dsp test_render test_editor_session test_slicing test_processing test_measure test_stretch_eval test_golden test_resampling test_convert test_loudness test_effects test_editor_controller test_render_interface test_editor_document test_editor_keyboard test_slice_detectors test_spectrogram_lanes test_editor_params test_vintage test_channels test_stretch_harness_checks test_h1_proposal_eval test_channels_more test_isolation_audit test_width_paths test_side_level test_fades_fit test_saved_state test_slicefit test_recipe_v11)
+foreach(sv_editor_optional test_dsp test_render test_editor_session test_slicing test_processing test_measure test_stretch_eval test_golden test_resampling test_convert test_loudness test_effects test_editor_controller test_render_interface test_editor_document test_editor_keyboard test_slice_detectors test_spectrogram_lanes test_editor_params test_vintage test_channels test_stretch_harness_checks test_h1_proposal_eval test_channels_more test_isolation_audit test_width_paths test_exchange_place_editor test_side_level test_fades_fit test_saved_state test_akai test_slicefit test_recipe_v11)
   if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/editor/${sv_editor_optional}.cpp")
     list(APPEND SV_EDITOR_TEST_SOURCES "${CMAKE_CURRENT_LIST_DIR}/editor/${sv_editor_optional}.cpp")
   endif()
@@ -122,4 +122,7 @@ if(SV_S5_CANDIDATES)
   target_compile_options(sv_s5_perf PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>)
   target_link_libraries(sv_s5_perf PRIVATE sv_dsp sv_s5_bungee sv_tp_r8brain)
 endif()
+# Package A (D-67): the Classic Akai style port on a file, for tests/dsp/akai/measure.py. Test tool, never shipped.
+add_executable(sv_akai_port ${CMAKE_CURRENT_LIST_DIR}/../dsp/akai/port.cpp)
+target_link_libraries(sv_akai_port PRIVATE sv_dsp)
 include("${PROJECT_SOURCE_DIR}/tests/compat11-gate/gate.cmake")   # ADR-0041: the driver of the compatibility gate, off by default

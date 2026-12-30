@@ -29,16 +29,21 @@ it stood on 22 December 2026. Only the wording is shortened; nothing is added ex
 - **Sample packs and deep folders (D-63):** a pack can have 64 folders one inside the other, below its own; Groups allows 256. A deeper one is refused
   before anything is written, and the folder is named. "All in one folder" has no such limit.
 - **Sample packs are whole or not written (D-63):** when a file goes away, changes or cannot be read while the pack is written, the export stops, names it, and leaves nothing.
-- **Stereo width on your output (SV-BETA-002):** corrected and measured in the cloud only. It stays open until you hear it work on your Mac.
+- **Stereo width on your output (SV-BETA-002):** accepted by the owner on his Mac, 28 December, build `44b401ff`.
 - **"Very little stereo":** -31 dB is a provisional limit. The notice describes the sound as loaded, before the effects.
 - **Undo in the main window with an editor open (D-63):** an editor with nothing unsaved follows it, also when the undone step was saving slice markers.
   Redo brings them back. An editor with slice changes of its own keeps them and says so.
 - **The original changed or went away while its editor is open:** the editor plays and exports the audio it loaded, and says so. Sample packs refuse.
 - **Lists with 5,000 folders:** a step can take 50 to 100 ms at times (SV-ENG-040, open). Measured on Linux.
 - **Width moved quickly on a steady tone:** the sound follows in 6 to 11 steps on a slow computer, where 10 are wanted (SV-ENG-041, open).
-- **Not tested on macOS or Windows:** the changes of D-61 to D-64. The whole app has not been run with the thread checker.
+- **Not tested on macOS:** the changes since `44b401ff` (D-66 to D-68). **On Windows:** nothing since `b576c818`. The whole app has not been run with the thread checker.
 - **A link inside a dropped folder that leads into another library:** its files are listed twice and shown as exact duplicates (KI-75).
-- **Changing pitch or crop, or A to B, while a sound plays:** a piece of about a hundredth of a second can be repeated, rarely (SV-ENG-018).
+- **Changing pitch or crop, or A to B, while a sound plays (SV-ENG-018):** corrected in D-67 and proven on Linux with a simulated device; not yet run on a Mac. The sound now goes on at the same
+  place of the source. With pitch and A/B it can swell by up to 3 dB for 5 ms at the switch, as before. With Reverse it goes on after the same time, not at the same place.
+- **Classic Akai style time stretch (D-67):** named after the style, not an emulation of a device. Two of its preregistered criteria (pitch over the whole output, level of the first two cycles) fail as
+  written and wait for the independent review; the original program behaves the same. Above ×1 the last cycles run past the end of the sound and leave gaps, which can be heard in a loop. Measured
+  on generated sounds only, on Linux only. Transparent, Percussive, Tonal and Repitch stay unavailable.
+- **Undo, then Quit (SV-ENG-047):** the app asks before undone slice markers are lost. Redo of anything else is still lost at Quit, without a question. Not yet run on a Mac.
 
 - **Hardware:** no export has been loaded on any device. Every device profile is marked "Untested on the
   device". MPC programs are marked "hardware compatibility unverified". Do not copy an export onto a device for

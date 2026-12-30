@@ -4,14 +4,15 @@
 // throughout, deterministic arithmetic (sv::dsp::det) and -ffp-contract=off. It reads PCM (contract
 // C1), never the waveform overview cache. No GUI, database or ML code.
 //
-// Renderer 0.3.0 implements stages 1, 2, 4, 5a repitch (r8brain), 6 (eq tg.eq.biquad/1, stereo width
+// Renderer 0.3.0 implements stages 1, 2, 4, 5a repitch (r8brain), 5b with the Classic Akai style stretch
+// (tg.akai.classic/1, revised/1, hard/1, since 29 December; TimeStage.cpp), 6 (eq tg.eq.biquad/1, stereo width
 // tg.width/1, and since 15 December the vintage sampler's SP-1200, MPC60 and S1000 styles, tg.vintage/1), 7 (loop points and the baked crossfade), 8 (fades), 9 and 10 (peak and true peak);
 // export conversion adds TPDF dither and, in
 // convert() only, sample-rate and channel conversion (DSP-SPECIFICATIONS §9). DC removal, channel modes
 // and polarity (tg.channels/1, unless channelsByDefault), and loudness normalisation are proposed: rendered
 // only with enableProposedMethods. A
 // recipe that asks for any other stage is refused with "unsupported_stage", never rendered
-// approximately: pitch shift keeping the length, time stretching, other effects, amplitude envelope.
+// approximately: pitch shift keeping the length, the other time stretches, other effects, amplitude envelope.
 // 0.3.0 renders every recipe 0.1.0 and 0.2.0 rendered to the same bytes.
 //
 // This is the pure core: it includes no file-system header (SHARED-ARCHITECTURE §3 rule 1). Results are
@@ -148,11 +149,16 @@ Result<RenderedAudio> convertAudio (RenderedAudio audio, int targetRate, int tar
 std::int64_t channelsOut (const recipe::Recipe& r);
 /** Repitch ratio 2^((transpose + cents / 100) / 12) (deterministic arithmetic); 1 when unchanged. */
 double pitchRatio (const recipe::Recipe& r);
-/** Output frame length: round-half-even(region length / pitch ratio) (doc 09 §3; no time stage yet). */
+/** Stage 5b's ratio, its output length over its input length (after any repitch); 1 when time.mode is none. */
+double timeRatio (const recipe::Recipe& r);
+/** Source frames that pass in one output frame: pitch ratio / time ratio. */
+double timelineRatio (const recipe::Recipe& r);
+/** Output frame length: round-half-even(region length / pitch ratio x time ratio) (doc 09 §3), rounded once;
+    exactly target_frames for fit_frames. */
 std::int64_t outputFrames (const recipe::Recipe& r);
 /** Maps a boundary between source frames (start <= p <= end of the region) to the boundary between
-    output frames: offset into the region (from its end when reversed) / pitch ratio, rounded half to
-    even. nullopt outside the region. */
+    output frames: offset into the region (from its end when reversed) / pitch ratio x time ratio, rounded
+    half to even. nullopt outside the region. */
 /** What the recipe asks to be written into its render (metadata_out, SV-ENG-001): the loop in output frames of
     the render when write_loop_points and an enabled loop; the root when write_root_note and a root note, as
     the note the output sounds (root + transpose, as virtual_samples.out_root_midi; fine cents are not a
@@ -161,7 +167,7 @@ std::int64_t outputFrames (const recipe::Recipe& r);
     sourceRoot (D-59): the source's established root; it stands in for the recipe's when that holds none, moved the same way. */
 contracts::SampleMetadata recipeMetadata (const recipe::Recipe& r, std::optional<int> sourceRoot = std::nullopt);
 std::optional<std::int64_t> sourceToOutputBoundary (const recipe::Recipe& r, std::int64_t sourceBoundary);
-/** The inverse (exact without repitch; with repitch, rounded the same way). */
+/** The inverse (exact without repitch and stretch; otherwise rounded the same way). */
 std::optional<std::int64_t> outputToSourceBoundary (const recipe::Recipe& r, std::int64_t outputBoundary);
 
 } // namespace sv::render

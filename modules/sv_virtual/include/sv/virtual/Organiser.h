@@ -272,6 +272,8 @@ public:
     Result<void> discardLastUndo();
     /** command_journal ids of the step undo() would revert and the step redo() would reapply. */
     std::optional<std::int64_t> undoTopId() const;
+    /** The change set of one step of the journal, done or undone. */
+    Result<ChangeSet> step (std::int64_t journalId) const;
     std::optional<std::int64_t> redoTopId() const;
     /** Drops every redoable organisation step (a newer change of another kind ends the redo history). */
     Result<void> clearRedo();

@@ -137,5 +137,9 @@ private:
     the width, equaliser and vintage stages. Another source, crop, pitch, time, direction or loop, or any other kind of stage, is
     another signal. */
 bool sameSoundSamePlace (const recipe::Recipe& a, recipe::Recipe b);
+/** ADR-0042: as sameSoundSamePlace, but the crop may differ: where both have it, the sound is the same signal, at another frame of the clip. */
+bool sameSoundOtherCrop (const recipe::Recipe& a, recipe::Recipe b);
+/** ADR-0042: which frame of the source each frame of a render of `recipe` is. `source` names the decoded source (EditorDocument::pcm()). */
+engine::Timeline timelineOf (const recipe::Recipe& recipe, const void* source, std::int64_t renderedFrames);
 
 } // namespace sv::editor

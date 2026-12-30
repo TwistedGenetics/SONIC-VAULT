@@ -1,0 +1,192 @@
+# Joint candidate, raw summaries, 29 December 2026 (Linux). Code e887958b; editor test repeated on 0b03558a.
+=== suite, app 6bc50e878c125c24, tree e887958b 12:19
+	 12 - The pinned SQLite has the WAL-reset fix: 3.51.3 or later (KI-73) (Skipped)
+	165 - Migration safety: a library in a folder this user may not write to is refused and not changed: the system's own refusal (D-53) (Skipped)
+	287 - key/0.3.0: the opening bass gives natural-minor loops their key; one detuned note has none (Failed)
+	373 - editor: S-5 harness: length, pitch, transients and spectrum measured for a stretcher (Failed)
+	444 - editor: S-5 harness FINDING (H1): the four-parameter fit started at the nominal 440 Hz, as evaluate() starts it, on tones detuned by +1.186 and -0.739 cents (Failed)
+	529 - export: folder export: a real read-only destination is refused (Skipped)
+	599 - export: disk full on a real volume: refused by the pre-flight, or failed cleanly while writing (Skipped)
+	941 - ai_dsp_port_validation_report (Failed)
+99% tests passed, 4 tests failed out of 949
+=== saved, app 6bc50e878c125c24, tree e887958b 12:27
+1920x1200 rc=0
+0 check(s) failed of 570
+1024x677 rc=0
+0 check(s) failed of 299; 1 not run on this display
+/home/claude/keep/d68/joint/saved-1024x677.txt ok=299
+/home/claude/keep/d68/joint/saved-1920x1200.txt ok=570
+=== big, app 6bc50e878c125c24, tree e887958b 12:30
+screenshots rc=0
+editor rc=1 ok=182 FAIL=1
+FAIL  Close with nothing unsaved closes at once
+editor-fixes rc=0 ok=122 FAIL=0
+interaction rc=0 ok=0 FAIL=0
+evidence rc=0 ok=0 FAIL=0
+integration rc=0 ok=122 FAIL=0
+selection rc=0 ok=70 FAIL=0
+midi rc=0 ok=7 FAIL=0
+similarity rc=0 ok=98 FAIL=0
+export rc=0 ok=58 FAIL=0
+groups rc=0 ok=157 FAIL=0
+lists rc=0 ok=95 FAIL=0
+pack-drop rc=0 ok=87 FAIL=0
+save-add rc=0 ok=197 FAIL=0
+entry rc=0 ok=442 FAIL=0
+PASS  main-cards.png               mean 0.19581520833333332 big% 0.161375 
+PASS  main-compact.png             mean 0.19581520833333332 big% 0.161375 
+FAIL  main-grid-analysis.png       mean 0.9750085416666666 big%    0.755 
+FAIL  main-grid-search.png         mean 1.6564089583333332 big% 1.168625 
+PASS  main-grid.png                mean 0.19581520833333332 big% 0.161375 
+PASS  main-list.png                mean 0.1958275 big% 0.161375 
+PASS  main-waveforms.png           mean 0.19581520833333332 big% 0.161375 
+=== mid, app 6bc50e878c125c24, tree e887958b 12:40
+screenshots rc=0
+editor rc=1 ok=182 FAIL=1
+FAIL  Close with nothing unsaved closes at once
+editor-fixes rc=0 ok=122 FAIL=0
+integration rc=0 ok=122 FAIL=0
+selection rc=0 ok=70 FAIL=0
+similarity rc=0 ok=98 FAIL=0
+export rc=0 ok=58 FAIL=0
+groups rc=0 ok=157 FAIL=0
+lists rc=0 ok=95 FAIL=0
+pack-drop rc=0 ok=87 FAIL=0
+save-add rc=0 ok=197 FAIL=0
+entry rc=0 ok=442 FAIL=0
+PASS  main-cards.png               mean 0.19581520833333332 big% 0.161375 
+PASS  main-compact.png             mean 0.19581520833333332 big% 0.161375 
+FAIL  main-grid-analysis.png       mean 0.9750085416666666 big%    0.755 
+FAIL  main-grid-search.png         mean 1.6564089583333332 big% 1.168625 
+PASS  main-grid.png                mean 0.19581520833333332 big% 0.161375 
+PASS  main-list.png                mean 0.1958275 big% 0.161375 
+PASS  main-waveforms.png           mean 0.19581520833333332 big% 0.161375 
+=== small, app 6bc50e878c125c24, tree e887958b 12:48
+screenshots rc=0
+editor rc=1 ok=181 FAIL=1
+FAIL  Close with nothing unsaved closes at once
+editor-fixes rc=0 ok=121 FAIL=0
+integration rc=0 ok=122 FAIL=0
+selection rc=0 ok=70 FAIL=0
+similarity rc=0 ok=98 FAIL=0
+export rc=0 ok=58 FAIL=0
+groups rc=0 ok=157 FAIL=0
+lists rc=0 ok=95 FAIL=0
+pack-drop rc=0 ok=87 FAIL=0
+save-add rc=0 ok=155 FAIL=0
+entry rc=0 ok=249 FAIL=0
+PASS  main-cards.png               mean 0.19581520833333332 big% 0.161375 
+PASS  main-compact.png             mean 0.19581520833333332 big% 0.161375 
+FAIL  main-grid-analysis.png       mean 0.9750085416666666 big%    0.755 
+FAIL  main-grid-search.png         mean 1.6564089583333332 big% 1.168625 
+PASS  main-grid.png                mean 0.19581520833333332 big% 0.161375 
+PASS  main-list.png                mean 0.1958275 big% 0.161375 
+PASS  main-waveforms.png           mean 0.19581520833333332 big% 0.161375 
+=== width, app 6bc50e878c125c24, tree e887958b 12:54
+rc=0
+127 rows, 0 FAIL
+ENDED
+
+## Editor and entry test on 0b03558a, after the outdated check was corrected
+big editor ok=186 FAIL=0
+big entry ok=442 FAIL=0
+1512x982 editor ok=186 FAIL=0
+1512x982 entry ok=442 FAIL=0
+1024x768 editor ok=185 FAIL=0
+1024x768 entry ok=249 FAIL=0
+
+## Address and undefined-behaviour sanitizer
+--- sv_tests [d3]
+rc=0
+0
+--- sv_tests_editor [d3]
+rc=0
+0
+--- sv_tests_editor [akai]
+rc=0
+0
+--- sv_tests undone, compat11
+rc=2
+0
+--- sv_tests_ai_dsp undone, compat11
+rc=2
+0
+--- sv_tests_ai_dsp_app undone, compat11
+rc=2
+0
+--- sv_tests_contracts undone, compat11
+rc=2
+0
+--- sv_tests_editor undone, compat11
+rc=0
+All tests passed (33 assertions in 1 test case)
+0
+--- sv_tests_export undone, compat11
+rc=2
+0
+--- sv_tests_integration_export_contracts undone, compat11
+rc=2
+0
+--- sv_tests_organisation undone, compat11
+rc=0
+All tests passed (115 assertions in 1 test case)
+0
+--- sv_tests_similarity undone, compat11
+rc=2
+0
+--- sv_tests_similarity_integration undone, compat11
+rc=2
+0
+--- sv_tests_similarity_service undone, compat11
+rc=2
+0
+editor-selftest: exit 0 in 140 s
+integration-selftest: exit 0 in 40 s
+save-add-selftest: exit 1 in 157 s
+== editor-selftest: 0 report(s) with our frames, 0 third-party only
+== integration-selftest: 0 report(s) with our frames, 0 third-party only
+== save-add-selftest: 0 report(s) with our frames, 0 third-party only
+1920x1200 rc=1
+3 check(s) failed of 570
+1024x677 rc=0
+0 check(s) failed of 299; 1 not run on this display
+FAIL  own window: (Save & Add: "Amen two" is in Breaks)
+FAIL  own window: (undone, and the other editor's edit saved under the same name: step 25 again, Save & Add “Amen two 8” to “Next Track › Breaks”)
+FAIL  own window: (Save & Add: "Amen undone" is in Breaks)
+ENDED
+repeats of the saved-state test:
+1920x1200 rc=1
+2 check(s) failed of 570
+1024x677 rc=1
+5 check(s) failed of 301; 1 not run on this display
+saved1-1024x677.txt:FAIL  own window: (Save & Add: "Amen undone" is in Breaks)
+saved1-1024x677.txt:FAIL  own window: waited 15 s for the answer
+saved1-1024x677.txt:FAIL  own window: Save and Save: two more edited samples, and the app may quit
+saved1-1024x677.txt:FAIL  own window: each of the two is in the library once more, with its own recipe; the one saved before is not saved again
+saved1-1024x677.txt:FAIL  own window: three editors, all saved, Quit: no question (asked)
+saved1-1920x1200.txt:FAIL  own window: (Save & Add: "Amen two" is in Breaks)
+saved1-1920x1200.txt:FAIL  own window: (undone, and the other editor's edit saved under the same name: step 23 again, Save & Add “Amen two 6” to “Next Track › Breaks”)
+1920x1200 rc=0
+0 check(s) failed of 570
+1024x677 rc=0
+0 check(s) failed of 299; 1 not run on this display
+ENDED
+editor-fixes, then the ordinary build three times on an overloaded processor:
+screenshots rc=0
+editor-fixes rc=0 ok=122 FAIL=0
+1920x1200 rc=0
+0 check(s) failed of 570
+1920x1200 rc=0
+0 check(s) failed of 570
+1920x1200 rc=0
+0 check(s) failed of 570
+ENDED
+
+## ThreadSanitizer
+1
+build rc=0
+sv_tests [d3] rc=0 0 reports; All tests passed (11233 assertions in 9 test cases)
+sv_tests_editor [d3] rc=0 0 reports; All tests passed (291 assertions in 4 test cases)
+sv_tests [audition] rc=2 0 reports; No tests ran
+sv_tests [engine] rc=42 0 reports; test cases:    49 |    48 passed | 1 failed
+ENDED

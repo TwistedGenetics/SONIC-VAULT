@@ -1,4 +1,5 @@
 #include "sv/virtual/UndoSession.h"
+#include "sv/db/Database.h"
 #include <algorithm>
 
 namespace sv::virt {
@@ -139,6 +140,30 @@ Result<void> UndoSession::redo()
         return {};
     }
     return fail (errc::nothingToUndo, "There is nothing to redo.");
+}
+
+Result<void> UndoSession::redoMany (std::size_t count)
+{
+    const auto undoWas = undoOrder, redoWas = redoOrder;
+    const auto back = [&] (Error e) { undoOrder = undoWas; redoOrder = redoWas; return Result<void> (std::move (e)); };
+    if (count > redoOrder.size()) return fail (errc::nothingToUndo, "There is nothing to redo.");
+    for (std::size_t i = 0; i < count; ++i)       // only organisation steps: the other stack cannot be taken back here
+        if (! redoOrder[redoOrder.size() - 1 - i].organisation) return fail (errc::notAllowed, "Another kind of change lies in between.");
+    try
+    {
+        db::Transaction t (org.database());
+        for (std::size_t i = 0; i < count; ++i) if (auto r = redo(); ! r) return back (r.error());
+        t.commit();
+        return {};
+    }
+    catch (const db::Error& e) { return back (fail (errc::database, e.what())); }
+}
+
+std::vector<std::optional<std::int64_t>> UndoSession::redoSteps() const
+{
+    std::vector<std::optional<std::int64_t>> out;
+    for (auto it = redoOrder.rbegin(); it != redoOrder.rend(); ++it) out.push_back (it->organisation ? std::optional<std::int64_t> (it->journalId) : std::nullopt);
+    return out;
 }
 
 std::optional<std::int64_t> UndoSession::nextUndoStep() const

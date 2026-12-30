@@ -243,7 +243,15 @@ Result<engine::ClipPtr> EditorDocument::processedClip (std::shared_ptr<const ren
     if (! pcm) return Error { "source_unreadable", "the source is not decoded" };
     auto audio = render::renderAudio (*pcm, r, {}, cancelled);
     if (! audio) return audio.error();
-    return makeAuditionClip (*audio, deviceRate, clipId);
+    return makeAuditionClip (*audio, deviceRate, clipId, timelineOf (r, pcm.get(), audio->frames()));
+}
+
+engine::Timeline timelineOf (const recipe::Recipe& r, const void* source, std::int64_t renderedFrames)
+{
+    const double n = (double) (r.region.endFrame - r.region.startFrame);
+    // the exact ratio where the render's length is only that, rounded; with a time stage its own length says how far each frame goes
+    const double step = r.time.mode == recipe::TimeMode::none || renderedFrames < 1 ? render::pitchRatio (r) : n / (double) renderedFrames;
+    return r.region.reverse ? engine::Timeline { source, (double) r.region.endFrame - 1, -step } : engine::Timeline { source, (double) r.region.startFrame, step };
 }
 
 bool sameSoundSamePlace (const recipe::Recipe& a, recipe::Recipe b)
@@ -263,12 +271,19 @@ bool sameSoundSamePlace (const recipe::Recipe& a, recipe::Recipe b)
     return a == b;
 }
 
+bool sameSoundOtherCrop (const recipe::Recipe& a, recipe::Recipe b)
+{
+    b.region.startFrame = a.region.startFrame;
+    b.region.endFrame = a.region.endFrame;
+    return sameSoundSamePlace (a, std::move (b));
+}
+
 engine::ClipPtr EditorDocument::originalClip (const render::SourcePcm& pcm, double deviceRate, std::int64_t clipId)
 {
     render::RenderedAudio a;
     a.sampleRate = pcm.sampleRate;
     for (const auto& c : pcm.channels) a.channels.emplace_back (c.begin(), c.end());
-    return makeAuditionClip (a, deviceRate, clipId);
+    return makeAuditionClip (a, deviceRate, clipId, { &pcm, 0, 1 });
 }
 
 } // namespace sv::editor

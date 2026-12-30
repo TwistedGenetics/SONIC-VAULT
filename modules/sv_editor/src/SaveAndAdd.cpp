@@ -335,8 +335,8 @@ Result<std::vector<FolderRow>> folderRows (db::Database& db, virt::NodeId node)
                     it->second.readable = true;
                     it->second.text = recipeSummary (r);
                     for (const auto& e : render::checkRenderable (r)) it->second.problem += (it->second.problem.empty() ? "" : "; ") + e.message;
-                    it->second.carriesTempo = r.time.mode == recipe::TimeMode::none && r.pitch.mode == recipe::PitchMode::repitch;
-                    it->second.speed = render::pitchRatio (r);
+                    it->second.carriesTempo = r.pitch.mode == recipe::PitchMode::repitch && (r.time.mode == recipe::TimeMode::none || it->second.problem.empty());
+                    it->second.speed = render::timelineRatio (r);         // the pitch's speed, and the stretch's
                     it->second.transpose = r.pitch.transposeSemitones;
                     if (r.pitch.rootNote.hasValue()) it->second.ownRoot = (int) r.pitch.rootNote.value->midi;
                 }

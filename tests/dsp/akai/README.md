@@ -5,4 +5,8 @@
 - `akai_reference.py`: the same three modes written from the description, in double precision, and the comparison of the two.
 
 Measured 29 December 2026: 252 runs (3 modes, 7 ratios, 2 cycle lengths, 3 rates; a sine and generated stereo hits), 0 different lengths, largest difference 6.6e-08 of full scale (single-precision rounding).
-The port itself is not written yet. AKAIZER is not touched: its licence is not cleared.
+AKAIZER is not touched: its licence is not cleared.
+
+- `port.cpp`: runs the app's port (target `sv_akai_port`). `measure.py`: criteria A2 to A6 and A8; results in `docs/research/editor/D67-A.md`.
+  `measure.py PORT REF WORKDIR DSPLAB_SRC`; exit code 1 while a criterion fails (A4 and A6 do).
+- `make_golden.py`: wrote `tests/streams/editor/data/akai_original.s16` with the original program.

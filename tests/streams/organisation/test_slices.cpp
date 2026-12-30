@@ -1,9 +1,11 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include "OrgSupport.h"
 #include "sv/virtual/Organiser.h"
 #include "sv/virtual/OrganisationWorker.h"
 #include "sv/virtual/Slices.h"
 #include "sv/virtual/UndoSession.h"
+#include "sv/virtual/UndoneSlices.h"
 #include "sv/editor/RecipeStore.h"
 #include "sv/library/Library.h"
 #include "sv/recipe/RecipeIO.h"
@@ -732,4 +734,129 @@ TEST_CASE ("INV-01: slice commands, undo and redo change no file in a library", 
     db->prepare ("DELETE FROM virtual_samples WHERE id = ?1").bind (1, sliced).exec();
 
     CHECK (orgtest::hashTree (root) == before);
+}
+
+TEST_CASE ("Undone slices: found in the journal, restored whole or not at all (SV-ENG-047)", "[organisation][slices][undo][undone]")
+{
+    Fixture f;
+    auto& db = *f.t.db;
+    Organiser o (db);
+    UndoSession s (o, UndoSession::OtherStack { [] { return false; }, [] { return false; }, [] { return false; }, [] { return false; },
+                                                [] { return std::string(); }, [] { return std::string(); }, [] {} });
+    auto save = [&] (std::vector<SliceMarker> m) { ORG_REQUIRE_OK (s.organisation ([&] { return saveSliceMarkers (o, noGuard, f.sliced, m); })); };
+    auto group = [&] (const char* name) { ORG_REQUIRE_OK (s.organisation ([&]() -> Result<void> { NewNode n; n.name = name; auto r = o.create (n); if (! r) return r.error(); return {}; })); };
+    auto now = [&] { return frames (*sliceMarkers (db, f.sliced)); };
+    using F = std::vector<std::int64_t>;
+    save ({ marker (0), marker (100) });
+    CHECK (undoneSlices (s, o)->empty());
+
+    SECTION ("one step: Redo alone")
+    {
+        ORG_REQUIRE_OK (s.undo());
+        const auto u = *undoneSlices (s, o);
+        REQUIRE (u.size() == 1);
+        CHECK (u[0].virtualId == f.sliced); CHECK (u[0].name == "Amen Break"); CHECK (u[0].missing == 2); CHECK (u[0].plainRedo); CHECK (u[0].sampleThere);
+        ORG_REQUIRE_OK (restoreUndoneSlices (s, o, noGuard));
+        CHECK (now() == F { 0, 100 });
+        CHECK_FALSE (s.canRedo());
+        CHECK (undoneSlices (s, o)->empty());
+        ORG_REQUIRE_OK (s.undo());                    // an ordinary step again
+        CHECK (now().empty());
+    }
+    SECTION ("several steps, back and forward: the newest state")
+    {
+        save ({ marker (0), marker (100), marker (200) });
+        save ({ marker (0), marker (300) });
+        ORG_REQUIRE_OK (s.undo()); ORG_REQUIRE_OK (s.undo()); ORG_REQUIRE_OK (s.undo()); ORG_REQUIRE_OK (s.redo());
+        CHECK (undoneSlices (s, o)->at (0).missing == 1);
+        ORG_REQUIRE_OK (restoreUndoneSlices (s, o, noGuard));
+        CHECK (now() == F { 0, 300 });
+    }
+    SECTION ("fewer slices saved is no Undo; undoing that asks nothing either")
+    {
+        save ({ marker (0) });
+        CHECK (undoneSlices (s, o)->empty());
+        ORG_REQUIRE_OK (s.undo());
+        CHECK (undoneSlices (s, o)->empty());
+    }
+    SECTION ("an unrelated undone step in between stays undone")
+    {
+        group ("Other");
+        save ({ marker (0), marker (100), marker (200) });
+        ORG_REQUIRE_OK (s.undo()); ORG_REQUIRE_OK (s.undo());
+        CHECK_FALSE (undoneSlices (s, o)->at (0).plainRedo);
+        CHECK_FALSE (redoUndoneSlices (s, o, f.sliced).ok());
+        CHECK (now() == F { 0, 100 });
+        ORG_REQUIRE_OK (restoreUndoneSlices (s, o, noGuard));
+        CHECK (now() == F { 0, 100, 200 });
+        CHECK (db.scalarInt ("SELECT count(*) FROM collection_nodes WHERE name = 'Other'") == 0);
+    }
+    SECTION ("changed by something else since: refused, nothing written, Redo still in the list")
+    {
+        const bool between = GENERATE (false, true);
+        if (between) group ("Other");
+        save ({ marker (0), marker (100), marker (200) });
+        ORG_REQUIRE_OK (s.undo());
+        if (between) ORG_REQUIRE_OK (s.undo());
+        db.exec ("INSERT INTO virtual_slices (virtual_id, seq, start_frame, detector, created_at) VALUES (" + std::to_string (f.sliced) + ", 2, 777, 'user', 'now')");
+        const auto before = dumpSliceTables (db);
+        const auto steps = s.redoSteps();
+        const auto r = restoreUndoneSlices (s, o, noGuard);
+        REQUIRE_FALSE (r.ok());
+        CHECK (dumpSliceTables (db) == before);
+        CHECK (s.redoSteps() == steps);
+        CHECK (undoneSlices (s, o)->size() == 1);
+    }
+    SECTION ("a newer change ends Redo: nothing is asked, nothing is overwritten")
+    {
+        ORG_REQUIRE_OK (s.undo());
+        save ({ marker (50) });
+        CHECK (undoneSlices (s, o)->empty());
+        ORG_REQUIRE_OK (restoreUndoneSlices (s, o, noGuard));
+        CHECK (now() == F { 50 });
+    }
+    SECTION ("two edited samples, steps mixed: both come back, in any depth")
+    {
+        auto other = sv::editor::RecipeStore (db).create (f.source, "Second", f.base);
+        REQUIRE (other.ok());
+        ORG_REQUIRE_OK (s.organisation ([&] { return saveSliceMarkers (o, noGuard, other->id, { marker (0), marker (5000) }); }));
+        save ({ marker (0), marker (100), marker (200) });
+        ORG_REQUIRE_OK (s.undo()); ORG_REQUIRE_OK (s.undo());
+        const auto u = *undoneSlices (s, o);
+        REQUIRE (u.size() == 2);
+        for (const auto& one : u) CHECK (one.plainRedo == (one.virtualId == other->id));       // the first sample's step lies behind the second's
+        ORG_REQUIRE_OK (redoUndoneSlices (s, o, other->id));                                    // closing one editor: its own only
+        CHECK (now() == F { 0, 100 });
+        CHECK (frames (*sliceMarkers (db, other->id)) == F { 0, 5000 });
+        ORG_REQUIRE_OK (restoreUndoneSlices (s, o, noGuard));
+        CHECK (now() == F { 0, 100, 200 });
+    }
+    SECTION ("a newer version saved elsewhere meanwhile is kept, as the current one")
+    {
+        ORG_REQUIRE_OK (s.undo());
+        auto newer = f.base; newer.level.gainDb = -3.0;
+        ORG_REQUIRE_OK (sv::editor::RecipeStore (db).save (f.sliced, newer));
+        const auto recipe = db.scalarInt ("SELECT recipe_id FROM virtual_samples WHERE id = " + std::to_string (f.sliced));
+        ORG_REQUIRE_OK (restoreUndoneSlices (s, o, noGuard));
+        CHECK (now() == F { 0, 100 });
+        CHECK (db.scalarInt ("SELECT recipe_id FROM virtual_samples WHERE id = " + std::to_string (f.sliced)) == recipe);
+        CHECK (db.scalarInt ("SELECT count(*) FROM virtual_recipe_history WHERE virtual_id = " + std::to_string (f.sliced)) == 2);
+    }
+    SECTION ("the edited sample is in Recently deleted: nothing is put into it")
+    {
+        group ("Other");
+        save ({ marker (0), marker (100), marker (200) });
+        ORG_REQUIRE_OK (s.undo()); ORG_REQUIRE_OK (s.undo());
+        db.exec ("UPDATE virtual_samples SET trashed_at = 'now' WHERE id = " + std::to_string (f.sliced));
+        const auto before = dumpSliceTables (db);
+        CHECK_FALSE (restoreUndoneSlices (s, o, noGuard).ok());
+        CHECK (dumpSliceTables (db) == before);
+    }
+    SECTION ("another session's undone steps are not this session's")
+    {
+        ORG_REQUIRE_OK (s.undo());
+        UndoSession later (o, UndoSession::OtherStack { [] { return false; }, [] { return false; }, [] { return false; }, [] { return false; },
+                                                        [] { return std::string(); }, [] { return std::string(); }, [] {} });
+        CHECK (undoneSlices (later, o)->empty());
+    }
 }
