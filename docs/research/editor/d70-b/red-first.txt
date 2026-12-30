@@ -1,0 +1,25 @@
+Red first: code before the change (99e3300f and the new tests; EditorDocument::save with slices written as the two commands of the app). svtest.sh gui, 30 December 2026
+10/27 Test #510: editor: slice save: a damaged link refuses the whole Save, the break's version too .........................................***Failed    0.25 sec
+11/27 Test #511: editor: slice save: the first Save and Save As leave no sample behind without its markers ..................................***Failed    0.07 sec
+12/27 Test #512: editor: slice save: a failure at the very end, in the undo journal, changes nothing ........................................***Failed    0.08 sec
+13/27 Test #513: editor: slice save: versions and markers are one undo step .................................................................***Failed    0.08 sec
+14/27 Test #514: editor: slice save: a fitted slice is saved as a new sample, never over the slice ..........................................   Passed    0.09 sec
+15/27 Test #815: organisation: Slice links: a linked slice never gets a 1.1 recipe, by Save, by an earlier version or in Recently deleted ...   Passed    0.07 sec
+16/27 Test #816: organisation: Slice links: Make slices and new slice versions never store 1.1, and never go over a slice that is not 1.0 ...   Passed    0.09 sec
+17/27 Test #817: organisation: Slice links: plain SQL on any connection of the app is refused too ...........................................   Passed    0.10 sec
+18/27 Test #818: organisation: Slice links: Undo, Redo, copies, folders, backups and imports keep the rule ..................................   Passed    0.12 sec
+19/27 Test #819: organisation: Slice links: a slice whose marker is gone for good may become 1.1, and no Undo brings the link back ..........   Passed    0.08 sec
+20/27 Test #820: organisation: Slice links: two connections at once, one links and one saves 1.1; never both ................................   Passed    0.26 sec
+21/27 Test #821: organisation: Slice links: a recipe that calls itself 1.0 and cannot be read is refused by the database itself .............***Failed    0.08 sec
+23/27 Test #822: organisation: Slice links: a library that is damaged already stays as it is, and can be repaired by hand ...................***Failed    0.14 sec
+24/27 Test #823: organisation: Slice links: a stored recipe whose text is damaged is not taken for the one with its hash ....................***Failed    0.07 sec
+26/27 Test #824: organisation: Slice links: every way to a connection that can write has the rule ...........................................***Failed    0.21 sec
+70% tests passed, 8 tests failed out of 27
+	510 - editor: slice save: a damaged link refuses the whole Save, the break's version too (Failed)
+	511 - editor: slice save: the first Save and Save As leave no sample behind without its markers (Failed)
+	512 - editor: slice save: a failure at the very end, in the undo journal, changes nothing (Failed)
+	513 - editor: slice save: versions and markers are one undo step (Failed)
+	821 - organisation: Slice links: a recipe that calls itself 1.0 and cannot be read is refused by the database itself (Failed)
+	822 - organisation: Slice links: a library that is damaged already stays as it is, and can be repaired by hand (Failed)
+	823 - organisation: Slice links: a stored recipe whose text is damaged is not taken for the one with its hash (Failed)
+	824 - organisation: Slice links: every way to a connection that can write has the rule (Failed)

@@ -26,7 +26,7 @@ target_link_libraries(sv_contracts INTERFACE sv_core)
 sv_module(sv_db
   SOURCES sv_db/src/Database.cpp sv_db/src/Migrations.cpp sv_db/src/SliceLinks.cpp
   DEPS sv_core
-  PRIVATE_DEPS sv_tp_sqlite)
+  PRIVATE_DEPS sv_tp_sqlite sv_recipe)   # sv_recipe: whether a slice's stored recipe reads (ADR-0041); it needs sv_core only
 sv_embed_files(sv_db schema
   "${PROJECT_SOURCE_DIR}/schema/sonic_vault.sql"
   "${PROJECT_SOURCE_DIR}/schema/migrations/0002_groups_and_icons.sql"

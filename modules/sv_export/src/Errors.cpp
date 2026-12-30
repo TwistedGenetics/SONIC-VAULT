@@ -72,6 +72,8 @@ const std::map<std::string, const char*>& table()
         { "normalise_target_missing", "the edit normalises without a level" },
         { "loudness_too_short", "the sound is too short for a loudness measurement" },
         { "slice_recipe_version", "a slice that a marker points to cannot use break to tempo by slices; save it as a new sample" },
+        { "slice_unreadable", "the slice's edit in the library cannot be read by this version, so it is left as it is" },
+        { "recipe_damaged", "the library holds a damaged copy of this edit" },
         { "recipe_version_off", "break to tempo by slices is not switched on in this version" },
         { "slices_combination", "break to tempo by slices does not work together with another setting of the edit yet" },
         { "slices_none", "there are no slice markers inside the sound" },

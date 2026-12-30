@@ -375,3 +375,156 @@ TEST_CASE ("Slice links: two connections at once, one links and one saves 1.1; n
     }
     CHECK (linked + saved == 40);        // exactly one of the two, every time
 }
+
+// ---- Review 10: what "readable" means, damage that is there already, and connections of every kind --------------------------------------
+
+namespace {
+struct Damage { const char* name; std::string json; };
+/** Texts in a row that says 1.0.0 which this app cannot read as a recipe. */
+std::vector<Damage> damagedTexts (const Recipe& r)
+{
+    const auto good = sv::recipe::canonicalJson (r);
+    const auto with = [&] (const std::string& from, const std::string& to) { auto s = good; const auto at = s.find (from); REQUIRE (at != std::string::npos); s.replace (at, from.size(), to); return s; };
+    return { { "cut off", good.substr (0, good.size() - 20) }, { "not JSON", "damaged" }, { "empty", "" }, { "an empty object", "{}" }, { "a list", "[" + good + "]" },
+             { "a member nobody knows", with ("\"time\":{", "\"time\":{\"later\":1,") }, { "a member missing", with ("\"region\":{", "\"regio\":{") },
+             { "a number as text", with ("\"start_frame\":22050", "\"start_frame\":\"22050\"") }, { "a region that ends before it starts", with ("\"start_frame\":22050", "\"start_frame\":9900000") },
+             { "text after the end", good + "x" }, { "the version twice", with ("{", "{\"schema_version\":\"1.0.0\",") } };
+}
+/** The schema itself refuses text that is not JSON (json_valid): such a row can only come from a fault of the disk. It is imitated with that check off. */
+std::int64_t addRecipe (sv::db::Database& db, const std::string& version, const std::string& json)
+{
+    db.exec ("PRAGMA ignore_check_constraints = ON");
+    db.prepare ("INSERT INTO recipes (hash, schema_version, render_version, json, created_at) VALUES (randomblob(32), ?1, '1.0.0', ?2, 'now')").bind (1, version).bind (2, json).exec();
+    db.exec ("PRAGMA ignore_check_constraints = OFF");
+    return db.lastInsertId();
+}
+bool refusedSql (sv::db::Database& db, const std::string& sql)
+{
+    try { sv::db::Transaction t (db); db.exec (sql); t.commit(); return false; }
+    catch (const sv::db::Error&) { return true; }
+}
+} // namespace
+
+TEST_CASE ("Slice links: a recipe that calls itself 1.0 and cannot be read is refused by the database itself", "[organisation][slices][links]")
+{
+    Library l;
+    const auto s = text (l.slices[1]);
+    const auto good = addRecipe (*l.db, "1.0.0", sv::recipe::canonicalJson (l.part (1)));
+    auto second = sv::db::Database::open (l.file);
+    for (const auto& d : damagedTexts (l.part (1)))
+    {
+        INFO (d.name);
+        REQUIRE_FALSE (sv::recipe::parse (d.json).ok());
+        const auto bad = addRecipe (*l.db, "1.0.0", d.json);
+        auto free = RecipeStore (*l.db, true).create (l.source, "Free", l.base);
+        ORG_REQUIRE_OK (free);
+        l.db->exec ("UPDATE virtual_samples SET recipe_id = " + text (bad) + " WHERE id = " + text (free->id));     // no marker points to it: not this rule's matter
+        const auto was = dump (*l.db);
+        for (auto* db : { l.db.get(), second.get() })
+        {
+            CHECK (refusedSql (*db, "UPDATE virtual_samples SET recipe_id = " + text (bad) + " WHERE id = " + s));
+            CHECK (refusedSql (*db, "UPDATE virtual_slices SET slice_virtual_id = " + text (free->id) + " WHERE slice_virtual_id = " + s));
+            CHECK (refusedSql (*db, "INSERT INTO virtual_slices (virtual_id, seq, start_frame, detector, slice_virtual_id, created_at) VALUES (" + text (l.sliced) + ", 9, 9, 'user', " + text (free->id) + ", 'now')"));
+            // the recipe's row after the slice's, as in Redo
+            CHECK (refusedSql (*db, "PRAGMA defer_foreign_keys = ON; UPDATE virtual_samples SET recipe_id = 7000 WHERE id = " + s
+                                    + "; INSERT INTO recipes SELECT 7000, randomblob(32), schema_version, render_version, json, created_at FROM recipes WHERE id = " + text (bad)));
+        }
+        CHECK (dump (*l.db) == was);
+    }
+    // a version in the column that is not the text's, either way
+    auto fit = sv::recipe::canonicalJson (Library::fit (l.part (1)));
+    CHECK (refusedSql (*l.db, "UPDATE virtual_samples SET recipe_id = " + text (addRecipe (*l.db, "1.0.0", fit)) + " WHERE id = " + s));
+    CHECK (refusedSql (*l.db, "UPDATE virtual_samples SET recipe_id = " + text (addRecipe (*l.db, "1.1.0", sv::recipe::canonicalJson (l.part (1)))) + " WHERE id = " + s));
+    CHECK (violations (*l.db) == 0);
+    CHECK_FALSE (refusedSql (*l.db, "UPDATE virtual_samples SET recipe_id = " + text (good) + " WHERE id = " + s));
+}
+
+TEST_CASE ("Slice links: a library that is damaged already stays as it is, and can be repaired by hand", "[organisation][slices][links]")
+{
+    std::vector<Damage> all;
+    { Library l; all = damagedTexts (l.part (1)); all.push_back ({ "1.1", sv::recipe::canonicalJson (Library::fit (l.part (1))) }); }
+    for (const auto& d : all)
+    {
+        INFO (d.name);
+        Library l;
+        Organiser o (*l.db);
+        const auto bad = addRecipe (*l.db, d.name == std::string ("1.1") ? "1.1.0" : "1.0.0", d.json);
+        l.asAnotherProgram ("UPDATE virtual_samples SET recipe_id = " + text (bad) + " WHERE id = " + text (l.slices[1]));
+        const auto now = dump (*l.db);
+        const auto same = [&] (bool ok) { CHECK_FALSE (ok); CHECK (dump (*l.db) == now); };
+        auto louder = l.part (1); louder.level.gainDb = -4;
+        same (RecipeStore (*l.db, true).save (l.slices[1], louder).ok());                    // Save over it
+        same (RecipeStore (*l.db).save (l.slices[1], l.part (1)).ok());
+        same (saveSliceVersions (o, noGuard, l.store, l.sliced, { { 22050, louder } }).ok());
+        auto marks = *sliceMarkers (*l.db, l.sliced);
+        SliceMarker more; more.startFrame = 70000;
+        marks.push_back (more);
+        same (saveSliceMarkers (o, noGuard, l.sliced, marks).ok());
+        more.detector = "equal"; more.startFrame = 71000;
+        same (replaceDetectedMarkers (o, noGuard, l.sliced, { more }).ok());
+        RecipeStoreCopier copier;
+        if (d.name != std::string ("1.1")) same (copier.independentCopy (*l.db, l.slices[1]).ok());
+        // opening the file again changes nothing and does not refuse the library
+        { auto again = sv::db::openLibraryDatabase (l.file); CHECK (dump (*again) == now); }
+        // the way out is a person's: delete that slice for good. Its marker stays, free, and the set can be changed again
+        ORG_REQUIRE_OK (moveVirtualSamplesToRecentlyDeleted (o, noGuard, { l.slices[1] }));
+        ORG_REQUIRE_OK (deleteVirtualSamplesNow (o, noGuard, { l.slices[1] }));
+        CHECK (violations (*l.db) == 0);
+        ORG_REQUIRE_OK (saveSliceMarkers (o, noGuard, l.sliced, marks));
+        CHECK (violations (*l.db) == 0);
+    }
+}
+
+TEST_CASE ("Slice links: a stored recipe whose text is damaged is not taken for the one with its hash", "[organisation][slices][links]")
+{
+    Library l;
+    RecipeStore store (*l.db, true);
+    auto r = l.part (1); r.level.gainDb = -7;
+    const auto id = l.stored (r);
+    for (const auto& name : [&] { std::vector<std::string> n; auto st = l.db->prepare ("SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'recipes'"); while (st.step()) n.push_back (st.text (0)); return n; }())
+        l.db->exec ("DROP TRIGGER \"" + name + "\"");
+    l.db->exec ("PRAGMA ignore_check_constraints = ON; UPDATE recipes SET json = substr(json, 1, 40) WHERE id = " + text (id) + "; PRAGMA ignore_check_constraints = OFF");
+    refusedWithoutChange (*l.db, [&] { return store.put (r); });
+    refusedWithoutChange (*l.db, [&] { return store.create (l.source, "On a damaged row", r); });
+    refusedWithoutChange (*l.db, [&] { return store.save (l.slices[1], r); });
+    refusedWithoutChange (*l.db, [&] { return store.save (l.fitted, r); });
+}
+
+TEST_CASE ("Slice links: every way to a connection that can write has the rule", "[organisation][slices][links]")
+{
+    Library l;
+    const auto r11 = l.stored (Library::fit (l.part (1)));
+    const auto bad = "UPDATE virtual_samples SET recipe_id = " + text (r11) + " WHERE id = " + text (l.slices[1]);
+    // opened before the library had any table: another connection makes them, as at the first start
+    const auto fresh = l.dir.path / "fresh" / "library.sqlite";
+    std::filesystem::create_directories (fresh.parent_path());
+    auto early = sv::db::Database::open (fresh);
+    {
+        auto other = sv::db::openLibraryDatabase (fresh);
+        other->exec ("ATTACH '" + l.file.string() + "' AS lib; PRAGMA foreign_keys = OFF;"
+                     "INSERT INTO recipes SELECT * FROM lib.recipes; INSERT INTO virtual_samples SELECT * FROM lib.virtual_samples; INSERT INTO virtual_slices SELECT * FROM lib.virtual_slices;");
+    }
+    early->exec ("PRAGMA foreign_keys = OFF");
+    CHECK (refusedSql (*early, bad));
+    CHECK (refusedSql (*early, bad));            // also after the first refusal, which rolled everything back
+    early.reset();
+    CHECK (refusedSql (*sv::db::Database::open (fresh), bad));
+    // a backup, a migrated file and a connection of another thread
+    l.db->backupTo (l.dir.path / "copy.sqlite");
+    CHECK (refusedSql (*sv::db::Database::open (l.dir.path / "copy.sqlite"), bad));
+    CHECK (refusedSql (*sv::db::openLibraryDatabase (l.file), bad));
+    bool there = false;
+    std::thread ([&] { there = refusedSql (*sv::db::Database::open (l.file), bad); }).join();
+    CHECK (there);
+    {   // the interface's connection, inside a Batch, inside a nested transaction, and after a rollback
+        auto db = sv::db::openLibraryDatabase (l.file);
+        db->setInteractive();
+        CHECK (refusedSql (*db, bad));
+        { sv::db::Transaction t (*db); CHECK (refusedSql (*db, bad)); CHECK (refusedSql (*db, bad)); }
+        CHECK (refusedSql (*db, bad));
+        try { sv::db::Batch b (*db); db->prepare (bad).exec(); b.commit(); FAIL_CHECK ("a Batch wrote it"); } catch (const sv::db::Error&) {}
+    }
+    auto reader = sv::db::Database::open (l.file, sv::db::Database::Mode::readOnly);
+    CHECK (refusedSql (*reader, "UPDATE virtual_samples SET name = 'x'"));
+    CHECK (violations (*l.db) == 0);
+}

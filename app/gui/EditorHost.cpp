@@ -127,7 +127,7 @@ void EditorHost::openAsync (AppModel& model, std::int64_t sampleId, std::functio
         {
             if (! alive->load()) return;   // the app is closing: nothing here may touch the model
             if (! decoded) { ready (nullptr, openProblem (model, source.sampleId, source.fileName, there, decoded.error())); return; }
-            auto doc = editor::EditorDocument::open (model.database(), source, *decoded, virtualId);
+            auto doc = editor::EditorDocument::open (model.database(), source, *decoded, virtualId, editor::openRuleInForce, model.schema11());
             if (! doc) { ready (nullptr, doc.error().message); return; }
             auto host = std::make_unique<EditorHost> (model, std::move (*doc), dock);
             host->requestedVirtual = virtualId;
@@ -1232,35 +1232,28 @@ std::optional<std::string> EditorHost::saveNow (bool keepOutside, bool overNewer
         takeSavedState();
     }
     const auto versions = movedSlices();
-    if (doc->modified() || ! doc->virtualSample())
-    {
-        if (auto r = doc->save(); ! r) return r.error().message;
-        model.editedSamplesChanged();                       // D-61: the lists show the new version's length and waveform
-        versionSeen = newestVersion();
-    }
     auto& session = doc->controller().session();
+    const bool newVersion = doc->modified() || ! doc->virtualSample();
     if (storesMarkers() || ! versions.empty())
     {
-        const auto vid = doc->virtualSample()->id;
+        // the edit, the slices' versions and the markers: one transaction and one step (ADR-0041, Review 10). Refused: nothing is saved, and this stays unsaved
         const virt::WriteGuard guard = [this] { return model.writesBlocked(); };
         RecipeStoreSlices store;
         std::string why;
-        auto run = [&] (const std::string& what, const std::function<Result<void>()>& change)
+        const bool done = model.organise ("Save", [&]() -> Result<void>
         {
-            const bool done = model.organise (what, [&]() -> Result<void>
-            {
-                auto r = change();
-                if (! r) why = r.error().message;
-                return r;
-            });
-            if (! done && why.empty()) why = model.writesBlocked().value_or ("refused");
-            return done;
-        };
-        if (! versions.empty()
-            && ! run ("Save slice versions", [&] { return virt::saveSliceVersions (model.organisation(), guard, store, vid, versions, "slice marker moved in the editor"); }))
-            return why;
-        if (! run ("Save slice markers", [&] { return virt::saveSliceMarkers (model.organisation(), guard, vid, markersToStore (keepOutside)); }))
-            return why;
+            auto r = doc->save (model.organisation(), guard, store, { versions, "slice marker moved in the editor", markersToStore (keepOutside) });
+            if (! r) why = r.error().message;
+            return r;
+        });
+        if (! done) return why.empty() ? model.writesBlocked().value_or ("refused") : why;
+    }
+    else if (newVersion)
+        if (auto r = doc->save(); ! r) return r.error().message;
+    if (newVersion)
+    {
+        model.editedSamplesChanged();                       // D-61: the lists show the new version's length and waveform
+        versionSeen = newestVersion();
     }
     session.markSlicesSaved();
     loadSlices();   // the stored markers again: their links and what placed them
@@ -1303,6 +1296,7 @@ void EditorHost::saveChosen (int choice, std::function<void (bool)> then)
 
 void EditorHost::saveKnown (std::function<void (bool)> then)
 {
+    if (const auto why = doc->onlyAsNewSample()) { askAsNewSample (*why, std::move (then)); return; }
     refreshSliceLinks();   // the library's markers as they are now (Edit > Undo or Redo in the main window)
     const auto outside = outsideMarkers (false);
     if (outside.empty()) { saveAsking (true, then); return; }
@@ -1323,6 +1317,19 @@ void EditorHost::saveKnown (std::function<void (bool)> then)
     {
         if (result == 0 || safe == nullptr) { then (false); return; }
         safe->saveAsking (result == 1, then);
+    }), true);
+}
+
+void EditorHost::askAsNewSample (const std::string& why, std::function<void (bool)> then)
+{
+    auto* w = new juce::AlertWindow ("Save as a new sample?", juce::String::fromUTF8 ((why + ".\n\n\u201c" + doc->name() + "\u201d keeps its last saved state.").c_str()), juce::MessageBoxIconType::QuestionIcon, &window);
+    w->addButton ("Save as New Sample", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<EditorHost> (this), then] (int choice)
+    {
+        if (choice != 1 || safe == nullptr) { then (false); return; }
+        if (auto no = safe->saveAsNow (safe->freeName (safe->doc->name()), false)) { safe->failed ("Could not save", *no); then (false); return; }
+        then (true);
     }), true);
 }
 
@@ -1466,31 +1473,33 @@ std::optional<std::string> EditorHost::saveAsNow (const std::string& given, bool
     if (name.empty()) return std::string ("It needs a name.");
     auto& session = doc->controller().session();
     auto plain = markersToStore (false);
-    if (auto r = variation ? doc->saveAsVariation (name) : doc->saveAs (name); ! r) return r.error().message;
-    model.editedSamplesChanged();
-    // the markers go with it, without the links: the slices made before stay the other sample's
-    session.setSliceIds (std::vector<std::optional<std::int64_t>> (session.sliceMarkers().size() + 1));
-    storedStart.reset();
-    lastStored.clear();
-    if (! session.sliceMarkers().empty())
+    if (session.sliceMarkers().empty())
     {
+        if (auto r = variation ? doc->saveAsVariation (name) : doc->saveAs (name); ! r) return r.error().message;
+    }
+    else
+    {
+        // the markers go with it, without the links: the slices made before stay the other sample's. Both or neither (Review 10)
         for (auto& m : plain) m.sliceVirtualId.reset();
         const auto& region = session.recipe().region;
         plain.erase (std::remove_if (plain.begin(), plain.end(), [&] (const auto& m) { return m.startFrame < region.startFrame || m.startFrame >= region.endFrame; }), plain.end());
         const virt::WriteGuard guard = [this] { return model.writesBlocked(); };
         std::string why;
-        const bool done = model.organise ("Save slice markers", [&]() -> Result<void>
+        const bool done = model.organise ("Save As", [&]() -> Result<void>
         {
-            auto r = virt::saveSliceMarkers (model.organisation(), guard, doc->virtualSample()->id, plain);
-            if (! r) why = r.error().message;
-            return r;
+            auto r = doc->saveNewWithMarkers (model.organisation(), guard, name, variation, plain);
+            if (r) return {};
+            why = r.error().message;
+            return r.error();
         });
-        if (! done)
-        {
-            binding->refresh();
-            showIdentity();
-            return "\"" + name + "\" is saved, but its slice markers are not: " + (why.empty() ? std::string ("refused") : why);
-        }
+        if (! done) return why.empty() ? model.writesBlocked().value_or ("refused") : why;
+    }
+    model.editedSamplesChanged();
+    session.setSliceIds (std::vector<std::optional<std::int64_t>> (session.sliceMarkers().size() + 1));
+    storedStart.reset();
+    lastStored.clear();
+    if (! session.sliceMarkers().empty())
+    {
         session.markSlicesSaved();
         loadSlices();
     }

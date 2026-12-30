@@ -48,3 +48,20 @@ place for them. Older apps read the same library and must never misread or overw
 - *Checks in the editor only:* undo, copies, workers and later code would go round them.
 - *Triggers in the library file:* a migration, and old apps would run them too.
 - *Checking at commit:* SQLite has no such trigger; the order of the statements in all present commands never passes through a forbidden state.
+
+## Extended 30 December 2026 (Review 10, section B): what "readable" means, one transaction for Save, and `tg.slicefit/2`
+
+**Decision**
+- **Readable is read, not believed.** The triggers ask `sv_recipe`'s own strict reader through an SQL function (`sv_slice_can_use`). Before, they looked at the version and two members, so a damaged text that calls itself
+  1.0 could get under a link. Damaged text, or a failure while reading, means no. `sv_db` therefore links `sv_recipe` (which needs `sv_core` only): a callback that the app must set could be forgotten.
+- **A connection opened before the library has its tables** looks again in each transaction. Before, it stayed without the rule.
+- **What is there already and cannot be read is never saved over** by `RecipeStore::save` on a linked slice (`slice_unreadable`). A stored row whose text does not belong to its hash is not used for a new edit (`recipe_damaged`).
+- **Save is one transaction and one undo step:** the break's edit, the new slice versions, the markers (`EditorDocument::save` with `WithSlices`). "Save As" with markers too. The window's own state changes only after the commit.
+  As before, Undo in the main window takes the slices' part back; the break's own version stays in its versions list.
+- **A fitted slice is saved as a new sample:** Save on it asks "Save as a new sample?". With 1.1 off, the answer is refused and nothing is written.
+- **A permission beside the switch, for one self-test:** `AppModel::Options::schema11` is the switch by default. Only a build with `SV_SCHEMA11_SELFTEST` (off; no workflow names it; a test checks both) sets it, for the test's own library.
+- **`tg.slicefit/2`** ([SLICEFIT2-SPEC.md](../research/editor/SLICEFIT2-SPEC.md)) is a method beside `/1`, not in its place. A stored `/1` recipe would keep its sound.
+
+**Alternatives**
+- *Checking the hash of every recipe in the triggers:* the reader is what decides whether an app can use a recipe; a wrong hash with a readable text harms no older app. `put` does compare the text.
+- *Undo of the break's own version together with the slices:* changes what Undo does for every edited sample. Not asked for.

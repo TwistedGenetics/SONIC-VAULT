@@ -43,6 +43,11 @@ if(TARGET sv_virtual)
            COMMAND ${CMAKE_COMMAND} -DGUI_DIR=${PROJECT_SOURCE_DIR}/app/gui -P ${CMAKE_CURRENT_LIST_DIR}/organisation/check_gui_utf8_literals.cmake)
   set_tests_properties("organisation: GUI text literals with UTF-8 escapes are never read as ASCII by juce String" PROPERTIES LABELS "organisation;source-check")
 
+  # ADR-0041, Review 10: every connection is made in one place, which guards the slice links; nothing takes the guard away (source check).
+  add_test(NAME "organisation: every library connection carries the slice link rule: no source goes round it"
+           COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -P ${CMAKE_CURRENT_LIST_DIR}/organisation/check_slice_guard.cmake)
+  set_tests_properties("organisation: every library connection carries the slice link rule: no source goes round it" PROPERTIES LABELS "organisation;source-check")
+
   # The fuzz harnesses as ordinary tests (Linux: the harnesses use ELF weak symbols): every committed seed
   # (fuzz/seeds, minimised by run.sh) and named regression input (fuzz/regressions, inputs that once failed)
   # is replayed through its harness, whose invariants abort on any failure.

@@ -246,6 +246,9 @@ public:
             as built by Stream D (start-up and every scan measure every file whose suggestions are missing or
             outdated). Phase 1's re-measurement after a method change is the same either way. */
         bool suggestionsOnRequest = true;
+        /** ADR-0041: whether editors may save recipes of schema 1.1. The switch is recipe::writeSchema11, off. Only a self-test in a build made with
+            SV_SCHEMA11_SELFTEST, for a library of its own, sets it (check_schema11_off.cmake). */
+        bool schema11 = recipe::writeSchema11;
     };
     explicit AppModel (Options);
     /** Why the start-up update (SV-R22) should scan, or empty when nothing is due: classifications or measurements
@@ -650,6 +653,7 @@ public:
     Measuring measuring() const;
     /** Whether suggestions wait for Measure Suggestions (Options::suggestionsOnRequest). */
     bool suggestionsOnRequest() const { return opts.suggestionsOnRequest; }
+    bool schema11() const { return opts.schema11; }
     /** Files whose suggestions are missing or outdated, in enabled libraries (for the menu and the self-test). */
     std::int64_t unmeasuredSuggestionCount();
     // ---- library management (SV-R19); none of these touches audio files -------------------------

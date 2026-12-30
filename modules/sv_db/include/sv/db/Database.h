@@ -130,6 +130,9 @@ private:
     friend class Batch;
     friend class Transaction;
     std::shared_ptr<StatementStore> store;   // only while a Batch is open
+    bool sliceGuardWaits = false;            // the file had no slice markers when guardSliceLinks() looked
+    friend void guardSliceLinks (Database&);
+    friend void unguardSliceLinks (Database&);
     bool batchFailed = false;                // a Transaction inside the open Batch was not committed
 };
 
@@ -216,10 +219,10 @@ void keepIdsBack (Database& db, KeptIds table);
 void ensureIdFloors (Database& db);
 
 // ---- Slice markers and recipe versions (ADR-0041, Review 09 section 3) ------------------------------------------
-/** No slice marker may point to a sample whose current recipe is of schema 1.1, or of any other schema than 1.0: an older app takes such a slice
-    for a moved one and saves over it. SQLite itself refuses every statement on this connection that would make it so, with this text in the error.
+/** No slice marker may point to a sample whose current recipe is not one of schema 1.0 that reads (strictly, in full: sv_recipe's own reader is asked,
+    not the version alone): an older app takes such a slice for a moved one and saves over it. SQLite itself refuses every statement on this connection that would make it so, with this text in the error.
     The triggers are temporary: they are not in the library's file and are no change of its schema. Database::open() and migrate() call this;
-    it does nothing for a file without slice markers. */
+    for a file without slice markers, every transaction looks again whether it has them now. */
 inline constexpr const char* sliceLinkRefused = "A slice that a marker points to cannot use break to tempo by slices or a later kind of edit. Save it as a new sample instead";
 void guardSliceLinks (Database& db);
 /** Takes them away again, for a change of the schema: SQLite would check them while tables are being replaced. */

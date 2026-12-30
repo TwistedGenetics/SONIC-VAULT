@@ -146,6 +146,8 @@ struct SliceVersion
     std::int64_t markerFrame = 0;
     recipe::Recipe recipe;
 };
+/** What the undo step of saveSliceVersions() is called: "Save a new version of ..." or "Save new versions of N slices". */
+std::string sliceVersionsLabel (db::Database& db, std::int64_t virtualId, const std::vector<SliceVersion>& versions);
 /** Moving a marker that has a slice: one undo step that moves each marker to its recipe's start (seq
     renumbered) and saves each recipe as a new version of that marker's slice (a new recipe row when its
     hash is new, and a virtual_recipe_history row; the earlier versions stay). A marker that moves becomes a

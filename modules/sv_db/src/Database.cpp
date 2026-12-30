@@ -311,6 +311,12 @@ Transaction::Transaction (Database& d, bool immediate) : db (d)
     if (nested) { db.exec ("SAVEPOINT sv_nested"); return; }
     if (! db.isInteractive()) yieldToInteractiveWriters();
     db.exec (immediate ? "BEGIN IMMEDIATE" : "BEGIN");
+    if (db.sliceGuardWaits)
+    {
+        // Opened before the library had its tables. The triggers made here go with this transaction if it is rolled back, so the next one looks again.
+        try { guardSliceLinks (db); db.sliceGuardWaits = true; }
+        catch (...) { try { db.exec ("ROLLBACK"); } catch (...) {} throw; }
+    }
 }
 Transaction::~Transaction()
 {

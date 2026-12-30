@@ -61,6 +61,12 @@ if(SV_LINUX_DEV_GUI)
                              JUCE_USE_XRENDER=0 JUCE_USE_XSHM=0 JUCE_ALSA=0 JUCE_JACK=0)
 endif()
 
+# ADR-0041: the saved-state self-test saves a recipe of schema 1.1 in a library of its own. Only for a local test build; never for a build that anybody gets.
+option(SV_SCHEMA11_SELFTEST "Self-test build: recipe 1.1 may be written by the saved-state self-test" OFF)
+if(SV_SCHEMA11_SELFTEST)
+  set_source_files_properties(gui/SavedStateSelfTest.cpp PROPERTIES COMPILE_DEFINITIONS SV_SCHEMA11_SELFTEST)
+endif()
+
 target_link_libraries(SonicVaultApp PRIVATE
   sv_synthetic sv_core sv_db sv_audio_io sv_analysis sv_platform sv_library sv_search sv_engine sv_waveform sv_virtual
   sv_editor sv_editor_gui sv_export_app

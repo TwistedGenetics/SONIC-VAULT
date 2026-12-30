@@ -407,6 +407,14 @@ Result<MadeSlices> makeSlices (Organiser& organiser, const WriteGuard& guard, Sl
 }
 
 // ---- moving a marker that has a slice: a new version of the slice ------------------------------------------
+std::string sliceVersionsLabel (db::Database& db, std::int64_t virtualId, const std::vector<SliceVersion>& versions)
+{
+    if (versions.size() != 1) return "Save new versions of " + std::to_string (versions.size()) + " slices";
+    auto st = db.prepare ("SELECT slice_virtual_id FROM virtual_slices WHERE virtual_id = ?1 AND start_frame = ?2");
+    st.bind (1, virtualId).bind (2, versions[0].markerFrame);
+    return st.step() && ! st.isNull (0) ? "Save a new version of " + quote (sliceName (db, st.int64 (0))) : std::string ("Save a new slice version");
+}
+
 Result<void> saveSliceVersions (Organiser& organiser, const WriteGuard& guard, SliceRecipeStore& store, std::int64_t virtualId,
                                 const std::vector<SliceVersion>& versions, const std::string& note)
 {
@@ -423,15 +431,7 @@ Result<void> saveSliceVersions (Organiser& organiser, const WriteGuard& guard, S
     }
     auto& db = organiser.database();
     std::string label;
-    try
-    {
-        label = versions.size() == 1 ? [&]
-        {
-            auto st = db.prepare ("SELECT slice_virtual_id FROM virtual_slices WHERE virtual_id = ?1 AND start_frame = ?2");
-            st.bind (1, virtualId).bind (2, versions[0].markerFrame);
-            return st.step() && ! st.isNull (0) ? "Save a new version of " + quote (sliceName (db, st.int64 (0))) : std::string ("Save a new slice version");
-        }() : "Save new versions of " + std::to_string (versions.size()) + " slices";
-    }
+    try { label = sliceVersionsLabel (db, virtualId, versions); }
     catch (const db::Error& e) { return fail (errc::database, e.what()); }
     return organiser.record (label, [&] (ChangeRecorder& rec) -> Result<void>
     {

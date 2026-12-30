@@ -4,6 +4,7 @@
 #include "sv/db/Database.h"
 #include "sv/editor/Audition.h"
 #include "sv/recipe/RecipeIO.h"
+#include "sv/virtual/Organiser.h"
 #include <algorithm>
 #include <cmath>
 #include <exception>
@@ -83,12 +84,12 @@ DecodedSource EditorDocument::prepare (std::shared_ptr<const render::SourcePcm> 
 }
 
 Result<std::unique_ptr<EditorDocument>> EditorDocument::open (db::Database& database, SourceInfo info, DecodedSource decoded,
-                                                              std::optional<std::int64_t> virtualId, OpenRule rule)
+                                                              std::optional<std::int64_t> virtualId, OpenRule rule, bool schema11)
 {
     auto pcm = decoded.pcm;
     if (! pcm) return Error { "source_unreadable", "the source is not decoded" };
     if (decoded.pcmHash.empty()) return Error { "invalid_argument", "the decoded source has no PCM hash (EditorDocument::prepare)" };
-    std::unique_ptr<EditorDocument> doc (new EditorDocument (database, std::move (info)));
+    std::unique_ptr<EditorDocument> doc (new EditorDocument (database, std::move (info), schema11));
     doc->waveLevels = decoded.levels;
     doc->openedFile = decoded.file;
     if (! virtualId)
@@ -225,6 +226,84 @@ Result<VirtualSampleRecord> EditorDocument::saveNew (const std::string& newName,
     if (auto ok = reloadVersions(); ! ok) return ok.error();
     ctl->session().markSaved();
     return *current;
+}
+
+std::string EditorDocument::labelFor (const WithSlices& with) const
+{
+    return with.versions.empty() ? "Edit slice markers of \u201c" + name() + "\u201d" : virt::sliceVersionsLabel (database, current ? current->id : 0, with.versions);
+}
+
+// Nothing of this document changes before the outermost transaction is committed: a refusal, also one at the very end, leaves the edit as unsaved as it was.
+Result<void> EditorDocument::save (virt::Organiser& organiser, const virt::WriteGuard& guard, virt::SliceRecipeStore& slices, const WithSlices& with)
+{
+    if (guard) if (auto why = guard()) return Error { virt::errc::notAllowed, *why };
+    const auto& r = ctl->recipe();
+    std::optional<VirtualSampleRecord> made;
+    try
+    {
+        const auto done = organiser.batch (labelFor (with), [&]() -> Result<void>
+        {
+            if (! current)
+            {
+                if (auto there = sourceStillThere(); ! there) return there;
+                auto created = store.create (src.sampleId, name(), r);
+                if (! created) return created.error();
+                made = *created;
+            }
+            else if (modified())
+                if (auto v = store.save (current->id, r); ! v) return v.error();
+            const auto id = made ? made->id : current->id;
+            if (! with.versions.empty())
+                if (auto ok = virt::saveSliceVersions (organiser, guard, slices, id, with.versions, with.note); ! ok) return ok;
+            if (with.markers) return virt::saveSliceMarkers (organiser, guard, id, *with.markers);
+            return {};
+        });
+        if (! done) return done;
+    }
+    catch (const std::exception& e) { return Error { "database_error", e.what() }; }
+    if (made) current = made;
+    ctl->session().markSaved();
+    return reloadVersions();
+}
+
+Result<VirtualSampleRecord> EditorDocument::saveNewWithMarkers (virt::Organiser& organiser, const virt::WriteGuard& guard, const std::string& newName, bool variation,
+                                                                const std::vector<virt::SliceMarker>& markers)
+{
+    if (guard) if (auto why = guard()) return Error { virt::errc::notAllowed, *why };
+    if (newName.empty()) return Error { "invalid_argument", "a virtual sample needs a name" };
+    std::optional<std::int64_t> from;
+    if (variation && current) from = current->id;
+    std::optional<VirtualSampleRecord> made;
+    try
+    {
+        const auto done = organiser.batch ("Edit slice markers of \u201c" + newName + "\u201d", [&]() -> Result<void>
+        {
+            if (auto there = sourceStillThere(); ! there) return there;
+            auto created = store.create (src.sampleId, newName, ctl->recipe(), from);
+            if (! created) return created.error();
+            made = *created;
+            return virt::saveSliceMarkers (organiser, guard, made->id, markers);
+        });
+        if (! done) return done.error();
+    }
+    catch (const std::exception& e) { return Error { "database_error", e.what() }; }
+    current = made;
+    ctl->session().markSaved();
+    if (auto ok = reloadVersions(); ! ok) return ok.error();
+    return *current;
+}
+
+std::optional<std::string> EditorDocument::onlyAsNewSample() const
+{
+    if (! current || ! recipe::usesSchema11 (ctl->recipe())) return std::nullopt;
+    try
+    {
+        auto st = database.prepare ("SELECT 1 FROM virtual_slices WHERE slice_virtual_id = ?1");
+        st.bind (1, current->id);
+        if (! st.step()) return std::nullopt;
+    }
+    catch (const std::exception&) {}         // not known: as if one did. A new sample is always right
+    return std::string (db::sliceLinkRefused);
 }
 
 Result<void> EditorDocument::openVersion (std::size_t index)

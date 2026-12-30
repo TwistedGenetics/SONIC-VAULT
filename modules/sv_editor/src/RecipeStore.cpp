@@ -70,12 +70,19 @@ Result<std::int64_t> RecipeStore::put (const recipe::Recipe& r)
     try
     {
         const auto hash = recipe::recipeHashBytes (r);
-        auto find = db.prepare ("SELECT id FROM recipes WHERE hash = ?");
+        const auto json = recipe::canonicalJson (r);
+        auto find = db.prepare ("SELECT id, schema_version, json FROM recipes WHERE hash = ?");
         find.bindBlob (1, hash.data(), hash.size());
-        if (find.step()) return find.int64 (0);
+        if (find.step())
+        {
+            // The row with this hash holds this text, or it is damaged. A damaged one is never used for a new edit (Review 10)
+            if (find.text (1) != r.schemaVersion || find.text (2) != json)
+                return Error { "recipe_damaged", "The library holds a damaged copy of this edit (recipe " + std::to_string (find.int64 (0)) + "). Nothing was saved. A backup of the library has the undamaged one" };
+            return find.int64 (0);
+        }
         auto ins = db.prepare ("INSERT INTO recipes (hash, schema_version, render_version, json, created_at) VALUES (?, ?, ?, ?, ?)");
         ins.bindBlob (1, hash.data(), hash.size()).bind (2, r.schemaVersion).bind (3, r.engine.renderVersion)
-           .bind (4, recipe::canonicalJson (r)).bind (5, nowIso());
+           .bind (4, json).bind (5, nowIso());
         ins.exec();
         return db.lastInsertId();
     }
@@ -131,7 +138,14 @@ Result<RecipeVersion> RecipeStore::save (std::int64_t virtualId, const recipe::R
         db::Transaction tx (db);
         auto current = virtualSample (virtualId);
         if (! current) return current.error();
-        if (r.schemaVersion != recipe::currentSchemaVersion && linkedSlice (db, virtualId)) return Error { "slice_recipe_version", db::sliceLinkRefused };
+        if (linkedSlice (db, virtualId))
+        {
+            if (r.schemaVersion != recipe::currentSchemaVersion) return Error { "slice_recipe_version", db::sliceLinkRefused };
+            // what is there now is of a later app, or damaged: it is not saved over
+            const auto now = recipe (current->recipeId);
+            if (! now || now->schemaVersion != recipe::currentSchemaVersion)
+                return Error { "slice_unreadable", "The edit that this slice has in the library cannot be used by this version, so it is left as it is. Save as a new sample instead" };
+        }
         auto recipeId = put (r);
         if (! recipeId) return recipeId.error();
         auto last = db.prepare ("SELECT seq, recipe_id, saved_at, coalesce(note, '') FROM virtual_recipe_history WHERE virtual_id = ? ORDER BY seq DESC LIMIT 1");

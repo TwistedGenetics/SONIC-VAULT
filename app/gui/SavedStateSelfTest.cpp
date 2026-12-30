@@ -297,6 +297,9 @@ struct SavedStateSelfTest::Impl
         AppModel::Options o;
         o.database = out / "data" / "library.sqlite"; o.peaks = out / "data" / "peaks.sqlite";
         o.audio = false; o.simulatedAudio = true; o.watchFolders = false; o.autoUpdate = false;
+#ifdef SV_SCHEMA11_SELFTEST
+        o.schema11 = true;                                           // this test's own library only; never in a build for anybody
+#endif
         m = std::make_unique<AppModel> (o);
         m->setOrganisationSidebar (true);
         m->setIconFolder (out / "data" / "icons");
@@ -319,6 +322,7 @@ struct SavedStateSelfTest::Impl
     void manyEditors();
     void changedSource (const fs::path& file);
     void sliceOfLaterVersion();
+    void fittedSlice();
     void unreadable();
     void libraryGoes();
     void spaceBar (bool docked);
@@ -801,8 +805,8 @@ void SavedStateSelfTest::Impl::slicesTakenBack()
     closeAll();
 }
 
-/** Package B's gate: a slice that a later version of the app has saved with a recipe this one cannot read. Saving the break, or making its slices,
-    must not put a version of ours over it. */
+/** Package B's gate: a slice that a later version of the app has saved with a recipe this one cannot read. Saving the break, or making its slices, leaves that slice as it is.
+    Review 10: a Save that would write the damaged link again is refused as a whole; the break's own version is not saved alone. */
 void SavedStateSelfTest::Impl::sliceOfLaterVersion()
 {
     auto* e = openSample (think);
@@ -819,7 +823,13 @@ void SavedStateSelfTest::Impl::sliceOfLaterVersion()
         db.exec ("INSERT INTO recipes (hash, schema_version, render_version, json, created_at) SELECT randomblob(32), '1.9.0', '9.0.0', replace(replace(json, '\"schema_version\":\"1.0.0\"', '\"schema_version\":\"1.9.0\"'), "
                  "'\"time\":{', '\"time\":{\"of_a_later_version\":1,'), 'now' FROM recipes WHERE id = (SELECT recipe_id FROM virtual_samples WHERE id = " + std::to_string (slice) + ")");
         later = db.lastInsertId();
-        db.exec ("UPDATE virtual_samples SET recipe_id = " + std::to_string (later) + " WHERE id = " + std::to_string (slice));
+        const auto put = "UPDATE virtual_samples SET recipe_id = " + std::to_string (later) + " WHERE id = " + std::to_string (slice);
+        bool refused = false;
+        try { db.exec (put); } catch (const db::Error&) { refused = true; }
+        check (refused, "this app's own connection refuses to put such a recipe on a slice");
+        db::unguardSliceLinks (db);                                   // as the later version would have left it
+        db.exec (put);
+        db::guardSliceLinks (db);
         check (! editor::RecipeStore (db).recipe (later), "(its recipe cannot be read here)");
     });
     auto current = [&] { return number ("SELECT recipe_id FROM virtual_samples WHERE id = " + std::to_string (slice)); };
@@ -827,6 +837,86 @@ void SavedStateSelfTest::Impl::sliceOfLaterVersion()
     pitch (e, 2);
     on ([&] { e->editorWindow().onEvent ({ "save" }); check (question() == nullptr && current() == later && ! e->unsaved(), "Save after an edit of the break: the same"); });
     on ([&] { std::size_t made = 0; (void) e->makeSlicesNow (made); check (current() == later, "Make slices leaves it"); });
+    // an edit of the break and a new marker: the markers are refused, so the edit is not saved either
+    pitch (e, 1);
+    std::string before, mine;
+    on ([&]
+    {
+        auto& s = e->document().controller().session();
+        check (s.addSlice (s.slices()[0] + 3000).ok(), "(one more marker in the break)");
+        before = stored(); mine = held (*e);
+        const auto why = e->saveNow();
+        check (why.has_value() && stored() == before && held (*e) == mine && e->unsaved(), "with a new marker nothing at all is saved, and the editor still says so" + (why ? ": " + *why : std::string()));
+    });
+    quitAfter ("then Quit", {}, true);
+    on ([&] { check (stored() == before && held (*e) == mine, "after Cancel all is as it was"); });
+    closeAll();
+}
+
+/** ADR-0041: a slice fitted to a tempo, in its own editor, saved with the mouse. The question, then a sample of its own; the slice, its marker and its break stay as they are.
+    1.1 is off in the app: there the last step is refused, and nothing is written. A build with SV_SCHEMA11_SELFTEST goes to the end. */
+void SavedStateSelfTest::Impl::fittedSlice()
+{
+    auto* whole = openSample (amen);
+    if (whole == nullptr) return;
+    std::int64_t slice = 0;
+    on ([&]
+    {
+        whole->editorWindow().onEvent ({ "slices-detected", 4, 2, "50" });
+        std::size_t made = 0;
+        const auto why = whole->makeSlicesNow (made);
+        check (! why && made > 0, "(slices made)" + (why ? ": " + *why : std::string()));
+        slice = number ("SELECT coalesce(max(slice_virtual_id), 0) FROM virtual_slices");
+        w.openEdited (whole->sampleId(), slice);
+    });
+    if (slice == 0 || ! until ([&] { return open().size() == 2; }, "the slice's own editor")) return;
+    EditorHost* own = nullptr;
+    std::string before, fit;
+    const auto rows = [&] { return m->database().scalarText ("SELECT group_concat(id || ':' || recipe_id) FROM (SELECT id, recipe_id FROM virtual_samples WHERE id <= " + std::to_string (slice) + " ORDER BY id)")
+                                   + m->database().scalarText ("SELECT group_concat(virtual_id || ':' || start_frame || ':' || coalesce(slice_virtual_id, 0)) FROM virtual_slices"); };
+    std::string rowsBefore;
+    const auto fitIt = [&] (double bpm)
+    {
+        auto r = own->document().controller().recipe();
+        const auto a = r.region.startFrame, b = r.region.endFrame;
+        recipe::setSlices (r, { a, (a + b) / 2 }, 170, bpm);
+        const auto done = own->document().controller().openRecipe (r, "Fit to tempo");
+        check (done.kind != editor::Applied::Kind::refused, "(the slice is fitted to " + std::to_string ((int) bpm) + " BPM)");
+        fit = hash (*own); before = stored(); rowsBefore = rows();
+    };
+    const auto save = [&] { bring ([&] { return selftest::Target { own->editorWindow().button ("Save") }; }); on ([&] { click (*own->editorWindow().button ("Save")); }); };
+    pause (200);
+    on ([&] { own = open().back(); own->bringForward(); fitIt (140); });
+    save();
+    (void) until ([&] { return question() != nullptr; }, "the question");
+    on ([&] { check (question() != nullptr && question()->getName() == "Save as a new sample?" && question()->getDescription().contains ("break to tempo by slices"), "Save asks: Save as a new sample?"); });
+    check (press ("Cancel"), "(Cancel)");
+    on ([&] { check (stored() == before && own->unsaved() && hash (*own) == fit, "Cancel writes nothing; the edit is still there"); });
+    save();
+    (void) until ([&] { return question() != nullptr; }, "the question again");
+    check (press ("Save as New Sample"), "(Save as New Sample)");
+    if (! m->schema11())
+    {
+        (void) until ([&] { return question() != nullptr; }, "the refusal");
+        on ([&]
+        {
+            check (question() != nullptr && question()->getName() == "Could not save" && stored() == before && own->unsaved(), "1.1 is off in this app: it is refused with a reason and nothing is written");
+            check (number ("SELECT count(*) FROM recipes WHERE schema_version = '1.1.0'") == 0, "no recipe of schema 1.1 is in the library");
+        });
+        closeAll();
+        return;
+    }
+    on ([&]
+    {
+        const auto fresh = number ("SELECT max(id) FROM virtual_samples");
+        check (question() == nullptr && fresh > slice && liveWith (fit) == 1 && ! own->unsaved() && own->document().virtualSample()->id == fresh, "the fitted slice is a sample of its own, and the editor goes on with it");
+        check (rows() == rowsBefore, "no other sample's edit and no marker or link changed");
+        check (number ("SELECT count(*) FROM virtual_slices WHERE slice_virtual_id = " + std::to_string (fresh)) == 0, "no marker points to it");
+        fitIt (150);
+    });
+    save();
+    on ([&] { check (question() == nullptr && ! own->unsaved() && liveWith (fit) == 1, "its next Save asks nothing: another version of the new sample"); });
+    quitAfter ("then Quit", {}, false);
     closeAll();
 }
 
@@ -1352,6 +1442,8 @@ void SavedStateSelfTest::Impl::steps()
     questions();
     where = "a later version: ";
     sliceOfLaterVersion();
+    where = "a fitted slice: ";
+    fittedSlice();
     where = "many editors: ";
     manyEditors();
     where = "restart: ";
