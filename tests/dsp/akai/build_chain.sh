@@ -11,13 +11,23 @@ inc=(); for d in "$m"/*/include; do inc+=("-I$d"); done
 make() {
   local name=$1 group=$2 run=$3 first=$4 cxx=$5; shift 5; local o=$out/$name.o link=(); rm -rf "$o"; mkdir -p "$o"
   printf '%s\n' "${src[@]}" | xargs -P2 -I{} sh -c 'cxx=$1; o=$2; f=$3; shift 3; exec "$cxx" -std=c++20 -DNDEBUG "$@" -c "$f" -o "$o/$(basename "$f" .cpp).o"' _ "$cxx" "$o" {} "$@" "${inc[@]}" -isystem "$r8b" -isystem "$xxh"
-  if [ "$first" = engine ]; then
-    "$cxx" -std=c++20 -DNDEBUG -O2 "${inc[@]}" -isystem "$r8b" -c "$m/sv_engine/src/ClipLoader.cpp" -o "$o/first.obj"; link=("$o/first.obj" -Wl,--unresolved-symbols=ignore-all)
+  if [ -n "$first" ]; then
+    local repair=(); [ "$first" = engine-repaired ] && repair=("$off")
+    "$cxx" -std=c++20 -DNDEBUG -O2 "${extra[@]}" "${repair[@]}" "${inc[@]}" -isystem "$r8b" -c "$m/sv_engine/src/ClipLoader.cpp" -o "$o/first.obj"; link=("$o/first.obj" -Wl,--unresolved-symbols=ignore-all)
   fi
   "$cxx" "$@" "${link[@]}" "$o"/*.o -o "$out/$name" -lpthread; rm -rf "$o"
   printf '%s\t%s\t%s\n' "$name" "$group" "${run:+$run }$out/$name" >> "$out/builds.txt"
 }
-off=-ffp-contract=off
+off=-ffp-contract=off; extra=()
+# Added after the first results, for K3 only: x86-64 with FMA stands for a machine that fuses. "engine-repaired" is ClipLoader.cpp WITH the flag.
+if [ -n "${REPAIR:-}" ]; then
+  extra=(-mfma)
+  make x64-gcc-O2 app "" "" g++ -O2 $off
+  make x64-gcc-O2-mfma app "" "" g++ -O2 -mfma $off
+  make x64-gcc-O2-mfma-app-link reported "" engine g++ -O2 -mfma $off
+  make x64-gcc-O2-mfma-app-link-repaired link "" engine-repaired g++ -O2 -mfma $off
+  exit 0
+fi
 make x64-gcc-O2 app "" "" g++ -O2 $off
 make x64-gcc-O0 app "" "" g++ -O0 $off
 make x64-gcc-O3 app "" "" g++ -O3 $off
