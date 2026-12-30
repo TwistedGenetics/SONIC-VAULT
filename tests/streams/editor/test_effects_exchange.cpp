@@ -88,7 +88,8 @@ TEST_CASE ("exchange with a filter, a shaper or a stretch: the place is kept, no
                     got.clear();
                     take (4);
                     const double place = (a.timeline.at ((double) at) - b.timeline.start) / b.timeline.step;
-                    const auto j = (std::int64_t) std::nearbyint (place);
+                    auto j = (std::int64_t) std::floor (place + 0.5);
+                    if (std::abs (place - std::floor (place) - 0.5) < 1e-6 && j + 4 * block <= b.frames() && std::abs ((double) got.back() - (double) b.samples[(std::size_t) (j + 4 * block - 1)]) > 1e-5) --j;      // exactly between two frames: either is the nearest
                     placeOff = std::max (placeOff, std::abs (b.timeline.at ((double) j) - a.timeline.at ((double) at)) / std::abs (b.timeline.step));
                     auto clipAt = [] (const sv::engine::AudioClip& c, std::int64_t f) { return f >= 0 && f < c.frames() ? (double) c.samples[(std::size_t) f] : 0.0; };
                     double peakOut = 0, peakIn = 0; int last = 0; bool finite = true, within = true;
