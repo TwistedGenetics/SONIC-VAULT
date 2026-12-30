@@ -1,0 +1,12 @@
+Same command, after the change to sv_db:
+[svtest] rc=0 in 4s (/home/claude/sv-wt/d70-slices libs)
+100% tests passed, 0 tests failed out of 23
+Label Time Summary:
+direct          =   1.45 sec*proc (6 tests)
+document        =   0.73 sec*proc (6 tests)
+editor          =   0.73 sec*proc (6 tests)
+links           =   4.46 sec*proc (17 tests)
+organisation    =   4.46 sec*proc (17 tests)
+slice-save      =   0.73 sec*proc (6 tests)
+slices          =   4.46 sec*proc (17 tests)
+Total Test time (real) =   3.94 sec

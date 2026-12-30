@@ -271,3 +271,30 @@ TEST_CASE ("slice save: a fitted slice is saved as a new sample, never over the 
         CHECK (l.recipeOf (slice) != was);
     }
 }
+
+TEST_CASE ("slice save: 'Slices to N samples' is two operations: Save, then the slices, each whole by itself and with a step of its own", "[editor][document][slice-save]")
+{
+    Lib l;
+    l.edit (-1);
+    const auto markers = std::vector { at (0), at (11025), at (22050) };
+    const auto steps = l.org->undoCount();
+    REQUIRE (l.doc->save (*l.org, {}, l.store, { {}, {}, markers }).ok());
+    const auto broken = l.doc->virtualSample()->id;
+    const auto saved = dump (*l.db);
+    CHECK (l.org->undoCount() == steps + 1);
+    // the second fails at its last write: no slice is there, and the break stays saved with its markers
+    l.db->exec ("CREATE TEMP TRIGGER journal_full BEFORE INSERT ON main.command_journal BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+    const std::vector parts { l.part (0, 11025), l.part (11025, 22050), l.part (22050, 44100) };
+    CHECK_FALSE (vt::makeSlices (*l.org, {}, l.store, broken, parts).ok());
+    CHECK (dump (*l.db) == saved);
+    CHECK_FALSE (l.doc->modified());
+    l.db->exec ("DROP TRIGGER temp.journal_full");
+    REQUIRE (vt::makeSlices (*l.org, {}, l.store, broken, parts).ok());
+    CHECK (l.org->undoCount() == steps + 2);
+    // one Undo takes the slices only, the next one the markers
+    REQUIRE (l.org->undo().ok());
+    CHECK (vt::sliceMarkers (*l.db, broken)->size() == 3);
+    CHECK (l.db->scalarInt ("SELECT count(*) FROM virtual_slices WHERE slice_virtual_id IS NOT NULL") == 0);
+    REQUIRE (l.org->undo().ok());
+    CHECK (vt::sliceMarkers (*l.db, broken)->empty());
+}

@@ -1,11 +1,13 @@
 #include "sv/db/Database.h"
 #include "sv/recipe/RecipeIO.h"
 #include <sqlite3.h>
+#include <iterator>
 
 namespace sv::db {
 
 namespace {
 constexpr const char* names[] = { "sv_slice_recipe", "sv_slice_sample", "sv_slice_made", "sv_slice_link", "sv_slice_stored" };
+static_assert (std::size (names) == sliceGuardTriggers);
 
 /** SQL: sv_slice_can_use (schema_version, json): 1 when this app reads the text as a recipe of schema 1.0, in full and strictly, and the column says 1.0 too.
     0 for everything else, also for no text, damaged text and a failure while reading: the statement that asked is then refused. */
@@ -35,7 +37,7 @@ void unguardSliceLinks (Database& db)
 void guardSliceLinks (Database& db)
 {
     db.sliceGuardWaits = db.scalarInt ("SELECT count(*) FROM main.sqlite_master WHERE type = 'table' AND name IN ('virtual_slices', 'virtual_samples', 'recipes')") != 3;
-    if (db.sliceGuardWaits) return;                     // no slice markers in this file. Each transaction looks again: another connection may make the tables
+    if (db.sliceGuardWaits) return;                     // no slice markers in this file. Each write looks again (lookForSliceTables): another connection may make the tables
     if (sqlite3_create_function_v2 (db.handle(), "sv_slice_can_use", 2, SQLITE_UTF8 | SQLITE_DETERMINISTIC | SQLITE_INNOCUOUS, nullptr, sliceCanUse, nullptr, nullptr, nullptr) != SQLITE_OK)
         throw Error (std::string ("the rule for slices could not be set: ") + sqlite3_errmsg (db.handle()));
     // A recipe or a sample that is not there yet is no fault here: Redo sets a slice's recipe before it inserts the row, and the trigger on recipes looks at it then.

@@ -32,11 +32,13 @@ bool belongsToOneRow (const std::exception& e);
 /** Compiled statements kept for reuse while a Batch is open (see Batch). */
 struct StatementStore;
 
+class Database;
+
 class Statement
 {
 public:
     Statement() = default;
-    Statement (sqlite3* db, std::string_view sql, std::shared_ptr<StatementStore> reuse = {});
+    Statement (sqlite3* db, std::string_view sql, std::shared_ptr<StatementStore> reuse = {}, Database* owner = nullptr);
     ~Statement();
     Statement (Statement&& o) noexcept;
     Statement& operator= (Statement&& o) noexcept;
@@ -71,10 +73,14 @@ public:
 private:
     void release() noexcept;
     sqlite3* db = nullptr;
+    Database* owner = nullptr;              // asked before a statement that writes begins (lookForSliceTables)
     sqlite3_stmt* stmt = nullptr;
     std::shared_ptr<StatementStore> home;   // where the compiled statement goes back to; none outside a Batch
     std::string key;                        // the text it is kept under there
 };
+
+/** The temporary triggers of guardSliceLinks(). */
+inline constexpr std::int64_t sliceGuardTriggers = 5;
 
 struct IntegrityReport
 {
@@ -92,7 +98,7 @@ public:
     ~Database();
 
     void exec (std::string_view sql);
-    Statement prepare (std::string_view sql) { return Statement (db, sql, store); }
+    Statement prepare (std::string_view sql) { return Statement (db, sql, store, this); }
     std::int64_t lastInsertId() const;
     int changes() const;
     std::int64_t scalarInt (std::string_view sql, std::int64_t fallback = 0);
@@ -129,6 +135,11 @@ private:
     bool interactive = false;
     friend class Batch;
     friend class Transaction;
+    friend class Statement;
+    void execOneByOne (const std::string& sql);
+    /** Before anything is written on a connection that is older than the slice tables, in a transaction or not: are they there now? Then the rule is set
+        first, and a rule that cannot be set stops the write. Costs one comparison on every other connection. */
+    void lookForSliceTables();
     std::shared_ptr<StatementStore> store;   // only while a Batch is open
     bool sliceGuardWaits = false;            // the file had no slice markers when guardSliceLinks() looked
     friend void guardSliceLinks (Database&);
@@ -222,7 +233,7 @@ void ensureIdFloors (Database& db);
 /** No slice marker may point to a sample whose current recipe is not one of schema 1.0 that reads (strictly, in full: sv_recipe's own reader is asked,
     not the version alone): an older app takes such a slice for a moved one and saves over it. SQLite itself refuses every statement on this connection that would make it so, with this text in the error.
     The triggers are temporary: they are not in the library's file and are no change of its schema. Database::open() and migrate() call this;
-    for a file without slice markers, every transaction looks again whether it has them now. */
+    for a file without slice markers, every write looks again whether it has them now, inside a transaction or not. */
 inline constexpr const char* sliceLinkRefused = "A slice that a marker points to cannot use break to tempo by slices or a later kind of edit. Save it as a new sample instead";
 void guardSliceLinks (Database& db);
 /** Takes them away again, for a change of the schema: SQLite would check them while tables are being replaced. */

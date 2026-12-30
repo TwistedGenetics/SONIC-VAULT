@@ -16,6 +16,7 @@
 #include <chrono>
 #include <cstdio>
 #include <functional>
+#include <sqlite3.h>
 #include <thread>
 
 using namespace sv::virt;
@@ -553,4 +554,180 @@ TEST_CASE ("Slice links: a break with 1,000 slices: what the full reading costs 
     ORG_REQUIRE_OK (o.undo());
     const auto without = ms ([&] { ORG_REQUIRE_OK (saveSliceMarkers (o, noGuard, many->id, marks)); });
     std::printf ("slice links: 1,000 slices made in %.0f ms; one marker more in %.0f ms, without the triggers %.0f ms\n", make, save, without);
+}
+
+// ---- Review 11, section 4: statements outside any transaction, on a connection that was opened before the library had its slice markers ----
+
+namespace {
+/** A statement on its own, outside a transaction of ours, as exec() or as a prepared one. */
+bool refusedDirect (sv::db::Database& db, const std::string& sql, bool prepared)
+{
+    try { if (prepared) db.prepare (sql).exec(); else db.exec (sql); return false; }
+    catch (const sv::db::Error&) { return true; }
+}
+/** The library `l` once more in a new file, whose first connection was there before any table was. */
+struct Early
+{
+    std::filesystem::path file;
+    std::unique_ptr<sv::db::Database> db;
+    explicit Early (const std::filesystem::path& folder) : file (folder / "library.sqlite") { std::filesystem::create_directories (folder); db = sv::db::Database::open (file); db->exec ("PRAGMA foreign_keys = OFF"); }
+    void filledFrom (const std::filesystem::path& library)
+    {
+        auto other = sv::db::openLibraryDatabase (file);
+        other->exec ("PRAGMA foreign_keys = OFF; ATTACH '" + library.string() + "' AS lib; INSERT INTO recipes SELECT * FROM lib.recipes;"
+                     "INSERT INTO virtual_samples SELECT * FROM lib.virtual_samples; INSERT INTO virtual_slices SELECT * FROM lib.virtual_slices;");
+    }
+};
+std::string tableSql (sv::db::Database& db, const std::string& name) { return db.scalarText ("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = '" + name + "'") + ";"; }
+int denyThirdTrigger (void*, int action, const char* name, const char*, const char*, const char*)
+{ return action == SQLITE_CREATE_TEMP_TRIGGER && std::string (name) == "sv_slice_made" ? SQLITE_DENY : SQLITE_OK; }
+} // namespace
+
+TEST_CASE ("Slice links: a statement outside any transaction has the rule too, on a connection that is older than the tables", "[organisation][slices][links][direct]")
+{
+    Library l;
+    const auto s = text (l.slices[1]);
+    const auto r11 = l.stored (Library::fit (l.part (1))), damaged = addRecipe (*l.db, "1.0.0", "{}");
+    const auto good = l.stored ([&] { auto r = l.part (1); r.level.gainDb = -5; return r; }());
+    int n = 0;
+    for (const auto& bad : { "UPDATE virtual_samples SET recipe_id = " + text (r11) + " WHERE id = " + s,
+                             "UPDATE virtual_samples SET recipe_id = " + text (damaged) + " WHERE id = " + s,
+                             "UPDATE virtual_slices SET slice_virtual_id = " + text (l.fitted) + " WHERE slice_virtual_id = " + s,
+                             "INSERT INTO virtual_slices (virtual_id, seq, start_frame, detector, slice_virtual_id, created_at) VALUES (" + text (l.sliced) + ", 9, 9, 'user', " + text (l.fitted) + ", 'now')" })
+        for (const bool prepared : { false, true })
+        {
+            INFO (bad << (prepared ? " (prepared)" : ""));
+            Early e (l.dir.path / ("early" + text (n++)));
+            e.filledFrom (l.file);
+            const auto was = dump (*l.db);
+            CHECK (refusedDirect (*e.db, bad, prepared));
+            CHECK (refusedDirect (*e.db, bad, ! prepared));
+            CHECK (violations (*e.db) == 0);
+            CHECK_FALSE (refusedDirect (*e.db, "UPDATE virtual_samples SET recipe_id = " + text (good) + " WHERE id = " + s, prepared));     // 1.0 as ever
+            CHECK_FALSE (e.db->inTransaction());
+            CHECK (dump (*l.db) == was);
+        }
+}
+
+TEST_CASE ("Slice links: outside a transaction, one text that makes the tables and a wrong link stops at the link", "[organisation][slices][links][direct]")
+{
+    Library l;
+    const auto r11 = l.stored (Library::fit (l.part (1)));
+    Early e (l.dir.path / "one");
+    e.db->exec ("ATTACH '" + l.file.string() + "' AS lib");
+    std::string all;
+    for (const char* t : { "recipes", "virtual_samples", "virtual_slices" }) all += tableSql (*l.db, t) + "INSERT INTO main." + t + " SELECT * FROM lib." + t + ";";
+    CHECK (refusedDirect (*e.db, all + " UPDATE main.virtual_samples SET recipe_id = " + text (r11) + " WHERE id = " + text (l.slices[1]) + "; UPDATE main.virtual_samples SET name = 'after'", false));
+    CHECK (e.db->scalarInt ("SELECT count(*) FROM main.virtual_slices") == 3);           // what came before it stays, as with every text outside a transaction
+    CHECK (e.db->scalarInt ("SELECT count(*) FROM main.virtual_samples WHERE name = 'after'") == 0);
+    e.db->exec ("DETACH lib");
+    CHECK (violations (*e.db) == 0);
+}
+
+TEST_CASE ("Slice links: outside a transaction, a statement that was compiled before the markers came has the rule when it runs", "[organisation][slices][links][direct]")
+{
+    Library l;
+    const auto s = text (l.slices[1]);
+    const auto r11 = l.stored (Library::fit (l.part (1)));
+    const auto file = l.dir.path / "old.sqlite";
+    l.db->backupTo (file);
+    const auto table = tableSql (*l.db, "virtual_slices");
+    {   // as an older library, before it had slice markers
+        auto raw = sv::db::Database::open (file);
+        sv::db::unguardSliceLinks (*raw);
+        raw->exec ("PRAGMA foreign_keys = OFF; DROP TABLE virtual_slices");
+    }
+    auto early = sv::db::Database::open (file);
+    auto names = early->prepare ("SELECT id FROM virtual_samples ORDER BY id");
+    REQUIRE (names.step());                                          // a list that is being read all the while
+    std::int64_t read = 1;
+    auto stale = early->prepare ("UPDATE virtual_samples SET recipe_id = ?1 WHERE id = ?2");
+    {
+        auto other = sv::db::Database::open (file);
+        other->exec ("PRAGMA foreign_keys = OFF; ATTACH '" + l.file.string() + "' AS lib; " + table + " INSERT INTO main.virtual_slices SELECT * FROM lib.virtual_slices");
+    }
+    while (names.step()) ++read;
+    CHECK (read == early->scalarInt ("SELECT count(*) FROM virtual_samples"));
+    bool refused = false;
+    try { stale.bind (1, r11).bind (2, l.slices[1]).exec(); } catch (const sv::db::Error&) { refused = true; }
+    CHECK (refused);
+    CHECK (violations (*early) == 0);
+    // while a list is being read
+    auto again = early->prepare ("SELECT id FROM virtual_samples ORDER BY id");
+    REQUIRE (again.step());
+    CHECK (refusedDirect (*early, "UPDATE virtual_samples SET recipe_id = " + text (r11) + " WHERE id = " + s, true));
+    read = 1; while (again.step()) ++read;
+    CHECK (read == early->scalarInt ("SELECT count(*) FROM virtual_samples"));
+}
+
+TEST_CASE ("Slice links: BEGIN and ROLLBACK as plain statements do not get round the rule", "[organisation][slices][links][direct]")
+{
+    Library l;
+    const auto bad = "UPDATE virtual_samples SET recipe_id = " + text (l.stored (Library::fit (l.part (1)))) + " WHERE id = " + text (l.slices[1]);
+    for (const bool prepared : { false, true })
+    {
+        Early e (l.dir.path / (prepared ? "b" : "a"));
+        e.db->exec ("BEGIN");                                        // the tables come while it is open
+        e.filledFrom (l.file);
+        CHECK (refusedDirect (*e.db, bad, prepared));
+        CHECK (e.db->inTransaction());
+        e.db->exec ("SAVEPOINT s");
+        CHECK (refusedDirect (*e.db, bad, prepared));
+        e.db->exec ("ROLLBACK TO s; RELEASE s");
+        CHECK (refusedDirect (*e.db, bad, prepared));
+        e.db->prepare ("ROLLBACK").exec();
+        CHECK (refusedDirect (*e.db, bad, prepared));                // what was set up inside went with the ROLLBACK
+        { sv::db::Transaction t (*e.db); CHECK (refusedDirect (*e.db, bad, prepared)); }
+        CHECK (refusedDirect (*e.db, bad, prepared));
+        CHECK (violations (*e.db) == 0);
+    }
+}
+
+TEST_CASE ("Slice links: a rule that could be set only in part refuses the write, and is complete the next time", "[organisation][slices][links][direct]")
+{
+    Library l;
+    const auto s = text (l.slices[1]);
+    const auto bad = "UPDATE virtual_samples SET recipe_id = " + text (l.stored (Library::fit (l.part (1)))) + " WHERE id = " + s;
+    const auto good = "UPDATE virtual_samples SET recipe_id = " + text (l.stored ([&] { auto r = l.part (1); r.level.gainDb = -5; return r; }())) + " WHERE id = " + s;
+    for (const bool prepared : { false, true })
+    {
+        Early e (l.dir.path / (prepared ? "b" : "a"));
+        e.filledFrom (l.file);
+        sqlite3_set_authorizer (e.db->handle(), denyThirdTrigger, nullptr);
+        const auto was = e.db->scalarText ("SELECT group_concat(id || ':' || recipe_id) FROM (SELECT * FROM virtual_samples ORDER BY id)");
+        CHECK (refusedDirect (*e.db, good, prepared));               // even a good one: the rule does not stand yet
+        CHECK (refusedDirect (*e.db, good, prepared));
+        CHECK (refusedSql (*e.db, good));                            // and in a transaction
+        CHECK (e.db->scalarText ("SELECT group_concat(id || ':' || recipe_id) FROM (SELECT * FROM virtual_samples ORDER BY id)") == was);      // reading goes on
+        CHECK_FALSE (e.db->inTransaction());
+        sqlite3_set_authorizer (e.db->handle(), nullptr, nullptr);
+        CHECK (refusedDirect (*e.db, bad, prepared));
+        CHECK_FALSE (refusedDirect (*e.db, good, prepared));
+        CHECK (e.db->scalarInt ("SELECT count(*) FROM sqlite_temp_master WHERE type = 'trigger'") == 5);
+        CHECK (violations (*e.db) == 0);
+    }
+}
+
+TEST_CASE ("Slice links: a library whose slice tables have lost a part is not written on outside a transaction", "[organisation][slices][links][direct]")
+{
+    Library l;
+    const auto s = text (l.slices[1]);
+    const auto r11 = l.stored (Library::fit (l.part (1)));
+    for (const bool column : { true, false })
+    {   // the link's column has another name; or the recipes are not there at all
+        INFO ((column ? "a column" : "a table"));
+        Early e (l.dir.path / (column ? "c" : "t"));
+        e.filledFrom (l.file);
+        {
+            auto raw = sv::db::Database::open (e.file);
+            sv::db::unguardSliceLinks (*raw);
+            raw->exec (column ? "PRAGMA foreign_keys = OFF; ALTER TABLE virtual_slices RENAME COLUMN slice_virtual_id TO lost" : "PRAGMA foreign_keys = OFF; ALTER TABLE recipes RENAME TO lost");
+        }
+        const auto change = "UPDATE virtual_samples SET recipe_id = " + text (r11) + " WHERE id = " + s;
+        if (column) { CHECK (refusedDirect (*e.db, change, false)); CHECK (refusedDirect (*e.db, change, true)); continue; }
+        // without recipes nothing can be judged yet; when they are there again the rule stands
+        { auto raw = sv::db::Database::open (e.file); raw->exec ("PRAGMA foreign_keys = OFF; ALTER TABLE lost RENAME TO recipes"); }
+        CHECK (refusedDirect (*e.db, change, true));
+        CHECK (violations (*e.db) == 0);
+    }
 }
