@@ -1,0 +1,27 @@
+# Review 11: what it decides and what it asks for
+
+Working list of [INDEPENDENT-REVIEW.md](INDEPENDENT-REVIEW.md) (`4631c56b`), accepted by the owner in D-71. The review's own text wins. Earlier reviews stay in force except where this one changes them.
+
+| # | Requirement | State |
+|---|---|---|
+| **Mac build** | | |
+| R11-M1 | One macOS-only run of exactly `480edb50`; no second run | run 287, started 30 December 17:28 UTC |
+| R11-M2 | Required self-tests pass; 39 Akai hashes and 12 near-tie comparisons equal to Linux | open |
+| R11-M3 | "THE DISPLAY DID NOT ANSWER" anywhere, or no proof that a target could be reached: hold, even with green checks | open |
+| R11-M4 | Logs, run, DMG hash, totals kept; if 045 comes back: who got the press, row, chosen sample, question, sound | open |
+| R11-M5 | 045 exception: only its two known checks fail, nothing else is wrong, logs clear. DMG then marked DIAGNOSTIC / KNOWN ISSUE SV-ENG-045 | owner accepted, D-71 |
+| R11-M6 | 045 stays open even if the run passes. Step 8a in the checklist | checklist done |
+| **Akai** | | |
+| R11-A1 | Criteria version 2 for the prototype only; `/2` not in the product before the owner's listening; `/1` failures stay | kept |
+| R11-A2 | Check the real build flags (no fused multiply-add), with the pitch stage in front, not only made-up sounds | in work |
+| **Slices (B), isolated, 1.1 off** | | |
+| R11-B1 | Close or guard statements outside a transaction; tests for damaged state and partial failure | in work |
+| R11-B2 | Gap: recipe and render stage on the held branch, hidden, checked on real breaks. Repeat: research only | in work |
+| R11-B3 | B6 step limit accepted: largest step in the turn <= largest step of the slice + 4A/X, and an exact zero at the end; edge cases listed in the review | in work |
+| R11-B4 | Results per break, all original scores kept; a supplementary baseline-aware gate registered first; B5 verdicts unchanged | in work |
+| R11-B5 | Real older builds again, with the real recipe and renderer, before activation | open |
+| **Filter, shaper, hidden** | | |
+| R11-D1 | Tiny-result rule only for newly made values; zero sign, processor modes and ARM documented | in work |
+| R11-D2 | One-way off: a clear warning first, a tooltip with the reason, Undo and history keep everything; unknown stage fails closed | in work |
+| R11-D3 | Offline time repeated in pairs, wall and processor time, frozen rule; the 1.58 stays FAIL | in work |
+| R11-D4 | Before controls: peak and clip display before playing, neutral defaults, no hidden limiter | open, needs an approved design |

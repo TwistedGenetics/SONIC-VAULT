@@ -1,6 +1,6 @@
-# Owner checklist: diagnostic Mac build `480edb50` (not built yet)
+# Owner checklist: diagnostic Mac build `480edb50` (run 287)
 
-Only what is new or was changed. 16 steps, about 25 minutes. **Not a release.** Corrected after Review 10.
+Only what is new or was changed. 16 steps and one short extra (8a), about 26 minutes. **Not a release.** Corrected after Reviews 10 and 11.
 For each step write **OK**, **Fail** or **Not tried**, and a comment if you like.
 
 | Fill in | |
@@ -32,6 +32,7 @@ For each step write **OK**, **Fail** or **Not tried**, and a comment if you like
 | 6 | Open three different samples in windows of their own. Set pitch **+2**, **+5** and **-3**. Bring the first to the front, choose one folder, press Save as new sample | One new sample in that folder, and it plays at +2. The other two are not saved | |
 | 7 | Command-Q, then Cancel | It asks about the two others only. Both stay open | |
 | 8 | Make a new folder. While the name question is open: type a name at once, then press Tab a few times and Shift-Tab a few times | Every letter arrives in the box. The keyboard stays inside the question. No sample starts to play. Say if anything behind it reacts, even for a moment | |
+| 8a | The click that got lost twice in the Mac's own test. Open the Sample Editor in a window of its own and stop its sound. Click **once** on another sample in the Browse list. Go back to the editor. Do this three times | Each time the **first** click chooses that sample and plays exactly that one. Back in the editor, the list's sound stops. If a click is missed: was it the choice, the sound or both? Does a second click work? Stop if anything is saved or played that you did not expect | |
 
 ## 3. Classic Akai, by ear
 
