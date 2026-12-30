@@ -10,3 +10,4 @@ AKAIZER is not touched: its licence is not cleared.
 - `port.cpp`: runs the app's port (target `sv_akai_port`). `measure.py`: criteria A2 to A6 and A8; results in `docs/research/editor/D67-A.md`.
   `measure.py PORT REF WORKDIR DSPLAB_SRC`; exit code 1 while a criterion fails (A4 and A6 do).
 - `make_golden.py`: wrote `tests/streams/editor/data/akai_original.s16` with the original program.
+- `character.py`: criteria P1 to P4, L1 to L3, T1 to T3 of `docs/research/editor/AKAI-CHARACTER-CRITERIA-1.md` (Review 09). `validate` first, then the product; `report` prints the verdicts. Results: `docs/research/editor/D69-A.md`.
