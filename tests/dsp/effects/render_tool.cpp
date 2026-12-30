@@ -4,6 +4,8 @@
 //     answers "ok", with encode "ok <clipped at 16 bit> <clipped at 24 bit> <over in float>", or "refused <code>: <message>"
 //   decay <noise|square> <rate> <most frames> filter ...   the filter's own state after 10 s of full scale: "ok <frames of silence until all is 0, -1: not in time or not finite>"
 //   time <rate> filter ...   "ok <seconds for 10 s of noise> <seconds for the 10 s of silence after it>", the median of 5
+//   pairs <rate> <channels> <rounds> <in 1> <in 2> <in 3> <effect> [+ ...], or "none"   renderAudio of the three sounds directly after each other, one round that is not
+//     counted and then <rounds>, every second one the other way round: "ok" and for each sound the wall seconds of all rounds, then the seconds of this thread's processor time
 //   cost <rate> <channels> <in> <effect> [+ ...], or "none"   "ok <seconds, median of 5, of renderAudio> <frames of the result> <frames of the source>"
 #include "sv/dsp/Svf.h"
 #include "sv/recipe/RecipeIO.h"
@@ -14,7 +16,9 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <ctime>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <sstream>
 
@@ -158,12 +162,51 @@ static std::string cost (std::istream& in)
     return o.str();
 }
 
+/** The processor time of this thread, in seconds. */
+static double processorTime()
+{
+#if defined(CLOCK_THREAD_CPUTIME_ID)
+    timespec t {};
+    clock_gettime (CLOCK_THREAD_CPUTIME_ID, &t);
+    return (double) t.tv_sec + (double) t.tv_nsec * 1e-9;
+#else
+    return (double) std::clock() / CLOCKS_PER_SEC;
+#endif
+}
+
+static std::string pairs (std::istream& in)
+{
+    int rate, channels, rounds; std::string from[3];
+    in >> rate >> channels >> rounds >> from[0] >> from[1] >> from[2];
+    std::string effects;
+    std::getline (in, effects);
+    std::vector<render::SourcePcm> pcm;
+    std::vector<rc::Recipe> recipes;
+    for (const auto& f : from) { std::istringstream e (effects); pcm.push_back (soundOf (f, rate, channels)); recipes.push_back (recipeOf (pcm.back(), e)); }
+    std::vector<double> wall[3], processor[3];
+    for (int round = 0; round <= rounds; ++round)
+        for (int i = 0; i < 3; ++i)
+        {
+            const auto k = (std::size_t) (round % 2 ? i : 2 - i);
+            const double p = processorTime();
+            const auto a = std::chrono::steady_clock::now();
+            const auto out = render::renderAudio (pcm[k], recipes[k]);
+            const auto b = std::chrono::steady_clock::now();
+            const double q = processorTime();
+            if (! out.ok()) return "refused " + out.error().code + ": " + out.error().message;
+            if (round > 0) { wall[k].push_back (std::chrono::duration<double> (b - a).count()); processor[k].push_back (q - p); }
+        }
+    std::ostringstream o; o << "ok" << std::setprecision (9);
+    for (int k = 0; k < 3; ++k) { for (double t : wall[k]) o << " " << t; for (double t : processor[k]) o << " " << t; }
+    return o.str();
+}
+
 int main()
 {
     for (std::string line; std::getline (std::cin, line);)
     {
         std::istringstream in (line);
         std::string what; in >> what;
-        std::cout << (what == "render" ? rendered (in) : what == "decay" ? decay (in) : what == "time" ? timed (in) : what == "cost" ? cost (in) : std::string ("refused: no such job")) << std::endl;
+        std::cout << (what == "render" ? rendered (in) : what == "decay" ? decay (in) : what == "time" ? timed (in) : what == "cost" ? cost (in) : what == "pairs" ? pairs (in) : std::string ("refused: no such job")) << std::endl;
     }
 }
