@@ -14,9 +14,9 @@ Everything this file said before 24 December is kept word for word in [STATUS-AR
 - Docked editor, waveforms of edited samples, two lists in one model, SV-ENG-013 to 024: [DEFECT-REGISTER.md](docs/beta/0.2.0-test-1/DEFECT-REGISTER.md).
 
 ## Open items (outstanding)
-- **The question about unsaved changes (blocker of Review 06, SV-ENG-032)** is corrected with red and green tests; Review 07: pass; passes on GitHub's Mac too. Open, cause not known: **SV-ENG-045 (Mac, once: a click in the list gave no sound)**, SV-ENG-040 (list of 5,000 folders at times over 50 ms), SV-ENG-041 (steps heard while Width moves quickly).
+- **The question about unsaved changes (blocker of Review 06, SV-ENG-032)** is corrected with red and green tests; Review 07: pass; passes on GitHub's Mac too. Open, cause not known: **SV-ENG-045 (Mac, twice: a click in the list gave no sound)**, SV-ENG-040 (list of 5,000 folders at times over 50 ms), SV-ENG-041 (steps heard while Width moves quickly).
 - Windows, Linux and sanitizer jobs on GitHub last ran on `b576c818`, not on the final code.
-- **Failing gates (they stay failed):** Classic Akai A4 and A6; the new L1 and L3; slices to tempo B5 on dense breaks. **SV-ENG-047 stays open until a Mac has run it;** SV-ENG-049 is open and holds a normal delivery. SV-ENG-018 is corrected on Linux, still in the owner's build. Four intended test failures stay failing. Off until reviewed: short-loop tempo, mono export, length-preserving stretch, formants.
+- **Failing gates (they stay failed):** Classic Akai A4 and A6; the new L1 and L3; slices to tempo B5 on dense breaks. SV-ENG-047: automatic checks passed on the Mac (run 286), owner's test to come. **SV-ENG-049 is open and holds a delivery.** SV-ENG-018 is corrected on Linux, still in the owner's build. Four intended test failures stay failing. Off until reviewed: short-loop tempo, mono export, length-preserving stretch, formants.
 - Older defects, search gates and limits: [known-issues.md](docs/registers/known-issues.md), `docs/beta/0.2.0-test-1/KNOWN-LIMITATIONS.md` (on `integration/2026-12-14`), the archive.
 
 ## Waiting on
@@ -36,4 +36,4 @@ Everything this file said before 24 December is kept word for word in [STATUS-AR
 - [CLAUDE.md](CLAUDE.md), AGENTS.md, handover §8 and the [owner instructions](docs/parallel/owner-instructions/). No merge into `main`, no beta or release without Jamie; nothing runs on his computers; source audio read-only; no baseline replaced; Paula's Revenge, DSP-Lab and TG-Development not modified.
 
 ## Next
-1. Mac build run 286 (`e8ccb518`, D-70): read it, deliver only if the required checks pass. 2. [Review 10](docs/parallel/review-10/REQUIREMENTS.md) in parallel streams. 3. C. No further paid build without Jamie.
+1. **Mac run 286 (`e8ccb518`) is on hold, not delivered:** [RUN-286](docs/beta/0.2.0-test-1/RUN-286.md). Corrected: `integration-work/d70-mac`, `480edb50`. 2. ChatGPT: [package 11](docs/parallel/review-11/README.md). 3. Jamie's yes to one more macOS-only run. 4. C. No further paid build without Jamie.

@@ -1,4 +1,4 @@
-# Owner checklist: diagnostic Mac build `e8ccb518`
+# Owner checklist: diagnostic Mac build `480edb50` (not built yet)
 
 Only what is new or was changed. 16 steps, about 25 minutes. **Not a release.** Corrected after Review 10.
 For each step write **OK**, **Fail** or **Not tried**, and a comment if you like.
