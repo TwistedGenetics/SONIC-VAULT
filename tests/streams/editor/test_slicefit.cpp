@@ -160,6 +160,27 @@ TEST_CASE ("slicefit B1, B2: length and positions equal the Python reference; wh
     CHECK (worst < 1e-12);
 }
 
+TEST_CASE ("slicefit B1: exact halves go to the even frame, compared with whole-number arithmetic", "[editor][slicefit]")
+{
+    // tests/dsp/slicefit/halves.py: places whose true position is an exact half, short and up to 15 minutes at 44.1 kHz. No floating point in the reference
+    const auto data = svtest::editor::readJson (svtest::editor::dataDir() / "slicefit_halves.json");
+    int count = 0, wrong = 0, even = 0;
+    for (const auto& c : data["cases"].items())
+    {
+        const double ratio = std::stod (c.items()[0].asString());
+        const auto frames = integer (c.items()[1]), want = integer (c.items()[2]);
+        const auto got = sliceFitPosition (frames, ratio);
+        if (got != want) { ++wrong; UNSCOPED_INFO (frames << " x " << ratio << ": " << got << ", not " << want); }
+        even += want % 2 == 0;
+        ++count;
+        // and as the length of a whole plan
+        if (frames > 1000 && frames < 50000) { const auto p = planSliceFit ({ 44100, frames, ratio, { 0, 500 }, SliceTail::gap }); REQUIRE (p.ok()); CHECK (p->outputFrames == want); }
+    }
+    CHECK (count > 1000);
+    CHECK (even > count / 2);
+    CHECK (wrong == 0);
+}
+
 TEST_CASE ("slicefit B2, B3, B6, B7: development breaks, five tempos, both tails", "[editor][slicefit]")
 {
     auto set = svtest::slicefit::developmentDense();

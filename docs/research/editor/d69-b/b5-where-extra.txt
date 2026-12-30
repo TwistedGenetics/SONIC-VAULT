@@ -1,0 +1,7 @@
+Where the extra onsets of the dense breaks are (the seam: where a slice's own sound ends in its slot; the fade is the 3 ms before it)
+  x0.80-gap     at the seam 0, also in the unprocessed break 46, in a repeated tail 0, in the source too, where the next hit less than 30 ms later hid it 0, elsewhere 0
+  x0.90-gap     at the seam 0, also in the unprocessed break 51, in a repeated tail 0, in the source too, where the next hit less than 30 ms later hid it 0, elsewhere 0
+  x1.10-gap     at the seam 10, also in the unprocessed break 59, in a repeated tail 0, in the source too, where the next hit less than 30 ms later hid it 23, elsewhere 0; level of the sound just before the seam against its own attack: median -14.0 dB
+  x1.10-repeat  at the seam 12, also in the unprocessed break 59, in a repeated tail 0, in the source too, where the next hit less than 30 ms later hid it 21, elsewhere 0; level of the sound just before the seam against its own attack: median -14.6 dB
+  x1.25-gap     at the seam 95, also in the unprocessed break 59, in a repeated tail 0, in the source too, where the next hit less than 30 ms later hid it 30, elsewhere 0; level of the sound just before the seam against its own attack: median -9.1 dB
+  x1.25-repeat  at the seam 131, also in the unprocessed break 59, in a repeated tail 20, in the source too, where the next hit less than 30 ms later hid it 29, elsewhere 0; level of the sound just before the seam against its own attack: median -9.4 dB
