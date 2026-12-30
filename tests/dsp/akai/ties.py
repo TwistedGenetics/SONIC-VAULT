@@ -1,4 +1,4 @@
-"""Measurements of docs/research/editor/AKAI-TIE-CRITERIA-1.md (D-70): how much the choice between equally good joins depends on the build,
+"""Measurements of docs/research/editor/AKAI-TIE-CRITERIA-1.md and -2.md (D-70): how much the choice between equally good joins depends on the build,
 for tg.akai.*/1 and for the prototype of /2. Every limit and family is in that document; the seeds are here.
 
   ties.py run SET FAMILY BUILDSDIR WORKDIR OUTDIR    SET dev or held; FAMILY G-<rate>, T, E, B, L, C-<rate>
@@ -9,15 +9,15 @@ import csv, glob, itertools, json, math, os, subprocess, sys, time
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import character as ch
 
-SEEDS = {"dev": dict(G=None, C=7002, T=7003, E=7004, B=7005), "held": dict(G=7101, C=7102, T=7103, E=7104, B=7105)}
+SEEDS = {"dev": dict(G=None, C=7002, T=7003, E=7004, B=7005), "held": dict(G=7201, C=7202, T=7203, E=7204, B=7205)}
 BASE = "x64-gcc-O2"          # what the app is on Linux
 f32 = ch.f32
 
-# ---- section 2 of the criteria, written from the text; whole numbers throughout
+# ---- section 2 of the criteria (version 2), written from the text; whole numbers throughout
 def whole(block):
     p = float(np.abs(block).max())
     if p == 0: return np.zeros(len(block), np.int64)
-    v = np.ldexp(block, 15 - math.frexp(p)[1]); return (np.sign(v) * np.floor(np.abs(v) + .5)).astype(np.int64)
+    v = np.ldexp(block, 20 - math.frexp(p)[1]); return (np.sign(v) * np.floor(np.abs(v) + .5)).astype(np.int64)
 def places(x, T, C, F, R, N):
     """The source frame where every output cycle of revised/2 begins, and how many candidates were as good as the best one."""
     n = len(x); g = np.zeros(n)
@@ -27,14 +27,14 @@ def places(x, T, C, F, R, N):
         i = np.arange(a, a + m); inside = (i >= 0) & (i < n); return np.where(inside, g[np.clip(i, 0, n - 1)], 0.0), i
     def read(a, m, f):
         """m values from frame a on, at the fraction f"""
-        b, i = block(a, m + 1); q = whole(b); phi = int(math.floor(f * 256 + .5)); v = (q[:-1] * (256 - phi) + q[1:] * phi + 128) // 256
+        b, i = block(a, m + 1); q = whole(b); phi = int(math.floor(f * 2 ** 20 + .5)); v = (q[:-1] * (2 ** 20 - phi) + q[1:] * phi + 2 ** 19) // 2 ** 20
         i = i[:-1]; return np.where(i == n - 1, q[:-1], np.where((i < 0) | (i >= n), 0, v))
     for o in range(C, N, C):
         ideal = o / T; centre = math.floor(ideal); f = ideal - centre
         a = read(last, M, lf)[::2]; b = read(centre - R, M + 2 * R, f); W = np.lib.stride_tricks.sliding_window_view(b, M)[:2 * R + 1, ::2]
         xx = int((a * a).sum()); xy = W @ a; yy = (W * W).sum(1); s = np.where(yy > 0, np.sign(xy) * (xy.astype(float) * xy.astype(float)) / np.maximum(yy, 1), 0.0)
         s[np.arange(centre - R, centre + R + 1) < 0] = -np.inf
-        ok = np.flatnonzero(s >= s.max() - xx / 65536); out.append(centre - R + int(ok[0])); good.append(len(ok)); last, lf = out[-1] + min(C, N - o), f
+        ok = np.flatnonzero(s >= s.max() - xx / 4096); out.append(centre - R + int(ok[0])); good.append(len(ok)); last, lf = out[-1] + min(C, N - o), f
     return out, good
 def squared(x, T, C, F, R, o, last, lf, place):
     """The signed squared correlation of one place, in double precision."""
@@ -66,7 +66,7 @@ def exact_ties(set_):
         one *= g.uniform(.05, .5) / np.abs(one).max(); n = max(int(.4 * rate), int(math.ceil(14 * C / T)) + 2 * C); x = f32(one)[np.arange(n) % p]; base = dict(mode=1, rate=rate, cycle=cyc, ratio=T, period=p, tie=i)
         yield dict(kind="T", **base), x
         step = g.integers(-1, 2, x.shape); y = np.where(step > 0, np.nextafter(x, np.float32(9)), np.where(step < 0, np.nextafter(x, np.float32(-9)), x)); yield dict(kind="T-ulp", **base), f32(y)
-        for bits in (24, 16): s = 2.0 ** (bits - 1); yield dict(kind=f"T-{bits}", **base), f32(np.rint(x.astype(float) * s) / s)
+        for bits in (24, 16): s = 2.0 ** (bits - 1); yield dict(kind=f"T-{bits}", **base), f32(np.rint(x.astype(float) * s + g.uniform(-.5, .5, x.shape) + g.uniform(-.5, .5, x.shape)) / s)
         for db in (90, 60): yield dict(kind=f"T-{db}", **base), f32(x + g.normal(0, 10 ** (-db / 20), x.shape))
 def flat(set_):
     g = np.random.default_rng(SEEDS[set_]["E"])
@@ -159,7 +159,7 @@ def report(set_, outdir, builds):
     for k in [k for k in kinds if k != "C"]:
         q = of(k); d = [r for r in q if int(r["places_differ"])]; o = [float(r["output_db"]) for r in d]
         print(f"   {k}: /1 and /2 choose other places in {len(d)} of {len(q)} runs, {sum(int(r['places_differ']) for r in d)} of {sum(int(r['cycles']) for r in q)} cycles; the bytes differ in {sum(r['same_bytes'] == '0' for r in q)}" + (f"; greatest shift {max(int(r['greatest_shift']) for r in d)} frames; greatest difference of the output: median {np.median(o):.1f}, worst {max(o):.1f} dB of full scale; over -60 dB in {sum(v > -60 for v in o)}" if d else ""))
-    gaps = [abs(float(r["first_gap"])) for r in revised if r["first_gap"]]; verdict("T4", all(v <= 2 ** -15 for v in gaps), f"{len(gaps)} runs differ; greatest difference of the squared correlations where they first differ {max(gaps, default=0):.2e}, limit {2 ** -15:.2e}")
+    gaps = [abs(float(r["first_gap"])) for r in revised if r["first_gap"]]; verdict("T4", all(v <= 2 ** -12 + 2 ** -15 for v in gaps), f"{len(gaps)} runs differ; greatest difference of the squared correlations where they first differ {max(gaps, default=0):.2e}, limit {2 ** -12 + 2 ** -15:.2e}")
     G = of("G"); b = [r for r in G if r["status"] != "OK" or abs(float(r["cents"])) > 1]; verdict("T5", not b, f"{len(G) - len(b)} of {len(G)} within 1 cent, {sum(r['status'] != 'OK' for r in G)} ERROR, worst {max((abs(float(r['cents'])) for r in G if r['cents']), default=0):.5f}")
     F = lambda r, k: float(r[k]); over = [sum(F(r, f"steady_{m}") > 1 for r in G) for m in (1, 2)]; more = [F(r, "steady_2") - F(r, "steady_1") for r in G]; worse = [r for r in G if F(r, "steady_2") - F(r, "steady_1") > .1]
     verdict("T6", over[1] == 0 and not worse, f"over 1 dB: /1 {over[0]}, /2 {over[1]} of {len(G)}, worst {max(F(r, 'steady_1') for r in G)} and {max(F(r, 'steady_2') for r in G)} dB; worse than /1 by over 0.1 dB: {len(worse)}, most {max(more):.4f} dB")
