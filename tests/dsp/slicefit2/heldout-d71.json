@@ -1,0 +1,10 @@
+{
+ "note": "HELD OUT for the supplementary gate tg.eval.slicefit.baseline/1 (BASELINE-RULES.md). Frozen in BASELINE-PREREGISTRATION.md, used once by baseline.py. None of these patterns is in natural.py, heldout.json or BreakGenerator.h.",
+ "tempos": [122.9, 131.4, 138.2, 144.7, 151.6, 157.3, 164.9, 174.6],
+ "patterns": [
+  ["K.hKS.hrG.KhSh.G", "KhK.S.rGh.KrShGh"],
+  ["KGh.SoK.GhKrS.Gh", "K.oGShK.hGKhSGSh"],
+  ["KTh.SmKhTmK.STmh", "KmhTS.KmThKSTSTT"],
+  ["KK.GS.K.rGKKS.Gr", "K.GKSG.KGSK.SGSS"]
+ ]
+}

@@ -102,7 +102,7 @@ def main() -> int:
     elif kind == "natural": sets = judge.load_natural(int(args[0]), int(args[1]), args[2])
     else:
         sets = judge.load_stress(tool, work, *args[:3])
-        cuts["dense"] = [[int(v) for v in line.split(",")] for line in subprocess.run([events, args[0], args[2]], check=True, capture_output=True, text=True).stdout.splitlines()]
+        cuts["dense"] = [[(int(v.split(":")[0]), v[-1]) for v in line.split(",")] for line in subprocess.run([events, args[0], args[2]], check=True, capture_output=True, text=True).stdout.splitlines()]
     record = Path(args[3]).read_text() if kind != "real" and len(args) > 3 else None
     wanted = [int(v) for v in re.findall(r"^  x[\d.]+ +\w+ +(?:PASS|FAIL).*?  extra (\d+)", record, re.M)] if record else []
     order = [int(r) for r in re.findall(r"^dense.*?extra (\d+) |^separated.*?extra (\d+) ", record, re.M) for r in r if r] if record else []
@@ -131,7 +131,7 @@ def main() -> int:
         others = {}                                                                 # of gap: all its left-over onsets, by break
         for r in ratios:
             for tail in TAILS:
-                sums_ = dict.fromkeys("all present new gone chance same changed cut n both over alone only again turn neither".split(), 0)
+                sums_ = dict.fromkeys("all present new gone chance same changed cut cut_chance n both over alone only again again_chance turn neither K S h o turn1 turn2 turn3".split(), 0)
                 weaker, tails = [], []
                 for i, b in enumerate(breaks):
                     f = work / f"{name}{i:02d}-{r}-{tail}.f64"
@@ -147,8 +147,13 @@ def main() -> int:
                     same = match(moved, extra, NEAR)
                     new = [u for k, u in enumerate(extra) if k not in {q for _, q in same}]
                     chance = len(match([p + CHANCE for p in moved], extra, NEAR))
-                    cut = cuts.get(name, [[]] * len(breaks))[i]
+                    kinds = cuts.get(name, [[]] * len(breaks))[i]
+                    cut = [t for t, _ in kinds]
                     at_cut = g.places(cut)
+                    for u in new:                                                   # whose cut-off: the nearest
+                        there = [(abs(u - g.place(t) / rate), k) for t, k in kinds if g.place(t) is not None]
+                        if there and min(there)[0] <= NEAR + 1e-9: sums_[min(there)[1]] += 1
+                    sums_["cut_chance"] += sum(near(u, [p + CHANCE * rate for p in at_cut], rate) for u in new)
                     changed = sum(bool(g.in_changed_part(u * rate, rate)) for u in new)
                     n_cut = sum(near(u, at_cut, rate) for u in new)
                     loss = [attack(b["mono"], rate, h / rate) - attack(mono, rate, p / rate) for h, p in zip(b["hits"], places)]
@@ -164,7 +169,10 @@ def main() -> int:
                             if any(abs(u - v) <= NEAR + 1e-9 for v in others[r, i]): continue
                             k = g.slot(u * rate)
                             sums_["only"] += 1
-                            if near(u, g.read_again(k, source + cut), rate): sums_["again"] += 1
+                            again = g.read_again(k, source + cut)
+                            sums_["again_chance"] += near(u, [p + CHANCE * rate for p in again], rate) or near(u, [p - CHANCE * rate for p in again], rate)
+                            if near(u, g.turns(k), rate): sums_[f"turn{min(3, 1 + min(range(len(g.turns(k))), key=lambda q: abs(u * rate - g.turns(k)[q])))}"] += 1
+                            if near(u, again, rate): sums_["again"] += 1
                             elif near(u, g.turns(k), rate): sums_["turn"] += 1
                             else: sums_["neither"] += 1
                     row = [name, i, b["name"], H, r, tail, len(source), len(extra), len(same), len(new), len(source) - len(same), chance, len(new) - changed, changed, n_cut, f"{len(now) / H:.4f}",
@@ -180,10 +188,10 @@ def main() -> int:
                     and (r <= 1 or (np.percentile(tails, 95) <= judge.TAIL_P95 and max(tails) <= judge.TAIL_WORST))
                 gate = old and 20 * q["new"] <= hits and q["alone"] == 0
                 if r in GATED: verdict[tail].append(gate)
-                say(f"  x{r:<4} {tail:6} {('PASS' if gate else 'FAIL') if r in GATED else 'beside'}  all {q['all']} (B5: {'within' if q['all'] <= judge.EXTRA * hits else 'OVER'}; {q['over']} breaks alone over)  present before {q['present']} (by chance {q['chance']})  NEW {q['new']}"
+                say(f"  x{r:<4} {tail:6} {'-' if kind == 'real' else ('PASS' if gate else 'FAIL') if r in GATED else 'beside'}  all {q['all']} (B5: {'within' if q['all'] <= judge.EXTRA * hits else 'OVER'}; {q['over']} breaks alone over)  present before {q['present']} (by chance {q['chance']})  NEW {q['new']}"
                     f"{'' if 20 * q['new'] <= hits else ' OVER'}  breaks alone over with new ones {q['alone']}  gone {q['gone']}  | new: in the untouched part {q['same']}, in the changed part {q['changed']}"
-                    + (f"; at a cut-off {q['cut']}" if name in cuts else "") + ("" if old else "  R1, R2, attacks or tails: FAIL"))
-                if tail == "repeat" and r > 1: say(f"         repeat only, not in gap: {q['only']}: an event read again {q['again']}, a turn {q['turn']}, neither {q['neither']}")
+                    + (f"; at a cut-off {q['cut']} (by chance {q['cut_chance']}; nearest: kick {q['K']}, snare {q['S']}, hat {q['h']}, open hat {q['o']})" if name in cuts else "") + ("" if old else "  R1, R2, attacks or tails: FAIL"))
+                if tail == "repeat" and r > 1: say(f"         repeat only, not in gap: {q['only']}: an event read again {q['again']} (by chance {q['again_chance']}), a turn {q['turn']}, neither {q['neither']}; all of them near the 1st, 2nd, later turns: {q['turn1']}, {q['turn2']}, {q['turn3']}")
         for b in breaks: b["file"].unlink()
         say()
     for f, h in sums.items():

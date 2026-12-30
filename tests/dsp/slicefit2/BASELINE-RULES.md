@@ -33,8 +33,9 @@ The B5 totals of D-70: stress, dense, x1.25: 93 (`gap`), 111 (`repeat`), baselin
 - Every break alone, with all original scores.
 - **Where** a new onset lies: in the part of a slice that is bit-identical to the source, or in the changed part (from 10 ms before the fade or the first turn to the end of the slot). 10 ms is the instrument's window.
 - **Events known without a detector:** the old generators cut every sound off after a fixed time (kick 0.45 s, open hat 0.40 s, snare and ghost 0.30 s, hat 0.09 s). [events.cpp](events.cpp) writes these frames from the generator's own list. New onsets within 20 ms
-  of such a frame, moved as in 2.2, are counted.
+  of such a frame, moved as in 2.2, are counted, by the kind of sound.
 - For `repeat`: new onsets that `gap` does not have at the same place (20 ms), and what the tail plays there: a cut-off or a baseline onset read again, a turn, or neither.
+- Both counts of events also with all events moved 60 ms: what accident alone would give. (This control, the kinds and the number of the turn were added after the first look at development sounds, before the held-out sounds were made. Sections 2 to 4 are as first pushed.)
 
 ## 6. Data
 Fresh sounds: natural breaks with new seeds, tempos and patterns, stress breaks with new seeds and tempos. Frozen in a preregistration before any of them is made; run once. That run gives this gate's verdict.
