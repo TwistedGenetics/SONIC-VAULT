@@ -1,0 +1,47 @@
+START short
+END short rc=0 in 10s
+START half
+END half rc=0 in 5s
+START loop
+END loop rc=0 in 8s
+START tail
+END tail rc=0 in 22s
+START grid 0 22050
+END grid 0 22050 rc=0 in 10s
+START grid 0 44100
+END grid 0 44100 rc=0 in 13s
+START grid 0 48000
+END grid 0 48000 rc=0 in 15s
+START grid 0 88200
+END grid 0 88200 rc=0 in 21s
+START grid 0 96000
+END grid 0 96000 rc=0 in 22s
+START grid 0 192000
+END grid 0 192000 rc=0 in 35s
+START grid 1 22050
+END grid 1 22050 rc=0 in 11s
+START grid 1 44100
+END grid 1 44100 rc=0 in 18s
+START grid 1 48000
+END grid 1 48000 rc=0 in 21s
+START grid 1 88200
+END grid 1 88200 rc=0 in 33s
+START grid 1 96000
+END grid 1 96000 rc=0 in 32s
+START grid 1 192000
+END grid 1 192000 rc=0 in 65s
+START grid 2 22050
+END grid 2 22050 rc=0 in 11s
+START grid 2 44100
+END grid 2 44100 rc=0 in 15s
+START grid 2 48000
+END grid 2 48000 rc=0 in 18s
+START grid 2 88200
+END grid 2 88200 rc=0 in 24s
+START grid 2 96000
+END grid 2 96000 rc=0 in 26s
+START grid 2 192000
+END grid 2 192000 rc=0 in 41s
+START old
+END old rc=1 in 138s
+EVERYTHING
