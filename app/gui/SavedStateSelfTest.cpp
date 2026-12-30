@@ -109,7 +109,7 @@ struct SavedStateSelfTest::Impl
     }
 
     // ---- hands
-    bool pressed = false, meant = false;
+    bool pressed = false, meant = false, kept = false;
     std::optional<std::string> pressedOn;                        // the library, when a press reached nothing
     static std::string hashOf (const std::string& t) { return xxh3_128 (t.data(), t.size()).hex(); }
     static constexpr int left = juce::ModifierKeys::leftButtonModifier;
@@ -118,7 +118,10 @@ struct SavedStateSelfTest::Impl
         clock = std::max (clock + 12, juce::Time::currentTimeMillis());
         auto* top = c.getTopLevelComponent();
         const bool down = juce::ModifierKeys (mods).isAnyMouseButtonDown(), hits = selftest::reached (*top, top->getLocalPoint (&c, p));
-        const bool goes = mouse.goes (*top, top->getLocalPoint (&c, p), down);
+        // A press meant for a window that another one covers belongs to the one in front, there as on any desktop. It is not given to the covered one.
+        if (down && ! pressed) kept = meant && ! hits;
+        const bool goes = mouse.goes (*top, top->getLocalPoint (&c, p), down) && ! kept;
+        if (! down) kept = false;
         if (down && ! pressed && ! hits)
         {
             if (! meant) ++lost;
