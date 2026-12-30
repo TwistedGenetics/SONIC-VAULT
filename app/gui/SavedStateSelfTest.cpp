@@ -72,8 +72,10 @@ struct SavedStateSelfTest::Impl
     {
         if (stopping) return;
         auto ready = std::make_shared<juce::WaitableEvent>();
-        juce::MessageManager::callAsync ([this, f = std::move (f), ready] { { const selftest::OneStep one (stepRunning); if (one.alone()) { look(); f(); look(); } else check (false, one.fault); } ready->signal(); });
+        auto changed = std::make_shared<bool> (false);               // the order of the windows: the display is waited for before the next step (run 286)
+        juce::MessageManager::callAsync ([this, f = std::move (f), ready, changed] { { const selftest::OneStep one (stepRunning); if (one.alone()) { look(); f(); look(); } else check (false, one.fault); } *changed = selftest::LateOrder::orderChanged(); ready->signal(); });
         while (! ready->wait (50)) if (stopping) return;
+        if (*changed) selftest::displayFollows ([this] (std::function<void()> g) { on (std::move (g)); }, stopping);
     }
     void look()
     {
@@ -853,6 +855,10 @@ void SavedStateSelfTest::Impl::manyEditors()
         {
             before = stored(); recipe = hash (*mine); others = held (*other);
             other->toFront (true);
+        });
+        selftest::systemHasSpoken ([this] (std::function<void()> f) { on (std::move (f)); }, stopping);      // macOS does it later (run 286)
+        on ([&]
+        {
             check (! selftest::placeOn (save (mine)).has_value(), name + ": (another editor lies over it)");
             meant = true; click (save (mine)); meant = false;
             check (stored() == before && mine->unsaved() && other->unsaved() == (i < 2) && held (*other) == others && question() == nullptr, name + ": a press meant for it while another lies over it: nothing written, nothing taken for saved");

@@ -53,8 +53,10 @@ struct GroupsSelfTest::Impl
     {
         if (stopping) return;
         auto ready = std::make_shared<juce::WaitableEvent>();
-        juce::MessageManager::callAsync ([this, f = std::move (f), ready] { { const selftest::OneStep one (stepRunning); if (one.alone()) f(); else check (false, one.fault); } ready->signal(); });
+        auto changed = std::make_shared<bool> (false);               // the order of the windows: the display is waited for before the next step (run 286)
+        juce::MessageManager::callAsync ([this, f = std::move (f), ready, changed] { { const selftest::OneStep one (stepRunning); if (one.alone()) f(); else check (false, one.fault); } *changed = selftest::LateOrder::orderChanged(); ready->signal(); });
         while (! ready->wait (50)) if (stopping) return;
+        if (*changed) selftest::displayFollows ([this] (std::function<void()> g) { on (std::move (g)); }, stopping);
     }
     bool ask (const std::function<bool()>& f) { auto r = std::make_shared<bool> (false); on ([f, r] { *r = f(); }); return *r; }
     bool until (const std::function<bool()>& f, int ms = 5000)

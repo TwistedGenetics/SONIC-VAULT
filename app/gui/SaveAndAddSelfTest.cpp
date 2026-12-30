@@ -148,8 +148,10 @@ struct SaveAndAddSelfTest::Impl
     {
         if (stopping) return;
         auto ready = std::make_shared<juce::WaitableEvent>();
-        juce::MessageManager::callAsync ([this, f = std::move (f), ready] { { const selftest::OneStep one (stepRunning); if (one.alone()) f(); else check (false, one.fault); } ready->signal(); });
+        auto changed = std::make_shared<bool> (false);               // the order of the windows: the display is waited for before the next step (run 286)
+        juce::MessageManager::callAsync ([this, f = std::move (f), ready, changed] { { const selftest::OneStep one (stepRunning); if (one.alone()) f(); else check (false, one.fault); } *changed = selftest::LateOrder::orderChanged(); ready->signal(); });
         while (! ready->wait (50)) if (stopping) return;
+        if (*changed) selftest::displayFollows ([this] (std::function<void()> g) { on (std::move (g)); }, stopping);
     }
     bool until (const std::function<bool()>& f, const std::string& what, int ms = 20000)
     {
@@ -987,7 +989,12 @@ void SaveAndAddSelfTest::Impl::steps()
                            + (active && open && inEditor ? std::string() : " (window " + std::to_string (active) + ", question " + std::to_string (open) + ", the keyboard is in " + (has != nullptr ? typeid (*has).name() : "nothing") + ")"));
                     w.window->toFront (true);
                 });
-                bring ([&] { return selftest::Target { folderQuestion() }; });
+                bring ([&]                 // the button itself: the main window also shows beside the editor (run 286)
+                {
+                    juce::Component* b = nullptr;
+                    if (auto* q = folderQuestion()) for (auto* k : q->getChildren()) if (auto* t = dynamic_cast<juce::Button*> (k); t != nullptr && t->isVisible() && t->getButtonText() == (create ? "Create and add" : "Cancel")) b = t;
+                    return selftest::Target { b };
+                });
             }
             on ([&]
             {

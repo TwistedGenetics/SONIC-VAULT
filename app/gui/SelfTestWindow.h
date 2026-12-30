@@ -19,6 +19,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace sv::gui::selftest {
 
@@ -55,11 +56,67 @@ inline juce::Rectangle<int> usableDisplay()
 }
 inline bool titled (const juce::Component& c) { const auto* w = dynamic_cast<const juce::TopLevelWindow*> (&c); return w != nullptr && w->isUsingNativeTitleBar(); }
 
+/** Run 286: macOS carries "bring to the front" out a little after the call, and until then its window server names the old window under the mouse; JUCE asks it.
+    SV_SELFTEST_LAG=<ms> makes any system answer that late; only self-tests read it. Kept by a self-test, message thread only. */
+class LateOrder final : private juce::Timer
+{
+public:
+    static int lag() { static const int ms = [] { const char* t = std::getenv ("SV_SELFTEST_LAG"); return t != nullptr ? std::atoi (t) : 0; }(); return ms; }
+    static LateOrder*& current() { static LateOrder* c = nullptr; return c; }
+    LateOrder() { current() = this; note(); if (lag() > 0) startTimer (2); }
+    ~LateOrder() override { if (current() == this) current() = nullptr; }
+    void note()
+    {
+        const auto now = inFrontFirst();
+        if (! seen.empty() && std::equal (now.begin(), now.end(), seen.back().windows.begin(), seen.back().windows.end(), [] (auto* a, auto& b) { return b == a; })) return;
+        Seen n { juce::Time::getMillisecondCounter(), {} };
+        for (auto* c : now) n.windows.emplace_back (c);
+        seen.push_back (std::move (n));
+        while (seen.size() > 1 && seen[1].at + (juce::uint32) lag() <= juce::Time::getMillisecondCounter()) seen.pop_front();
+    }
+    /** Whether another window lies in front than when this was asked last. */
+    static bool orderChanged()
+    {
+        auto* o = current();
+        if (o == nullptr) return false;
+        const auto now = inFrontFirst();
+        if (std::equal (now.begin(), now.end(), o->known.begin(), o->known.end(), [] (auto* a, auto& b) { return b == a; })) return false;
+        o->known.clear();
+        for (auto* c : now) o->known.emplace_back (c);
+        return true;
+    }
+    /** What the late system says: `top` is the first of our windows at this place. */
+    bool first (const juce::Component& top, juce::Point<float> onDisplay)
+    {
+        note();
+        const auto now = juce::Time::getMillisecondCounter();
+        const Seen* then = &seen.front();
+        for (auto& x : seen) if (x.at + (juce::uint32) lag() <= now) then = &x;
+        for (auto& w : then->windows)
+            if (w != nullptr && w->isVisible() && w->getScreenBounds().toFloat().withTop ((float) w->getScreenY() - (float) (titled (*w) ? titleBar : 0)).contains (onDisplay)) return w == &top;
+        return true;
+    }
+private:
+    /** Every window of ours that takes the mouse, from front to back. */
+    static std::vector<juce::Component*> inFrontFirst()
+    {
+        auto& d = juce::Desktop::getInstance();
+        std::vector<juce::Component*> now;
+        for (int i = d.getNumComponents(); --i >= 0;) if (auto* c = d.getComponent (i); c->isVisible() && c->getPeer() != nullptr && (c->getPeer()->getStyleFlags() & juce::ComponentPeer::windowIgnoresMouseClicks) == 0) now.push_back (c);
+        return now;
+    }
+    std::vector<juce::Component::SafePointer<juce::Component>> known;
+    struct Seen { juce::uint32 at; std::vector<juce::Component::SafePointer<juce::Component>> windows; };
+    void timerCallback() override { note(); }
+    std::deque<Seen> seen;
+};
+
 /** With the variable: every window with a title bar is held as macOS holds it, also those the app opens itself. Kept by a self-test. */
 class HeldWindows final : private juce::Timer
 {
 public:
     HeldWindows() { if (pretended()) startTimer (2); }
+    LateOrder late;
     static void hold (juce::Component& c)
     {
         if (! pretended() || ! c.isOnDesktop() || ! titled (c)) return;
@@ -81,7 +138,9 @@ private:
 /** Whether the mouse reaches a place of a window now: on the display, and nothing over it. */
 inline bool reached (juce::Component& top, juce::Point<float> at)
 {
-    return top.contains (at.roundToInt()) && (! pretended() || usableDisplay().toFloat().reduced (2).contains (top.localPointToGlobal (at)));
+    const bool late = LateOrder::lag() > 0 && LateOrder::current() != nullptr;           // then only the late order counts, as on macOS
+    const bool open = late ? top.getLocalBounds().contains (at.roundToInt()) && LateOrder::current()->first (top, top.localPointToGlobal (at)) : top.contains (at.roundToInt());
+    return open && (! pretended() || usableDisplay().toFloat().reduced (2).contains (top.localPointToGlobal (at)));
 }
 
 /** Every window at a place of the display, from front to back: ours as JUCE knows them, and on macOS all windows of the system with their
@@ -91,6 +150,8 @@ struct WindowsThere { std::string text, leftover; };
     that windows can use ends. All in points of the display. */
 bool sameWindow (juce::Rectangle<float> content, juce::Rectangle<float> ofSystem, float usableBottom);
 WindowsThere windowsAt (juce::Point<float> onDisplay, const juce::Component* wanted);
+/** Whether macOS itself has a window of this app on the display with these bounds, in the app's units. Never true on other systems. */
+bool systemShows (juce::Rectangle<float> bounds);
 
 /** A place on a component that the mouse reaches: its middle, or the nearest one that is in view. Moves nothing. */
 inline std::optional<juce::Point<float>> placeOn (juce::Component& c)
@@ -171,6 +232,7 @@ class Bring
 public:
     enum class State { waiting, done };
     std::string leftover;                                            // a window of this app that nobody can see lay over it
+    bool outOfReach = false;                                         // everything was tried
 
     State ask (const Target& t)
     {
@@ -196,7 +258,7 @@ public:
             case 2: into (*top, at, { 300, 0 }); return State::waiting;
             case 3: into (*top, at, { -300, 0 }); return State::waiting;
             case 4: into (*top, at, { 0, 220 }); return State::waiting;
-            default: return State::done;                                           // out of reach: the press says so
+            default: outOfReach = true; return State::done;                       // the press says so
         }
     }
 private:
@@ -215,52 +277,76 @@ private:
     juce::uint32 since = 0;
 };
 
-/** SV-ENG-049: waits until the app has taken in everything the display had sent before. On X11 a slow app can leave messages about its windows (shown, moved) lying for more than a
-    second while it works off its own, and JUCE takes them for "came to the front" then. They come in order: a small window is shown, and its own message is the last. Nothing on other systems. */
+/** SV-ENG-049: waits until everything asked of the display about our windows has happened, and the app has taken in what the display said about it.
+    X11: a slow app can leave messages about its windows (shown, moved) lying for more than a second while it works off its own, and JUCE takes them for "came to the front" then.
+    macOS (run 286): the window server carries the calls out later, and names the old window under the mouse until then.
+    Both work in order. So a small window is shown last: when the display itself reports it, all before it is done. */
+struct Mark final : juce::Component
+{
+    Mark() { setOpaque (true); }
+    void paint (juce::Graphics& g) override { g.fillAll (juce::Colours::grey); }
+    void broughtToFront() override { came = came || armed; }
+    static constexpr int w = 37, h = 23;                             // no other window has this size
+    bool armed = false, came = false;
+    juce::uint32 since = 0;
+};
+inline bool displayShows (const Mark& m)
+{
+   #if JUCE_MAC
+    return systemShows (m.getScreenBounds().toFloat());
+   #else
+    return m.came && juce::Time::getMillisecondCounter() - m.since >= (juce::uint32) LateOrder::lag();
+   #endif
+}
 inline void systemHasSpoken (const std::function<void (std::function<void()>)>& on, const std::atomic<bool>& stopping)
 {
-   #if JUCE_LINUX
-    struct Mark : juce::Component
-    {
-        void broughtToFront() override { came = came || armed; }
-        bool armed = false, came = false;
-    };
+    static const bool off = juce::SystemStats::getEnvironmentVariable ("SV_SELFTEST_MARK", {}) == "off";       // for the proof that it is needed
+    if (off) return;
     auto mark = std::make_shared<std::unique_ptr<Mark>>();
-    auto came = std::make_shared<bool> (false);
-    for (int tries = 0; tries < 10 && ! *came && ! stopping; ++tries)           // its message can be taken in before anyone listens: then another one
+    auto shown = std::make_shared<bool> (false);
+    for (int tries = 0; tries < 10 && ! *shown && ! stopping; ++tries)           // on X11 its message can be taken in before anyone listens: then another one
     {
         on ([mark]
         {
             *mark = std::make_unique<Mark>();
-            (*mark)->setBounds (0, 0, 1, 1);
+            (*mark)->setBounds (juce::Rectangle<int> (Mark::w, Mark::h).withPosition (usableDisplay().getTopLeft().translated (4, 4)));
             (*mark)->addToDesktop (juce::ComponentPeer::windowIsTemporary | juce::ComponentPeer::windowIgnoresMouseClicks | juce::ComponentPeer::windowIgnoresKeyPresses);
             (*mark)->setVisible (true);
             (*mark)->armed = true;
+            (*mark)->since = juce::Time::getMillisecondCounter();
         });
-        for (int i = 0; i < 300 && ! *came && ! stopping; ++i)
+        for (int i = 0; i < 300 && ! *shown && ! stopping; ++i)
         {
             juce::Thread::sleep (10);
-            on ([mark, came] { *came = *mark != nullptr && (*mark)->came; });
+            on ([mark, shown] { *shown = *mark != nullptr && displayShows (**mark); });
         }
         on ([mark] { mark->reset(); });
     }
-    if (! *came && ! stopping) std::printf ("      THE DISPLAY DID NOT ANSWER\n");
-   #else
-    juce::ignoreUnused (on, stopping);
-   #endif
+    if (! *shown && ! stopping) std::printf ("      THE DISPLAY DID NOT ANSWER\n");
+}
+
+/** After a step that changed the order of the windows: once, and not for the steps that this itself takes. */
+inline void displayFollows (const std::function<void (std::function<void()>)>& on, const std::atomic<bool>& stopping)
+{
+    static thread_local bool inside = false;
+    if (inside) return;
+    inside = true;
+    systemHasSpoken (on, stopping);
+    inside = false;
 }
 
 /** For a self-test with a thread of its own; `on` runs a function on the message thread and waits for it. */
 inline std::string bringThere (const std::function<void (std::function<void()>)>& on, const std::function<Target()>& target, const std::atomic<bool>& stopping)
 {
     auto b = std::make_shared<Bring>();
+    systemHasSpoken (on, stopping);                                  // what lies in front now, not what did before the last step
     for (bool sure = false; ! stopping;)
     {
         auto s = std::make_shared<Bring::State> (Bring::State::waiting);
         on ([b, s, &target] { *s = b->ask (target()); });
         if (*s == Bring::State::done)
         {
-            if (sure) break;
+            if (sure || b->outOfReach) break;
             systemHasSpoken (on, stopping);
             sure = true;                                             // and it must still be there after that
             continue;
@@ -289,8 +375,8 @@ public:
             std::printf ("the mouse does not reach %d, %d of the display (%s)\n%s", (int) p.x, (int) p.y, top.getName().toRawUTF8(), windowsAt (p, &top).text.c_str());
             std::fflush (stdout);
         }
-        lost = buttons && pretended();
-        return ! pretended();
+        lost = buttons && (pretended() || LateOrder::lag() > 0);
+        return ! lost;
     }
 private:
     bool down = false, lost = false;

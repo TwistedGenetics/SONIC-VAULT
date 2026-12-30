@@ -86,4 +86,27 @@ WindowsThere windowsAt (juce::Point<float> p, const juce::Component* wanted)
     return r;
 }
 
+bool systemShows (juce::Rectangle<float> bounds)
+{
+    bool there = false;
+   #if JUCE_MAC
+    const auto wanted = bounds * juce::Desktop::getInstance().getGlobalScaleFactor();
+    if (const auto all = CGWindowListCopyWindowInfo (kCGWindowListOptionOnScreenOnly, kCGNullWindowID))
+    {
+        for (CFIndex i = 0; i < CFArrayGetCount (all); ++i)
+        {
+            const auto w = static_cast<CFDictionaryRef> (CFArrayGetValueAtIndex (all, i));
+            const auto box = static_cast<CFDictionaryRef> (CFDictionaryGetValue (w, kCGWindowBounds));
+            CGRect b;
+            if ((int) numberOf (w, kCGWindowOwnerPID) != (int) getpid() || box == nullptr || ! CGRectMakeWithDictionaryRepresentation (box, &b)) continue;
+            there = there || (std::abs ((float) b.size.width - wanted.getWidth()) < 3 && std::abs ((float) b.size.height - wanted.getHeight()) < 3);
+        }
+        CFRelease (all);
+    }
+   #else
+    juce::ignoreUnused (bounds);
+   #endif
+    return there;
+}
+
 } // namespace sv::gui::selftest

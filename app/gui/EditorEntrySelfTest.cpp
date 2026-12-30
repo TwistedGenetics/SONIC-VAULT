@@ -114,8 +114,10 @@ struct EditorEntrySelfTest::Impl
     {
         if (stopping) return;
         auto ready = std::make_shared<juce::WaitableEvent>();
-        juce::MessageManager::callAsync ([this, f = std::move (f), ready] { { const selftest::OneStep one (stepRunning); if (one.alone()) f(); else check (false, one.fault); } ready->signal(); });
+        auto changed = std::make_shared<bool> (false);               // the order of the windows: the display is waited for before the next step (run 286)
+        juce::MessageManager::callAsync ([this, f = std::move (f), ready, changed] { { const selftest::OneStep one (stepRunning); if (one.alone()) f(); else check (false, one.fault); } *changed = selftest::LateOrder::orderChanged(); ready->signal(); });
         while (! ready->wait (50)) if (stopping) return;
+        if (*changed) selftest::displayFollows ([this] (std::function<void()> g) { on (std::move (g)); }, stopping);
     }
     bool until (const std::function<bool()>& f, const std::string& what, int ms = 20000)
     {
@@ -463,12 +465,35 @@ void EditorEntrySelfTest::Impl::otherWindow()
 {
     quiet();
     typeWidth ("0");
+    // SV-ENG-045, twice on a Mac at this step (runs 285, 286), the chosen sample unchanged: who gets the press, and what is chosen after it
+    struct Watch final : juce::MouseListener
+    {
+        void mouseDown (const juce::MouseEvent& e) override { add ("down", e); }
+        void mouseUp (const juce::MouseEvent& e) override { add ("up", e); }
+        void add (const char* what, const juce::MouseEvent& e)
+        {
+            auto* c = e.eventComponent;
+            text += std::string ("      ") + what + " at " + std::to_string (juce::Time::getMillisecondCounter() % 1000000) + " ms on " + typeid (*c).name() + " " + e.getPosition().toString().toStdString()
+                    + " in \"" + c->getTopLevelComponent()->getName().toStdString() + "\"" + (c->isCurrentlyBlockedByAnotherModalComponent() ? ", BLOCKED by a question" : "") + "; chosen " + std::to_string (model->selectedId().value_or (0)) + "\n";
+        }
+        AppModel* model = nullptr;
+        std::string text;
+    } watch;
+    on ([&] { watch.model = m.get(); juce::Desktop::getInstance().addGlobalMouseListener (&watch); });
     clickRow (ListId::library, other.file, 1);
+    on ([&]
+    {
+        juce::Desktop::getInstance().removeGlobalMouseListener (&watch);
+        const auto r = browser (ListId::library).boundsOfRow (rowNamed (ListId::library, other.file));
+        watch.text += "      after it: row " + std::to_string (rowNamed (ListId::library, other.file)) + " at " + r.toString().toStdString() + ", chosen " + std::to_string (m->selectedId().value_or (0))
+                      + ", questions open " + std::to_string (juce::ModalComponentManager::getInstance()->getNumModalComponents()) + "\n";
+    });
     const auto clickedAt = juce::Time::getMillisecondCounter();
     if (! until ([&] { return m->playing(); }, "the other sample to play"))
         on ([&]        // SV-ENG-045, seen once on a Mac (run 285): what the app itself says about it
         {
             auto* f = juce::Component::getCurrentlyFocusedComponent();
+            std::printf ("%s", watch.text.c_str());
             std::printf ("SV-ENG-045: %u ms since the click; app %s; main window %s, editor %s; keyboard in %s; chosen %lld\n%s\n", juce::Time::getMillisecondCounter() - clickedAt,
                          juce::Process::isForegroundProcess() ? "active" : "not active", w.window->isActiveWindow() ? "active" : "not active", editor()->isActiveWindow() ? "active" : "not active",
                          f != nullptr ? typeid (*f).name() : "nothing", (long long) m->selectedId().value_or (0), m->soundText().c_str());

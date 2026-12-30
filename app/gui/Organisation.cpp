@@ -490,7 +490,8 @@ void OrgDialog::timerCallback()
         covered = true;
         if (field.hasKeyboardFocus (true)) field.giveAwayKeyboardFocus();
     }
-    else if (std::exchange (covered, false)) keepKeyboard();
+    // D-70: only once this window has the keyboard. Before that keepKeyboard() does nothing, and the field would never have it again
+    else if (auto* peer = getPeer(); covered && peer != nullptr && peer->isFocused()) { covered = false; keepKeyboard(); }
 }
 
 /** D-63: no other question lies over it, in this window or as one of the app's own. */
