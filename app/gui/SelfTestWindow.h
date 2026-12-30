@@ -219,11 +219,15 @@ private:
 inline std::string bringThere (const std::function<void (std::function<void()>)>& on, const std::function<Target()>& target, const std::atomic<bool>& stopping)
 {
     auto b = std::make_shared<Bring>();
-    while (! stopping)
+    // SV-ENG-049: "there" must hold in four steps in a row. In between the app takes in everything the system has sent about its windows, however slow it is: a
+    // message about an earlier step (shown, moved) can still change which one lies in front. This counts turns of the message loop, not time.
+    for (int inARow = 0; inARow < 4 && ! stopping;)
     {
         auto s = std::make_shared<Bring::State> (Bring::State::waiting);
         on ([b, s, &target] { *s = b->ask (target()); });
-        if (*s == Bring::State::done) break;
+        if (*s == Bring::State::done) { ++inARow; continue; }
+        if (inARow > 0) std::printf ("      a late message of the system changed what lies in front; brought there again\n");
+        inARow = 0;
         juce::Thread::sleep (15);
     }
     return b->leftover;
