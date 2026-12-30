@@ -35,14 +35,14 @@ struct TinyIsZero
 #endif
 };
 
-/** Loud hits of 5 ms every 100 ms; between them values whose size goes from 2^-130 to 2^-100 and back, both signs, with -0 and 0 among them. */
+/** Loud hits of 5 ms every 100 ms in the first half second, then 1.5 s without one, in which the gain comes back to 0; between and after them values whose size goes from 2^-130 to 2^-100 and back, both signs, with -0 and 0 among them. */
 std::vector<float> provoking (int seed)
 {
-    auto v = noise (44100, seed);
+    auto v = noise (88200, seed);
     for (std::size_t n = 0; n < v.size(); ++n)
     {
         const auto in = n % 4410;
-        if (in < 220) { v[n] = n % 2 ? 0.9f : -0.9f; continue; }
+        if (in < 220 && n < 22050) { v[n] = n % 2 ? 0.9f : -0.9f; continue; }
         const int power = 100 + (int) ((n * 7) % 31);
         v[n] = n % 97 == 0 ? -0.0f : n % 89 == 0 ? 0.0f : std::ldexp (v[n] < 0 ? -1.0f - std::abs (v[n]) / 2 : 1.0f + std::abs (v[n]) / 2, -power);
     }
@@ -89,7 +89,7 @@ TEST_CASE ("tiny N2: at 0 dB and in bypass the shaper keeps tiny source values, 
     all[2].bypass = all[3].bypass = true;
     long there = 0;
     for (float v : x[0]) there += tiny ((double) v);
-    CHECK (there > 4000);
+    CHECK (there > 8000);
     for (const auto& e : all)
     {
         const auto y = renderWith (toPcm (x), { e });
