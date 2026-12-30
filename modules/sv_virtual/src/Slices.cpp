@@ -127,12 +127,16 @@ std::string sliceName (db::Database& db, std::int64_t id)
 
 /** Replaces every marker of the sample by `next` (in source order; seq renumbered). created_at is kept for
     a frame that had a marker before, so an unchanged set writes identical rows (and records no step). */
-void writeMarkers (db::Database& db, std::int64_t virtualId, const std::vector<Stored>& previous, const std::vector<SliceMarker>& next,
+Result<void> writeMarkers (db::Database& db, std::int64_t virtualId, const std::vector<Stored>& previous, const std::vector<SliceMarker>& next,
                    const std::map<std::int64_t, std::string>& createdOverride = {})
 {
     const auto same = [] (const Stored& a, const SliceMarker& b) { return a.m.startFrame == b.startFrame && a.m.detector == b.detector && a.m.sensitivity == b.sensitivity
                                                                           && a.m.strength == b.strength && a.m.sliceVirtualId == b.sliceVirtualId; };
-    if (createdOverride.empty() && std::equal (previous.begin(), previous.end(), next.begin(), next.end(), same)) return;      // nothing to write
+    if (createdOverride.empty() && std::equal (previous.begin(), previous.end(), next.begin(), next.end(), same)) return {};      // nothing to write
+    // the triggers refuse a link to an edit that cannot be read; asked here first, so that the reason names the slice
+    for (auto& m : next)
+        if (m.sliceVirtualId)
+            if (auto reads = linkedRecipeReads (db, *m.sliceVirtualId); ! reads) return reads;
     std::map<std::int64_t, std::string> created;
     for (auto& p : previous) created[p.m.startFrame] = p.createdAt;
     for (auto& [frame, at] : createdOverride) created[frame] = at;
@@ -149,6 +153,7 @@ void writeMarkers (db::Database& db, std::int64_t virtualId, const std::vector<S
            .bindOpt (7, m.sliceVirtualId).bind (8, it != created.end() ? it->second : now);
         ins.exec();
     }
+    return {};
 }
 
 std::int64_t highestId (db::Database& db, const char* table)
@@ -275,8 +280,7 @@ Result<void> saveSliceMarkers (Organiser& organiser, const WriteGuard& guard, st
             auto it = linked.find (m.startFrame);
             m.sliceVirtualId = it != linked.end() ? std::optional<std::int64_t> (it->second) : std::nullopt;
         }
-        writeMarkers (db, virtualId, previous, *next);
-        return {};
+        return writeMarkers (db, virtualId, previous, *next);
     });
 }
 
@@ -316,8 +320,7 @@ Result<ReplacedMarkers> replaceDetectedMarkers (Organiser& organiser, const Writ
         if (next.size() > maxSliceMarkers)
             return fail (errc::invalidArgument, std::to_string (next.size()) + " slice markers are more than " + std::to_string (maxSliceMarkers) + ".");
         std::stable_sort (next.begin(), next.end(), [] (const SliceMarker& a, const SliceMarker& b) { return a.startFrame < b.startFrame; });
-        writeMarkers (db, virtualId, previous, next);
-        return {};
+        return writeMarkers (db, virtualId, previous, next);
     });
     if (! r) return r.error();
     return report;
@@ -511,8 +514,7 @@ Result<void> saveSliceVersions (Organiser& organiser, const WriteGuard& guard, S
             if (newRecipes > 1 || (newRecipes == 1 && recipes.int64 (1) != current.int64 (0))) return storeMisbehaved ("stored recipes the slice does not use");
             if (newRecipes == 1) rec.inserted ("recipes", recipes.int64 (1));
         }
-        writeMarkers (db, virtualId, previous, next, created);
-        return {};
+        return writeMarkers (db, virtualId, previous, next, created);
     });
 }
 

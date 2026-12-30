@@ -13,6 +13,9 @@
 #include "sv/virtual/VirtualSamples.h"
 #include <catch2/catch_test_macros.hpp>
 #include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <functional>
 #include <thread>
 
 using namespace sv::virt;
@@ -459,7 +462,10 @@ TEST_CASE ("Slice links: a library that is damaged already stays as it is, and c
         auto marks = *sliceMarkers (*l.db, l.sliced);
         SliceMarker more; more.startFrame = 70000;
         marks.push_back (more);
-        same (saveSliceMarkers (o, noGuard, l.sliced, marks).ok());
+        const auto refused = saveSliceMarkers (o, noGuard, l.sliced, marks);
+        same (refused.ok());
+        INFO (orgtest::why (refused));
+        CHECK (refused.error().message.find ("Amen Break S02") != std::string::npos);       // the reason names the slice
         more.detector = "equal"; more.startFrame = 71000;
         same (replaceDetectedMarkers (o, noGuard, l.sliced, { more }).ok());
         RecipeStoreCopier copier;
@@ -527,4 +533,24 @@ TEST_CASE ("Slice links: every way to a connection that can write has the rule",
     auto reader = sv::db::Database::open (l.file, sv::db::Database::Mode::readOnly);
     CHECK (refusedSql (*reader, "UPDATE virtual_samples SET name = 'x'"));
     CHECK (violations (*l.db) == 0);
+}
+
+TEST_CASE ("Slice links: a break with 1,000 slices: what the full reading costs (no limit, for the record)", "[organisation][slices][links]")
+{
+    Library l;
+    Organiser o (*l.db);
+    auto many = RecipeStore (*l.db, true).create (l.source, "Many", l.base);
+    ORG_REQUIRE_OK (many);
+    std::vector<SliceMarker> marks;
+    std::vector<Recipe> parts;
+    for (int i = 0; i < 1000; ++i) { SliceMarker m; m.startFrame = i * 88; marks.push_back (m); auto r = l.base; r.region.startFrame = i * 88; r.region.endFrame = i == 999 ? 88200 : (i + 1) * 88; parts.push_back (r); }
+    ORG_REQUIRE_OK (saveSliceMarkers (o, noGuard, many->id, marks));
+    const auto ms = [] (const std::function<void()>& f) { const auto t = std::chrono::steady_clock::now(); f(); return std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t).count(); };
+    const auto make = ms ([&] { ORG_REQUIRE_OK (makeSlices (o, noGuard, l.store, many->id, parts)); });
+    SliceMarker more; more.startFrame = 44; marks.push_back (more);
+    const auto save = ms ([&] { ORG_REQUIRE_OK (saveSliceMarkers (o, noGuard, many->id, marks)); });
+    sv::db::unguardSliceLinks (*l.db);
+    ORG_REQUIRE_OK (o.undo());
+    const auto without = ms ([&] { ORG_REQUIRE_OK (saveSliceMarkers (o, noGuard, many->id, marks)); });
+    std::printf ("slice links: 1,000 slices made in %.0f ms; one marker more in %.0f ms, without the triggers %.0f ms\n", make, save, without);
 }
