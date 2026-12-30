@@ -48,6 +48,30 @@ add_test(NAME "editor: the app's sample editor starts no thread of its own (back
          COMMAND ${CMAKE_COMMAND} -DAPP_GUI_DIR=${PROJECT_SOURCE_DIR}/app/gui -P ${CMAKE_CURRENT_LIST_DIR}/editor/tools/check_editor_host_threads.cmake)
 set_tests_properties("editor: the app's sample editor starts no thread of its own (background jobs the app waits for)" PROPERTIES LABELS "editor")
 
+# D-71 (Review 11, section 3): no fused multiply-add in any file of the Classic Akai path, Repitch included. CMake writes the options as it
+# evaluated them for this compiler and configuration; the check also reads the real compile commands where the generator writes them.
+set(sv_fp_flags "compiler=${CMAKE_CXX_COMPILER_ID} version=${CMAKE_CXX_COMPILER_VERSION} msvc=${MSVC_VERSION}\n")
+foreach(sv_fp_module sv_recipe sv_dsp sv_render)
+  set(sv_fp_own "")
+  get_target_property(sv_fp_sources ${sv_fp_module} SOURCES)
+  foreach(sv_fp_source IN LISTS sv_fp_sources)       # options set for one file come after the target's
+    foreach(sv_fp_property COMPILE_OPTIONS COMPILE_FLAGS)
+      get_source_file_property(sv_fp_value "${PROJECT_SOURCE_DIR}/modules/${sv_fp_source}" TARGET_DIRECTORY ${sv_fp_module} ${sv_fp_property})
+      if(sv_fp_value)
+        string(APPEND sv_fp_own " ${sv_fp_value}")
+      endif()
+    endforeach()
+  endforeach()
+  string(APPEND sv_fp_flags "${sv_fp_module}: ${CMAKE_CXX_FLAGS} $<$<CONFIG:Debug>:${CMAKE_CXX_FLAGS_DEBUG}>$<$<CONFIG:Release>:${CMAKE_CXX_FLAGS_RELEASE}>$<$<CONFIG:RelWithDebInfo>:${CMAKE_CXX_FLAGS_RELWITHDEBINFO}>$<$<CONFIG:MinSizeRel>:${CMAKE_CXX_FLAGS_MINSIZEREL}> $<JOIN:$<TARGET_PROPERTY:${sv_fp_module},COMPILE_OPTIONS>, >${sv_fp_own}\n")
+endforeach()
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/fp_flags-$<CONFIG>-$<COMPILE_LANGUAGE>.txt" CONTENT "${sv_fp_flags}" TARGET sv_dsp)
+add_test(NAME "editor: no file of the Classic Akai path, Repitch included, is compiled with fused arithmetic"
+         COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -DFLAGS=${CMAKE_CURRENT_BINARY_DIR}/fp_flags-$<CONFIG>-CXX.txt
+                 -DCOMMANDS=${CMAKE_BINARY_DIR}/compile_commands.json -P ${CMAKE_CURRENT_LIST_DIR}/editor/tools/check_fp_flags.cmake)
+add_test(NAME "editor: the check for fused arithmetic fails when a flag is lost"
+         COMMAND ${CMAKE_COMMAND} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/fp-flags-selftest -P ${CMAKE_CURRENT_LIST_DIR}/editor/tools/check_fp_flags_selftest.cmake)
+set_tests_properties("editor: no file of the Classic Akai path, Repitch included, is compiled with fused arithmetic" "editor: the check for fused arithmetic fails when a flag is lost" PROPERTIES LABELS "editor;akai;print-on-pass")
+
 # The editor's GUI component gallery and checks (D-34): only where JUCE is built (SV_BUILD_APP=ON).
 # sv_editor_gui_gallery renders each shared component at the size and with the data of the approved
 # mockups (1x and 2x) for the side-by-side comparisons, and runs the components' functional checks.

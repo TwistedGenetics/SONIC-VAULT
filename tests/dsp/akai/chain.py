@@ -1,5 +1,6 @@
 """Measurements of docs/research/editor/AKAI-CHAIN-CRITERIA-1.md (D-71): Repitch in front of tg.akai.revised/1, in the app's own renderer, in many builds.
-  chain.py run BUILDSDIR WORKDIR OUT.csv      chain.py report OUT.csv BUILDS.TXT     (exit code 1 while a criterion fails)"""
+  chain.py run BUILDSDIR WORKDIR OUT.csv [PARTS]      PARTS: stop after so many parts of 60 runs; the next call goes on
+  chain.py report OUT.csv BUILDS.TXT     (exit code 1 while a criterion fails)"""
 import csv, itertools, os, subprocess, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import ties, character as ch
@@ -13,10 +14,10 @@ def sounds():
         for c, x in ties.family("chain", f):
             if c["kind"] != f: continue                              # of family T only the exact ties
             c["semitones"] = int(g.choice(PITCHES)); c["cents"] = float(g.integers(-50, 51)) if g.uniform() < .5 else 0.0; yield c, x
-def run(builds, work, out):
-    os.makedirs(work, exist_ok=True); rows = []; B = ties.programs(builds); todo = iter(enumerate(sounds()))
-    while part := list(itertools.islice(todo, 60)):
-        L = os.path.join(work, "list.txt"); got = {}
+def run(builds, work, out, parts="99"):
+    os.makedirs(work, exist_ok=True); rows = list(csv.DictReader(open(out))) if os.path.exists(out) else []; parts = int(parts); B = ties.programs(builds); todo = itertools.islice(enumerate(sounds()), len(rows), None)
+    while parts > 0 and (part := list(itertools.islice(todo, 60))):
+        parts -= 1; L = os.path.join(work, "list.txt"); got = {}
         with open(L, "w") as f:
             for i, (c, x) in part: p = os.path.join(work, f"{i}.f32"); x.tofile(p); print(i, p, x.shape[1], c["semitones"], c["cents"], repr(c["ratio"]), c["cycle"], c["rate"], file=f)
         for name, group, command in B:
@@ -28,7 +29,8 @@ def run(builds, work, out):
                 y = {n: np.fromfile(os.path.join(work, n, f"{i}.{what}"), np.float64) for n, _, _ in B}; row[f"{what}_db"] = " ".join(f"{n}={20 * np.log10(np.abs(y[n] - y[BASE]).max()):.1f}" for n in y if not np.array_equal(y[n], y[BASE]))
                 for n in y: os.remove(os.path.join(work, n, f"{i}.{what}"))
             rows.append(row); os.remove(os.path.join(work, f"{i}.f32"))
-    ch.table(out, rows); print(len(rows), "runs")
+        ch.table(out, rows)
+    print(len(rows), "runs")
 def report(table, builds):
     rows = list(csv.DictReader(open(table))); B = [l.split("\t")[:2] for l in open(builds)]; full = {k: sum(r["kind"] == k for r in rows) for k in FAMILIES} == FAMILIES; verdicts = []
     print(f"{len(rows)} runs, {'complete' if full else 'NOT COMPLETE'}; {sum(int(r['cycles']) for r in rows)} cycles; joins with a runner-up within 1e-12: {sum(int(r['near_ties']) for r in rows)}, in {sum(r['near_ties'] != '0' for r in rows)} runs")
@@ -46,5 +48,5 @@ def report(table, builds):
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    if a[0] == "run": run(*a[1:4])
+    if a[0] == "run": run(*a[1:5])
     else: sys.exit(0 if report(a[1], a[2]) else 1)
