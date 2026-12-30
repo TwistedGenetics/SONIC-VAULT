@@ -35,3 +35,10 @@ and recipe 1.0 already names its modes. Review 08 approved Classic, Revised and 
 - **Port and original can differ in Revised** for an exactly periodic sound and a long cycle: several joins fit equally well and rounding decides (2 of 6,120 runs). The rule "the first of equal ones wins" does not settle it, because the values are equal only before rounding.
 - **The end:** above x1 sound is missing from up to (C + F + R)(T - 1) + R frames before the end, partly silence; below x1 the source's last frames, up to about C (1/T - 1), are not played. Both as in the original.
 - **Later, only if the owner's ears ask for it:** a method `/2` with another name, which mends the end or reads between frames without dulling. It needs its own criteria and a new renderer version. Not proposed now.
+
+## Addition, 30 December 2026 (D-70, Review 10)
+- **`/1` stays as it is**, with L1, L3, A4 and A6 FAIL. Near-ties of Revised are a scoped exception for the diagnostic build only.
+- **What keeps `/1` reproducible is the flag `-ffp-contract=off`** of `sv_dsp`: 0 of 3,362 runs changed over 8 such builds, arm64 under QEMU among them; 11 to 29 changed with fused or reordered arithmetic ([D70-A](../research/editor/D70-A.md)). **The flag is part of the method and must not be removed.**
+- **The addition of D-69 is corrected:** its two tones were not exactly periodic. For exact ties "the first of equal ones wins" does hold. For nearly equal places it does not: a change of the sound's last bit moves the joins of `/1`.
+- **Proposed, not introduced:** `tg.akai.revised/2`: scores in whole numbers, and the earliest place within 1/4,096 of the best squared correlation ([criteria 1](../research/editor/AKAI-TIE-CRITERIA-1.md), [criteria 2](../research/editor/AKAI-TIE-CRITERIA-2.md)). It passes on held-out sounds except for the level (T6), which fails as in `/1`.
+- **If it is ever introduced:** a new value of `time.algorithm` in a new recipe version. `akai_revised` means `/1` for good; no saved recipe changes unless the user asks. Classic and Hard stay `/1`.
