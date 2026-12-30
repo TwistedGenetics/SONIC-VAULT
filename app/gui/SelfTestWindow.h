@@ -215,19 +215,58 @@ private:
     juce::uint32 since = 0;
 };
 
+/** SV-ENG-049: waits until the app has taken in everything the display had sent before. On X11 a slow app can leave messages about its windows (shown, moved) lying for more than a
+    second while it works off its own, and JUCE takes them for "came to the front" then. They come in order: a small window is shown, and its own message is the last. Nothing on other systems. */
+inline void systemHasSpoken (const std::function<void (std::function<void()>)>& on, const std::atomic<bool>& stopping)
+{
+   #if JUCE_LINUX
+    struct Mark : juce::Component
+    {
+        void broughtToFront() override { came = came || armed; }
+        bool armed = false, came = false;
+    };
+    auto mark = std::make_shared<std::unique_ptr<Mark>>();
+    auto came = std::make_shared<bool> (false);
+    for (int tries = 0; tries < 10 && ! *came && ! stopping; ++tries)           // its message can be taken in before anyone listens: then another one
+    {
+        on ([mark]
+        {
+            *mark = std::make_unique<Mark>();
+            (*mark)->setBounds (0, 0, 1, 1);
+            (*mark)->addToDesktop (juce::ComponentPeer::windowIsTemporary | juce::ComponentPeer::windowIgnoresMouseClicks | juce::ComponentPeer::windowIgnoresKeyPresses);
+            (*mark)->setVisible (true);
+            (*mark)->armed = true;
+        });
+        for (int i = 0; i < 300 && ! *came && ! stopping; ++i)
+        {
+            juce::Thread::sleep (10);
+            on ([mark, came] { *came = *mark != nullptr && (*mark)->came; });
+        }
+        on ([mark] { mark->reset(); });
+    }
+    if (! *came && ! stopping) std::printf ("      THE DISPLAY DID NOT ANSWER\n");
+   #else
+    juce::ignoreUnused (on, stopping);
+   #endif
+}
+
 /** For a self-test with a thread of its own; `on` runs a function on the message thread and waits for it. */
 inline std::string bringThere (const std::function<void (std::function<void()>)>& on, const std::function<Target()>& target, const std::atomic<bool>& stopping)
 {
     auto b = std::make_shared<Bring>();
-    // SV-ENG-049: "there" must hold in four steps in a row. In between the app takes in everything the system has sent about its windows, however slow it is: a
-    // message about an earlier step (shown, moved) can still change which one lies in front. This counts turns of the message loop, not time.
-    for (int inARow = 0; inARow < 4 && ! stopping;)
+    for (bool sure = false; ! stopping;)
     {
         auto s = std::make_shared<Bring::State> (Bring::State::waiting);
         on ([b, s, &target] { *s = b->ask (target()); });
-        if (*s == Bring::State::done) { ++inARow; continue; }
-        if (inARow > 0) std::printf ("      a late message of the system changed what lies in front; brought there again\n");
-        inARow = 0;
+        if (*s == Bring::State::done)
+        {
+            if (sure) break;
+            systemHasSpoken (on, stopping);
+            sure = true;                                             // and it must still be there after that
+            continue;
+        }
+        if (sure) std::printf ("      a late message of the system changed what lies in front; brought there again\n");
+        sure = false;
         juce::Thread::sleep (15);
     }
     return b->leftover;
