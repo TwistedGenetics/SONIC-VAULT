@@ -21,7 +21,7 @@ Working list of [INDEPENDENT-REVIEW.md](INDEPENDENT-REVIEW.md) (`4631c56b`), acc
 | R11-B4 | Results per break, all original scores kept; a supplementary baseline-aware gate registered first; B5 verdicts unchanged | in work |
 | R11-B5 | Real older builds again, with the real recipe and renderer, before activation | open |
 | **Filter, shaper, hidden** | | |
-| R11-D1 | Tiny-result rule only for newly made values; zero sign, processor modes and ARM documented | in work |
-| R11-D2 | One-way off: a clear warning first, a tooltip with the reason, Undo and history keep everything; unknown stage fails closed | in work |
-| R11-D3 | Offline time repeated in pairs, wall and processor time, frozen rule; the 1.58 stays FAIL | in work |
-| R11-D4 | Before controls: peak and clip display before playing, neutral defaults, no hidden limiter | open, needs an approved design |
+| R11-D1 | Tiny-result rule only for newly made values; zero sign, processor modes and ARM documented | done on Linux x86, `3c90c461`; ARM and Windows not run. For the reviewer: border at 32-bit float precision, new tiny results become +0; the filter's own older rule (below 2^-100 becomes 0, also from a tiny source) beside "never source subnormals" |
+| R11-D2 | One-way off: a clear warning first, a tooltip with the reason, Undo and history keep everything; unknown stage fails closed | done, Linux. One old check changed because this was asked for: "one click" is now "one click and a yes". For the reviewer: Redo switches off again without asking; the lists stay silent for an unknown stage with a reason, but do not name the original |
+| R11-D3 | Offline time repeated in pairs, wall and processor time, frozen rule; the 1.58 stays FAIL | done: rule committed first, one run, 432 medians, largest 1.096 (limit 1.5): PASS. 139 of 6,480 single ratios above 1.5, cause unknown |
+| R11-D4 | Before controls: peak and clip display before playing, neutral defaults, no hidden limiter | open, proposal written ([D71-D-CONTROLS](https://github.com/TwistedGenetics/SONIC-VAULT/blob/integration-work/d70-next/docs/research/editor/D71-D-CONTROLS.md)); the owner decides on a mock-up first. Measurement without interface built |
