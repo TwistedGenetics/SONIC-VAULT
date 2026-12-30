@@ -40,9 +40,10 @@ it stood on 22 December 2026. Only the wording is shortened; nothing is added ex
 - **A link inside a dropped folder that leads into another library:** its files are listed twice and shown as exact duplicates (KI-75).
 - **Changing pitch or crop, or A to B, while a sound plays (SV-ENG-018):** corrected in D-67 and proven on Linux with a simulated device; not yet run on a Mac. The sound now goes on at the same
   place of the source. With pitch and A/B a sound can swell by up to 3 dB for 5 ms at the switch, as before; one at full level then goes over it, and nothing limits it. With Reverse it goes on after the same time, not at the same place.
-- **Classic Akai (D-67): a character effect, not a clean time stretch.** The pitch is not guaranteed: heard over the whole sound it can be off by up to 86 cents at some settings, and the first join
-  can drop by up to 2.6 dB. The original program does the same, and both original tests stay marked as failed. Above ×1 the last cycles run past the end of the sound and leave gaps, which can be heard
-  in a loop. It is no emulation of a device. Measured on generated sounds, on Linux only.
+- **Classic Akai (D-67): a character effect, not a clean time stretch.** The pitch is not guaranteed: heard over the whole sound it can be off by up to 86 cents in the first test, and with cycles shorter
+  than half a wave it moves with the length, as on tape. The second cycle of Classic is often quieter than the first (up to 2.6 dB in the first test, 6.2 dB in the new one). High tones above 3.3 kHz can
+  lose more level. Above ×1 the end has gaps (up to 0.1 s at ×4 with cycle 1,000), so a loop can stutter there; below ×1 the last moments are cut off. The original program does the same. Both original tests
+  and two of the new ones stay marked as failed. No emulation of a device. Measured on generated tones, on Linux only.
 - **A Classic Akai edit opened in an older build:** `44b401ff` and `3e40c8d6` call it unavailable, play only the original, refuse to export it, and keep the stretch when you save. Three limits there: a save
   stores the length without the stretch, so a wrong number is shown until you change and save it here; a very long fade-out can be shortened by a crop; Off cannot be switched back except by Undo.
 - **A slice with a stretch of its own:** when you really move its marker, its new version takes the break's settings, and its own stretch is only in the earlier version. Save names the slice; Make Slices does not.

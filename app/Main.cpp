@@ -2105,7 +2105,7 @@ const char* const buildStatusText =
     "in the library list or in search yet. They cannot be deleted yet, only removed from a folder or collection.\n"
     "- A shared collection file does not carry the audio yet.\n"
     "- Transparent time stretching and pitch shift that keeps the length: unavailable until the stretcher passes its quality test (S-5). "
-    "Classic Akai style works; no hardware emulation is claimed. The vintage sampler's S950 and Amiga "
+    "Classic Akai style is a character effect: the pitch is not guaranteed, and above \xc3\x97" "1 the end can have gaps. No hardware emulation is claimed. The vintage sampler's S950 and Amiga "
     "styles are listed but unavailable until you decide their sample rate (C-16).\n"
     "- Editor effects other than fades, gain, the equaliser, stereo width and the vintage sampler: compressor, saturation, filter, "
     "transient shaper and the others are not implemented. DC removal is unavailable.\n"
