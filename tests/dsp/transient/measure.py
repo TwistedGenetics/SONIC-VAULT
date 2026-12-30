@@ -103,13 +103,14 @@ for p in SPEEDS:
 x = np.zeros(FS, np.float32); x[9000] = 1; y = out(x, FS, 12, 12)[0]; T.verdict("latency", list(np.flatnonzero(y)) == [9000], f"a single frame at 9000 comes out at {list(np.flatnonzero(y))}: 0 frames of delay")
 
 # the separate sounds
-far = worst = 0.0; bad = 0; top = 0.0; move = {}; faults = 0; runs = 0; heads = 0; count = 0; peak = (0, ""); ch = {}; low = []; missed = 0
+far = worst = 0.0; bad = 0; top = 0.0; move = {}; faults = 0; runs = 0; heads = 0; count = 0; peak = (0, ""); ch = {}; low = []; missed = 0; made = passed = altered = other = 0
 for name, (fs, x, drawn, hits) in F.make().items():
     for p in SPEEDS:
         for a, s in SIGNS:
             y, enc = tool.render(shaper(a, s, p), x, fs, True); ref, g = R.apply(x, fs, a, s, p); runs += 1; far = max(far, np.abs(y - ref).max()); seen = gain_of(x, y); fin = np.abs(np.r_[0, seen[np.isfinite(seen)]]).max(); top = max(top, fin)
-            faults += not np.isfinite(y).all(); faults += bool(((y != 0) & (np.abs(y) < TINY)).any())
-            if len(x) == 2: faults += "opposed" in name and not np.array_equal(y[0], -y[1]); one_gain(x, fs, p) if p == .5 and (a, s) == (12, 12) else None
+            other += not np.isfinite(y).all(); faults += not np.isfinite(y).all(); faults += bool(((y != 0) & (np.abs(y) < TINY)).any())
+            src = x.astype(float); t = (y != 0) & (np.abs(y) < TINY); own = (src != 0) & (np.abs(src) < TINY); made += int((t & ~own).sum()); passed += int((t & own & (y == src)).sum()); altered += int((t & own & (y != src)).sum())  # addendum 2
+            if len(x) == 2: turned = "opposed" in name and not np.array_equal(y[0], -y[1]); faults += turned; other += turned; one_gain(x, fs, p) if p == .5 and (a, s) == (12, 12) else None
             if len(g) > 1: move[fs] = max(move.get(fs, 0), np.abs(np.diff(g)).max())
             for bits, said_n in zip((16, 24), enc): q = np.rint(y * 2.0 ** (bits - 1)); count += abs(int(((q > 2 ** (bits - 1) - 1) | (q < -2 ** (bits - 1))).sum()) - said_n)
             if np.abs(x).max() > 0: peak = max(peak, (float(np.abs(y).max() / np.abs(x).max()), f"{name}, A {a}, S {s}, p {p}"))
@@ -121,6 +122,7 @@ for name, (fs, x, drawn, hits) in F.make().items():
                         ch.setdefault((a, s, w), []).append(10 * math.log10((np.mean(y[:, i:j] ** 2) + 1e-15) / (np.mean(x[:, i:j].astype(float) ** 2) + 1e-15)))
         if name.startswith("low"): f = drawn[0]["tone"]; q = np.abs(R.gain(x, fs, 12, 12, p)[2 * fs:x.shape[1] - R.look_ahead(fs)]).max(); low.append((f, p, q))
 T.verdict("separate", far <= 1e-9 and top <= 12 + 1e-6 and not faults and not bad and worst <= 1e-12, f"{runs} runs on the 56 separate sounds: {far:.2e} from the reference; largest gain {top:.6f} dB; {faults} faults; channels' gain within {worst:.1e}")
+T.verdict("separate N1", far <= 1e-9 and top <= 12 + 1e-6 and not other and not bad and worst <= 1e-12 and made == 0, f"addendum 2, the same {runs} runs: {made} new tiny values, {passed} passed through, {altered} changed; {other} other faults")
 T.verdict("clipping", count == 0, f"the encoder's number of clipped samples at 16 and 24 bit is the number counted from outside in all {runs} runs: {count} differ")
 T.verdict("headroom", peak[0] <= 10 ** .6 * (1 + 1e-9), f"largest growth of a peak {20 * math.log10(peak[0]):+.2f} dB (limit 12): {peak[1]}")
 T.report("separate", "largest movement of the gain between two frames: " + ", ".join(f"{v:.2f} dB at {k} Hz" for k, v in sorted(move.items())))
