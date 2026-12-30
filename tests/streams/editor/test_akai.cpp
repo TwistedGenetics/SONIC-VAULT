@@ -243,6 +243,95 @@ TEST_CASE ("akai A7: the same input gives the same bytes, here and on every plat
     else CHECK (identical == cases);
 }
 
+// D-70, Review 10 decision 2 (L3): the two sounds for which the port and the original program chose different joins in D-69. Both are waves whose
+// periods fit equally well, so many places are candidates and the scores differ in the last digits only. The sounds are stored as
+// they were measured (32-bit float); "repeated" is their first period, repeated bit for bit. The recording was made on Linux, x86-64, GCC 13.
+// It is a file of its own: akai_golden.json is the required set and is not changed by it. L3 stays FAIL whatever this test says: it compares
+// this program with itself on two platforms, not with the original.
+TEST_CASE ("akai L3: the near-tie sounds, compared with the recording made on Linux", "[editor][akai][golden][print-on-pass]")
+{
+    const auto path = svtest::editor::dataDir() / "akai_near_ties_linux.json";
+    sv::json::Value recording, record = sv::json::Value::object();
+    if (std::filesystem::exists (path)) recording = svtest::editor::readJson (path);
+    int same = 0, cases = 0;
+    for (const auto& [period, ratio] : { std::pair { 100, 1.0375 }, std::pair { 45, 1.618 } })
+        for (const bool repeated : { false, true })
+        {
+            const auto bytes = svtest::editor::readText (svtest::editor::dataDir() / ("akai_near_tie_" + std::to_string (period) + ".f32"));
+            REQUIRE (bytes.size() == (std::size_t) (22050 / period * period) * 4);
+            Channels in (1);
+            for (std::size_t i = 0; i < bytes.size(); i += 4)
+            {
+                std::uint32_t u = 0;
+                for (std::size_t b = 0; b < 4; ++b) u |= (std::uint32_t) (unsigned char) bytes[i + b] << (8 * b);
+                float v;
+                std::memcpy (&v, &u, 4);
+                in[0].push_back ((double) v);
+            }
+            if (repeated) for (std::size_t i = (std::size_t) period; i < in[0].size(); ++i) in[0][i] = in[0][i - (std::size_t) period];
+            constexpr std::int64_t C = 2000, R = 100, F = 600;
+            std::vector<dsp::AkaiStretcher::Join> joins;
+            const auto out = stretch (in, dsp::AkaiMode::revised, ratio, (int) C, 44100, &joins);
+            REQUIRE (out);
+
+            const auto& x = in[0];
+            auto read = [&] (std::int64_t a, double f)
+            {
+                const auto n = (std::int64_t) x.size();
+                return a < 0 || a >= n ? 0.0 : a + 1 >= n ? x[(std::size_t) a] : x[(std::size_t) a] + (x[(std::size_t) a + 1] - x[(std::size_t) a]) * f;
+            };
+            const std::string name = "revised/1, cycle 2000, x" + std::string (period == 100 ? "1.0375" : "1.618") + ", period " + std::to_string (period) + (repeated ? ", repeated bit for bit" : ", as measured in D-69");
+            std::cout << "\n" << name << "\n| cycle | moved by | 1 - score | next best place | its score is lower by | places within 1e-9 |\n|---|---|---|---|---|---|\n";
+            std::string moves;
+            for (std::size_t k = 1; k < joins.size(); ++k)
+            {
+                const auto centre = (std::int64_t) std::floor ((double) joins[k].out / ratio);
+                auto score = [&] (std::int64_t d)       // written again here from DSP-SPECIFICATIONS section 13, not taken from the product
+                {
+                    double xy = 0, xx = 0, yy = 0;
+                    for (std::int64_t j = 0; j < F; j += 2)
+                    {
+                        const double a = read (joins[k - 1].source + C + j, joins[k - 1].fraction), b = read (centre + d + j, joins[k].fraction);
+                        xy += a * b; xx += a * a; yy += b * b;
+                    }
+                    return xy / (std::sqrt (xx * yy) + 1e-12);
+                };
+                const auto chosen = joins[k].source - centre;
+                const double own = score (chosen);
+                std::int64_t rival = 0;
+                double next = -2;
+                int close = 0;
+                for (std::int64_t d = -R; d <= R; ++d)
+                {
+                    if (centre + d < 0) continue;
+                    const double s = score (d);
+                    CHECK (s <= own);                   // the product's choice is the best, by this arithmetic too
+                    close += own - s < 1e-9 ? 1 : 0;
+                    if (d != chosen && s > next) { next = s; rival = d; }
+                }
+                char line[160];
+                std::snprintf (line, sizeof line, "| %d | %d | %.17g | %d | %.3g | %d |\n", (int) k, (int) chosen, 1 - own, (int) rival, own - next, close);
+                std::cout << line;
+                moves += (k > 1 ? " " : "") + std::to_string (chosen);
+            }
+            auto compare = [&] (const std::string& what, const std::string& value)
+            {
+                const auto& want = recording[name + ": " + what];
+                const bool equal = want.isString() && want.asString() == value;
+                record.set (name + ": " + what, value);
+                std::cout << what << ": " << value << " | " << (equal ? "EQUAL to Linux" : want.isString() ? "DIFFERS from Linux: " + want.asString() : "NO RECORDING") << "\n";
+                ++cases;
+                same += equal ? 1 : 0;
+            };
+            compare ("source SHA-256", hashOf (in));
+            compare ("moved by", moves);
+            compare ("output SHA-256", hashOf (*out));
+        }
+    std::cout << "near ties: " << same << " of " << cases << " equal to the recording made on Linux" << std::endl;
+    if (const char* to = std::getenv ("SV_WRITE_AKAI_NEAR_TIES")) std::ofstream (to) << sv::json::write (record) << "\n";
+    else CHECK (same == cases);
+}
+
 TEST_CASE ("akai A8: channels share their joins; equal channels stay equal, bit for bit", "[editor][akai]")
 {
     for (int rate : { 44100, 48000, 96000 })

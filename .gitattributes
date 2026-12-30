@@ -16,3 +16,4 @@ schema/** text eol=lf
 *.ttf    binary
 *.otf    binary
 *.svcollection binary
+*.f32    binary
