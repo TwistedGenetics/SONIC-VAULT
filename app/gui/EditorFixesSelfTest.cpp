@@ -229,9 +229,10 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         c.mouseDrag (mouse (c, b, a, true));
         c.mouseUp (mouse (c, b, a, true));
     }
-    void snapshot (const char* name)
+    void snapshot (const char* name) { snapshotOf (win(), name); }
+    void snapshotOf (juce::Component& c, const char* name)
     {
-        const auto img = win().createComponentSnapshot (win().getLocalBounds(), true, 1.0f);
+        const auto img = c.createComponentSnapshot (c.getLocalBounds(), true, 1.0f);
         juce::File file (juce::String::fromUTF8 (pathToUtf8 (fs::absolute (out / name)).c_str()));
         file.deleteFile();
         juce::FileOutputStream f (file);
@@ -977,12 +978,61 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             click (win(), { win().effectBounds (1).getRight() - 40, win().effectBounds (1).getCentreY() });
             check (host->document().controller().recipe() == gatedRecipe && ! host->unsaved() && win().content().effects[1].state == editor::gui::StageState::bypassed,
                    "D-70: a click on the switch of the shaper that is off leaves it off, in the edit and in the picture");
-            click (win(), { win().effectBounds (0).getRight() - 40, win().effectBounds (0).getCentreY() });
-            check (host->document().controller().recipe().effects[0].bypass, "D-70: the filter that is on can be switched off");
-            click (win(), { win().effectBounds (0).getRight() - 40, win().effectBounds (0).getCentreY() });
-            check (host->document().controller().recipe().effects[0].bypass && win().content().effects[0].state == editor::gui::StageState::bypassed, "D-70: and not on again by its switch");
+            clickSwitch (0);
+        });
+        // ---- D-71 (Review 11, decision 7): a warning first, then one way off
+        until ("the question before the filter is switched off", [this] { return question() != nullptr; });
+        now ([this]
+        {
+            if (question() == nullptr) return;           // said above
+            const auto text = question()->getDescription();
+            check (question()->getName() == "Switch off the filter?" && text.contains ("no controls in this version") && text.contains ("Undo") && text.contains ("earlier version"), "D-71: the question: " + question()->getName().toStdString() + " " + text.replace ("\n", " ").toStdString());
+            check (question()->getWidth() <= 720 && question()->getHeight() <= 520, "D-71: it fits in 720 x 520: " + std::to_string (question()->getWidth()) + " x " + std::to_string (question()->getHeight()));
+            check (host->document().controller().recipe() == gatedRecipe && win().content().effects[0].state == editor::gui::StageState::on, "D-71: while it is asked the filter is on, in the edit and in the picture");
+            snapshotOf (*question(), "fix-one-way-off-question.png");
+            press ("Cancel");
+        });
+        until ("the question to close", [this] { return question() == nullptr; });
+        now ([this]
+        {
+            check (host->document().controller().recipe() == gatedRecipe && ! host->unsaved() && win().content().effects[0].state == editor::gui::StageState::on, "D-71: Cancel leaves the filter on, and nothing to save");
+            clickSwitch (0);
+        });
+        until ("the question again", [this] { return question() != nullptr; });
+        now ([this] { press ("Switch Off"); });
+        until ("the filter to be off", [this] { return question() == nullptr && host->document().controller().recipe().effects[0].bypass; });
+        now ([this]
+        {
+            auto off = gatedRecipe;
+            off.effects[0].bypass = true;
+            check (host->document().controller().recipe() == off && win().content().effects[0].state == editor::gui::StageState::bypassed, "D-70: the filter that is on can be switched off, and only that changed");
+            const auto tip = win().reasonAt (win().effectBounds (0).getCentre());
+            check (tip.find ("switched off") != std::string::npos && tip.find ("Undo") != std::string::npos && tip.find ("earlier version") != std::string::npos, "D-71: the row's tooltip says why and what brings it back: " + tip);
+            clickSwitch (0);
+            check (question() == nullptr && host->document().controller().recipe() == off && win().content().effects[0].state == editor::gui::StageState::bypassed, "D-70: and not on again by its switch");
+            const auto was = host->getBounds();
+            host->setSize (W::dockedMinimumWidth, W::dockedMinimumHeight);
+            check (win().effectBounds (0).getHeight() > 0 && win().getLocalBounds().toFloat().contains (win().effectBounds (0).withHeight (1)), "D-71: at the smallest size of the editor the row is there");
+            snapshot ("fix-one-way-off-smallest.png");
+            host->setBounds (was);
             event ("undo");
             check (host->document().controller().recipe() == gatedRecipe, "D-70: Undo brings it back as it was");
+            event ("redo");
+            check (host->document().controller().recipe() == off, "D-71: Redo is the same step again, and asks nothing");
+            check (host->saveNow().has_value() == false, "D-71: saved with the filter off");
+            open (host->document().source().sampleId, host, gatedId);
+        });
+        until ("the sample with its filter off, opened again", [this] { return host != nullptr && host->document().virtualSample(); });
+        now ([this]
+        {
+            auto off = gatedRecipe;
+            off.effects[0].bypass = true;
+            check (host->document().controller().recipe() == off && ! host->unsaved(), "D-71: opened again it is as it was saved, with every setting");
+            clickSwitch (0);
+            check (question() == nullptr && host->document().controller().recipe() == off, "D-71: and its switch does not bring it back");
+            event ("version", 1);
+            check (host->document().controller().recipe() == gatedRecipe, "D-71: the earlier version does");
+            check (host->saveNow().has_value() == false, "D-71: saved with it on");
             event ("effect-add", 0, 0, "Filter");
             event ("effect-add", 0, 0, "Transient shaper");
             check (host->document().controller().recipe() == gatedRecipe, "D-70: neither is added when the window is asked for it by name");
@@ -991,7 +1041,49 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             const auto kept = editor::RecipeStore (model->database()).recipe (number ("SELECT recipe_id FROM virtual_samples WHERE id = " + std::to_string (gatedId)));
             check (kept.ok() && kept->effects == gatedRecipe.effects && kept->level.gainDb == -3 && kept->schemaVersion == gatedRecipe.schemaVersion, "D-70: with both stages as they were, in the same recipe version");
         });
+        // ---- D-71: a stage of a later version fails closed, and the window names the original
+        now ([this]
+        {
+            auto r = gatedRecipe;
+            r.effects[0].algorithm = "tg.svf/2";
+            const auto made = editor::RecipeStore (model->database()).create (host->document().source().sampleId, "From a later version", r);
+            check (made.ok(), "D-71: (a sample with a filter of a later version)");
+            gatedRecipe = r;
+            gatedId = made ? made->id : 0;
+            open (host->document().source().sampleId, host, gatedId);
+        });
+        until ("the sample of a later version", [this] { return host != nullptr && host->document().virtualSample(); });
+        now ([this]
+        {
+            const auto n = win().standingNotice();
+            check (n.find ("tg.svf/2") != std::string::npos && n.find ("ORIGINAL") != std::string::npos && n.find (host->document().source().fileName) != std::string::npos && n.find ("switched off") == std::string::npos,
+                   "D-71: the notice names the stage and the original, and does not offer a switch that does nothing: " + n);
+            clickSwitch (0);
+            check (question() == nullptr && host->document().controller().recipe() == gatedRecipe && ! host->unsaved(), "D-71: its switch does nothing");
+            check (win().content().audition != 0, "D-71: B, the original, is what is selected");
+            const auto was = host->getBounds();
+            host->setSize (W::dockedMinimumWidth, W::dockedMinimumHeight);
+            snapshot ("fix-later-version-smallest.png");
+            host->setBounds (was);
+            clickPlay();
+        });
+        until ("the original to play", [this] { return host->transportPlaying(); });
+        now ([this] { check (host->transportPlaysOriginal(), "D-71: Play gives the original, not the edit without its filter"); clickStop(); });
     }
+    juce::AlertWindow* question()
+    {
+        auto* a = dynamic_cast<juce::AlertWindow*> (juce::ModalComponentManager::getInstance()->getModalComponent (0));
+        return a != nullptr && a->isCurrentlyModal() ? a : nullptr;
+    }
+    void press (const juce::String& text)
+    {
+        auto* q = question();
+        juce::Button* b = nullptr;
+        if (q != nullptr) for (auto* c : q->getChildren()) if (auto* k = dynamic_cast<juce::Button*> (c); k != nullptr && k->getButtonText() == text) b = k;
+        check (b != nullptr, "(the button " + text.toStdString() + ")");
+        if (b != nullptr) b->triggerClick();
+    }
+    void clickSwitch (int i) { click (win(), { win().effectBounds (i).getRight() - 40, win().effectBounds (i).getCentreY() }); }
     recipe::Recipe gatedRecipe;
     std::int64_t gatedId = 0;
 

@@ -343,6 +343,8 @@ public:
     juce::Rectangle<float> stageBounds (const std::string& number) const;
     juce::Rectangle<float> modeBounds (int mode) const;
     juce::Rectangle<float> effectBounds (int index) const;
+    /** What the tooltip says at a place of the window; empty: nothing. */
+    std::string reasonAt (juce::Point<float>) const;
     /** What "+ Add" offers. The filter and the transient shaper are named and cannot be chosen (Review 10, decision 7). */
     static juce::PopupMenu addEffectMenu();
     juce::Rectangle<float> pitchBoxBounds (int which) const;   // 0 semitones, 1 cents
@@ -475,7 +477,6 @@ private:
     std::string renderRefusal() const;
     std::string regionBars (std::int64_t a, std::int64_t b) const;
     std::int64_t snapToZero (std::int64_t f) const;
-    std::string reasonAt (juce::Point<float>) const;
     enum class Divider { none, left, rack, dock };
     Divider dividerAt (juce::Point<float>) const;
 

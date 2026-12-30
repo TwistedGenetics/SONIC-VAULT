@@ -825,6 +825,8 @@ Applied EditorController::applyCommand (const Command& c)
     return a;
 }
 
+std::string EditorController::warningBefore (const Command&) const { return {}; }
+
 EditorView EditorController::view() const
 {
     const Recipe& r = edit.recipe();

@@ -157,6 +157,9 @@ public:
                       std::string pcmHash = {});
 
     Applied apply (const Command&);
+    /** Review 11, decision 7: what the person must be told BEFORE this command is applied, because its own switch cannot take it back: a filter or a
+        transient shaper that is on is switched off. Empty for everything else. The interface asks with it, and applies the command only after a yes. */
+    std::string warningBefore (const Command&) const;
     EditorView view() const;
     /** Replaces the recipe with another of the same source (a saved version opened again): one undo
         step labelled `label`. The remembered values of switched-off stages are forgotten. */
