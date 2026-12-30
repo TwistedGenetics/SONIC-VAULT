@@ -795,8 +795,7 @@ Applied EditorController::applyCommand (const Command& c)
         if (c.text == "Equaliser") { e.algorithm = dsp::eqMethod; e.params = EqParams { EqPhase::minimum, {} }; }
         else if (c.text == "Stereo width") { e.algorithm = dsp::widthMethod; e.params = StereoWidthParams { 1.0, std::nullopt }; }
         else if (c.text == "Vintage sampler") { e.algorithm = dsp::vintageMethod; e.params = VintageSamplerParams { SamplerMachine::sp1200, 0.0, 1.0 }; }
-        else return refused ("\"" + c.text + "\" cannot be added: renderer " + std::string (render::rendererVersion)
-                             + " implements the equaliser, stereo width and the vintage sampler's measured styles only");
+        else return refused ("\"" + c.text + "\" cannot be added: the editor has controls for the equaliser, stereo width and the vintage sampler's measured styles only");
         return applyEdit (label ("Add " + lower (c.text)), [&] { return edit.addEffect (std::move (e)); });
     }
     static const char* viewOnly[] = { "view-tab", "lanes", "snap", "playhead", "slice-select", "follow", "keys-mode", "note-names" };
