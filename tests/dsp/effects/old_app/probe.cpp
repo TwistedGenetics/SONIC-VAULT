@@ -28,8 +28,8 @@ int main()
         editor::EditorController c (*read.recipe, pcm);
         const auto v = c.view(); const auto heard = c.renderForAudition();
         rendered += r.ok() && ! bypass;
-        std::printf ("; render: %s; editor: preview %s, %zu refusals, render key %s, first row \"%s\" %s", r.ok() ? "renders" : (r.error().code + ": " + r.error().message).c_str(), heard.ok() ? "plays" : "refused",
-                     v.refusals.size(), v.renderKey.empty() ? "none" : "given", v.effects[0].name.c_str(), v.effects[0].unavailable.empty() ? "available" : "unavailable");
+        std::printf ("; render: %s; editor: preview %s, %zu refusals, render key: %s, first row \"%s\" %s", r.ok() ? "renders" : (r.error().code + ": " + r.error().message).c_str(), heard.ok() ? "plays" : "refused",
+                     v.refusals.size(), v.renderKey.rfind ("none", 0) == 0 ? v.renderKey.c_str() : "given", v.effects[0].name.c_str(), v.effects[0].unavailable.empty() ? "available" : "unavailable");
         // the person goes on editing in this app: a gain change; the effect stays in the recipe as it was
         c.apply ({ "gain", 0, 0, "-3" });
         std::printf ("; after a gain edit the effects are %s\n", c.recipe().effects == read.recipe->effects ? "unchanged" : "CHANGED");
