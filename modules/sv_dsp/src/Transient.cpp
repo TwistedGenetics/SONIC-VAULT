@@ -13,10 +13,11 @@ double step (double ms, double sampleRate) { return 1.0 - det::exp (-1000.0 / (m
 /** 0 within 2 dB, 1 from 8 dB. */
 double strength (double dB) { return std::min (1.0, std::max (0.0, dB - 2.0) / 6.0); }
 double flushed (double v) { return v < tiny ? 0.0 : v; }
-constexpr double leastNormal = 0x1p-126;   // of a 32-bit float
+/** Not 0 and subnormal as a 32-bit float (rounded to nearest, ties to even): over 2^-150, and under the point from which a double becomes 2^-126. */
+bool tinyFloat (double v) { const double a = std::abs (v); return a > 0x1p-150 && a < 0x1.fffffep-127; }
 } // namespace
 
-double withoutNewTiny (double source, double result) { return std::abs (result) < leastNormal && std::abs (source) >= leastNormal ? 0.0 : result; }     // addendum 2
+double withoutNewTiny (double source, double result) { return tinyFloat (result) && ! tinyFloat (source) ? 0.0 : result; }
 
 std::int64_t transientLookAhead (double sampleRate) { return (std::int64_t) std::nearbyint (sampleRate / 1000.0); }
 
