@@ -1,0 +1,10 @@
+{
+ "note": "HELD OUT for criterion B5 of tg.slicefit/2. Frozen in PREREGISTRATION.md, used once by judge.py. None of these patterns is in natural.py or in BreakGenerator.h.",
+ "tempos": [124.5, 129.2, 136.6, 143.3, 149.7, 155.4, 162.8, 177.1],
+ "patterns": [
+  ["KhrhSh.hGhKhS.rh", "K.rKShrh.hKhSGrG"],
+  ["KoGhS.hKGKhoS.hG", "KhGoShKh.oKGShSS"],
+  ["TmKmSTmh.mKTSmTh", "KmTmShmK.TKmSTTT"],
+  ["K.K.r.G.S.G.K.hG", "KGK.rGh.SGh.KSSG"]
+ ]
+}
