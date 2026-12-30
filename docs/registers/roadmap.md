@@ -8,17 +8,18 @@ This updates the Phase 0 roadmap ([doc 12](../phase-0/12-development-roadmap.md)
 Behind the plan are processing, time and breaks: no time stretch, no filter, compressor, saturation or transient shaper, no tempo fit, no groove export. The next cycle is proposed for that gap:
 [package D-66](../parallel/package-d66/README.md), reviewed in Review 08 and accepted by the owner (D-67). No approved feature is dropped.
 
-| Package | State, 29 December 2026 |
+| Package | State, 30 December 2026 (Review 09, D-69) |
 |---|---|
-| A Classic Akai style stretch | **built**, in the joint candidate. Two criteria fail (A4 pitch, A6 level): ChatGPT rules |
-| B Break to tempo by slices | **built, held apart, switched off.** The compatibility gate failed on one path; a safe design waits for ChatGPT |
-| D Filter, transient shaper, SV-ENG-018 | SV-ENG-018 **corrected**. Filter and shaper: specifications written, coded only after ChatGPT accepts them |
+| A Classic Akai style stretch | **built**, in the joint candidate, as a character effect. Original A4 (pitch) and A6 (level) stay failed; two new criteria for the character modes are being measured. Owner listens before acceptance |
+| B Break to tempo by slices | **held apart, switched off.** Safe design approved for isolated work, in work; new onset instrument in work |
+| D Filter, transient shaper | both specifications accepted; **being coded** on their own branch, not in the next Mac build |
+| D SV-ENG-018 | **corrected**, Linux; needs a real device |
 | C Break workflow | after A and B |
 | E Transparent stretch | separate research, not started, holds up nothing |
 
-**Next:** ChatGPT's review of [package 09](../parallel/review-09/README.md), then the owner is asked for one Mac build.
+**Next:** the preflight of Review 09 (SV-ENG-049 first), then the owner is asked for one diagnostic Mac build without package B.
 
-All gates: [REQUIREMENTS.md](../parallel/review-08/REQUIREMENTS.md).
+All gates: [Review 09](../parallel/review-09/REQUIREMENTS.md), [Review 08](../parallel/review-08/REQUIREMENTS.md).
 
 ## The cycles before (25 December 2026, D-64)
 
