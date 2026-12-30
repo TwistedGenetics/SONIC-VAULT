@@ -109,3 +109,28 @@ Judged on the product through `renderAudio`, with an independent Python referenc
 2. Is a recipe between 12 and 24 dB rightly refused, instead of limited?
 3. Look-ahead of 1 ms: up to 1 ms of what lies before a hit gets part of its gain. Without it, the first click of a hit escapes Attack -12.
 4. Below 30 Hz a steady tone may be modulated at p = 1. Acceptable and said in the notes, or a longer release?
+
+## 11. Addendum 2 (30 December 2026, after Review 10, decision 5), committed before any code or run of D-70
+
+**The result as it was judged stays.** The separate sounds of addendum 1 forbade every result between 0 and 2^-126. 48 of 672 runs broke that: **FAIL as written**, recorded in D69-D, and `measure.py` goes on printing it as FAIL.
+
+**From now on** T9's source condition is applied to the separate sounds too, and two things are told apart. A value is *tiny* when it is not 0 and under 2^-126 in magnitude (subnormal as a 32-bit float).
+
+| Name | The result is tiny and the source, at the same frame and channel, is | Allowed |
+|---|---|---|
+| passed through | tiny itself, and the result is the same number bit for bit | yes, counted |
+| changed | tiny itself, and the result is another tiny number (the gain was not 0) | yes, counted |
+| **new** | **0, or normal (2^-126 or more)** | **never** |
+
+This is stricter than T9, which asks only from 2^-100 up: Review 10 says "no newly created subnormals from normal inputs". **By arithmetic the definition of section 3 can break it:** a normal source under 2^-124, still under
+the gain of a louder hit, times 10^(-12/20). So section 3's output gets one line, for the reviewer to confirm: *a result that is tiny while its source is 0 or normal becomes 0.* A source value that is tiny itself is never set to 0, and with a gain of 0 dB nothing is touched.
+
+| # | Judged (through `renderAudio`) |
+|---|---|
+| N1 | Separate sounds, all 672 runs: 0 *new*. The other two are counted |
+| N2 | A = S = 0 and bypass, on sounds with tiny source values of both signs and -0: every byte as before |
+| N3 | Made to provoke it: loud hits, and between them values from 2^-130 to 2^-100; A, S = +-12, p = 0, 0.5, 1: 0 *new*, everything finite, and every tiny source value under a gain of 0 dB unchanged |
+| N4 | The same bytes twice, and on several threads at once |
+| N5 | With the processor set to treat tiny numbers as 0 (x86 FTZ and DAZ; ARM FZ): finite, 0 *new*, and different from the normal mode at most where a tiny source value is involved. The app itself never sets that mode (searched in the code) |
+
+N2 to N5 are asked of the filter `tg.svf/1` as well, where its own rule at 2^-100 stands: it gives no tiny result at all, from any source.
