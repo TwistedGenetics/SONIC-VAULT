@@ -20,7 +20,7 @@ std::optional<dsp::AkaiMode> akaiMode (const Time& t)
         case TimeAlgorithm::akaiClassic: return dsp::AkaiMode::classic;
         case TimeAlgorithm::akaiRevised: return dsp::AkaiMode::revised;
         case TimeAlgorithm::akaiHard: return dsp::AkaiMode::hard;
-        case TimeAlgorithm::transparent: case TimeAlgorithm::akaizer: break;
+        case TimeAlgorithm::transparent: case TimeAlgorithm::akaizer: case TimeAlgorithm::slices: break;
     }
     return std::nullopt;
 }
@@ -81,6 +81,8 @@ std::vector<Error> checkTimeStage (const Recipe& r)
         return { { "unsupported_stage", "transparent time stretching (stage 5b) is not implemented in renderer " + version + ": no stretcher has passed its quality test" } };
     if (algorithm == TimeAlgorithm::akaizer)
         return { { "unsupported_stage", "the akaizer time stretch (stage 5b) is not implemented in renderer " + version + ": its licence is not cleared" } };
+    if (algorithm == TimeAlgorithm::slices)                      // recipe 1.1 (ADR-0041): a stage of its own, SliceStage.h, not connected
+        return { { "unsupported_stage", "break to tempo by slices (stage 5b) is not implemented in renderer " + version } };
     if (! r.time.akai || ! r.time.akai->cycleLength)
         out.push_back ({ "akai_cycle_missing", "the Classic Akai style stretch needs time.akai.cycle_length; there is no hidden default" });
     if (r.time.akai && r.time.akai->cycleFreq.value_or (0) != 0)

@@ -71,6 +71,7 @@ const std::map<std::string, const char*>& table()
         { "loop_crossfade_curve_missing", "the loop's crossfade has no curve" },
         { "normalise_target_missing", "the edit normalises without a level" },
         { "loudness_too_short", "the sound is too short for a loudness measurement" },
+        { "slice_recipe_version", "a slice that a marker points to cannot use break to tempo by slices; save it as a new sample" },
         { "recipe_version_off", "break to tempo by slices is not switched on in this version" },
         { "slices_combination", "break to tempo by slices does not work together with another setting of the edit yet" },
         { "slices_none", "there are no slice markers inside the sound" },

@@ -48,6 +48,15 @@ VirtualSampleRecord readVirtual (db::Statement& s)
     return v;
 }
 
+/** Whether a slice marker points to it (ADR-0041). Asked inside the write transaction. */
+bool linkedSlice (db::Database& db, std::int64_t virtualId)
+{
+    if (db.scalarInt ("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'virtual_slices'") == 0) return false;
+    auto s = db.prepare ("SELECT 1 FROM virtual_slices WHERE slice_virtual_id = ?");
+    s.bind (1, virtualId);
+    return s.step();
+}
+
 constexpr const char* virtualColumns = "id, uuid, source_sample_id, recipe_id, name, variation_of_id, created_at, updated_at";
 
 } // namespace
@@ -122,6 +131,7 @@ Result<RecipeVersion> RecipeStore::save (std::int64_t virtualId, const recipe::R
         db::Transaction tx (db);
         auto current = virtualSample (virtualId);
         if (! current) return current.error();
+        if (r.schemaVersion != recipe::currentSchemaVersion && linkedSlice (db, virtualId)) return Error { "slice_recipe_version", db::sliceLinkRefused };
         auto recipeId = put (r);
         if (! recipeId) return recipeId.error();
         auto last = db.prepare ("SELECT seq, recipe_id, saved_at, coalesce(note, '') FROM virtual_recipe_history WHERE virtual_id = ? ORDER BY seq DESC LIMIT 1");

@@ -1,0 +1,377 @@
+// Review 09 section 3 (ADR-0041): no slice marker may point to a sample whose current recipe is of schema 1.1, or one that this version cannot
+// read. Every path that writes a recipe version or a link is tried here, with the switch for 1.1 on, in temporary libraries only. The inventory of
+// the paths is in docs/research/editor/D69-B.md. The invariant is read with plain SQL, not with the code under test.
+#include "OrgSupport.h"
+#include "sv/core/Json.h"
+#include "sv/editor/RecipeStore.h"
+#include "sv/recipe/RecipeIO.h"
+#include "sv/virtual/Backup.h"
+#include "sv/virtual/Collection.h"
+#include "sv/virtual/Organiser.h"
+#include "sv/virtual/RecipeStoreAdapters.h"
+#include "sv/virtual/Slices.h"
+#include "sv/virtual/VirtualSamples.h"
+#include <catch2/catch_test_macros.hpp>
+#include <atomic>
+#include <thread>
+
+using namespace sv::virt;
+using sv::editor::RecipeStore;
+using sv::recipe::Recipe;
+using sv::recipe::SliceTail;
+
+namespace {
+
+const WriteGuard noGuard {};
+std::string text (std::int64_t v) { return std::to_string (v); }
+
+/** RecipeStoreSlices with 1.1 allowed: the app once the switch is on. */
+struct Slices11 final : SliceRecipeStore
+{
+    Result<std::int64_t> createSlice (sv::db::Database& db, std::int64_t source, const std::string& name, const Recipe& r, std::int64_t sliced) override
+    { auto v = RecipeStore (db, true).create (source, name, r, sliced); if (! v) return v.error(); return v->id; }
+    Result<void> saveVersion (sv::db::Database& db, std::int64_t id, const Recipe& r, const std::string& note) override
+    { auto v = RecipeStore (db, true).save (id, r, note); if (! v) return v.error(); return {}; }
+};
+
+/** All rows of the tables a slice write can touch, the undo history included. */
+std::string dump (sv::db::Database& db)
+{
+    std::string out;
+    for (const char* table : { "recipes", "virtual_samples", "virtual_recipe_history", "virtual_slices", "collection_nodes", "collection_items", "command_journal", "sample_files" })
+    {
+        std::string sql = "SELECT ";
+        { auto st = db.prepare (std::string ("SELECT group_concat('quote(\"' || name || '\")', ' || ''|'' || ') FROM pragma_table_info('") + table + "')"); st.step(); sql += st.text (0); }
+        auto st = db.prepare (sql + " FROM \"" + table + "\" ORDER BY 1");
+        out += std::string ("== ") + table + "\n";
+        while (st.step()) out += st.text (0) + "\n";
+    }
+    return out;
+}
+
+/** Markers that point to a sample whose current recipe is not a 1.0 recipe that reads. */
+std::int64_t violations (sv::db::Database& db)
+{
+    auto st = db.prepare ("SELECT r.schema_version, r.json FROM virtual_slices s JOIN virtual_samples v ON v.id = s.slice_virtual_id JOIN recipes r ON r.id = v.recipe_id");
+    std::int64_t n = 0;
+    while (st.step())
+    {
+        const auto r = sv::recipe::parse (st.text (1));
+        if (st.text (0) != "1.0.0" || ! r.ok() || r.recipe->schemaVersion != "1.0.0") ++n;
+    }
+    return n;
+}
+
+struct Library
+{
+    svtest::TempDir dir;
+    std::filesystem::path file = dir.path / "library.sqlite";
+    std::unique_ptr<sv::db::Database> db;
+    std::int64_t source = 0, sliced = 0;
+    std::vector<std::int64_t> slices;
+    std::int64_t fitted = 0;             // an edit of schema 1.1 that no marker points to
+    Recipe base;
+    Slices11 store;
+
+    Library()
+    {
+        db = sv::db::openLibraryDatabase (file);
+        svault::generateRows (*db, 20, 7);
+        source = db->scalarInt ("SELECT min(id) FROM sample_files");
+        base = sv::recipe::makeNeutral ({ db->scalarText ("SELECT uuid FROM sample_files WHERE id = " + text (source)), "xxh3-128:0123456789abcdef0123456789abcdef", 44100, 2, 88200 });
+        auto v = RecipeStore (*db, true).create (source, "Amen Break", base);
+        ORG_REQUIRE_OK (v);
+        sliced = v->id;
+        Organiser o (*db);
+        std::vector<SliceMarker> marks (3); marks[1].startFrame = 22050; marks[2].startFrame = 55125;
+        ORG_REQUIRE_OK (saveSliceMarkers (o, noGuard, sliced, marks));
+        auto made = makeSlices (o, noGuard, store, sliced, { part (0), part (1), part (2) });
+        ORG_REQUIRE_OK (made);
+        slices = made->created;
+        auto f = RecipeStore (*db, true).create (source, "Amen at 140", fit (base));
+        ORG_REQUIRE_OK (f);
+        fitted = f->id;
+        REQUIRE (violations (*db) == 0);
+    }
+    Recipe part (int i) const { auto r = base; const std::int64_t at[] = { 0, 22050, 55125, 88200 }; r.region.startFrame = at[i]; r.region.endFrame = at[i + 1]; return r; }
+    static Recipe fit (Recipe r) { const auto a = r.region.startFrame, b = r.region.endFrame; sv::recipe::setSlices (r, { a, (a + b) / 2 }, 170, 140, SliceTail::gap); return r; }
+    std::int64_t stored (const Recipe& r) { auto id = RecipeStore (*db, true).put (r); ORG_REQUIRE_OK (id); return *id; }
+    /** Rows as another program would have left them: written without this version's protection. */
+    void asAnotherProgram (const std::string& sql)
+    {
+        auto raw = sv::db::Database::open (file);
+        std::vector<std::string> guards;
+        { auto st = raw->prepare ("SELECT name FROM sqlite_temp_master WHERE type = 'trigger'"); while (st.step()) guards.push_back (st.text (0)); }
+        for (auto& g : guards) raw->exec ("DROP TRIGGER temp." + g);
+        raw->exec (sql);
+    }
+    /** A recipe row of a later version, or damaged: `from`'s text with one member more. */
+    std::int64_t foreignRecipe (const Recipe& from, const std::string& version)
+    {
+        auto json = sv::recipe::canonicalJson (from);
+        json.replace (json.find ("\"1.0.0\""), 7, "\"" + version + "\"");
+        json.replace (json.find ("\"time\":{"), 8, "\"time\":{\"of_a_later_version\":1,");
+        db->prepare ("INSERT INTO recipes (hash, schema_version, render_version, json, created_at) VALUES (randomblob(32), ?1, '9.0.0', ?2, 'now')").bind (1, version).bind (2, json).exec();
+        return db->lastInsertId();
+    }
+};
+
+/** The call is refused with a reason, and no row of any table is different. */
+template <typename Fn> void refusedWithoutChange (sv::db::Database& db, Fn&& fn)
+{
+    const auto was = dump (db);
+    const auto r = fn();
+    INFO (orgtest::why (r));
+    CHECK_FALSE (r.ok());
+    if (! r.ok()) CHECK_FALSE (r.error().message.empty());
+    CHECK (dump (db) == was);
+    CHECK (violations (db) == 0);
+    CHECK_FALSE (db.inTransaction());
+}
+
+} // namespace
+
+TEST_CASE ("Slice links: a linked slice never gets a 1.1 recipe, by Save, by an earlier version or in Recently deleted", "[organisation][slices][links]")
+{
+    Library l;
+    RecipeStore store (*l.db, true);
+    refusedWithoutChange (*l.db, [&] { return store.save (l.slices[1], Library::fit (l.part (1))); });
+    // the same recipe on a sample of its own: Save as New Sample. No marker and no current version changes
+    const auto current = l.db->scalarText ("SELECT group_concat(id || ':' || recipe_id) FROM (SELECT id, recipe_id FROM virtual_samples ORDER BY id)");
+    const auto markers = l.db->scalarText ("SELECT group_concat(start_frame || ':' || slice_virtual_id) FROM virtual_slices");
+    auto fresh = store.create (l.source, "Amen Break S02 at 140", Library::fit (l.part (1)));
+    ORG_REQUIRE_OK (fresh);
+    CHECK (l.db->scalarText ("SELECT group_concat(id || ':' || recipe_id) FROM (SELECT id, recipe_id FROM virtual_samples WHERE id <> " + text (fresh->id) + " ORDER BY id)") == current);
+    CHECK (l.db->scalarText ("SELECT group_concat(start_frame || ':' || slice_virtual_id) FROM virtual_slices") == markers);
+    CHECK (l.db->scalarInt ("SELECT count(*) FROM virtual_slices WHERE slice_virtual_id = " + text (fresh->id)) == 0);
+    CHECK (*store.recipe (fresh->recipeId) == Library::fit (l.part (1)));
+    ORG_REQUIRE_OK (store.save (fresh->id, Library::fit (l.part (2))));          // and it can go on in 1.1
+
+    // a 1.1 version in a linked slice's list (another program's) cannot be made the current one
+    const auto later = l.stored (Library::fit (l.part (0)));
+    l.db->prepare ("INSERT INTO virtual_recipe_history (virtual_id, seq, recipe_id, saved_at) VALUES (?1, 7, ?2, 'now')").bind (1, l.slices[0]).bind (2, later).exec();
+    const auto version = store.recipe (later);
+    ORG_REQUIRE_OK (version);
+    refusedWithoutChange (*l.db, [&] { return store.save (l.slices[0], *version, "an earlier version"); });
+    // in Recently deleted the marker still points to it
+    Organiser o (*l.db);
+    ORG_REQUIRE_OK (moveVirtualSamplesToRecentlyDeleted (o, noGuard, { l.slices[1] }));
+    refusedWithoutChange (*l.db, [&] { return store.save (l.slices[1], Library::fit (l.part (1))); });
+    ORG_REQUIRE_OK (putBackVirtualSamples (o, noGuard, { l.slices[1] }));
+    ORG_REQUIRE_OK (store.save (l.slices[1], [&] { auto r = l.part (1); r.level.gainDb = -3; return r; }()));      // 1.0 as before
+    CHECK (violations (*l.db) == 0);
+    // a linked sample whose recipe row comes later (as in Redo) is checked when the row comes
+    try
+    {
+        sv::db::Transaction t (*l.db);
+        l.db->exec ("PRAGMA defer_foreign_keys = ON");
+        l.db->exec ("UPDATE virtual_samples SET recipe_id = 5000 WHERE id = " + text (l.slices[2]));
+        l.db->exec ("INSERT INTO recipes SELECT 5000, randomblob(32), schema_version, render_version, json, created_at FROM recipes WHERE id = " + text (later));
+        t.commit();
+        FAIL_CHECK ("the recipe was put under a linked slice");
+    }
+    catch (const sv::db::Error&) {}
+    CHECK (violations (*l.db) == 0);
+}
+
+TEST_CASE ("Slice links: Make slices and new slice versions never store 1.1, and never go over a slice that is not 1.0", "[organisation][slices][links]")
+{
+    Library l;
+    Organiser o (*l.db);
+    auto other = RecipeStore (*l.db, true).create (l.source, "Second", l.base);
+    ORG_REQUIRE_OK (other);
+    std::vector<SliceMarker> marks (3); marks[1].startFrame = 22050; marks[2].startFrame = 55125;
+    ORG_REQUIRE_OK (saveSliceMarkers (o, noGuard, other->id, marks));
+    refusedWithoutChange (*l.db, [&] { return makeSlices (o, noGuard, l.store, other->id, { l.part (0), Library::fit (l.part (1)), l.part (2) }); });
+    refusedWithoutChange (*l.db, [&] { return saveSliceVersions (o, noGuard, l.store, l.sliced, { { 22050, Library::fit (l.part (1)) } }); });
+    {   // one of two is 1.1: neither is stored
+        auto good = l.part (0); good.level.gainDb = -1;
+        refusedWithoutChange (*l.db, [&] { return saveSliceVersions (o, noGuard, l.store, l.sliced, { { 0, good }, { 55125, Library::fit (l.part (2)) } }); });
+    }
+    const auto good = [&] { auto r = l.part (1); r.level.gainDb = -2; return r; }();
+    for (const bool readable : { true, false })
+    {   // another program left the slice at 1.1, or at a recipe that this version cannot read: it stays as it is
+        const auto foreign = readable ? l.stored (Library::fit (l.part (1))) : l.foreignRecipe (l.part (1), "1.9.0");
+        const auto was = l.db->scalarInt ("SELECT recipe_id FROM virtual_samples WHERE id = " + text (l.slices[1]));
+        l.asAnotherProgram ("UPDATE virtual_samples SET recipe_id = " + text (foreign) + " WHERE id = " + text (l.slices[1]));
+        const auto now = dump (*l.db);
+        CHECK_FALSE (saveSliceVersions (o, noGuard, l.store, l.sliced, { { 22050, good } }).ok());
+        auto next = *sliceMarkers (*l.db, l.sliced);
+        ORG_REQUIRE_OK (saveSliceMarkers (o, noGuard, l.sliced, next));                      // nothing changed: nothing written, nothing refused
+        CHECK (dump (*l.db) == now);
+        SliceMarker more; more.startFrame = 70000; next.push_back (more);
+        CHECK_FALSE (saveSliceMarkers (o, noGuard, l.sliced, next).ok());                    // the library is not as it may be: it is not written on
+        CHECK (dump (*l.db) == now);
+        l.asAnotherProgram ("UPDATE virtual_samples SET recipe_id = " + text (was) + " WHERE id = " + text (l.slices[1]));
+    }
+    ORG_REQUIRE_OK (saveSliceVersions (o, noGuard, l.store, l.sliced, { { 22050, good } }));
+    CHECK (violations (*l.db) == 0);
+}
+
+TEST_CASE ("Slice links: plain SQL on any connection of the app is refused too", "[organisation][slices][links]")
+{
+    Library l;
+    const auto r11 = l.stored (Library::fit (l.part (1))), later = l.foreignRecipe (l.part (1), "1.9.0");
+    const auto s = text (l.slices[1]), at = " WHERE slice_virtual_id = " + s;
+    auto second = sv::db::Database::open (l.file);          // as the workers open it
+    for (auto* db : { l.db.get(), second.get() })
+        for (const auto& sql : { "UPDATE virtual_samples SET recipe_id = " + text (r11) + " WHERE id = " + s,
+                                 "UPDATE virtual_samples SET recipe_id = " + text (later) + " WHERE id = " + s,
+                                 "UPDATE virtual_slices SET slice_virtual_id = " + text (l.fitted) + at,
+                                 "INSERT INTO virtual_slices (virtual_id, seq, start_frame, detector, slice_virtual_id, created_at) VALUES (" + text (l.sliced) + ", 9, 9, 'user', " + text (l.fitted) + ", 'now')",
+                                 "INSERT INTO virtual_slices (virtual_id, seq, start_frame, detector, slice_virtual_id, created_at) VALUES (" + text (l.sliced) + ", 9, 9, 'user', 99999, 'now')",
+                                 "INSERT OR REPLACE INTO recipes SELECT id, hash, '1.1.0', render_version, json, created_at FROM recipes WHERE id = (SELECT recipe_id FROM virtual_samples WHERE id = " + s + ")",
+                                 "UPDATE OR REPLACE virtual_samples SET id = " + s + " WHERE id = " + text (l.fitted),
+                                 "INSERT OR REPLACE INTO virtual_samples SELECT " + s + ", uuid || 'x', source_sample_id, " + text (r11) + ", name, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL, created_at, updated_at, NULL"
+                                 " FROM virtual_samples WHERE id = " + s })
+        {
+            INFO (sql);
+            const auto was = dump (*l.db);
+            bool refused = false;
+            try { sv::db::Transaction t (*db); db->exec (sql); if (violations (*db) > 0) FAIL_CHECK ("the link was made"); t.commit(); }
+            catch (const sv::db::Error&) { refused = true; }
+            CHECK ((refused || violations (*l.db) == 0));
+            CHECK (violations (*l.db) == 0);
+            if (refused) CHECK (dump (*l.db) == was);
+        }
+}
+
+TEST_CASE ("Slice links: Undo, Redo, copies, folders, backups and imports keep the rule", "[organisation][slices][links]")
+{
+    Library l;
+    Organiser o (*l.db);
+    RecipeStoreCopier copier; o.setVirtualSampleCopier (&copier);
+    {   // a new 1.0 version, its marker staying where it is: Redo sets the recipe before its row is there again
+        auto louder = l.part (1); louder.level.gainDb = -4;
+        ORG_REQUIRE_OK (saveSliceVersions (o, noGuard, l.store, l.sliced, { { 22050, louder } }));
+    }
+    const auto slice = l.slices[1], r10 = l.db->scalarInt ("SELECT recipe_id FROM virtual_samples WHERE id = " + text (slice));
+    const auto r11 = l.stored (Library::fit (l.part (1))), later = l.foreignRecipe (l.part (1), "1.9.0"), damaged = l.foreignRecipe (l.part (1), "1.0.0");
+    const auto was = dump (*l.db);
+    // every step of the slices, all the way back and forth
+    int n = 0; while (o.canUndo()) { ORG_REQUIRE_OK (o.undo()); ++n; CHECK (violations (*l.db) == 0); }
+    while (o.canRedo()) { ORG_REQUIRE_OK (o.redo()); --n; CHECK (violations (*l.db) == 0); }
+    CHECK (n == 0);
+    CHECK (dump (*l.db) == was);
+
+    // steps in the history that another program wrote: each would put a recipe that is not 1.0 on a linked slice, or a link on a 1.1 edit
+    auto image = [&] (const std::string& table, std::int64_t id) { return *readRow (*l.db, table, id); };
+    auto with = [] (RowImage row, const std::string& column, std::int64_t v) { for (auto& [k, c] : row) if (k == column) { c = {}; c.type = Cell::Type::integer; c.i = v; } return row; };
+    RowReader reader (*l.db);
+    std::vector<ChangeSet> steps;
+    for (const auto bad : { r11, later, damaged })
+    {
+        ChangeSet cs; cs.label = "another recipe";
+        cs.rows.push_back ({ "virtual_samples", slice, with (image ("virtual_samples", slice), "recipe_id", bad), image ("virtual_samples", slice) });
+        steps.push_back (cs);
+    }
+    {
+        ChangeSet cs; cs.label = "another link";
+        GroupChange g { "virtual_slices", l.sliced, reader.readGroup ("virtual_slices", l.sliced), reader.readGroup ("virtual_slices", l.sliced) };
+        g.before[1] = with (g.before[1], "slice_virtual_id", l.fitted);
+        cs.groups.push_back (g);
+        steps.push_back (cs);
+    }
+    for (const auto& cs : steps)
+    {
+        INFO (cs.label);
+        refusedWithoutChange (*l.db, [&] { return apply (*l.db, cs, Direction::revert); });
+        ChangeSet turned = cs;                                      // as Redo
+        for (auto& r : turned.rows) std::swap (r.before, r.after);
+        for (auto& g : turned.groups) std::swap (g.before, g.after);
+        refusedWithoutChange (*l.db, [&] { return apply (*l.db, turned, Direction::reapply); });
+        l.db->prepare ("INSERT INTO command_journal (session_uuid, command, payload_json, inverse_json, at, undone) VALUES ('x', 'organisation.change', ?1, '{}', 'now', 0)").bind (1, sv::json::write (cs.toJson())).exec();
+        Organiser again (*l.db);
+        refusedWithoutChange (*l.db, [&] { return again.undo(); });
+        l.db->exec ("DELETE FROM command_journal WHERE id = (SELECT max(id) FROM command_journal)");
+    }
+    CHECK (l.db->scalarInt ("SELECT recipe_id FROM virtual_samples WHERE id = " + text (slice)) == r10);
+
+    // copies have no marker; what they are copied from keeps its own
+    const auto links = l.db->scalarText ("SELECT group_concat(virtual_id || ':' || start_frame || ':' || slice_virtual_id) FROM virtual_slices");
+    NewNode nn; nn.name = "Chops";
+    const auto folder = o.create (nn);
+    ORG_REQUIRE_OK (folder);
+    const auto ref = [] (std::int64_t id) { return ItemRef { ItemRef::Kind::virtualSample, id }; };
+    ORG_REQUIRE_OK (o.addItems (*folder, { ref (l.sliced), ref (slice) }));
+    ORG_REQUIRE_OK (o.duplicate (*folder));
+    auto copy = copier.independentCopy (*l.db, slice);
+    ORG_REQUIRE_OK (copy);
+    ORG_REQUIRE_OK (RecipeStore (*l.db, true).save (*copy, Library::fit (l.part (1))));
+    CHECK (l.db->scalarText ("SELECT group_concat(virtual_id || ':' || start_frame || ':' || slice_virtual_id) FROM virtual_slices") == links);
+    CHECK (violations (*l.db) == 0);
+
+    // organisation backup and a collection: out, the folder deleted, in again
+    ORG_REQUIRE_OK (o.addItems (*folder, { ref (l.fitted), ref (*copy) }));
+    ORG_REQUIRE_OK (writeBackupFile (o, l.dir.path / "organisation.json", {}));
+    auto bytes = exportCollection (o, *folder, {});
+    ORG_REQUIRE_OK (bytes);
+    ORG_REQUIRE_OK (o.remove (*folder));
+    CHECK (violations (*l.db) == 0);
+    auto backup = readBackupFile (l.dir.path / "organisation.json");
+    ORG_REQUIRE_OK (backup);
+    auto plan = planRestore (o, *backup);
+    ORG_REQUIRE_OK (plan);
+    RestoreOptions ro; ro.mode = RestoreMode::replace; ro.confirmReplace = true; ro.safetyBackup = l.dir.path / "safety.json"; ro.iconFolder = l.dir.path;
+    ORG_REQUIRE_OK (restore (o, *plan, ro));
+    auto read = readCollection (*bytes);
+    ORG_REQUIRE_OK (read);
+    auto in = planCollectionImport (o, *read);
+    ORG_REQUIRE_OK (in);
+    CollectionImportOptions io; io.iconFolder = l.dir.path;
+    ORG_REQUIRE_OK (importCollection (o, *in, io));
+    CHECK (violations (*l.db) == 0);
+    CHECK (l.db->scalarText ("SELECT group_concat(virtual_id || ':' || start_frame || ':' || slice_virtual_id) FROM virtual_slices") == links);
+    CHECK (l.db->scalarInt ("SELECT recipe_id FROM virtual_samples WHERE id = " + text (slice)) == r10);
+
+    // a backup of the whole database, opened again, has the same protection
+    l.db->backupTo (l.dir.path / "copy" / "library.sqlite");
+    auto restored = sv::db::openLibraryDatabase (l.dir.path / "copy" / "library.sqlite");
+    refusedWithoutChange (*restored, [&] { return RecipeStore (*restored, true).save (slice, Library::fit (l.part (1))); });
+}
+
+TEST_CASE ("Slice links: a slice whose marker is gone for good may become 1.1, and no Undo brings the link back", "[organisation][slices][links]")
+{
+    Library l;
+    Organiser o (*l.db);
+    RecipeStore store (*l.db, true);
+    ORG_REQUIRE_OK (moveVirtualSamplesToRecentlyDeleted (o, noGuard, { l.sliced }));
+    refusedWithoutChange (*l.db, [&] { return store.save (l.slices[0], Library::fit (l.part (0))); });     // Put Back would bring the marker back
+    ORG_REQUIRE_OK (deleteVirtualSamplesNow (o, noGuard, { l.sliced }));
+    CHECK (l.db->scalarInt ("SELECT count(*) FROM virtual_slices") == 0);
+    ORG_REQUIRE_OK (store.save (l.slices[0], Library::fit (l.part (0))));
+    while (o.canUndo()) if (! o.undo().ok()) break;
+    CHECK (violations (*l.db) == 0);
+    while (o.canRedo()) if (! o.redo().ok()) break;
+    CHECK (violations (*l.db) == 0);
+}
+
+TEST_CASE ("Slice links: two connections at once, one links and one saves 1.1; never both", "[organisation][slices][links]")
+{
+    Library l;
+    std::atomic<int> linked { 0 }, saved { 0 };
+    for (int round = 0; round < 40; ++round)
+    {
+        auto v = RecipeStore (*l.db, true).create (l.source, "Free " + text (round), l.part (1));
+        ORG_REQUIRE_OK (v);
+        l.db->prepare ("UPDATE virtual_slices SET slice_virtual_id = NULL WHERE virtual_id = ?1 AND seq = 1").bind (1, l.sliced).exec();
+        std::atomic<int> ready { 0 };
+        const auto together = [&] { ++ready; while (ready < 2) std::this_thread::yield(); };
+        std::thread a ([&]
+        {
+            auto db = sv::db::Database::open (l.file);
+            together();
+            try { sv::db::Transaction t (*db); db->prepare ("UPDATE virtual_slices SET slice_virtual_id = ?1 WHERE virtual_id = ?2 AND seq = 1").bind (1, v->id).bind (2, l.sliced).exec(); t.commit(); ++linked; }
+            catch (const sv::db::Error&) {}
+        });
+        std::thread b ([&]
+        {
+            auto db = sv::db::Database::open (l.file);
+            together();
+            if (RecipeStore (*db, true).save (v->id, Library::fit (l.part (1))).ok()) ++saved;
+        });
+        a.join(); b.join();
+        CHECK (violations (*l.db) == 0);
+    }
+    CHECK (linked + saved == 40);        // exactly one of the two, every time
+}

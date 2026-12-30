@@ -12,6 +12,7 @@ if(TARGET sv_virtual)
     ${CMAKE_CURRENT_LIST_DIR}/organisation/test_audio_safety.cpp
     ${CMAKE_CURRENT_LIST_DIR}/organisation/test_worker.cpp
     ${CMAKE_CURRENT_LIST_DIR}/organisation/test_slices.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/organisation/test_slice_links.cpp
     ${CMAKE_CURRENT_LIST_DIR}/organisation/test_virtual_edits.cpp
     ${CMAKE_CURRENT_LIST_DIR}/organisation/test_backup_acceptance.cpp
     ${CMAKE_CURRENT_LIST_DIR}/organisation/test_sorted_view.cpp

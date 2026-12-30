@@ -297,22 +297,22 @@
     stored length of "Plain then Akai" is 2000 ms, it is 2429 ms
 === export: exit 0
     export Kick plain                          done     renders 0
-    export Amen Classic 140                    done     renders 0
-    export Think Revised longer                done     renders 0
-    export Reese Hard shorter                  done     renders 0
+    export Amen Classic 140                    REFUSED  1 failed, last: unsupported_stage time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export Think Revised longer                REFUSED  1 failed, last: unsupported_stage time stretching (stage 5b) is not implemented in renderer 0.3.0; fade_out.frames (120000) is longer than the output (88200 frames)
+    export Reese Hard shorter                  REFUSED  1 failed, last: unsupported_stage time stretching (stage 5b) is not implemented in renderer 0.3.0
     export Akai then plain                     done     renders 0
-    export Plain then Akai                     done     renders 0
+    export Plain then Akai                     REFUSED  1 failed, last: unsupported_stage time stretching (stage 5b) is not implemented in renderer 0.3.0
     export Funky chopped                       done     renders 0
     export Funky chopped S01                   done     renders 0
-    export Funky chopped S02                   done     renders 0
+    export Funky chopped S02                   REFUSED  1 failed, last: unsupported_stage time stretching (stage 5b) is not implemented in renderer 0.3.0
     export Funky chopped S03                   done     renders 0
-    export Amen chopped                        done     renders 0
-    export Amen chopped S01                    done     renders 0
-    export Amen chopped S02                    done     renders 0
-    export Amen chopped S03                    done     renders 0
-    export Reese to chop                       done     renders 0
-    export all edits together                  done     renders 0
-    written: Akai then plain/Akai then plain.wav e9b1a2278d25, Funky chopped/Funky chopped.wav 5da41ed837ee, Funky chopped S01/Funky chopped S01.wav 74da686cc213, Funky chopped S03/Funky chopped S03.wav a14955e925f9, Kick plain/Kick plain.wav 3f7c6c393e51, all edits together/Akai then plain.wav e9b1a2278d25, all edits together/Funky chopped S01.wav 74da686cc213, all edits together/Funky chopped S03.wav a14955e925f9, all edits together/Funky chopped.wav 5da41ed837ee, all edits together/Kick plain.wav 3f7c6c393e51
+    export Amen chopped                        REFUSED  1 failed, last: unsupported_stage time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export Amen chopped S01                    REFUSED  1 failed, last: unsupported_stage time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export Amen chopped S02                    REFUSED  1 failed, last: unsupported_stage time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export Amen chopped S03                    REFUSED  1 failed, last: unsupported_stage time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export Reese to chop                       REFUSED  1 failed, last: unsupported_stage time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export all edits together                  REFUSED  10 failed, last: unsupported_stage time stretching (stage 5b) is not implemented in renderer 0.3.0
+    written: Akai then plain/Akai then plain.wav da5d1e1bdc5c, Funky chopped/Funky chopped.wav 37ff61edfa31, Funky chopped S01/Funky chopped S01.wav 52047ebf2a8f, Funky chopped S03/Funky chopped S03.wav 6da2aa84dfca, Kick plain/Kick plain.wav 447e7249b6ef, all edits together/Akai then plain.wav da5d1e1bdc5c, all edits together/Funky chopped S01.wav 52047ebf2a8f, all edits together/Funky chopped S03.wav 6da2aa84dfca, all edits together/Funky chopped.wav 37ff61edfa31, all edits together/Kick plain.wav 447e7249b6ef
 === collection: exit 0
     collection out and in                      done     13 items
 === backup: exit 0

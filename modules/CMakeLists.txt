@@ -24,7 +24,7 @@ target_include_directories(sv_contracts INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/s
 target_link_libraries(sv_contracts INTERFACE sv_core)
 
 sv_module(sv_db
-  SOURCES sv_db/src/Database.cpp sv_db/src/Migrations.cpp
+  SOURCES sv_db/src/Database.cpp sv_db/src/Migrations.cpp sv_db/src/SliceLinks.cpp
   DEPS sv_core
   PRIVATE_DEPS sv_tp_sqlite)
 sv_embed_files(sv_db schema

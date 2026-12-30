@@ -130,6 +130,9 @@ std::string sliceName (db::Database& db, std::int64_t id)
 void writeMarkers (db::Database& db, std::int64_t virtualId, const std::vector<Stored>& previous, const std::vector<SliceMarker>& next,
                    const std::map<std::int64_t, std::string>& createdOverride = {})
 {
+    const auto same = [] (const Stored& a, const SliceMarker& b) { return a.m.startFrame == b.startFrame && a.m.detector == b.detector && a.m.sensitivity == b.sensitivity
+                                                                          && a.m.strength == b.strength && a.m.sliceVirtualId == b.sliceVirtualId; };
+    if (createdOverride.empty() && std::equal (previous.begin(), previous.end(), next.begin(), next.end(), same)) return;      // nothing to write
     std::map<std::int64_t, std::string> created;
     for (auto& p : previous) created[p.m.startFrame] = p.createdAt;
     for (auto& [frame, at] : createdOverride) created[frame] = at;
@@ -162,6 +165,13 @@ bool storedRecipeIs (db::Database& db, std::int64_t recipeId, const recipe::Reci
     if (! st.step()) return false;
     const auto stored = st.blob (0);
     return stored.size() == hash.size() && std::equal (hash.begin(), hash.end(), stored.begin());
+}
+
+/** Review 09 section 3: only recipes of schema 1.0 go on a slice that a marker points to. */
+std::optional<Error> notForASlice (const recipe::Recipe& r)
+{
+    if (r.schemaVersion == recipe::currentSchemaVersion && ! recipe::usesSchema11 (r)) return std::nullopt;
+    return Error { "slice_recipe_version", db::sliceLinkRefused };
 }
 
 Error storeMisbehaved (const std::string& what) { return fail (errc::conflict, "The recipe store " + what + "; nothing was changed."); }
@@ -321,6 +331,8 @@ Result<MadeSlices> makeSlices (Organiser& organiser, const WriteGuard& guard, Sl
     if (! sliced) return sliced.error();
     std::map<std::int64_t, const recipe::Recipe*> byStart;
     for (auto& r : sliceRecipes)
+        if (auto no = notForASlice (r)) return *no;
+    for (auto& r : sliceRecipes)
         if (! byStart.emplace (r.region.startFrame, &r).second)
             return fail (errc::invalidArgument, "Two slice recipes start at frame " + std::to_string (r.region.startFrame) + ".");
     auto& db = organiser.database();
@@ -404,6 +416,7 @@ Result<void> saveSliceVersions (Organiser& organiser, const WriteGuard& guard, S
     std::set<std::int64_t> seen;
     for (auto& v : versions)
     {
+        if (auto no = notForASlice (v.recipe)) return *no;
         if (! seen.insert (v.markerFrame).second)
             return fail (errc::invalidArgument, "The slice marker at frame " + std::to_string (v.markerFrame) + " is given twice.");
         if (v.recipe.region.startFrame < 0) return fail (errc::invalidArgument, "A slice marker cannot be at a negative frame.");
@@ -454,6 +467,7 @@ Result<void> saveSliceVersions (Organiser& organiser, const WriteGuard& guard, S
         for (auto& v : versions)
         {
             const std::int64_t slice = *previous[at.at (v.markerFrame)].m.sliceVirtualId;
+            if (auto now = linkedRecipeReads (db, slice); ! now) return now.error();       // a later app's edit of the slice is not saved over
             rec.touch ("virtual_samples", slice);
             rec.touchGroup (historyTable, slice);
             const auto rowBefore = reader.read ("virtual_samples", slice);

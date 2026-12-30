@@ -152,6 +152,7 @@ std::unique_ptr<Database> Database::open (const std::filesystem::path& f, Mode m
     sqlite3_extended_result_codes (d->db, 1);
     applyPragmas (*d, mode == Mode::readOnly);
     sqlite3_busy_handler (d->db, backgroundBusyHandler, nullptr);   // round 6: replaces busy_timeout's back-off
+    if (mode == Mode::readWrite) guardSliceLinks (*d);              // every connection that can write (Review 09 section 3)
     return d;
 }
 

@@ -16,6 +16,9 @@
 #include "sv/virtual/RecipeStoreAdapters.h"
 #include "sv/virtual/Slices.h"
 #include "sv/virtual/VirtualSamples.h"
+#if __has_include("sv/render/SliceStage.h")
+#include "sv/render/SliceStage.h"
+#endif
 #if __has_include("sv/editor/SaveAndAdd.h")
 #include "sv/editor/SaveAndAdd.h"
 #endif
@@ -91,5 +94,74 @@ Opened open (db::Database& db, std::int64_t source, std::optional<std::int64_t> 
     return { std::move (*d), {} };
 }
 std::int64_t sourceOf (db::Database& db, std::int64_t edit) { return db.scalarInt ("SELECT source_sample_id FROM virtual_samples WHERE id = " + std::to_string (edit)); }
+
+/** The markers as EditorHost::loadSlices() puts them in the session. */
+[[maybe_unused]] void loadSlices (db::Database& db, editor::EditorDocument& d, std::int64_t id)
+{
+    const auto stored = must (virt::sliceMarkers (db, id), "markers");
+    auto& s = d.controller().session();
+    std::vector<editor::SliceMarker> inner;
+    std::vector<std::optional<std::int64_t>> ids { std::nullopt };
+    for (const auto& m : stored)
+    {
+        if (m.startFrame == s.recipe().region.startFrame) ids[0] = m.sliceVirtualId;
+        else { inner.push_back ({ m.startFrame, m.detector, m.sensitivity, m.strength, m.sliceVirtualId }); ids.push_back (m.sliceVirtualId); }
+    }
+    if (! s.loadSliceMarkers (inner).ok()) throw std::runtime_error ("markers refused");
+    s.setSliceIds (ids);
+}
+
+/** EditorHost::movedSlices() of both fallback builds, word for word where it decides. */
+[[maybe_unused]] std::vector<virt::SliceVersion> movedSlices (db::Database& db, editor::EditorDocument& d, std::int64_t id)
+{
+    const auto stored = must (virt::sliceMarkers (db, id), "markers");
+    const auto ids = d.controller().session().sliceIds();
+    const auto recipes = d.controller().session().sliceRecipes();
+    editor::RecipeStore store (db);
+    std::vector<virt::SliceVersion> out;
+    for (std::size_t i = 0; i < ids.size() && i < recipes.size(); ++i)
+    {
+        if (! ids[i]) continue;
+        std::optional<std::int64_t> at;
+        for (const auto& m : stored) if (m.sliceVirtualId == ids[i]) at = m.startFrame;
+        if (! at) continue;
+        auto q = db.prepare ("SELECT recipe_id, name FROM virtual_samples WHERE id = ?"); q.bind (1, *ids[i]);
+        if (! q.step()) continue;
+        const auto current = store.recipe (q.int64 (0));
+        if (current && current->region.startFrame == recipes[i].region.startFrame && current->region.endFrame == recipes[i].region.endFrame) continue;
+        std::printf ("taken for moved: \"%s\" (%s)\n", q.text (1).c_str(), current ? "another region" : current.error().message.c_str());
+        out.push_back ({ *at, recipes[i] });
+    }
+    return out;
+}
+
+#ifdef SV_GATE_NEW
+/** What every edit sounds like: "id|name|hash or refusal|stored ms|true ms". */
+[[maybe_unused]] int renderAll (const fs::path& file, const fs::path& out)
+{
+    auto db = db::openLibraryDatabase (file);
+    std::ofstream o (out);
+    editor::RecipeStore store (*db);
+    for (auto& [id, name] : list (*db, edits))
+    {
+        const auto path = library::SamplePaths (*db).sample (sourceOf (*db, id)).path;
+        auto info = must (editor::EditorDocument::sourceInfo (*db, sourceOf (*db, id), path), "source");
+        auto decoded = must (editor::EditorDocument::decode (info), "decode");
+        auto r = store.recipe (db->scalarInt ("SELECT recipe_id FROM virtual_samples WHERE id = " + std::to_string (id)));
+        o << id << "|" << name << "|";
+        if (! r) { o << "unreadable|||\n"; continue; }
+        auto plain = *r;
+        if (recipe::usesSchema11 (*r)) recipe::clearSlices (plain);              // the slice stage is not connected: it follows here, on what the renderer makes of the rest
+        auto a = render::renderAudio (*decoded.pcm, plain);
+        if (a && recipe::usesSchema11 (*r)) if (auto s = render::applySliceStage (*r, a->channels, a->methods); ! s) a = s.error();
+        if (! a) { o << a.error().message << "||\n"; continue; }
+        render::SourcePcm p; p.sampleRate = a->sampleRate;
+        for (auto& c : a->channels) p.channels.emplace_back (c.begin(), c.end());
+        o << render::pcmHash (p) << "|" << db->scalarInt ("SELECT out_duration_ms FROM virtual_samples WHERE id = " + std::to_string (id)) << "|"
+          << std::llround ((double) a->frames() * 1000 / a->sampleRate) << "\n";
+    }
+    return 0;
+}
+#endif
 
 } // namespace

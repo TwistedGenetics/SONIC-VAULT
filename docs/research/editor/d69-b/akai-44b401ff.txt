@@ -313,7 +313,7 @@
     export Amen chopped S03                    REFUSED  1 reasons, first: 'Amen chopped S03': time stretching (stage 5b) is not implemented in renderer 0.3.0
     export Reese to chop                       REFUSED  1 reasons, first: 'Reese to chop': time stretching (stage 5b) is not implemented in renderer 0.3.0
     export all edits together                  REFUSED  11 reasons, first: 'Amen Classic 140': time stretching (stage 5b) is not implemented in renderer 0.3.0
-    written: Akai then plain/Akai then plain.wav e9b1a2278d25, Funky chopped/Funky chopped.wav 5da41ed837ee, Funky chopped S01/Funky chopped S01.wav 74da686cc213, Funky chopped S03/Funky chopped S03.wav a14955e925f9, Kick plain/Kick plain.wav 3f7c6c393e51
+    written: Akai then plain/Akai then plain.wav da5d1e1bdc5c, Funky chopped/Funky chopped.wav 37ff61edfa31, Funky chopped S01/Funky chopped S01.wav 52047ebf2a8f, Funky chopped S03/Funky chopped S03.wav 6da2aa84dfca, Kick plain/Kick plain.wav 447e7249b6ef
 === collection: exit 0
     collection out and in                      done     13 items
 === backup: exit 0

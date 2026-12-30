@@ -215,6 +215,16 @@ void keepIdsBack (Database& db, KeptIds table);
     that a removal by an earlier build cannot let an old step meet a new file. Writes only when one is missing. */
 void ensureIdFloors (Database& db);
 
+// ---- Slice markers and recipe versions (ADR-0041, Review 09 section 3) ------------------------------------------
+/** No slice marker may point to a sample whose current recipe is of schema 1.1, or of any other schema than 1.0: an older app takes such a slice
+    for a moved one and saves over it. SQLite itself refuses every statement on this connection that would make it so, with this text in the error.
+    The triggers are temporary: they are not in the library's file and are no change of its schema. Database::open() and migrate() call this;
+    it does nothing for a file without slice markers. */
+inline constexpr const char* sliceLinkRefused = "A slice that a marker points to cannot use break to tempo by slices or a later kind of edit. Save it as a new sample instead";
+void guardSliceLinks (Database& db);
+/** Takes them away again, for a change of the schema: SQLite would check them while tables are being replaced. */
+void unguardSliceLinks (Database& db);
+
 /** Opens, migrates and seeds — what the app and the CLI call. */
 std::unique_ptr<Database> openLibraryDatabase (const std::filesystem::path& file,
                                                MigrationReport* report = nullptr);

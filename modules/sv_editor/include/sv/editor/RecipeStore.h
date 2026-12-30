@@ -56,7 +56,8 @@ public:
                                         std::optional<std::int64_t> variationOf = std::nullopt, const std::string& note = {});
     /** Saves a new state of a virtual sample: the recipe row, virtual_samples.recipe_id and the derived
         columns, and a history row (the next seq). When the recipe is already the current one nothing is
-        written and the current version is returned. */
+        written and the current version is returned. A sample that a slice marker points to keeps to schema 1.0:
+        anything else is refused (slice_recipe_version), and nothing is written. create() makes a sample of its own. */
     Result<RecipeVersion> save (std::int64_t virtualId, const recipe::Recipe&, const std::string& note = {});
     Result<VirtualSampleRecord> virtualSample (std::int64_t virtualId);
     /** Saved versions, newest first. */

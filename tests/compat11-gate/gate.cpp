@@ -1,7 +1,8 @@
 // Compatibility gate for recipe 1.1 (Review 08 section 4, ADR-0041, docs/research/editor/D67-B.md). One source, compiled against this branch
 // (SV_GATE_NEW) and against the libraries of the fallback builds 3e40c8d6 and 44b401ff, whose own code then does what the app's commands do.
 //   make ROOT DATA CACHE        (this branch only) a library with 1.0 and 1.1 edits, slices, folders and an undo history
-//   drive STEP DB DATA CACHE OUT  one step on a copy: open original versions copy export collection backup undo slices rows trash
+//   drive STEP DB DATA CACHE OUT  one step on a copy, see run_gate.py
+//   render DB OUT               (this branch only) what every edit sounds like
 // run_gate.py runs it, and compares the database and every audio file before and after.
 #include "common.h"
 
@@ -59,7 +60,23 @@ int make (const fs::path& root, const fs::path& data, const fs::path& cache)
     const auto drums = node (virt::NodeKind::folder, "Drums", pack);
     (void) must (o.addItems (drums, { edit ("Kick quieter"), edit ("Amen at 140") }), "items");
 
-    // a chopped break with three slices, one of them fitted to a tempo afterwards by the later version
+    {   // first, as nothing before a deletion for good can be undone
+        SlicesV11 own;
+        std::vector<virt::SliceMarker> ms (3); ms[1].startFrame = 22050; ms[2].startFrame = 55125;
+        const std::int64_t cut[] = { 0, 22050, 55125, 88200 };
+        // a slice whose break was deleted for good has no marker any more, and may be 1.1
+        const auto third = add ("Kick_01.wav", "Kick chopped", plain ("Kick_01.wav", 0));
+        must (virt::saveSliceMarkers (o, guard, third, ms), "markers");
+        std::vector<recipe::Recipe> ks;
+        for (int i = 0; i < 3; ++i) { auto k = plain ("Kick_01.wav", 0); k.region.startFrame = cut[i]; k.region.endFrame = cut[i + 1]; ks.push_back (k); }
+        (void) must (virt::makeSlices (o, guard, own, third, ks), "slices");
+        must (virt::moveVirtualSamplesToRecentlyDeleted (o, guard, { third }), "trash");
+        (void) must (virt::deleteVirtualSamplesNow (o, guard, { third }), "delete");
+        auto k = ks[1]; recipe::setSlices (k, { 22050, 33075 }, 165, 150, recipe::SliceTail::repeat);
+        (void) must (store.save (idOf (*db, "Kick chopped S02"), k), "free slice to 1.1");
+    }
+
+    // a chopped break with three slices; the later version tries to fit one of them to a tempo
     const auto chopped = add ("Funky_165.wav", "Funky chopped", plain ("Funky_165.wav", 0));
     std::vector<virt::SliceMarker> marks (3); marks[1].startFrame = 22050; marks[2].startFrame = 55125;
     must (virt::saveSliceMarkers (o, guard, chopped, marks), "markers");
@@ -69,11 +86,30 @@ int make (const fs::path& root, const fs::path& data, const fs::path& cache)
         for (int i = 0; i < 3; ++i) { auto r = plain ("Funky_165.wav", 0); r.region.startFrame = at[i]; r.region.endFrame = at[i + 1]; rs.push_back (r); }
         SlicesV11 slices;
         (void) must (virt::makeSlices (o, guard, slices, chopped, rs), "slices");
+        // Review 09 section 3: every way to put 1.1 on the slice is refused and changes nothing; Save as New Sample makes a sample that no marker points to
         auto r = rs[1];
         recipe::setSlices (r, { 22050, 33075, 44100 }, 165, 174, recipe::SliceTail::gap);
-        must (virt::saveSliceVersions (o, guard, slices, chopped, { { 22050, r } }, "to 174"), "slice version");     // a step of the undo history
+        const auto slice = idOf (*db, "Funky chopped S02");
+        const auto rows = [&] { std::string t; for (const auto* q : { "SELECT recipe_id, name FROM virtual_samples ORDER BY id", "SELECT virtual_id, start_frame || ' ' || coalesce(slice_virtual_id, 0) FROM virtual_slices ORDER BY 1, 2",
+                                                             "SELECT seq, virtual_id || ' ' || recipe_id FROM virtual_recipe_history ORDER BY 2, 1", "SELECT count(*), '' FROM command_journal" }) for (auto& [x, y] : list (*db, q)) t += std::to_string (x) + y + "\n"; return t; };
+        auto refused = [&] (const std::string& what, const std::function<Result<void>()>& f)
+        {
+            const auto was = rows();
+            const auto x = f();
+            if (x.ok() || rows() != was) throw std::runtime_error ("THE RULE IS BROKEN: " + what);
+            say (what, false, x.error().message);
+        };
+        refused ("new slice version of 1.1", [&] { return virt::saveSliceVersions (o, guard, slices, chopped, { { 22050, r } }, "to 174"); });
+        refused ("save 1.1 on the slice", [&]() -> Result<void> { auto v = store.save (slice, r); if (! v) return v.error(); return {}; });
+        refused ("plain SQL", [&]() -> Result<void> { const auto id = must (store.put (r), "put"); try { db->exec ("UPDATE virtual_samples SET recipe_id = " + std::to_string (id) + " WHERE id = " + std::to_string (slice)); } catch (const std::exception& x) { return Error { "database", x.what() }; } return {}; });
+        (void) must (store.create (sample ("Funky_165.wav"), "Funky S02 at 174", r), "Save as New Sample");
+        auto louder = rs[1]; louder.level.gainDb = 2;
+        must (virt::saveSliceVersions (o, guard, slices, chopped, { { 22050, louder } }, "louder"), "slice version");     // a 1.0 version of the linked slice, a step of the history
+        // a second break, markers only: the old app makes its slices
+        const auto second = add ("Think_136.wav", "Think to chop", plain ("Think_136.wav", -1));
+        must (virt::saveSliceMarkers (o, guard, second, marks), "markers");
     }
-    (void) must (o.addItems (node (virt::NodeKind::folder, "Chops", group), { edit ("Funky chopped"), edit ("Funky chopped S01"), edit ("Funky chopped S02") }), "items");
+    (void) must (o.addItems (node (virt::NodeKind::folder, "Chops", group), { edit ("Funky chopped"), edit ("Funky chopped S01"), edit ("Funky chopped S02"), edit ("Funky S02 at 174"), edit ("Kick chopped S02") }), "items");
     // the last step: an edit saved into a folder, as Save & Add records it
     must (o.record ({}, [&] (virt::ChangeRecorder& rec) -> Result<void>
     {
@@ -186,32 +222,45 @@ int drive (const std::string& step, const fs::path& file, const fs::path& data, 
         while (o.canRedo()) { auto r = o.redo(); if (! r) { say ("redo step " + std::to_string (redone + 1), false, r.error().message); break; } ++redone; }
         say ("undo and redo", undone == redone, std::to_string (undone) + " undone, " + std::to_string (redone) + " redone");
     }
-    else if (step == "slices")       // what EditorHost::movedSlices() and saveNow() do when the chopped break is saved, with nothing moved
+    else if (step == "slices" || step == "slices-edited" || step == "marker")       // what EditorHost::saveNow() does when the chopped break is saved: nothing edited, edited, a marker moved
     {
         const auto id = idOf (*db, "Funky chopped");
         auto d = open (*db, sourceOf (*db, id), id);
         if (! d.doc) throw std::runtime_error (d.error);
-        const auto stored = must (virt::sliceMarkers (*db, id), "markers");
-        editor::RecipeStore store (*db);
-        std::vector<virt::SliceVersion> moved;
-        for (std::size_t i = 0; i < stored.size(); ++i)
-        {
-            if (! stored[i].sliceVirtualId) continue;
-            auto wanted = d.doc->controller().recipe();
-            wanted.region.startFrame = stored[i].startFrame;
-            wanted.region.endFrame = i + 1 < stored.size() ? stored[i + 1].startFrame : wanted.region.endFrame;
-            auto q = db->prepare ("SELECT recipe_id, name FROM virtual_samples WHERE id = ?"); q.bind (1, *stored[i].sliceVirtualId);
-            if (! q.step()) continue;
-            // EditorHost.cpp of 3e40c8d6 line 950 and of 44b401ff line 1179, word for word:
-            const auto current = store.recipe (q.int64 (0));
-            if (current && current->region.startFrame == wanted.region.startFrame && current->region.endFrame == wanted.region.endFrame) continue;
-            std::printf ("taken for moved: slice \"%s\" (%s)\n", q.text (1).c_str(), current ? "another region" : current.error().message.c_str());
-            moved.push_back ({ stored[i].startFrame, wanted });
-        }
+        loadSlices (*db, *d.doc, id);
+        if (step == "slices-edited") (void) d.doc->controller().apply ({ "gain", 0, 0, "-9", {} });
+        if (step == "marker") (void) d.doc->controller().apply ({ "slice-move", 22050, 24000, "", {} });
+        const auto moved = movedSlices (*db, *d.doc, id);
+        if (step == "slices-edited") { auto v = d.doc->save(); say ("save the break", v.ok(), v ? "" : v.error().message); }
         if (moved.empty()) { say ("no slice is taken for moved", true); return 0; }
         virt::RecipeStoreSlices slices;
         auto r = virt::saveSliceVersions (o, guard, slices, id, moved, "slice marker moved in the editor");
-        say ("save new versions of " + std::to_string (moved.size()) + " slices", r.ok(), r ? "the slice is OVERWRITTEN by a 1.0 version" : r.error().message);
+        say ("save new versions of " + std::to_string (moved.size()) + " slices", r.ok(), r ? "" : r.error().message);
+    }
+    else if (step == "make-slices")
+        for (const auto* n : { "Think to chop", "Funky chopped" })
+        {
+            const auto id = idOf (*db, n);
+            auto d = open (*db, sourceOf (*db, id), id);
+            loadSlices (*db, *d.doc, id);
+            virt::RecipeStoreSlices slices;
+            auto r = virt::makeSlices (o, guard, slices, id, d.doc->controller().session().sliceRecipes());
+            say (std::string ("make slices of ") + n, r.ok(), r ? std::to_string (r->count()) + " made, " + std::to_string (r->skipped) + " there already" : r.error().message);
+        }
+    else if (step == "slice-save")   // the linked slice itself, opened, its earlier version made current, and saved after an edit
+    {
+        const auto id = idOf (*db, "Funky chopped S02");
+        auto d = open (*db, sourceOf (*db, id), id);
+        for (std::size_t i = 0; i < d.doc->versions().size(); ++i) { auto r = d.doc->openVersion (i); say ("open version " + std::to_string (d.doc->versions()[i].seq), r.ok(), r ? "" : r.error().message); }
+        auto v = d.doc->save ("the earlier one"); say ("save it", v.ok(), v ? "" : v.error().message);
+        (void) d.doc->controller().apply ({ "gain", 0, 0, "-6", {} });
+        auto w = d.doc->save(); say ("edit and save", w.ok(), w ? "" : w.error().message);
+    }
+    else if (step == "break-trash")  // the break away and back, then away for good
+    {
+        const auto id = idOf (*db, "Funky chopped");
+        must (virt::moveVirtualSamplesToRecentlyDeleted (o, guard, { id }), "trash"); must (virt::putBackVirtualSamples (o, guard, { id }), "put back");
+        say ("break to Recently deleted and back", true, std::to_string (db->scalarInt ("SELECT count(*) FROM virtual_slices WHERE slice_virtual_id IS NOT NULL")) + " links");
     }
     else if (step == "rows")
     {
@@ -243,6 +292,7 @@ int main (int argc, char** argv)
     {
 #ifdef SV_GATE_NEW
         if (c == "make" && argc == 5) return make (argv[2], argv[3], argv[4]);
+        if (c == "render" && argc == 4) return renderAll (argv[2], argv[3]);
 #endif
         if (c == "drive" && argc == 7) return drive (argv[2], argv[3], argv[4], argv[5], argv[6]);
     }
