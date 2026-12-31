@@ -70,7 +70,7 @@ void Button::paint (juce::Graphics& g)
     const bool primary = look == Look::primary && available;
     g.setColour (! available ? juce::Colours::transparentBlack : primary ? C.sel : look == Look::field ? C.well : C.raised);
     g.fillRoundedRectangle (r, 8);
-    if (isMouseOver (true) && available) { g.setColour (juce::Colours::white.withAlpha (0.07f)); g.fillRoundedRectangle (r, 8); }
+    if (isMouseOver (true) && available) { g.setColour (C.ink.withAlpha (0.07f)); g.fillRoundedRectangle (r, 8); }
     g.setColour (primary ? C.sel : C.line);
     if (available) g.drawRoundedRectangle (r, 8, 1);
     else
