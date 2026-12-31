@@ -1,0 +1,12 @@
+[svtest] 12:41:05 waiting for slot (/home/claude/sv-wt/d74-slices libs)
+[svtest] rc=8 in 2s (/home/claude/sv-wt/d74-slices libs)
+17% tests passed, 5 tests failed out of 6
+Label Time Summary:
+Total Test time (real) =   1.71 sec
+The following tests FAILED:
+	613 - editor: slice gap fade: every length of slice and slot around the limits is refused or kept as the rule says (Failed)
+	614 - editor: slice gap fade: rates, the ends of the range, mono and stereo (Failed)
+	615 - editor: slice gap fade: markers as a person sets them: at random, crowded, two close together (Failed)
+	616 - editor: slice gap fade: at ratio 1 the sound is the source, also through the whole renderer; /1 and the method itself are as they were (SEGFAULT)
+	617 - editor: slice gap fade: the 25 ms, to the frame, at every supported rate, for the first, a middle and the last slice (Failed)
+Errors while running CTest

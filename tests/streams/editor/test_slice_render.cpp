@@ -195,7 +195,7 @@ TEST_CASE ("slices in the renderer: keys and files of /1 and /2 are apart; the s
 TEST_CASE ("slices in the renderer: with the edit's own fades, gain and effects after them, every fade still ends in an exact zero", "[editor][render][v11][slice-render][b6]")
 {
     const auto pcm = noise (44100, 2, 40000, 21);
-    const std::vector<std::int64_t> markers { 5000, 6400, 20001, 39000 };        // 6400 was 5200: a slice of 4.5 ms before a gap is refused since Review 12 (test_slice_gapfade.cpp)
+    const std::vector<std::int64_t> markers { 5000, 6400, 20001, 38800 };        // 6400 was 5200 and 38800 was 39000: slices of 4.5 and 22.7 ms before a gap are refused since Reviews 12 and 13 (test_slice_gapfade.cpp)
     for (const double to : { 125.0, 91.0, 50.0 })
         for (const std::int64_t fade : { 0, 1, 700, 30000 })
         {

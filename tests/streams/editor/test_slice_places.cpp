@@ -116,7 +116,7 @@ TEST_CASE ("slice places: while it plays, another crop, tempo or side takes over
 {
     const auto pcm = ramp();
     struct Kind { double ratio; std::int64_t a, b; };
-    const std::vector<Kind> kinds { { 0, 0, frames }, { 1.25, 0, frames }, { 1.25, 3000, 52000 }, { 1.1, 0, frames }, { 0.8, 0, frames }, { 0.8, 4500, 45000 }, { 2.0, 0, frames }, { 1.0, 0, frames } };   // 0: B, the original
+    const std::vector<Kind> kinds { { 0, 0, frames }, { 1.25, 0, frames }, { 1.25, 2800, 52000 }, { 1.1, 0, frames }, { 0.8, 0, frames }, { 0.8, 4500, 45000 }, { 2.0, 0, frames }, { 1.0, 0, frames } };   // 0: B, the original. 2800 was 3000: that left 22.7 ms before the first cut (Review 13)
     struct Side { sv::engine::ClipPtr clip; std::optional<Places> p; };
     std::vector<Side> sides;
     for (const auto& k : kinds)
