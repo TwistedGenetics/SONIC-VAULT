@@ -85,6 +85,16 @@ add_test(NAME "editor: the check for fused arithmetic fails when a flag is lost"
          COMMAND ${CMAKE_COMMAND} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/fp-flags-selftest -P ${CMAKE_CURRENT_LIST_DIR}/editor/tools/check_fp_flags_selftest.cmake)
 set_tests_properties("editor: no file of the Classic Akai path, Repitch included, is compiled with fused arithmetic" "editor: the check for fused arithmetic fails when a flag is lost" PROPERTIES LABELS "editor;akai;print-on-pass")
 
+# D-73 (SV-ENG-053, ADR-0045): every file that can see r8brain, in the app, the tools and the tests, is compiled without fused multiply-add.
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/r8brain_rule-$<CONFIG>-$<COMPILE_LANGUAGE>.txt"
+     CONTENT "compiler=${CMAKE_CXX_COMPILER_ID} msvc=${MSVC_VERSION}\n$<JOIN:$<TARGET_PROPERTY:sv_tp_r8brain,INTERFACE_COMPILE_OPTIONS>, >\n" TARGET sv_dsp)
+add_test(NAME "editor: every consumer of r8brain, app and tests, is compiled without fused arithmetic"
+         COMMAND ${CMAKE_COMMAND} -DR8BRAIN=${r8brain_SOURCE_DIR} -DRULE=${CMAKE_CURRENT_BINARY_DIR}/r8brain_rule-$<CONFIG>-CXX.txt
+                 -DCOMMANDS=${CMAKE_BINARY_DIR}/compile_commands.json -P ${CMAKE_CURRENT_LIST_DIR}/editor/tools/check_r8brain_consumers.cmake)
+add_test(NAME "editor: the check of r8brain's consumers fails when one lacks the flag"
+         COMMAND ${CMAKE_COMMAND} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/r8brain-selftest -P ${CMAKE_CURRENT_LIST_DIR}/editor/tools/check_r8brain_consumers_selftest.cmake)
+set_tests_properties("editor: every consumer of r8brain, app and tests, is compiled without fused arithmetic" "editor: the check of r8brain's consumers fails when one lacks the flag" PROPERTIES LABELS "editor;akai;print-on-pass")
+
 # The editor's GUI component gallery and checks (D-34): only where JUCE is built (SV_BUILD_APP=ON).
 # sv_editor_gui_gallery renders each shared component at the size and with the data of the approved
 # mockups (1x and 2x) for the side-by-side comparisons, and runs the components' functional checks.
