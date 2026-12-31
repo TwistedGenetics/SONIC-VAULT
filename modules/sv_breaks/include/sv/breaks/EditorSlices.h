@@ -17,6 +17,8 @@ SnapBack zeroCrossingsOf (std::shared_ptr<const render::SourcePcm> pcm, std::int
 /** A marker of a person, or with a slice, keeps grid markers this far away, as the editor's own beat grid does. */
 inline constexpr double keepApartMs = 30.0;
 
+/** The grid's markers that a session gets: those far enough from the markers that stay. */
+std::vector<std::int64_t> gridStarts (const editor::EditSession&, const GridSlices&);
 /** One undo step "Beat Grid Slices": earlier detected markers go, a person's markers and those with slices stay.
     Refused when the slices were worked out for another region. */
 editor::EditResult applyGridSlices (editor::EditSession&, const GridSlices&);

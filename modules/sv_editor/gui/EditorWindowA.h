@@ -303,6 +303,13 @@ public:
     /** The toolbar's button that moves the editor between the main window and one of its own: its words, or nothing for no button. */
     void setPlacementButton (std::string text, std::string tooltip);
     std::function<void()> onPlacement;
+    /** D-74 (approved D-75): "Edit | Break" in the toolbar, in a host that has a Break view. A press on Break, or Command B, calls it; without it
+        there is no such control and nothing here is different. */
+    std::function<void()> onBreakView;
+    void setBreakView (std::function<void()> f);
+    SegmentedControl& viewSwitch() { return editOrBreak; }
+    /** Another view over the whole window, kept at its size; the Edit view stays as it is below and draws and plays nothing. Null: none. */
+    void setCover (juce::Component* over);
     /** D-62, approved design 4: the line about the original file, with its three buttons and the way to what is kept where. Set all, or none
         for no line (a window without the app's library). */
     struct SourceActions { std::function<void()> open, locate, reveal, storage; };
@@ -538,6 +545,8 @@ private:
     UiButton save { "Save", UiButton::Style::primary, "\xe2\x8c\x98S" }, saveAs { "Save As\xe2\x80\xa6" }, render { "Render to store", UiButton::Style::normal, "\xe2\x8c\x98R" };
     UiButton exportButton { "Export\xe2\x80\xa6" }, close { "\xe2\x9c\x95 Close", UiButton::Style::ghost };
     UiButton placement { "Separate window" };
+    SegmentedControl editOrBreak { { "Edit", "Break" }, 0 };
+    juce::Component* cover = nullptr;
     UiButton openOriginal { "Open Original", UiButton::Style::small }, locateOriginal { "Locate Original", UiButton::Style::small };
     UiButton revealOriginal { "Reveal Original in Finder", UiButton::Style::small }, storage { "Storage\xe2\x80\xa6", UiButton::Style::small };
     SourceActions sourceActions;

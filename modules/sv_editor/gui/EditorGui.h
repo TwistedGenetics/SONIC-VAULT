@@ -427,6 +427,8 @@ public:
     const std::string& getText() const { return text; }
     /** The shortcut beside the text (shown at first): left out where a row of buttons is short of room. */
     void setShortcutShown (bool shown) { shortcutShown = shown; repaint(); }
+    /** Only the sign before the first space is drawn ("\xe2\x86\xb6"); the words stay in getText(), and the tooltip has them. */
+    void setSignOnly (bool sign) { signOnly = sign; repaint(); }
     /** Unavailable: dimmed, a click does nothing, the reason is the tooltip. Empty reason: available. */
     void setUnavailable (std::string reason);
     bool isAvailable() const { return reason.empty(); }
@@ -439,7 +441,8 @@ public:
     void mouseUp (const juce::MouseEvent&) override;
 private:
     std::string text, shortcut, reason;
-    bool shortcutShown = true;
+    std::string drawn() const { return signOnly ? text.substr (0, text.find (' ')) : text; }
+    bool shortcutShown = true, signOnly = false;
     Style style;
 };
 

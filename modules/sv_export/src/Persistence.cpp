@@ -156,7 +156,8 @@ ExportItemRow baseRow (const PlannedItem& p)
     ExportItemRow row;
     const bool isVirtual = p.info.ref.kind == ItemRef::Kind::virtualSample;
     row.itemKind = isVirtual ? "virtual" : "original";
-    if (isVirtual) row.virtualId = p.info.ref.id;
+    if (p.info.unsavedOf) row.sampleId = *p.info.unsavedOf;       // not in the library: its original and its recipe's hash say what it was
+    else if (isVirtual) row.virtualId = p.info.ref.id;
     else row.sampleId = p.info.ref.id;
     if (isVirtual) row.recipeHash = hexBytes (p.info.recipeHash, 32);
     row.method = p.method == PlannedItem::Method::render ? "render" : "copy";

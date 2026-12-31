@@ -155,6 +155,13 @@ public:
     /** Stream F hook (D-51): Export in the editor exports this saved virtual sample through the export sheet;
         without it the button stays unavailable with its reason. */
     void connectExport (std::function<void (std::int64_t virtualId, std::string name)> f);
+    // ---- D-74 (approved D-75): the Break view beside Edit, and Break Out (EditorBreak.cpp) ----------------------------
+    /** With the app's export service the toolbar has "Edit | Break"; without it nothing here is different. It must outlive this window. */
+    void connectBreakOut (class ExportHost& exports);
+    void showBreak();
+    void hideBreak();
+    bool breakShown() const;
+    class BreakPanel* breakPanel() const;                       // null while the Edit view is shown
     // ---- D-61: Save & Add -------------------------------------------------------------------------------------
     /** Where the edit goes: an existing folder, collection or project, a new folder, or nowhere. Nothing is saved by choosing. */
     void choosePlace (std::int64_t node);
@@ -361,6 +368,8 @@ private:
     /** The selected audition (A processed, B original), or one slice of it; keepPosition: the sound that plays is
         replaced in place, at the same moment of it (the recipe, or A/B, changed while it plays). */
     void play (int slice = -1, bool keepPosition = false);
+    static constexpr int originalPart = -2;                     // as a slice: the selected part of the original, whatever A/B shows (the Break view)
+    void playShown() { play (breakShown() ? originalPart : -1); }
     bool hearsOriginal() const { return window.content().audition == 1; }   // what the A/B control shows is what is heard
     void showHonestly();                 // D-58: the notice while the edit cannot be played
     void recipeChangedWhilePlaying();    // SV-BETA-002: the edit is heard while it plays
@@ -475,6 +484,10 @@ private:
     std::optional<virt::SliceMarker> storedStart;    // the stored marker at the region start
     std::vector<virt::SliceMarker> lastStored;       // the library's markers as last read or saved here
     bool focusInside = false;            // docked: the keyboard is in the editor, not elsewhere in the main window
+    struct BreakParts;
+    std::shared_ptr<BreakParts> breakParts;
+    class ExportHost* breakExports = nullptr;
+    void sayInBreak (const std::string&);
     static EditorHost* midiTarget;       // the editor active last takes MIDI
 };
 

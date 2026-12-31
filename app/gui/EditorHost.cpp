@@ -185,7 +185,7 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d, 
     // D-74: the question before a very loud sound, Turn Down to Fit, Clear
     gate.onAsk = [this] (const engine::ClipLevel&) { askLoud(); };
     gate.onWithdrawn = [this] { window.takeBackQuestion(); };
-    gate.onRefused = [this] (const std::string& why) { window.showHint ("This sound does not play: " + why + "."); };
+    gate.onRefused = [this] (const std::string& why) { if (breakShown()) sayInBreak ("This sound does not play: " + why + "."); else window.showHint ("This sound does not play: " + why + "."); };
     window.onTurnDown = [this] { turnDownToFit(); };
     window.onClearOutput = [this] { model.clearOutputReport(); showLoudness(); };
     originalPeak.wanted (editor::originalSoundName);
@@ -234,6 +234,8 @@ EditorHost::~EditorHost()
 {
     juce::Desktop::getInstance().removeFocusChangeListener (this);
     midiPoll.stopTimer();
+    window.setCover (nullptr);
+    breakParts.reset();                // D-74: before the session it shows
     if (midiTarget == this) midiTarget = nullptr;
     gate.withdraw();
     peakGeneration->fetch_add (1);
@@ -412,14 +414,14 @@ void EditorHost::keysChanged() { if (spaceHeld && ! window.keyIsDown (juce::KeyP
 void EditorHost::spacePressed()
 {
     if (std::exchange (spaceHeld, true) || window.placePicker().isVisible()) return;       // let go: keysChanged
-    if (renderPending || (transportPlaying() && ! soundTaken())) stopPlaying(); else play();
+    if (renderPending || (transportPlaying() && ! soundTaken())) stopPlaying(); else playShown();
     showTransport();
 }
 
 void EditorHost::togglePlay()
 {
     if (model.playing() || renderPending || transportPlaying()) stopPlaying();
-    else play();
+    else playShown();
     showTransport();
 }
 
@@ -475,7 +477,7 @@ void EditorHost::play (int slice, bool keepPosition)
 {
     if (! model.canAudition()) { failed ("No audio output", "The app has no audio device open (Audio, MIDI and Preferences)."); return; }
     const auto& refusals = window.content().refusals;
-    const bool processed = ! hearsOriginal();
+    const bool processed = slice != originalPart && ! hearsOriginal();
     if (processed && ! refusals.empty())   // the window has switched to B by now; never the original in A's name
     {
         failed ("Your edit cannot be played", refusals[0]);
@@ -489,6 +491,7 @@ void EditorHost::play (int slice, bool keepPosition)
         r = slices[(std::size_t) slice];
         if (! processed) r = originalSlice (r);
     }
+    else if (slice == originalPart) r = originalSlice (r);      // asked about like B: EditorDocument::originalPartClip marks it as the original
     const double rate = model.auditionDeviceRate();
     const std::int64_t clipId = clipIdFor (processed);
     const int generation = renderGeneration->fetch_add (1) + 1;
@@ -512,7 +515,7 @@ void EditorHost::play (int slice, bool keepPosition)
         std::string error;
         const int running = ++load->now;
         for (int m = load->most; running > m && ! load->most.compare_exchange_weak (m, running);) {}
-        if (processed || slice >= 0)
+        if (processed || slice >= 0 || slice == originalPart)
         {
             // a newer play, a stop or closing the window cancels this render (polled between its stages)
             struct Ticket { const std::atomic<int>* gen; int generation; } ticket { gen.get(), generation };
@@ -522,7 +525,8 @@ void EditorHost::play (int slice, bool keepPosition)
                 return k->gen->load() != k->generation;
             } };
             render::PeakReport loud;
-            auto made = editor::EditorDocument::processedClip (pcm, rec, rate, clipId, stale, &loud);
+            auto made = slice == originalPart ? editor::EditorDocument::originalPartClip (pcm, rec, rate, clipId, stale)
+                                              : editor::EditorDocument::processedClip (pcm, rec, rate, clipId, stale, &loud);
             if (made) { clip = *made; report = loud; } else error = made.error().message;
         }
         else clip = editor::EditorDocument::originalClip (*pcm, rate, clipId);
@@ -886,7 +890,7 @@ void EditorHost::startNote (int note, engine::ClipPtr clip)
 // ------------------------------------------------------------------------------------------ D-74: how loud it is
 std::set<std::string> EditorHost::soundsNow() const
 {
-    std::set<std::string> out { editor::originalSoundName, editor::soundName (doc->controller().recipe()) };
+    std::set<std::string> out { editor::originalSoundName, editor::soundName (doc->controller().recipe()), editor::EditorDocument::originalPartName (doc->controller().recipe()) };
     for (const auto& r : doc->controller().session().sliceRecipes()) { out.insert (editor::soundName (r)); out.insert (editor::soundName (originalSlice (r))); }
     return out;
 }

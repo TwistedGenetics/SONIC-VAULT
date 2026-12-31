@@ -82,7 +82,7 @@ Result<contracts::CacheEntry> renderToCache (const PlannedItem& p, const AudioTa
     {
         // The subject maps the entry onto cache_entries (owner_kind, owner_id) in the database mirror. It is
         // bookkeeping: an export never fails because it could not be recorded.
-        if (store) (void) store->setSubject (k, p.info.ref);
+        if (store && ! p.info.unsavedOf) (void) store->setSubject (k, p.info.ref);   // an unsaved sound has no row to point to
     };
     const std::string expectedRecipe = isVirtual ? p.info.recipeHash : std::string (contracts::conversionOnlyRecipeHash);
     auto checkKey = [&] (const contracts::RenderKey& k, const std::string& pcmHash, const std::string& recipeHash) -> Result<void>

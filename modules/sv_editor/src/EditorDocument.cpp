@@ -328,6 +328,25 @@ Result<engine::ClipPtr> EditorDocument::processedClip (std::shared_ptr<const ren
     return makeAuditionClip (*audio, deviceRate, clipId, timelineOf (r, pcm.get(), audio->frames()), soundName (r));
 }
 
+static recipe::Recipe partOf (const recipe::Recipe& r)
+{
+    auto plain = recipe::makeNeutral ({ r.source.sampleUuid, r.source.audioHash, r.source.sampleRate, r.source.channels, r.source.frames });
+    plain.region.startFrame = r.region.startFrame;
+    plain.region.endFrame = r.region.endFrame;
+    return plain;
+}
+
+std::string EditorDocument::originalPartName (const recipe::Recipe& r) { return "original part, " + soundName (partOf (r)); }
+
+Result<engine::ClipPtr> EditorDocument::originalPartClip (std::shared_ptr<const render::SourcePcm> pcm, const recipe::Recipe& r, double deviceRate, std::int64_t clipId, render::CancelCheck cancelled)
+{
+    if (! pcm) return Error { "source_unreadable", "the source is not decoded" };
+    const auto plain = partOf (r);
+    auto audio = render::renderAudio (*pcm, plain, {}, cancelled);
+    if (! audio) return audio.error();
+    return makeAuditionClip (*audio, deviceRate, clipId, timelineOf (plain, pcm.get(), audio->frames()), originalPartName (r), true);
+}
+
 engine::Timeline timelineOf (const recipe::Recipe& r, const void* source, std::int64_t renderedFrames)
 {
     if (r.time.mode != recipe::TimeMode::none && r.time.algorithm == recipe::TimeAlgorithm::slices)

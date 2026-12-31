@@ -134,6 +134,11 @@ public:
                                                   render::PeakReport* peak = nullptr);   // peak: how loud this render is
     /** The original as decoded (B · Original), as an audition clip at deviceRate (worker thread). */
     static engine::ClipPtr originalClip (const render::SourcePcm& pcm, double deviceRate, std::int64_t clipId);
+    /** A part of the source with nothing applied (D-74, the Break view's Play original): only `r`'s region is used. Its level is that part's, and says "original". */
+    static Result<engine::ClipPtr> originalPartClip (std::shared_ptr<const render::SourcePcm> pcm, const recipe::Recipe& r, double deviceRate, std::int64_t clipId,
+                                                     render::CancelCheck cancelled = {});
+    /** Its name as a sound (LoudGuard). */
+    static std::string originalPartName (const recipe::Recipe& r);
     std::shared_ptr<const render::SourcePcm> pcm() const { return ctl->pcm(); }
     /** The source's waveform levels (made by prepare()); null when the document was opened without. */
     std::shared_ptr<const waveform::Levels> levels() const { return waveLevels; }

@@ -31,6 +31,15 @@ SnapBack zeroCrossingsOf (std::shared_ptr<const render::SourcePcm> pcm, std::int
     };
 }
 
+std::vector<std::int64_t> gridStarts (const editor::EditSession& session, const GridSlices& grid)
+{
+    std::vector<std::int64_t> kept, starts;
+    for (const auto& m : session.sliceMarkers()) if (m.kept()) kept.push_back (m.frame);
+    for (std::size_t i = 1; i < grid.slices.size(); ++i)        // the region's start is the first slice without a marker
+        if (isFree (grid.slices[i].marker.value, kept, grid.region.sampleRate)) starts.push_back (grid.slices[i].marker.value);
+    return starts;
+}
+
 editor::EditResult applyGridSlices (editor::EditSession& session, const GridSlices& grid)
 {
     editor::EditResult refused;
@@ -39,11 +48,7 @@ editor::EditResult applyGridSlices (editor::EditSession& session, const GridSlic
         refused.errors.push_back ({ "", "the selected part has changed since the grid was worked out" });
         return refused;
     }
-    std::vector<std::int64_t> kept, starts;
-    for (const auto& m : session.sliceMarkers()) if (m.kept()) kept.push_back (m.frame);
-    for (std::size_t i = 1; i < grid.slices.size(); ++i)        // the region's start is the first slice without a marker
-        if (isFree (grid.slices[i].marker.value, kept, grid.region.sampleRate)) starts.push_back (grid.slices[i].marker.value);
-    return session.replaceSlices (std::move (starts), "Beat Grid Slices", editor::SliceDetection::beatGridId);
+    return session.replaceSlices (gridStarts (session, grid), "Beat Grid Slices", editor::SliceDetection::beatGridId);
 }
 
 std::vector<virt::SliceMarker> libraryMarkers (const GridSlices& grid, const std::vector<virt::SliceMarker>& existing)

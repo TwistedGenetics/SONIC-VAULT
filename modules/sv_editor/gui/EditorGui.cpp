@@ -1277,7 +1277,7 @@ float UiButton::preferredWidthExact() const
     const bool sm = style == Style::small || style == Style::smallAccent;
     const float px = sm ? 15.f : 16.f, pad = sm ? 10.f : 14.f;
     const Weight w = style == Style::primary ? Weight::bold : Weight::semibold;
-    float wd = textWidth (text, px, w) + 2 * pad + 2;
+    float wd = textWidth (drawn(), px, w) + 2 * pad + 2;
     if ((shortcutShown && ! shortcut.empty())) wd += 8 + textWidth (shortcut, 13.5f, Weight::semibold);
     return wd;
 }
@@ -1296,9 +1296,9 @@ void UiButton::paint (juce::Graphics& g)
     g.setColour (border);
     g.drawRoundedRectangle (r.reduced (0.5f), radius, 1.f);
     const Weight w = style == Style::primary ? Weight::bold : Weight::semibold;
-    const float tw = textWidth (text, px, w), kw = ! shortcutShown || shortcut.empty() ? 0.f : 8 + textWidth (shortcut, 13.5f, Weight::semibold);
+    const float tw = textWidth (drawn(), px, w), kw = ! shortcutShown || shortcut.empty() ? 0.f : 8 + textWidth (shortcut, 13.5f, Weight::semibold);
     const float x = r.getCentreX() - (tw + kw) / 2;
-    sv::editor::gui::text (g, text, { x, 0.f, tw + 1, r.getHeight() }, px, w, ink);
+    sv::editor::gui::text (g, drawn(), { x, 0.f, tw + 1, r.getHeight() }, px, w, ink);
     if ((shortcutShown && ! shortcut.empty())) sv::editor::gui::text (g, shortcut, { x + tw + 8, 0.f, kw, r.getHeight() }, 13.5f, Weight::semibold, kInk);
     if (! reason.empty()) g.endTransparencyLayer();
 }

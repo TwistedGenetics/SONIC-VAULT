@@ -591,6 +591,7 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
         PreparedExport p;
         p.scope = scope;
         p.options = options;
+        if (scope.neverReplace) p.options.replace.reset();
         p.libraryRoots = libraryRootsOf (*db);
         const auto* profile = findProfile (options.profileId);
         p.profileName = profile ? profile->name + " " + profile->version + (profile->status == "draft" ? " (draft)" : "") : options.profileId;
@@ -609,6 +610,7 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
 
         const auto vocabulary = library::Vocabulary::load (*db);
         DatabaseCatalogue catalogue (*db);
+        catalogue.setUnsaved (scope.unsaved);
         MemoryStore memory;
         std::unique_ptr<contracts::CollectionStore> organisation;
         const contracts::CollectionStore* store = &memory;
@@ -710,9 +712,14 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
             if (item.method == PlannedItem::Method::copy) { ++p.copies; continue; }
             if (item.info.ref.kind == ItemRef::Kind::sample) { ++p.conversions; continue; }
             ++p.renders;
-            auto v = recipes.virtualSample (item.info.ref.id);
-            if (! v) { p.blockers.push_back ("'" + item.info.name + "': " + v.error().message); continue; }
-            auto r = recipes.recipe (v->recipeId);
+            Result<recipe::Recipe> r = fail (errc::recipeUnavailable, "no recipe");
+            if (item.info.unsavedOf) r = *scope.unsaved.at (item.info.ref.id).recipe;
+            else
+            {
+                auto v = recipes.virtualSample (item.info.ref.id);
+                if (! v) { p.blockers.push_back ("'" + item.info.name + "': " + v.error().message); continue; }
+                r = recipes.recipe (v->recipeId);
+            }
             if (! r) { p.blockers.push_back ("'" + item.info.name + "': its recipe cannot be read (" + r.error().message + ")"); continue; }
             if (recipe::recipeHash (*r) != item.info.recipeHash)
             {
@@ -736,7 +743,11 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
             p.recipes[item.info.ref.id] = std::make_shared<const recipe::Recipe> (std::move (*r));
         }
 
-        if (p.kit) p.programPaths.push_back (kitProgramPath (p.scope.kit, *p.kit));
+        if (p.kit)
+        {
+            p.programPaths.push_back (kitProgramPath (p.scope.kit, *p.kit));
+            for (const auto& f : p.scope.alongside) p.programPaths.push_back (f.relativePath);
+        }
         else
             for (const auto& o : programOptions (options.programs))
                 for (auto& path : programPaths (p.plan, o)) p.programPaths.push_back (std::move (path));
@@ -754,7 +765,7 @@ Result<PreparedExport> ExportService::prepare (const ExportScope& scope, const E
         p.plan.issues.insert (p.plan.issues.begin(), std::make_move_iterator (refusals.begin()), std::make_move_iterator (refusals.end()));
         for (const auto& i : p.plan.issues)
             if (i.severity == PlanIssue::Severity::error) p.blockers.push_back (issueLine (i, p.plan));
-        if (! isNone (p.preflight.status) && ! (p.preflight.status.code == errc::destinationExists && options.replace))
+        if (! isNone (p.preflight.status) && ! (p.preflight.status.code == errc::destinationExists && p.options.replace))
             p.blockers.push_back (p.preflight.status.message);
         if (options.qaErrorsBlock)
             for (const auto& f : p.qa.findings)
@@ -798,7 +809,13 @@ Result<ExportOutcome> ExportService::run (const PreparedExport& p, const contrac
     {
         const auto spec = p.scope.kit;
         const auto kp = *p.kit;
-        req.extraFiles = [spec, kp] (const ExportPlan&, const std::vector<ItemOutcome>& outcomes) { return kitPrograms (spec, kp, outcomes); };
+        const auto alongside = p.scope.alongside;
+        req.extraFiles = [spec, kp, alongside] (const ExportPlan&, const std::vector<ItemOutcome>& outcomes)
+        {
+            auto files = kitPrograms (spec, kp, outcomes);
+            files.insert (files.end(), alongside.begin(), alongside.end());
+            return files;
+        };
     }
     else if (! p.options.programs.empty())
     {
