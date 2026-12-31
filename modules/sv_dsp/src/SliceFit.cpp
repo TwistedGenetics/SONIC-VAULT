@@ -78,6 +78,17 @@ std::int64_t sliceFitFadeFrames (std::int64_t rate) { return milliseconds (rate,
 
 std::int64_t sliceFitTailFadeFrames (std::int64_t rate) { return milliseconds (rate, 15); }
 
+std::int64_t sliceFitAttackFrames (std::int64_t rate) { return milliseconds (rate, 10); }
+
+std::vector<std::size_t> sliceFitTouchedAttacks (const SliceFitPlan& plan, std::int64_t rate)
+{
+    std::vector<std::size_t> out;
+    const auto attack = sliceFitAttackFrames (rate);
+    for (std::size_t i = 0; i < plan.slices.size(); ++i)
+        if (const auto& c = plan.slices[i]; c.fade > 0 && c.sounding - c.fade < attack) out.push_back (i);
+    return out;
+}
+
 std::int64_t sliceFitPosition (std::int64_t frames, double ratio) { return (std::int64_t) std::nearbyint ((double) frames * ratio); }
 
 Result<SliceFitPlan> planSliceFit (const SliceFitRequest& rq)

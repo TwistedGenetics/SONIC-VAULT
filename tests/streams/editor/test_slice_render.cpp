@@ -79,12 +79,28 @@ TEST_CASE ("slices in the renderer: hidden; nothing renders them unless a test a
 
 TEST_CASE ("slices in the renderer: /2 with a gap equals the Python reference, through recipe and renderer", "[editor][render][v11][slice-render]")
 {
-    const auto ref = readJson (dataDir() / "slicefit2_reference.json");
-    int renders = 0;
+    const auto older = readJson (dataDir() / "slicefit2_reference.json"), ref = readJson (dataDir() / "slicefit2_gap_reference.json");
+    int renders = 0, refused = 0;
     double worst = 0;
-    for (const auto& c : ref["renders"].items())
+    // The three older gap renders have slices of 3 to 19 ms. Since Review 12 the renderer refuses them and names the slice (GAP-FADE-RULES.md); as renders of the method they stay in test_slicefit2.cpp.
+    for (const auto& c : older["renders"].items())
     {
         if (c["tail"].asString() != "gap") continue;
+        std::vector<std::int64_t> starts;
+        for (const auto& s : c["starts"].items()) starts.push_back ((std::int64_t) s.asNumber (0));
+        const auto pcm = noise ((int) c["rate"].asNumber (0), 1, (std::int64_t) c["frames"].asNumber (0), 1);
+        auto r = sliced (pcm, starts, 1, 1, slicesMethod2);
+        r.time.mode = TimeMode::ratio; r.time.ratio = std::stod (c["ratio"].asString()); r.time.sourceBpm.reset(); r.time.targetBpm.reset();
+        const auto out = renderAudio (pcm, r, hidden());
+        REQUIRE_FALSE (out.ok());
+        CHECK (out.error().code == "slices_attack");
+        const auto& bad = ref["older"].items()[(std::size_t) refused++]["touched"].items();
+        CHECK (out.error().message.rfind ("slice " + std::to_string ((int) bad[0].asNumber (0)) + " (", 0) == 0);
+        CHECK ((out.error().message.find ("(and " + std::to_string (bad.size() - 1) + " more slice") != std::string::npos) == (bad.size() > 1));
+    }
+    CHECK (refused == 3);
+    for (const auto& c : ref["renders"].items())
+    {
         const auto pcm = noise ((int) c["rate"].asNumber (0), 1, (std::int64_t) c["frames"].asNumber (0), (std::int64_t) c["seed"].asNumber (0));
         std::vector<std::int64_t> starts;
         for (const auto& s : c["starts"].items()) starts.push_back ((std::int64_t) s.asNumber (0));
@@ -98,7 +114,7 @@ TEST_CASE ("slices in the renderer: /2 with a gap equals the Python reference, t
         for (const auto& s : c["samples"].items()) worst = std::max (worst, std::abs (out->channels[0][(std::size_t) s.items()[0].asNumber (0)] - std::stod (s.items()[1].asString())));
         ++renders;
     }
-    CHECK (renders == 3);
+    CHECK (renders == 8);
     CHECK (worst < 1e-12);
 }
 
@@ -179,7 +195,7 @@ TEST_CASE ("slices in the renderer: keys and files of /1 and /2 are apart; the s
 TEST_CASE ("slices in the renderer: with the edit's own fades, gain and effects after them, every fade still ends in an exact zero", "[editor][render][v11][slice-render][b6]")
 {
     const auto pcm = noise (44100, 2, 40000, 21);
-    const std::vector<std::int64_t> markers { 5000, 5200, 20001, 39000 };
+    const std::vector<std::int64_t> markers { 5000, 6400, 20001, 39000 };        // 6400 was 5200: a slice of 4.5 ms before a gap is refused since Review 12 (test_slice_gapfade.cpp)
     for (const double to : { 125.0, 91.0, 50.0 })
         for (const std::int64_t fade : { 0, 1, 700, 30000 })
         {
