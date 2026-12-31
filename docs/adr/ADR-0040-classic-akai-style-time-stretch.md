@@ -48,3 +48,7 @@ and recipe 1.0 already names its modes. Review 08 approved Classic, Revised and 
 - **The flag has a test** for `sv_recipe`, `sv_dsp` and `sv_render`, Repitch included ([D71-A](../research/editor/D71-A.md)).
 - **Open:** the app may link the copy of r8brain that `sv_engine` compiles without the flag. In that link order on arm64 (QEMU), Repitch changes in its last bits and Revised takes other joins in 79 or 80 of 542 sounds. A one-line repair is proposed, not applied. Equal bytes after a Repitch also depend on the system's sin, cos and exp.
 - **Before `/2` could go further:** the owner's listening ([plan](../research/editor/AKAI-LISTENING-PLAN-1.md)), then the conditions of Review 11.
+
+## Addition, 31 December 2026 (D-73, Review 12)
+- **The open point of D-71 is closed on Linux:** r8brain is compiled without fused arithmetic everywhere ([ADR-0045](ADR-0045-resampler-arithmetic-and-renderer-0-3-1.md)). In the app's link order 0 of 542 sounds differ, arm64 under QEMU included ([D73-A](../research/editor/D73-A.md)). A Mac has not run it.
+- `/1` is unchanged. A render with a repitch has the key version 0.3.1; one without keeps 0.3.0.

@@ -1,0 +1,33 @@
+542 runs, complete; 47793 cycles; joins with a runner-up within 1e-12: 10551, in 227 runs
+
+Runs not as x64-gcc-O2
+| build | group | Repitch, bytes | joins | output, bytes | greatest difference after Repitch / of the output, dB of full scale |
+|---|---|---|---|---|---|
+| x64-gcc-O2 | app | 0 | 0 | 0 | None / None |
+| x64-gcc-O0 | app | 0 | 0 | 0 | None / None |
+| x64-gcc-O3 | app | 0 | 0 | 0 | None / None |
+| x64-gcc-O3-native | app | 0 | 0 | 0 | None / None |
+| x64-clang-O2 | app | 0 | 0 | 0 | None / None |
+| x64-clang-O3-native | app | 0 | 0 | 0 | None / None |
+| x64-gcc-cmake-app-link | link | 0 | 0 | 0 | None / None |
+| x64-gcc-mfma-cmake-app-link | link | 0 | 0 | 0 | None / None |
+| arm64-gcc-cmake-app-link | link | 0 | 0 | 0 | None / None |
+| arm64-clang-cmake-app-link | link | 0 | 0 | 0 | None / None |
+| x64-gcc-O2-other-maths | maths | 51 | 2 | 51 | -313.1 / -242.9 |
+| x64-gcc-O2-app-link | before | 0 | 0 | 0 | None / None |
+| x64-gcc-O2-fma | fused | 542 | 79 | 542 | -262.0 / -6.7 |
+| arm64-gcc-O2 | app | 0 | 0 | 0 | None / None |
+| arm64-clang-O2 | app | 0 | 0 | 0 | None / None |
+| arm64-gcc-O2-app-link | before | 542 | 79 | 542 | -262.0 / -6.7 |
+| arm64-clang-O2-app-link | before | 542 | 80 | 542 | -262.0 / -7.0 |
+| arm64-gcc-O2-default | fused | 542 | 79 | 542 | -262.0 / -6.7 |
+| arm64-clang-O2-default | fused | 542 | 80 | 542 | -262.0 / -6.7 |
+
+K1 PASS: other joins in the builds as the app: 0
+K2 PASS: other bytes there: after Repitch 0, output 0
+K3 PASS: in the app's own link order: Repitch 0, joins 0, output 0
+K4 PASS: the two stages by hand give the renderer's own output in every build
+   T: other joins in any build 21 of 240; with near-ties 90
+   E: other joins in any build 54 of 60; with near-ties 60
+   B: other joins in any build 2 of 120; with near-ties 41
+   L: other joins in any build 4 of 122; with near-ties 36
