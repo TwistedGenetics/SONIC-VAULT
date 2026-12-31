@@ -1,0 +1,97 @@
+4000 noises of 60 ms. By rate: expected loss (from the fade alone) / standard deviation / 99.75th percentile (1 in 400) / worst, in dB
+
+/3 as it is (15 ms), noise over the whole band
+   8000: 0.74 / 0.108 / 1.10 / 1.26, over 1.0 in 68
+   11025: 0.74 / 0.093 / 1.06 / 1.15, over 1.0 in 22
+   22050: 0.74 / 0.066 / 0.94 / 1.01, over 1.0 in 1
+   44100: 0.74 / 0.046 / 0.87 / 0.89, over 1.0 in 0
+   48000: 0.74 / 0.045 / 0.87 / 0.90, over 1.0 in 0
+   96000: 0.74 / 0.031 / 0.83 / 0.86, over 1.0 in 0
+/3 as it is, noise up to 3.5 kHz at every rate
+   8000: 0.74 / 0.116 / 1.12 / 1.19, over 1.0 in 76
+   11025: 0.74 / 0.118 / 1.12 / 1.26, over 1.0 in 82
+   22050: 0.74 / 0.116 / 1.11 / 1.26, over 1.0 in 97
+   44100: 0.74 / 0.116 / 1.11 / 1.25, over 1.0 in 86
+   48000: 0.74 / 0.115 / 1.12 / 1.21, over 1.0 in 71
+   96000: 0.74 / 0.117 / 1.12 / 1.22, over 1.0 in 84
+a fade of 14 ms
+   8000: 0.69 / 0.103 / 1.03 / 1.19, over 1.0 in 17
+   11025: 0.69 / 0.091 / 0.98 / 1.07, over 1.0 in 6
+   22050: 0.69 / 0.062 / 0.88 / 0.93, over 1.0 in 0
+   44100: 0.69 / 0.045 / 0.82 / 0.85, over 1.0 in 0
+   48000: 0.69 / 0.042 / 0.81 / 0.84, over 1.0 in 0
+   96000: 0.69 / 0.030 / 0.77 / 0.80, over 1.0 in 0
+a fade of 13 ms
+   8000: 0.64 / 0.101 / 0.95 / 1.07, over 1.0 in 3
+   11025: 0.63 / 0.086 / 0.90 / 0.99, over 1.0 in 0
+   22050: 0.63 / 0.061 / 0.83 / 0.87, over 1.0 in 0
+   44100: 0.63 / 0.043 / 0.76 / 0.79, over 1.0 in 0
+   48000: 0.63 / 0.041 / 0.76 / 0.82, over 1.0 in 0
+   96000: 0.63 / 0.029 / 0.72 / 0.74, over 1.0 in 0
+a fade of 12 ms
+   8000: 0.59 / 0.097 / 0.91 / 1.01, over 1.0 in 1
+   11025: 0.58 / 0.081 / 0.83 / 0.92, over 1.0 in 0
+   22050: 0.58 / 0.058 / 0.76 / 0.79, over 1.0 in 0
+   44100: 0.58 / 0.040 / 0.71 / 0.74, over 1.0 in 0
+   48000: 0.58 / 0.039 / 0.70 / 0.74, over 1.0 in 0
+   96000: 0.58 / 0.027 / 0.66 / 0.70, over 1.0 in 0
+a fade of 10 ms
+   8000: 0.48 / 0.088 / 0.78 / 0.92, over 1.0 in 0
+   11025: 0.48 / 0.073 / 0.71 / 0.79, over 1.0 in 0
+   22050: 0.48 / 0.052 / 0.62 / 0.71, over 1.0 in 0
+   44100: 0.48 / 0.037 / 0.59 / 0.61, over 1.0 in 0
+   48000: 0.48 / 0.035 / 0.58 / 0.62, over 1.0 in 0
+   96000: 0.48 / 0.025 / 0.55 / 0.58, over 1.0 in 0
+a fade of 8 ms
+   8000: 0.38 / 0.078 / 0.64 / 0.72, over 1.0 in 0
+   11025: 0.38 / 0.065 / 0.60 / 0.78, over 1.0 in 0
+   22050: 0.38 / 0.047 / 0.52 / 0.55, over 1.0 in 0
+   44100: 0.38 / 0.032 / 0.47 / 0.50, over 1.0 in 0
+   48000: 0.38 / 0.031 / 0.47 / 0.50, over 1.0 in 0
+   96000: 0.38 / 0.022 / 0.44 / 0.47, over 1.0 in 0
+a fade of at most a fifth of the slice (12 ms at 60, 15 ms from 75 ms on)
+   8000: 0.59 / 0.098 / 0.89 / 0.96, over 1.0 in 0
+   11025: 0.58 / 0.082 / 0.84 / 0.92, over 1.0 in 0
+   22050: 0.58 / 0.057 / 0.75 / 0.83, over 1.0 in 0
+   44100: 0.58 / 0.041 / 0.70 / 0.74, over 1.0 in 0
+   48000: 0.58 / 0.039 / 0.70 / 0.73, over 1.0 in 0
+   96000: 0.58 / 0.027 / 0.66 / 0.68, over 1.0 in 0
+
+The same rule of a fifth at other lengths, 8000 Hz: expected / 1 in 400 / worst; and /3 as it is
+   25 ms, a fifth  0.59 / 1.11 / 1.40; over the limit 0; fade 5.0 ms
+   25 ms, /3       1.02 / 1.65 / 1.94; over the limit 0; fade 8.2 ms
+   30 ms, a fifth  0.59 / 1.05 / 1.29; over the limit 0; fade 6.0 ms
+   30 ms, /3       1.03 / 1.58 / 1.70; over the limit 0; fade 10.0 ms
+   45 ms, a fifth  0.59 / 0.96 / 1.12; over the limit 0; fade 9.0 ms
+   45 ms, /3       1.02 / 1.47 / 1.59; over the limit 0; fade 15.0 ms
+   60 ms, a fifth  0.59 / 0.87 / 1.13; over the limit 2; fade 12.0 ms
+   60 ms, /3       0.74 / 1.08 / 1.24; over the limit 63; fade 15.0 ms
+   65 ms, a fifth  0.58 / 0.90 / 0.98; over the limit 0; fade 13.0 ms
+   65 ms, /3       0.68 / 1.03 / 1.11; over the limit 14; fade 15.0 ms
+   70 ms, a fifth  0.58 / 0.86 / 0.98; over the limit 0; fade 14.0 ms
+   70 ms, /3       0.63 / 0.93 / 1.05; over the limit 2; fade 15.0 ms
+   75 ms, a fifth  0.58 / 0.86 / 0.96; over the limit 0; fade 15.0 ms
+   75 ms, /3       0.58 / 0.86 / 0.99; over the limit 0; fade 15.0 ms
+   90 ms, a fifth  0.48 / 0.70 / 0.78; over the limit 0; fade 15.0 ms
+   90 ms, /3       0.48 / 0.70 / 0.81; over the limit 0; fade 15.0 ms
+Known breaks, x1.1 and x1.25: extra onsets / recall / loss of a slice before a gap, 95 % and worst; slices of 25 to 75 ms, where the two differ
+   natural dense, 960000, x1.1, a third: extra 5 (limit 85.7); recall 1.0000; 0.32, 0.63 dB; 1 of 600 slices are under 75 ms
+   natural dense, 960000, x1.25, a third: extra 5 (limit 85.7); recall 1.0000; 0.32, 0.63 dB; 1 of 600 slices are under 75 ms
+   natural dense, 960000, x1.1, a fifth: extra 5 (limit 85.7); recall 1.0000; 0.32, 0.63 dB; 1 of 600 slices are under 75 ms
+   natural dense, 960000, x1.25, a fifth: extra 5 (limit 85.7); recall 1.0000; 0.32, 0.63 dB; 1 of 600 slices are under 75 ms
+   natural separated, 960000, x1.1, a third: extra 13 (limit 52.3); recall 1.0000; 0.00, 0.00 dB; 0 of 366 slices are under 75 ms
+   natural separated, 960000, x1.25, a third: extra 13 (limit 52.3); recall 1.0000; 0.00, 0.00 dB; 0 of 366 slices are under 75 ms
+   natural separated, 960000, x1.1, a fifth: extra 13 (limit 52.3); recall 1.0000; 0.00, 0.00 dB; 0 of 366 slices are under 75 ms
+   natural separated, 960000, x1.25, a fifth: extra 13 (limit 52.3); recall 1.0000; 0.00, 0.00 dB; 0 of 366 slices are under 75 ms
+   natural dense, 874100001, x1.1, a third: extra 3 (limit 96.0); recall 1.0000; 0.37, 0.69 dB; 6 of 672 slices are under 75 ms
+   natural dense, 874100001, x1.25, a third: extra 4 (limit 96.0); recall 1.0000; 0.37, 0.69 dB; 6 of 672 slices are under 75 ms
+   natural dense, 874100001, x1.1, a fifth: extra 3 (limit 96.0); recall 1.0000; 0.37, 0.69 dB; 6 of 672 slices are under 75 ms
+   natural dense, 874100001, x1.25, a fifth: extra 4 (limit 96.0); recall 1.0000; 0.37, 0.69 dB; 6 of 672 slices are under 75 ms
+   natural separated, 874100001, x1.1, a third: extra 11 (limit 52.3); recall 1.0000; 0.00, 0.00 dB; 0 of 366 slices are under 75 ms
+   natural separated, 874100001, x1.25, a third: extra 12 (limit 52.3); recall 1.0000; 0.00, 0.00 dB; 0 of 366 slices are under 75 ms
+   natural separated, 874100001, x1.1, a fifth: extra 11 (limit 52.3); recall 1.0000; 0.00, 0.00 dB; 0 of 366 slices are under 75 ms
+   natural separated, 874100001, x1.25, a fifth: extra 12 (limit 52.3); recall 1.0000; 0.00, 0.00 dB; 0 of 366 slices are under 75 ms
+   clean dense, clean tails, 910000, x1.1, a third: extra 4 (limit 73.7); recall 1.0000; 0.27, 0.44 dB; 0 of 516 slices are under 75 ms
+   clean dense, clean tails, 910000, x1.25, a third: extra 4 (limit 73.7); recall 1.0000; 0.27, 0.44 dB; 0 of 516 slices are under 75 ms
+   clean dense, clean tails, 910000, x1.1, a fifth: extra 4 (limit 73.7); recall 1.0000; 0.27, 0.44 dB; 0 of 516 slices are under 75 ms
+   clean dense, clean tails, 910000, x1.25, a fifth: extra 4 (limit 73.7); recall 1.0000; 0.27, 0.44 dB; 0 of 516 slices are under 75 ms
