@@ -244,7 +244,8 @@ TEST_CASE ("akai A7: the same input gives the same bytes, here and on every plat
 }
 
 // D-70, Review 10 decision 2 (L3): the two sounds for which the port and the original program chose different joins in D-69. Both are waves whose
-// periods fit equally well, so many places are candidates and the scores differ in the last digits only. The sounds are stored as
+// periods fit almost equally well: they are not exactly periodic (about 2 % of the frames differ from the first period, by up to 3e-13), so
+// many places are candidates and the scores differ in the last digits only. A period repeated bit for bit gives true ties. The sounds are stored as
 // they were measured (32-bit float); "repeated" is their first period, repeated bit for bit. The recording was made on Linux, x86-64, GCC 13.
 // It is a file of its own: akai_golden.json is the required set and is not changed by it. L3 stays FAIL whatever this test says: it compares
 // this program with itself on two platforms, not with the original.
@@ -329,6 +330,79 @@ TEST_CASE ("akai L3: the near-tie sounds, compared with the recording made on Li
         }
     std::cout << "near ties: " << same << " of " << cases << " equal to the recording made on Linux" << std::endl;
     if (const char* to = std::getenv ("SV_WRITE_AKAI_NEAR_TIES")) std::ofstream (to) << sv::json::write (record) << "\n";
+    else CHECK (same == cases);
+}
+
+// D-71, Review 11 section 3: Repitch (stage 5a, r8brain) in front of tg.akai.revised/1, in one recipe, as a user would set it. Repitch changes the
+// last digits of every frame, and near-ties turn on those. The sources are files or whole numbers, so they are the same everywhere. A file
+// of its own again: akai_golden.json is not changed. The same question over many sounds and builds: AKAI-CHAIN-CRITERIA-1.md.
+TEST_CASE ("akai chain: Repitch in front of Revised, compared with the recording made on Linux", "[editor][akai][golden][print-on-pass]")
+{
+    const auto path = svtest::editor::dataDir() / "akai_chain_linux.json";
+    sv::json::Value recording, record = sv::json::Value::object();
+    if (std::filesystem::exists (path)) recording = svtest::editor::readJson (path);
+    struct Sound { std::string name; Channels audio; double ratio; int cycle; };
+    std::vector<Sound> sounds;
+    for (const auto& [period, ratio] : { std::pair { 100, 1.0375 }, std::pair { 45, 1.618 } })
+    {
+        const auto bytes = svtest::editor::readText (svtest::editor::dataDir() / ("akai_near_tie_" + std::to_string (period) + ".f32"));
+        REQUIRE (bytes.size() == (std::size_t) (22050 / period * period) * 4);
+        Channels x (1);
+        for (std::size_t i = 0; i < bytes.size(); i += 4)
+        {
+            std::uint32_t u = 0;
+            for (std::size_t b = 0; b < 4; ++b) u |= (std::uint32_t) (unsigned char) bytes[i + b] << (8 * b);
+            float v;
+            std::memcpy (&v, &u, 4);
+            x[0].push_back ((double) v);
+        }
+        sounds.push_back ({ "near-tie " + std::to_string (period), x, ratio, 2000 });
+        for (std::size_t i = (std::size_t) period; i < x[0].size(); ++i) x[0][i] = x[0][i - (std::size_t) period];
+        sounds.push_back ({ "period " + std::to_string (period) + " repeated bit for bit", x, ratio, 2000 });
+    }
+    sounds.push_back ({ "noise, stereo", integers (20000, 2, 101), 1.25, 1000 });
+    {
+        const auto v = svtest::editor::integerSignal ("pulse", 20000, 2, 441);
+        Channels x (2);
+        for (std::size_t i = 0; i < v.size(); ++i) x[i % 2].push_back ((double) v[i] / 32768.0);
+        sounds.push_back ({ "pulses, stereo", x, 0.8, 1000 });
+    }
+    int same = 0, cases = 0;
+    for (const auto& sound : sounds)
+        for (const auto& [semitones, cents] : { std::pair { 7, 0.0 }, std::pair { -5, 37.0 }, std::pair { 12, 0.0 }, std::pair { -12, 0.0 } })
+        {
+            const auto pcm = toPcm (sound.audio, 44100);
+            auto r = recipeFor (pcm);
+            r.pitch.transposeSemitones = semitones; r.pitch.fineCents = cents;
+            const auto pitched = renderAudio (pcm, r);
+            r.time = byRatio (sound.ratio, rc::TimeAlgorithm::akaiRevised, sound.cycle);
+            const auto out = renderAudio (pcm, r);
+            REQUIRE (pitched.ok());
+            REQUIRE (out.ok());
+            std::vector<dsp::AkaiStretcher::Join> joins;
+            const auto byHand = stretch (pitched->channels, dsp::AkaiMode::revised, sound.ratio, sound.cycle, 44100, &joins);
+            REQUIRE (byHand);
+            // the renderer rounds the length once, from the region; by hand it is rounded twice, so one frame can be missing or over
+            const auto both = (std::size_t) std::min<std::int64_t> (out->frames(), (std::int64_t) (*byHand)[0].size());
+            CHECK (std::abs (out->frames() - (std::int64_t) (*byHand)[0].size()) <= 1);
+            bool equal = true;
+            for (std::size_t c = 0; c < sound.audio.size(); ++c) equal = equal && std::equal (out->channels[c].begin(), out->channels[c].begin() + (std::ptrdiff_t) both, (*byHand)[c].begin());
+            CHECK (equal);                                       // so these are the joins of the render
+            std::string moves;
+            for (std::size_t k = 1; k < joins.size(); ++k) moves += (k > 1 ? " " : "") + std::to_string (joins[k].source - (std::int64_t) std::floor ((double) joins[k].out / sound.ratio));
+            const std::string name = sound.name + ", " + std::to_string (semitones) + " semitones " + std::to_string ((int) cents) + " cents: ";
+            for (const auto& [what, value] : { std::pair<std::string, std::string> { "after Repitch, SHA-256", hashOf (pitched->channels) }, { "moved by", moves }, { "output SHA-256", hashOf (out->channels) } })
+            {
+                const auto& want = recording[name + what];
+                const bool match = want.isString() && want.asString() == value;
+                record.set (name + what, value);
+                std::cout << name << what << ": " << value << " | " << (match ? "EQUAL to Linux" : want.isString() ? "DIFFERS from Linux: " + want.asString() : "NO RECORDING") << "\n";
+                ++cases;
+                same += match ? 1 : 0;
+            }
+        }
+    std::cout << "Repitch and Revised: " << same << " of " << cases << " equal to the recording made on Linux" << std::endl;
+    if (const char* to = std::getenv ("SV_WRITE_AKAI_CHAIN")) std::ofstream (to) << sv::json::write (record) << "\n";
     else CHECK (same == cases);
 }
 

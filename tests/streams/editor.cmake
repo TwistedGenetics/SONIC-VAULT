@@ -2,11 +2,12 @@
 set(SV_EDITOR_TEST_SOURCES
   ${PROJECT_SOURCE_DIR}/tests/unit/test_main.cpp
   ${CMAKE_CURRENT_LIST_DIR}/editor/test_recipe.cpp)
-foreach(sv_editor_optional test_dsp test_render test_editor_session test_slicing test_processing test_measure test_stretch_eval test_golden test_resampling test_convert test_loudness test_effects test_editor_controller test_render_interface test_editor_document test_editor_keyboard test_slice_detectors test_spectrogram_lanes test_editor_params test_vintage test_channels test_stretch_harness_checks test_h1_proposal_eval test_channels_more test_isolation_audit test_width_paths test_exchange_place_editor test_side_level test_fades_fit test_saved_state test_akai)
+foreach(sv_editor_optional test_dsp test_render test_editor_session test_slicing test_processing test_measure test_stretch_eval test_golden test_resampling test_convert test_loudness test_effects test_editor_controller test_render_interface test_editor_document test_editor_keyboard test_slice_detectors test_spectrogram_lanes test_editor_params test_vintage test_channels test_stretch_harness_checks test_h1_proposal_eval test_channels_more test_isolation_audit test_width_paths test_exchange_place_editor test_side_level test_fades_fit test_saved_state test_akai test_akai_ties)
   if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/editor/${sv_editor_optional}.cpp")
     list(APPEND SV_EDITOR_TEST_SOURCES "${CMAKE_CURRENT_LIST_DIR}/editor/${sv_editor_optional}.cpp")
   endif()
 endforeach()
+list(APPEND SV_EDITOR_TEST_SOURCES "${CMAKE_CURRENT_LIST_DIR}/../dsp/akai/AkaiStretch2.cpp")   # D-70: a prototype, in the test tree only; nothing in the app links it
 list(APPEND SV_EDITOR_TEST_SOURCES "${CMAKE_CURRENT_LIST_DIR}/editor/test_integration_render_keys.cpp")   # integration branch only (INTEGRATION-TESTS.md, Rendering)
 add_executable(sv_tests_editor ${SV_EDITOR_TEST_SOURCES})
 set(SV_EDITOR_TEST_LIBS sv_recipe sv_core)
@@ -18,7 +19,7 @@ endforeach()
 # sv_platform: tests/unit/TestSupport.h includes sv/platform/Platform.h since SV-R44 (develop 6253a90).
 target_link_libraries(sv_tests_editor PRIVATE ${SV_EDITOR_TEST_LIBS} sv_audio_io sv_engine sv_platform sv_tp_ebur128 Catch2::Catch2 sv_build_flags)
 target_compile_definitions(sv_tests_editor PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-target_include_directories(sv_tests_editor PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/editor")
+target_include_directories(sv_tests_editor PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/editor" "${CMAKE_CURRENT_LIST_DIR}/../dsp/akai")
 target_compile_options(sv_tests_editor PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>)
 # Catch2 tags become ctest labels: the golden render test is tagged [print-on-pass], so CI prints its
 # per-platform hash table even when it passes (tests/streams/README.md). PRE_TEST discovery names the
@@ -46,6 +47,30 @@ set_tests_properties("editor: isolation audit: nothing under app/, modules/ or t
 add_test(NAME "editor: the app's sample editor starts no thread of its own (background jobs the app waits for)"
          COMMAND ${CMAKE_COMMAND} -DAPP_GUI_DIR=${PROJECT_SOURCE_DIR}/app/gui -P ${CMAKE_CURRENT_LIST_DIR}/editor/tools/check_editor_host_threads.cmake)
 set_tests_properties("editor: the app's sample editor starts no thread of its own (background jobs the app waits for)" PROPERTIES LABELS "editor")
+
+# D-71 (Review 11, section 3): no fused multiply-add in any file of the Classic Akai path, Repitch included. CMake writes the options as it
+# evaluated them for this compiler and configuration; the check also reads the real compile commands where the generator writes them.
+set(sv_fp_flags "compiler=${CMAKE_CXX_COMPILER_ID} version=${CMAKE_CXX_COMPILER_VERSION} msvc=${MSVC_VERSION}\n")
+foreach(sv_fp_module sv_recipe sv_dsp sv_render)
+  set(sv_fp_own "")
+  get_target_property(sv_fp_sources ${sv_fp_module} SOURCES)
+  foreach(sv_fp_source IN LISTS sv_fp_sources)       # options set for one file come after the target's
+    foreach(sv_fp_property COMPILE_OPTIONS COMPILE_FLAGS)
+      get_source_file_property(sv_fp_value "${PROJECT_SOURCE_DIR}/modules/${sv_fp_source}" TARGET_DIRECTORY ${sv_fp_module} ${sv_fp_property})
+      if(sv_fp_value)
+        string(APPEND sv_fp_own " ${sv_fp_value}")
+      endif()
+    endforeach()
+  endforeach()
+  string(APPEND sv_fp_flags "${sv_fp_module}: ${CMAKE_CXX_FLAGS} $<$<CONFIG:Debug>:${CMAKE_CXX_FLAGS_DEBUG}>$<$<CONFIG:Release>:${CMAKE_CXX_FLAGS_RELEASE}>$<$<CONFIG:RelWithDebInfo>:${CMAKE_CXX_FLAGS_RELWITHDEBINFO}>$<$<CONFIG:MinSizeRel>:${CMAKE_CXX_FLAGS_MINSIZEREL}> $<JOIN:$<TARGET_PROPERTY:${sv_fp_module},COMPILE_OPTIONS>, >${sv_fp_own}\n")
+endforeach()
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/fp_flags-$<CONFIG>-$<COMPILE_LANGUAGE>.txt" CONTENT "${sv_fp_flags}" TARGET sv_dsp)
+add_test(NAME "editor: no file of the Classic Akai path, Repitch included, is compiled with fused arithmetic"
+         COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -DFLAGS=${CMAKE_CURRENT_BINARY_DIR}/fp_flags-$<CONFIG>-CXX.txt
+                 -DCOMMANDS=${CMAKE_BINARY_DIR}/compile_commands.json -P ${CMAKE_CURRENT_LIST_DIR}/editor/tools/check_fp_flags.cmake)
+add_test(NAME "editor: the check for fused arithmetic fails when a flag is lost"
+         COMMAND ${CMAKE_COMMAND} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/fp-flags-selftest -P ${CMAKE_CURRENT_LIST_DIR}/editor/tools/check_fp_flags_selftest.cmake)
+set_tests_properties("editor: no file of the Classic Akai path, Repitch included, is compiled with fused arithmetic" "editor: the check for fused arithmetic fails when a flag is lost" PROPERTIES LABELS "editor;akai;print-on-pass")
 
 # The editor's GUI component gallery and checks (D-34): only where JUCE is built (SV_BUILD_APP=ON).
 # sv_editor_gui_gallery renders each shared component at the size and with the data of the approved

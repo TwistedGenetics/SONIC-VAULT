@@ -58,6 +58,7 @@ The original measurement (`tests/dsp/akai/measure.py`, unchanged) is run again a
 - **Short samples**: seed 6904, 900 runs: 2 to 6,000 frames, cycle 20 to 2,000, ratio 0.25 to 4, all even in log; the same tones.
 - **End**: a source of ones, 0.05, 0.35 and 1.7 s, 3 rates, 5 cycles, 10 ratios. The output then is the share of the sound that is there. In REVISED the joins depend on the sound, so its end is an example.
 - **Loop**: tones of 45, 100 and 441 frames a period, whole periods, 44,100 Hz, 4 cycles, 10 ratios.
+  *(Note of 30 December 2026, D-71; no criterion changes: "whole periods" means the length. The sine was calculated for every frame, so the periods differ in their last bits.)*
 - **Halves**: every exact half for 1 to 201 frames at nine ratios.
 - **Detunings**: seed 6901.
 

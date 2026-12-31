@@ -1,0 +1,46 @@
+held: 4442 runs, 3362 REVISED; complete
+
+Runs that are not as x64-gcc-O2: other places (REVISED, 3362) | other bytes (all, 4442)
+| build | group | /1 places | /1 bytes | /2 places | /2 bytes |
+|---|---|---|---|---|---|
+| x64-gcc-O2 | app | 0 | 0 | 0 | 0 |
+| x64-gcc-O0 | app | 0 | 0 | 0 | 0 |
+| x64-gcc-O3 | app | 0 | 0 | 0 | 0 |
+| x64-gcc-O3-native | app | 0 | 0 | 0 | 0 |
+| x64-clang-O2 | app | 0 | 0 | 0 | 0 |
+| x64-clang-O3-native | app | 0 | 0 | 0 | 0 |
+| x64-gcc-O2-fma | fused | 26 | 3780 | 0 | 3837 |
+| x64-clang-O2-fma | fused | 26 | 3775 | 0 | 3832 |
+| x64-gcc-O3-native-fma | fused | 11 | 3775 | 0 | 3832 |
+| x64-gcc-fastmath | other | 29 | 3780 | 0 | 3837 |
+| x64-gcc-x87 | other | 26 | 3780 | 0 | 3837 |
+| arm64-gcc-O2 | app | 0 | 0 | 0 | 0 |
+| arm64-clang-O2 | app | 0 | 0 | 0 | 0 |
+| arm64-gcc-O2-default | fused | 26 | 3780 | 0 | 3837 |
+| arm64-clang-O2-default | fused | 26 | 3775 | 0 | 3832 |
+
+REVISED /1, runs with other places in any fused build, by family: B 0 of 120, E 19 of 60, G 0 of 1620, L 7 of 122, T 0 of 240, T-16 0 of 240, T-24 0 of 240, T-60 0 of 240, T-90 0 of 240, T-ulp 0 of 240
+T1 PASS: 0 differences of /2 in builds as the app (places, bytes) and fused (places)
+T2 PASS: places equal to the reference in 3362 of 3362 runs; cycles of family T with an exactly equal place earlier: 0
+   T-ulp: runs that keep every place: /1 0, /2 240 of 240 (limit 100%); cycles moved: /1 4661, /2 0 of 7179
+   T-24: runs that keep every place: /1 0, /2 240 of 240 (limit 100%); cycles moved: /1 4618, /2 0 of 7179
+   T-16: runs that keep every place: /1 0, /2 240 of 240 (limit 99%); cycles moved: /1 4637, /2 0 of 7179
+   T-90: runs that keep every place: /1 0, /2 240 of 240 (limit 99%); cycles moved: /1 4678, /2 0 of 7179
+   T-60: runs that keep every place: /1 0, /2 154 of 240 (limit 0%); cycles moved: /1 4801, /2 782 of 7179
+T3 PASS: disturbed ties, as above
+   B: /1 and /2 choose other places in 100 of 120 runs, 1444 of 18397 cycles; the bytes differ in 100; greatest shift 384 frames; greatest difference of the output: median -21.4, worst -6.0 dB of full scale; over -60 dB in 94
+   E: /1 and /2 choose other places in 25 of 60 runs, 729 of 10859 cycles; the bytes differ in 25; greatest shift 343 frames; greatest difference of the output: median -63.1, worst -18.8 dB of full scale; over -60 dB in 11
+   G: /1 and /2 choose other places in 458 of 1620 runs, 57650 of 374247 cycles; the bytes differ in 458; greatest shift 870 frames; greatest difference of the output: median -26.6, worst -0.0 dB of full scale; over -60 dB in 445
+   L: /1 and /2 choose other places in 24 of 122 runs, 702 of 11955 cycles; the bytes differ in 24; greatest shift 180 frames; greatest difference of the output: median -42.9, worst -6.0 dB of full scale; over -60 dB in 18
+   T: /1 and /2 choose other places in 5 of 240 runs, 47 of 7179 cycles; the bytes differ in 5; greatest shift 27 frames; greatest difference of the output: median -17.0, worst -3.3 dB of full scale; over -60 dB in 5
+   T-16: /1 and /2 choose other places in 240 of 240 runs, 4650 of 7179 cycles; the bytes differ in 240; greatest shift 371 frames; greatest difference of the output: median -84.3, worst -3.3 dB of full scale; over -60 dB in 95
+   T-24: /1 and /2 choose other places in 240 of 240 runs, 4637 of 7179 cycles; the bytes differ in 240; greatest shift 371 frames; greatest difference of the output: median -132.5, worst -3.3 dB of full scale; over -60 dB in 94
+   T-60: /1 and /2 choose other places in 239 of 240 runs, 4486 of 7179 cycles; the bytes differ in 239; greatest shift 371 frames; greatest difference of the output: median -45.2, worst -3.4 dB of full scale; over -60 dB in 239
+   T-90: /1 and /2 choose other places in 240 of 240 runs, 4690 of 7179 cycles; the bytes differ in 240; greatest shift 371 frames; greatest difference of the output: median -75.0, worst -1.6 dB of full scale; over -60 dB in 106
+   T-ulp: /1 and /2 choose other places in 240 of 240 runs, 4672 of 7179 cycles; the bytes differ in 240; greatest shift 371 frames; greatest difference of the output: median -144.5, worst -1.6 dB of full scale; over -60 dB in 101
+T4 PASS: 1811 runs differ; greatest difference of the squared correlations where they first differ 2.44e-04, limit 2.75e-04
+T5 PASS: 1620 of 1620 within 1 cent, 0 ERROR, worst 0.00046
+T6 FAIL: over 1 dB: /1 21, /2 21 of 1620, worst 4.5721 and 4.5721 dB; worse than /1 by over 0.1 dB: 0, most 0.0684 dB
+T7 PASS: CLASSIC and HARD equal to /1, bit for bit: 1080 of 1080
+T8, T9: test suite (test_akai.cpp, test_akai_ties.cpp)
+T10 (reported) seconds for all runs, reading and writing the files included: arm64-clang-O2 /1 174; arm64-clang-O2 /2 87; arm64-clang-O2-default /1 166; arm64-clang-O2-default /2 87; arm64-gcc-O2 /1 179; arm64-gcc-O2 /2 98; arm64-gcc-O2-default /1 179; arm64-gcc-O2-default /2 101; x64-clang-O2 /1 12; x64-clang-O2 /2 13; x64-clang-O2-fma /1 15; x64-clang-O2-fma /2 14; x64-clang-O3-native /1 13; x64-clang-O3-native /2 13; x64-gcc-O0 /1 47; x64-gcc-O0 /2 45; x64-gcc-O2 /1 20; x64-gcc-O2 /2 20; x64-gcc-O2-fma /1 15; x64-gcc-O2-fma /2 14; x64-gcc-O3 /1 14; x64-gcc-O3 /2 13; x64-gcc-O3-native /1 14; x64-gcc-O3-native /2 12; x64-gcc-O3-native-fma /1 14; x64-gcc-O3-native-fma /2 13; x64-gcc-fastmath /1 11; x64-gcc-fastmath /2 11; x64-gcc-x87 /1 25; x64-gcc-x87 /2 15
