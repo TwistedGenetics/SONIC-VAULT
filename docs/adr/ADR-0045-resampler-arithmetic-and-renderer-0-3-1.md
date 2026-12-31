@@ -1,6 +1,8 @@
 # ADR-0045: One arithmetic for the resampler, and renderer identity 0.3.1 for what it touches
 
 **Status:** Proposed, 31 December 2026 (D-73, SV-ENG-053, Review 12 ruling 1). The criteria at the end were committed before the code.
+**Review 13, ruling 1 (31 December 2026):** accepted for the next diagnostic Mac candidate only, on condition of a check on the platform. **SV-ENG-053 is open until real Apple Silicon has run it.** The literal K5 (part of R13) was not met: lines of
+`sv_render` that name the renderer in a key changed. A narrow exception was given for those lines; its sound hashes are equal. This ADR stays Proposed until the owner approves it.
 
 ## Context
 r8brain is header code. Three modules compile it: `sv_render` with `-ffp-contract=off`, `sv_engine` and `sv_similarity` without. The linker keeps **one** copy of each function. In the app that is the copy of `sv_engine`, so on

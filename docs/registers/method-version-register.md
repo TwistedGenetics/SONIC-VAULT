@@ -32,7 +32,7 @@ method is integrated; a clash is resolved by the lead.
 | Recipe model | `recipe/1.0.0` | C | `sv_recipe` | recipe schema version, validation (schema and doc 09 rules) |
 | Canonical recipe | `recipe-canonical/1` | C | `sv_recipe` | canonical JSON whose SHA-256 is the recipe hash (ADR proposal P-1) |
 | Renderer | `0.3.0` (`renderer`; 0.1.0 and 0.2.0 recipes render to the same bytes) | C | `sv_render` | part of every render key (C4). 0.2.0 added repitch (r8brain), the baked loop crossfade and TPDF dither; 0.3.0 added true peak and true-peak normalisation. All 8 golden renders are byte-identical on Linux, macOS and Windows (PR #5 run 46805947452) |
-| Render-key version | `0.3.1` where r8brain runs (a repitch, a change of rate), else `0.3.0` | C | `sv_render` (`keyVersion`, `conversionKeyVersion`) | the oldest renderer that gives these bytes; r8brain without fused multiply-add in every module (ADR-0045, SV-ENG-053). Recipes still say 0.3.0 |
+| Render-key version | `0.3.1` where r8brain runs (a repitch, a change of rate), else `0.3.0` | C | `sv_render` (`keyVersion`, `conversionKeyVersion`) | the oldest renderer that gives these bytes; r8brain without fused multiply-add in every module (ADR-0045, SV-ENG-053, open until real Apple Silicon has run it). Recipes still say 0.3.0 |
 | True peak | `tg.truepeak/1` | C | `sv_dsp` | BS.1770-4 Annex 2 method, own 4× 97-tap interpolator |
 | True-peak normalisation | `tg.normalise.true-peak/1` | C | `sv_render` | stage 10 with a true-peak target |
 | Spectrum | `tg.spectrum/2` (replaces `/1`) | C | `sv_dsp` | spectrogram and mean spectrum for display; larger FFTs for narrow low bands |
