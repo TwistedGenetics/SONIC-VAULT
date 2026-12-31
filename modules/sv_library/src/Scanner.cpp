@@ -126,6 +126,16 @@ struct Result
 
 std::int64_t mtimeTicks (const fs::path& p) { return fileModificationTicks (p); }   // shared with change checks (SV-R25)
 
+/** The file's size and time as they go into its row. Asked just before the transaction that writes the row, never inside it: a slow drive
+    would hold the write lock (SV-R26, D-74). */
+struct FileStat { std::int64_t size = 0, mtime = 0; };
+FileStat statOf (const db::Database& db, const Result& r, const ScanOptions& opts)
+{
+    if (opts.onFileStatForTests) opts.onFileStatForTests (db.inTransaction());
+    std::error_code ec;
+    return { (std::int64_t) fs::file_size (r.item.file, ec), mtimeTicks (r.item.file) };
+}
+
 // ---- D-46: audio-hash successions (Stream A; schema/proposed/A-audio-hash-successions.sql) ------------------------
 constexpr const char* pcmHashMethod1 = "sv-pcm-f32le/1";   // C1's pcmHash (sv/contracts/PcmAccess.h), the scanner's audio_hash
 /** The method this scan hashes decoded audio with. */
@@ -260,19 +270,16 @@ Result analyseOne (const WorkItem& item, const Vocabulary& vocab, const ScanOpti
     return r;
 }
 
-void writeResult (db::Database& db, const Result& r, std::int64_t jobId, bool c4IsMiddleC, bool withPeaks, bool successions, const ScanOptions& opts)
+void writeResult (db::Database& db, const Result& r, std::int64_t jobId, bool c4IsMiddleC, bool withPeaks, bool successions, const FileStat& file)
 {
     const auto now = nowIso();
-    if (opts.onFileStatForTests) opts.onFileStatForTests (db.inTransaction());
-    std::error_code ec;
-    const auto size = (std::int64_t) fs::file_size (r.item.file, ec);
     if (! r.ok)
     {
         // 'unsupported': a readable file in a format or state the app cannot analyse; 'corrupt'
         // (shown as unreadable): damaged, truncated or unreadable files (SV-R14).
         db.prepare ("UPDATE sample_files SET status = CASE WHEN ?2 IN ('too_long', 'codec_unsupported', 'cloud_placeholder', 'not_audio') THEN 'unsupported' ELSE 'corrupt' END,"
                     " error_code = ?2, error_detail = ?3, size_bytes = ?4, mtime_ns = ?5, last_probed_at = ?6 WHERE id = ?1")
-            .bind (1, r.item.sampleId).bind (2, r.errorCode).bind (3, r.errorDetail).bind (4, size).bind (5, mtimeTicks (r.item.file)).bind (6, now).exec();
+            .bind (1, r.item.sampleId).bind (2, r.errorCode).bind (3, r.errorDetail).bind (4, file.size).bind (5, file.mtime).bind (6, now).exec();
         db.prepare ("INSERT INTO scan_errors (job_id, sample_id, rel_path, stage, error_code, detail, at) VALUES (?1, ?2, ?3, 'decode', ?4, ?5, ?6)")
             .bind (1, jobId).bind (2, r.item.sampleId).bind (3, r.item.relPath).bind (4, r.errorCode).bind (5, r.errorDetail).bind (6, now).exec();
         // The name is still classified (without a duration), so the file is findable and typed.
@@ -321,7 +328,7 @@ void writeResult (db::Database& db, const Result& r, std::int64_t jobId, bool c4
                           " embedded_root_midi = ?14, embedded_bpm = ?15, embedded_loop = ?16, status = 'analysed', scan_stage = 3,"
                           " last_seen_at = ?17, last_probed_at = ?17, last_analysed_at = ?17, error_code = NULL, error_detail = NULL,"
                           " peaks_version = ?18, content_type = ?19, content_type_confidence = ?20, content_type_reason = ?21 WHERE id = ?1");
-    up.bind (1, r.item.sampleId).bind (2, size).bind (3, mtimeTicks (r.item.file));
+    up.bind (1, r.item.sampleId).bind (2, file.size).bind (3, file.mtime);
     up.bindBlob (4, r.contentHash.bytes.data(), 16).bindBlob (5, r.audioHash.bytes.data(), 16);
     up.bind (6, i.container).bind (7, i.codec).bind (8, i.sampleRate);
     if (i.bitDepth > 0) up.bind (9, i.bitDepth); else up.bindNull (9);
@@ -480,6 +487,7 @@ void Scanner::run (std::int64_t onlyLibrary)
     try
     {
         db = db::openLibraryDatabase (dbFile);
+        db->keepStatements();                 // the same statements for every file, compiled once and not with the lock held (D-74)
         std::unique_ptr<db::Database> peaksDb;
         if (! opts.peaksDatabase.empty()) peaksDb = openPeaksDatabase (opts.peaksDatabase);
         refreshVolumeStates (*db);
@@ -782,8 +790,12 @@ void Scanner::run (std::int64_t onlyLibrary)
                         // Short write transactions (at most 16 files) so interface edits never wait long (SV-R03).
                         for (std::size_t from = 0; from < batch.size(); from += 16)
                         {
+                            const std::size_t to = std::min (batch.size(), from + 16);
+                            std::vector<FileStat> stats (to - from);
+                            for (std::size_t i = from; i < to; ++i)
+                                if (batch[i].errorCode != "cancelled" && batch[i].unexpected.empty()) stats[i - from] = statOf (*db, batch[i], opts);
                             db::Transaction t (*db);
-                            for (std::size_t i = from; i < std::min (batch.size(), from + 16); ++i)
+                            for (std::size_t i = from; i < to; ++i)
                             {
                                 auto& r = batch[i];
                                 ++written;
@@ -794,7 +806,7 @@ void Scanner::run (std::int64_t onlyLibrary)
                                 if (why.empty())
                                 {
                                     db::Transaction one (*db);
-                                    try { writeResult (*db, r, jobId, opts.c4IsMiddleC, peaksDb != nullptr, successions, opts); one.commit(); }
+                                    try { writeResult (*db, r, jobId, opts.c4IsMiddleC, peaksDb != nullptr, successions, stats[i - from]); one.commit(); }
                                     catch (const std::exception& e)
                                     {
                                         if (! db::belongsToOneRow (e) || ! db->inTransaction()) throw;
