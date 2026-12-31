@@ -313,7 +313,9 @@ void BreakOutSheet::paint (juce::Graphics& g)
         const juce::Rectangle<float> row (tree.getX() + 17, ry, tree.getWidth() - 34, rowH);
         const float what = measureText (files[i].what, m.body, EdWeight::regular) + 2;
         drawText (g, files[i].what, row.withLeft (row.getRight() - what), m.body, EdWeight::regular, C.ink2, juce::Justification::centredRight);
-        drawText (g, files[i].name, row.withTrimmedLeft (i == 0 ? 0.f : 22.f).withTrimmedRight (what + 14), m.body, i == 0 ? EdWeight::bold : EdWeight::regular, C.ink);
+        const auto space = row.withTrimmedLeft (i == 0 ? 0.f : 22.f).withTrimmedRight (what + 14);
+        const bool fits = files[i].shorter.empty() || measureText (files[i].name, m.body, EdWeight::regular) <= space.getWidth();
+        drawText (g, fits ? files[i].name : files[i].shorter, space, m.body, i == 0 ? EdWeight::bold : EdWeight::regular, C.ink);
         ry += rowH + 9;
     }
     ry = tree.getBottom() + 12;

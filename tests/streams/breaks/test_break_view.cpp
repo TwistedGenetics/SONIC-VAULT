@@ -129,6 +129,25 @@ TEST_CASE ("Break view: one undo step each, and the bars come back with the slic
     CHECK (v.undoText() == "Nothing to undo");
 }
 
+TEST_CASE ("Break view: a hit at the end of the part belongs to the next bar: no slice of a few frames", "[breaks][view]")
+{
+    Sample s;
+    for (std::int64_t i = 0; i < 6000; ++i)                                       // the next bar's first hit, 100 frames early
+        for (auto& c : s.pcm->channels) c[(std::size_t) (186787 - 100 + i)] = (i % 3 == 0 ? 0.9f : -0.8f) * (float) std::exp (-(double) i / 900);
+    auto rec = s.session->recipe();
+    rec.source.audioHash = sv::render::pcmHash (*s.pcm);
+    sv::editor::EditSession session (rec, s.pcm);
+    sv::editor::EditResult why;
+    const auto plain = session.plannedSlices ({}, why);
+    REQUIRE (! plain.empty());
+    REQUIRE (186787 - plain.back().frame < 1323);                                 // the detector does find it there
+    V v (session, "A");
+    REQUIRE (v.choose (C::hits));
+    CHECK (v.choice() == C::hits);
+    CHECK (session.slices().size() == plain.size() - 1);
+    CHECK (186787 - session.slices().back() >= 1323);
+}
+
 TEST_CASE ("Break view: a person's markers stay and are counted", "[breaks][view]")
 {
     Sample s;

@@ -44,7 +44,7 @@ public:
     std::string soundText() const;
     std::string tempoText() const;
     const std::string& timing() const { return facts.timing; }
-    struct Line { std::string name, what; };
+    struct Line { std::string name, what, shorter {}; };      // shorter: where the name has no room
     std::vector<Line> lines() const;                            // the folder first
     std::vector<std::string> abletonSteps() const;
     std::size_t files() const { return facts.slices + 3; }

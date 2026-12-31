@@ -46,6 +46,8 @@ public:
     BreakOutSheet* sheet() { return over.get(); }
     void closeSheet();
     bool openSheet();
+    /** Before Undo, Edit or Close at the top: an open question is put away first. False: files are being written now. */
+    bool leaveSheet();
     const std::string& said() const { return message; }         // at the foot, when something was refused
     juce::Component& part (breaks::BreakView::Part);
     juce::Rectangle<int> choiceBounds (breaks::BreakView::Part, int option);

@@ -153,7 +153,15 @@ bool BreakView::choose (SliceChoice c)
     if (c == choice()) return yes();
     remember();
     if (c != SliceChoice::hits) return put (divisionOf (c));
-    const auto r = edit.detectSlices();
+    // Found as in the Edit view (tg.onset.flux/1), without a hit that lies so near the part's end that its slice would be a click: it is the next bar's
+    editor::EditResult found;
+    const editor::SliceDetection how;
+    const auto planned = edit.plannedSlices (how, found);
+    if (! found.ok()) return no (found.errors.front().message);
+    std::vector<std::int64_t> hits;
+    const auto apart = (std::int64_t) std::llround (how.onsets.minGapMs / 1000.0 * region().sampleRate);
+    for (const auto& p : planned) if (! p.kept() && region().end - p.frame >= apart) hits.push_back (p.frame);
+    const auto r = edit.replaceSlices (std::move (hits), "Detect Slices", dsp::onsetMethodVersion);
     if (! r.ok()) return no (r.errors.front().message);
     remember();
     seen = edit.slices();

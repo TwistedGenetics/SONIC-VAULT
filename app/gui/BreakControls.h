@@ -95,6 +95,7 @@ public:
     Field (const std::string& what, bool centred);
     void setTextSize (float px);
     void paintOverChildren (juce::Graphics&) override;
+    void focusLost (FocusChangeType c) override { juce::TextEditor::focusLost (c); setHighlightedRegion ({}); }
 };
 
 /** The line around the control that has the keyboard; for a panel's paintOverChildren. */

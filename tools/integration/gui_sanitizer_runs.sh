@@ -5,11 +5,11 @@
 # third-party (classify_sanitizer_reports.py).
 # usage: gui_sanitizer_runs.sh asan|tsan BUILD_DIR OUT_DIR [run ...]   (Linux; needs xvfb-run)
 #   runs: editor-selftest evidence-selftest integration-selftest selection-selftest midi-selftest similarity-selftest
-#         export-selftest groups-selftest lists-selftest pack-drop-selftest save-add-selftest selection-batch organisation-screenshots screenshots (default: all)
+#         export-selftest groups-selftest lists-selftest pack-drop-selftest save-add-selftest break-selftest selection-batch organisation-screenshots screenshots (default: all)
 set -u
 SAN=$1; B=$(cd "$2" && pwd); R=$3; shift 3
 KIND=gui-$SAN
-ONLY="${*:-editor-selftest evidence-selftest integration-selftest selection-selftest midi-selftest similarity-selftest export-selftest groups-selftest lists-selftest pack-drop-selftest save-add-selftest selection-batch organisation-screenshots screenshots}"
+ONLY="${*:-editor-selftest evidence-selftest integration-selftest selection-selftest midi-selftest similarity-selftest export-selftest groups-selftest lists-selftest pack-drop-selftest save-add-selftest break-selftest selection-batch organisation-screenshots screenshots}"
 W=$(cd "$(dirname "$0")/../.." && pwd)
 SV=$B/tools/svault/svault
 APP=$(find "$B/app" -type f -name SonicVault -perm -u+x | head -1)
@@ -42,6 +42,7 @@ for t in selection similarity export groups lists pack-drop save-add; do
   run $t-selftest --$t-selftest "$R/$t-selftest/shots" --db "$R/lib-$t/data/library.sqlite" --peaks "$R/lib-$t/data/peaks.sqlite"
 done
 run midi-selftest --midi-selftest --db "$R/lib-midi/data/library.sqlite" --peaks "$R/lib-midi/data/peaks.sqlite"   # no virtual port on Linux
+run break-selftest --break-selftest "$R/break-selftest/shots"   # D-74: makes a library of its own
 # the selection self-test again with 3,000 more samples, all of them edited and undone at once (db::Batch)
 case " $ONLY " in *" selection-batch "*)
   L=$R/lib-batch; rm -rf "$L"; mkdir -p "$L/data"; showcase "$L"

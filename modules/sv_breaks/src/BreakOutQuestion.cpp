@@ -157,7 +157,8 @@ std::vector<BreakOutQuestion::Line> BreakOutQuestion::lines() const
     const auto wav = [&] (std::size_t i) { return exp::fitComponent (exp::sanitiseComponent (virt::defaultSliceName (facts.breakName, (std::int64_t) i), folderSettings().rules).text, "", ".wav", folderSettings().rules); };
     const auto count = std::to_string (facts.slices);
     return { { root, "folder" },
-             { facts.slices == 1 ? wav (0) : wav (0) + " to " + wav (facts.slices - 1), count + (facts.slices == 1 ? " slice" : " slices") },
+             { facts.slices == 1 ? wav (0) : wav (0) + " to " + wav (facts.slices - 1), count + (facts.slices == 1 ? " slice" : " slices"),
+               facts.slices == 1 ? std::string() : wav (0) + " to " + wav (facts.slices - 1).substr (wav (facts.slices - 1).rfind (' ') + 1) },
              { root + ".sfz", "kit, " + midiNoteName (facts.baseNote) + (last > facts.baseNote ? " to " + midiNoteName (last) : "") },
              { root + ".mid", "MIDI, " + count + (facts.slices == 1 ? " note" : " notes") },
              { "sonic-vault-manifest.json", "list of the files" } };

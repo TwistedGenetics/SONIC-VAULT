@@ -129,7 +129,7 @@ struct BreakSelfTest::Impl
         const auto at = top->getLocalPoint (&c, p);
         if (down && ! selftest::reached (*top, at)) ++lost;
         if (mouse.goes (*top, at, down) && top->getPeer() != nullptr)
-            top->getPeer()->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, at, juce::ModifierKeys (mods), juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation, clock);
+            top->getPeer()->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, at * top->getDesktopScaleFactor(), juce::ModifierKeys (mods), juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation, clock);
     }
     void clickNow (juce::Component& c, juce::Point<float> p, int times = 1)
     {
@@ -248,7 +248,8 @@ struct BreakSelfTest::Impl
     void work (const std::string& size);
     void breakOut (const std::string& size);
     void byKeyboard();
-    void allPictures (const std::string& size);
+    void hitsKit (const std::string& size);
+    void exactSize (const std::string& size);
     void start();
     void stop() { w = {}; m.reset(); }
     void steps();
@@ -268,18 +269,26 @@ void BreakSelfTest::Impl::work (const std::string& size)
     });
     pause (400);
     picture (size + "-0-edit-view");
+    on ([&]
+    {
+        auto& e = editor()->editorWindow();
+        const auto a = e.viewSwitch().getBounds();
+        bool apart = true;
+        for (const char* b : { "Undo", "Redo", "Save", "Export", "Close" }) apart = apart && ! e.button (b)->getBounds().intersects (a) && e.getLocalBounds().contains (e.button (b)->getBounds());
+        check (apart && a.getX() >= 180, "Edit | Break lies beside the other buttons and leaves " + std::to_string (a.getX() - 62) + " px for the name");
+    });
     on ([&] { edit = image (editor()->editorWindow()); });
     const auto toBreak = [this]
     {
         click ("Break in the toolbar", [this] { return &editor()->editorWindow().viewSwitch(); }, [this] { auto& s = editor()->editorWindow().viewSwitch(); return std::optional<juce::Point<float>> ({ (float) s.getWidth() * 0.75f, (float) s.getHeight() / 2 }); });
-        (void) until ([this] { return editor()->breakShown(); }, "the Break view");
+        return until ([this] { return editor()->breakShown(); }, "the Break view");
     };
-    toBreak();
+    if (! toBreak()) return;
     choose (Part::views, 0);
     (void) until ([&] { return ! editor()->breakShown(); }, "the Edit view again");
     pause (400);
     on ([&] { again = image (editor()->editorWindow()); check (samePixels (edit, again), "the Edit view is the same afterwards, pixel for pixel"); });
-    toBreak();
+    if (! toBreak()) return;
     on ([&]
     {
         auto& v = panel()->view();
@@ -362,7 +371,7 @@ void BreakSelfTest::Impl::breakOut (const std::string& size)
     std::int64_t jobs = 0;
     on ([&] { std::error_code ec; fs::create_directories (chosen, ec); library = rows(); jobs = number ("SELECT count(*) FROM export_jobs"); });
     press (Part::breakOut);
-    (void) until ([&] { return sheet() != nullptr; }, "the Break Out screen");
+    if (! until ([&] { return sheet() != nullptr; }, "the Break Out screen")) return;
     on ([&] { sheet()->askFolder = [chosen] (std::function<void (fs::path)> then) { then (chosen); }; });
     if (size == "docked" || size == "window") picture (size + "-5-break-out-no-place");
     pressSheet ("Choose");
@@ -409,7 +418,7 @@ void BreakSelfTest::Impl::breakOut (const std::string& size)
     (void) until ([&] { return sheet() == nullptr; }, "the screen to close");
     // the same again: the folder is there
     press (Part::breakOut);
-    (void) until ([&] { return sheet() != nullptr; }, "the Break Out screen again");
+    if (! until ([&] { return sheet() != nullptr; }, "the Break Out screen again")) return;
     on ([&] { sheet()->nameField().setText ("Amen 170 Kit"); });
     on ([&] { check (sheet()->question().state() == breaks::BreakOutQuestion::State::taken && sheet()->question().message().find ("19 files") != std::string::npos, "the folder is already there: " + sheet()->question().message()); });
     picture (size + "-8-folder-exists");
@@ -435,13 +444,41 @@ void BreakSelfTest::Impl::breakOut (const std::string& size)
     on ([&] { if (sheet() != nullptr) panel()->closeSheet(); });
     // no place in the library
     press (Part::breakOut);
-    (void) until ([&] { return sheet() != nullptr; }, "the Break Out screen, third");
+    if (! until ([&] { return sheet() != nullptr; }, "the Break Out screen, third")) return;
     on ([&] { sheet()->setFolder (out / "library" / "Breaks"); check (sheet()->question().state() == breaks::BreakOutQuestion::State::insideLibrary && ! sheet()->question().primaryEnabled(), "a place inside the library is refused"); });
     picture (size + "-10-inside-library");
     on ([&] { sheet()->focusFirst(); });
     key (juce::KeyPress (juce::KeyPress::escapeKey));
     (void) until ([&] { return sheet() == nullptr; }, "Escape to close the screen");
+    // Undo at the top while the question is open: the question goes first, then the slices
+    press (Part::breakOut);
+    if (! until ([&] { return sheet() != nullptr; }, "the Break Out screen, fourth")) return;
+    std::size_t depth = 0;
+    on ([&] { depth = session().undoDepth(); });
+    press (Part::undo);
+    on ([&] { check (sheet() == nullptr && session().undoDepth() == depth - 1, "Undo at the top puts the question away and takes one step back"); (void) session().redo(); panel()->update(); panel()->part (Part::breakOut).grabKeyboardFocus(); });
     on ([&] { BreakPanel* p = panel(); check (p != nullptr && p->part (Part::breakOut).hasKeyboardFocus (true), "the keyboard is back on Break Out"); });
+}
+
+/** The slices on the hits, written too: for the readers that are not ours (tests/streams/breaks/compat). */
+void BreakSelfTest::Impl::hitsKit (const std::string& size)
+{
+    choose (Part::slices, 0);
+    press (Part::breakOut);
+    if (! until ([&] { return sheet() != nullptr; }, "the Break Out screen, on hits")) return;
+    std::size_t n = 0;
+    on ([&]
+    {
+        n = panel()->view().sliceCount();
+        check (sheet()->question().timing().find ("own timing") != std::string::npos, "on hits the screen says: " + sheet()->question().timing());
+        sheet()->setFolder (places / size);
+        sheet()->nameField().setText ("Amen 170 Hits");
+        sheet()->nameField().grabKeyboardFocus();
+    });
+    key (juce::KeyPress (juce::KeyPress::returnKey));
+    (void) until ([&] { return sheet() != nullptr && sheet()->isFinished(); }, "the files on hits", 60000);
+    on ([&] { check (tree (places / size / "Amen 170 Hits").size() == n + 3, std::to_string (n) + " slices on hits are written"); });
+    pressSheet ("Done");
 }
 
 void BreakSelfTest::Impl::start()
@@ -456,8 +493,8 @@ void BreakSelfTest::Impl::start()
     w.window->setTopLeftPosition (selftest::usableDisplay().getPosition()); w.window->setSize (1720, 1040); selftest::HeldWindows::hold (*w.window);
 }
 
-/** Every state at an exact size of the editor, to be laid beside the drawings. */
-void BreakSelfTest::Impl::allPictures (const std::string& size)
+/** The editor at an exact size: its pictures can be laid beside the drawings. */
+void BreakSelfTest::Impl::exactSize (const std::string& size)
 {
     int wide = 0, high = 0;
     if (std::sscanf (size.c_str(), "%dx%d", &wide, &high) != 2) return;
@@ -506,6 +543,7 @@ void BreakSelfTest::Impl::steps()
         work (docked ? "docked" : "window");
         if (docked) byKeyboard();
         breakOut (docked ? "docked" : "window");
+        if (! docked) hitsKit ("window");
         closeEditors();
     }
     if (! selftest::pretended())
@@ -517,7 +555,7 @@ void BreakSelfTest::Impl::steps()
             pause (200);
             showEditor (false);
             if (editor() == nullptr) return;
-            allPictures (size);
+            exactSize (size);
             work (name);
             breakOut (name);
             closeEditors();

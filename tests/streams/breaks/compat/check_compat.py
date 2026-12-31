@@ -74,8 +74,9 @@ check(all(n.end <= x.start + 1e-9 for n, x in zip(notes, notes[1:])), 'pretty_mi
 # ---- SFZ, by two parsers
 want = [(s[0], s[4]) for s in slices]
 if a.node:
+    # sfz-parser 0.0.9 loses the last header of every file (its pattern asks for \\Z, which JavaScript does not know; three plain regions give two): one more is put after it.
     read = {'@sfz-tools/core': "const {parseSfz,parseHeaders}=require('@sfz-tools/core/dist/parse');parseSfz(t,'').then(h=>out(parseHeaders(h,'').map(r=>[r.lokey,r.hikey,r.pitch_keycenter,r.sample])))",
-            'sfz-parser': "const P=require('sfz-parser');const f=P.default||P.parseSFZ||P.parse||P;const r=(typeof f==='function'?f:f.parse)(t);const q=(r.regions||r);out(q.map(x=>{const p=x.property||x;return [p.lokey,p.hikey,p.pitch_keycenter,p.sample]}))"}
+            'sfz-parser': "out(require('sfz-parser').transform(t+'\\n<end> ').filter(x=>x.type==='region').map(x=>x.property).map(p=>[p.lokey,p.hikey,p.pitch_keycenter,p.sample]))"}
     for name, code in read.items():
         js = "const t=require('fs').readFileSync(process.argv[1],'utf8');const out=x=>console.log('RESULT'+JSON.stringify(x));" + code
         p = subprocess.run(['node', '-e', js, str(sfz_file.resolve())], cwd=a.node, capture_output=True, text=True)
@@ -99,6 +100,13 @@ if a.play:
             subprocess.run(['fluidsynth', '-ni', '-R', '0', '-C', '0', '-g', '1', '-r', str(rate), '-O', 'float', '-T', 'wav', '-F', str(wav), str(sf2), str(midi_file.resolve())], capture_output=True, timeout=120)
             played = sf.read(wav, dtype='float64', always_2d=True)[0].mean(axis=1)
             mono = src.mean(axis=1)
+
+            def low(v):                                                    # below 6 kHz: a SoundFont player rounds the treble off, the same for every slice
+                spectrum = np.fft.rfft(v)
+                spectrum[int(6000 * len(v) / rate):] = 0
+                return np.fft.irfft(spectrum, len(v))
+            full = []
+            played_low, mono_low = low(played), low(mono)
             worst_like, places = 1.0, []
             for n, t, s, e, f in slices:
                 x = mono[s:min(e, s + rate // 20)]                         # its first 50 ms
@@ -107,10 +115,12 @@ if a.play:
                 c = np.correlate(y, x, 'valid')
                 k = int(np.argmax(np.abs(c)))
                 z = y[k:k + len(x)]
+                full.append(abs(float(np.dot(z, x) / (np.linalg.norm(z) * np.linalg.norm(x) + 1e-30))))
+                z, x = played_low[max(0, at - 400) + k:][:len(x)], mono_low[s:s + len(x)]
                 worst_like = min(worst_like, abs(float(np.dot(z, x) / (np.linalg.norm(z) * np.linalg.norm(x) + 1e-30))))
                 places.append(k - min(400, at))
             spread = max(places) - min(places)
-            check(worst_like > 0.9, f'fluidsynth plays the MIDI file on it: every slice is heard as in the source (least likeness {worst_like:.3f})')
+            check(worst_like > 0.9, f'fluidsynth plays the MIDI file on it: every slice is heard as in the source (least likeness {worst_like:.3f} below 6 kHz, {min(full):.3f} over all)')
             check(spread <= 2 * 64, f'fluidsynth: all at the same distance from their places within {spread} frames (it starts notes in blocks of 64)')
 
 print(f'{"FAILED: " + str(len(bad)) if bad else "all ok"}')

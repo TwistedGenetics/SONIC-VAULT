@@ -131,7 +131,7 @@ BreakPanel::BreakPanel (breaks::BreakView& v, editor::EditSession& s, std::share
     more.setText ("+", BreakView::nameOf (Part::barsMore));
     views.setChosen (1);
     views.onChoose = [this] (int i) { if (i == 0) did (BreakView::Action::showEdit); };
-    undo.onPress = [this] { press (Part::undo); };
+    undo.onPress = [this] { if (leaveSheet()) press (Part::undo); };
     close.onPress = [this] { press (Part::close); };
     less.onPress = [this] { commitBars(); press (Part::barsLess); };
     more.onPress = [this] { commitBars(); press (Part::barsMore); };
@@ -258,7 +258,7 @@ void BreakPanel::did (BreakView::Action a)
     if (safe == nullptr) return;
     switch (a)
     {
-        case BreakView::Action::showEdit: if (over && over->isWriting()) return; if (onShowEdit) onShowEdit(); return;
+        case BreakView::Action::showEdit: if (leaveSheet() && onShowEdit) onShowEdit(); return;
         case BreakView::Action::close: if (onClose) onClose(); return;
         case BreakView::Action::play: if (onPlay) onPlay(); return;
         case BreakView::Action::breakOut: openSheet(); return;
@@ -301,6 +301,13 @@ bool BreakPanel::openSheet()
     addAndMakeVisible (*over);
     resized();
     over->focusFirst();
+    return true;
+}
+
+bool BreakPanel::leaveSheet()
+{
+    if (over && over->isWriting()) return false;
+    closeSheet();
     return true;
 }
 

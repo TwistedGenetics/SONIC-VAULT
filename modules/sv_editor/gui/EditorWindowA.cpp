@@ -1637,19 +1637,24 @@ void EditorWindowA::layoutChildren()
     // widths do not add up rounding errors along the row
     auto edge = [] (juce::Component& c, float x0, float x1, float y, float h) { c.setBounds ((int) std::lround (x0), (int) std::lround (y), (int) std::lround (x1) - (int) std::lround (x0), (int) std::lround (h)); };
     // Undo and Redo name their step as long as the sample's own name has room beside the row; else the tooltip names it
+    float apart = 14;
     auto nameRoom = [&]
     {
-        float row = 16 + 14;
-        for (auto* b : { &close, &placement, &exportButton, &render, &saveAs, &save, &redo, &undo }) if (b != &placement || placement.isVisible()) row += b->preferredWidthExact() + 14;
-        if (editOrBreak.isVisible()) row += (float) editOrBreak.preferredWidth() + 14;
+        float row = 16 + apart;
+        for (auto* b : { &close, &placement, &exportButton, &render, &saveAs, &save, &redo, &undo }) if (b != &placement || placement.isVisible()) row += b->preferredWidthExact() + apart;
+        if (editOrBreak.isVisible()) row += (float) editOrBreak.preferredWidth() + apart;
         return g.toolbar.getWidth() - row - 62 - 53;
     };
     undo.setText (undoText (true));
     redo.setText (redoText (true));
-    for (auto* b : { &render, &save, &redo, &undo }) b->setShortcutShown (true);
+    for (auto* b : { &render, &save, &redo, &undo }) { b->setShortcutShown (true); b->setSignOnly (false); }
     const bool named = nameRoom() >= 190;
     if (! named) { undo.setText (undoText (false)); redo.setText (redoText (false)); }
     if (nameRoom() < 190) for (auto* b : { &render, &save, &redo, &undo }) b->setShortcutShown (false);   // then the shortcuts (they are in the tooltips and menus)
+    // D-74: with "Edit | Break" in the row the smallest window has no room left for the sample's name: then Undo and Redo are their signs alone
+    const bool signs = editOrBreak.isVisible() && nameRoom() < 100;
+    for (auto* b : { &undo, &redo }) b->setSignOnly (signs);
+    if (signs) apart = 8;
     if (undo.isAvailable()) undo.setTooltip (named ? juce::String() : juce::String::fromUTF8 (undoText (true).c_str()));
     if (redo.isAvailable()) redo.setTooltip (named ? juce::String() : juce::String::fromUTF8 (redoText (true).c_str()));
     float x = g.toolbar.getRight() - 16;
@@ -1658,7 +1663,7 @@ void EditorWindowA::layoutChildren()
         if (b == &placement && ! placement.isVisible()) continue;
         const float w = b->preferredWidthExact();
         edge (*b, x - w, x, g.toolbar.getY() + 12, 38);
-        x -= w + 14;
+        x -= w + apart;
     }
     if (editOrBreak.isVisible()) edge (editOrBreak, x - (float) editOrBreak.preferredWidth(), x, g.toolbar.getY() + 12, 38);
     // left
