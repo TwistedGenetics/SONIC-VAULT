@@ -89,6 +89,7 @@ void applyView (const EditorView& v, EditorWindowA::Content& c)
     {
         EditorWindowA::EffectRow row { e.name, e.detail, effectColour (e), e.bypassed ? StageState::bypassed : StageState::on, effectReason (e) };
         row.editable = e.editable;
+        row.withoutControls = e.withoutControls;
         row.bands = e.bands;
         row.width = e.width;
         if (e.vintage) row.vintage = EditorWindowA::EffectRow::Vintage { e.vintage->machine, e.vintage->drive, e.vintage->mix };
@@ -146,6 +147,17 @@ void EditorBinding::handle (const EditorWindowA::Event& e)
     }
     if (e.name != "region-done" && e.name != "slice-move-done") previousEvent = e.name;
 
+    if (const auto warning = controller.warningBefore (cmd); ! warning.empty())
+    {
+        refresh();       // the window has shown the switch as off: nothing is, until the person has said so
+        if (askFirst) askFirst (e.text, warning, [this, cmd, event = e, asked = controller.session().recipeHash()] (bool yes) { if (yes && controller.session().recipeHash() == asked) apply (cmd, event); });
+        return;
+    }
+    apply (cmd, e);
+}
+
+void EditorBinding::apply (const Command& cmd, const EditorWindowA::Event& e)
+{
     last = controller.apply (cmd);
     switch (last.kind)
     {

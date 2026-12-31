@@ -104,7 +104,8 @@ Result<std::unique_ptr<EditorDocument>> EditorDocument::open (db::Database& data
         if (! v) return v.error();
         if (v->sourceSampleId != doc->src.sampleId) return Error { "invalid_argument", "virtual sample " + std::to_string (*virtualId) + " is not made from this sample" };
         auto stored = doc->store.recipe (v->recipeId);
-        if (! stored) return stored.error();
+        if (! stored)        // Review 11: it fails closed, and the person is told what is still there
+            return Error { stored.error().code, "This edit cannot be opened: " + stored.error().message + ". It is not changed. The original, " + doc->src.fileName + ", can be played and opened as before." };
         r = *std::move (stored);
         doc->current = *v;
     }

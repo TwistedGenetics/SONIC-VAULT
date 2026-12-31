@@ -40,3 +40,7 @@ ADR-0038 corrected the first for changes that leave length and place alone (gain
   known limitations say so. Another curve needs its own measured proposal.
 - **With a Classic Akai stretch the place is nominal.** The clip says "output place ÷ ratio", a straight line. The stretch itself reads a cycle of the source again and again and mixes two of them at each join,
   so the frame heard can lie up to about one cycle beside the nominal place. An exchange lands on the nominal place. For slices (package B) the map is in pieces: to be checked before B is connected.
+
+## D-70 (30 December 2026)
+- Measured with the filter, the transient shaper and the Classic Akai stretch in the edit: 1,536 switches, at most +3.010 dB for at most 220 frames at 44.1 kHz, the place within half a frame of the new clip ([D70-D](../research/editor/D70-D.md), section 4).
+  An edit with a filter or a shaper always uses the equal-power curve, a crop too.

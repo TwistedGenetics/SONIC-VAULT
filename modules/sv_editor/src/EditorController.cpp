@@ -112,11 +112,30 @@ std::pair<std::string, std::string> describe (const Effect& e)
         return { "Vintage sampler", machineName (v->machine) + kDot + "drive " + fixed (v->drive, 2)
                                         + (v->mix != 1 ? kDot + "mix " + std::to_string ((std::int64_t) std::llround (v->mix * 100)) + " %" : std::string()) };
     if (const auto* f = std::get_if<FilterParams> (&e.params))
-        return { "Filter", std::string (toString (f->shape)) + " " + hz (f->cutoffHz) + kDot + std::to_string (f->slopeDbOct) + " dB/oct" };
+    {
+        // SPEC-SVF-1 section 2: for band and notch 12 and 24 are 2 and 4 poles, not slopes
+        const bool poles = f->shape == FilterShape::bandpass || f->shape == FilterShape::notch;
+        return { "Filter", std::string (toString (f->shape)) + " " + hz (f->cutoffHz) + kDot + (poles ? std::to_string (f->slopeDbOct / 6) + "-pole" : std::to_string (f->slopeDbOct) + " dB/oct") };
+    }
     if (std::holds_alternative<SaturationParams> (e.params)) return { "Saturation", std::string (toString (std::get<SaturationParams> (e.params).model)) };
     if (std::holds_alternative<SoftClipParams> (e.params)) return { "Soft clip", fixed (std::get<SoftClipParams> (e.params).ceilingDbfs, 1) + " dBFS" };
-    if (std::holds_alternative<TransientParams> (e.params)) return { "Transient shaper", {} };
+    if (const auto* t = std::get_if<TransientParams> (&e.params))
+    {
+        const auto dB = [] (double v) { return fixed (v, v == std::floor (v) ? 0 : 1, true); };       // short: both fit in the row
+        return { "Transient shaper", "attack " + dB (t->attackDb) + kDot + "sustain " + dB (t->sustainDb) + " dB" };
+    }
     return { std::string (e.type()), {} };
+}
+
+/** Review 10, decision 7: the filter and the transient shaper render, and have no controls until the owner approves some. Until then no command makes one or
+    switches one on. This is the only place that says which effects these are. */
+std::string withoutControls (const Effect& e)
+{
+    if (! std::holds_alternative<FilterParams> (e.params) && ! std::holds_alternative<TransientParams> (e.params)) return {};
+    const std::string name = std::holds_alternative<FilterParams> (e.params) ? "filter" : "transient shaper";
+    if (e.bypass) return "The " + name + " is switched off in this edit. It has no controls in this version, so it cannot be switched on here. "
+                         "If it was on before, Undo or an earlier version brings it back. Its settings are kept.";
+    return "The " + name + " has no controls in this version. This edit is played and exported with it, as it was saved. It can be switched off; then only Undo or an earlier version brings it back.";
 }
 
 std::string lower (std::string s)
@@ -130,6 +149,20 @@ std::vector<std::string> messages (const std::vector<Error>& errors)
     std::vector<std::string> out;
     for (const auto& e : errors) out.push_back (e.message);
     return out;
+}
+
+/** What the renderer says against this effect, switched on, beyond the rest of the recipe. */
+std::vector<std::string> refusalsOf (const Effect& e, const Recipe& r, const render::RenderOptions& options)
+{
+    Recipe probe = r, base = r;
+    base.effects.clear();
+    probe.effects = { e };
+    probe.effects[0].bypass = false;
+    const auto without = messages (render::checkRenderable (base, options));
+    std::vector<std::string> own;
+    for (auto& m : messages (render::checkRenderable (probe, options)))
+        if (std::find (without.begin(), without.end(), m) == without.end()) own.push_back (std::move (m));
+    return own;
 }
 
 /** The refusals as a person reads them (render::inPlainWords), without a full stop: they are put into sentences. */
@@ -771,14 +804,13 @@ Applied EditorController::applyCommand (const Command& c)
         const bool on = c.a != 0;
         if (on)
         {
-            Recipe probe = r;
-            probe.effects = { r.effects[i] };
-            probe.effects[0].bypass = false;
-            Recipe base = r;
-            base.effects.clear();
-            const auto with = messages (render::checkRenderable (probe, options)), without = messages (render::checkRenderable (base, options));
-            for (const auto& m : with)
-                if (std::find (without.begin(), without.end(), m) == without.end()) return refused (m);
+            if (const auto why = withoutControls (r.effects[i]); ! why.empty() && r.effects[i].bypass) return refused (why);
+            if (const auto own = refusalsOf (r.effects[i], r, options); ! own.empty()) return refused (own[0]);
+        }
+        else if (! r.effects[i].bypass && ! withoutControls (r.effects[i]).empty())
+        {
+            // Review 11: a stage this version cannot render fails closed. Switched off here, the edit would sound, and not as it was made
+            if (const auto own = refusalsOf (r.effects[i], r, options); ! own.empty()) return refused ("The " + lower (name) + " is not switched off here: this version cannot render it (" + own[0] + "). The edit is kept as it was saved.");
         }
         return applyEdit (label (on ? name + " on" : "Bypass " + lower (name)), [&] { return edit.setEffectBypass (i, ! on); });
     }
@@ -795,8 +827,7 @@ Applied EditorController::applyCommand (const Command& c)
         if (c.text == "Equaliser") { e.algorithm = dsp::eqMethod; e.params = EqParams { EqPhase::minimum, {} }; }
         else if (c.text == "Stereo width") { e.algorithm = dsp::widthMethod; e.params = StereoWidthParams { 1.0, std::nullopt }; }
         else if (c.text == "Vintage sampler") { e.algorithm = dsp::vintageMethod; e.params = VintageSamplerParams { SamplerMachine::sp1200, 0.0, 1.0 }; }
-        else return refused ("\"" + c.text + "\" cannot be added: renderer " + std::string (render::rendererVersion)
-                             + " implements the equaliser, stereo width and the vintage sampler's measured styles only");
+        else return refused ("\"" + c.text + "\" cannot be added: the editor has controls for the equaliser, stereo width and the vintage sampler's measured styles only");
         return applyEdit (label ("Add " + lower (c.text)), [&] { return edit.addEffect (std::move (e)); });
     }
     static const char* viewOnly[] = { "view-tab", "lanes", "snap", "playhead", "slice-select", "follow", "keys-mode", "note-names" };
@@ -805,6 +836,16 @@ Applied EditorController::applyCommand (const Command& c)
                                       "note-on", "note-off", "play-slice", "copy-as", "name", "collection", "slices-to-virtual" };
     for (const char* h : hostOnly) if (c.name == h) return kind (Applied::Kind::host);
     return a;
+}
+
+std::string EditorController::warningBefore (const Command& c) const
+{
+    const auto& fx = edit.recipe().effects;
+    if (c.name != "effect" || c.a != 0 || c.b < 0 || (std::size_t) c.b >= fx.size()) return {};
+    const auto& e = fx[(std::size_t) c.b];
+    if (e.bypass || withoutControls (e).empty() || ! refusalsOf (e, edit.recipe(), options).empty()) return {};
+    const auto name = lower (describe (e).first);
+    return "The " + name + " has no controls in this version, so its switch cannot switch it on again.\n\nUndo brings it back, and so does an earlier version of this edit that was saved with it. Its settings are kept.";
 }
 
 EditorView EditorController::view() const
@@ -912,6 +953,7 @@ EditorView EditorController::view() const
         for (const auto& m : messages (render::checkRenderable (probe, options)))
             if (std::find (without.begin(), without.end(), m) == without.end()) own.push_back (m);
         ev.unavailable = joined (own);
+        ev.withoutControls = withoutControls (e);
         if (const auto* eq = std::get_if<EqParams> (&e.params)) ev.bands = eq->bands;
         if (const auto* w = std::get_if<StereoWidthParams> (&e.params)) ev.width = w->width;
         if (const auto* vs = std::get_if<VintageSamplerParams> (&e.params)) ev.vintage = EffectView::Vintage { std::string (toString (vs->machine)), vs->drive, vs->mix };

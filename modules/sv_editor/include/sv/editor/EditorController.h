@@ -86,6 +86,7 @@ struct EffectView
     std::string type, name, detail;   // type: the recipe's ("eq", "vintage_sampler", ...)
     bool bypassed = false;
     std::string unavailable;          // non-empty: renderer 0.3.0 refuses it (the renderer's message)
+    std::string withoutControls;      // non-empty: it renders, but nothing here makes it, sets it or switches it on, and this says so (Review 10, decision 7)
     /** The parameter controls set it (an eq or a stereo width the renderer implements): its values. */
     bool editable = false;
     std::vector<recipe::EqBand> bands;      // eq: the bands, in order
@@ -156,6 +157,9 @@ public:
                       std::string pcmHash = {});
 
     Applied apply (const Command&);
+    /** Review 11, decision 7: what the person must be told BEFORE this command is applied, because its own switch cannot take it back: a filter or a
+        transient shaper that is on is switched off. Empty for everything else. The interface asks with it, and applies the command only after a yes. */
+    std::string warningBefore (const Command&) const;
     EditorView view() const;
     /** Replaces the recipe with another of the same source (a saved version opened again): one undo
         step labelled `label`. The remembered values of switched-off stages are forgotten. */

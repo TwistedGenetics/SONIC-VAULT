@@ -1,6 +1,7 @@
 # Specification: filter `tg.svf/1` (package D, D1)
 
 **Status: specified, for the independent reviewer. No product code exists or may be written before it is accepted** (Review 08, section 5).
+**Accepted by Review 09 (30 December 2026) for the offline and preview stage; how each criterion is judged: addendum 1, section 12. Sections 1 to 11 are unchanged.**
 29 December 2026. The equations were checked with a small Python prototype, [check_spec.py](../../../tests/dsp/svf/check_spec.py); it is a check of this text, not
 evidence about a product. **The criteria in section 10 are fixed now**, before any product code.
 
@@ -118,3 +119,54 @@ frequencies. In addition 24 steady tones with a fit over whole periods; a fit th
 2. Band and notch at 24 with corrected stage Q, so that the width stays fc / Q: agreed? And the words "2-pole", "4-pole"?
 3. A recipe outside the limits is refused, not limited. Agreed?
 4. F2's number: the same absolute error that 0.01 dB allows at -60 dB.
+
+## 12. Addendum 1 (30 December 2026, after Review 09), committed before any product code
+
+The reviewer accepted sections 1 to 10 for the offline and preview stage. **F1 to F15 stand as they are.** They were written after the prototype and before the product: they are
+**prospective product conformance criteria**, not an independent validation of the design. This addendum says how they are judged and adds what Review 09 asks for. Nothing in it makes a criterion easier.
+
+**Decided by the reviewer:** fixed first stage QA and second stage Q / QA (up to 36.96); the stage Q of band and notch; the words "2-pole" and "4-pole"; refusal, never silent limiting; F2's
+number: **complex absolute error 1.15e-6**, so size and phase together.
+
+**Stability.** Section 5 proves stability for fixed parameters. It does **not** prove it for two stages whose parameters move. The sentence "the structure also stays stable while fc and Q move" is no proof
+of that either. The real-time version stays subject to F14, with quick exchanges of shape and slope, every rate and corner, and checks of bypass and latency. It is not built here.
+
+**F1, F2, how measured.** One full-scale frame, then silence, long enough for 45 nepers of the slowest stage (section 12, F7: "nepers"); the largest value of the last 1 % must be under 1e-9 of the largest
+value of all, else ERROR. Fourier sum at 400 frequencies evenly spaced in the logarithm from 20 Hz to 0.4 fs, and at fc x 0.99, 0.999, 0.9999, 1, 1.0001, 1.001, 1.01 where these are inside. For the notch
+those seven also give the **phase error near the notch**, reported. The 24 steady tones are drawn by `numpy.random.default_rng (0x7CF92E5C)`, the seed of the separate sounds, and not drawn again.
+
+**F3 to F5.** F3: tone of 1 s at fc after 30 nepers of settling, level by a fit of cosine and sine. F4, F5: from the response above, the edges of F5 found by bisection on the measured response.
+
+**F6, sounds.** Noise, clicks and tones, and the separate sounds below. The recursion of the reference is Python written from section 3.
+
+**F7, silence: ten seconds are not enough.** The slowest stage at fc = 20 Hz, r = 1 falls 1 neper in 0.59 s, so 2^-100 takes over 40 s. There is a second, slower way, found while this was written: near the end one state
+can be held at 0 by the rule at 2^-100 while the other is still up to 2^-100 / (2 a2). Alone it falls only by (1 - 2 a3) a frame. That adds most at a **low cut-off and a high rate, at any resonance**.
+What is left then is under 2^-88 (-530 dB): nobody hears it and it is not denormal. But it is not 0. So the test waits for exact 0 as long as this **bound**, in frames:
+```
+100 / d  +  sum over the stages of  max (0, -ln (2 a2)) / -ln (1 - 2 a3)  +  16
+d = the smallest fall of a stage in nepers a frame = -ln (largest size of its poles);   for k < 2:  d = -1/2 ln ((1 + g^2 - g k) / (1 + g^2 + g k))
+```
+Measured with a small C program of section 3 ([decay_bound.c](../../../tests/dsp/svf/decay_bound.c), a check of this text, not of a product), 10 s of noise or of a square wave first, all settings of F7:
+
+| Cut-off 20 Hz, rate | 8 kHz | 44.1 kHz | 48 kHz | 96 kHz | 192 kHz |
+|---|---|---|---|---|---|
+| Slowest to exact 0 | 44.5 s | 71.9 s | 75.3 s | 115.3 s | **212.7 s** |
+| Longest bound | 67.3 s | 124.4 s | 131.2 s | 220.4 s | 415.5 s |
+
+At 100 Hz the slowest is 13.4 s, at 1 kHz 0.94 s. No setting was over its own bound; the nearest used 0.99 of it.
+
+F7 passes when after 10 s of full-scale noise, and of a full-scale square wave at fc, **both states of every stage and the output are exactly 0 at the bound or earlier**, with no NaN and no infinity on the way. All rates,
+cut-offs, shapes and slopes of F1, r 0, 0.0939509, 0.25, 0.5, 0.75, 1. The states are read from the stage itself; the output also through `renderAudio` for the worst corner of each rate. The bound is a bound of the test. It is not a promise about time to the person.
+
+**F8 is only about fc = 1 kHz at 44.1 kHz.** Its numbers are the sum of the absolute impulse response there. They are no bounds for other settings. For all settings:
+- a **headroom sweep**: the sum of the absolute impulse response of the product, for every setting of F7's list; the largest per shape and slope is reported. No limit is set; it must be within 0.01 dB of the same sum from the reference;
+- the sound that reaches it (full scale, with the signs of the impulse response turned round in time) goes through `renderAudio`: the result must reach the sum within 0.01 dB, so nothing limits, clips or turns down;
+- the same result to 16 and 24 bits: the number of clipped samples that the encoder reports must be the number counted from outside; to 32-bit float: every value kept and counted as over;
+- the editor's own warnings are not changed. Resonance can be loud: up to 26 dB for a tone, more for the worst sound.
+
+**F9.** Time: the median of 5 runs, 10 s of noise against 10 s of silence that follows 10 s of noise, the stage alone. **F12.** SHA-256 of the output of fixed renders, held in a data file; macOS compares them when it runs.
+
+**Separate sounds** ([tests/dsp/effects/fixtures.py](../../../tests/dsp/effects/fixtures.py), committed with this text): 56 sounds, drawn once from one seed. On each: F6, F10 (where there are two channels: also a channel that is
+the other turned over stays that, bit for bit), nothing not finite, and the peak, reported. Four settings a sound, drawn by the same seed.
+
+**States and slices.** The filter starts from rest at the first frame of the region and its ringing is cut at the last. A region from the middle of a wave gets the filter's own onset. That is in section 7 and is no fault.

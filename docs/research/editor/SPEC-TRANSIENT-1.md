@@ -1,6 +1,7 @@
 # Specification: transient shaper `tg.transient/1` (package D, D2)
 
 **Status: specified, for the independent reviewer. No product code exists or may be written before it is accepted** (Review 08, section 5).
+**Accepted by Review 09 (30 December 2026) for the offline and preview stage; how each criterion is judged: addendum 1, section 10. Sections 1 to 9 are unchanged.**
 29 December 2026. The equations were checked with a small Python prototype, [check_spec.py](../../../tests/dsp/transient/check_spec.py); it is a check of this
 text, not evidence about a product. **The criteria in section 8 are fixed now.** They were set after the prototype ran and before any product code.
 
@@ -109,3 +110,97 @@ Judged on the product through `renderAudio`, with an independent Python referenc
 2. Is a recipe between 12 and 24 dB rightly refused, instead of limited?
 3. Look-ahead of 1 ms: up to 1 ms of what lies before a hit gets part of its gain. Without it, the first click of a hit escapes Attack -12.
 4. Below 30 Hz a steady tone may be modulated at p = 1. Acceptable and said in the notes, or a longer release?
+
+## 10. Addendum 1 (30 December 2026, after Review 09), committed before any product code
+
+The reviewer accepted three envelopes, 12 dB with refusal above, 1 ms of look-ahead, and that below 30 Hz a tone may be modulated at fast settings. **T1 to T15 stand as they are and are frozen here.**
+They were written after the prototype and before the product: they are **prospective product conformance criteria**, not an independent validation of the design. This text says how they are judged. Nothing in it makes one easier.
+
+**What is said to the person, and nothing better than this:**
+- A sound that is **quiet everywhere** (never over -60 dBFS) comes out bit for bit as it went in.
+- **Quiet material just before or after a loud hit is changed.** Up to 1 ms before the hit (the look-ahead) it gets part of the hit's gain. After the hit the envelopes remember it: until they have fallen, quiet material gets
+  the hit's Attack or Sustain gain, also when it is itself under -60 dBFS.
+- Below 30 Hz a held tone may be modulated at fast settings. It is not transparent for sub-bass there.
+
+**Levels and windows.** f(ms) = floor (ms x fs / 1000). A window a to b of a hit that begins at frame h is the frames h + f(a) to h + f(b) - 1. Its level is 10 log10 (mean of x^2 over these frames + 1e-15): the **floor of a level is
+-150 dBFS RMS**, and a change is the level after minus the level before. For the separate sounds a window whose input is under -80 dBFS RMS, or that is not wholly inside the sound, is not measured and is counted as such.
+
+| For | The sound, exactly |
+|---|---|
+| T3, T12 | 3 s at 44.1 kHz; blocks of 2,000 frames, by turns 1e-4 and 1.0 (80 dB). p = 1; A = S = +12 and -12 |
+| T4 | 0.5 sin (2 pi f t), 3 s from frame 0, at 44.1, 48 and 96 kHz |
+| T5, T6 | h at 100 ms, 0.8 s, 44.1 kHz: 0.5 min (1, t / 0.2 ms) exp (-t / decay) sin (2 pi f t + 1.2) |
+| T7 | twelve hits of 200 Hz, decay 40 ms, each 88 ms (floor to a frame) with h at 0, one after the other; p = 0.5 |
+| T8 | the hit of 200 Hz beside noise of 0.1; noise beside noise; and all separate sounds with two channels |
+| T10 | T5's hit of 200 Hz, decay 60 ms, made anew at each rate; A and S each +12 and -12, all four pairs; p = 0.5 |
+
+**T4: start, steady interior, end.** L = look-ahead in frames.
+- **Start:** the tone begins at full level and that is an attack; until 2 s it is settling. Not judged; when the gain is 0 for good is reported.
+- **Steady interior:** frames 2 fs to N - L - 1. Judged: bit-identical. No frame is left out (the prototype left out the last 100).
+- **End:** the last L frames. The detector reads 0 after the end, so the gain can move there. Reported: the largest gain. It is a limit of the definition, not a pass.
+
+**End padding.** For the detector the sound goes on with L frames of 0. Nothing is appended to the result; its length is the input's. A decay that is cut by the end of the region stays cut.
+
+**Reported for every hit of T5 and for the separate sounds, no limit set:**
+- **gain before the hit:** the largest |g| in frames h - L to h - 1, on a quiet tone of -50 dBFS and on one of -70 dBFS before the hit; and that g is exactly 0 before h - L (judged: this follows from the definition);
+- **suppression of short hits:** a tone of 3,000 Hz that lasts 0.5, 1, 2, 5, 10 and 20 ms and stops: change of its peak and of its whole energy, for A = +-12;
+- **recovery under the floor:** a hit, then steady material of -70 dBFS: the time from the hit until g is exactly 0 for good, for p 0, 0.5, 1 and A, S = +-12, and the largest gain it gets after 60 ms;
+- **headroom:** the largest peak after the stage over the peak before it, never over 12 dB; and the number of clipped samples the encoder reports at 16 and 24 bits, which must be the number counted from outside (judged);
+- **latency:** the frame where an isolated full-scale frame comes out: offline 0 frames of delay (judged). A real-time version would report L; it is not built.
+
+**Separate sounds** ([tests/dsp/effects/fixtures.py](../../../tests/dsp/effects/fixtures.py), committed with this text): 56 sounds, drawn once from one seed and not run through anything before: dense hits, bass with breaks, opposed
+channels, quiet tails, hits at block edges, tones of 8 to 45 Hz, single hits with drawn phase, rise, decay and level, slices of 1 to 441 frames, and full scale. On each, for the four sign pairs of A and S at 12 dB and p = 0, 0.5, 1:
+- judged: T1's 1e-9; |g| <= 12 dB; T8's one gain (a channel that is the other turned over stays that, bit for bit); nothing not finite; no result between 0 and 2^-126;
+- reported, without a limit: the change of 0 to 10 ms and 60 to 200 ms of each hit, as a distribution; the largest movement of the gain between two frames; the gain on the tones under 30 Hz.
+A result here that looks bad is reported as it is. The definition, the constants and these sounds are not changed after they are seen.
+
+**Not built and not claimed:** the real-time version (T13), its delay line, its flush and the alignment of its bypass. Preview and offline are one and the same render.
+
+## 11. Addendum 2 (30 December 2026, after Review 10, decision 5), committed before any code or run of D-70
+
+**The result as it was judged stays.** The separate sounds of addendum 1 forbade every result between 0 and 2^-126. 48 of 672 runs broke that: **FAIL as written**, recorded in D69-D, and `measure.py` goes on printing it as FAIL.
+
+**From now on** T9's source condition is applied to the separate sounds too, and two things are told apart. A value is *tiny* when it is not 0 and under 2^-126 in magnitude (subnormal as a 32-bit float).
+
+| Name | The result is tiny and the source, at the same frame and channel, is | Allowed |
+|---|---|---|
+| passed through | tiny itself, and the result is the same number bit for bit | yes, counted |
+| changed | tiny itself, and the result is another tiny number (the gain was not 0) | yes, counted |
+| **new** | **0, or normal (2^-126 or more)** | **never** |
+
+This is stricter than T9, which asks only from 2^-100 up: Review 10 says "no newly created subnormals from normal inputs". **By arithmetic the definition of section 3 can break it:** a normal source under 2^-124, still under
+the gain of a louder hit, times 10^(-12/20). So section 3's output gets one line, for the reviewer to confirm: *a result that is tiny while its source is 0 or normal becomes 0.* A source value that is tiny itself is never set to 0, and with a gain of 0 dB nothing is touched.
+
+| # | Judged (through `renderAudio`) |
+|---|---|
+| N1 | Separate sounds, all 672 runs: 0 *new*. The other two are counted |
+| N2 | A = S = 0 and bypass, on sounds with tiny source values of both signs and -0: every byte as before |
+| N3 | Made to provoke it: loud hits, and between them values from 2^-130 to 2^-100; A, S = +-12, p = 0, 0.5, 1: 0 *new*, everything finite, and every tiny source value under a gain of 0 dB unchanged |
+| N4 | The same bytes twice, and on several threads at once |
+| N5 | With the processor set to treat tiny numbers as 0 (x86 FTZ and DAZ; ARM FZ): finite, 0 *new*, and different from the normal mode at most where a tiny source value is involved. The app itself never sets that mode (searched in the code) |
+
+N2 to N5 are asked of the filter `tg.svf/1` as well, where its own rule at 2^-100 stands: it gives no tiny result at all, from any source.
+
+## 12. Addendum 3 (30 December 2026, after Review 11, decision 6), committed with its red tests, before the change
+
+Review 11 accepts addendum 2's line, **strictly for newly made nonzero subnormal outputs, at the precision of the output**, which is a 32-bit float. Addendum 2 drew the border in double precision. That is a hair too wide:
+a double from 2^-126 (1 - 2^-24) up is written as 2^-126, a normal float, and must not become 0. So, in place of addendum 2's line:
+
+*tiny (v): v is not 0, and subnormal, once rounded to a 32-bit float (to nearest, ties to even): 2^-150 < |v| < 2^-126 (1 - 2^-24). A result that is tiny while the value the stage got is not tiny becomes +0. Everything else stays as computed.*
+
+| Case | What happens |
+|---|---|
+| A source value of 0 | stays 0 **with its sign**: -0 stays -0 |
+| A new tiny result, of either sign | **+0**. The sign is not kept: the value is gone |
+| A source value that is tiny | never set to 0. Under a gain of 0 dB the same bits; otherwise times the gain |
+| Gain 0 dB everywhere, bypass | nothing is touched |
+| A stage behind another one | "source" is what the stage gets, not the file. A tiny file value that a first shaper raises to a normal one is normal for a second |
+| Fades, gain, normalising, equaliser and other stages | not this rule. They compute as they always did, and a fade can end in tiny numbers; old renders keep their bytes |
+| The filter `tg.svf/1` | its own accepted rule: under 2^-100 everything is 0, so no tiny result at all, also not from a tiny source |
+
+**Processor modes.** The rule compares double numbers around 2^-126, which are ordinary doubles (a double becomes subnormal only under 2^-1022). So FTZ and DAZ (x86) and FZ (ARM 64) change neither the comparison nor the product.
+They act in two other places: reading a tiny source float gives 0, and writing a tiny float gives 0. Both only lose tiny values; neither makes one. The app sets no such mode. ARM: this is how the processor is defined, and the tests set FZ there; **not run on Apple Silicon or Windows.**
+
+Judged (`test_effects_tiny.cpp`): the rule at its exact borders, both signs, in both modes; 54 renders of chains of filter and shaper in both orders, with a second shaper, cropped and reversed: 0 new tiny floats, also in the bytes of the file; the same chains on eight threads, half of them with the mode set.
+The 18 recorded hashes stay. The 48 of 672 of addendum 1 stay FAIL.
+**No saved edit is affected:** no version given to anyone renders this stage.

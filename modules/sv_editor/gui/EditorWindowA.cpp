@@ -931,14 +931,7 @@ EditorWindowA::EditorWindowA()
         {
             if (h == &effectsHead && p.x > h->getWidth() - 10 - measureText ("+ Add", 14, Weight::bold) - 4)
             {
-                juce::PopupMenu m;
-                m.addItem (1, "Equaliser (tg.eq.biquad/1)");
-                m.addItem (2, "Stereo width (tg.width/1)");
-                m.addSeparator();
-                m.addItem (3, "Compressor: not implemented", false);
-                m.addItem (4, "Vintage sampler (tg.vintage/1: SP-1200, MPC60, S1000 styles)");
-                m.addItem (5, "Saturation, transient shaper: need a reviewer decision", false);
-                m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&effectsHead), [this] (int r)
+                addEffectMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&effectsHead), [this] (int r)
                 {
                     if (r == 1) model.effects.push_back ({ "Equaliser", "flat", Theme::colours().violet, StageState::on, {} });
                     if (r == 2) model.effects.push_back ({ "Stereo width", "100 %", Theme::colours().sky, StageState::on, {} });
@@ -2624,6 +2617,19 @@ void EditorWindowA::mouseUp (const juce::MouseEvent& e)
     }
 }
 
+juce::PopupMenu EditorWindowA::addEffectMenu()
+{
+    juce::PopupMenu m;
+    m.addItem (1, "Equaliser (tg.eq.biquad/1)");
+    m.addItem (2, "Stereo width (tg.width/1)");
+    m.addSeparator();
+    m.addItem (3, "Compressor: not implemented", false);
+    m.addItem (4, "Vintage sampler (tg.vintage/1: SP-1200, MPC60, S1000 styles)");
+    m.addItem (5, "Saturation: needs a reviewer decision", false);
+    m.addItem (6, "Filter, transient shaper: no controls in this version", false);
+    return m;
+}
+
 void EditorWindowA::mouseDoubleClick (const juce::MouseEvent& e)
 {
     for (int k = 0; k < 2; ++k)
@@ -2754,7 +2760,7 @@ std::string EditorWindowA::reasonAt (juce::Point<float> p) const
             if (fx.editable && p.x >= effectBounds (i).getX() + 20 && p.x <= effectBounds (i).getRight() - 120)
                 return fx.vintage ? (fx.unavailable.empty() ? "Click to set the style, drive and mix." : fx.unavailable + " Click to choose a measured style.")
                        : fx.width ? "Click to set the width." : "Click to set the bands.";
-            return fx.unavailable;
+            return fx.unavailable.empty() ? fx.withoutControls : fx.unavailable;
         }
     for (const auto* v : { &model.stagesBefore, &model.stagesAfter })
         for (const auto& s : *v)
@@ -3322,7 +3328,7 @@ juce::Rectangle<float> EditorWindowA::refusalBounds (const Geometry& g) const
     if (banner.empty()) return {};
     const float w = g.main.getWidth() - 24;
     const float textW = measureText (banner, 15, Weight::semibold);
-    const int lines = juce::jlimit (1, 3, (int) std::ceil (textW / juce::jmax (1.f, w - 24)));
+    const int lines = juce::jlimit (1, 4, (int) std::ceil (textW / juce::jmax (1.f, w - 24)));
     return { g.main.getX() + 12, g.main.getY() + 40, w, 16 + (float) lines * lineHeight (15) };
 }
 

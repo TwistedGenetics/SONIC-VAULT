@@ -1,0 +1,29 @@
+before: 99.7% idle over 5 s, load (0.96484375, 1.0654296875, 1.08056640625)
+judged 432 middles of 15 pairs: 0 above 1.5; the largest:
+  1.096  shaper 12 12 p 0 at 96000, tiny, wall
+  1.096  shaper 12 12 p 0 at 96000, tiny, processor
+  1.096  notch 1000 Hz r 0 24 at 44100, tiny, processor
+  1.091  notch 1000 Hz r 0 24 at 44100, tiny, wall
+  1.083  notch 20 Hz r 1 24 at 96000, tiny, wall
+  1.082  shaper 12 12 p 0 at 192000, tiny, processor
+  wall: middle of the middles 1.003
+  processor: middle of the middles 1.002
+control, no effect (not judged), the largest:
+  0.998  no effect at 192000, silence, processor
+  0.997  no effect at 192000, silence, wall
+  0.996  no effect at 192000, tiny, processor
+  0.996  no effect at 96000, silence, wall
+outliers, single pairs above 1.5, none removed: 139 of 6480 with an effect, 0 of 180 without
+  2.10  notch 1000 Hz r 0 24 at 44100, tiny, processor, round 14: 67.8 ms against 32.3
+  2.09  notch 1000 Hz r 0 24 at 44100, tiny, wall, round 14: 67.8 ms against 32.4
+  1.89  shaper -12 -12 p 0 at 96000, tiny, processor, round 8: 235.9 ms against 124.8
+  1.89  shaper -12 -12 p 0 at 96000, tiny, wall, round 8: 236.0 ms against 125.0
+  1.88  notch 1000 Hz r 1 12 at 44100, tiny, processor, round 2: 59.9 ms against 31.9
+  1.86  notch 1000 Hz r 1 12 at 44100, tiny, wall, round 2: 59.9 ms against 32.2
+  1.84  notch 1000 Hz r 0 24 at 44100, tiny, wall, round 5: 59.4 ms against 32.3
+  1.84  notch 1000 Hz r 0 24 at 44100, tiny, processor, round 5: 59.4 ms against 32.3
+  1.81  bandpass 1000 Hz r 0 24 at 44100, tiny, processor, round 6: 51.0 ms against 28.2
+  1.80  bandpass 1000 Hz r 0 24 at 44100, tiny, wall, round 6: 51.0 ms against 28.4
+processor time for 10 s of noise, middle, ms: 44100: 25 to 97, 96000: 61 to 215, 192000: 109 to 275
+the machine: wall / processor time 1.002 (limit 1.1), stolen 0.11%: quiet
+PAIRED TIME: PASS. The 1.58 of D-70 stays FAIL.
