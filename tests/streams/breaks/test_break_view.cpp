@@ -1,9 +1,12 @@
 // The Break view without drawing: numbers, words, Undo and keys (D-74; pictures 1 and 2).
 #include "BreaksTestSupport.h"
+#include "sv/audio_io/PcmReader.h"
 #include "sv/breaks/BreakView.h"
 #include "sv/editor/EditorDocument.h"
 #include "sv/editor/LoudGuard.h"
 #include "sv/recipe/RecipeIO.h"
+
+#include <cstdio>
 
 using namespace svtest::breaks_;
 using V = br::BreakView;
@@ -317,4 +320,66 @@ TEST_CASE ("Break view: everything by keyboard", "[breaks][view]")
     CHECK (v.key (P::views, K::left) == A::showEdit);
     CHECK (v.key (P::close, K::press) == A::close);
     CHECK (v.key (P::play, K::press) == A::play);
+}
+
+TEST_CASE ("The owner's test files show what the checklist says (D-77)", "[breaks][owner-files]")
+{
+    svtest::TempDir tmp;
+    const auto made = python ("../../fixtures/owner-checklist/make_files.py", { sv::pathToUtf8 (tmp.path) });
+    if (! made) SKIP ("python3 was not found when configuring");
+    REQUIRE (*made == 0);
+    const auto open = [&] (char number)
+    {
+        fs::path file;
+        for (const auto& e : fs::directory_iterator (tmp.path)) if (e.path().filename().string()[0] == number) file = e.path();
+        auto r = sv::audio::PcmReader::open (file);
+        REQUIRE (r.ok());
+        const auto& info = (*r)->info();
+        auto pcm = std::make_shared<sv::render::SourcePcm>();
+        pcm->sampleRate = info.sampleRate;
+        pcm->channels.assign ((std::size_t) info.channels, std::vector<float> ((std::size_t) info.frames));
+        std::vector<float*> to;
+        for (auto& c : pcm->channels) to.push_back (c.data());
+        REQUIRE ((*r)->read (0, info.frames, to.data()).ok());
+        return pcm;
+    };
+    const auto recipeOf = [] (const std::shared_ptr<sv::render::SourcePcm>& p) { return sv::recipe::makeNeutral ({ "01890000-0000-7000-8000-000000000001", sv::render::pcmHash (*p), (std::int64_t) p->sampleRate, (std::int64_t) p->channels.size(), (std::int64_t) p->channels[0].size() }); };
+    const auto peakDb = [&] (const std::shared_ptr<sv::render::SourcePcm>& p, int semitones, double gain)
+    {
+        auto r = recipeOf (p);
+        r.pitch.transposeSemitones = semitones;
+        r.level.gainDb = gain;
+        const auto a = sv::render::renderAudio (*p, r);
+        REQUIRE_OK (a);
+        double most = 0;
+        for (const auto& c : a->channels) for (double v : c) most = std::max (most, std::abs (v));
+        return 20 * std::log10 (most);
+    };
+    // 1: two bars are 170.00 BPM; Hits finds every kick and snare, and the late ghost notes where they are
+    const auto swing = open ('1');
+    sv::editor::EditSession session (recipeOf (swing), swing);
+    V v (session, "Break");
+    REQUIRE (v.setBars (2));
+    CHECK (v.tempoText() == "170.00");
+    REQUIRE (v.choose (C::hits));
+    const auto starts = v.starts();
+    std::printf ("  hits found: %zu:", starts.size());
+    for (auto s : starts) std::printf (" %lld", (long long) s);
+    std::printf ("\n");
+    for (std::int64_t hit : { 0, 7782, 15565, 27939, 35721, 38912, 46694, 59068, 62259, 70041, 77824, 90198, 97980, 101171, 108953 })
+        CHECK (std::any_of (starts.begin(), starts.end(), [hit] (auto s) { return std::abs (s - hit) <= 441; }));
+    CHECK (starts.size() <= 21);
+    CHECK (v.whyNoBreakOut().empty());
+    // 2: both channels the same
+    const auto mono = open ('2');
+    CHECK (mono->channels[0] == mono->channels[1]);
+    // 3 and 4: asked about, and not
+    CHECK (std::abs (peakDb (open ('3'), 0, 0) - 9) < 0.001);
+    const auto four = open ('4');
+    CHECK (std::abs (peakDb (four, 0, 0) + 4) < 0.001);
+    CHECK (std::abs (peakDb (four, 0, 12) - 8) < 0.001);
+    for (int key = -12; key <= 12; ++key) { const double p = peakDb (four, key, 12); INFO (key << " semitones: " << p); CHECK (p > sv::editor::askOverDb + 0.5); }
+    // 5: one key is not over full scale, by itself, on any key
+    const auto tone = open ('5');
+    for (int key = -12; key <= 12; ++key) { const double p = peakDb (tone, key, 0) + 40 * std::log10 (100 / 127.0); INFO (key << " semitones: " << p); CHECK (p < -3); }
 }

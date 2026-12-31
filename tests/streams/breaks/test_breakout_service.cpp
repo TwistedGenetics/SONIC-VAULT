@@ -5,9 +5,16 @@
 #include "sv/breaks/BreakOutQuestion.h"
 #include "sv/breaks/BreakView.h"
 #include "sv/audio_io/PcmReader.h"
+#include "sv/core/Util.h"
+#include "sv/dsp/StereoWidth.h"
+#include "sv/dsp/Svf.h"
+#include "sv/dsp/Transient.h"
 #include "sv/core/Json.h"
 #include "sv/recipe/RecipeIO.h"
 #include <catch2/generators/catch_generators.hpp>
+#include <atomic>
+#include <cstdio>
+#include <functional>
 #include <thread>
 
 using namespace svtest::breaks_;
@@ -344,4 +351,200 @@ TEST_CASE ("break out in the app: the screen names the files that are then writt
     CHECK (q.name() == "Amen_170 Kit 2");
     CHECK (q.state() == br::BreakOutQuestion::State::ready);
     CHECK (q.press());
+}
+
+namespace
+{
+sv::recipe::Effect effect (std::string_view method, rc::EffectParams params)
+{
+    rc::Effect e;
+    e.id = sv::newUuid();
+    e.algorithm = std::string (method);
+    e.params = std::move (params);
+    return e;
+}
+} // namespace
+
+TEST_CASE ("break out in the app: every kind of edit is in the slices, or refused in words before anything is written (D-77)", "[breaks][breakout][app][edits]")
+{
+    using S = sv::editor::EditSession;
+    const auto stretched = [] (rc::TimeAlgorithm a) { return [a] (S& e) { rc::Time t; t.mode = rc::TimeMode::ratio; t.ratio = 1.1; t.algorithm = a; if (a != rc::TimeAlgorithm::transparent) t.akai = rc::AkaiParams { 1000, std::nullopt }; return e.setTime (t); }; };
+    struct Kind
+    {
+        const char* name;
+        std::function<sv::editor::EditResult (S&)> edit;
+        const char* refused;                                                      // words of the refusal; empty: it is written
+        const char* said = "";                                                    // words of the note when it is written
+        double most = 0;                                                          // how far the slices, one after another, may be from the edited break
+    };
+    constexpr double step = 1.0 / 32768, dither = 2.1 * step;
+    const std::vector<Kind> all {
+        { "nothing", [] (S&) { return sv::editor::EditResult {}; }, "", "", 0 },
+        { "repitched by 3 semitones", [] (S& e) { return e.setTranspose (3, 0); }, "repitched" },
+        { "repitched by 1 cent", [] (S& e) { return e.setTranspose (0, 1); }, "repitched" },
+        { "repitched down", [] (S& e) { return e.setTranspose (-12, 0); }, "repitched" },
+        { "reversed", [] (S& e) { return e.setReverse (true); }, "reversed" },
+        { "Classic Akai", stretched (rc::TimeAlgorithm::akaiClassic), "time stretch" },
+        { "Akai, revised", stretched (rc::TimeAlgorithm::akaiRevised), "time stretch" },
+        { "Akai, hard", stretched (rc::TimeAlgorithm::akaiHard), "time stretch" },
+        { "transparent", stretched (rc::TimeAlgorithm::transparent), "time stretch" },
+        { "normalised", [] (S& e) { return e.setPeakNormalise (-1); }, "normalised" },
+        { "normalised to true peak", [] (S& e) { return e.setNormalise ({ rc::NormaliseMode::truePeak, -1.0, std::nullopt }); }, "normalised" },
+        { "gain", [] (S& e) { return e.setGain (-6); }, "", "", dither },
+        { "stereo width", [] (S& e) { return e.addEffect (effect (sv::dsp::widthMethod, rc::StereoWidthParams { 0.4, std::nullopt })); }, "", "", dither },
+        { "loop", [] (S& e) { return e.setLoop (e.recipe().region.startFrame + 20000, e.recipe().region.endFrame - 20000); }, "", "loop is not written", 0 },
+        { "fades", [] (S& e) { auto r = e.setFadeIn (400, rc::Curve::linear); return r.ok() ? e.setFadeOut (400, rc::Curve::linear) : r; }, "", "Every slice has the fades", 2 },
+        { "fade-out", [] (S& e) { return e.setFadeOut (4000, rc::Curve::linear); }, "", "Every slice has the fade-out", 2 },
+        { "filter", [] (S& e) { return e.addEffect (effect (sv::dsp::svfMethod, rc::FilterParams { rc::FilterShape::lowpass, 400, 0.2, 12 })); }, "", "", 2 },
+        { "transient shaper", [] (S& e) { return e.addEffect (effect (sv::dsp::transientMethod, rc::TransientParams { 6, -6, 0.5 })); }, "", "", 2 },
+        { "an effect this version cannot render", [] (S& e) { return e.addEffect (effect ("tg.softclip/1", rc::SoftClipParams { -1, 0, 1 })); }, "cannot" },
+    };
+    Setup s;
+    REQUIRE (s.view->choose (br::SliceChoice::eighth));
+    int n = 0;
+    for (const auto& k : all)
+    {
+        INFO (k.name);
+        const auto depth = s.session->undoDepth();
+        REQUIRE (k.edit (*s.session).ok());
+        s.view->refresh();
+        const auto why0 = s.view->whyNoBreakOut();
+        const auto folder = "Kit " + std::to_string (++n);
+        const auto jobs = s.count ("SELECT count(*) FROM export_jobs");
+        const auto p = br::prepareBreakOut (*s.service, s.request (folder));
+        if (*k.refused != 0)
+        {
+            CHECK (why0.find (k.refused) != std::string::npos);
+            CHECK (s.view->key (br::BreakView::Part::breakOut, br::BreakView::Key::press) == br::BreakView::Action::none);
+            CHECK (s.view->refusal() == why0);
+            // and by the writer itself, whatever the screen did
+            CHECK_FALSE ((p.ok() && p->prepared.canExport()));
+            CHECK_FALSE (fs::exists (s.out / folder));
+            CHECK (s.count ("SELECT count(*) FROM export_jobs") == jobs);
+        }
+        else
+        {
+            CHECK (why0.empty());
+            const auto note = s.view->soundNote();
+            INFO ("note: " << note);
+            CHECK ((*k.said == 0 ? note.empty() : note.find (k.said) != std::string::npos));
+            REQUIRE_OK (p);
+            REQUIRE (p->prepared.canExport());
+            sv::contracts::CancelToken go;
+            const auto r = s.run (*p, go);
+            REQUIRE_OK (r);
+            REQUIRE (r->report.state == ex::JobState::completed);
+            const auto whole = sv::render::renderAudio (*s.pcm, s.session->recipe());
+            REQUIRE_OK (whole);
+            std::size_t at = 0;
+            double worst = 0, sum = 0, first = 0;
+            for (const auto& note1 : p->plan.notes)
+            {
+                auto f = sv::audio::PcmReader::open (r->report.target / sv::utf8ToPath (note1.file));
+                REQUIRE (f.ok());
+                const auto frames = (std::size_t) (*f)->info().frames;
+                std::vector<float> l (frames), rr (frames);
+                float* to[] = { l.data(), rr.data() };
+                REQUIRE ((*f)->read (0, (std::int64_t) frames, to).ok());
+                REQUIRE (at + frames <= whole->channels[0].size());
+                for (std::size_t c = 0; c < 2; ++c)
+                    for (std::size_t i = 0; i < frames; ++i)
+                    {
+                        const double d = std::abs ((double) to[c][i] - whole->channels[c][at + i]);
+                        worst = std::max (worst, d);
+                        if (i < 441) first = std::max (first, d);
+                        sum += d * d;
+                    }
+                at += frames;
+            }
+            CHECK (at == whole->channels[0].size());
+            CHECK (worst <= k.most);
+            std::printf ("  %-24s furthest from the edited break: %.6f of full scale, in the first 10 ms of a slice %.6f, RMS %.6f\n", k.name, worst, first, std::sqrt (sum / (double) (2 * at)));
+        }
+        while (s.session->undoDepth() > depth) REQUIRE (s.session->undo());
+    }
+    CHECK (hashTree (s.lib.root) == s.lib.sourcesBefore);
+}
+
+TEST_CASE ("break out in the app: names are in slice order as text and as numbers, slice 1 on MIDI 36, and the screen names them (D-77)", "[breaks][breakout][app][order]")
+{
+    // Finder and Live compare digits as numbers and take no notice of capitals.
+    const auto natural = [] (const std::string& a, const std::string& b)
+    {
+        std::size_t i = 0, j = 0;
+        const auto digit = [] (char c) { return c >= '0' && c <= '9'; };
+        while (i < a.size() && j < b.size())
+        {
+            if (digit (a[i]) && digit (b[j]))
+            {
+                std::string x, y;
+                while (i < a.size() && digit (a[i])) x += a[i++];
+                while (j < b.size() && digit (b[j])) y += b[j++];
+                x.erase (0, std::min (x.find_first_not_of ('0'), x.size()));
+                y.erase (0, std::min (y.find_first_not_of ('0'), y.size()));
+                if (x.size() != y.size()) return x.size() < y.size();
+                if (x != y) return x < y;
+                continue;
+            }
+            const auto low = [] (char c) { return (unsigned char) (c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c); };
+            if (low (a[i]) != low (b[j])) return low (a[i]) < low (b[j]);
+            ++i;
+            ++j;
+        }
+        return a.size() - i < b.size() - j;
+    };
+    Setup s;
+    const auto part = s.view->region();
+    for (const std::string& name : { std::string ("Amen_170"), std::string ("break 9"), std::string ("10"), std::string ("S1"), std::string ("a/b: c?"), std::string ("Dread. "), std::string ("\u00C4men Br\u00E9ak"), std::string (300, 'x'), std::string (300, 'x') + " 1" })
+        for (const int count : { 1, 2, 9, 10, 11, 16, 32, 92 })
+        {
+            INFO (name << ", " << count << " slices");
+            std::vector<std::int64_t> at;
+            for (int i = 1; i < count; ++i) at.push_back (part.start + part.length() * i / count);
+            if (count > 1) REQUIRE (s.session->replaceSlices (at, "Slices").ok());
+            else if (! s.session->slices().empty()) REQUIRE (s.session->clearSlices().ok());
+            auto q = s.request ("Order");
+            q.breakName = name;
+            const auto p = br::prepareBreakOut (*s.service, q);
+            REQUIRE_OK (p);
+            REQUIRE ((int) p->plan.notes.size() == count);
+            std::vector<std::string> files;
+            for (std::size_t i = 0; i < p->plan.notes.size(); ++i) { CHECK (p->plan.notes[i].note == 36 + (int) i); files.push_back (p->plan.notes[i].file); }
+            for (std::size_t i = 1; i < files.size(); ++i) { INFO (files[i - 1] << " | " << files[i]); CHECK (files[i - 1] < files[i]); CHECK (natural (files[i - 1], files[i])); }
+            const br::BreakOutQuestion screen ({ name, *s.view->tempo(), (std::size_t) count, 36, "", 44100, 16, 2, false, true }, [] (const fs::path&, const std::string&) { return br::BreakOutQuestion::Found { true }; });
+            CHECK (screen.lines()[1].name == (count == 1 ? files.front() : files.front() + " to " + files.back()));
+        }
+}
+
+TEST_CASE ("break out in the app: two at once for the same new folder: one is whole, the other writes nothing and says so (D-77)", "[breaks][breakout][app][race]")
+{
+    Setup s;
+    REQUIRE (s.view->choose (br::SliceChoice::eighth));
+    for (int round = 0; round < 12; ++round)
+    {
+        INFO ("round " << round);
+        const auto folder = "Race " + std::to_string (round);
+        const auto one = br::prepareBreakOut (*s.service, s.request (folder)), two = br::prepareBreakOut (*s.service, s.request (folder));
+        REQUIRE_OK (one);
+        REQUIRE_OK (two);
+        REQUIRE (one->prepared.canExport());
+        REQUIRE (two->prepared.canExport());
+        std::optional<sv::Result<ex::ExportOutcome>> a, b;
+        ex::ExportProgress pa, pb;
+        sv::contracts::CancelToken go;
+        std::atomic<int> ready { 0 };
+        const auto runs = [&] (const br::PreparedBreakOut& p, ex::ExportProgress& progress, std::optional<sv::Result<ex::ExportOutcome>>& r)
+        { return std::thread ([&] { ++ready; while (ready < 2) std::this_thread::yield(); r.emplace (br::runBreakOut (*s.service, p, go, progress)); }); };
+        auto t1 = runs (*one, pa, a), t2 = runs (*two, pb, b);
+        t1.join();
+        t2.join();
+        const auto ra = br::resultOf (*a), rb = br::resultOf (*b);
+        INFO (ra.lead << " " << ra.text << " | " << rb.lead << " " << rb.text);
+        CHECK (ra.ok != rb.ok);
+        CHECK ((ra.ok ? rb : ra).lead == "Nothing was written.");
+        CHECK (svtest::exp::listNames (s.out / folder).size() == one->files());
+        CHECK ((int) svtest::exp::listNames (s.out).size() == round + 1);          // no half-made folder beside it
+        if (const int rc = s.readBack (s.out / folder, folder, true); rc >= 0) CHECK (rc == 0);
+    }
+    CHECK (hashTree (s.lib.root) == s.lib.sourcesBefore);
 }

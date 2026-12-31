@@ -205,6 +205,8 @@ std::string BreakView::timingText() const
     return "The MIDI notes follow the slice markers.";
 }
 
+std::string BreakView::soundNote() const { return {}; }
+
 Result<std::vector<GridLine>> BreakView::grid (Division d) const
 {
     const auto t = tempo();
