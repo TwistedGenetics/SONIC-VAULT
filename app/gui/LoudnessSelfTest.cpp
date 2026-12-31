@@ -1,6 +1,7 @@
 #include "LoudnessSelfTest.h"
 #include "AppModel.h"
 #include "EditorHost.h"
+#include "ExportSheets.h"
 #include "MainComponent.h"
 #include "Organisation.h"
 #include "SelfTestWindow.h"
@@ -8,6 +9,7 @@
 #include "sv/db/Database.h"
 #include "sv/editor/ParameterRanges.h"
 #include "sv/editor/RecipeStore.h"
+#include "sv/render/PeakReport.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -43,7 +45,7 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
         plan();
         startTimer (20);
     }
-    ~Impl() override { stopTimer(); host.reset(); frame.reset(); main.reset(); model.reset(); }
+    ~Impl() override { stopTimer(); host.reset(); sheet.deleteAndZero(); exports.reset(); frame.reset(); main.reset(); model.reset(); }
 
     // ---- the harness
     struct Step { std::string name; std::function<bool()> run; };
@@ -156,6 +158,7 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
         fit();
         filter();
         lists();
+        previews();
         now ([this] { host.reset(); });
     }
 
@@ -276,6 +279,8 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
         now ([this] { event ("loop", 0); });
         way ("Play slice", [this] { event ("play-slice", 1); }, playing);
         way ("a key on the screen", [this] { win().playNote (62, 100); }, sounds);
+        way ("the computer keyboard", [this] { (void) win().keyPressed (juce::KeyPress ('a', juce::ModifierKeys(), 'a')); }, sounds);
+        now ([this] { (void) win().keyStateChanged (false); });
         way ("a MIDI note", [this] { midi = 90; }, sounds);
         way ("a key for a slice", [this] { win().setKeysPlaySlices (true); win().playNote (win().content().keys.root + 1, 100); }, sounds);
         now ([this] { win().releaseNote (win().content().keys.root + 1); win().setKeysPlaySlices (false); });
@@ -291,6 +296,9 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
         gain (0);
         now ([this] { event ("loop", 1); model->clearOutputReport(); event ("play", 1); });
         until ("the safe edit to play", playing);
+        now ([this] { started = model->clipsStarted(); event ("loop", 0); event ("loop", 1); });
+        wait (200);
+        now ([this] { check (host->transportPlaying() && model->clipsStarted() == started && ! panel().isVisible(), "Repeat switched while it plays: the same sound goes on, no new one starts, nothing is asked"); });
         loud();
         until ("an edit while it plays: the question", [this] { return panel().showsQuestion(); });
         wait (300);
@@ -492,7 +500,7 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
             safeId = b->id;
             check (model->addVirtualSamples (*node, { loudId, safeId }), "(both are in it)");
             main = std::make_unique<MainComponent> (*model);
-            frame = std::make_unique<juce::DocumentWindow> ("SONIC-VAULT", juce::Colours::black, juce::DocumentWindow::allButtons);
+            frame = std::make_unique<juce::DocumentWindow> ("SONIC-VAULT", juce::LookAndFeel::getDefaultLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId), juce::DocumentWindow::allButtons);
             frame->setUsingNativeTitleBar (true);
             frame->setContentNonOwned (main.get(), false);
             const auto d = selftest::usableDisplay();
@@ -530,6 +538,58 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
         until ("Play in order: the next one, or its end", [this] { return (model->playing() && model->playingClipId() == -safeId) || ! order->active(); });
         now ([this] { check (rowOf (safeId) < rowOf (loudId) || model->playingClipId() == -safeId, "Play in order: after Cancel it goes on with the next row"); order->stop(); order.reset(); model->stop(); });
     }
+    // ---- the export sheet: its previews are matched in level, and a sound with few loud moments is raised far over full scale by that
+    void previews()
+    {
+        now ([this]
+        {
+            const auto source = editor::EditorDocument::sourceInfo (model->database(), sample, model->absolutePath (sample));
+            const auto pcm = source ? editor::EditorDocument::decode (*source) : Result<editor::DecodedSource> (source.error());
+            check (pcm.ok(), "(the source is read)");
+            if (! pcm) return;
+            auto best = recipe::makeNeutral ({ source->sampleUuid, pcm->pcmHash, pcm->pcm->sampleRate, (std::int64_t) pcm->pcm->channels.size(), pcm->pcm->frames() });
+            const auto plain = best;
+            double least = 1e9;
+            for (const auto curve : { recipe::Curve::exponential, recipe::Curve::logarithmic })
+                for (const double shape : { -1.0, 1.0 })
+                {
+                    auto r = plain;
+                    r.envelope.fadeOut = { pcm->pcm->frames(), curve, shape };       // only the first hits are left
+                    if (const auto a = render::renderAudio (*pcm->pcm, r)) { double e = 0; for (const auto& c : a->channels) for (double v : c) e += v * v; if (e < least) { least = e; best = r; } }
+                }
+            const auto made = editor::RecipeStore (model->database()).create (sample, "Mostly silence", best);
+            check (made.ok(), "(an edit with little left of it)");
+            if (! made) return;
+            exports = std::make_unique<ExportHost> (*model);
+            exp::ExportScope scope;
+            scope.items = { { exp::ItemRef::Kind::virtualSample, made->id } };
+            scope.label = "Loudness";
+            sheet = ExportSheet::show (*main, *exports, scope);
+            sheet->setDestination (out / "export");
+            fs::create_directories (out / "export");
+        });
+        until ("the export's plan", [this] { return sheet != nullptr && ! sheet->planning() && sheet->prepared() != nullptr; });
+        now ([this] { started = model->clipsStarted(); sheet->showPage (ExportSheet::Page::previews); sheet->previewItem (0, true); });
+        until ("the preview: the question", [this] { return sheet->loudPanel().showsQuestion(); });
+        wait (200);
+        now ([this]
+        {
+            const auto* p = sheet->selectedPreview();
+            std::printf ("      raised by %.1f dB to match: %s\n", p != nullptr ? p->levelMatchDb : 0.0, sheet->loudPanel().wording().upToFirstOccurrenceOf ("\n", false, false).toRawUTF8());
+            check (! model->playing() && model->clipsStarted() == started, "a preview in the export sheet that its level matching makes very loud: asked about, and nothing sounds");
+            snapshotOf (*sheet, "question-export");
+        });
+        press ("Cancel in the export sheet's question", [this] { return &sheet->loudPanel(); }, [this] { return sheet->loudPanel().buttonBounds (Choice::cancel).toFloat().getCentre(); });
+        now ([this] { check (! model->playing() && ! sheet->loudPanel().isVisible(), "Cancel: nothing plays"); sheet->playSide (false); });
+        until ("the source side to play", [this] { return model->playing(); });
+        now ([this] { check (! sheet->loudPanel().isVisible(), "the source side fits and plays without a question"); sheet->playSide (true); });
+        until ("to the exported side: the question", [this] { return sheet->loudPanel().showsQuestion(); });
+        until ("the source side to stop", [this] { return ! model->playing(); });
+        now ([this] { check (true, "the source side does not play on under the other side's name"); (void) sheet->loudPanel().keyPressed (juce::KeyPress (juce::KeyPress::rightKey)); (void) sheet->loudPanel().keyPressed (juce::KeyPress (juce::KeyPress::returnKey)); });
+        until ("Play Anyway in the export sheet", [this] { return model->playing(); });
+        now ([this] { check (model->clipsStarted() > started, "Play Anyway plays it"); model->stop(); sheet->close(); });
+        wait (100);
+    }
     int rowOf (std::int64_t id) { for (int i = 0; i < (int) model->resultCount(); ++i) if (const auto* r = model->row (i); r != nullptr && r->id == -id) return i; return -1; }
 
     std::function<void (int)> done;
@@ -541,6 +601,8 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
     std::unique_ptr<EditorHost> host;
     std::unique_ptr<MainComponent> main;
     std::unique_ptr<juce::DocumentWindow> frame;
+    std::unique_ptr<ExportHost> exports;
+    juce::Component::SafePointer<ExportSheet> sheet;
     std::unique_ptr<OrderPlayer> order;
     std::deque<Step> steps;
     std::int64_t sample = 0, loudId = 0, safeId = 0;

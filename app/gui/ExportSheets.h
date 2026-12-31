@@ -145,6 +145,7 @@ public:
     PreviewState previewState (std::size_t index) const;
     const exp::PreviewResult* selectedPreview() const { return shownPreview.get(); }
     bool previewBusy() const { return previewJobs > 0; }
+    editor::gui::LoudPanel& loudPanel() { return loudQuestion; }
     const std::string& previewOwner() const { return pinOwner; }
 
 private:
