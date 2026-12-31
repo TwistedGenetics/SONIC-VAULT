@@ -16,7 +16,7 @@
 
 ## 2. G2 of `/3` ([rules](../../../tests/dsp/slicefit77/G2-RULES.md))
 Checked from outside, 336 renders of any sound (8 to 192 kHz, full scale to the smallest numbers) and on known and fresh breaks. Seven faults put in on purpose are noticed.
-- **e:** at x1.1, 6 of 702 gaps of the fresh dense breaks; at x1.25 none; at x1.02 nearly all, as every gap is short there. The run-up then lies over the faded end of the slice before. Read as "not beyond the gap and the faded end", it never fails. The reviewer decides which was meant.
+- **e:** at x1.1, 6 of 702 gaps of the fresh dense breaks; at x1.25 none; at x1.02 nearly all in dense breaks, as every gap is short there. The run-up then lies over the faded end of the slice before. Read as "not beyond the gap and the faded end", it never fails. The reviewer decides which was meant.
 - **Way out, looked at only:** a run-up never longer than the gap. It meets e by the way it is built, and G4 stays at 100 % ([numbers](d77-slices/g2-option.txt)). Cost: at x1.01 to x1.02 a run-up of 1 to 2 ms, so a faster rise. It would be a new version.
 - **Heard twice:** 5 ms before each hit. Its peak is 0.29 of the hit's in the middle, 0.74 at the 95th percentile, 1.08 at most (fresh, dense). For a quiet hit in loud ringing the return is as loud as the hit.
 - **Shorter gaps:** 5 ms less silence: 5.4 instead of 10.4 ms at x1.1, 20.9 instead of 25.9 at x1.25 (median).
@@ -73,13 +73,13 @@ Definitions pushed first (peak within 10 ms on both sides, floor -60 dBFS, neare
 | **Handover 3/5** | 80.6 % | 0.997 | 71.5 % | 0.993 | PASS | **T1** |
 | Bridge (no candidate) | 100 % | 0.999 | 100 % | 0.993 | PASS | T7 |
 
-- **T1 cannot be met on dense breaks without changing the sound at the hit.** Ringing hats and snares step by more than 0.1 of the peak all the time: in 99 to 100 % of the joins over the limit the source does the same in the 5 ms before. The handover adds nothing to that: beyond the source's own step, 100 % of the joins are within the limit (`/2`: 51 and 60 %).
+- **T1 cannot be met on dense breaks without changing the sound at the hit.** Ringing hats and snares step by more than 0.1 of the peak all the time: in 99 to 100 % of the joins over the limit (stress sets: 96 %) the source does the same in the 5 ms before. The handover adds nothing to that: beyond the source's own step, 100 % of the joins are within the limit (`/2`: 51 and 60 %).
 - Worst step: handover 0.95 dense, 1.26 loops; `/2` 0.92 and 0.91. The handover's are the source's own.
 - By break at x0.8, handover: 21 of 24 dense breaks and 24 of 24 loops alone are under 95 %, the worst at 58 and 46 %. Separated breaks: 100 %, all pass.
 - **T3 to T8 hold for the handover in every set and at x0.8, x0.9, x0.95 and 1:** attacks bit for bit, places and length exact, no louder frame, no more than 2 new onsets.
 - **Loop's seam, by itself** (24 loops): handover 41.7 % of the steps in the limit, worst 0.49, exactly the source's own; `/2` 62.5 %, worst 0.30. **Here `/2` is better by T1**, because it starts from silence and these first hits are quiet at their first frame.
 - The bridge meets T1 by turning the source's step into a bump of 5 ms. That is the letter only. Not taken.
-- **What the handover costs:** the old sound ends 3 ms sooner than with `/2`; the 10 ms before a hit are up to 1.2 dB quieter than in the source. At very small changes of tempo some of the 5 ms are heard twice.
+- **What the handover costs:** the old sound ends 3 ms sooner than with `/2`; in dense breaks the 10 ms before a hit are between 0.2 dB louder and 1.2 dB quieter than in the source (medians). At very small changes of tempo some of the 5 ms are heard twice.
 - Two versions of it, written apart, agree. One author for both.
 
 **For the reviewer, a choice and not a change made here:** (a) T1 stays as it is and no method can pass on dense breaks; (b) T1 counts the step beyond the source's own, `J - D <= 0.1 L`, with T2 and T3 beside it, on new held-out sounds. Recommended: b.
