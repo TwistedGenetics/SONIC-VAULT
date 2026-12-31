@@ -5,8 +5,11 @@
 #include "MainComponent.h"
 #include "Organisation.h"
 #include "SelfTestWindow.h"
+#include "sv/core/Hash.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
+#include "sv/engine/Audition.h"
+#include "sv/virtual/Organiser.h"
 #include "sv/editor/ParameterRanges.h"
 #include "sv/editor/RecipeStore.h"
 #include "sv/render/PeakReport.h"
@@ -14,6 +17,8 @@
 #include <cmath>
 #include <cstdio>
 #include <deque>
+#include <limits>
+#include <map>
 
 namespace sv::gui {
 
@@ -158,6 +163,7 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
         fit();
         filter();
         lists();
+        originals();
         previews();
         now ([this] { host.reset(); });
     }
@@ -538,6 +544,198 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
         until ("Play in order: the next one, or its end", [this] { return (model->playing() && model->playingClipId() == -safeId) || ! order->active(); });
         now ([this] { check (rowOf (safeId) < rowOf (loudId) || model->playingClipId() == -safeId, "Play in order: after Cancel it goes on with the next row"); order->stop(); order.reset(); model->stop(); });
     }
+
+    // ---- original files that are very loud (D-77; Review 14, ruling 1): every list, every way of starting, before anything is heard
+    static void writeWave (const fs::path& f, const std::vector<float>& mono, bool isFloat)
+    {
+        juce::MemoryOutputStream d;
+        const int bytes = isFloat ? 4 : 2, rate = 44100;
+        const int data = (int) mono.size() * bytes;
+        d.write ("RIFF", 4); d.writeInt (36 + data); d.write ("WAVEfmt ", 8); d.writeInt (16); d.writeShort ((short) (isFloat ? 3 : 1)); d.writeShort (1); d.writeInt (rate); d.writeInt (rate * bytes);
+        d.writeShort ((short) bytes); d.writeShort ((short) (8 * bytes)); d.write ("data", 4); d.writeInt (data);
+        for (const float v : mono) if (isFloat) d.writeFloat (v); else d.writeShort ((short) std::lround (32767.0f * juce::jlimit (-1.0f, 1.0f, v)));
+        juce::File file (juce::String::fromUTF8 (pathToUtf8 (f).c_str()));
+        (void) file.replaceWithData (d.getData(), d.getDataSize());
+    }
+    static std::vector<float> wave (double seconds, float level, float last)      // level from the start, `last` in the last tenth of a second
+    {
+        std::vector<float> v ((std::size_t) (seconds * 44100));
+        for (std::size_t i = 0; i < v.size(); ++i) v[i] = (i + 4410 > v.size() ? last : level) * (float) std::sin (2 * 3.141592653589793 * 220 * (double) i / 44100);
+        return v;
+    }
+    int rowNamed (const std::string& name) { for (int i = 0; i < (int) model->resultCount(); ++i) if (const auto* r = model->row (i); r != nullptr && r->filename == name) return i; return -1; }
+    std::int64_t idOf (const std::string& name) { auto st = model->database().prepare ("SELECT id FROM sample_files WHERE filename = ?1"); st.bind (1, name); return st.step() ? st.int64 (0) : 0; }
+    editor::gui::LoudPanel& asked() { return main->loudPanel(); }
+    void answer (int key) { (void) asked().keyPressed (juce::KeyPress (key)); }
+    void playAnyway() { answer (juce::KeyPress::rightKey); answer (juce::KeyPress::returnKey); }
+    void pick (const std::string& name) { model->stop(); if (const int i = rowNamed (name); i >= 0) model->select (i, false); }
+    /** One way of starting a very loud original: asked about, nothing heard, not a sample over full scale; then Cancel. */
+    void originalWay (const std::string& what, std::function<void()> before, std::function<void()> start)
+    {
+        now ([this, before] { model->stop(); if (before) before(); });
+        until ("silence", [this] { return ! model->playing(); });
+        now ([this, start] { model->clearOutputReport(); started = model->clipsStarted(); start(); });
+        until (what + ": the question", [this] { return asked().showsQuestion(); });
+        wait (150);
+        now ([this, what]
+        {
+            check (asked().showsQuestion() && ! model->playing() && model->clipsStarted() == started && model->outputReport().over == 0, what + ": asked about, and nothing sounds until the answer");
+            check (asked().wording().contains ("This is the original") && asked().buttonBounds (Choice::fit).isEmpty(), what + ": it says that it is the original, and offers no change of it");
+            if (asked().showsQuestion()) answer (juce::KeyPress::escapeKey);
+            model->stop();
+        });
+        until ("silence", [this] { return ! model->playing(); });
+    }
+    void originals()
+    {
+        now ([this]
+        {
+            floats = fs::absolute (out / "float-library");
+            fs::remove_all (floats);
+            fs::create_directories (floats);
+            writeWave (floats / "A Plain.wav", wave (1, 0.5f, 0.5f), false);
+            writeWave (floats / "B Loud.wav", wave (2, 0.3f, 4.0f), true);
+            writeWave (floats / "C Louder.wav", wave (2, 5.0f, 5.0f), true);
+            writeWave (floats / "D Fits.wav", wave (1, 0.5f, 1.5f), true);
+            auto bad = wave (2, 0.3f, 0.3f);
+            bad.back() = std::numeric_limits<float>::quiet_NaN();
+            writeWave (floats / "E Broken.wav", bad, true);
+            bad.back() = std::numeric_limits<float>::infinity();
+            writeWave (floats / "F Infinite.wav", bad, true);
+            writeWave (floats / "G Long.wav", wave (60, 0.3f, 4.0f), true);
+            for (const auto& e : fs::directory_iterator (floats)) hashes[e.path().filename().string()] = hashOf (e.path());
+            floatLibrary = model->addLibrary (floats);
+        });
+        until ("the float files to be scanned", [this] { return ! model->scanRunning() && model->database().scalarInt ("SELECT count(*) FROM sample_files WHERE filename IN ('A Plain.wav','G Long.wav') AND frames > 0") == 2; });
+        now ([this]
+        {
+            Source s;
+            s.kind = SourceKind::folder;
+            s.libraryId = floatLibrary;
+            s.label = "Floats";
+            const AppModel::ListScope here (*model, ListId::library);
+            model->setSource (s);
+        });
+        until ("their list", [this] { return rowNamed ("G Long.wav") >= 0; });
+        now ([this] { check (rowNamed ("A Plain.wav") + 1 == rowNamed ("B Loud.wav") && rowNamed ("B Loud.wav") + 1 == rowNamed ("C Louder.wav"), "(the files stand in the order of their names)"); });
+        // by mouse
+        now ([this] { model->stop(); model->clearOutputReport(); started = model->clipsStarted(); });
+        press ("the row of a very loud original", [this] { return &main->browser(); }, [this] { return main->browser().boundsOfRow (rowNamed ("B Loud.wav")).getIntersection (main->browser().getLocalBounds().toFloat()).getCentre(); });
+        until ("a click: the question", [this] { return asked().showsQuestion(); });
+        wait (150);
+        now ([this] { check (! model->playing() && model->clipsStarted() == started && model->outputReport().over == 0, "a click on a very loud original: asked about, and nothing sounds until the answer"); snapshotOf (*main, "question-original"); });
+        press ("Cancel in that question", [this] { return &asked(); }, [this] { return asked().buttonBounds (Choice::cancel).toFloat().getCentre(); });
+        wait (200);
+        now ([this] { check (! model->playing() && model->clipsStarted() == started && ! asked().isVisible(), "Cancel: it never starts"); });
+        // by keys: the arrows are next and previous, and play what they reach
+        const auto key = [this] (int k) { return [this, k] { (void) main->browser().keyPressed (juce::KeyPress (k)); }; };
+        originalWay ("Down (next, played by itself)", [this] { pick ("A Plain.wav"); }, key (juce::KeyPress::downKey));
+        originalWay ("Up (previous, played by itself)", [this] { pick ("D Fits.wav"); }, key (juce::KeyPress::upKey));
+        originalWay ("Space", [this] { pick ("B Loud.wav"); }, key (juce::KeyPress::spaceKey));
+        originalWay ("Return", [this] { pick ("B Loud.wav"); }, key (juce::KeyPress::returnKey));
+        originalWay ("the strip's Play", [this] { pick ("B Loud.wav"); }, [this] { model->togglePlay(); });
+        originalWay ("Play with Repeat", [this] { pick ("C Louder.wav"); model->setLoop (true); }, [this] { model->togglePlay(); });
+        now ([this] { model->setLoop (false); });
+        originalWay ("a match in the Similar tab, and Listen in the duplicate review", [this] { pick ("A Plain.wav"); }, [this] { model->auditionSample (idOf ("C Louder.wav")); });
+        // Groups, and Play in order
+        now ([this]
+        {
+            const auto node = model->createNode (std::nullopt, virt::NodeKind::collection);
+            check (node.has_value(), "(a collection)");
+            if (! node) return;
+            floatNode = *node;
+            check (model->organise ("floats", [&]() -> sv::Result<void> { auto r = model->organisation().addItems (virt::NodeId { floatNode }, { { virt::ItemRef::Kind::sample, idOf ("B Loud.wav") }, { virt::ItemRef::Kind::sample, idOf ("A Plain.wav") } }); if (! r) return r.error(); return {}; }), "(two of them are in it)");
+            main->showInGroups (floatNode);
+        });
+        until ("the Groups list", [this] { const AppModel::ListScope here (*model, ListId::groups); return model->resultCount() == 2; });
+        originalWay ("a row in Groups", {}, [this] { const AppModel::ListScope here (*model, ListId::groups); model->select (rowNamed ("B Loud.wav"), true); });
+        now ([this] { model->stop(); order = std::make_unique<OrderPlayer> (*model); model->select (rowNamed ("B Loud.wav"), false); started = model->clipsStarted(); order->start(); });
+        until ("Play in order: the question", [this] { return asked().showsQuestion(); });
+        now ([this] { check (asked().showsQuestion() && model->clipsStarted() == started, "Play in order: a very loud original is asked about"); if (asked().showsQuestion()) answer (juce::KeyPress::escapeKey); });
+        until ("Play in order: the next one", [this] { return model->playing() && model->playingClipId() == idOf ("A Plain.wav"); });
+        now ([this] { check (model->playingClipId() == idOf ("A Plain.wav"), "Play in order: after Cancel it goes on with the next original"); order->stop(); order.reset(); model->stop(); });
+        // Play Anyway, once; the same file is then known here
+        now ([this] { const AppModel::ListScope here (*model, ListId::library); main->browser().grabKeyboardFocus(); model->select (rowNamed ("B Loud.wav"), true); });
+        until ("the question", [this] { return asked().showsQuestion(); });
+        now ([this] { model->clearOutputReport(); if (asked().showsQuestion()) playAnyway(); });
+        until ("Play Anyway: it is heard as loud as it is", [this] { return model->outputReport().peak > 3.9f; });
+        now ([this] { check (std::abs (model->outputReport().peak - 4.0f) < 0.05f, "Play Anyway plays it as it is: nothing turned it down"); model->stop(); });
+        until ("silence", [this] { return ! model->playing(); });
+        now ([this] { started = model->clipsStarted(); model->auditionSelected(); });
+        until ("it again, without a second question", [this] { return model->clipsStarted() > started; });
+        now ([this] { check (! asked().isVisible(), "the same file is not asked about twice"); model->stop(); });
+        // what fits plays, and says nothing
+        for (const char* name : { "A Plain.wav", "D Fits.wav" })
+        {
+            now ([this, name] { started = model->clipsStarted(); const AppModel::ListScope here (*model, ListId::library); model->select (rowNamed (name), true); });
+            until (std::string (name) + " to play", [this] { return model->clipsStarted() > started; });
+            now ([this, name] { check (! asked().isVisible() && model->auditionProblem().empty(), std::string (name) + ": plays at once, without a question"); model->stop(); });
+        }
+        // not a number
+        for (const char* name : { "E Broken.wav", "F Infinite.wav" })
+        {
+            now ([this, name] { started = model->clipsStarted(); const AppModel::ListScope here (*model, ListId::library); model->select (rowNamed (name), true); });
+            until (std::string (name) + ": the reason", [this] { return model->statusText().find ("not numbers") != std::string::npos; });
+            now ([this, name] { check (model->clipsStarted() == started && model->statusText().find (name) != std::string::npos && ! asked().isVisible(), std::string (name) + ": does not start, and the status says why: " + model->statusText()); });
+        }
+        // while it is measured: said, stopped by Stop and by Space, and a newer choice wins
+        const auto slowly = [this] (int us) { now ([us] { engine::ClipLoader::readDelayMicrosForTests = us; }); };
+        slowly (8000);                                                          // a slow drive: about 1.3 s for the long one
+        for (const char* how : { "Stop", "Space", "another row" })
+        {
+            now ([this] { started = model->clipsStarted(); model->clearOutputReport(); const AppModel::ListScope here (*model, ListId::library); touch ("G Long.wav"); model->select (rowNamed ("G Long.wav"), true); });
+            until ("the status to say that it is measured", [this] { return model->statusText().find ("Measuring") != std::string::npos; });
+            now ([this, how]
+            {
+                check (model->statusText().find ("G Long.wav") != std::string::npos && ! asked().isVisible() && ! model->playing() && model->clipsStarted() == started, "while it is measured the status says so, and nothing sounds: " + model->statusText());
+                const std::string h = how;
+                if (h == "Stop") model->stopPressed();
+                else if (h == "Space") (void) main->browser().keyPressed (juce::KeyPress (juce::KeyPress::spaceKey));
+                else { const AppModel::ListScope here (*model, ListId::library); model->select (rowNamed ("A Plain.wav"), true); }
+                check (model->statusText().find ("Measuring") == std::string::npos, h + " takes it back at once");
+            });
+            wait (2500);
+            now ([this, how]
+            {
+                const bool other = std::string (how) == "another row";
+                check (! asked().isVisible() && model->clipsStarted() == started + (other ? 1u : 0u) && model->outputReport().over == 0, std::string (how) + " while it is measured: " + (other ? "the newer choice plays, the old one never" : "nothing starts and nothing is asked"));
+                model->stop();
+            });
+        }
+        slowly (0);
+        // the file is another one now
+        now ([this] { writeWave (floats / "D Fits.wav", wave (1, 0.5f, 6.0f), true); hashes["D Fits.wav"] = hashOf (floats / "D Fits.wav"); });
+        originalWay ("a file that was changed after it had been measured and played", {}, [this] { const AppModel::ListScope here (*model, ListId::library); model->select (rowNamed ("D Fits.wav"), true); });
+        // the drive goes away
+        now ([this] { touch ("G Long.wav"); fs::rename (floats, floats.string() + "-away"); started = model->clipsStarted(); const AppModel::ListScope here (*model, ListId::library); model->select (rowNamed ("G Long.wav"), true); });
+        wait (700);
+        now ([this] { check (model->clipsStarted() == started && ! asked().isVisible() && model->statusText().find ("Measuring") == std::string::npos, "with the drive away nothing starts, and nothing goes on being measured"); fs::rename (floats.string() + "-away", floats); });
+        originalWay ("and when it is back", {}, [this] { const AppModel::ListScope here (*model, ListId::library); model->select (rowNamed ("G Long.wav"), true); });
+        now ([this] { bool same = true; for (const auto& [n, h] : hashes) same = same && hashOf (floats / n) == h; check (same && hashes.size() == 7, "the original files are unchanged, byte for byte"); });
+        // the export sheet's side of the original
+        now ([this]
+        {
+            exports = std::make_unique<ExportHost> (*model);
+            exp::ExportScope scope;
+            scope.items = { { exp::ItemRef::Kind::sample, idOf ("C Louder.wav") } };
+            scope.label = "Floats";
+            sheet = ExportSheet::show (*main, *exports, scope);
+            sheet->setDestination (out / "export");
+            fs::create_directories (out / "export");
+        });
+        until ("the export's plan", [this] { return sheet != nullptr && ! sheet->planning() && sheet->prepared() != nullptr; });
+        now ([this] { started = model->clipsStarted(); sheet->showPage (ExportSheet::Page::previews); sheet->previewItem (0, true); });
+        until ("the original in the export sheet: the question", [this] { return sheet->loudPanel().showsQuestion(); });
+        wait (150);
+        now ([this] { check (sheet->loudPanel().showsQuestion() && model->clipsStarted() == started, "an original in the export sheet: asked about, and nothing sounds"); if (sheet->loudPanel().showsQuestion()) (void) sheet->loudPanel().keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)); sheet->playSide (false); });
+        until ("its other side: the question", [this] { return sheet->loudPanel().showsQuestion(); });
+        now ([this] { check (sheet->loudPanel().showsQuestion() && model->clipsStarted() == started, "and its source side too"); if (sheet->loudPanel().showsQuestion()) (void) sheet->loudPanel().keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)); sheet->close(); });
+        wait (100);
+    }
+    static std::string hashOf (const fs::path& f) { juce::MemoryBlock b; juce::File (juce::String::fromUTF8 (pathToUtf8 (f).c_str())).loadFileAsData (b); Xxh3Stream h; h.update (b.getData(), b.getSize()); return h.digest().hex(); }
+    /** Another time, the same bytes: the file has to be measured again. */
+    void touch (const std::string& name) { std::error_code ec; fs::last_write_time (floats / name, fs::last_write_time (floats / name, ec) + std::chrono::seconds (2), ec); }
+
     // ---- the export sheet: its previews are matched in level, and a sound with few loud moments is raised far over full scale by that
     void previews()
     {
@@ -605,7 +803,9 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
     juce::Component::SafePointer<ExportSheet> sheet;
     std::unique_ptr<OrderPlayer> order;
     std::deque<Step> steps;
-    std::int64_t sample = 0, loudId = 0, safeId = 0;
+    std::int64_t sample = 0, loudId = 0, safeId = 0, floatLibrary = 0, floatNode = 0;
+    fs::path floats;
+    std::map<std::string, std::string> hashes;
     std::uint64_t started = 0;
     std::size_t depth = 0;
     int ticks = 0, failures = 0, notReached = 0, louder = 0, midi = 0;
