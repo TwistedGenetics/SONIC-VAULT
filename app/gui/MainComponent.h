@@ -4,6 +4,7 @@
 #include "GroupsPanel.h"
 #include "Inspector.h"
 #include "ListPath.h"
+#include "LoudnessView.h"
 #include "Panels.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -40,6 +41,7 @@ public:
     bool keyPressed (const juce::KeyPress&) override;
     /** The library's list: the only one while the Groups area is off. */
     Browser& browser() { return browserPanel; }
+    editor::gui::LoudPanel& loudPanel() { return loudQuestion; }
 
     // ---- two halves, one bar (D-61; docs/architecture/GROUPS-SAVE-ADD-GUI.md) ------------------------------------
     /** On: Libraries and its samples above, Groups and its samples below. Off: the window of 3e40c8d6. */
@@ -122,6 +124,7 @@ private:
     Rail rail;
     Sidebar sidebar;
     Browser browserPanel, lowerBrowser;
+    editor::gui::LoudPanel loudQuestion;         // D-74: a very loud edited sample, played from the lists
     ListPath upperPath, lowerPath;
     std::unique_ptr<GroupsPanel> groups;            // while the Groups area is on
     std::unique_ptr<CollectionsBar> collections;    // likewise; seen while the Collections tab is chosen

@@ -38,3 +38,7 @@ Recipe 1.0 has an effect `transient_shaper` with `attack_db`, `sustain_db` and `
 
 ## Review 12 (31 December 2026) and D-73
 The rule about tiny numbers at the precision of a 32-bit float, and +0, are accepted for the prerelease. The 18 hashes stay, and so does the recorded failure 48 of 672. ARM and Windows are still to be verified. Redo, lists, controls: ADR-0043, the same heading.
+
+## Review 13 (31 December 2026) and D-74
+- **The controls are written and cannot be reached.** One switch, `shaperHasControls` in `ParameterRanges.h`, is off; a source check fails when anything in the product sets it.
+- **The 48 of 672 cannot be passed by any method:** addendum 1 forbids a tiny result, Reviews 10 and 11 forbid changing the tiny source values that cause it ([proof](../research/editor/d74-d/contradiction.txt)). So there is no `tg.transient/2`. The reviewer has the question.

@@ -572,7 +572,8 @@ juce::Rectangle<float> WaveformView::handleBounds (Handle hd) const
         float left = k.kind == Handle::Kind::start ? x - 3 - tw : x + 3;
         if (k.kind == Handle::Kind::start && left < 0) left = x + 3;
         if (k.kind == Handle::Kind::end && left + tw > w) left = x - 3 - tw;
-        return juce::Rectangle<float> (juce::jlimit (0.f, std::max (0.f, w - tw), left), h / 2 - 13, tw, th);
+        // in the middle; in a view lower than 72 px higher up, so that a second row is still inside it (D-74: the lowest editor's waveform has 60)
+        return juce::Rectangle<float> (juce::jlimit (0.f, std::max (0.f, w - tw), left), std::max (0.f, std::min (h / 2 - 13, h - 2 * th - 4)), tw, th);
     };
     auto r = place (hd);
     // a region narrower than its two tabs: End goes one row down, so that each can be taken hold of

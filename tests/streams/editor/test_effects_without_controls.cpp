@@ -1,6 +1,8 @@
 // D-70 (Review 10, decision 7): the filter (tg.svf/1) and the transient shaper (tg.transient/1) render, and no path of the editor makes or switches on one, until
 // the owner has approved their controls. A recipe that already has one keeps it, whatever else is edited, saved, copied or cut into slices.
 // D-71 (Review 11, decision 7): one that is on may be switched off, once the person has been warned; the last tests here.
+// D-74: the owner approved the controls (D-75). The filter has them now (its tests: the end of this file); the shaper's stay hidden behind shaperHasControls
+// (Review 13, ruling 7), so everything here that says "no controls" is about the shaper, as it was.
 #include "EffectTestSupport.h"
 #include "sv/audio_io/PcmReader.h"
 #include "sv/db/Database.h"
@@ -18,6 +20,8 @@ Command cmd (std::string name, std::int64_t a = 0, std::int64_t b = 0, std::stri
 rc::Effect filterOf (bool bypass = false) { return { "0c6270f9-3f9b-5ced-8d6d-18f970136a4a", bypass, "tg.svf/1", std::nullopt, rc::FilterParams { rc::FilterShape::lowpass, 900, 0.4, 24 } }; }
 rc::Effect shaperOf (bool bypass = false) { return { "0c6270f9-3f9b-5ced-8d6d-18f970136a4b", bypass, "tg.transient/1", std::nullopt, rc::TransientParams { 6, -3, 0.5 } }; }
 bool gated (const rc::Effect& e) { return std::holds_alternative<rc::FilterParams> (e.params) || std::holds_alternative<rc::TransientParams> (e.params); }
+/** What still has no controls. */
+std::vector<rc::Effect> hidden (const rc::Recipe& r) { std::vector<rc::Effect> out; for (const auto& e : r.effects) if (std::holds_alternative<rc::TransientParams> (e.params)) out.push_back (e); return out; }
 /** The two stages of a recipe, in their order. */
 std::vector<rc::Effect> held (const rc::Recipe& r) { std::vector<rc::Effect> out; for (const auto& e : r.effects) if (gated (e)) out.push_back (e); return out; }
 std::shared_ptr<rd::SourcePcm> stereo() { return std::make_shared<rd::SourcePcm> (toPcm ({ noise (44100, 5, 0.3f), noise (44100, 9, 0.3f) })); }
@@ -42,7 +46,7 @@ std::vector<Command> everyCommand()
 
 } // namespace
 
-TEST_CASE ("no controls yet: no command of the editor makes a filter or a transient shaper", "[editor][controller][d70]")
+TEST_CASE ("no controls yet: no command of the editor makes a transient shaper", "[editor][controller][d70]")
 {
     EditorController c (recipeFor (*stereo()), stereo());
     int applied = 0;
@@ -51,24 +55,23 @@ TEST_CASE ("no controls yet: no command of the editor makes a filter or a transi
         {
             applied += c.apply (x).kind == Applied::Kind::recipe;
             INFO (x.name << " " << x.a << " " << x.b << " " << x.text);
-            REQUIRE (held (c.recipe()).empty());
+            REQUIRE (hidden (c.recipe()).empty());
         }
     CHECK (applied > 15);                                  // the commands did something
     // nor by going back and forward over all that
-    for (std::int64_t i = (std::int64_t) c.session().undoDepth(); i >= 0; --i) { (void) c.apply (cmd ("history", i)); REQUIRE (held (c.recipe()).empty()); }
-    while (c.apply (cmd ("redo")).kind == Applied::Kind::recipe) REQUIRE (held (c.recipe()).empty());
-    for (const auto* text : { "Filter", "Transient shaper" })
+    for (std::int64_t i = (std::int64_t) c.session().undoDepth(); i >= 0; --i) { (void) c.apply (cmd ("history", i)); REQUIRE (hidden (c.recipe()).empty()); }
+    while (c.apply (cmd ("redo")).kind == Applied::Kind::recipe) REQUIRE (hidden (c.recipe()).empty());
     {
-        const auto a = c.apply (cmd ("effect-add", 0, 0, text));
+        const auto a = c.apply (cmd ("effect-add", 0, 0, "Transient shaper"));
         CHECK (a.kind == Applied::Kind::refused);
         REQUIRE (a.errors.size() == 1);
         CHECK (a.errors[0].find ("controls") != std::string::npos);
     }
 }
 
-TEST_CASE ("no controls yet: a filter or shaper that is off cannot be switched on, one that is on can be switched off, and Undo brings it back", "[editor][controller][d70]")
+TEST_CASE ("no controls yet: a shaper that is off cannot be switched on, one that is on can be switched off, and Undo brings it back", "[editor][controller][d70]")
 {
-    for (const auto& make : { &filterOf, &shaperOf })
+    for (const auto& make : { &shaperOf })
     {
         auto pcm = stereo();
         auto r = recipeFor (*pcm);
@@ -78,7 +81,7 @@ TEST_CASE ("no controls yet: a filter or shaper that is off cannot be switched o
         {
             (void) off.apply (x);
             INFO (x.name << " " << x.a << " " << x.b << " " << x.text);
-            REQUIRE (held (off.recipe()) == std::vector<rc::Effect> { make (true) });      // still there, still off
+            REQUIRE (hidden (off.recipe()) == std::vector<rc::Effect> { make (true) });      // still there, still off
         }
         EditorController asked (r, pcm);
         const auto a = asked.apply (cmd ("effect", 1, 0));
@@ -114,9 +117,9 @@ TEST_CASE ("no controls yet: whatever else is edited, the filter and the shaper 
         if (x.name == "effect") continue;                // switching off is asked for above
         (void) c.apply (x);
         INFO (x.name << " " << x.a << " " << x.b << " " << x.text);
-        auto now = held (c.recipe());
-        std::sort (now.begin(), now.end(), [] (const auto& a, const auto& b) { return a.id < b.id; });      // another order is the person's own act
-        REQUIRE (now == std::vector<rc::Effect> { filterOf(), shaperOf() });
+        REQUIRE (hidden (c.recipe()) == std::vector<rc::Effect> { shaperOf() });
+        const auto& all = c.recipe().effects;                                                                // another order is the person's own act
+        REQUIRE (std::count (all.begin(), all.end(), filterOf()) == 1);                                      // no command here is one of the filter's own
         REQUIRE (c.recipe().schemaVersion == r.schemaVersion);
     }
     const auto heard = c.renderForAudition();
@@ -125,8 +128,8 @@ TEST_CASE ("no controls yet: whatever else is edited, the filter and the shaper 
     // the rows: the renderer renders them, nothing in them can be set
     const auto v = c.view();
     int rows = 0;
-    for (const auto& e : v.effects) if (e.type == "filter" || e.type == "transient_shaper") { ++rows; CHECK (e.unavailable.empty()); CHECK_FALSE (e.editable); CHECK_FALSE (e.detail.empty()); }
-    CHECK (rows == 2);
+    for (const auto& e : v.effects) if (e.type == "transient_shaper") { ++rows; CHECK (e.unavailable.empty()); CHECK_FALSE (e.editable); CHECK_FALSE (e.withoutControls.empty()); CHECK_FALSE (e.detail.empty()); }
+    CHECK (rows == 1);
     // every slice of it has them too
     EditorController s (r, pcm);
     REQUIRE (s.apply (cmd ("slice-add", 20000)).kind == Applied::Kind::recipe);
@@ -200,19 +203,18 @@ TEST_CASE ("one-way off: the warning comes before, says what brings the stage ba
 {
     auto pcm = stereo();
     auto r = recipeFor (*pcm);
-    r.effects = { filterOf(), shaperOf(), off (filterOf()), { "0c6270f9-3f9b-5ced-8d6d-18f970136a4c", false, "tg.width/1", std::nullopt, rc::StereoWidthParams { 1.5, std::nullopt } } };
+    r.effects = { filterOf(), shaperOf(), off (shaperOf()), { "0c6270f9-3f9b-5ced-8d6d-18f970136a4c", false, "tg.width/1", std::nullopt, rc::StereoWidthParams { 1.5, std::nullopt } } };
     r.effects[2].id = "0c6270f9-3f9b-5ced-8d6d-18f970136a4d";
     EditorController c (r, pcm);
-    for (int i : { 0, 1 })
     {
-        const auto w = c.warningBefore (cmd ("effect", 0, i));
+        const auto w = c.warningBefore (cmd ("effect", 0, 1));
         INFO (w);
-        for (const auto* part : { "no controls in this version", "Undo", "earlier version", i == 0 ? "filter" : "transient shaper" }) CHECK (w.find (part) != std::string::npos);
+        for (const auto* part : { "no controls in this version", "Undo", "earlier version", "transient shaper" }) CHECK (w.find (part) != std::string::npos);
         CHECK (w.size() < 400);                                                   // a few lines in the question
     }
     CHECK (c.recipe() == r);                                                      // asking changes nothing
     CHECK (c.session().undoDepth() == 0);
-    for (const auto& x : { cmd ("effect", 1, 0), cmd ("effect", 0, 2), cmd ("effect", 1, 2), cmd ("effect", 0, 3), cmd ("effect", 0, 9), cmd ("effect", 0, -1), cmd ("stage", 0, 0, "8"), cmd ("undo"), cmd ("effect-move", 0, 1) })
+    for (const auto& x : { cmd ("effect", 1, 0), cmd ("effect", 0, 0), cmd ("effect", 0, 2), cmd ("effect", 1, 2), cmd ("effect", 0, 3), cmd ("effect", 0, 9), cmd ("effect", 0, -1), cmd ("stage", 0, 0, "8"), cmd ("undo"), cmd ("effect-move", 0, 1) })
         CHECK (c.warningBefore (x).empty());
     // the row says why it cannot be switched on, and what brings it back; a row that is on says what switching off means
     const auto v = c.view();
@@ -220,8 +222,9 @@ TEST_CASE ("one-way off: the warning comes before, says what brings the stage ba
     CHECK (v.effects[2].withoutControls.find ("switched off") != std::string::npos);
     CHECK (v.effects[2].withoutControls.find ("Undo") != std::string::npos);
     CHECK (v.effects[2].withoutControls.find ("earlier version") != std::string::npos);
-    CHECK (v.effects[0].withoutControls.find ("no controls in this version") != std::string::npos);
-    CHECK (v.effects[0].withoutControls != v.effects[2].withoutControls);
+    CHECK (v.effects[1].withoutControls.find ("no controls in this version") != std::string::npos);
+    CHECK (v.effects[1].withoutControls != v.effects[2].withoutControls);
+    CHECK (v.effects[0].withoutControls.empty());                                 // the filter has a switch that works both ways
     CHECK (v.effects[3].withoutControls.empty());
 }
 
@@ -266,13 +269,13 @@ TEST_CASE ("one-way off: Undo, Redo and the history keep every parameter and the
 TEST_CASE ("one-way off: saved, opened again, an earlier version, copies, slices and files: nothing is lost and nothing is switched on or off by itself", "[editor][document][d71]")
 {
     Library l;
-    const auto on = l.with ({ filterOf(), shaperOf() }), half = l.with ({ off (filterOf()), shaperOf() });
+    const auto on = l.with ({ filterOf(), shaperOf() }), half = l.with ({ filterOf(), off (shaperOf()) });
     const auto id = l.add (on);
     {
         auto d = l.open (id);
         CHECK (d->controller().recipe() == on);
         CHECK_FALSE (d->modified());
-        REQUIRE (d->controller().apply (cmd ("effect", 0, 0)).kind == Applied::Kind::recipe);
+        REQUIRE (d->controller().apply (cmd ("effect", 0, 1)).kind == Applied::Kind::recipe);
         REQUIRE (d->save().ok());
     }
     auto d = l.open (id);                                                         // another session: no Undo left
@@ -280,7 +283,7 @@ TEST_CASE ("one-way off: saved, opened again, an earlier version, copies, slices
     CHECK (c.recipe() == half);
     CHECK_FALSE (d->modified());
     CHECK (c.session().undoDepth() == 0);
-    CHECK (c.apply (cmd ("effect", 1, 0)).kind == Applied::Kind::refused);
+    CHECK (c.apply (cmd ("effect", 1, 1)).kind == Applied::Kind::refused);
     CHECK (c.apply (cmd ("undo")).kind != Applied::Kind::recipe);
     CHECK (c.recipe() == half);
     // the earlier version has it on, and is another ordinary step
@@ -308,9 +311,9 @@ TEST_CASE ("one-way off: saved, opened again, an earlier version, copies, slices
         const auto slices = cut->controller().session().sliceRecipes();
         CHECK (slices.size() == 2);
         for (const auto& one : slices) CHECK (one.effects == r.effects);
-        const auto methods = l.exported (r, r.effects[0].bypass ? "half" : "on");
-        CHECK (times (methods, "tg.svf/1") == (r.effects[0].bypass ? 0 : 1));
-        CHECK (times (methods, "tg.transient/1") == 1);
+        const auto methods = l.exported (r, r.effects[1].bypass ? "half" : "on");
+        CHECK (times (methods, "tg.svf/1") == 1);
+        CHECK (times (methods, "tg.transient/1") == (r.effects[1].bypass ? 0 : 1));
     }
 }
 
@@ -360,4 +363,102 @@ TEST_CASE ("a stage this version does not know fails closed: no sound of the edi
     for (const auto* part : { "shimmer", "Amen_170.wav", "original", "not changed" }) CHECK (refused.error().message.find (part) != std::string::npos);
     CHECK (l.db->scalarText ("SELECT json FROM recipes WHERE id = " + std::to_string (stored)) == json);
     CHECK (l.open (std::nullopt)->controller().recipe() == l.with ({}));
+}
+
+// ---- D-74 (owner's decision D-75, 1 and 2): the filter's controls ---------------------------------------------------------------------------------
+TEST_CASE ("filter controls: added switched off and changes nothing until it is switched on; both ways, without a question", "[editor][controller][filter][d74]")
+{
+    auto pcm = stereo();
+    EditorController c (recipeFor (*pcm), pcm);
+    const auto plain = sound (c);
+    REQUIRE (c.apply (cmd ("effect-add", 0, 0, "Filter")).kind == Applied::Kind::recipe);
+    REQUIRE (c.recipe().effects.size() == 1);
+    CHECK (c.recipe().effects[0].bypass);
+    CHECK (c.recipe().effects[0].algorithm == "tg.svf/1");
+    CHECK (std::get<rc::FilterParams> (c.recipe().effects[0].params) == rc::FilterParams { rc::FilterShape::lowpass, 1000, 0, 12 });
+    CHECK (sound (c) == plain);
+    CHECK (c.recipe().schemaVersion == recipeFor (*pcm).schemaVersion);
+    auto v = c.view().effects[0];
+    CHECK (v.name == "Filter");
+    CHECK (v.detail == "Low-pass \xc2\xb7 1,000 Hz");
+    CHECK (v.editable);
+    CHECK (v.bypassed);
+    CHECK (v.withoutControls.empty());
+    REQUIRE (v.filter.has_value());
+    CHECK (v.filter->slope == 12);
+    CHECK (c.warningBefore (cmd ("effect", 1, 0)).empty());
+    REQUIRE (c.apply (cmd ("effect", 1, 0)).kind == Applied::Kind::recipe);
+    CHECK (sound (c) != plain);
+    CHECK (c.view().history.back().first == "Filter on");
+    CHECK (c.warningBefore (cmd ("effect", 0, 0)).empty());
+    REQUIRE (c.apply (cmd ("effect", 0, 0)).kind == Applied::Kind::recipe);
+    CHECK (sound (c) == plain);
+    CHECK (c.session().undoDepth() == 3);
+    for (int i = 0; i < 3; ++i) REQUIRE (c.apply (cmd ("undo")).kind == Applied::Kind::recipe);
+    CHECK (c.recipe() == recipeFor (*pcm));
+}
+
+TEST_CASE ("filter controls: every shape, slope and range; outside it is refused with the reason and nothing changes; a drag is one step", "[editor][controller][filter][d74]")
+{
+    auto pcm = stereo();
+    EditorController c (recipeFor (*pcm), pcm);
+    REQUIRE (c.apply (cmd ("effect-add", 0, 0, "Filter")).kind == Applied::Kind::recipe);
+    REQUIRE (c.apply (cmd ("effect", 1, 0)).kind == Applied::Kind::recipe);
+    const auto now = [&] { return std::get<rc::FilterParams> (c.recipe().effects[0].params); };
+    for (const auto* shape : { "highpass", "bandpass", "notch", "lowpass" })
+        for (const auto* rest : { "20 0 12", "19845 1 24", "440.5 0.65 12" })
+        {
+            INFO (shape << " " << rest);
+            REQUIRE (c.apply (cmd ("filter", 0, 0, std::string (shape) + " " + rest)).kind == Applied::Kind::recipe);
+            CHECK (rc::toString (now().shape) == shape);
+            CHECK (c.renderForAudition().ok());
+        }
+    CHECK (now() == rc::FilterParams { rc::FilterShape::lowpass, 440.5, 0.65, 12 });
+    const auto before = c.recipe();
+    const auto depth = c.session().undoDepth();
+    struct Bad { const char* text; const char* says; };
+    for (const auto& b : { Bad { "lowpass 19.9 0 12", "20 Hz to 19,845 Hz" }, Bad { "lowpass 19846 0 12", "20 Hz to 19,845 Hz" }, Bad { "lowpass 1000 1.01 12", "0 to 100 %" }, Bad { "lowpass 1000 -0.01 12", "0 to 100 %" },
+                           Bad { "lowpass 1000 0 18", "12 or 24" }, Bad { "comb 1000 0 12", "not a filter shape" }, Bad { "lowpass x 0 12", "numbers" }, Bad { "lowpass 1000 0", "a filter is" } })
+    {
+        const auto a = c.apply (cmd ("filter", 0, 0, b.text));
+        INFO (b.text);
+        CHECK (a.kind == Applied::Kind::refused);
+        REQUIRE (a.errors.size() == 1);
+        CHECK (a.errors[0].find (b.says) != std::string::npos);
+        CHECK (c.recipe() == before);
+        CHECK (c.session().undoDepth() == depth);
+    }
+    CHECK (c.apply (cmd ("filter", 0, 5, "lowpass 1000 0 12")).kind == Applied::Kind::refused);
+    for (int i = 0; i < 40; ++i) { auto x = cmd ("filter", 0, 0, "lowpass " + std::to_string (500 + i * 10) + " 0.65 12"); x.continues = i > 0; REQUIRE (c.apply (x).kind == Applied::Kind::recipe); }
+    CHECK (c.session().undoDepth() == depth + 1);
+    CHECK (c.view().history.back().first == "Cut-off 890 Hz");
+    REQUIRE (c.apply (cmd ("undo")).kind == Applied::Kind::recipe);
+    CHECK (c.recipe() == before);
+    CHECK (cutoffText (62.5) == "62.5 Hz");
+    CHECK (cutoffText (19845) == "19,845 Hz");
+}
+
+TEST_CASE ("shaper controls: written and tested, and reached only by the switch, which is off", "[editor][controller][transient][d74]")
+{
+    REQUIRE_FALSE (shaperHasControls);
+    auto pcm = stereo();
+    {
+        auto r = recipeFor (*pcm);
+        r.effects = { shaperOf() };
+        EditorController c (r, pcm);
+        CHECK (c.apply (cmd ("transient", 0, 0, "1 1 0.5")).kind == Applied::Kind::refused);
+        CHECK (c.recipe() == r);
+    }
+    struct On { On() { shaperHasControls = true; } ~On() { shaperHasControls = false; } } on;
+    EditorController c (recipeFor (*pcm), pcm);
+    const auto plain = sound (c);
+    REQUIRE (c.apply (cmd ("effect-add", 0, 0, "Transient shaper")).kind == Applied::Kind::recipe);
+    CHECK_FALSE (c.recipe().effects[0].bypass);
+    CHECK (std::get<rc::TransientParams> (c.recipe().effects[0].params) == rc::TransientParams { 0, 0, 0.5 });
+    CHECK (sound (c) == plain);                                       // on, and bit for bit as before
+    CHECK (c.view().effects[0].detail == "Attack 0.0 \xc2\xb7 sustain 0.0 dB");
+    REQUIRE (c.apply (cmd ("transient", 0, 0, "12 -12 1")).kind == Applied::Kind::recipe);
+    CHECK (sound (c) != plain);
+    for (const auto* bad : { "12.1 0 0.5", "0 -12.1 0.5", "0 0 1.1", "0 0", "a b c" }) CHECK (c.apply (cmd ("transient", 0, 0, bad)).kind == Applied::Kind::refused);
+    CHECK (c.view().effects[0].editable);
 }

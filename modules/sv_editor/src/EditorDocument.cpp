@@ -319,12 +319,13 @@ Result<void> EditorDocument::openVersion (std::size_t index)
 }
 
 Result<engine::ClipPtr> EditorDocument::processedClip (std::shared_ptr<const render::SourcePcm> pcm, recipe::Recipe r, double deviceRate,
-                                                       std::int64_t clipId, render::CancelCheck cancelled)
+                                                       std::int64_t clipId, render::CancelCheck cancelled, render::PeakReport* peak)
 {
     if (! pcm) return Error { "source_unreadable", "the source is not decoded" };
     auto audio = render::renderAudio (*pcm, r, {}, cancelled);
     if (! audio) return audio.error();
-    return makeAuditionClip (*audio, deviceRate, clipId, timelineOf (r, pcm.get(), audio->frames()));
+    if (peak != nullptr) *peak = render::peakReport (*audio);
+    return makeAuditionClip (*audio, deviceRate, clipId, timelineOf (r, pcm.get(), audio->frames()), soundName (r));
 }
 
 engine::Timeline timelineOf (const recipe::Recipe& r, const void* source, std::int64_t renderedFrames)
@@ -372,7 +373,7 @@ engine::ClipPtr EditorDocument::originalClip (const render::SourcePcm& pcm, doub
     render::RenderedAudio a;
     a.sampleRate = pcm.sampleRate;
     for (const auto& c : pcm.channels) a.channels.emplace_back (c.begin(), c.end());
-    return makeAuditionClip (a, deviceRate, clipId, { &pcm, 0, 1 });
+    return makeAuditionClip (a, deviceRate, clipId, { &pcm, 0, 1 }, originalSoundName, true);
 }
 
 } // namespace sv::editor

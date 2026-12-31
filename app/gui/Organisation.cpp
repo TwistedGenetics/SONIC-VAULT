@@ -4039,9 +4039,10 @@ bool OrderPlayer::play (int from)
         const auto* mr = model.manualRow (i);
         if (mr == nullptr || mr->kind == AppModel::ManualRow::Kind::pending) continue;   // nothing to play
         model.select (i, false, false);                  // played, not chosen: the Folder tab with its Stop button stays
+        given = model.listSoundsGiven();
         model.auditionSelected();
         index = i;
-        started = false;
+        started = asking = false;
         requestedMs = juce::Time::getMillisecondCounterHiRes();
         if (onChange) onChange();
         return true;
@@ -4081,6 +4082,13 @@ void OrderPlayer::timerCallback()
         return;
     }
     if (model.playing()) { started = true; return; }
+    if (model.listGate().holding()) { asking = true; return; }
+    if (std::exchange (asking, false))
+    {
+        requestedMs = juce::Time::getMillisecondCounterHiRes();
+        if (model.listSoundsGiven() != given) return;           // Play Anyway: it starts at the engine's next block
+        started = true;                                         // Cancel: that row is done with
+    }
     const bool timedOut = juce::Time::getMillisecondCounterHiRes() - requestedMs > 15000.0;
     if (! started && ! timedOut) return;                // a virtual sample is still rendering
     if (! play (index + 1)) { stopTimer(); node = 0; index = -1; if (onChange) onChange(); }

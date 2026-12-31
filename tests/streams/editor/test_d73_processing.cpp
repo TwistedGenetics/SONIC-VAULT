@@ -189,17 +189,19 @@ TEST_CASE ("Redo asks nothing for the step that was confirmed, and for nothing e
 {
     auto pcm = std::make_shared<rd::SourcePcm> (toPcm ({ noise (44100, 5, 0.3f), noise (44100, 9, 0.3f) }));
     auto r = recipeFor (*pcm);
-    r.effects = { filter (rc::FilterShape::lowpass, 900, 0.4, 24), shaper (6, -3, 0.5) };
-    const auto offFilter = cmd ("effect", 0, 0), offShaper = cmd ("effect", 0, 1), redo = cmd ("redo"), undo = cmd ("undo");
+    // two shapers: since D-74 the filter has controls, its switch works both ways and is not asked about (test_effects_without_controls.cpp)
+    r.effects = { shaper (3, 1, 0.2), shaper (6, -3, 0.5) };
+    r.effects[0].id = "0c6270f9-3f9b-5ced-8d6d-18f970136a4a";
+    const auto offFirst = cmd ("effect", 0, 0), offShaper = cmd ("effect", 0, 1), redo = cmd ("redo"), undo = cmd ("undo");
     {
         EditorController c (r, pcm);
-        REQUIRE_FALSE (c.warningBefore (offFilter).empty());
-        CHECK (c.stageWarnedOf (offFilter) == "filter");
+        REQUIRE_FALSE (c.warningBefore (offFirst).empty());
+        CHECK (c.stageWarnedOf (offFirst) == "transient shaper");
         CHECK (c.stageWarnedOf (offShaper) == "transient shaper");
         CHECK (c.warningBefore (redo).empty());                    // nothing to redo
-        c.confirmed (offFilter);
+        c.confirmed (offFirst);
         CHECK (c.recipe() == r);                                   // a yes changes nothing by itself
-        REQUIRE (applies (c, offFilter));
+        REQUIRE (applies (c, offFirst));
         const auto off = c.recipe();
         for (int i = 0; i < 3; ++i)
         {
@@ -207,7 +209,7 @@ TEST_CASE ("Redo asks nothing for the step that was confirmed, and for nothing e
             REQUIRE (c.recipe() == r);
             CHECK (c.warningBefore (redo).empty());
             CHECK (c.warningBefore (cmd ("history", 1)).empty());
-            CHECK_FALSE (c.warningBefore (offFilter).empty());     // the switch itself is a new command: asked about each time
+            CHECK_FALSE (c.warningBefore (offFirst).empty());     // the switch itself is a new command: asked about each time
             CHECK_FALSE (c.warningBefore (offShaper).empty());
             REQUIRE (applies (c, redo));
             REQUIRE (c.recipe() == off);
@@ -215,10 +217,10 @@ TEST_CASE ("Redo asks nothing for the step that was confirmed, and for nothing e
         // another state of the same edit: the same switch, and nobody said yes there
         REQUIRE (applies (c, undo));
         REQUIRE (applies (c, cmd ("gain", 0, 0, "-3")));
-        REQUIRE (applies (c, offFilter));
+        REQUIRE (applies (c, offFirst));
         REQUIRE (applies (c, undo));
         CHECK_FALSE (c.warningBefore (redo).empty());
-        CHECK (c.stageWarnedOf (redo) == "filter");
+        CHECK (c.stageWarnedOf (redo) == "transient shaper");
         CHECK_FALSE (c.warningBefore (cmd ("history", 2)).empty());
         CHECK (c.warningBefore (cmd ("history", 0)).empty());      // back is Undo
         // said yes to there: from then on that step too
@@ -231,8 +233,8 @@ TEST_CASE ("Redo asks nothing for the step that was confirmed, and for nothing e
     {
         // several steps at once in the history: each switch among them counts, ordinary steps do not
         EditorController c (r, pcm);
-        c.confirmed (offFilter);
-        for (const auto& x : { offFilter, cmd ("gain", 0, 0, "-3"), offShaper, cmd ("gain", 0, 0, "-6") }) REQUIRE (applies (c, x));
+        c.confirmed (offFirst);
+        for (const auto& x : { offFirst, cmd ("gain", 0, 0, "-3"), offShaper, cmd ("gain", 0, 0, "-6") }) REQUIRE (applies (c, x));
         REQUIRE (applies (c, cmd ("history", 0)));
         CHECK (c.warningBefore (cmd ("history", 1)).empty());
         CHECK (c.warningBefore (cmd ("history", 2)).empty());
@@ -243,32 +245,36 @@ TEST_CASE ("Redo asks nothing for the step that was confirmed, and for nothing e
     {
         // the yes belongs to this open edit: the same edit opened again, another value, another method
         EditorController first (r, pcm);
-        first.confirmed (offFilter);
-        REQUIRE (applies (first, offFilter));
+        first.confirmed (offFirst);
+        REQUIRE (applies (first, offFirst));
         auto other = r;
-        std::get<rc::FilterParams> (other.effects[0].params).cutoffHz = 901;
+        std::get<rc::TransientParams> (other.effects[0].params).attackDb = 3.1;
         for (const auto& start : { r, other })
         {
             EditorController c (start, pcm);
-            REQUIRE (applies (c, offFilter));
+            REQUIRE (applies (c, offFirst));
             REQUIRE (applies (c, undo));
             CHECK_FALSE (c.warningBefore (redo).empty());
         }
-        other.effects[0].algorithm = "tg.svf/2";                   // cannot be made here: the switch is refused, so there is no step to redo
+        other.effects[0].algorithm = "tg.transient/9";                   // cannot be made here: the switch is refused, so there is no step to redo
         EditorController later (other, pcm);
-        later.confirmed (offFilter);
-        CHECK_FALSE (applies (later, offFilter));
+        later.confirmed (offFirst);
+        CHECK_FALSE (applies (later, offFirst));
         CHECK (later.warningBefore (redo).empty());
         CHECK (later.recipe() == other);
     }
     {
         // a switched-off effect that has controls was never asked about, and Redo of it is not
         auto e = recipeFor (*pcm);
-        e.effects = { width (1.5) };
-        EditorController c (e, pcm);
-        REQUIRE (applies (c, offFilter));
-        REQUIRE (applies (c, undo));
-        CHECK (c.warningBefore (redo).empty());
+        for (const auto& effect : { width (1.5), filter (rc::FilterShape::lowpass, 900, 0.4, 24) })
+        {
+            e.effects = { effect };
+            EditorController c (e, pcm);
+            CHECK (c.warningBefore (offFirst).empty());
+            REQUIRE (applies (c, offFirst));
+            REQUIRE (applies (c, undo));
+            CHECK (c.warningBefore (redo).empty());
+        }
     }
 }
 

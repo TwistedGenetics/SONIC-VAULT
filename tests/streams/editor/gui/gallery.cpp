@@ -898,7 +898,7 @@ int main (int argc, char** argv)
             win.mouseUp (drag);
         }
         check (win.panelSizes()[0] == 338 && win.waveform().getWidth() == waveW - 40, "window: dragging the left divider widens the left column; the waveform gives the space");
-        win.setPanelSizes (298, 404, 156);
+        win.setPanelSizes (298, 404, W::minimumDock);
         // lanes: Mid is one lane, (L + R) / 2
         win.segmented ("Stereo")->setSelected (1, true);
         check (win.waveform().getMarks().laneNames.size() == 1 && win.waveform().getMarks().laneNames[0] == "Mid", "window: the Mid lane shows one lane, named Mid");
@@ -1065,7 +1065,8 @@ int main (int argc, char** argv)
             auto fits = [&] (int w, int h, bool say)
             {
                 docked.setSize (w, h);
-                bool ok = docked.waveform().getHeight() >= 120 && docked.button ("Undo")->getX() - 62 - 14 - 39 - 14 >= 90
+                bool ok = docked.waveform().getHeight() >= 120 - 36 &&      // D-75, 3: the owner gave 36 px of it to the Peak and Output lines
+                          docked.button ("Undo")->getX() - 62 - 14 - 39 - 14 >= 90
                           && docked.headerBounds ("Recipe versions").getY() - docked.headerBounds ("History").getBottom() >= 8 + 60 + 8;
                 auto& method = *docked.segmented ("Transients");
                 for (int m : { 1, 2, 0 }) { method.setSelected (m); docked.resized(); ok = ok && (say ? overlaps (docked).empty() : quietly ([&] { return overlaps (docked).empty(); })); }
@@ -1479,7 +1480,7 @@ int main (int argc, char** argv)
         small.transportView().setPosition (wc.position, wc.positionDetail);
         small.transportView().setPlaying (true);   // as the mockup draws it
         small.transportView().setLooping (true);
-        check (small.waveform().getWidth() == W::minimumWidth - 298 - 404 - 4 - 24 && small.waveform().getHeight() == W::minimumHeight - 100 - 156 - 2 - 146 - 222,
+        check (small.waveform().getWidth() == W::minimumWidth - 298 - 404 - 4 - 24 && small.waveform().getHeight() == W::minimumHeight - 100 - W::minimumDock - 2 - 146 - 222,
                "window: at the minimum size the centre column and the waveform take the change in size");
         check (overlaps (small).empty(), "window: at the minimum size no two components overlap and none leaves the window");
         juce::Image img = small.createComponentSnapshot (small.getLocalBounds(), true, 1.0f);

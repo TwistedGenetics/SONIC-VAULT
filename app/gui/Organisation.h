@@ -467,6 +467,8 @@ private:
     int index = -1;
     std::uint64_t stops = 0;                     // AppModel::browserStops() when it began
     bool started = false;
+    bool asking = false;                         // a very loud edit waits for the person's answer (D-74); Cancel goes on with the next row
+    std::uint64_t given = 0;                     // AppModel::listSoundsGiven() when it was asked for
     double requestedMs = 0;
 };
 

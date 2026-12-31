@@ -3,6 +3,8 @@
 #include "sv/dsp/AkaiStretch.h"
 #include "sv/dsp/Eq.h"
 #include "sv/dsp/StereoWidth.h"
+#include "sv/dsp/Svf.h"
+#include "sv/dsp/Transient.h"
 #include "sv/dsp/Vintage.h"
 #include "sv/recipe/NumberText.h"
 #include "sv/recipe/RecipeIO.h"
@@ -93,6 +95,18 @@ std::string machineName (SamplerMachine m)
     return {};
 }
 
+std::string filterShapeName (FilterShape s)
+{
+    switch (s)
+    {
+        case FilterShape::lowpass: return "Low-pass";
+        case FilterShape::highpass: return "High-pass";
+        case FilterShape::bandpass: return "Band-pass";
+        case FilterShape::notch: return "Notch";
+    }
+    return {};
+}
+
 // The display name and detail of an effect (the mockup's: a single pass band is a "Filter").
 std::pair<std::string, std::string> describe (const Effect& e)
 {
@@ -113,26 +127,23 @@ std::pair<std::string, std::string> describe (const Effect& e)
                                         + (v->mix != 1 ? kDot + "mix " + std::to_string ((std::int64_t) std::llround (v->mix * 100)) + " %" : std::string()) };
     if (const auto* f = std::get_if<FilterParams> (&e.params))
     {
-        // SPEC-SVF-1 section 2: for band and notch 12 and 24 are 2 and 4 poles, not slopes
-        const bool poles = f->shape == FilterShape::bandpass || f->shape == FilterShape::notch;
-        return { "Filter", std::string (toString (f->shape)) + " " + hz (f->cutoffHz) + kDot + (poles ? std::to_string (f->slopeDbOct / 6) + "-pole" : std::to_string (f->slopeDbOct) + " dB/oct") };
+        return { "Filter", filterShapeName (f->shape) + kDot + cutoffText (f->cutoffHz) };        // as approved (D-75); the slope is in its body
     }
     if (std::holds_alternative<SaturationParams> (e.params)) return { "Saturation", std::string (toString (std::get<SaturationParams> (e.params).model)) };
     if (std::holds_alternative<SoftClipParams> (e.params)) return { "Soft clip", fixed (std::get<SoftClipParams> (e.params).ceilingDbfs, 1) + " dBFS" };
     if (const auto* t = std::get_if<TransientParams> (&e.params))
     {
-        const auto dB = [] (double v) { return fixed (v, v == std::floor (v) ? 0 : 1, true); };       // short: both fit in the row
-        return { "Transient shaper", "attack " + dB (t->attackDb) + kDot + "sustain " + dB (t->sustainDb) + " dB" };
+        return { "Transient shaper", "Attack " + fixed (t->attackDb, 1, true) + kDot + "sustain " + fixed (t->sustainDb, 1, true) + " dB" };
     }
     return { std::string (e.type()), {} };
 }
 
-/** Review 10, decision 7: the filter and the transient shaper render, and have no controls until the owner approves some. Until then no command makes one or
-    switches one on. This is the only place that says which effects these are. */
+/** Review 10, decision 7: an effect that renders and has no controls: no command makes one or switches one on. The filter has them since D-75; the transient shaper
+    waits for shaperHasControls. This is the only place that says which effects these are. */
 std::string withoutControls (const Effect& e)
 {
-    if (! std::holds_alternative<FilterParams> (e.params) && ! std::holds_alternative<TransientParams> (e.params)) return {};
-    const std::string name = std::holds_alternative<FilterParams> (e.params) ? "filter" : "transient shaper";
+    if (! std::holds_alternative<TransientParams> (e.params) || shaperHasControls) return {};
+    const std::string name = "transient shaper";
     if (e.bypass) return "The " + name + " is switched off in this edit. It has no controls in this version, so it cannot be switched on here. "
                          "If it was on before, Undo or an earlier version brings it back. Its settings are kept.";
     return "The " + name + " has no controls in this version. This edit is played and exported with it, as it was saved. It can be switched off; then only Undo or an earlier version brings it back.";
@@ -245,6 +256,12 @@ std::string percent (double w) { return std::to_string ((std::int64_t) std::llro
 
 } // namespace
 
+std::string cutoffText (double f)
+{
+    const bool whole = std::abs (f - std::round (f)) < 0.05 || f >= 1000;
+    return (whole ? groupedNumber ((std::int64_t) std::llround (f)) : fixed (f, 1)) + " Hz";
+}
+
 std::string groupedNumber (std::int64_t v)
 {
     const bool neg = v < 0;
@@ -305,6 +322,33 @@ std::vector<std::string> EditorController::newRefusals (const Recipe& probe) con
     for (std::size_t i = 0; i < errors.size(); ++i)      // compared by the technical text, said in plain words
         if (std::find (now.begin(), now.end(), errors[i].message) == now.end()) out.push_back (plain[i]);
     return out;
+}
+
+Fit EditorController::fit (const Headroom& h) const
+{
+    const auto no = [] (const std::string& why) { return Fit { 0, "Not turned down: " + why + " Nothing was changed." }; };
+    const auto& r = edit.recipe();
+    using S = Headroom::State;
+    if (h.state() == S::nothing || h.state() == S::measuring || h.id() != soundName (r)) return no ("the peak of this edit is still being measured.");
+    if (h.state() == S::failed) return no ("the peak is not known (" + h.reason() + ").");
+    if (h.state() != S::over) return no ("this edit does not exceed full scale.");
+    if (r.level.normalise.mode != NormaliseMode::none)
+        return no ("Normalise is on. It comes after Gain and sets the level again. Switch Normalise off first, or lower its target.");
+    const double gain = r.level.gainDb + fitPeakDb - render::levelDb (h.report()->peak);
+    if (gain < gainDbRange.lo) return no ("this needs Gain at " + fixed (gain, 1, true) + " dB, and the lowest is " + fixed (gainDbRange.lo, 1) + " dB.");
+    return { gain, {} };
+}
+
+Applied EditorController::turnDownToFit (const Headroom& h)
+{
+    const auto f = fit (h);
+    if (! f.ok()) { Applied x; x.kind = Applied::Kind::refused; x.errors = { f.why }; return x; }
+    gestureName.clear();             // a step of its own, never the end of a drag
+    gestureDepth.reset();
+    gestureRedo.reset();
+    auto x = applyEdit (label ("Turn down to fit", "Gain " + fixed (f.gainDb, 1, true) + " dB"), [&] { return edit.setGain (f.gainDb); });
+    if (x.kind == Applied::Kind::recipe) savedGain.reset();
+    return x;
 }
 
 Applied EditorController::parameter (const Command& c)
@@ -395,6 +439,49 @@ Applied EditorController::parameter (const Command& c)
         Recipe probe = r;
         probe.effects[i].params = p;
         return judged (probe, label ("Stereo width " + percent (*v)), [&] { return edit.setEffectParams (i, p); });
+    }
+    if (c.name == "filter")      // "<shape> <cutoff_hz> <resonance> <12 or 24>"
+    {
+        const auto* f = std::get_if<FilterParams> (&r.effects[i].params);
+        if (f == nullptr) return refusedOne (name + " has no cut-off");
+        const auto w = words (c.text);
+        if (w.size() != 4) return refusedOne ("a filter is \"<shape> <cutoff_hz> <resonance> <slope>\", not \"" + c.text + "\"");
+        FilterParams p = *f;
+        bool known = false;
+        for (const auto s : { FilterShape::lowpass, FilterShape::highpass, FilterShape::bandpass, FilterShape::notch }) if (w[0] == toString (s)) { p.shape = s; known = true; }
+        if (! known) return refusedOne ("\"" + w[0] + "\" is not a filter shape (lowpass, highpass, bandpass or notch)");
+        const auto cut = number (w[1]), res = number (w[2]), slope = number (w[3]);
+        if (! cut || ! res || ! slope) return refusedOne ("the cut-off, the resonance and the slope are numbers, not \"" + c.text + "\"");
+        if (*slope != 12 && *slope != 24) return refusedOne ("the filter has 12 or 24 dB per octave (2 or 4 poles)");
+        const double top = highestCutoff ((double) r.source.sampleRate);
+        if (! (*cut >= cutoffRange.lo && *cut <= top)) return refusedOne ("the cut-off goes from 20 Hz to " + cutoffText (top) + " for this sample, not " + cutoffText (*cut));
+        if (! resonanceRange.contains (*res)) return refusedOne ("the resonance goes from 0 to 100 %");
+        p.cutoffHz = *cut;
+        p.resonance = *res == 0 ? 0.0 : *res;
+        p.slopeDbOct = (std::int64_t) *slope;
+        Recipe probe = r;
+        probe.effects[i].params = p;
+        const bool poles = p.shape == FilterShape::bandpass || p.shape == FilterShape::notch;        // SPEC-SVF-1, section 2: there 12 and 24 are 2 and 4 poles, not slopes
+        const std::string title = p.shape != f->shape ? "Filter " + lower (filterShapeName (p.shape)) : p.cutoffHz != f->cutoffHz ? "Cut-off " + cutoffText (p.cutoffHz)
+                                : p.slopeDbOct != f->slopeDbOct ? "Filter " + (poles ? std::to_string (p.slopeDbOct / 6) + "-pole" : std::to_string (p.slopeDbOct) + " dB") : "Resonance " + percent (p.resonance);
+        return judged (probe, label (title), [&] { return edit.setEffectParams (i, p); });
+    }
+    if (c.name == "transient")   // "<attack_db> <sustain_db> <speed>"
+    {
+        const auto* t = std::get_if<TransientParams> (&r.effects[i].params);
+        if (t == nullptr) return refusedOne (name + " has no attack");
+        if (const auto why = withoutControls (r.effects[i]); ! why.empty()) return refusedOne (why);
+        const auto w = words (c.text);
+        const auto a = w.size() == 3 ? number (w[0]) : std::nullopt, s = w.size() == 3 ? number (w[1]) : std::nullopt, v = w.size() == 3 ? number (w[2]) : std::nullopt;
+        if (! a || ! s || ! v) return refusedOne ("a transient shaper is \"<attack_db> <sustain_db> <speed>\", not \"" + c.text + "\"");
+        if (! shaperDbRange.contains (*a) || ! shaperDbRange.contains (*s)) return refusedOne ("attack and sustain go from " + kMinus + "12 to +12 dB");
+        if (! shaperSpeedRange.contains (*v)) return refusedOne ("the speed goes from 0 to 100 %");
+        const TransientParams p { *a == 0 ? 0.0 : *a, *s == 0 ? 0.0 : *s, *v == 0 ? 0.0 : *v };
+        Recipe probe = r;
+        probe.effects[i].params = p;
+        const std::string title = p.attackDb != t->attackDb ? "Attack " + fixed (p.attackDb, 1, true) + " dB" : p.sustainDb != t->sustainDb ? "Sustain " + fixed (p.sustainDb, 1, true) + " dB"
+                                : "Speed " + percent (*p.speed);
+        return judged (probe, label (title), [&] { return edit.setEffectParams (i, p); });
     }
     const auto* eq = std::get_if<EqParams> (&r.effects[i].params);
     if (eq == nullptr) return refusedOne (name + " has no bands");
@@ -777,7 +864,7 @@ Applied EditorController::applyCommand (const Command& c)
         return applyEdit (label ("Detect " + std::to_string (planned.size() + 1) + " slices", methods[c.b]), [&] { return edit.applySlices (d); });
     }
     if (c.name == "stage") return stage (c.text, c.a != 0);
-    for (const char* p : { "fade-in", "fade-out", "gain", "eq-band", "eq-band-remove", "width", "vintage" })
+    for (const char* p : { "fade-in", "fade-out", "gain", "eq-band", "eq-band-remove", "width", "vintage", "filter", "transient" })
         if (c.name == p) return parameter (c);
     if (c.name == "pitch")
     {
@@ -807,7 +894,7 @@ Applied EditorController::applyCommand (const Command& c)
             if (const auto why = withoutControls (r.effects[i]); ! why.empty() && r.effects[i].bypass) return refused (why);
             if (const auto own = refusalsOf (r.effects[i], r, options); ! own.empty()) return refused (own[0]);
         }
-        else if (! r.effects[i].bypass && ! withoutControls (r.effects[i]).empty())
+        else if (! r.effects[i].bypass && (std::holds_alternative<FilterParams> (r.effects[i].params) || std::holds_alternative<TransientParams> (r.effects[i].params)))
         {
             // Review 11: a stage this version cannot render fails closed. Switched off here, the edit would sound, and not as it was made
             if (const auto own = refusalsOf (r.effects[i], r, options); ! own.empty()) return refused ("The " + lower (name) + " is not switched off here: this version cannot render it (" + own[0] + "). The edit is kept as it was saved.");
@@ -827,7 +914,9 @@ Applied EditorController::applyCommand (const Command& c)
         if (c.text == "Equaliser") { e.algorithm = dsp::eqMethod; e.params = EqParams { EqPhase::minimum, {} }; }
         else if (c.text == "Stereo width") { e.algorithm = dsp::widthMethod; e.params = StereoWidthParams { 1.0, std::nullopt }; }
         else if (c.text == "Vintage sampler") { e.algorithm = dsp::vintageMethod; e.params = VintageSamplerParams { SamplerMachine::sp1200, 0.0, 1.0 }; }
-        else return refused ("\"" + c.text + "\" cannot be added: the editor has controls for the equaliser, stereo width and the vintage sampler's measured styles only");
+        else if (c.text == "Filter") { e.algorithm = dsp::svfMethod; e.params = FilterParams {}; e.bypass = true; }        // switched off: a filter always changes the sound (D-75, 4)
+        else if (c.text == "Transient shaper" && shaperHasControls) { e.algorithm = dsp::transientMethod; e.params = TransientParams { 0, 0, 0.5 }; }      // on, and changes nothing
+        else return refused ("\"" + c.text + "\" cannot be added: the editor has controls for the equaliser, stereo width, the filter and the vintage sampler's measured styles only");
         return applyEdit (label ("Add " + lower (c.text)), [&] { return edit.addEffect (std::move (e)); });
     }
     static const char* viewOnly[] = { "view-tab", "lanes", "snap", "playhead", "slice-select", "follow", "keys-mode", "note-names" };
@@ -997,8 +1086,10 @@ EditorView EditorController::view() const
         if (const auto* eq = std::get_if<EqParams> (&e.params)) ev.bands = eq->bands;
         if (const auto* w = std::get_if<StereoWidthParams> (&e.params)) ev.width = w->width;
         if (const auto* vs = std::get_if<VintageSamplerParams> (&e.params)) ev.vintage = EffectView::Vintage { std::string (toString (vs->machine)), vs->drive, vs->mix };
-        // editable: an eq or a stereo width that renders; a vintage sampler of tg.vintage/1 (an unmeasured style can be changed to a measured one)
-        ev.editable = (ev.unavailable.empty() && (ev.width.has_value() || std::holds_alternative<EqParams> (e.params)))
+        if (const auto* f = std::get_if<FilterParams> (&e.params)) ev.filter = EffectView::Filter { std::string (toString (f->shape)), f->cutoffHz, f->resonance, (int) f->slopeDbOct };
+        if (const auto* t = std::get_if<TransientParams> (&e.params)) ev.shaper = EffectView::Shaper { t->attackDb, t->sustainDb, t->speed.value_or (0.5) };
+        // editable: an eq, a stereo width, a filter or a shaper with controls that renders; a vintage sampler of tg.vintage/1 (an unmeasured style can be changed to a measured one)
+        ev.editable = (ev.unavailable.empty() && (ev.width.has_value() || std::holds_alternative<EqParams> (e.params) || ev.filter.has_value() || (ev.shaper.has_value() && shaperHasControls)))
                       || (ev.vintage.has_value() && e.algorithm == dsp::vintageMethod);
         v.effects.push_back (std::move (ev));
     }

@@ -1,0 +1,621 @@
+#include "LoudnessSelfTest.h"
+#include "AppModel.h"
+#include "EditorHost.h"
+#include "ExportSheets.h"
+#include "MainComponent.h"
+#include "Organisation.h"
+#include "SelfTestWindow.h"
+#include "sv/core/Util.h"
+#include "sv/db/Database.h"
+#include "sv/editor/ParameterRanges.h"
+#include "sv/editor/RecipeStore.h"
+#include "sv/render/PeakReport.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <deque>
+
+namespace sv::gui {
+
+namespace fs = std::filesystem;
+using W = editor::gui::EditorWindowA;
+using Choice = editor::gui::LoudPanel::Choice;
+
+struct LoudnessSelfTest::Impl final : private juce::Timer
+{
+    Impl (const juce::StringArray& args, std::function<void (int)> finish) : done (std::move (finish))
+    {
+        const auto value = [&] (const char* name) { const int i = args.indexOf (name); return i >= 0 && i + 1 < args.size() ? args[i + 1].toStdString() : std::string(); };
+        out = fs::absolute (utf8ToPath (value ("--loudness-selftest")));
+        fs::create_directories (out);
+        AppModel::Options o;
+        o.database = value ("--db");
+        o.peaks = value ("--peaks");
+        o.audio = false;
+        o.simulatedAudio = true;
+        o.watchFolders = false;
+        o.autoUpdate = false;
+        model = std::make_unique<AppModel> (o);
+        const std::string name = args.contains ("--select") ? value ("--select") : std::string ("Amen_Break");
+        if (! model->selectBySubstring (name) || ! model->selectedId()) { check (false, "a sample matching " + name); end(); return; }
+        sample = *model->selectedId();
+        file = juce::File (juce::String::fromUTF8 (pathToUtf8 (model->absolutePath (sample)).c_str()));
+        file.loadFileAsData (bytes);
+        juce::Process::makeForegroundProcess();
+        plan();
+        startTimer (20);
+    }
+    ~Impl() override { stopTimer(); host.reset(); sheet.deleteAndZero(); exports.reset(); frame.reset(); main.reset(); model.reset(); }
+
+    // ---- the harness
+    struct Step { std::string name; std::function<bool()> run; };
+    void now (std::function<void()> f) { steps.push_back ({ "", [f = std::move (f)] { f(); return true; } }); }
+    void until (std::string what, std::function<bool()> ready) { steps.push_back ({ std::move (what), std::move (ready) }); }
+    void wait (int ms) { auto from = std::make_shared<juce::uint32> (0); until ("time", [from, ms] { if (*from == 0) *from = juce::Time::getMillisecondCounter(); return juce::Time::getMillisecondCounter() - *from >= (juce::uint32) ms; }); }
+    void check (bool ok, const std::string& what)
+    {
+        std::printf ("%s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
+        std::fflush (stdout);
+        if (! ok) ++failures;
+    }
+    void timerCallback() override
+    {
+        if (steps.empty()) { end(); return; }
+        if (steps.front().run()) { steps.pop_front(); ticks = 0; return; }
+        if (++ticks < 750) return;
+        check (false, "waited 15 s for: " + steps.front().name);
+        steps.pop_front();
+        ticks = 0;
+    }
+    void end()
+    {
+        stopTimer();
+        juce::MemoryBlock after;
+        check (file.loadFileAsData (after) && after == bytes, "the source file is unchanged, byte for byte");
+        std::printf ("loudness: %d check(s) failed%s\n", failures, notReached > 0 ? ("; " + std::to_string (notReached) + " place(s) the mouse does not reach on this display").c_str() : "");
+        juce::MessageManager::callAsync ([d = done, rc = failures == 0 ? 0 : 1] { d (rc); });
+    }
+    W& win() { return host->editorWindow(); }
+    editor::gui::LoudPanel& panel() { return win().loudPanel(); }
+    void event (std::string n, std::int64_t a = 0, std::int64_t b = 0, std::string text = {}) { win().onEvent ({ std::move (n), a, b, std::move (text) }); }
+    static juce::MouseEvent mouse (juce::Component& c, juce::Point<float> p, juce::Point<float> down, bool dragged)
+    { return { juce::Desktop::getInstance().getMainMouseSource(), p, juce::ModifierKeys::leftButtonModifier, 0.f, 0.f, 0.f, 0.f, 0.f, &c, &c, juce::Time::getCurrentTime(), down, juce::Time::getCurrentTime(), 1, dragged }; }
+    static void click (juce::Component& c, juce::Point<float> p) { const auto e = mouse (c, p, p, false); c.mouseDown (e); c.mouseUp (e); }
+    void snapshot (const std::string& name) { snapshotOf (win(), name); }
+    void snapshotOf (juce::Component& c, const std::string& name)
+    {
+        const auto img = c.createComponentSnapshot (c.getLocalBounds(), true, 1.0f);
+        juce::File f (juce::String::fromUTF8 (pathToUtf8 (out / (name + ".png")).c_str()));
+        f.deleteFile();
+        juce::FileOutputStream s (f);
+        if (s.openedOk()) juce::PNGImageFormat().writeImageToStream (img, s);
+    }
+    /** A click as a person makes one: the window is brought where the display shows the place, the mouse reaches it, and nothing lies over it. */
+    void press (std::string what, std::function<juce::Component*()> component, std::function<juce::Point<float>()> place)
+    {
+        auto bring = std::make_shared<selftest::Bring>();
+        until ("the mouse to reach " + what, [bring, component, place] { return bring->ask ({ component(), place() }) == selftest::Bring::State::done; });
+        now ([this, what, component, place]
+        {
+            auto* c = component();
+            auto* top = c->getTopLevelComponent();
+            const auto at = top->getLocalPoint (c, place());
+            check (selftest::reached (*top, at) && top->getComponentAt (at) == c, "the mouse reaches " + what);
+            click (*c, place());
+        });
+    }
+    /** The two lines lie in the lowest 47 px of the editor. A display whose free part is lower than the editor's smallest layout does not show them (1024 x 768 with
+        the Dock): that is said and counted, never passed, and the keyboard must reach them there. On any display the keyboard's way is checked too. */
+    void pressLine (std::string what, std::function<editor::gui::LoudLineView*()> line)
+    {
+        auto bring = std::make_shared<selftest::Bring>();
+        const auto place = [line] { return line()->buttonBounds().getCentre(); };
+        until ("the mouse to reach " + what, [bring, line, place] { return bring->ask ({ line(), place() }) == selftest::Bring::State::done; });
+        now ([this, what, line, place]
+        {
+            auto* c = line();
+            auto* top = c->getTopLevelComponent();
+            const auto at = top->getLocalPoint (c, place());
+            const auto stops = juce::KeyboardFocusTraverser().getAllComponents (&win());
+            check (c->getWantsKeyboardFocus() && std::find (stops.begin(), stops.end(), c) != stops.end(), "Tab reaches " + what);
+            const auto free = selftest::usableDisplay();
+            const bool tooLow = selftest::titleBar + 1 + W::dockedMinimumHeight > free.getHeight();
+            if (selftest::reached (*top, at) && top->getComponentAt (at) == c) { check (true, "the mouse reaches " + what); click (*c, place()); return; }
+            if (tooLow) { ++notReached; std::printf ("NOT REACHED BY THE MOUSE: %s. This display has %d px free, the editor's smallest window needs %d\n", what.c_str(), free.getHeight(), selftest::titleBar + W::dockedMinimumHeight); }
+            else check (false, "the mouse reaches " + what);
+            check (c->keyPressed (juce::KeyPress (juce::KeyPress::returnKey)), "Return works on " + what);
+        });
+    }
+    void pressChoice (Choice c, const std::string& what) { press (what, [this] { return &panel(); }, [this, c] { return panel().buttonBounds (c).toFloat().getCentre(); }); }
+    void pressPlay() { press ("Play", [this] { return &win().transportView(); }, [] { return juce::Point<float> (23.f, 21.f); }); }
+    void open (std::optional<std::int64_t> edited = {})
+    {
+        now ([this, edited]
+        {
+            host.reset();
+            EditorHost::openAsync (*model, sample, [this] (std::unique_ptr<EditorHost> h, std::string why) { if (! h) check (false, "the editor opens: " + why); host = std::move (h); }, edited);
+        });
+        until ("the editor", [this] { return host != nullptr; });
+    }
+    /** As a click on the A/B switch: it moves, and says so. */
+    void side (int i) { win().segmented ("A \xc2\xb7 Processed")->setSelected (i, true); }
+    std::string text() { return win().peakLine().line().text; }
+    double dB() { const auto* r = host->headroom().report(); return r != nullptr ? render::levelDb (r->peak) : -999; }
+    void measured (const std::string& what) { until ("the peak of " + what, [this] { return host->headroom().state() != editor::Headroom::State::measuring; }); }
+    void gain (double g) { now ([this, g] { event ("gain", 0, 0, std::to_string (g)); }); }
+    bool silent() { return ! model->playing() && ! host->transportPlaying() && model->editorNotesSounding() == 0; }
+    void stop() { now ([this] { host->stopPlaying(); }); until ("silence", [this] { return silent(); }); }
+    /** A new sound more than 6 dB over, whatever was said yes to before. */
+    void loud() { now ([this] { event ("gain", 0, 0, std::to_string (30 + 0.01 * ++louder)); }); }
+
+    void plan()
+    {
+        open();
+        lines();
+        question();
+        everyWay();
+        dragging();
+        fit();
+        filter();
+        lists();
+        previews();
+        now ([this] { host.reset(); });
+    }
+
+    // ---- the two lines
+    void lines()
+    {
+        now ([this]
+        {
+            model->clearOutputReport();
+            check (win().peakLine().getHeight() == 36 && win().outputLine().getHeight() == 36 && win().peakLine().getBottom() <= win().getHeight() - 10, "the lines are there, 36 px high, inside the window");
+        });
+        measured ("a new edit");
+        wait (150);
+        now ([this]
+        {
+            check (host->headroom().state() == editor::Headroom::State::fits && text().rfind ("Peak ", 0) == 0 && text().find (" dBFS") != std::string::npos, "before anything is played the Peak line has the edit's peak: " + text());
+            check (win().outputLine().line().text == "Output: nothing played yet", "and the Output line says that nothing was played");
+            check (host->auditionRenders() == 0 && silent(), "nothing was played to find out");
+            event ("gain", 0, 0, "3");
+            check (text() == "Peak: measuring\xe2\x80\xa6", "an edit takes the old number away at once");
+            snapshot ("pending");
+        });
+        measured ("+3 dB");
+        now ([this] { before = dB(); side (1); });
+        measured ("the original");
+        now ([this]
+        {
+            check (win().peakLine().line().note == "Original" && std::abs (before - dB() - 3) < 1e-6, "under B the line has the original's own peak, 3 dB lower, and says Original");
+            snapshot ("original");
+            side (0);
+            check (win().peakLine().line().note.empty() && std::abs (dB() - before) < 1e-12, "and A's own again");
+        });
+    }
+
+    // ---- the question, its three answers, by mouse and by keys
+    void question()
+    {
+        loud();
+        measured ("a very loud edit");
+        now ([this]
+        {
+            started = model->clipsStarted();
+            check (host->headroom().state() == editor::Headroom::State::over && text().rfind ("Over by ", 0) == 0 && win().peakLine().line().button == "Details", "the line says so before it is played: " + text());
+        });
+        pressLine ("Details", [this] { return &win().peakLine(); });
+        now ([this]
+        {
+            check (panel().showsDetails() && panel().wording().contains ("sample peak") && panel().wording().contains ("would clip") && panel().wording().contains ("keeps every value"), "Details: " + panel().wording().replace ("\n", " | ").toStdString());
+            snapshot ("over");
+            (void) panel().keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+            check (! panel().isVisible(), "Escape closes the details");
+        });
+        pressPlay();
+        until ("the question", [this] { return panel().showsQuestion(); });
+        wait (200);
+        now ([this]
+        {
+            check (silent() && model->clipsStarted() == started, "Play: until the answer nothing sounds, neither the edit nor the original");
+            check (panel().wording().contains ("over full scale") && panel().wording().contains ("Turn your volume down") && panel().wording().contains ("one step"), "it says: " + panel().wording().replace ("\n", " | ").toStdString());
+            check (panel().isCurrentlyModal(), "everything behind it waits");
+            for (const auto c : { Choice::cancel, Choice::playAnyway, Choice::fit }) check (win().getLocalBounds().contains (panel().buttonBounds (c)) && ! panel().buttonBounds (c).isEmpty(), "its button is inside the window");
+            snapshot ("question");
+        });
+        pressChoice (Choice::cancel, "Cancel");
+        wait (150);
+        now ([this] { check (! panel().isVisible() && ! panel().isCurrentlyModal() && silent() && model->clipsStarted() == started, "Cancel: it closes and nothing plays"); });
+        // by keys: Space and Return answer with what has the focus, which is Cancel at first; a letter plays no note behind it
+        for (const int key : { juce::KeyPress::escapeKey, juce::KeyPress::spaceKey, juce::KeyPress::returnKey })
+        {
+            now ([this] { win().transportView().onPlay (true); });
+            until ("the question again", [this] { return panel().showsQuestion(); });
+            now ([this, key]
+            {
+                (void) panel().keyPressed (juce::KeyPress ('a'));
+                check (panel().showsQuestion() && win().content().keysOn.empty(), "a letter key plays no note behind the question");
+                (void) panel().keyPressed (juce::KeyPress (key));
+                check (! panel().isVisible() && silent(), "Escape, Space and Return, pressed at once, are Cancel");
+            });
+        }
+        pressPlay();
+        until ("the question again", [this] { return panel().showsQuestion(); });
+        pressChoice (Choice::playAnyway, "Play Anyway");
+        until ("the edit to play", [this] { return host->transportPlaying() && model->clipsStarted() > started; });
+        now ([this] { check (! host->transportPlaysOriginal() && host->document().controller().recipe().level.gainDb > 30, "Play Anyway plays the edit, as loud as it is: nothing turned it down"); });
+        until ("the Output line", [this] { return win().outputLine().line().button == "Clear"; });
+        now ([this] { check (win().outputLine().line().text == "Output over 0 dBFS", "the Output line says what really went out"); snapshot ("output-over"); });
+        stop();
+        wait (300);
+        now ([this] { check (win().outputLine().line().text == "Output over 0 dBFS", "it stays when the sound has ended"); });
+        pressLine ("Clear", [this] { return &win().outputLine(); });
+        now ([this] { check (win().outputLine().line().text == "Output: nothing played yet", "until Clear"); started = model->clipsStarted(); });
+        pressPlay();
+        until ("the same sound, without a second question", [this] { return host->transportPlaying(); });
+        now ([this] { check (! panel().isVisible(), "the same sound is not asked about twice"); });
+        stop();
+    }
+
+    // ---- every way of starting a sound (each with a new very loud sound)
+    void way (const std::string& name, std::function<void()> start, std::function<bool()> heard)
+    {
+        loud();
+        now ([this, start] { started = model->clipsStarted(); start(); });
+        until (name + ": the question", [this] { return panel().showsQuestion(); });
+        wait (150);
+        now ([this, name] { check (silent() && model->clipsStarted() == started, name + ": asked about, and nothing sounds until the answer"); (void) panel().keyPressed (juce::KeyPress (juce::KeyPress::rightKey)); (void) panel().keyPressed (juce::KeyPress (juce::KeyPress::returnKey)); });
+        until (name + ": Play Anyway is heard", heard);
+        now ([this, name] { check (! panel().isVisible(), name + ": after Play Anyway it sounds"); midi = 0; win().releaseNote (62); });
+        stop();
+    }
+    void everyWay()
+    {
+        const auto playing = [this] { return host->transportPlaying() && ! host->transportPlaysOriginal(); };
+        const auto sounds = [this] { return model->playing() || model->editorNotesSounding() > 0; };
+        now ([this] { host->midiSource = [this] (int n) { return n == 62 ? midi : 0; }; event ("slice-add", win().content().pcm->frames() / 2); });
+        way ("the space bar", [this] { host->spacePressed(); host->keysChanged(); }, playing);
+        way ("the main window's Play", [this] { host->togglePlay(); }, playing);
+        way ("Play with Repeat on", [this] { event ("loop", 1); event ("play", 1); }, playing);
+        now ([this] { event ("loop", 0); });
+        way ("Play slice", [this] { event ("play-slice", 1); }, playing);
+        way ("a key on the screen", [this] { win().playNote (62, 100); }, sounds);
+        way ("the computer keyboard", [this] { (void) win().keyPressed (juce::KeyPress ('a', juce::ModifierKeys(), 'a')); }, sounds);
+        now ([this] { (void) win().keyStateChanged (false); });
+        way ("a MIDI note", [this] { midi = 90; }, sounds);
+        way ("a key for a slice", [this] { win().setKeysPlaySlices (true); win().playNote (win().content().keys.root + 1, 100); }, sounds);
+        now ([this] { win().releaseNote (win().content().keys.root + 1); win().setKeysPlaySlices (false); });
+        // A/B: B plays; A is very loud. B does not go on under A's name
+        loud();
+        now ([this] { side (1); event ("play", 1); });
+        until ("B to play", [this] { return host->transportPlaying() && host->transportPlaysOriginal(); });
+        now ([this] { side (0); });
+        until ("A/B: the question", [this] { return panel().showsQuestion(); });
+        until ("A/B: silence", [this] { return silent(); });
+        now ([this] { check (win().content().audition == 0 && silent() && panel().showsQuestion(), "A/B: to a very loud A: the question, and the original does not play on under A's name"); (void) panel().keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)); });
+        // an edit while it plays (an exchange that is no drag), Undo and Redo among them
+        gain (0);
+        now ([this] { event ("loop", 1); model->clearOutputReport(); event ("play", 1); });
+        until ("the safe edit to play", playing);
+        now ([this] { started = model->clipsStarted(); event ("loop", 0); event ("loop", 1); });
+        wait (200);
+        now ([this] { check (host->transportPlaying() && model->clipsStarted() == started && ! panel().isVisible(), "Repeat switched while it plays: the same sound goes on, no new one starts, nothing is asked"); });
+        loud();
+        until ("an edit while it plays: the question", [this] { return panel().showsQuestion(); });
+        wait (300);
+        now ([this] { check (host->transportPlaying() && model->outputReport().over == 0, "an edit while it plays: the last safe sound goes on, and nothing over 0 dBFS went out"); (void) panel().keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)); event ("undo"); });
+        wait (600);
+        now ([this] { check (host->transportPlaying() && ! panel().isVisible(), "Undo: the safe sound again, no question"); event ("redo"); });
+        until ("Redo: the question", [this] { return panel().showsQuestion(); });
+        now ([this] { check (model->outputReport().over == 0, "Redo to the very loud edit is asked about"); (void) panel().keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)); event ("undo"); event ("loop", 0); });
+        stop();
+        // files are written as they are, and never asked about: no sound starts
+        loud();
+        now ([this] { written.reset(); host->exportAudio (out, "very-loud", { 32, true }, true, [this] (Result<EditorAudioFile> r) { written = std::move (r); }); });
+        until ("Export Audio", [this] { return written.has_value(); });
+        now ([this] { check (written->ok() && ! panel().isVisible() && silent(), "Export Audio writes the edit as it is, asks nothing and plays nothing"); host->dragFolder = out / "dragged"; host->prepareDragFile(); });
+        until ("the file for the drag", [this] { return host->dragFile().has_value(); });
+        now ([this] { check (! panel().isVisible() && silent(), "the file dragged out: the same"); });
+    }
+
+    // ---- a control dragged while it plays
+    void dragging()
+    {
+        gain (0);
+        now ([this] { model->clearOutputReport(); event ("loop", 1); event ("play", 1); });
+        until ("the safe edit to play", [this] { return host->transportPlaying(); });
+        now ([this] { depth = host->document().controller().session().undoDepth(); event ("value-drag", 1); });
+        for (int i = 1; i <= 12; ++i) { now ([this, i] { event ("gain", 0, 0, std::to_string (i * 3.01)); }); wait (60); }
+        wait (400);
+        now ([this]
+        {
+            check (host->soundGate().holding() && ! panel().isVisible() && host->transportPlaying(), "dragged far up: no question on the way, and the sound goes on");
+            event ("value-drag", 0);
+        });
+        until ("let go: the question", [this] { return panel().showsQuestion(); });
+        now ([this]
+        {
+            check (host->transportPlaying() && host->document().controller().session().undoDepth() == depth + 1, "let go: asked once, the last safe sound still plays, and the drag is one step");
+            (void) panel().keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+            // up and down again: nothing to ask
+            event ("undo");
+            event ("value-drag", 1);
+        });
+        for (const double g : { 5.0, 25.0, 36.0, 20.0, 2.0, -1.0 }) { now ([this, g] { event ("gain", 0, 0, std::to_string (g)); }); wait (150); }
+        wait (400);
+        now ([this] { event ("value-drag", 0); });
+        wait (500);
+        now ([this] { check (! panel().isVisible() && ! host->soundGate().holding() && host->transportPlaying(), "dragged up and down again: no question"); event ("loop", 0); });
+        stop();
+    }
+
+    // ---- Turn Down to Fit
+    void fit()
+    {
+        loud();
+        measured ("a very loud edit");
+        now ([this] { depth = host->document().controller().session().undoDepth(); was = host->document().controller().recipe(); });
+        pressPlay();
+        until ("the question", [this] { return panel().showsQuestion(); });
+        pressChoice (Choice::fit, "Turn Down to Fit");
+        measured ("the edit turned down");
+        now ([this]
+        {
+            auto& s = host->document().controller().session();
+            check (std::abs (dB() + 0.1) < 1e-9 && text() == "Peak \xe2\x88\x92" "0.1 dBFS", "Turn Down to Fit: " + text());
+            check (s.undoDepth() == depth + 1 && win().content().history.back().title == "Turn down to fit" && silent(), "one step in the history; it starts nothing by itself");
+            snapshot ("turned-down");
+            event ("undo");
+            check (host->document().controller().recipe() == was && s.undoDepth() == depth, "one Undo takes it back");
+            event ("gain", 0, 0, "0");
+        });
+        measured ("the edit at 0 dB");
+        now ([this]
+        {
+            // Normalise and the lowest Gain are refused in the library's tests: with this renderer's stages neither can be over full scale at the same time
+            const auto r = host->document().controller().recipe();
+            win().onTurnDown();
+            check (host->document().controller().recipe() == r && win().shownRefusal().find ("Not turned down") == 0 && win().shownRefusal().find ("Nothing was changed") != std::string::npos, "asked for when nothing is over: refused with the reason: " + win().shownRefusal());
+            snapshot ("refused");
+        });
+    }
+
+    // ---- the filter's controls
+    void filter()
+    {
+        measured ("the edit at 0 dB");
+        now ([this]
+        {
+            int filters = 0, shapers = 0;
+            juce::PopupMenu menu = W::addEffectMenu();
+            for (juce::PopupMenu::MenuItemIterator i (menu); i.next();)
+            {
+                filters += i.getItem().text.startsWith ("Filter") && i.getItem().isEnabled;
+                shapers += i.getItem().text.containsIgnoreCase ("shaper") && i.getItem().isEnabled;
+            }
+            check (filters == 1 && shapers == (editor::shaperHasControls ? 1 : 0), "+ Add offers the filter, and not the transient shaper");
+            before = dB();
+            event ("effect-add", 0, 0, "Filter");
+            const auto& fx = win().content().effects;
+            check (fx.size() == 1 && fx[0].name == "Filter" && fx[0].state == editor::gui::StageState::bypassed && fx[0].editable, "a new filter is added switched off");
+            win().openParameters ("fx0");
+        });
+        measured ("the edit with a filter that is off");
+        now ([this]
+        {
+            check (std::abs (dB() - before) < 1e-12, "and changes nothing");
+            auto& b = win().parameterBody();
+            for (const auto* id : { "filter-shape", "filter-12", "filter-24", "filter-cutoff", "filter-resonance" })
+                check (b.cell (id) != nullptr && b.getLocalBounds().toFloat().contains (b.cell (id)->bounds), std::string ("the control ") + id + " is there, inside its body");
+            snapshot ("filter-new");
+        });
+        press ("the filter's switch", [this] { return &win(); }, [this] { return win().effectBounds (0).getCentre().withX (win().effectBounds (0).getRight() - 40); });
+        now ([this] { check (win().content().effects[0].state == editor::gui::StageState::on && juce::ModalComponentManager::getInstance()->getNumModalComponents() == 0, "its switch turns it on, without a question"); });
+        press ("24 dB", [this] { return &win().parameterBody(); }, [this] { return win().parameterBody().cell ("filter-24")->bounds.getCentre(); });
+        now ([this]
+        {
+            auto& b = win().parameterBody();
+            check (now12() == 24, "24 dB is set");
+            check (b.typeInto ("filter-cutoff", "1.5 kHz") && value().cutoffHz == 1500, "a cut-off is typed");
+            const bool typed = b.typeInto ("filter-cutoff", "40 kHz");
+            check (typed && value().cutoffHz == 1500 && win().shownRefusal().find ("20 Hz to") != std::string::npos, "one outside the range is refused with the range: " + win().shownRefusal());
+            check (b.typeInto ("filter-shape", "Notch") && b.cell ("filter-24")->text == "4-pole", "for a notch the two steps are called 2-pole and 4-pole");
+            check (b.typeInto ("filter-shape", "Low-pass") && b.typeInto ("filter-cutoff", "420"), "low-pass at 420 Hz");
+            depth = host->document().controller().session().undoDepth();
+            // the resonance dragged: every value is set, and it is one step
+            const auto from = b.cell ("filter-resonance")->bounds.getCentre();
+            b.mouseDown (mouse (b, from, from, false));
+            for (int i = 1; i <= 13; ++i) b.mouseDrag (mouse (b, from.translated (0, (float) -5 * i), from, true));
+            b.mouseUp (mouse (b, from.translated (0, -65), from, true));
+            check (std::abs (value().resonance - 0.65) < 1e-9 && host->document().controller().session().undoDepth() == depth + 1, "the resonance dragged to 65 %, one Undo step");
+            // by keys
+            b.focusGained (juce::Component::focusChangedByTabKey);
+            int steps10 = 0;
+            for (; steps10 < 10 && b.keyCellForTests() != "filter-cutoff"; ++steps10) (void) b.keyPressed (juce::KeyPress (juce::KeyPress::tabKey));
+            check (b.keyCellForTests() == "filter-cutoff", "Tab goes to the cut-off");
+            const double cut = value().cutoffHz;
+            (void) b.keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+            check (value().cutoffHz > cut, "the up arrow raises it");
+            event ("undo");
+            check (value().cutoffHz == cut, "as one step");
+            check (! b.keyPressed (juce::KeyPress ('a')), "letters stay notes");
+        });
+        measured ("the filtered edit");
+        now ([this] { snapshot ("normal"); sizes(); });
+        // resonance can make it very loud: the same question
+        now ([this] { event ("gain", 0, 0, "0"); event ("filter", 0, 0, "lowpass 60 1 24"); event ("gain", 0, 0, "14"); started = model->clipsStarted(); });
+        measured ("full resonance");
+        now ([this] { resonant = dB() > 6; std::printf ("      full resonance at 60 Hz, +14 dB: %.1f dBFS\n", dB()); event ("play", 1); });
+        until ("the filter's own loudness: the question", [this] { return ! resonant || panel().showsQuestion(); });
+        now ([this] { check (resonant && silent(), "a filter that makes the edit very loud is asked about like any other"); if (panel().showsQuestion()) (void) panel().keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)); });
+        stop();
+    }
+    recipe::FilterParams value() { return std::get<recipe::FilterParams> (host->document().controller().recipe().effects[0].params); }
+    int now12() { return (int) value().slopeDbOct; }
+    /** Every line and button inside the window, no text cut, at the three sizes of the drawings. */
+    void sizes()
+    {
+        const auto kept = host->getBounds();
+        for (const auto& [w, h, scale, name] : { std::tuple { W::dockedMinimumWidth, W::dockedMinimumHeight, 1.0f, "smallest-1220x748" }, std::tuple { 1680, 1014, 1.0f, "full-1680x1014" }, std::tuple { 1460, 882, 1.15f, "115-percent" } })
+        {
+            win().setSize (w, h);
+            win().openParameters ("fx0");
+            bool ok = win().waveform().getHeight() >= 60 && win().getLocalBounds().contains (win().peakLine().getBounds()) && win().getLocalBounds().contains (win().outputLine().getBounds())
+                      && ! win().peakLine().getBounds().intersects (win().transportView().getBounds()) && ! win().outputLine().getBounds().intersects (win().keyboardView().getBounds());
+            const auto peak = win().peakLine().line(), output = win().outputLine().line();
+            using L = editor::LoudLine;
+            for (const auto& l : { L { L::Look::warning, "Over by 28.9 dB", "Details" }, L { L::Look::warning, "Over by under 0.1 dB" }, L { L::Look::quiet, "Peak: measuring\xe2\x80\xa6" }, L { L::Look::plain, "Peak \xe2\x88\x92" "120.4 dBFS", {}, "Original" } })
+            { win().peakLine().setLine (l); ok = ok && win().peakLine().fits(); }
+            for (const auto& l : { L { L::Look::warning, "Output over 0 dBFS", "Clear" }, L { L::Look::quiet, "Output: nothing played yet" }, L { L::Look::quiet, "Output not known", "Clear" } })
+            { win().outputLine().setLine (l); ok = ok && win().outputLine().fits(); }
+            win().peakLine().setLine (peak);
+            win().outputLine().setLine (output);
+            check (ok, std::string ("every state of both lines fits, and covers nothing: ") + name + ", waveform " + std::to_string (win().waveform().getHeight()) + " px high");
+            const auto img = win().createComponentSnapshot (win().getLocalBounds(), true, scale);
+            juce::File f (juce::String::fromUTF8 (pathToUtf8 (out / (std::string ("normal--") + name + ".png")).c_str()));
+            f.deleteFile();
+            juce::FileOutputStream s (f);
+            if (s.openedOk()) juce::PNGImageFormat().writeImageToStream (img, s);
+        }
+        host->setBounds (kept);
+        host->resized();
+    }
+
+    // ---- the lists: an edited sample that is very loud, played from a collection
+    void lists()
+    {
+        now ([this]
+        {
+            auto r = host->document().controller().recipe();
+            r.effects.clear();
+            auto loudOne = r, safeOne = r;
+            loudOne.level.gainDb = 40;
+            safeOne.level.gainDb = -3;
+            host.reset();
+            editor::RecipeStore store (model->database());
+            const auto a = store.create (sample, "Very loud edit", loudOne), b = store.create (sample, "Safe edit", safeOne);
+            const auto node = model->createNode (std::nullopt, virt::NodeKind::collection);
+            check (a.ok() && b.ok() && node.has_value(), "(a collection with two edited samples)");
+            if (! a || ! b || ! node) return;
+            loudId = a->id;
+            safeId = b->id;
+            check (model->addVirtualSamples (*node, { loudId, safeId }), "(both are in it)");
+            main = std::make_unique<MainComponent> (*model);
+            frame = std::make_unique<juce::DocumentWindow> ("SONIC-VAULT", juce::LookAndFeel::getDefaultLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId), juce::DocumentWindow::allButtons);
+            frame->setUsingNativeTitleBar (true);
+            frame->setContentNonOwned (main.get(), false);
+            const auto d = selftest::usableDisplay();
+            frame->setBounds (d.withTrimmedTop (selftest::titleBar + 1).withSizeKeepingCentre (std::min (1500, d.getWidth()), std::min (900, d.getHeight() - selftest::titleBar - 1)));
+            frame->setVisible (true);
+            Source s;
+            s.kind = SourceKind::collection;
+            s.nodeId = *node;
+            s.label = "Loudness";
+            model->setSource (s);
+            model->select (rowOf (safeId), true);
+        });
+        until ("the safe edit to play from the list", [this] { return model->playing() && model->playingClipId() == -safeId; });
+        now ([this] { started = model->clipsStarted(); model->select (rowOf (loudId), true); });
+        until ("the lists' question", [this] { return main->loudPanel().showsQuestion(); });
+        until ("silence", [this] { return ! model->playing(); });
+        now ([this]
+        {
+            auto& p = main->loudPanel();
+            check (model->clipsStarted() == started, "from a list: asked about, and nothing sounds until the answer");
+            check (p.buttonBounds (Choice::fit).isEmpty() && main->getLocalBounds().contains (p.buttonBounds (Choice::playAnyway)), "there is no edit open to turn down, so that button is not offered");
+            snapshotOf (*main, "question-lists");
+        });
+        press ("Cancel in the lists' question", [this] { return &main->loudPanel(); }, [this] { return main->loudPanel().buttonBounds (Choice::cancel).toFloat().getCentre(); });
+        wait (200);
+        now ([this] { check (! model->playing() && ! main->loudPanel().isVisible(), "Cancel: nothing plays"); model->togglePlay(); });
+        until ("the question again", [this] { return main->loudPanel().showsQuestion(); });
+        press ("Play Anyway in the lists' question", [this] { return &main->loudPanel(); }, [this] { return main->loudPanel().buttonBounds (Choice::playAnyway).toFloat().getCentre(); });
+        until ("it to play", [this] { return model->playing() && model->playingClipId() == -loudId; });
+        // Play in order goes on after a Cancel
+        now ([this] { check (true, "Play Anyway plays it"); model->stop(); order = std::make_unique<OrderPlayer> (*model); editor::RecipeStore store (model->database());
+                      auto v = store.virtualSample (loudId); auto r = store.recipe (v ? v->recipeId : 0); if (r) { r->level.gainDb = 41; (void) store.save (loudId, *r, "louder"); } model->select (rowOf (loudId), false); order->start(); });
+        until ("Play in order: the question", [this] { return main->loudPanel().showsQuestion(); });
+        now ([this] { (void) main->loudPanel().keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)); });
+        until ("Play in order: the next one, or its end", [this] { return (model->playing() && model->playingClipId() == -safeId) || ! order->active(); });
+        now ([this] { check (rowOf (safeId) < rowOf (loudId) || model->playingClipId() == -safeId, "Play in order: after Cancel it goes on with the next row"); order->stop(); order.reset(); model->stop(); });
+    }
+    // ---- the export sheet: its previews are matched in level, and a sound with few loud moments is raised far over full scale by that
+    void previews()
+    {
+        now ([this]
+        {
+            const auto source = editor::EditorDocument::sourceInfo (model->database(), sample, model->absolutePath (sample));
+            const auto pcm = source ? editor::EditorDocument::decode (*source) : Result<editor::DecodedSource> (source.error());
+            check (pcm.ok(), "(the source is read)");
+            if (! pcm) return;
+            auto best = recipe::makeNeutral ({ source->sampleUuid, pcm->pcmHash, pcm->pcm->sampleRate, (std::int64_t) pcm->pcm->channels.size(), pcm->pcm->frames() });
+            const auto plain = best;
+            double least = 1e9;
+            for (const auto curve : { recipe::Curve::exponential, recipe::Curve::logarithmic })
+                for (const double shape : { -1.0, 1.0 })
+                {
+                    auto r = plain;
+                    r.envelope.fadeOut = { pcm->pcm->frames(), curve, shape };       // only the first hits are left
+                    if (const auto a = render::renderAudio (*pcm->pcm, r)) { double e = 0; for (const auto& c : a->channels) for (double v : c) e += v * v; if (e < least) { least = e; best = r; } }
+                }
+            const auto made = editor::RecipeStore (model->database()).create (sample, "Mostly silence", best);
+            check (made.ok(), "(an edit with little left of it)");
+            if (! made) return;
+            exports = std::make_unique<ExportHost> (*model);
+            exp::ExportScope scope;
+            scope.items = { { exp::ItemRef::Kind::virtualSample, made->id } };
+            scope.label = "Loudness";
+            sheet = ExportSheet::show (*main, *exports, scope);
+            sheet->setDestination (out / "export");
+            fs::create_directories (out / "export");
+        });
+        until ("the export's plan", [this] { return sheet != nullptr && ! sheet->planning() && sheet->prepared() != nullptr; });
+        now ([this] { started = model->clipsStarted(); sheet->showPage (ExportSheet::Page::previews); sheet->previewItem (0, true); });
+        until ("the preview: the question", [this] { return sheet->loudPanel().showsQuestion(); });
+        wait (200);
+        now ([this]
+        {
+            const auto* p = sheet->selectedPreview();
+            std::printf ("      raised by %.1f dB to match: %s\n", p != nullptr ? p->levelMatchDb : 0.0, sheet->loudPanel().wording().upToFirstOccurrenceOf ("\n", false, false).toRawUTF8());
+            check (! model->playing() && model->clipsStarted() == started, "a preview in the export sheet that its level matching makes very loud: asked about, and nothing sounds");
+            snapshotOf (*sheet, "question-export");
+        });
+        press ("Cancel in the export sheet's question", [this] { return &sheet->loudPanel(); }, [this] { return sheet->loudPanel().buttonBounds (Choice::cancel).toFloat().getCentre(); });
+        now ([this] { check (! model->playing() && ! sheet->loudPanel().isVisible(), "Cancel: nothing plays"); sheet->playSide (false); });
+        until ("the source side to play", [this] { return model->playing(); });
+        now ([this] { check (! sheet->loudPanel().isVisible(), "the source side fits and plays without a question"); sheet->playSide (true); });
+        until ("to the exported side: the question", [this] { return sheet->loudPanel().showsQuestion(); });
+        until ("the source side to stop", [this] { return ! model->playing(); });
+        now ([this] { check (true, "the source side does not play on under the other side's name"); (void) sheet->loudPanel().keyPressed (juce::KeyPress (juce::KeyPress::rightKey)); (void) sheet->loudPanel().keyPressed (juce::KeyPress (juce::KeyPress::returnKey)); });
+        until ("Play Anyway in the export sheet", [this] { return model->playing(); });
+        now ([this] { check (model->clipsStarted() > started, "Play Anyway plays it"); model->stop(); sheet->close(); });
+        wait (100);
+    }
+    int rowOf (std::int64_t id) { for (int i = 0; i < (int) model->resultCount(); ++i) if (const auto* r = model->row (i); r != nullptr && r->id == -id) return i; return -1; }
+
+    std::function<void (int)> done;
+    fs::path out;
+    juce::File file;
+    juce::MemoryBlock bytes;
+    selftest::HeldWindows system;
+    std::unique_ptr<AppModel> model;
+    std::unique_ptr<EditorHost> host;
+    std::unique_ptr<MainComponent> main;
+    std::unique_ptr<juce::DocumentWindow> frame;
+    std::unique_ptr<ExportHost> exports;
+    juce::Component::SafePointer<ExportSheet> sheet;
+    std::unique_ptr<OrderPlayer> order;
+    std::deque<Step> steps;
+    std::int64_t sample = 0, loudId = 0, safeId = 0;
+    std::uint64_t started = 0;
+    std::size_t depth = 0;
+    int ticks = 0, failures = 0, notReached = 0, louder = 0, midi = 0;
+    double before = 0;
+    bool resonant = false;
+    recipe::Recipe was;
+    std::optional<Result<EditorAudioFile>> written;
+};
+
+LoudnessSelfTest::LoudnessSelfTest (const juce::StringArray& args, std::function<void (int)> finish) : impl (std::make_unique<Impl> (args, std::move (finish))) {}
+LoudnessSelfTest::~LoudnessSelfTest() = default;
+
+} // namespace sv::gui

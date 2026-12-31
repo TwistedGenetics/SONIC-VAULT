@@ -11,6 +11,7 @@
 #include "sv/engine/Audition.h"
 #include "sv/render/Render.h"
 #include <cstdint>
+#include <string>
 #include <utility>
 
 namespace sv::editor {
@@ -31,8 +32,8 @@ KeyPlan planKey (int note, int root, std::pair<int, int> zone, bool slicesMode, 
     within MIDI 0 to 127. */
 std::pair<int, int> defaultZone (int root);
 
-/** The clip for a note: `audio` resampled from its rate x ratio to deviceRate (worker thread). */
-engine::ClipPtr noteClip (const render::RenderedAudio& audio, double ratio, double deviceRate, std::int64_t clipId);
+/** The clip for a note: `audio` resampled from its rate x ratio to deviceRate (worker thread). Its level is that of `audio`, called `sound` (Audition.h). */
+engine::ClipPtr noteClip (const render::RenderedAudio& audio, double ratio, double deviceRate, std::int64_t clipId, std::string sound = {}, bool original = false);
 
 /** The computer keyboard's notes (the common DAW layout): A W S E D F T G Y H U J K O L P ; play the
     semitones 0 to 16 above `base`. Returns the note (0..127), or -1 for any other key. */

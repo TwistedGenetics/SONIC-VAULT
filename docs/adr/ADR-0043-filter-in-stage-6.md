@@ -36,3 +36,10 @@ Switching it off asks first and is one way; a filter this version cannot render 
 - **Redo** repeats a switch-off without a second question only for the step that the person confirmed: from that recipe to that recipe, in the edit that is open. The same switch in another state, stage, value or method is asked about, also by a click forward in
   the history. `EditorController::confirmed` keeps this in memory only; nothing of it is saved, and no recipe holds it.
 - A list stays silent for an edit it cannot make, names the original and says that it is a separate sample. The controls and the peak display wait for the owner ([mock-ups](../design/d73-processing/DECISIONS.md)).
+
+## The owner's approval (31 December 2026, D-75) and D-74
+- **The filter has controls:** shape, 12 or 24 dB (2-pole or 4-pole for band and notch), cut-off, resonance. Commands `filter` and `effect-add` "Filter". It is added switched off, low-pass, 1,000 Hz, 0 %, 12 dB, because no setting of it leaves the sound alone.
+- `withoutControls()` no longer names it: its switch works both ways and asks nothing. The questions of D-71 and D-73 stay for the shaper.
+- A value out of range is refused with the range for this sample. An unknown method still fails closed, and its switch does nothing.
+- The row says shape and cut-off, as drawn; the slope is in its body.
+- It came together with the question before a very loud sound ([ADR-0046](ADR-0046-question-before-a-very-loud-sound.md)), never before it.

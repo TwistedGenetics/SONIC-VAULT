@@ -1,0 +1,12 @@
+measured on the product
+single hit 10: 96000 Hz, tone 4758 Hz, decay 9.22 ms, level 0.092; 12 of 12 runs fail. Tiny values in the SOURCE: 1333, frames 67275 to 76799 (692 to 791 ms after the hit), 2^-136.3 to 2^-126.0. Tiny results per run [1333], new 0, changed 0; largest gain there 0 dB. 328 of them stay tiny under any gain up to 12 dB, all 1333 under any gain up to 0 dB
+single hit 17: 96000 Hz, tone 510 Hz, decay 9.61 ms, level 0.079; 12 of 12 runs fail. Tiny values in the SOURCE: 1, frames 71235 to 71235 (676 to 676 ms after the hit), 2^-126.8 to 2^-126.8. Tiny results per run [1], new 0, changed 0; largest gain there 0 dB. 0 of them stay tiny under any gain up to 12 dB, all 1 under any gain up to 0 dB
+single hit 18: 48000 Hz, tone 1044 Hz, decay 8.43 ms, level 0.312; 12 of 12 runs fail. Tiny values in the SOURCE: 1509, frames 34339 to 38399 (668 to 752 ms after the hit), 2^-140.2 to 2^-126.0. Tiny results per run [1509], new 0, changed 0; largest gain there 0 dB. 963 of them stay tiny under any gain up to 12 dB, all 1509 under any gain up to 0 dB
+single hit 19: 44100 Hz, tone 6762 Hz, decay 6.85 ms, level 0.379; 12 of 12 runs fail. Tiny values in the SOURCE: 2681, frames 31435 to 35279 (560 to 647 ms after the hit), 2^-144.9 to 2^-126.0. Tiny results per run [2681], new 0, changed 0; largest gain there 0 dB. 2265 of them stay tiny under any gain up to 12 dB, all 2681 under any gain up to 0 dB
+48 of 672 runs have a tiny result; every one is a value of the source, unchanged: True
+the smallest contradiction: one channel, ONE frame, x = 2^-130, attack 12
+   gain -12 dB: 2^-131.99, still under 2^-126: rule W broken
+   gain +0 dB: 2^-130.00, still under 2^-126: rule W broken
+   gain +12 dB: 2^-128.01, still under 2^-126: rule W broken
+   result 0: rule S broken (and T9, 'a sound that stays under -60 dBFS is bit-identical')
+   what comes out: the source, bit for bit

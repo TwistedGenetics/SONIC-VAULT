@@ -17,6 +17,7 @@ juce::Colour effectColour (const EffectView& e)
 {
     const auto& C = Theme::colours();
     if (e.type == "eq" || e.type == "filter") return C.violet;
+    if (e.type == "transient_shaper") return C.amber;
     if (e.type == "stereo_width" || e.type == "compressor") return C.sky;
     if (e.type == "vintage_sampler" || e.type == "saturation") return C.coral;
     return C.waveTile;
@@ -93,6 +94,8 @@ void applyView (const EditorView& v, EditorWindowA::Content& c)
         row.bands = e.bands;
         row.width = e.width;
         if (e.vintage) row.vintage = EditorWindowA::EffectRow::Vintage { e.vintage->machine, e.vintage->drive, e.vintage->mix };
+        if (e.filter) row.filter = EditorWindowA::EffectRow::Filter { e.filter->shape, e.filter->cutoff, e.filter->resonance, e.filter->slope };
+        if (e.shaper) row.shaper = EditorWindowA::EffectRow::Shaper { e.shaper->attack, e.shaper->sustain, e.shaper->speed };
         c.effects.push_back (std::move (row));
     }
 }
