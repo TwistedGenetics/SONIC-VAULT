@@ -3,17 +3,17 @@
 Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any interruption, read this first, then act on
 "Exact next actions". History is in `SESSION-2026-12-14.md`; the model is in `ADAPTIVE-MODEL.md`.
 
-**Now (31 December 2026, 03:30 UTC, D-73): next development phase, unpaid, by [Review 12](review-12/INDEPENDENT-REVIEW.md); list: [REQUIREMENTS](review-12/REQUIREMENTS.md).**
+**Now (31 December 2026, D-73): the four streams are finished and joined at `0b38ae2c`; [package 13](review-13/README.md) goes to ChatGPT. No worker runs, no GitHub Actions run.** Phase by [Review 12](review-12/INDEPENDENT-REVIEW.md); list: [REQUIREMENTS](review-12/REQUIREMENTS.md).**
 
 | Branch | What | State |
 |---|---|---|
 | `integration-work/d70-mac` `480edb50` | DIAGNOSTIC build, run 287, delivered ([D-72](../beta/0.2.0-test-1/DELIVERY-D72.md)) | **the owner tests it;** never push there |
-| `integration-work/d73-joint` | joint candidate from `480edb50` with `d70-akai` `c4f25e98`, `d70-next` `3c90c461`, `d70-slices` `66b2f1bd` | merged at `6e8c568f`; only the lead commits |
-| `integration-work/d73-akai`, `-slices`, `-processing` | streams A, B, D, from `6e8c568f` | four workers, one each |
-| `integration-work/d73-breaks` | stream C, from `480edb50` | |
+| `integration-work/d73-joint` | joint candidate from `480edb50` with `d70-akai` `c4f25e98`, `d70-next` `3c90c461`, `d70-slices` `66b2f1bd` | **`0b38ae2c`: all four streams in, checked in full on Linux**; only the lead commits |
+| `integration-work/d73-akai`, `-slices`, `-processing` | streams A, B, D, from `6e8c568f` | finished: `bc592b37`, `34667b53`, `416fb862` |
+| `integration-work/d73-breaks` | stream C, from `480edb50` | finished: `26044014` |
 
 Worktrees `/home/claude/sv-wt/d73-*`, brief `/home/claude/lead/D73-BRIEF.md`, raw results `/home/claude/keep`. Schema 14, recipe 1.0; slices, filter and shaper off.
-**Next:** 1. merge the streams into the joint branch as they finish; 2. full Linux checks and sanitizers; 3. [package 13](review-13/README.md) for ChatGPT; 4. mock-ups of C and D to the owner. No paid build without his yes. Older checkpoints: [history](CHECKPOINT-HISTORY-2026-12-31.md).
+**Next:** 1. ChatGPT's seven rulings on package 13; 2. the owner's nine [design decisions](../design/d73-owner-package/), his test of `480edb50`, real breaks if he gives some; 3. then controls and Break Out in the app, and only then ask for a Mac build. No paid build without his yes. Older checkpoints: [history](CHECKPOINT-HISTORY-2026-12-31.md).
 
 **Baseline (never lose it):** `3e40c8d6` on `integration/2026-12-14`, owner-tested, 48 of 49 (ACCEPTANCE-REGISTER.md). Build page: run 280 (id 51250512302).
 **Direction:** [D-59](owner-instructions/2026-12-23-acceptance-groups-and-save-and-add.md). **Contract for all streams:**

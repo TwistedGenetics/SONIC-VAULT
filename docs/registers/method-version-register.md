@@ -110,4 +110,7 @@ version than it knows.
 | Export settings and report | `export-settings/1`, `export-report/1` | F | `export_jobs.settings_json`, `report_json` | stored with each export job |
 | Evaluation instrument (test tree only) | `tg.eval.lsd/1` | C | `tests/streams/editor/eval/` | independent log-spectral distance for S-5 (E-103); not a product method |
 | Export profile document | `export-profile/1.0` | F | `schema/export-profiles/*.json` (`format` member) | the profile file format; each profile also has its own version (method row above) |
+| Break Out | `break-out/1` | C | `sv_breaks` | kit, MIDI and manifest of a break; engine only, not in the app |
+| MIDI groove | `midi-groove/1` | C | `sv_breaks` | one note per slice, 960 ticks per beat, first slice is note 36 |
+| Render key | `0.3.1` where the resampler runs, else `0.3.0` | A | `sv_render` | ADR-0045; joint candidate only |
 | Integration contracts | see [INTEGRATION-CONTRACTS.md](../architecture/INTEGRATION-CONTRACTS.md) | lead | `modules/sv_contracts` | `pcm-access/1.1`, `embedding/1.1`, `render/1.1`, `provenance/1.0`; C3, C6 and C7 as above |

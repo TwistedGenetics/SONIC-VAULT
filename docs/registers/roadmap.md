@@ -10,9 +10,9 @@ Behind the plan are processing, time and breaks: no time stretch, no filter, com
 
 | Package | State, 31 December 2026 (Review 12, D-73) |
 |---|---|
-| A Classic Akai style stretch | **built, auto tested, in the diagnostic Mac build** as a character effect; owner's listening pending. Original A4 and A6, L1 and L3 stay failed. After a pitch change a Mac may join elsewhere: SV-ENG-053, being corrected with a new renderer identity |
-| B Break to tempo by slices | **built, switched off twice.** `tg.slicefit/2` with gap: natural sounds pass, stress sounds **fail**. Real breaks not run. Repeat is research only |
-| C Break workflow | **started** 31 December: engine parts and mock-ups first |
+| A Classic Akai style stretch | **built, auto tested, in the diagnostic Mac build** as a character effect; owner's listening pending. Original A4 and A6, L1 and L3 stay failed. After a pitch change a Mac may join elsewhere: SV-ENG-053, corrected on Linux with a new render key |
+| B Break to tempo by slices | **built, switched off twice.** `tg.slicefit/2` with gap: natural sounds pass, stress sounds **fail**; two of its new rules fail too (G4, G6). Real breaks not run. Repeat is research only |
+| C Break workflow | **engine built**, 31 December, not in the app; mock-ups are with the owner |
 | D Filter, transient shaper | **built, hidden.** No controls before the owner approves a mock-up |
 | D SV-ENG-018 | **corrected**, in the diagnostic build; needs a real device |
 | E Transparent stretch | separate research, not started, holds up nothing |
