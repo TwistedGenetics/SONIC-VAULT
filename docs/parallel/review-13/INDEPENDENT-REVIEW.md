@@ -37,4 +37,4 @@ Maintain layout at smallest supported size and accessible keyboard/focus behavio
 
 ## Owner actions
 
-Existing diagnostic `480edb50`: Jamie may test remaining targeted checks at leisure, including the Width note lost-click check 8a from run 287 if still outstanding. Do not repeat already passed, unaffected tests. No new Mac build requested or authorised. Jamie can respond "All nine designs as recommended" if satisfied with the PDF. Real breaks optional for now; no source files were supplied to this review.
+Existing diagnostic `480edb50`: Jamie may test remaining targeted checks at leisure, including the Width note lost-click check 8b from run 287 if still outstanding. Do not repeat already passed, unaffected tests. No new Mac build requested or authorised. Jamie can respond "All nine designs as recommended" if satisfied with the PDF. Real breaks optional for now; no source files were supplied to this review.
