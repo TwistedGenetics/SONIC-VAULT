@@ -13,9 +13,10 @@ def flagged(build):
 
 def main(build, targets):
     flags = flagged(build); bad = 0
-    for target in targets:
+    for given in targets:                        # TARGET, or TARGET=NAME where the program has another name (SonicVaultApp=SonicVault)
+        target, _, output = given.partition("="); output = output or target
         lines = subprocess.run(["ninja", "-C", build, "-t", "commands", target], check=True, capture_output=True, text=True).stdout.splitlines()
-        command = next(l for l in reversed(lines) if re.search(rf" -o (\S*/)?{re.escape(os.path.basename(target))} ", l) and " -c " not in l)
+        command = next(l for l in reversed(lines) if re.search(rf" -o (\S*/)?{re.escape(os.path.basename(output))} ", l) and " -c " not in l)
         command = next(p for p in command.split(" && ") if " -o " in p)
         with tempfile.TemporaryDirectory() as d:
             command = re.sub(r" -o \S+", f" -o {d}/program", command, count=1) + f" -Wl,-Map={d}/map"
