@@ -1,0 +1,17 @@
+{
+ "note": "HELD OUT for tg.eval.slicefit.faster/1 (FASTER-RULES.md). New patterns and tempos. 16 steps a bar, or 32 where a string has 32.",
+ "tempos": [124.9, 131.2, 138.6, 147.1, 151.4, 157.7, 163.3, 171.9],
+ "patterns": [
+  ["K.rGS.hGKhKGS.rh", "KhG.SrKG.hKGSo.h"],
+  ["KGhoSG.KhGK.ShGr", "K.KhSGhG.KrGSGhS"],
+  ["KTmGS.KhGmKTSh.T", "KhmTSTGhKmhTSKTT"],
+  ["KSKGSSGKKSG.SKSG", "KGSKSGKGSSKGSKSS"]
+ ],
+ "loop_tempos": [133.7, 139.8, 146.6, 152.9, 158.3, 162.4, 167.9, 171.2],
+ "loop_patterns": [
+  ["K.GhS.rGhGK.S.Gh", "KhG.S.KrG.KhSGoG"],
+  ["K...h...S...G.G.h.G.K...S...GGGG", "K...h.G.S...h...G...K.G.S.S.SSSS"],
+  ["KhKhSGhKGhKhSGhS", "KrGhSGKhGrKGSKSG"],
+  ["K.G.S.K.G.S.K.K.SSSSS.G.K.G.SSSS", "K...S.G.KKKKS...h.h.K.G.SGSGSSSS"]
+ ]
+}
