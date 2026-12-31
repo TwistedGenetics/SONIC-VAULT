@@ -138,8 +138,8 @@ std::pair<std::string, std::string> describe (const Effect& e)
     return { std::string (e.type()), {} };
 }
 
-/** Review 10, decision 7: an effect that renders and has no controls: no command makes one or switches one on. The filter has them since D-75; the transient shaper
-    waits for shaperHasControls. This is the only place that says which effects these are. */
+/** Review 10, decision 7: an effect that renders and has no controls: no command makes one or switches one on. The filter has them since D-75, the transient shaper
+    since D-77 (shaperHasControls). This is the only place that says which effects these are. */
 std::string withoutControls (const Effect& e)
 {
     if (! std::holds_alternative<TransientParams> (e.params) || shaperHasControls) return {};
@@ -916,7 +916,7 @@ Applied EditorController::applyCommand (const Command& c)
         else if (c.text == "Vintage sampler") { e.algorithm = dsp::vintageMethod; e.params = VintageSamplerParams { SamplerMachine::sp1200, 0.0, 1.0 }; }
         else if (c.text == "Filter") { e.algorithm = dsp::svfMethod; e.params = FilterParams {}; e.bypass = true; }        // switched off: a filter always changes the sound (D-75, 4)
         else if (c.text == "Transient shaper" && shaperHasControls) { e.algorithm = dsp::transientMethod; e.params = TransientParams { 0, 0, 0.5 }; }      // on, and changes nothing
-        else return refused ("\"" + c.text + "\" cannot be added: the editor has controls for the equaliser, stereo width, the filter and the vintage sampler's measured styles only");
+        else return refused ("\"" + c.text + "\" cannot be added: the editor has controls for the equaliser, stereo width, the filter, " + std::string (shaperHasControls ? "the transient shaper " : "") + "and the vintage sampler's measured styles only");
         return applyEdit (label ("Add " + lower (c.text)), [&] { return edit.addEffect (std::move (e)); });
     }
     static const char* viewOnly[] = { "view-tab", "lanes", "snap", "playhead", "slice-select", "follow", "keys-mode", "note-names" };

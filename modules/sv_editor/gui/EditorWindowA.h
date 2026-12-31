@@ -372,7 +372,7 @@ public:
     juce::Rectangle<float> effectBounds (int index) const;
     /** What the tooltip says at a place of the window; empty: nothing. */
     std::string reasonAt (juce::Point<float>) const;
-    /** What "+ Add" offers. The transient shaper is named and cannot be chosen while its controls are hidden (shaperHasControls). */
+    /** What "+ Add" offers. With its controls hidden (shaperHasControls) the transient shaper is named and cannot be chosen. */
     static juce::PopupMenu addEffectMenu();
     juce::Rectangle<float> pitchBoxBounds (int which) const;   // 0 semitones, 1 cents
     juce::Rectangle<float> headerBounds (const std::string& section) const;

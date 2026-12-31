@@ -135,7 +135,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         stored();
         larger();
         closedTwice();
-        withoutControls();
+        savedShapers();
         now ([this] { host.reset(); second.reset(); });
     }
 
@@ -933,9 +933,9 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         now ([this] { check (monoId == 0 || (! written->ok() && written->error().message.find ("stereo width") != std::string::npos && ! fs::exists (exportsTo / "refused.wav")), "D-58: Export Audio with a refused stage writes nothing and names it"); });
     }
 
-    // ---- D-70 (Review 10, decision 7): the transient shaper renders and has no controls: nothing here makes or switches on one, and a sample that has them keeps them.
-    // Until D-74 this was also so of the shaper; its controls are tested by --loudness-selftest. The sample here has two shapers, one on and one off
-    void withoutControls()
+    // ---- D-70 to D-77: a saved sample with two transient shapers, one on and one off. Until D-77 the shaper had no controls and one way off (D-71); a build with the switch off
+    // is tested in test_effects_without_controls.cpp. Now both switches work both ways without a question; its controls are tested by --loudness-selftest
+    void savedShapers()
     {
         now ([this]
         {
@@ -947,9 +947,9 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
                 if (item.itemID == 0) continue;
                 const bool gated = item.text.containsIgnoreCase ("transient");
                 named = named || gated;
-                if (item.isEnabled) { ++usable; check (! gated && (item.itemID == 1 || item.itemID == 2 || item.itemID == 4 || item.itemID == 7), "D-70: + Add offers " + item.text.toStdString()); }
+                if (item.isEnabled) { ++usable; check (item.itemID == 1 || item.itemID == 2 || item.itemID == 4 || item.itemID == 7 || (gated && item.itemID == 8), "D-70: + Add offers " + item.text.toStdString()); }
             }
-            check (usable == 4 && named, "D-70, D-75: + Add offers four effects; the transient shaper is named and cannot be chosen");
+            check (usable == 5 && named, "D-75, D-77: + Add offers five effects, the transient shaper among them");
             const auto source = host ? host->document().source().sampleId : stereoId;
             open (source, host);
         });
@@ -969,57 +969,28 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         now ([this]
         {
             const auto& fx = win().content().effects;
-            check (fx.size() == 2 && fx[0].name == "Transient shaper" && fx[0].unavailable.empty() && ! fx[0].editable && fx[0].withoutControls.find ("no controls") != std::string::npos
-                       && fx[1].name == "Transient shaper" && fx[1].state == editor::gui::StageState::bypassed && ! fx[1].editable && ! fx[1].withoutControls.empty(),
-                   "D-70: the rack shows both, says that they have no controls, and opens nothing to set");
+            check (fx.size() == 2 && fx[0].name == "Transient shaper" && fx[0].unavailable.empty() && fx[0].editable && fx[0].withoutControls.empty()
+                       && fx[1].name == "Transient shaper" && fx[1].state == editor::gui::StageState::bypassed && fx[1].editable && fx[1].withoutControls.empty(),
+                   "D-77: the rack shows both, with controls");
             check (win().content().refusals.empty() && ! host->unsaved(), "D-70: it renders, and opening it changes nothing");
-            snapshot ("fix-filter-without-controls.png");
-            for (int i = 0; i < 2; ++i) click (win(), win().effectBounds (i).getCentre());
-            check (host->document().controller().recipe() == gatedRecipe, "D-70: a click on either row changes nothing");
-            click (win(), { win().effectBounds (1).getRight() - 40, win().effectBounds (1).getCentreY() });
-            check (host->document().controller().recipe() == gatedRecipe && ! host->unsaved() && win().content().effects[1].state == editor::gui::StageState::bypassed,
-                   "D-70: a click on the switch of the shaper that is off leaves it off, in the edit and in the picture");
+            for (int i = 0; i < 2; ++i)
+            {
+                click (win(), win().effectBounds (i).getCentre());
+                check (win().parametersOpen() == "fx" + std::to_string (i), "D-77: a click on the row opens its boxes");
+            }
+            check (host->document().controller().recipe() == gatedRecipe && ! host->unsaved(), "D-70: a click on either row changes nothing");
+            snapshot ("fix-saved-shapers.png");
             clickSwitch (0);
-        });
-        // ---- D-71 (Review 11, decision 7): a warning first, then one way off
-        until ("the question before the shaper is switched off", [this] { return question() != nullptr; });
-        now ([this]
-        {
-            if (question() == nullptr) return;           // said above
-            const auto text = question()->getDescription();
-            check (question()->getName() == "Switch off the transient shaper?" && text.contains ("no controls in this version") && text.contains ("Undo") && text.contains ("earlier version"), "D-71: the question: " + question()->getName().toStdString() + " " + text.replace ("\n", " ").toStdString());
-            check (question()->getWidth() <= 720 && question()->getHeight() <= 520, "D-71: it fits in 720 x 520: " + std::to_string (question()->getWidth()) + " x " + std::to_string (question()->getHeight()));
-            check (host->document().controller().recipe() == gatedRecipe && win().content().effects[0].state == editor::gui::StageState::on, "D-71: while it is asked the shaper is on, in the edit and in the picture");
-            snapshotOf (*question(), "fix-one-way-off-question.png");
-            press ("Cancel");
-        });
-        until ("the question to close", [this] { return question() == nullptr; });
-        now ([this]
-        {
-            check (host->document().controller().recipe() == gatedRecipe && ! host->unsaved() && win().content().effects[0].state == editor::gui::StageState::on, "D-71: Cancel leaves the shaper on, and nothing to save");
-            clickSwitch (0);
-        });
-        until ("the question again", [this] { return question() != nullptr; });
-        now ([this] { press ("Switch Off"); });
-        until ("the shaper to be off", [this] { return question() == nullptr && host->document().controller().recipe().effects[0].bypass; });
-        now ([this]
-        {
             auto off = gatedRecipe;
             off.effects[0].bypass = true;
-            check (host->document().controller().recipe() == off && win().content().effects[0].state == editor::gui::StageState::bypassed, "D-70: the shaper that is on can be switched off, and only that changed");
-            const auto tip = win().reasonAt (win().effectBounds (0).getCentre());
-            check (tip.find ("switched off") != std::string::npos && tip.find ("Undo") != std::string::npos && tip.find ("earlier version") != std::string::npos, "D-71: the row's tooltip says why and what brings it back: " + tip);
+            check (question() == nullptr && host->document().controller().recipe() == off && win().content().effects[0].state == editor::gui::StageState::bypassed, "D-77: the shaper that is on is switched off without a question, and only that changed");
             clickSwitch (0);
-            check (question() == nullptr && host->document().controller().recipe() == off && win().content().effects[0].state == editor::gui::StageState::bypassed, "D-70: and not on again by its switch");
-            const auto was = host->getBounds();
-            host->setSize (W::dockedMinimumWidth, W::dockedMinimumHeight);
-            check (win().effectBounds (0).getHeight() > 0 && win().getLocalBounds().toFloat().contains (win().effectBounds (0).withHeight (1)), "D-71: at the smallest size of the editor the row is there");
-            snapshot ("fix-one-way-off-smallest.png");
-            host->setBounds (was);
+            check (question() == nullptr && host->document().controller().recipe() == gatedRecipe && win().content().effects[0].state == editor::gui::StageState::on, "D-77: and on again by its switch");
+            clickSwitch (0);
             event ("undo");
             check (host->document().controller().recipe() == gatedRecipe, "D-70: Undo brings it back as it was");
             event ("redo");
-            check (host->document().controller().recipe() == off, "D-71: Redo is the same step again, and asks nothing");
+            check (question() == nullptr && host->document().controller().recipe() == off, "D-71: Redo is the same step again, and asks nothing");
             check (host->saveNow().has_value() == false, "D-71: saved with the shaper off");
             open (host->document().source().sampleId, host, gatedId);
         });
@@ -1030,12 +1001,11 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             off.effects[0].bypass = true;
             check (host->document().controller().recipe() == off && ! host->unsaved(), "D-71: opened again it is as it was saved, with every setting");
             clickSwitch (0);
-            check (question() == nullptr && host->document().controller().recipe() == off, "D-71: and its switch does not bring it back");
+            check (question() == nullptr && host->document().controller().recipe() == gatedRecipe, "D-77: its switch brings it back, with every setting");
+            event ("undo");
             event ("version", 1);
-            check (host->document().controller().recipe() == gatedRecipe, "D-71: the earlier version does");
+            check (host->document().controller().recipe() == gatedRecipe, "D-71: so does the earlier version");
             check (host->saveNow().has_value() == false, "D-71: saved with it on");
-            event ("effect-add", 0, 0, "Transient shaper");
-            check (host->document().controller().recipe() == gatedRecipe, "D-70: it is not added when the window is asked for it by name");
             event ("gain", 0, 0, "-3");
             check (host->saveNow().has_value() == false, "D-70: another edit of it is saved");
             const auto kept = editor::RecipeStore (model->database()).recipe (number ("SELECT recipe_id FROM virtual_samples WHERE id = " + std::to_string (gatedId)));
@@ -1074,14 +1044,6 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
     {
         auto* a = dynamic_cast<juce::AlertWindow*> (juce::ModalComponentManager::getInstance()->getModalComponent (0));
         return a != nullptr && a->isCurrentlyModal() ? a : nullptr;
-    }
-    void press (const juce::String& text)
-    {
-        auto* q = question();
-        juce::Button* b = nullptr;
-        if (q != nullptr) for (auto* c : q->getChildren()) if (auto* k = dynamic_cast<juce::Button*> (c); k != nullptr && k->getButtonText() == text) b = k;
-        check (b != nullptr, "(the button " + text.toStdString() + ")");
-        if (b != nullptr) b->triggerClick();
     }
     void clickSwitch (int i) { click (win(), { win().effectBounds (i).getRight() - 40, win().effectBounds (i).getCentreY() }); }
     recipe::Recipe gatedRecipe;

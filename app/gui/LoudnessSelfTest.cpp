@@ -5,14 +5,17 @@
 #include "MainComponent.h"
 #include "Organisation.h"
 #include "SelfTestWindow.h"
+#include "sv/audio_io/PcmReader.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
 #include "sv/editor/ParameterRanges.h"
 #include "sv/editor/RecipeStore.h"
 #include "sv/render/PeakReport.h"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <deque>
 
 namespace sv::gui {
@@ -33,6 +36,16 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
         o.peaks = value ("--peaks");
         o.audio = false;
         o.simulatedAudio = true;
+        o.outputTapForTests = [this] (const float* const* x, int channels, int frames)      // what the device gets
+        {
+            if (tap.on)
+            {
+                auto at = tap.used.load();
+                for (int i = 0; i < frames && at + 1 < tap.data.size(); ++i) { tap.data[at++] = x[0][i]; tap.data[at++] = x[channels > 1 ? 1 : 0][i]; }
+                tap.used = at;
+            }
+            ++tap.blocks;
+        };
         o.watchFolders = false;
         o.autoUpdate = false;
         model = std::make_unique<AppModel> (o);
@@ -157,6 +170,7 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
         dragging();
         fit();
         filter();
+        shaper();
         lists();
         previews();
         now ([this] { host.reset(); });
@@ -392,7 +406,7 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
                 filters += i.getItem().text.startsWith ("Filter") && i.getItem().isEnabled;
                 shapers += i.getItem().text.containsIgnoreCase ("shaper") && i.getItem().isEnabled;
             }
-            check (filters == 1 && shapers == (editor::shaperHasControls ? 1 : 0), "+ Add offers the filter, and not the transient shaper");
+            check (filters == 1 && shapers == (editor::shaperHasControls ? 1 : 0), "+ Add offers the filter, and the transient shaper when it has its controls");
             before = dB();
             event ("effect-add", 0, 0, "Filter");
             const auto& fx = win().content().effects;
@@ -440,7 +454,7 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
             check (! b.keyPressed (juce::KeyPress ('a')), "letters stay notes");
         });
         measured ("the filtered edit");
-        now ([this] { snapshot ("normal"); sizes(); });
+        now ([this] { snapshot ("normal"); sizes ("normal"); });
         // resonance can make it very loud: the same question
         now ([this] { event ("gain", 0, 0, "0"); event ("filter", 0, 0, "lowpass 60 1 24"); event ("gain", 0, 0, "14"); started = model->clipsStarted(); });
         measured ("full resonance");
@@ -452,32 +466,339 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
     recipe::FilterParams value() { return std::get<recipe::FilterParams> (host->document().controller().recipe().effects[0].params); }
     int now12() { return (int) value().slopeDbOct; }
     /** Every line and button inside the window, no text cut, at the three sizes of the drawings. */
-    void sizes()
+    void sizes (const std::string& state, const std::string& body = "fx0", bool lines = true)
     {
         const auto kept = host->getBounds();
         for (const auto& [w, h, scale, name] : { std::tuple { W::dockedMinimumWidth, W::dockedMinimumHeight, 1.0f, "smallest-1220x748" }, std::tuple { 1680, 1014, 1.0f, "full-1680x1014" }, std::tuple { 1460, 882, 1.15f, "115-percent" } })
         {
             win().setSize (w, h);
-            win().openParameters ("fx0");
+            win().openParameters (body);
             bool ok = win().waveform().getHeight() >= 60 && win().getLocalBounds().contains (win().peakLine().getBounds()) && win().getLocalBounds().contains (win().outputLine().getBounds())
                       && ! win().peakLine().getBounds().intersects (win().transportView().getBounds()) && ! win().outputLine().getBounds().intersects (win().keyboardView().getBounds());
             const auto peak = win().peakLine().line(), output = win().outputLine().line();
             using L = editor::LoudLine;
-            for (const auto& l : { L { L::Look::warning, "Over by 28.9 dB", "Details" }, L { L::Look::warning, "Over by under 0.1 dB" }, L { L::Look::quiet, "Peak: measuring\xe2\x80\xa6" }, L { L::Look::plain, "Peak \xe2\x88\x92" "120.4 dBFS", {}, "Original" } })
+            if (lines) for (const auto& l : { L { L::Look::warning, "Over by 28.9 dB", "Details" }, L { L::Look::warning, "Over by under 0.1 dB" }, L { L::Look::quiet, "Peak: measuring\xe2\x80\xa6" }, L { L::Look::plain, "Peak \xe2\x88\x92" "120.4 dBFS", {}, "Original" } })
             { win().peakLine().setLine (l); ok = ok && win().peakLine().fits(); }
-            for (const auto& l : { L { L::Look::warning, "Output over 0 dBFS", "Clear" }, L { L::Look::quiet, "Output: nothing played yet" }, L { L::Look::quiet, "Output not known", "Clear" } })
+            if (lines) for (const auto& l : { L { L::Look::warning, "Output over 0 dBFS", "Clear" }, L { L::Look::quiet, "Output: nothing played yet" }, L { L::Look::quiet, "Output not known", "Clear" } })
             { win().outputLine().setLine (l); ok = ok && win().outputLine().fits(); }
             win().peakLine().setLine (peak);
             win().outputLine().setLine (output);
-            check (ok, std::string ("every state of both lines fits, and covers nothing: ") + name + ", waveform " + std::to_string (win().waveform().getHeight()) + " px high");
+            for (const auto& c : win().parameterBody().cells()) ok = ok && win().parameterBody().getLocalBounds().toFloat().contains (c.bounds);
+            check (ok, (lines ? "every state of both lines fits, and covers nothing: " : state + ": the lines and the open effect fit, and cover nothing: ") + name + ", waveform " + std::to_string (win().waveform().getHeight()) + " px high");
             const auto img = win().createComponentSnapshot (win().getLocalBounds(), true, scale);
-            juce::File f (juce::String::fromUTF8 (pathToUtf8 (out / (std::string ("normal--") + name + ".png")).c_str()));
+            juce::File f (juce::String::fromUTF8 (pathToUtf8 (out / (state + "--" + name + ".png")).c_str()));
             f.deleteFile();
             juce::FileOutputStream s (f);
             if (s.openedOk()) juce::PNGImageFormat().writeImageToStream (img, s);
         }
         host->setBounds (kept);
         host->resized();
+    }
+
+    // ---- D-77 (Review 14, ruling 2): the transient shaper's controls, in the app as a person uses them
+    using Shape = recipe::TransientParams;
+    const recipe::Recipe& edit() { return host->document().controller().recipe(); }
+    std::size_t undoDepth() { return host->document().controller().session().undoDepth(); }
+    Shape shape (std::size_t i = 0) { return std::get<Shape> (edit().effects[i].params); }
+    /** The edit as it is now, rendered here, as the 32-bit floats a file and the device get. */
+    std::vector<std::vector<float>> made()
+    {
+        std::vector<std::vector<float>> x;
+        const auto a = render::renderAudio (*host->document().pcm(), edit());
+        check (a.ok(), "(the edit renders)");
+        if (a) for (const auto& c : a->channels) x.emplace_back (c.begin(), c.end());
+        return x;
+    }
+    static bool sameBits (const std::vector<float>& a, const std::vector<float>& b) { return a.size() == b.size() && std::memcmp (a.data(), b.data(), a.size() * sizeof (float)) == 0; }
+    static bool sameBits (const std::vector<std::vector<float>>& a, const std::vector<std::vector<float>>& b)
+    { bool ok = ! a.empty() && a.size() == b.size(); for (std::size_t c = 0; ok && c < a.size(); ++c) ok = sameBits (a[c], b[c]); return ok; }
+    /** Play once from the start to the end, and keep what the device got. */
+    void playOnce (const std::string& what)
+    {
+        now ([this] { event ("loop", 0); renders = host->auditionRenders(); tap.used = 0; tap.on = true; });
+        pressPlay();
+        until (what + " to play to its end", [this] { return host->auditionRenders() > renders && host->clipFinished(); });
+        now ([this] { blocksAt = tap.blocks; });
+        until ("the device's next blocks", [this] { return tap.blocks > blocksAt + 2; });
+        now ([this] { tap.on = false; blocksAt = tap.blocks; });
+        until ("the device's next block", [this] { return tap.blocks > blocksAt; });
+    }
+    /** The device got these samples, one after the other, bit for bit. The engine's own short fades at the first and last 10 ms are left out, as in the width self-test. */
+    bool deviceGot (const std::vector<std::vector<float>>& x)
+    {
+        const std::size_t n = tap.used / 2, frames = x.empty() ? 0 : x[0].size();
+        if (frames < 2000) return false;
+        for (std::size_t at = 0; at + frames <= n; ++at)
+        {
+            std::size_t i = 441;
+            while (i + 441 < frames && tap.data[(at + i) * 2] == x[0][i] && tap.data[(at + i) * 2 + 1] == x[x.size() > 1 ? 1 : 0][i]) ++i;
+            if (i + 441 >= frames) return true;
+        }
+        return false;
+    }
+    void reaches (const std::string& id)
+    {
+        press ("the box " + id, [this] { return &win().parameterBody(); }, [this, id] { return win().parameterBody().cell (id)->bounds.getCentre(); });
+        now ([this, id] { check (win().parameterBody().typing() == id, "a click on " + id + " opens it for typing"); (void) win().parameterBody().typeInto (id, text (id)); });
+    }
+    std::string text (const std::string& id) { const auto* c = win().parameterBody().cell (id); return c != nullptr ? c->format (c->value) : std::string(); }
+    juce::Point<float> switchOf (int i) { return win().effectBounds (i).getCentre().withX (win().effectBounds (i).getRight() - 40); }
+    void shaper()
+    {
+        if (! editor::shaperHasControls) { now ([] { std::printf ("      the transient shaper has no controls in this build: its part is not run\n"); }); return; }
+        open();
+        measured ("a new edit");
+        now ([this]
+        {
+            model->setVolume (1.0f);
+            model->clearOutputReport();
+            before = dB();
+            plain = made();
+            event ("effect-add", 0, 0, "Transient shaper");
+            const auto& fx = win().content().effects;
+            check (fx.size() == 1 && fx[0].name == "Transient shaper" && fx[0].state == editor::gui::StageState::on && fx[0].editable && fx[0].withoutControls.empty() && fx[0].detail == "Attack 0.0 \xc2\xb7 sustain 0.0 dB", "a new shaper is on, at 0 and 0 dB: " + (fx.empty() ? "" : fx[0].detail));
+            check (shape() == Shape { 0, 0, 0.5 } && sameBits (made(), plain), "it changes no bit of the sound");
+            win().openParameters ("fx0");
+        });
+        measured ("the edit with a shaper at 0 dB");
+        now ([this]
+        {
+            check (dB() == before, "nor its peak");
+            auto& b = win().parameterBody();
+            for (const auto* id : { "shaper-attack", "shaper-sustain", "shaper-speed", "shaper-neutral" })
+                check (b.cell (id) != nullptr && b.getLocalBounds().toFloat().contains (b.cell (id)->bounds), std::string ("the control ") + id + " is there, inside its body");
+            check (text ("shaper-attack") == "0.0 dB" && text ("shaper-sustain") == "0.0 dB" && text ("shaper-speed") == "50 %", "they say 0.0 dB, 0.0 dB, 50 %");
+            check (b.cell ("shaper-speed")->tooltip.find ("below 30 Hz") != std::string::npos, "the limit for very low notes is in the tooltip: " + b.cell ("shaper-speed")->tooltip);
+            snapshot ("shaper-new");
+            sizes ("shaper-new", "fx0", false);
+        });
+        playOnce ("the edit with a shaper at 0 dB");
+        now ([this] { check (deviceGot (plain), "at 0 dB the device gets the sound without a shaper, bit for bit"); });
+        for (const auto* id : { "shaper-attack", "shaper-sustain", "shaper-speed" }) reaches (id);
+
+        // typed, and refused outside the range
+        gain (-16);
+        now ([this]
+        {
+            auto& b = win().parameterBody();
+            check (b.typeInto ("shaper-attack", "6.5") && b.typeInto ("shaper-sustain", "-3 dB") && b.typeInto ("shaper-speed", "35 %") && shape() == Shape { 6.5, -3, 0.35 }, "typed: attack 6.5 dB, sustain -3 dB, speed 35 %");
+            check (b.cell ("shaper-neutral") == nullptr, "\"unchanged\" is gone");
+            const auto r = edit();
+            for (const auto& [id, bad] : { std::pair { "shaper-attack", "12.1" }, std::pair { "shaper-sustain", "-13" }, std::pair { "shaper-speed", "101" }, std::pair { "shaper-attack", "loud" } })
+            {
+                (void) b.typeInto (id, bad);
+                check (edit() == r && ! win().shownRefusal().empty(), std::string (id) + " " + bad + " is refused and changes nothing: " + win().shownRefusal());
+            }
+        });
+
+        // what is played is what is exported
+        playOnce ("the shaped edit");
+        now ([this] { shaped = made(); check (deviceGot (shaped) && ! deviceGot (plain) && ! sameBits (shaped, plain), "the device gets the shaped edit, bit for bit"); written.reset(); fs::create_directories (out / "shaper"); host->exportAudio (out / "shaper", "shaped", { 32, true }, true, [this] (Result<EditorAudioFile> r) { written = std::move (r); }); });
+        until ("Export Audio", [this] { return written.has_value(); });
+        now ([this]
+        {
+            check (written->ok(), "Export Audio" + (written->ok() ? std::string() : ": " + written->error().message));
+            auto reader = audio::PcmReader::open (out / "shaper" / "shaped.wav");
+            const auto file = reader ? render::readAll (**reader) : Result<render::SourcePcm> (reader.error());
+            check (file.ok() && sameBits (file->channels, shaped) && deviceGot (file->channels), "the exported 32-bit file has the very samples that were played");
+            host->dragFolder = out / "shaper" / "dragged";
+            host->prepareDragFile();
+        });
+        until ("the file for the drag", [this] { return host->dragFile().has_value(); });
+        now ([this] { check (host->dragFile().has_value() && fs::exists (*host->dragFile()), "and there is a file to drag out"); });
+
+        // heard while it changes: each box dragged with the mouse, one step each
+        now ([this] { event ("loop", 1); model->clearOutputReport(); });
+        pressPlay();
+        until ("the shaped edit to play", [this] { return host->transportPlaying() && ! host->transportPlaysOriginal(); });
+        for (const auto* name : { "shaper-attack", "shaper-sustain", "shaper-speed" })
+        {
+            const std::string id = name;
+            now ([this, id] { depth = undoDepth(); was = edit(); renders = host->auditionRenders(); auto& b = win().parameterBody(); from = b.cell (id)->bounds.getCentre(); b.mouseDown (mouse (b, from, from, false)); });
+            for (int i = 1; i <= 10; ++i) { now ([this, i] { auto& b = win().parameterBody(); b.mouseDrag (mouse (b, from.translated (0, (float) -3 * i), from, true)); }); wait (40); }
+            until (id + " to be heard while the mouse is down", [this] { return host->auditionRenders() > renders; });
+            now ([this, id]
+            {
+                check (host->transportPlaying() && ! panel().isVisible(), id + ": heard while the mouse is still down, without a stop");
+                auto& b = win().parameterBody();
+                b.mouseUp (mouse (b, from.translated (0, -30), from, true));
+                check (! (edit() == was) && undoDepth() == depth + 1, id + ": the whole drag is one step, now " + text (id));
+                const auto after = edit();
+                event ("undo");
+                check (edit() == was && undoDepth() == depth, id + ": one Undo takes it back");
+                event ("redo");
+                check (edit() == after && ! panel().isVisible(), id + ": Redo sets it again, without a question");
+                event ("undo");
+            });
+        }
+        now ([this] { check (shape() == Shape { 6.5, -3, 0.35 }, "after three drags and three Undos it is as it was"); side (1); });
+        until ("B to play", [this] { return host->transportPlaying() && host->transportPlaysOriginal(); });
+        now ([this] { side (0); });
+        until ("A to play again", [this] { return host->transportPlaying() && ! host->transportPlaysOriginal(); });
+        now ([this] { check (! panel().isVisible() && model->outputReport().over == 0, "A/B while it plays: B is the original, A the shaped edit, and nothing went over 0 dBFS"); renders = host->auditionRenders(); });
+        press ("the shaper's switch", [this] { return &win(); }, [this] { return switchOf (0); });
+        until ("the edit without the shaper", [this] { return host->auditionRenders() > renders; });
+        now ([this]
+        {
+            auto bare = edit();
+            bare.effects.clear();
+            const auto a = render::renderAudio (*host->document().pcm(), bare);
+            std::vector<std::vector<float>> x;
+            if (a) for (const auto& c : a->channels) x.emplace_back (c.begin(), c.end());
+            check (edit().effects[0].bypass && host->transportPlaying() && juce::ModalComponentManager::getInstance()->getNumModalComponents() == 0 && sameBits (made(), x), "switched off while it plays: no question, and the sound without a shaper, bit for bit");
+            renders = host->auditionRenders();
+        });
+        press ("the shaper's switch again", [this] { return &win(); }, [this] { return switchOf (0); });
+        until ("the edit with the shaper", [this] { return host->auditionRenders() > renders; });
+        now ([this] { check (edit() == was && sameBits (made(), shaped), "and on again: the same edit and the same sound"); event ("loop", 0); });
+        stop();
+
+        // by keys
+        now ([this]
+        {
+            auto& b = win().parameterBody();
+            using K = juce::KeyPress;
+            win().openParameters ("fx0");
+            b.focusGained (juce::Component::focusChangedByTabKey);
+            for (int i = 0; i < 6 && b.keyCellForTests() != "shaper-attack"; ++i) (void) b.keyPressed (K (K::tabKey));
+            std::string order = b.keyCellForTests();
+            for (int i = 0; i < 2; ++i) { (void) b.keyPressed (K (K::tabKey)); order += " " + b.keyCellForTests(); }
+            check (order == "shaper-attack shaper-sustain shaper-speed", "Tab goes through " + order);
+            const K up (K::upKey), down (K::downKey), far (K::upKey, juce::ModifierKeys::shiftModifier, 0);
+            depth = undoDepth();
+            (void) b.keyPressed (down);
+            check (std::abs (*shape().speed - 0.34) < 1e-9 && undoDepth() == depth + 1, "the down arrow: speed 1 % less, one step");
+            (void) b.keyPressed (K (K::tabKey, juce::ModifierKeys::shiftModifier, 0));
+            (void) b.keyPressed (up);
+            check (std::abs (shape().sustainDb + 2.9) < 1e-9, "Shift Tab back; the up arrow: sustain 0.1 dB more");
+            (void) b.keyPressed (far);
+            check (std::abs (shape().sustainDb + 1.9) < 1e-9, "with Shift 1 dB more");
+            (void) b.keyPressed (K (K::returnKey));
+            check (b.typing() == "shaper-sustain", "Return types into it");
+            (void) b.typeInto ("shaper-sustain", "-3");
+            check (shape().sustainDb == -3 && ! b.keyPressed (K ('a')), "and letters stay notes");
+        });
+
+        // very loud by the shaper alone: the question, on Play and when a drag is let go; Turn Down to Fit
+        now ([this] { auto& b = win().parameterBody(); (void) b.typeInto ("shaper-attack", "0"); (void) b.typeInto ("shaper-sustain", "0"); (void) b.typeInto ("shaper-speed", "50"); event ("gain", 0, 0, "0"); });
+        measured ("the edit at 0 dB");
+        now ([this] { event ("gain", 0, 0, std::to_string (std::round ((3 - dB()) * 10) / 10)); });
+        measured ("the edit at +3 dBFS");
+        now ([this] { check (std::abs (dB() - 3) < 0.1, "(the edit is 3 dB over)"); event ("loop", 1); });
+        pressPlay();
+        until ("it to play, without a question", [this] { return host->transportPlaying(); });
+        now ([this] { started = model->clipsStarted(); depth = undoDepth(); auto& b = win().parameterBody(); from = b.cell ("shaper-attack")->bounds.getCentre(); b.mouseDown (mouse (b, from, from, false)); });
+        for (int i = 1; i <= 12; ++i) { now ([this, i] { auto& b = win().parameterBody(); b.mouseDrag (mouse (b, from.translated (0, (float) -10 * i), from, true)); }); wait (60); }
+        wait (500);
+        now ([this] { check (shape().attackDb == 12 && host->soundGate().holding() && ! panel().isVisible() && host->transportPlaying(), "attack dragged to +12 dB, far over: no question on the way, and the last safe sound goes on"); auto& b = win().parameterBody(); b.mouseUp (mouse (b, from.translated (0, -120), from, true)); });
+        until ("let go: the question", [this] { return panel().showsQuestion(); });
+        now ([this] { check (host->transportPlaying() && undoDepth() == depth + 1, "let go: the question, the safe sound goes on, one step"); (void) panel().keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)); event ("loop", 0); });
+        stop();
+        measured ("attack +12 dB");
+        now ([this] { started = model->clipsStarted(); std::printf ("      +3 dBFS, then attack +12 dB: %.1f dBFS\n", dB()); });
+        pressPlay();
+        until ("the shaper's own loudness: the question", [this] { return panel().showsQuestion(); });
+        wait (150);
+        now ([this] { check (dB() > 6 && silent() && model->clipsStarted() == started, "a shaper that makes the edit very loud is asked about like any other, and nothing sounds until the answer"); depth = undoDepth(); was = edit(); });
+        pressChoice (Choice::fit, "Turn Down to Fit");
+        measured ("the edit turned down");
+        now ([this]
+        {
+            auto same = edit();
+            same.level = was.level;
+            check (std::abs (dB() + 0.1) < 1e-9 && undoDepth() == depth + 1 && same == was && silent(), "Turn Down to Fit: " + this->text() + ", by Gain alone, one step");
+            event ("undo");
+            check (edit() == was, "one Undo takes it back");
+        });
+
+        // every state of the drawings, with the filter and the shaper of the drawings
+        states();
+
+        // saved, opened again
+        now ([this]
+        {
+            auto r = host->document().controller().recipe();
+            r.effects.resize (1);
+            r.effects[0] = { "0c6270f9-3f9b-5ced-8d6d-18f970136a4b", false, "tg.transient/1", std::nullopt, Shape { 0, 0, 0.5 } };
+            r.level.gainDb = -16;
+            const auto made_ = editor::RecipeStore (model->database()).create (sample, "Shaped", r);
+            check (made_.ok(), "(an edited sample with a shaper)");
+            shapedId = made_ ? made_->id : 0;
+        });
+        now ([this] { host.reset(); EditorHost::openAsync (*model, sample, [this] (std::unique_ptr<EditorHost> h, std::string why) { if (! h) check (false, "the edited sample opens: " + why); host = std::move (h); }, shapedId); });
+        until ("the edited sample", [this] { return host != nullptr && host->document().virtualSample(); });
+        now ([this]
+        {
+            win().openParameters ("fx0");
+            auto& b = win().parameterBody();
+            check (b.typeInto ("shaper-attack", "6.5") && b.typeInto ("shaper-sustain", "-3") && b.typeInto ("shaper-speed", "35") && host->unsaved(), "changed, and unsaved");
+            check (sameBits (made(), shaped), "the same settings, the same sound as before");
+            const auto why = host->saveNow();
+            check (! why.has_value() && ! host->unsaved(), "saved" + (why ? ": " + *why : std::string()));
+            was = edit();
+            host.reset();
+            EditorHost::openAsync (*model, sample, [this] (std::unique_ptr<EditorHost> h, std::string e) { if (! h) check (false, "it opens again: " + e); host = std::move (h); }, shapedId);
+        });
+        until ("the edited sample, opened again", [this] { return host != nullptr && host->document().virtualSample(); });
+        now ([this]
+        {
+            check (edit() == was && shape() == Shape { 6.5, -3, 0.35 } && ! host->unsaved() && sameBits (made(), shaped), "opened again: the same settings and the same sound, bit for bit");
+            win().openParameters ("fx0");
+            check (text ("shaper-attack") == "+6.5 dB" && text ("shaper-speed") == "35 %", "and its boxes say so: " + text ("shaper-attack") + ", " + text ("shaper-speed"));
+        });
+        playOnce ("the saved edit");
+        now ([this] { check (deviceGot (shaped), "and played it is the same at the device"); });
+    }
+    /** A picture of each state of docs/design/d73-processing, at the three sizes of the drawings. */
+    void states()
+    {
+        const auto set = [this] (double gainDb, double attack)
+        {
+            now ([this, gainDb, attack] { event ("transient", 0, 1, std::to_string (attack) + " -3 0.5"); event ("gain", 0, 0, std::to_string (gainDb)); });
+        };
+        now ([this]
+        {
+            while (! edit().effects.empty() && host->document().controller().session().canUndo()) event ("undo");
+            event ("gain", 0, 0, "0");
+            event ("effect-add", 0, 0, "Filter");
+            event ("filter", 0, 0, "lowpass 420 0.65 24");
+            event ("effect", 1, 0);
+            event ("effect-add", 0, 0, "Transient shaper");
+            const auto& fx = win().content().effects;
+            check (fx.size() == 2 && fx[0].name == "Filter" && fx[1].name == "Transient shaper", "a filter and a shaper, as in the drawings");
+        });
+        set (0, 2);
+        measured ("the normal state");
+        now ([this] { check (win().content().effects[1].detail == "Attack +2.0 \xc2\xb7 sustain \xe2\x88\x92" "3.0 dB", "the row says " + win().content().effects[1].detail); sizes ("both-normal", "fx0", false); side (1); });
+        measured ("the original");
+        now ([this] { sizes ("both-original", "fx1", false); side (0); event ("gain", 0, 0, "0.1"); check (text() == "Peak: measuring\xe2\x80\xa6", "measuring"); sizes ("both-pending", "fx1", false); event ("undo"); });
+        measured ("the normal state again");
+        now ([this] { peakBefore = dB(); });
+        now ([this] { event ("gain", 0, 0, std::to_string (3 - peakBefore)); });
+        measured ("a little over");
+        pressLine ("Details", [this] { return &win().peakLine(); });
+        now ([this] { check (panel().showsDetails(), "Details"); sizes ("both-over", "fx1", false); (void) panel().keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)); });
+        set (0, 2);
+        measured ("a safe edit");
+        now ([this] { win().onTurnDown(); check (! win().shownRefusal().empty(), "refused: " + win().shownRefusal()); sizes ("both-refused", "fx1", false); });
+        now ([this] { event ("gain", 0, 0, std::to_string (14.2 - peakBefore)); started = model->clipsStarted(); });
+        measured ("a very loud edit");
+        pressPlay();
+        until ("the question", [this] { return panel().showsQuestion(); });
+        now ([this]
+        {
+            sizes ("both-question", "fx1", false);
+            for (const auto c : { Choice::cancel, Choice::playAnyway, Choice::fit }) check (win().getLocalBounds().contains (panel().buttonBounds (c)), "its button is inside the window");
+        });
+        pressChoice (Choice::fit, "Turn Down to Fit");
+        measured ("the edit turned down");
+        now ([this] { check (std::abs (dB() + 0.1) < 1e-9, "turned down: " + text()); sizes ("both-turned-down", "fx1", false); model->clearOutputReport(); event ("gain", 0, 0, std::to_string (5 - peakBefore)); });
+        measured ("5 dB over");
+        pressPlay();
+        until ("the Output line", [this] { return win().outputLine().line().button == "Clear"; });
+        now ([this] { check (! panel().isVisible(), "5 dB over: played without a question, and the Output line says it"); });
+        stop();
+        now ([this] { sizes ("both-output-over", "fx0", false); model->clearOutputReport(); });
     }
 
     // ---- the lists: an edited sample that is very loud, played from a collection
@@ -597,6 +918,8 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
     juce::File file;
     juce::MemoryBlock bytes;
     selftest::HeldWindows system;
+    struct Tap { std::vector<float> data = std::vector<float> ((std::size_t) (40 * 48000 * 2)); std::atomic<std::size_t> used { 0 }; std::atomic<bool> on { false }; std::atomic<int> blocks { 0 }; };
+    Tap tap;                                      // before the model, whose device thread writes it
     std::unique_ptr<AppModel> model;
     std::unique_ptr<EditorHost> host;
     std::unique_ptr<MainComponent> main;
@@ -607,6 +930,11 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
     std::deque<Step> steps;
     std::int64_t sample = 0, loudId = 0, safeId = 0;
     std::uint64_t started = 0;
+    std::int64_t shapedId = 0;
+    int renders = 0, blocksAt = 0;
+    double peakBefore = 0;
+    juce::Point<float> from;
+    std::vector<std::vector<float>> plain, shaped;
     std::size_t depth = 0;
     int ticks = 0, failures = 0, notReached = 0, louder = 0, midi = 0;
     double before = 0;

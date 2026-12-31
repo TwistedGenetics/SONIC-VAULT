@@ -42,8 +42,8 @@ inline constexpr ParameterRange resonanceRange { 0, 1 };
 inline constexpr ParameterRange shaperDbRange { -12, 12 };
 inline constexpr ParameterRange shaperSpeedRange { 0, 1 };
 
-/** THE switch for the transient shaper's controls. Off: Review 13, ruling 7 keeps them hidden while the 48 of 672 of SPEC-TRANSIENT-1, addendum 1, are not resolved.
-    An edit that has a shaper keeps it and is heard with it. Only tests set it; a source check looks (tests/streams/editor/tools/check_sound_doors.cmake). */
-inline bool shaperHasControls = false;
+/** THE switch for the transient shaper's controls. On since D-77 (Review 14, ruling 2; SHAPER-CRITERIA-2), for a diagnostic build: it is not a production approval.
+    To hide them again, write false here: an edit that has a shaper keeps it and is heard with it. Only tests set it elsewhere; a source check looks (tests/streams/editor/tools/check_sound_doors.cmake). */
+inline bool shaperHasControls = true;
 
 } // namespace sv::editor
