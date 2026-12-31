@@ -29,7 +29,7 @@ struct Error : std::runtime_error
     read-only, out of memory, a statement that does not fit the schema, and anything not known to be harmless. */
 bool belongsToOneRow (const std::exception& e);
 
-/** Compiled statements kept for reuse while a Batch is open (see Batch). */
+/** Compiled statements kept for reuse: while a Batch is open, or for the connection's life (Database::keepStatements). */
 struct StatementStore;
 
 class Database;
@@ -75,7 +75,7 @@ private:
     sqlite3* db = nullptr;
     Database* owner = nullptr;              // asked before a statement that writes begins (lookForSliceTables)
     sqlite3_stmt* stmt = nullptr;
-    std::shared_ptr<StatementStore> home;   // where the compiled statement goes back to; none outside a Batch
+    std::shared_ptr<StatementStore> home;   // where the compiled statement goes back to; none unless they are kept
     std::string key;                        // the text it is kept under there
 };
 
@@ -98,7 +98,7 @@ public:
     ~Database();
 
     void exec (std::string_view sql);
-    Statement prepare (std::string_view sql) { return Statement (db, sql, store, this); }
+    Statement prepare (std::string_view sql) { return Statement (db, sql, store ? store : kept, this); }
     std::int64_t lastInsertId() const;
     int changes() const;
     std::int64_t scalarInt (std::string_view sql, std::int64_t fallback = 0);
@@ -127,6 +127,11 @@ public:
         background connections checkpoint instead. */
     void setInteractive();
     bool isInteractive() const { return interactive; }
+    /** D-74 (SV-R26): from now on this connection keeps the statements it compiled, at most `most` different texts, and prepare()
+        gives a free one back for the same text. For a thread that writes many files in short transactions (the scanner): compiling
+        the same statements again for every file was most of the time it held the write lock. Unlike a Batch it changes nothing
+        else: a Transaction inside another is a savepoint of its own as before, and nothing is held back. */
+    void keepStatements (std::size_t most = 256);
 
 private:
     Database() = default;
@@ -141,6 +146,7 @@ private:
         first, and a rule that cannot be set stops the write. Costs one comparison on every other connection. */
     void lookForSliceTables();
     std::shared_ptr<StatementStore> store;   // only while a Batch is open
+    std::shared_ptr<StatementStore> kept;    // from keepStatements() to the end
     bool sliceGuardWaits = false;            // the file had no slice markers when guardSliceLinks() looked
     friend void guardSliceLinks (Database&);
     friend void unguardSliceLinks (Database&);

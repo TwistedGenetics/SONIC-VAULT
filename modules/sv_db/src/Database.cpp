@@ -29,6 +29,7 @@ struct StatementStore
     Database::RowWork later = nullptr;
     bool finishing = false;
     bool open = true;
+    std::size_t most = 0;                    // different texts kept; 0: all
     ~StatementStore() { close(); }
     void close() noexcept
     {
@@ -68,7 +69,11 @@ void Statement::release() noexcept
         home->used.erase (s);
         sqlite3_reset (s);                  // as finalising does: it no longer holds a snapshot or a lock
         sqlite3_clear_bindings (s);
-        try { home->free[key].push_back (s); return; } catch (...) {}
+        try
+        {
+            if (home->most == 0 || home->free.size() < home->most || home->free.count (key) != 0) { home->free[key].push_back (s); return; }
+        }
+        catch (...) {}
     }
     sqlite3_finalize (s);
 }
@@ -165,7 +170,17 @@ std::unique_ptr<Database> Database::openInMemory()
     return d;
 }
 
-Database::~Database() { if (db) sqlite3_close_v2 (db); }
+Database::~Database()
+{
+    if (kept) kept->close();                 // SQLite would keep the file open for them
+    if (db) sqlite3_close_v2 (db);
+}
+
+void Database::keepStatements (std::size_t most)
+{
+    if (! kept) kept = std::make_shared<StatementStore>();
+    kept->most = most;
+}
 
 bool Database::inTransaction() const { return db && sqlite3_get_autocommit (db) == 0; }
 

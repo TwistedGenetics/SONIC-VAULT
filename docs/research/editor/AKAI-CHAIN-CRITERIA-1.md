@@ -39,6 +39,11 @@ Every run gets a pitch of −12, −7, −5, −3, −1, 1, 2, 3, 5, 7 or 12 sem
 | **K4** | the two stages by hand | the renderer's own output, bit for bit, in every run and build |
 | **K5** | `/1` unchanged | no source line of `sv_dsp` or `sv_render` changed; 39 of 39 golden hashes equal |
 
+**Note on K5, added on 31 December 2026 (D-74). The row above is the text as committed before the first run and is not changed.**
+In D-73 the literal K5 was **not met**: its hashes are equal (39 of 39), but source lines of `sv_render` did change. Independent Review 13, ruling 1, gave a **narrow exception, for these lines only**: the two functions
+that name the renderer in a render key (`keyVersion`, `conversionKeyVersion`), their two uses, the constant `0.3.1` and the comments beside them (`4ada34c8`). No line that makes sound changed, and none in `sv_dsp`.
+So the result reads "literal gate not met, exception given", never "PASS". A later change of `sv_dsp` or `sv_render` is judged by the row as it stands.
+
 Reported: how many joins have a runner-up within 1e-12, and the size of every difference.
 
 ## 5. Limits known beforehand

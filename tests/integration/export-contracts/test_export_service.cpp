@@ -66,6 +66,7 @@ struct App
         refuses, as Windows does, to remove a folder that holds an open file). */
     std::shared_ptr<svtest::exp::Faults> faults = std::make_shared<svtest::exp::Faults>();
     fs::path out;
+    std::uint64_t cacheBudget = 2ull << 30;     // the render store's; a test that lowers it calls reopen()
 
     explicit App (const std::vector<SourceSpec>& sources = serviceSources()) : lib (LibraryOrigin::fresh, sources)
     {
@@ -83,6 +84,7 @@ struct App
         cfg.keptRoot = lib.tmp.path / "Rendered";
         cfg.indexDir = lib.tmp.path / "AppData";
         cfg.appVersion = "integration-test";
+        cfg.cacheBudgetBytes = cacheBudget;
         cfg.makeFs = [faults = faults]
         {
             auto f = *faults;
@@ -3173,4 +3175,200 @@ TEST_CASE ("integration, ADR-0045: renders of the older renderer stay, are told 
     CHECK (recipeRows() == recipesBefore);
     for (const auto& item : items) CHECK (recipeOf (item).engine.renderVersion == "0.3.0");
     CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+}
+
+// Review 13, ruling 2 (D-74): the disposable part of the render store may drop what was used longest ago, older renders included. Nothing else
+// may go with it, and what is asked for again is made from its own source and recipe, or said to be unavailable: never another key's file.
+TEST_CASE ("integration, Review 13 ruling 2: dropping the least recently used renders touches no original, recipe, version, project sound, kept file or export; "
+           "a dropped render is made again to the same bytes", "[integration][export][app][cache][eviction]")
+{
+    App app (clickSources());
+    sv::editor::RecipeStore recipes (*app.lib.db);
+    const auto up = app.addVirtual (clicks, "Up", [] (rc::Recipe& r) { r.pitch.transposeSemitones = 7; });
+    const auto quiet = app.addVirtual (clicks, "Quiet", [] (rc::Recipe& r) { r.level.gainDb = -6; });
+    const auto project = app.addVirtual (clicks, "In the project", [] (rc::Recipe& r) { r.pitch.transposeSemitones = -3; });
+    // An edit with an older version behind it: both must stay, and both must still give their own sound.
+    const auto changed = app.addVirtual (clicks, "Changed", [] (rc::Recipe& r) { r.level.gainDb = -3; });
+    auto firstVersion = recipes.versions (changed.id);
+    REQUIRE (firstVersion.ok());
+    auto older = recipes.recipe (firstVersion->front().recipeId);
+    REQUIRE (older.ok());
+    auto newer = *older;
+    newer.pitch.transposeSemitones = 2;
+    REQUIRE (recipes.save (changed.id, newer, "up 2").ok());
+
+    // A pack project that keeps the preview of one edit.
+    sv::virt::Organiser organiser (*app.lib.db);
+    sv::virt::NewNode pack;
+    pack.kind = ex::NodeKind::packProject;
+    pack.name = "Kept Pack";
+    auto root = organiser.create (pack);
+    REQUIRE (root.ok());
+    REQUIRE (organiser.addItems (*root, { project }).ok());
+    ex::ExportScope scope;
+    scope.kind = ex::ExportScope::Kind::node;
+    scope.node = *root;
+    ex::ExportOptions o;
+    o.destination = app.out;
+    auto prepared = app.service->prepare (scope, o);
+    REQUIRE (prepared.ok());
+    c::CancelToken cancel;
+    auto pinned = app.service->preview (*prepared, 0, prepared->packProjectUuid, cancel);
+    REQUIRE (pinned.ok());
+    REQUIRE (pinned->preview.cacheEntry.has_value());
+
+    // First exports, a ZIP among them; a kept render (a file somebody dragged out); and an older renderer's file for the repitched edit.
+    std::map<std::string, std::string> first;
+    const std::vector<std::pair<std::string, ex::ItemRef>> edits = { { "Up", up }, { "Quiet", quiet }, { "Changed", changed } };
+    for (const auto& [name, item] : edits) first[name] = fileBytes (exportOne (app, item, name, 0, "Before " + name));
+    {
+        ex::ExportScope one;
+        one.items = { quiet };
+        one.label = "Zipped";
+        ex::ExportOptions z;
+        z.destination = app.out;
+        z.kind = ex::TargetKind::zip;
+        auto p = app.service->prepare (one, z);
+        REQUIRE (p.ok());
+        REQUIRE (p->canExport());
+        REQUIRE (app.exportOnWorker (*p, cancel).report.state == ex::JobState::completed);
+    }
+    auto keyOf = [&] (const std::string& name)
+    {
+        for (const auto& e : app.service->renderStore().indexed())
+        {
+            if (! e.subject || e.entry.area != c::CacheArea::cache) continue;
+            for (const auto& [n, item] : edits) if (n == name && *e.subject == item) return e.entry.key;
+        }
+        FAIL ("no render of " << name);
+        return c::RenderKey {};
+    };
+    const auto upKey = keyOf ("Up");
+    REQUIRE (upKey.rendererVersion == "0.3.1");
+    auto oldKey = upKey;
+    oldKey.rendererVersion = "0.3.0";
+    const c::PinOwner drag { c::PinOwner::Kind::exportJob, "a drag" };
+    const auto stranger = [&] (const fs::path& dir) -> sv::Result<c::RenderResult>          // what the older renderer made: other bytes
+    {
+        c::RenderResult r;
+        r.key = oldKey;
+        r.file = dir / (c::renderKeyDigest (oldKey) + ".wav");
+        auto bytes = first.at ("Up");
+        bytes[44 + 2 * 1000] = (char) (bytes[44 + 2 * 1000] ^ 1);
+        std::ofstream (r.file, std::ios::binary) << bytes;
+        r.outputSha256 = sv::sha256Hex (bytes);
+        return r;
+    };
+    for (const auto area : { c::CacheArea::cache, c::CacheArea::kept }) REQUIRE (app.service->renderStore().acquire (oldKey, area, drag, stranger).ok());
+    app.service->renderStore().releaseOwner (drag);
+
+    const auto userData = [&]
+    {
+        std::string all;
+        for (const auto* q : { "SELECT id, hex(hash), schema_version, render_version, json, created_at FROM recipes ORDER BY id",
+                               "SELECT id, uuid, name, source_sample_id, recipe_id, trashed_at FROM virtual_samples ORDER BY id",
+                               "SELECT virtual_id, seq, recipe_id, saved_at, note, '' FROM virtual_recipe_history ORDER BY virtual_id, seq",
+                               "SELECT id, rel_path, hex(audio_hash), hex(content_hash), status, mtime_ns FROM sample_files ORDER BY id" })
+        {
+            auto st = app.lib.db->prepare (q);
+            while (st.step()) for (int k = 0; k < 6; ++k) all += st.text (k) + "|";
+            all += "\n";
+        }
+        return all;
+    };
+    const auto dataBefore = userData();
+    const auto exportsBefore = hashTree (app.out), keptBefore = hashTree (app.lib.tmp.path / "Rendered");
+    const auto pinnedBytes = fileBytes (pinned->preview.file);
+    REQUIRE (keptBefore.size() == 1);
+
+    // The next start has room for next to nothing: everything that nobody holds goes, the older render included.
+    app.cacheBudget = 1;
+    app.reopen();
+    CHECK (app.service->renderStore().stats().cacheEntries == app.service->renderStore().stats().pinnedEntries);
+    CHECK_FALSE (app.service->renderStore().find (upKey).has_value());
+    const auto untouched = [&]
+    {
+        CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+        CHECK (userData() == dataBefore);
+        CHECK (hashTree (app.lib.tmp.path / "Rendered") == keptBefore);
+        CHECK (fileBytes (pinned->preview.file) == pinnedBytes);
+        const auto now = hashTree (app.out);
+        for (const auto& [name, hash] : exportsBefore) { INFO (name); REQUIRE (now.count (name) == 1); CHECK (now.at (name) == hash); }
+    };
+    untouched();
+
+    // Asked for again: made again, to the same bytes, by the same key; the older renderer's kept file is there and is not used for it.
+    CHECK (app.service->renderStore().otherVersions (upKey).size() == 1);
+    for (const auto& [name, item] : edits)
+    {
+        INFO (name);
+        int renders = 0;
+        CHECK (fileBytes (exportOne (app, item, name, 0, "After " + name, &renders)) == first.at (name));
+        CHECK (renders == 1);
+    }
+    untouched();
+
+    // The older version of an edit is a recipe, not a render: it opens and renders as before.
+    REQUIRE (recipes.versions (changed.id)->size() == 2);
+    auto again = recipes.recipe (firstVersion->front().recipeId);
+    REQUIRE (again.ok());
+    CHECK (rc::recipeHash (*again) == rc::recipeHash (*older));
+    const auto fromOld = app.addVirtual (clicks, "From the older version", [&] (rc::Recipe& r) { r = *again; });
+    CHECK (fileBytes (exportOne (app, fromOld, "From the older version", 0, "Older")) == fileBytes (exportOne (app, app.addVirtual (clicks, "Same by hand", [] (rc::Recipe& r) { r.level.gainDb = -3; }), "Same by hand", 0, "By hand")));
+}
+
+TEST_CASE ("integration, Review 13 ruling 2: a render that is gone and cannot be made again is said to be unavailable; no other key's file stands in for it",
+           "[integration][export][app][cache][eviction]")
+{
+    App app (clickSources());
+    const auto up = app.addVirtual (clicks, "Up", [] (rc::Recipe& r) { r.pitch.transposeSemitones = 7; });
+    const auto first = fileBytes (exportOne (app, up, "Up", 0, "First"));
+    auto& store = app.service->renderStore();
+    REQUIRE (store.indexed().size() == 1);
+    const auto key = store.indexed().front().entry.key;
+    auto oldKey = key;
+    oldKey.rendererVersion = "0.3.0";
+    const c::PinOwner me { c::PinOwner::Kind::exportJob, "an older app" };
+    REQUIRE (store.acquire (oldKey, c::CacheArea::kept, me, [&] (const fs::path& dir) -> sv::Result<c::RenderResult>
+    {
+        c::RenderResult r;
+        r.key = oldKey;
+        r.file = dir / (c::renderKeyDigest (oldKey) + ".wav");
+        std::ofstream (r.file, std::ios::binary) << first;
+        r.outputSha256 = sv::sha256Hex (first);
+        return r;
+    }).ok());
+
+    // The file goes while the app runs (somebody empties the cache folder): the next export makes it again, by the same key.
+    fs::remove (store.find (key)->file);
+    int renders = 0;
+    CHECK (fileBytes (exportOne (app, up, "Up", 0, "Second", &renders)) == first);
+    CHECK (renders == 1);
+
+    // The source is gone as well: no sound, and the reason. The older render of the same recipe is still there and is not taken.
+    ex::ExportScope scope;
+    scope.items = { up };
+    scope.label = "No source";
+    ex::ExportOptions o;
+    o.destination = app.out;
+    auto prepared = app.service->prepare (scope, o);
+    REQUIRE (prepared.ok());
+    REQUIRE (prepared->canExport());
+    store.clearCacheArea();
+    const auto file = app.lib.root / sv::utf8ToPath (clicks), away = app.lib.tmp.path / "away.wav";
+    fs::rename (file, away);
+    c::CancelToken cancel;
+    ex::ExportProgress progress;
+    const auto run = app.service->run (*prepared, cancel, progress);
+    CHECK ((! run.ok() || run->report.state != ex::JobState::completed));
+    CHECK_FALSE (app.service->preview (*prepared, 0, ex::ExportService::sessionPreviewOwner(), cancel).ok());
+    CHECK_FALSE (fs::exists (app.out / "No source"));
+    auto next = app.service->prepare (scope, o);
+    REQUIRE (next.ok());
+    CHECK_FALSE (next->canExport());
+    CHECK (store.otherVersions (key).size() == 1);
+    CHECK_FALSE (store.find (key).has_value());
+    fs::rename (away, file);
+    CHECK (fileBytes (exportOne (app, up, "Up", 0, "Third", &renders)) == first);
+    CHECK (renders == 1);
 }

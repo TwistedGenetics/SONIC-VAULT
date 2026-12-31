@@ -579,3 +579,46 @@ TEST_CASE ("render cache: folders must be separate and outside libraries", "[exp
     CHECK (RenderCache::open (c).error().code == errc::insideLibrary);
     d.checkUntouched();
 }
+
+TEST_CASE ("render cache: a file taken away while the app runs is made again by its own key; a pack project keeps its pin (Review 13, ruling 2)", "[export][cache][eviction]")
+{
+    Dirs d;
+    auto cache = d.open (d.config());
+    std::atomic<int> calls { 0 };
+    for (const auto area : { CacheArea::cache, CacheArea::kept })
+    {
+        const auto key = keyN (area == CacheArea::cache ? 1 : 2);
+        const auto was = cache->acquire (key, area, pack, writer (key, 500, &calls));
+        REQUIRE (was.ok());
+        fs::remove (was->file);
+        CHECK_FALSE (cache->find (key).has_value());                              // never a name without a file
+        const int before = calls;
+        const auto now = cache->acquire (key, area, job1, writer (key, 500, &calls));
+        REQUIRE (now.ok());
+        CHECK (calls == before + 1);
+        CHECK (now->area == area);
+        CHECK (fs::file_size (now->file) == 500);
+        CHECK (now->outputSha256 == was->outputSha256);
+        CHECK (sv::sha256Hex (contentFor (key, 500)) == was->outputSha256);
+        CHECK (now->pins == std::vector<PinOwner> { job1, pack });
+    }
+    // Gone, and it cannot be made again: the reason, no entry, and a second try may succeed.
+    const auto key = keyN (3);
+    const auto was = cache->acquire (key, CacheArea::cache, job1, writer (key, 500));
+    REQUIRE (was.ok());
+    fs::remove (was->file);
+    const auto no = cache->acquire (key, CacheArea::cache, job1, [] (const fs::path&) -> Result<RenderResult> { return sv::Error { "source_missing", "the source is gone" }; });
+    REQUIRE_FALSE (no.ok());
+    CHECK (no.error().code == "source_missing");
+    CHECK_FALSE (cache->find (key).has_value());
+    CHECK (cache->acquire (key, CacheArea::cache, job1, writer (key, 500)).ok());
+    // A kept copy asked for when the disposable file is gone: made, not copied from nothing.
+    const auto k4 = keyN (4);
+    fs::remove (cache->acquire (k4, CacheArea::cache, job1, writer (k4, 500))->file);
+    CHECK (cache->acquire (k4, CacheArea::kept, job1, writer (k4, 500)).ok());
+    // The whole cache folder emptied by hand.
+    fs::remove_all (d.cache);
+    CHECK (cache->acquire (key, CacheArea::cache, job1, writer (key, 500)).ok());
+    CHECK (cache->acquire (keyN (5), CacheArea::cache, job1, writer (keyN (5), 500)).ok());
+    d.checkUntouched();
+}
