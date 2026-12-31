@@ -20,6 +20,7 @@
 // planned (rule 2); hardware compatibility is never claimed: every device profile export and every MPC
 // program carries an `hardware-compatibility-unverified` warning in the plan, the manifest and the report.
 #include "sv/export/CacheMirror.h"
+#include "sv/export/DatabaseCatalogue.h"
 #include "sv/export/Exporter.h"
 #include "sv/export/Kit.h"
 #include "sv/export/PackBuilder.h"
@@ -58,6 +59,9 @@ struct ExportScope
     std::string relPath;                 // libraryFolder: '/'-separated, relative to the library; empty: all of it
     std::string label;                   // the pack's default name ("Selection", the node's or the folder's name)
     KitSpec kit;                         // kit: pads, layers and the program format (F-20); the kit's name is the pack's
+    std::vector<ExtraFile> alongside;    // kit: further files written with it, their content fixed now (a break's MIDI file; D-74)
+    std::map<std::int64_t, UnsavedItem> unsaved;   // edited sounds that are not in the library, by the negative ids the kit uses for them (D-74)
+    bool neverReplace = false;           // what is already at the target is refused, also with a replace confirmation (Break Out)
 };
 
 /** A device or format profile shipped with the app (schema/export-profiles, embedded). */

@@ -11,10 +11,21 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <memory>
+#include <string>
 
 namespace sv::db { class Database; }
+namespace sv::recipe { struct Recipe; }
 
 namespace sv::exp {
+
+/** An edited sound that is not in the library: an original, a name and a recipe. Exported like a virtual sample; nothing is added to the library. */
+struct UnsavedItem
+{
+    std::int64_t sampleId = 0;
+    std::string name;
+    std::shared_ptr<const recipe::Recipe> recipe;
+};
 
 class DatabaseCatalogue final : public ItemCatalogue
 {
@@ -23,6 +34,8 @@ public:
      *  was moved or a volume connected). */
     explicit DatabaseCatalogue (db::Database&);
     void refreshLibraries();
+    /** Virtual items this catalogue also knows, by their (negative) ids. */
+    void setUnsaved (std::map<std::int64_t, UnsavedItem> items) { unsaved_ = std::move (items); }
 
     /** An original: its file in its library, its hashes as the scanner stored them (C1 hash texts), its
      *  format and whether it is online. A virtual sample: its source's description with the virtual
@@ -31,7 +44,10 @@ public:
 
 private:
     Result<ItemInfo> original (std::int64_t sampleId, const ItemRef& as) const;
+    /** The source's description made the edited sound's. */
+    Result<ItemInfo> edited (const ItemRef&, std::int64_t sourceId, const std::string& name, const std::string& recipeHash, const recipe::Recipe*) const;
     db::Database& db_;
+    std::map<std::int64_t, UnsavedItem> unsaved_;
     std::map<std::int64_t, std::filesystem::path> roots_;
 };
 

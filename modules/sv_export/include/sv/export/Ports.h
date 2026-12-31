@@ -62,6 +62,9 @@ struct ItemInfo
     std::int64_t frames = 0;
     std::uint64_t bytes = 0;              // source file size
     bool online = true;
+    /** An edited sound that is not in the library (a break's slices on their way out, D-74): the original it is made from. ref.id is then
+        negative, means nothing outside this export, and is never written to the database. */
+    std::optional<std::int64_t> unsavedOf;
     std::optional<SourceMeasurements> measured;   // originals the catalogue has measured; never for virtual samples
 };
 

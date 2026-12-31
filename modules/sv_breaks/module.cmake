@@ -1,6 +1,6 @@
 # sv_breaks (stream C, D-73): the break workflow without interface: tempo from bars, grid, target tempo,
 # Break Out (kit and MIDI). Specification: docs/research/editor/BREAK-WORKFLOW-SPEC.md. No JUCE, no tempo detector.
-# Not linked into the app. Paths are absolute, so the file can be included from any folder.
+# Paths are absolute, so the file can be included from any folder.
 if(NOT TARGET sv_breaks)
   add_library(sv_breaks STATIC
     "${CMAKE_CURRENT_LIST_DIR}/src/Exact.cpp"
@@ -21,4 +21,10 @@ if(NOT TARGET sv_breaks)
   add_library(sv_breaks_out STATIC "${CMAKE_CURRENT_LIST_DIR}/src/BreakOut.cpp")
   target_link_libraries(sv_breaks_out PUBLIC sv_breaks sv_export sv_recipe sv_render PRIVATE sv_build_flags)
   set_target_properties(sv_breaks_out PROPERTIES FOLDER modules)
+
+  # Break Out through the app's export service (D-74), and the Break view's state without drawing.
+  add_library(sv_breaks_app STATIC "${CMAKE_CURRENT_LIST_DIR}/src/BreakOutService.cpp" "${CMAKE_CURRENT_LIST_DIR}/src/BreakView.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/src/BreakOutQuestion.cpp")
+  target_link_libraries(sv_breaks_app PUBLIC sv_breaks_out sv_breaks_editor sv_export_app PRIVATE sv_db sv_build_flags)
+  set_target_properties(sv_breaks_app PROPERTIES FOLDER modules)
 endif()

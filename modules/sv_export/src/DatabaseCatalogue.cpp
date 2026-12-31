@@ -35,6 +35,13 @@ Result<ItemInfo> DatabaseCatalogue::describe (const ItemRef& ref) const
     try
     {
         if (ref.kind == ItemRef::Kind::sample) return original (ref.id, ref);
+        if (const auto u = unsaved_.find (ref.id); u != unsaved_.end())
+        {
+            if (! u->second.recipe) return fail (errc::recipeUnavailable, "\"" + u->second.name + "\" has no recipe");
+            auto info = edited (ref, u->second.sampleId, u->second.name, recipe::recipeHash (*u->second.recipe), u->second.recipe.get());
+            if (info) info->unsavedOf = u->second.sampleId;
+            return info;
+        }
         auto st = db_.prepare ("SELECT v.source_sample_id, v.name, lower(hex(r.hash)), r.json FROM virtual_samples v"
                                " JOIN recipes r ON r.id = v.recipe_id WHERE v.id = ?1");
         st.bind (1, ref.id);
@@ -43,28 +50,33 @@ Result<ItemInfo> DatabaseCatalogue::describe (const ItemRef& ref) const
         const auto name = st.text (1);
         const auto recipeHash = st.text (2);
         const auto recipe = recipe::parse (st.text (3));
-        auto info = original (sourceId, ref);
-        if (! info) return info.error();
-        info->name = name;
-        info->recipeHash = recipeHash;
-        // The source's tempo, key, type and Phase 1 measurements describe the source's audio, not the render's (a
-        // recipe can repitch, trim or reverse it): a virtual sample carries none of them. Its root note is the one its
-        // file states, from the function that writes it there, so that file, program and name agree (D-59, ADR-0037).
-        info->rootMidi.reset();
-        if (const auto root = library::establishedRootNote (db_, sourceId)) info->sourceRoot = root->midi;
-        if (recipe.ok())
-            if (const auto stated = render::recipeMetadata (*recipe.recipe, info->sourceRoot).rootMidi)
-            {
-                info->rootMidi = (int) *stated;
-                info->rootBeforeRepitch = (int) *stated - (int) recipe.recipe->pitch.transposeSemitones;
-            }
-        info->tempo.reset();
-        info->key.reset();
-        info->type.reset();
-        info->measured.reset();
-        return info;
+        return edited (ref, sourceId, name, recipeHash, recipe.ok() ? &*recipe.recipe : nullptr);
     }
     catch (const db::Error& e) { return fail (errc::ioError, std::string ("library database: ") + e.what()); }
+}
+
+Result<ItemInfo> DatabaseCatalogue::edited (const ItemRef& ref, std::int64_t sourceId, const std::string& name, const std::string& recipeHash, const recipe::Recipe* r) const
+{
+    auto info = original (sourceId, ref);
+    if (! info) return info.error();
+    info->name = name;
+    info->recipeHash = recipeHash;
+    // The source's tempo, key, type and Phase 1 measurements describe the source's audio, not the render's (a
+    // recipe can repitch, trim or reverse it): a virtual sample carries none of them. Its root note is the one its
+    // file states, from the function that writes it there, so that file, program and name agree (D-59, ADR-0037).
+    info->rootMidi.reset();
+    if (const auto root = library::establishedRootNote (db_, sourceId)) info->sourceRoot = root->midi;
+    if (r != nullptr)
+        if (const auto stated = render::recipeMetadata (*r, info->sourceRoot).rootMidi)
+        {
+            info->rootMidi = (int) *stated;
+            info->rootBeforeRepitch = (int) *stated - (int) r->pitch.transposeSemitones;
+        }
+    info->tempo.reset();
+    info->key.reset();
+    info->type.reset();
+    info->measured.reset();
+    return info;
 }
 
 Result<ItemInfo> DatabaseCatalogue::original (std::int64_t sampleId, const ItemRef& as) const
