@@ -62,7 +62,7 @@ def table(folder):
 
 
 def check(folder, need_marks=True):
-    problems, good, seen = [], [], set()
+    problems, good, seen, one = [], [], set(), 0
     for r in table(folder):
         i, bad = r["id"].strip(), []
         if not re.fullmatch(r"R\d\d", i) or i in seen: problems.append(f"{i or '?'}: an id is R01, R02 ..., each once"); continue
@@ -78,8 +78,9 @@ def check(folder, need_marks=True):
         if str(rate) != r["rate"].strip(): bad.append(f"the file has {rate} Hz")
         bars = float(r["bars"]) if re.fullmatch(r"\d+(\.\d+)?", r["bars"].strip()) else 0
         bpm = 240 * bars / seconds
-        if not 2 <= bars <= 8: bad.append("2 to 8 bars are wanted")
+        if not (1 <= bars <= 8 and bars == int(bars)): bad.append("1 to 8 whole bars are wanted")
         if not 95 <= bpm <= 190: bad.append(f"{bpm:.1f} BPM by its bars: are the bars right, and is the file cut to them?")
+        one += bars == 1
         hits = []
         if (folder / f"{i}.txt").is_file():
             hits = marks(folder / f"{i}.txt")
@@ -91,6 +92,7 @@ def check(folder, need_marks=True):
         elif need_marks: bad.append(f"no {i}.txt")
         problems += [f"{i}: {b}" for b in bad]
         if not bad: good.append({"id": i, "wav": wav, "marks": folder / f"{i}.txt", "hits": hits, "rate": rate, "sha": sha(wav), "bpm": bpm, "unsure": sum(u > UNSURE for _, u in hits)})
+    if one: print(f"{one} of the breaks have one bar: few hits each, so one onset more or less weighs a lot, and the loop's end is not judged (protocol, section 7)")
     if len({g["sha"] for g in good}) != len(good): problems.append("the same sound is there twice")
     return good, problems
 
@@ -198,9 +200,16 @@ def selftest(tool, work):
     out = work / "real-selftest-out"
     for old in work.glob("real-selftest-out*"): old.unlink()
     refuses("freeze first", lambda: run(tool, folder, "development", out))
-    for column, value in ((5, "yes"), (6, "unknown"), (4, 12345), (3, 7), (1, "missing.wav"), (0, "R02"), (2, "")):
+    for column, value in ((5, "yes"), (6, "unknown"), (4, 12345), (3, 7), (3, 0), (3, 1.5), (1, "missing.wav"), (0, "R02"), (2, "")):
         table_of([[*rows[0][:column], value, *rows[0][column + 1:]], *rows[1:]])
         assert check(folder)[1], (column, value)
+    rate, x = wavfile.read(folder / rows[0][1])                            # one bar is accepted, with a hit that starts 4 ms into the file
+    keep, marked = (folder / rows[0][1]).read_bytes(), (folder / "R01.txt").read_text()
+    wavfile.write(folder / rows[0][1], rate, x[round(0.046 * rate):round(0.046 * rate) + round(240 / 150 * rate)])
+    (folder / "R01.txt").write_text("0.004\n0.4\n0.8\n")
+    table_of([[*rows[0][:3], 1, *rows[0][4:]], *rows[1:]])
+    assert not check(folder)[1], check(folder)[1]
+    (folder / rows[0][1]).write_bytes(keep); (folder / "R01.txt").write_text(marked)
     table_of(rows)
     refuses("Git repository", lambda: private(HERE))
     refuses("Git repository", lambda: run(tool, folder, "development", HERE / "x"))

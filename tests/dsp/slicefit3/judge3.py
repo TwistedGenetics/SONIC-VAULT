@@ -29,6 +29,18 @@ def render(tool, work, version, x, starts, ratio, rate):
     return render2(tool, work, 2, "gap", ratio, rate, x, starts) if version == 2 else slicefit3.render(x, starts, ratio, rate)
 
 
+def cuts(hits, rate, kind):
+    """The markers of the slices: the file's start and every hit. Of a real break, a hit in the first 25 ms makes no cut (REAL-BREAKS-PROTOCOL.md, section 2)."""
+    return [0] + [h for h in hits if h > 0 and (kind != "real" or 1000 * h >= 25 * rate)]
+
+
+def lies(hits, starts, frames, ratio):
+    """The output places of the hits: that of its slice, and what lies before it in that slice. The same as rhe (hit x ratio) where the hit is a marker."""
+    o = slicefit3.places(starts, frames, ratio)
+    i = np.searchsorted(starts, hits, "right") - 1
+    return [int(o[k] + h - starts[k]) for h, k in zip(hits, i)]
+
+
 def one(tool, work, version, b, starts, ratio, at):
     """Everything about one break at one ratio. at: output places of the hits."""
     x, rate, hits = b["x"], b["rate"], b["hits"]
@@ -49,8 +61,8 @@ def one(tool, work, version, b, starts, ratio, at):
     shift = [1000 * ((found[k] - at[a] / rate) - (b["found"][b["before"][a]] - hits[a] / rate)) for a, k in now.items() if a in b["before"]]
     tails, g4, first = [], [], []
     if ratio > 1:
-        for a, e in zip(hits, hits[1:] + [frames]):                    # as judge.py
-            p, whole = round(a * ratio), x[:, a:e]
+        for a, e, p in zip(hits, hits[1:] + [frames], at):             # as judge.py
+            whole = x[:, a:e]
             tails.append(10 * np.log10(((whole * whole).sum() + 1e-9) / ((y[:, p:p + e - a] ** 2).sum() + 1e-9)))
         for i in range(1, len(starts)):
             m, d = s[i] - s[i - 1], o[i] - o[i - 1]
@@ -85,7 +97,7 @@ def main() -> int:
         digest = hashlib.sha256()
         for b in breaks:
             digest.update(np.ascontiguousarray(b["x"], "<f8").tobytes())
-            b["mono"], b["starts"] = b["x"].mean(0), [0] + [h for h in b["hits"] if h > 0]
+            b["mono"], b["starts"] = b["x"].mean(0), cuts(b["hits"], b["rate"], kind)
             b["found"] = detect(b["mono"], b["rate"])
             pairs, b["base"] = left_over(b["hits"], b["found"], b["rate"])
             b["before"] = dict(pairs)
@@ -97,7 +109,7 @@ def main() -> int:
             for version in (2, 3):
                 every = []
                 for i, b in enumerate(breaks):
-                    at = [round(float(h) * ratio) for h in b["hits"]]
+                    at = lies(b["hits"], b["starts"], b["x"].shape[1], ratio)
                     r = one(tool, work, version, b, b["starts"], ratio, at)
                     every.append(r)
                     H, frames = len(b["hits"]), b["x"].shape[1]

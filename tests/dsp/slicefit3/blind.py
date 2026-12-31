@@ -21,6 +21,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "slicefit2"))
 import judge
+import judge3
 import slicefit3
 from attenuation import render as render2
 
@@ -66,7 +67,7 @@ def make(tool, out, seed, kind="natural", folder=None):
     for n, k in enumerate(rng.permutation(len(trials)), 1):
         i, ratio, what = trials[k]
         b = breaks[i]
-        x, rate, starts = b["x"], b["rate"], [0] + [h for h in b["hits"] if h > 0]
+        x, rate, starts = b["x"], b["rate"], judge3.cuts(b["hits"], b["rate"], kind)
         order = [METHODS[j] for j in rng.permutation(3)] if what != "all the same" else ["v3"] * 3
         write(out / f"{n:02d}-reference.wav", x, rate)
         for letter, m in zip(LETTERS, order):
