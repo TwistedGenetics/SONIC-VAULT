@@ -1,0 +1,6 @@
+ok  cross-fade 5 ms, the right one: no objection
+ok  a click 0.7 ms before the marker: T2 T7
+ok  one quiet frame at a hard cut: T2 T3 T4
+ok  the attack faded in: T3 T4 T5
+ok  a swell: T2 T7
+ok  everything 40 frames late: T2 T3 T4 T5 T7

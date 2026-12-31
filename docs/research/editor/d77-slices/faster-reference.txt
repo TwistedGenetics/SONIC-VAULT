@@ -1,0 +1,1 @@
+seed 977500: 200 renders, largest difference between the two versions 0.0e+00 (limit 1e-12): PASS; first 10 ms bit for bit, never louder than the source, finite, identity: PASS
