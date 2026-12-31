@@ -118,6 +118,12 @@ add_test(NAME "editor: akai chain, linked as the app is: Repitch in front of Rev
          COMMAND sv_akai_app_link "${CMAKE_CURRENT_LIST_DIR}/editor/data")
 set_tests_properties("editor: akai chain, linked as the app is: Repitch in front of Revised gives the 72 recorded values" PROPERTIES LABELS "editor;akai;golden;print-on-pass")
 
+if(UNIX)   # the step that asks the packaged app on a Mac (tools/ci/check_akai_chain.sh): it must fail for every wrong or missing answer
+  add_test(NAME "editor: akai chain: the check of the packaged app passes the right answer and fails 10 wrong ones"
+           COMMAND "${CMAKE_CURRENT_LIST_DIR}/editor/tools/check_akai_chain_selftest.sh" $<TARGET_FILE:sv_akai_app_link> "${CMAKE_CURRENT_LIST_DIR}/editor/data" "${CMAKE_CURRENT_BINARY_DIR}/akai-chain-selftest")
+  set_tests_properties("editor: akai chain: the check of the packaged app passes the right answer and fails 10 wrong ones" PROPERTIES LABELS "editor;akai")
+endif()
+
 # The editor's GUI component gallery and checks (D-34): only where JUCE is built (SV_BUILD_APP=ON).
 # sv_editor_gui_gallery renders each shared component at the size and with the data of the approved
 # mockups (1x and 2x) for the side-by-side comparisons, and runs the components' functional checks.

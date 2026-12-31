@@ -233,6 +233,11 @@ jobs:
       - name: Packaged app taken out of the final DMG is this commit and opens existing libraries (schemas 2 to 7 and current)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: tools/package/check_packaged_app.sh build/macos-arm64/dist/*.dmg
+      - name: Repitch in front of Classic Akai in the packaged app on Apple Silicon (SV-ENG-053; 72 values, no fused arithmetic; any difference fails)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          OBJDUMP="$(xcrun -f llvm-objdump 2> /dev/null || xcrun -f objdump)" \
+            tools/ci/check_akai_chain.sh "$(ls build/macos-arm64/dist/*.dmg)" tests/streams/editor/data build/macos-arm64/akai-chain build/macos-arm64/tests/sv_akai_app_link
       - name: DMG checksum (SHA-256) beside the DMG and in the job summary (D-51 beta delivery)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
@@ -282,6 +287,7 @@ jobs:
             build/macos-arm64/screenshots/**
             build/macos-arm64/benchmarks/*.json
             build/macos-arm64/evidence/*
+            build/macos-arm64/akai-chain/*
           if-no-files-found: ignore
 
   macos-tsan:
