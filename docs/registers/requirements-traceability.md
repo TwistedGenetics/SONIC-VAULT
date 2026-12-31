@@ -153,7 +153,7 @@ Owner decisions D-09 to D-20 and confirmations C-01 to C-03. Feature details are
 | R-SV07 | Sample packs identified from context, uncertain ones kept as suggestions | 2 | Pack-layout fixtures | Planned |
 | R-SV08 | Resizable and collapsible panels, saved layouts, density | 1, 2 | See R-11.6 | Partial |
 | R-SV09 | Drag-and-drop tested in real DAWs, copy versus reference recorded | 1 (owner, originals), 3a, 6 | Testing guide matrix | Planned |
-| R-SV10 | Scan, CPU, memory, UI, search and audition measured on the reference Mac | 1 | Health and engineering report from the owner's Mac | Partial (instrumented, not measured) |
+| R-SV10 | Scan, CPU, memory, UI, search and audition measured on the reference Mac | 1 | Health and engineering report from the owner's Mac | Partial (measured on 1 December 2026: AR A-01 to A-05; not repeated since with database 14) |
 | R-SV11 | No non-destructive operation changes source content, times or extended attributes | 1 → | INV-01 with extended attributes and audition | Partial (extends each phase) |
 | R-SV12 | Loudness convention documented and recorded; short sounds report unavailable | 1 | `[scan]` test; engineering issue register; inspector rows (D-23) | Implemented |
 | R-SV13 | Complete tracks and DJ mixes are not classified as instrument samples; library purpose; music left out of sample searches; the user's type wins; content type per Q3; upgraded libraries lose outdated classifications | 1 | `[content]` and `[upgrade]` tests from a database made by `85407a4`; reproduction tools | Implemented; passed for owner acceptance (`c7b7b5f7`); independent review outstanding |

@@ -6,7 +6,7 @@
 | Phase | Built | Accepted by the owner | What is left |
 |---|---|---|---|
 | 1 Library | all of it | search, tags, duplicates, Finder folders (23 and 24 December) | formal closing: evidence to ChatGPT, then the owner |
-| 2 Groups, virtual samples | Groups, dividers, folders, edited samples, ZIP and folder export, undo in a session, workspace | Groups, icons, nesting, moving, copying, export | relinking a missing file by hand, safe mode, snapshots, command palette, quick-tag keys, source and licence notes |
+| 2 Groups, virtual samples | Groups, dividers, folders, edited samples, ZIP and folder export, undo in a session, workspace (without saved layouts, density and movable columns) | Groups, icons, nesting, moving, copying, export | relinking a missing file by hand, safe mode, snapshots, command palette, quick-tag keys, source and licence notes |
 | 3a Editor | waveform editing, repitch, equaliser, width, keyboard, MIDI, renderer, drag-out | editing, MIDI, width | filter (in work now), compressor, saturation, transparent stretch (package E, research), project tempo in the whole app |
 | 3b Character and breaks | Classic Akai, three of five vintage styles, slicing | slices | **in work now:** Break view, Break Out, Akai listening, slices to tempo, shaper. Later: drum classes, REX2, lineage view, two vintage styles |
 | 4 Analysis by learned models | names, folders and measured features | categories | a model chosen by evidence, a labelled reference set (about 500 samples), rapid review, personal learning |

@@ -28,7 +28,7 @@ Legend:
 
 | Area | Function | State | Evidence or reason |
 |---|---|---|---|
-| Library (Phase 1) | Libraries, scanning, measurements, browser, search, audition, inspector, health, backup, settings | Works | Phase 1 acceptance; integration runs 6–17 |
+| Library (Phase 1) | Libraries, scanning, measurements, browser, search, audition, inspector, health, backup, settings | Works | Phase 1 evidence (parts accepted by the owner, not the phase as a whole: [closure paper](phase-1-closure/PHASE-1-CLOSURE.md)); integration runs 6–17 |
 | Library | Database integrity: SQLite 3.55.0 (KI-73 WAL-reset fix) | Works; acceptance pending | ADR-0029; `SQLITE-3.55.0-ACCEPTANCE.md`; run 16 onwards (Q3) |
 | Library | Migrations 9–14, each byte-identical to its proposal, tested from every released schema | Works | Migration register; A-12 whole-chain test |
 | Library | Audio-hash successions recorded by the scanner (for D-46) | Works (no UI; Q55) | ADR-0033; A-beta3 tests |

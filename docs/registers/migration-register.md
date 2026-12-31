@@ -16,7 +16,7 @@ released schema (A-12).
 | 4 | `0004_analysis_stages.sql` | per-stage analysis versions (SV-R22) | Phase 1 round 4 |
 | 5 | `0005_user_resets_and_acknowledgements.sql` | explicit "no category", acknowledgements (SV-R24, SV-R29) | `c7b7b5f7` |
 | 6 | `0006_pitch_class_and_storage_kind.sql` | pitch class, storage kind (SV-R34, SV-R38) | `8a1adc45b0ef` |
-| 7 | `0007_discovery_record.sql` | folder-walk record per scan (SV-R42) | `cd65325d`, `862e9c3d77d9` (owner's library is at schema 7) |
+| 7 | `0007_discovery_record.sql` | folder-walk record per scan (SV-R42) | `cd65325d`, `862e9c3d77d9` (the owner's library was at schema 7 on 1 December; he has since used builds with schema 14, runs 283 to 287) |
 
 ## Allocated, not yet integrated
 
