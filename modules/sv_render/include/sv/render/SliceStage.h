@@ -7,7 +7,9 @@ namespace sv::render {
 
 /** Why this recipe's slices cannot be rendered (empty = they can): invalid_recipe, unsupported_stage (not a slice recipe),
     slices_combination (reverse, pitch, loop: the mapping of the points is not verified), dsp::planSliceFit's codes, and for tg.slicefit/2
-    slices_attack: a slice so short that a fade would reach into its first 10 ms (Review 12, GAP-FADE-RULES.md). It is named; nothing is moved, merged or replaced. */
+    slices_short: a slice under 25 ms that would fade out before a gap (Review 13, ruling 4), or
+    slices_attack: a slice cut so short that its fade would reach into its first 10 ms (Review 12). It is named; nothing is moved, merged or replaced.
+    Both are the rule of use tg.slicefit.use/2 (GAP-FADE-RULES.md, section 6): they decide what renders, never how it sounds. */
 std::vector<Error> checkSliceStage (const recipe::Recipe& r);
 /** Whether the ratio lies in the range in which the method was measured and passed (x0.8 to x1.25, tg.slicefit/2 only; generated natural breaks, nothing
     else). Outside it the stage works and is not qualified. False when it is not a slice recipe that renders. */

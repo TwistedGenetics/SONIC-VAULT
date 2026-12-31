@@ -82,7 +82,7 @@ TEST_CASE ("slices in the renderer: /2 with a gap equals the Python reference, t
     const auto older = readJson (dataDir() / "slicefit2_reference.json"), ref = readJson (dataDir() / "slicefit2_gap_reference.json");
     int renders = 0, refused = 0;
     double worst = 0;
-    // The three older gap renders have slices of 3 to 19 ms. Since Review 12 the renderer refuses them and names the slice (GAP-FADE-RULES.md); as renders of the method they stay in test_slicefit2.cpp.
+    // The three older gap renders have slices of 3 to 19 ms. Since Review 12 (25 ms before a gap: Review 13) the renderer refuses them and names the slice (GAP-FADE-RULES.md); as renders of the method they stay in test_slicefit2.cpp.
     for (const auto& c : older["renders"].items())
     {
         if (c["tail"].asString() != "gap") continue;
@@ -93,7 +93,7 @@ TEST_CASE ("slices in the renderer: /2 with a gap equals the Python reference, t
         r.time.mode = TimeMode::ratio; r.time.ratio = std::stod (c["ratio"].asString()); r.time.sourceBpm.reset(); r.time.targetBpm.reset();
         const auto out = renderAudio (pcm, r, hidden());
         REQUIRE_FALSE (out.ok());
-        CHECK (out.error().code == "slices_attack");
+        CHECK (out.error().code == (std::stod (c["ratio"].asString()) > 1 ? "slices_short" : "slices_attack"));
         const auto& bad = ref["older"].items()[(std::size_t) refused++]["touched"].items();
         CHECK (out.error().message.rfind ("slice " + std::to_string ((int) bad[0].asNumber (0)) + " (", 0) == 0);
         CHECK ((out.error().message.find ("(and " + std::to_string (bad.size() - 1) + " more slice") != std::string::npos) == (bad.size() > 1));
@@ -195,7 +195,7 @@ TEST_CASE ("slices in the renderer: keys and files of /1 and /2 are apart; the s
 TEST_CASE ("slices in the renderer: with the edit's own fades, gain and effects after them, every fade still ends in an exact zero", "[editor][render][v11][slice-render][b6]")
 {
     const auto pcm = noise (44100, 2, 40000, 21);
-    const std::vector<std::int64_t> markers { 5000, 6400, 20001, 39000 };        // 6400 was 5200: a slice of 4.5 ms before a gap is refused since Review 12 (test_slice_gapfade.cpp)
+    const std::vector<std::int64_t> markers { 5000, 6400, 20001, 38800 };        // 6400 was 5200 and 38800 was 39000: slices of 4.5 and 22.7 ms before a gap are refused since Reviews 12 and 13 (test_slice_gapfade.cpp)
     for (const double to : { 125.0, 91.0, 50.0 })
         for (const std::int64_t fade : { 0, 1, 700, 30000 })
         {

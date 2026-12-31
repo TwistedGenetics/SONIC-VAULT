@@ -1,4 +1,5 @@
 #include "sv/editor/KeyboardAudition.h"
+#include "sv/editor/Audition.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -25,7 +26,7 @@ KeyPlan planKey (int note, int root, std::pair<int, int> zone, bool slicesMode, 
 
 std::pair<int, int> defaultZone (int root) { return { std::max (0, root - 12), std::min (127, root + 12) }; }
 
-engine::ClipPtr noteClip (const render::RenderedAudio& audio, double ratio, double deviceRate, std::int64_t clipId)
+engine::ClipPtr noteClip (const render::RenderedAudio& audio, double ratio, double deviceRate, std::int64_t clipId, std::string sound, bool original)
 {
     const int ch = (int) audio.channels.size();
     const std::int64_t frames = audio.frames();
@@ -40,6 +41,7 @@ engine::ClipPtr noteClip (const render::RenderedAudio& audio, double ratio, doub
     clip->sampleRate = deviceRate > 0 ? deviceRate : from;
     clip->channels = ch;
     clip->samples.assign (interleaved.begin(), interleaved.end());
+    clip->level = clipLevel (audio, std::move (sound), original);
     clip->fullyLoaded = true;
     clip->readyFrames.store (-1);
     clip->endFrames.store (-1);

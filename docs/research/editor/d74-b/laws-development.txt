@@ -1,0 +1,30 @@
+tg.slicefit/3, laws on any sound, seed 960310
+
+frame-by-frame reference against the fast version: largest difference 0.00e+00 (limit 1e-12) PASS
+rates and ends: 630 accepted, 330 refused; G1 uses 1.0000 of its limit in 4837140 steps; loudest frame of a slot against its slice 1.000000; same as /2 at a faster tempo: 40 of 40
+   broken: G1 0, G2 0, G3 0, G5 0, G7 0, G8 0, same_as_2 0
+the 25 ms border: 144 accepted, 72 refused; G1 uses 1.0000 of its limit in 1188444 steps; loudest frame of a slot against its slice 1.000000; same as /2 at a faster tempo: 0 of 0
+   broken: G1 0, G2 0, G3 0, G5 0, G7 0, G8 0, same_as_2 0
+a person's markers: 1636 accepted, 1179 refused; G1 uses 1.0000 of its limit in 12444550 steps; loudest frame of a slot against its slice 1.000000; same as /2 at a faster tempo: 0 of 0
+   broken: G1 0, G2 0, G3 0, G5 0, G7 0, G8 0, same_as_2 0
+
+steady noise, the most and the average that a whole slice loses (dB). Gate: 48 kHz, 40 noises a length, as in GAP-FADE-RULES.md; from 25 ms on
+   25 ms 1.27 (1.01), 30 ms 1.20 (1.00), 40 ms 1.20 (1.02), 59 ms 0.89 (0.75), 60 ms 0.85 (0.75), 90 ms 0.57 (0.48), 120 ms 0.42 (0.35), 250 ms 0.18 (0.17)
+beside it, no gate: every rate, 400 noises a length
+     8000: 25 ms 1.56 (1.00), 30 ms 1.69 (1.02), 45 ms 1.58 (1.03), 60 ms 1.18 (0.75) OVER in 7
+    11025: 25 ms 1.56 (1.02), 30 ms 1.54 (1.02), 45 ms 1.34 (1.02), 60 ms 1.07 (0.73) OVER in 3
+    22050: 25 ms 1.33 (1.02), 30 ms 1.36 (1.02), 45 ms 1.33 (1.02), 60 ms 0.91 (0.74)
+    44100: 25 ms 1.23 (1.01), 30 ms 1.37 (1.02), 45 ms 1.19 (1.01), 60 ms 0.90 (0.74)
+    48000: 25 ms 1.27 (1.02), 30 ms 1.27 (1.01), 45 ms 1.19 (1.01), 60 ms 0.86 (0.74)
+    88200: 25 ms 1.18 (1.02), 30 ms 1.19 (1.02), 45 ms 1.17 (1.02), 60 ms 0.84 (0.74)
+    96000: 25 ms 1.21 (1.02), 30 ms 1.16 (1.01), 45 ms 1.14 (1.01), 60 ms 0.83 (0.74)
+   192000: 25 ms 1.14 (1.02), 30 ms 1.16 (1.02), 45 ms 1.09 (1.02), 60 ms 0.81 (0.74)
+
+G1 PASS
+G2 PASS
+G3 PASS
+G5 PASS
+G7 PASS
+G8 PASS
+G10 PASS
+G6, noise PASS

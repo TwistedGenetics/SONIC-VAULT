@@ -21,6 +21,8 @@
 //   eq-band             b = effect, a = band (the band count appends one), text = "<kind> <freq_hz> <gain_db> <q>"
 //   eq-band-remove      b = effect, a = band
 //   width               b = effect, text = the width (0..2)
+//   filter              b = effect, text = "<shape> <cutoff_hz> <resonance> <slope>" (the schema's shape names; 0..1; 12 or 24)
+//   transient           b = effect, text = "<attack_db> <sustain_db> <speed>" (-12..12, 0..1); refused while shaperHasControls is off
 //   vintage             b = effect, text = "<machine> <drive> <mix>" (the schema's machine names; drive and mix 0..1)
 //   time-mode           a = 3: the Classic Akai style on; 5: off (the others are not implemented)
 //   time-set            text = "mode 0|1|2" (Classic, Revised, Hard), "from <bpm>", "to <bpm>", "ratio <r>" or "cycle <n>"
@@ -32,6 +34,7 @@
 // Threading: message thread only, like EditSession. renderForAudition() may run on a worker from a copy
 // of recipe() (Audition.h).
 #include "sv/editor/EditSession.h"
+#include "sv/editor/LoudnessText.h"
 #include "sv/editor/ParameterRanges.h"
 #include "sv/render/Renderer.h"
 #include <cstdint>
@@ -95,6 +98,11 @@ struct EffectView
     /** A vintage sampler's style (the recipe's machine name), drive and mix. */
     struct Vintage { std::string machine; double drive = 0, mix = 1; };
     std::optional<Vintage> vintage;
+    /** The filter's shape (the recipe's name), and a shaper's values. */
+    struct Filter { std::string shape; double cutoff = 1000, resonance = 0; int slope = 12; };
+    std::optional<Filter> filter;
+    struct Shaper { double attack = 0, sustain = 0, speed = 0.5; };
+    std::optional<Shaper> shaper;
 };
 
 /** A fade's values (stage 8): output frames, the curve by its schema name, the tension when set. */
@@ -168,6 +176,11 @@ public:
     /** The stage that warningBefore (c) is about ("filter"), empty when there is no warning. */
     std::string stageWarnedOf (const Command& c) const;
     EditorView view() const;
+    /** D-74 (owner's decision D-75, 8): what Turn Down to Fit would set, from the peak of the edit as it is now. It refuses, with the reason, while the peak is being
+        measured, belongs to another state of the edit or is not known; when nothing is over; while Normalise is on; and below the lowest Gain. */
+    Fit fit (const Headroom&) const;
+    /** Sets the ordinary Gain so that the sample peak is fitPeakDb: exactly one undo step. Only ever a person's own command. Refused as fit() says, changing nothing. */
+    Applied turnDownToFit (const Headroom&);
     /** Replaces the recipe with another of the same source (a saved version opened again): one undo
         step labelled `label`. The remembered values of switched-off stages are forgotten. */
     Applied openRecipe (recipe::Recipe r, const std::string& label);
@@ -233,6 +246,8 @@ private:
     std::shared_ptr<const EditSession::RedoSteps> gestureRedo;   // and the redo steps
 };
 
+/** "1,000 Hz", "62.5 Hz": a filter's cut-off. */
+std::string cutoffText (double hz);
 /** "62,264": a frame count with thousands separators (the window's number style). */
 std::string groupedNumber (std::int64_t);
 

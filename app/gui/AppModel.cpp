@@ -3737,7 +3737,7 @@ void AppModel::auditionSelected()
         rec.cacheHit = true;
         playCommandNs = steadyNs();
         pendingAudition = rec;
-        playBrowserClip (c, "the lists: the original");
+        playBrowserClip (editor::LoudGuard::originalFile (c), "the lists: the original");
         auditionLatencyMs.push_back (juce::Time::getMillisecondCounterHiRes() - auditionRequestedAt);
         notify (onTransport);
         return;
@@ -3789,7 +3789,7 @@ void AppModel::auditionSelected()
                     p.progressive = tm.progressive;
                     p.limited = clip->limitedForAudition;
                 }
-                playBrowserClip (clip, "the lists: the original");
+                playBrowserClip (editor::LoudGuard::originalFile (clip), "the lists: the original");
                 auditionLatencyMs.push_back (juce::Time::getMillisecondCounterHiRes() - auditionRequestedAt);
                 notify (onTransport);
             }
@@ -3806,7 +3806,7 @@ void AppModel::auditionSample (std::int64_t id)
     auditionNotPlayed ("replaced by a sound played from the Similar tab before it played");
     if (auto c = loader.cached (id, engine.deviceRate()))
     {
-        playBrowserClip (c, "the lists: the original");
+        playBrowserClip (editor::LoudGuard::originalFile (c), "the lists: the original");
         notify (onTransport);
         return;
     }
@@ -3819,7 +3819,7 @@ void AppModel::auditionSample (std::int64_t id)
         juce::MessageManager::callAsync ([this, flag, clip, asked]
         {
             if (! *flag || asked != browserRequests) return;
-            playBrowserClip (clip, "the lists: the original");
+            playBrowserClip (editor::LoudGuard::originalFile (clip), "the lists: the original");
             notify (onTransport);
         });
     });
@@ -4103,6 +4103,7 @@ void AppModel::auditionVirtual (std::int64_t virtualId)
     // a catalogue audition waiting for its sound is replaced, as by another sample (the report counts it)
     completeAuditionIfStarted();
     auditionNotPlayed ("replaced by a newer audition request before it played");
+    listsGate.withdraw();
     const int generation = virtualAuditionGeneration->fetch_add (1) + 1;
     playProblem.clear();
     playPending.clear();
@@ -4125,8 +4126,7 @@ void AppModel::auditionVirtual (std::int64_t virtualId)
         if (it->key == cacheKey)
         {
             virtualRenders.splice (virtualRenders.begin(), virtualRenders, it);
-            playBrowserClip (it->clip, "the lists: an edited sample as it is saved");
-            notify (onTransport);
+            offerListEdit (v.name, it->clip);
             return;
         }
     playPending = "Rendering \xE2\x80\x9C" + v.name + "\xE2\x80\x9D\xE2\x80\xA6";
@@ -4178,22 +4178,37 @@ void AppModel::auditionVirtual (std::int64_t virtualId)
             if (! clip) { playProblem = "Cannot play \xE2\x80\x9C" + name + "\xE2\x80\x9D: " + error; notify (onStatus); return; }
             notify (onStatus);
             if (selectedVirtualId() != virtualId) return;
-            playBrowserClip (clip, "the lists: an edited sample as it is saved");
-            notify (onTransport);
+            offerListEdit (name, clip);
         });
     }, true);
 }
-void AppModel::stop() { browserSounds = false; engine.stop(); notify (onTransport); }
-
-void AppModel::playBrowserClip (engine::ClipPtr clip, const char* what)
+void AppModel::offerListEdit (const std::string& name, engine::ClipPtr clip)
 {
+    listsGate.onAsk = [this, name] (const engine::ClipLevel& level) { if (onLoudInList) onLoudInList (name, level); };
+    listsGate.onWithdrawn = [this] { if (onLoudInListWithdrawn) onLoudInListWithdrawn(); };
+    listsGate.onRefused = [this, name] (const std::string& why) { playProblem = "Cannot play \xE2\x80\x9C" + name + "\xE2\x80\x9D: " + why; notify (onStatus); };
+    const auto outcome = listsGate.offer (editor::SoundGate::Way::transport, std::move (clip), [this] (editor::LoudGuard::Pass pass)
+    {
+        playBrowserClip (pass, "the lists: an edited sample as it is saved");
+        notify (onTransport);
+    });
+    if (outcome != editor::SoundGate::Outcome::started && browserSounds) { browserSounds = false; engine.stop(); notify (onTransport); }     // the row before it does not sound on under this one's name
+}
+
+void AppModel::stop() { listsGate.withdraw(); browserSounds = false; engine.stop(); notify (onTransport); }
+
+void AppModel::playBrowserClip (const editor::LoudGuard::Pass& pass, const char* what)
+{
+    listsGate.withdraw();                               // something else was chosen while a very loud one waited
+    ++listSounds;
     browserSounds = true;
     lastPlayed = what;
-    engine.play (std::move (clip), loop);
+    engine.play (pass.clip(), loop);
 }
 
 void AppModel::dropPendingBrowserSounds()
 {
+    listsGate.withdraw();
     ++browserRequests;                                  // a file that is being loaded
     virtualAuditionGeneration->fetch_add (1);           // an edited sample that is being rendered
     if (! playPending.empty()) { playPending.clear(); notify (onStatus); }

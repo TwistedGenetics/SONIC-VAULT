@@ -1,0 +1,4 @@
+/3, stress 874200001 874200101 0.85, x1.1: 19 new onsets; within 20 ms of a cut-off 19, of a kick's 19; with the places moved by 60 ms 4
+/3, stress 874200001 874200101 0.85, x1.25: 33 new onsets; within 20 ms of a cut-off 33, of a kick's 33; with the places moved by 60 ms 4
+/3, stress 826200001 826200101 0.65, x1.1: 23 new onsets; within 20 ms of a cut-off 23, of a kick's 23; with the places moved by 60 ms 7
+/3, stress 826200001 826200101 0.65, x1.25: 38 new onsets; within 20 ms of a cut-off 37, of a kick's 37; with the places moved by 60 ms 3

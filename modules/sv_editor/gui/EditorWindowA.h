@@ -20,6 +20,7 @@
 // EditorBinding (EditorBinding.h) is that host for the engine: it applies the Events to an
 // EditorController (sv_editor) and puts the engine's state back into the window.
 #include "EditorGui.h"
+#include "LoudnessView.h"
 #include "SaveAndAddSection.h"
 #include "sv/dsp/SideLevel.h"
 #include <atomic>
@@ -89,12 +90,14 @@ class ParameterBody : public juce::Component, public juce::TooltipClient
 public:
     struct Cell
     {
-        enum class Type { big, value, icon, button, add, label, badge, note } type = Type::value;
-        std::string id, label, text;           // big: label above the value; label, badge and note (its lines apart by \n): the text drawn
+        enum class Type { big, value, icon, button, add, label, badge, note, menu, segment, hint } type = Type::value;
+        std::string id, label, text;           // big: label above the value; label, badge and note (its lines apart by \n): the text drawn. menu: a button with an arrow at its right. segment: one choice of a
+                                               // row in one well (first and last give it its ends). hint: lines of 15 px, **bold** parts, no click
         std::string unavailable;               // non-empty: dimmed, does nothing, the reason is its tooltip
         std::string tooltip;
         juce::Rectangle<float> bounds;         // in the body
-        bool selected = false;                 // icon: the curve chosen
+        bool first = false, last = false;      // segment
+        bool selected = false;                 // icon: the curve chosen; segment: the choice
         int curve = -1;                        // icon: 0 linear, 1 equal power, 2 S-curve, 3 exponential, 4 logarithmic
         bool falling = false;                  // icon: drawn as a fade-out
         double shape = 0;                      // icon: the tension it is drawn with
@@ -127,7 +130,17 @@ public:
     void mouseUp (const juce::MouseEvent&) override;
     void mouseMove (const juce::MouseEvent&) override;
     juce::String getTooltip() override;
+    /** By keys (D-74): Tab goes through the boxes and buttons, the arrows set a box (Shift: ten times as far), Return types into it or presses a button.
+        Letters go on to the window: they are notes. */
+    bool keyPressed (const juce::KeyPress&) override;
+    void focusGained (FocusChangeType) override;
+    void focusLost (FocusChangeType) override { repaint(); }
+    /** The box or button the keys act on; empty: none. */
+    std::string keysOn() const { return hasKeyboardFocus (false) && keyCell >= 0 && keyCell < (int) items.size() ? items[(std::size_t) keyCell].id : std::string(); }
+    std::string keyCellForTests() const { return keyCell >= 0 && keyCell < (int) items.size() ? items[(std::size_t) keyCell].id : std::string(); }
 private:
+    bool takesKeys (int i) const;
+    int keyCell = -1;
     int cellAt (juce::Point<float>) const;
     void beginTyping (int i);
     void finishTyping (bool set);
@@ -164,6 +177,10 @@ public:
         std::optional<double> width;
         struct Vintage { std::string machine; double drive = 0, mix = 1; };   // a vintage sampler: the schema's machine name
         std::optional<Vintage> vintage;
+        struct Filter { std::string shape; double cutoff = 1000, resonance = 0; int slope = 12; };        // the recipe's shape name
+        std::optional<Filter> filter;
+        struct Shaper { double attack = 0, sustain = 0, speed = 0.5; };
+        std::optional<Shaper> shaper;
     };
     /** A fade's values (stage 8): output frames, the curve by its schema name, the tension when set. */
     struct FadeSetting
@@ -242,7 +259,8 @@ public:
         slices-to-virtual (a = N), effect-add (text), fade-in and fade-out (a = output frames, text = "<curve>" or
         "<curve> <tension>", empty: the curve as it is), gain (text = dB), eq-band (b = effect, a = band; the band
         count adds one; text = "<kind> <freq_hz> <gain_db> <q>"), eq-band-remove (b, a), width (b = effect, text =
-        0..2; numbers as recipe JSON writes them), vintage (b = effect, text = "<machine> <drive> <mix>"), audition (a), play (a), stop, loop (a), follow (a), note-on (a = note, b = velocity
+        0..2; numbers as recipe JSON writes them), vintage (b = effect, text = "<machine> <drive> <mix>"),
+        filter (b, text = "<shape> <cutoff> <resonance> <slope>"), transient (b, text = "<attack> <sustain> <speed>"), audition (a), play (a), stop, loop (a), follow (a), note-on (a = note, b = velocity
         x 127), note-off (a), keys-mode (a), note-names (a), view-tab (a), lanes (a), snap (a). The Save & Add section
         reports through saveAndAdd() instead. */
     struct Event { std::string name; std::int64_t a = 0, b = 0; std::string text; };
@@ -311,6 +329,8 @@ public:
     /** "Sample Editor — <name> <detail>", the title bar's text (for the system title bar). */
     std::string windowTitle() const;
     static constexpr int titleBarHeight = 36;
+    /** The lower panel: 156 px and the 36 px of the two lines (D-75, 3). */
+    static constexpr int minimumDock = 192;
 
     /** The reasons the window gives, by key: stretch, akai, time-repitch, shift, vintage, compressor, dc,
         spectrogram, slices-to-virtual, host. Hosts use them for the rows they pass in. */
@@ -352,7 +372,7 @@ public:
     juce::Rectangle<float> effectBounds (int index) const;
     /** What the tooltip says at a place of the window; empty: nothing. */
     std::string reasonAt (juce::Point<float>) const;
-    /** What "+ Add" offers. The filter and the transient shaper are named and cannot be chosen (Review 10, decision 7). */
+    /** What "+ Add" offers. The transient shaper is named and cannot be chosen while its controls are hidden (shaperHasControls). */
     static juce::PopupMenu addEffectMenu();
     juce::Rectangle<float> pitchBoxBounds (int which) const;   // 0 semitones, 1 cents
     juce::Rectangle<float> headerBounds (const std::string& section) const;
@@ -369,6 +389,17 @@ public:
     bool keyStateChanged (bool isKeyDown) override;
     void focusLost (FocusChangeType) override;
     juce::String getTooltip() override;
+
+    // ---- D-74 (approved drawings, D-75): how loud the edit is, how loud the app's output was, and the question before a very loud sound
+    /** The Peak line under the play buttons, the Output line under the keys, and what "Details" shows (no rows: it closes). canTurnDown: Details offers Turn Down to Fit. */
+    void setLoudness (const LoudLine& peak, const LoudLine& output, LoudDetails details, bool canTurnDown);
+    std::function<void()> onTurnDown, onClearOutput;
+    /** Asks; everything in this window waits. `answer` is called once, unless the question is taken back first. offersFit: with the third button. */
+    void askLoud (const LoudQuestion&, bool offersFit, std::function<void (LoudPanel::Choice)> answer);
+    void takeBackQuestion();
+    LoudPanel& loudPanel() { return loud; }
+    LoudLineView& peakLine() { return peakView; }
+    LoudLineView& outputLine() { return outputView; }
 
     // ---- P-11: keyboard playback. The on-screen keys, the computer keyboard (A W S E D F T G Y H U J K O L P ;
     //      from the root's octave, Z and X for the octave) and the host's MIDI all come here: the window shows the
@@ -414,6 +445,8 @@ public:
     void showRefusal (const std::vector<std::string>& reasons);
     const std::string& refusalShown() const { return refusalText; }
     /** Something to know now, in the same place for the same time; not a refusal. */
+    /** The refusal or hint shown now (tests). */
+    const std::string& shownRefusal() const { return refusalText; }
     void showHint (const std::string& text) { showRefusal ({ text }); hint = true; repaint(); }
     /** D-58: what the user must know as long as it is true (an edit that cannot be played, and what is heard
         instead), in the refusal's place and colours; it does not time out. Empty: none. */
@@ -491,7 +524,7 @@ private:
     bool hostConnected = false, drawTitleBar = true;
     std::map<std::string, std::string> hostReasons;
     std::vector<std::string> collapsed;
-    int leftW = 298, rackW = 404, dockH = 156;
+    int leftW = 298, rackW = 404, dockH = minimumDock;
     Divider dragging = Divider::none;
     int dragStartSize = 0;
     int pitchDrag = -1, effectDrag = -1;
@@ -553,6 +586,11 @@ private:
     SegmentedControl noteNames { { "C3 = 60", "C4 = 60" }, 0, Theme::colours().sel, SegmentedControl::Size::small };
     MidiInputLine midi;
     KeyboardView keyboard;
+    LoudLineView peakView { "Peak" }, outputView { "Output" };
+    LoudPanel loud;                                     // over everything else
+    LoudDetails loudNumbers;
+    bool loudCanTurnDown = false;
+    std::function<void (LoudPanel::Choice)> loudAnswer;
     std::map<int, int> qwertyHeld;                      // computer-keyboard key code -> the note it plays
     std::map<int, int> heldVelocity;                    // held note -> its velocity (the information line)
     // S-6: the processed render for the spectrogram's A side, and the lanes shown

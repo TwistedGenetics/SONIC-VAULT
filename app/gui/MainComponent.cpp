@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "EditorHost.h"
 #include "MeasurePanel.h"
 #include "StallMonitor.h"
 #include "MacSystem.h"
@@ -87,6 +88,20 @@ MainComponent::MainComponent (AppModel& m)
         halvesDivider->onDoubleClick = [this] { layout.upperShare = 0.5; layoutChanged(); };
     }
     addChildComponent (*halvesDivider);
+    // D-74: the question before a very loud edited sample, in the lists as in the editor; the editor's third button needs an editor
+    addChildComponent (loudQuestion);
+    model.onLoudInList = [this] (const std::string&, const engine::ClipLevel& level)
+    {
+        EditorHost::loadFonts();
+        loudQuestion.setBounds (getLocalBounds());
+        loudQuestion.showQuestion (editor::loudQuestion (level, nullptr), false);
+    };
+    model.onLoudInListWithdrawn = [this] { loudQuestion.close(); };
+    loudQuestion.onChoice = [this] (bool, editor::gui::LoudPanel::Choice choice)
+    {
+        if (choice == editor::gui::LoudPanel::Choice::playAnyway) model.listGate().playAnyway(); else model.listGate().cancel();
+        browserPanel.grabKeyboardFocus();
+    };
     upperPath.onGo = [this] (const Source& s) { goTo (ListId::library, s); };
     lowerPath.onGo = [this] (const Source& s) { goTo (ListId::groups, s); };
     lowerBrowser.onEditorTileDropped = [this] (std::int64_t token, std::int64_t node) { if (onEditorTileDropped) onEditorTileDropped (token, node); };
@@ -406,6 +421,7 @@ void MainComponent::resized()
     const auto& t = theme();
     const int gap = t.px (S::gap);
     auto r = getLocalBounds();
+    loudQuestion.setBounds (r);
     top.setBounds (r.removeFromTop (t.px (S::topBarHeight)));
     r.removeFromTop (gap);
     rail.setBounds (r.removeFromLeft (t.px (S::railWidth)));

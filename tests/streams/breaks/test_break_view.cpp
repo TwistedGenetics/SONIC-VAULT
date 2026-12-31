@@ -1,6 +1,8 @@
 // The Break view without drawing: numbers, words, Undo and keys (D-74; pictures 1 and 2).
 #include "BreaksTestSupport.h"
 #include "sv/breaks/BreakView.h"
+#include "sv/editor/EditorDocument.h"
+#include "sv/editor/LoudGuard.h"
 #include "sv/recipe/RecipeIO.h"
 
 using namespace svtest::breaks_;
@@ -248,6 +250,34 @@ TEST_CASE ("Break view: Break Out is refused where it would not be the break's o
     REQUIRE (v.setBars (11));
     CHECK (v.sliceCount() == 88);
     CHECK (v.whyNoBreakOut().empty());
+}
+
+TEST_CASE ("Break view: what Play original plays is the selected part of the source, and its level is that part's", "[breaks][view][loud]")
+{
+    Sample s;
+    for (auto& c : s.pcm->channels) { c[100] = 8.0f; c[62269 + 500] = -3.0f; }      // 18 dB over before the part, 9.5 dB over in it
+    auto rec = s.session->recipe();
+    rec.source.audioHash = sv::render::pcmHash (*s.pcm);
+    rec.level.gainDb = -20;                                                       // the edit is quiet, reversed and pitched: the original is not
+    rec.region.reverse = true;
+    rec.pitch.transposeSemitones = 5;
+    const auto clip = sv::editor::EditorDocument::originalPartClip (s.pcm, rec, 44100, 7);
+    REQUIRE (clip.ok());
+    CHECK ((*clip)->frames() == 124518);
+    REQUIRE ((*clip)->level);
+    CHECK ((*clip)->level->original);
+    CHECK ((*clip)->level->peak == 3.0);
+    CHECK ((*clip)->level->sound == sv::editor::EditorDocument::originalPartName (rec));
+    CHECK ((*clip)->samples[1000] == s.pcm->channels[0][62269 + 500]);
+    sv::editor::LoudGuard guard;
+    CHECK (guard.look (*clip) == sv::editor::LoudGuard::Verdict::ask);
+    CHECK_FALSE (guard.pass (*clip).has_value());
+    guard.accept (*clip);
+    CHECK (guard.look (*clip) == sv::editor::LoudGuard::Verdict::start);
+    rec.region.startFrame += 1;                                                   // another part is another sound
+    const auto other = sv::editor::EditorDocument::originalPartClip (s.pcm, rec, 44100, 7);
+    REQUIRE (other.ok());
+    CHECK (guard.look (*other) == sv::editor::LoudGuard::Verdict::ask);
 }
 
 TEST_CASE ("Break view: everything by keyboard", "[breaks][view]")

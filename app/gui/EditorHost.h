@@ -36,6 +36,8 @@
 #include "SourceWatch.h"
 #include "sv/editor/EditorDocument.h"
 #include "sv/editor/SaveAndAdd.h"
+#include "sv/editor/LoudGuard.h"
+#include "sv/editor/LoudnessText.h"
 #include "sv/editor/SavedState.h"
 #include "sv/editor/KeyboardAudition.h"
 #include "sv/virtual/Slices.h"
@@ -226,6 +228,17 @@ public:
     std::set<double> noteClipRates() const;
     static constexpr std::size_t keyClipBudget = 256u << 20;
 
+    // ---- D-74 (Review 13, ruling 7; owner's decision D-75, 3 to 8): how loud it is -----------------------------------
+    /** The editor's fonts, which the question before a very loud sound needs in the lists too. */
+    static void loadFonts();
+    /** The peak of the edit as it is now, or of the original while B is chosen. */
+    const editor::Headroom& headroom() const { return hearsOriginal() ? originalPeak : editPeak; }
+    /** The question is open, or a very loud sound waits for the control to be let go. */
+    const editor::SoundGate& soundGate() const { return gate; }
+    /** As a press on Turn Down to Fit: ordinary Gain, one undo step; or the reason it cannot, over the waveform. Never by itself. */
+    void turnDownToFit();
+    int peakRenders() const { return peakRendersAsked; }             // renders made only to measure
+
     // ---- D-40: slices ------------------------------------------------------------------------------
     /** Unsaved changes: the recipe, or the slice markers. D-63: read from the library now (sv/editor/SavedState.h), never from what was read
         or saved before. Not saved: neither this window's edited sample nor one that Save & Add made from here has exactly this recipe and these
@@ -360,6 +373,12 @@ private:
     bool hearsOriginal() const { return window.content().audition == 1; }   // what the A/B control shows is what is heard
     void showHonestly();                 // D-58: the notice while the edit cannot be played
     void recipeChangedWhilePlaying();    // SV-BETA-002: the edit is heard while it plays
+    void followPeak();                   // the edit, or the side heard, may have changed: its old number goes at once, and it is measured when nothing else does
+    void measurePeakSoon();
+    void measurePeak();
+    void showLoudness();                 // the two lines, the details, and an open question's words
+    void askLoud();
+    std::set<std::string> soundsNow() const;      // the names of what this editor can play as it is now
     void replayInRhythm();               // D-59: and while a rack box is dragged, on its way
     void failed (const std::string& what, const std::string& why);
     void timerCallback() override;       // the transport's position while an editor clip plays
@@ -376,6 +395,7 @@ private:
         double ratio = 1;
         bool original = false;            // the decoded source as it is (B · Original, or a recipe that does not render)
         recipe::Recipe recipe;            // otherwise: the recipe rendered (the current one, or a slice's)
+        std::string soundName() const { return original ? std::string (editor::originalSoundName) : editor::soundName (recipe); }
     };
     void showKeys (editor::gui::EditorWindowA::Content&) const;   // root, zone and where the root came from
     void noteOn (int note, int velocity);
@@ -415,6 +435,12 @@ private:
     editor::gui::EditorWindowA window;
     std::unique_ptr<editor::gui::EditorBinding> binding;
     std::unique_ptr<SourceWatch> sourceWatch;                       // D-63 (stream W)
+    // D-74
+    editor::SoundGate gate;
+    editor::Headroom editPeak, originalPeak;
+    std::string askedFit;                // what the open question says about Turn Down to Fit
+    std::shared_ptr<std::atomic<int>> peakGeneration = std::make_shared<std::atomic<int>> (0);
+    int peakRendersAsked = 0;
     bool renderPending = false;          // Play was pressed and its clip is still being made
     std::int64_t playingClipId = 0;
     double playingSeconds = 0;
@@ -461,6 +487,7 @@ private:
     struct BreakParts;
     std::shared_ptr<BreakParts> breakParts;
     class ExportHost* breakExports = nullptr;
+    void sayInBreak (const std::string&);
     static EditorHost* midiTarget;       // the editor active last takes MIDI
 };
 

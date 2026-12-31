@@ -933,7 +933,8 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         now ([this] { check (monoId == 0 || (! written->ok() && written->error().message.find ("stereo width") != std::string::npos && ! fs::exists (exportsTo / "refused.wav")), "D-58: Export Audio with a refused stage writes nothing and names it"); });
     }
 
-    // ---- D-70 (Review 10, decision 7): the filter and the transient shaper render and have no controls: nothing here makes or switches on one, and a sample that has them keeps them
+    // ---- D-70 (Review 10, decision 7): the transient shaper renders and has no controls: nothing here makes or switches on one, and a sample that has them keeps them.
+    // Until D-74 this was also so of the shaper; its controls are tested by --loudness-selftest. The sample here has two shapers, one on and one off
     void withoutControls()
     {
         now ([this]
@@ -944,11 +945,11 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             {
                 const auto& item = i.getItem();
                 if (item.itemID == 0) continue;
-                const bool gated = item.text.containsIgnoreCase ("filter") || item.text.containsIgnoreCase ("transient");
+                const bool gated = item.text.containsIgnoreCase ("transient");
                 named = named || gated;
-                if (item.isEnabled) { ++usable; check (! gated && (item.itemID == 1 || item.itemID == 2 || item.itemID == 4), "D-70: + Add offers " + item.text.toStdString()); }
+                if (item.isEnabled) { ++usable; check (! gated && (item.itemID == 1 || item.itemID == 2 || item.itemID == 4 || item.itemID == 7), "D-70: + Add offers " + item.text.toStdString()); }
             }
-            check (usable == 3 && named, "D-70: + Add offers three effects; the filter and the transient shaper are named and cannot be chosen");
+            check (usable == 4 && named, "D-70, D-75: + Add offers four effects; the transient shaper is named and cannot be chosen");
             const auto source = host ? host->document().source().sampleId : stereoId;
             open (source, host);
         });
@@ -956,19 +957,19 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         now ([this]
         {
             auto r = host->document().controller().recipe();
-            r.effects = { { "0c6270f9-3f9b-5ced-8d6d-18f970136a4a", false, "tg.svf/1", std::nullopt, recipe::FilterParams { recipe::FilterShape::lowpass, 900, 0.4, 24 } },
+            r.effects = { { "0c6270f9-3f9b-5ced-8d6d-18f970136a4a", false, "tg.transient/1", std::nullopt, recipe::TransientParams { 3, 1, 0.2 } },
                           { "0c6270f9-3f9b-5ced-8d6d-18f970136a4b", true, "tg.transient/1", std::nullopt, recipe::TransientParams { 6, -3, 0.5 } } };
             gatedRecipe = r;
-            const auto made = editor::RecipeStore (model->database()).create (host->document().source().sampleId, "With a filter", r);
-            check (made.ok(), "D-70: (a sample with a filter that is on and a shaper that is off)");
+            const auto made = editor::RecipeStore (model->database()).create (host->document().source().sampleId, "With a shaper", r);
+            check (made.ok(), "D-70: (a sample with a shaper that is on and one that is off)");
             gatedId = made ? made->id : 0;
             open (host->document().source().sampleId, host, gatedId);
         });
-        until ("the sample with a filter", [this] { return host != nullptr && host->document().virtualSample(); });
+        until ("the sample with a shaper", [this] { return host != nullptr && host->document().virtualSample(); });
         now ([this]
         {
             const auto& fx = win().content().effects;
-            check (fx.size() == 2 && fx[0].name == "Filter" && fx[0].unavailable.empty() && ! fx[0].editable && fx[0].withoutControls.find ("no controls") != std::string::npos
+            check (fx.size() == 2 && fx[0].name == "Transient shaper" && fx[0].unavailable.empty() && ! fx[0].editable && fx[0].withoutControls.find ("no controls") != std::string::npos
                        && fx[1].name == "Transient shaper" && fx[1].state == editor::gui::StageState::bypassed && ! fx[1].editable && ! fx[1].withoutControls.empty(),
                    "D-70: the rack shows both, says that they have no controls, and opens nothing to set");
             check (win().content().refusals.empty() && ! host->unsaved(), "D-70: it renders, and opening it changes nothing");
@@ -981,31 +982,31 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             clickSwitch (0);
         });
         // ---- D-71 (Review 11, decision 7): a warning first, then one way off
-        until ("the question before the filter is switched off", [this] { return question() != nullptr; });
+        until ("the question before the shaper is switched off", [this] { return question() != nullptr; });
         now ([this]
         {
             if (question() == nullptr) return;           // said above
             const auto text = question()->getDescription();
-            check (question()->getName() == "Switch off the filter?" && text.contains ("no controls in this version") && text.contains ("Undo") && text.contains ("earlier version"), "D-71: the question: " + question()->getName().toStdString() + " " + text.replace ("\n", " ").toStdString());
+            check (question()->getName() == "Switch off the transient shaper?" && text.contains ("no controls in this version") && text.contains ("Undo") && text.contains ("earlier version"), "D-71: the question: " + question()->getName().toStdString() + " " + text.replace ("\n", " ").toStdString());
             check (question()->getWidth() <= 720 && question()->getHeight() <= 520, "D-71: it fits in 720 x 520: " + std::to_string (question()->getWidth()) + " x " + std::to_string (question()->getHeight()));
-            check (host->document().controller().recipe() == gatedRecipe && win().content().effects[0].state == editor::gui::StageState::on, "D-71: while it is asked the filter is on, in the edit and in the picture");
+            check (host->document().controller().recipe() == gatedRecipe && win().content().effects[0].state == editor::gui::StageState::on, "D-71: while it is asked the shaper is on, in the edit and in the picture");
             snapshotOf (*question(), "fix-one-way-off-question.png");
             press ("Cancel");
         });
         until ("the question to close", [this] { return question() == nullptr; });
         now ([this]
         {
-            check (host->document().controller().recipe() == gatedRecipe && ! host->unsaved() && win().content().effects[0].state == editor::gui::StageState::on, "D-71: Cancel leaves the filter on, and nothing to save");
+            check (host->document().controller().recipe() == gatedRecipe && ! host->unsaved() && win().content().effects[0].state == editor::gui::StageState::on, "D-71: Cancel leaves the shaper on, and nothing to save");
             clickSwitch (0);
         });
         until ("the question again", [this] { return question() != nullptr; });
         now ([this] { press ("Switch Off"); });
-        until ("the filter to be off", [this] { return question() == nullptr && host->document().controller().recipe().effects[0].bypass; });
+        until ("the shaper to be off", [this] { return question() == nullptr && host->document().controller().recipe().effects[0].bypass; });
         now ([this]
         {
             auto off = gatedRecipe;
             off.effects[0].bypass = true;
-            check (host->document().controller().recipe() == off && win().content().effects[0].state == editor::gui::StageState::bypassed, "D-70: the filter that is on can be switched off, and only that changed");
+            check (host->document().controller().recipe() == off && win().content().effects[0].state == editor::gui::StageState::bypassed, "D-70: the shaper that is on can be switched off, and only that changed");
             const auto tip = win().reasonAt (win().effectBounds (0).getCentre());
             check (tip.find ("switched off") != std::string::npos && tip.find ("Undo") != std::string::npos && tip.find ("earlier version") != std::string::npos, "D-71: the row's tooltip says why and what brings it back: " + tip);
             clickSwitch (0);
@@ -1019,10 +1020,10 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             check (host->document().controller().recipe() == gatedRecipe, "D-70: Undo brings it back as it was");
             event ("redo");
             check (host->document().controller().recipe() == off, "D-71: Redo is the same step again, and asks nothing");
-            check (host->saveNow().has_value() == false, "D-71: saved with the filter off");
+            check (host->saveNow().has_value() == false, "D-71: saved with the shaper off");
             open (host->document().source().sampleId, host, gatedId);
         });
-        until ("the sample with its filter off, opened again", [this] { return host != nullptr && host->document().virtualSample(); });
+        until ("the sample with its shaper off, opened again", [this] { return host != nullptr && host->document().virtualSample(); });
         now ([this]
         {
             auto off = gatedRecipe;
@@ -1033,9 +1034,8 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             event ("version", 1);
             check (host->document().controller().recipe() == gatedRecipe, "D-71: the earlier version does");
             check (host->saveNow().has_value() == false, "D-71: saved with it on");
-            event ("effect-add", 0, 0, "Filter");
             event ("effect-add", 0, 0, "Transient shaper");
-            check (host->document().controller().recipe() == gatedRecipe, "D-70: neither is added when the window is asked for it by name");
+            check (host->document().controller().recipe() == gatedRecipe, "D-70: it is not added when the window is asked for it by name");
             event ("gain", 0, 0, "-3");
             check (host->saveNow().has_value() == false, "D-70: another edit of it is saved");
             const auto kept = editor::RecipeStore (model->database()).recipe (number ("SELECT recipe_id FROM virtual_samples WHERE id = " + std::to_string (gatedId)));
@@ -1045,9 +1045,9 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         now ([this]
         {
             auto r = gatedRecipe;
-            r.effects[0].algorithm = "tg.svf/2";
+            r.effects[0].algorithm = "tg.transient/9";
             const auto made = editor::RecipeStore (model->database()).create (host->document().source().sampleId, "From a later version", r);
-            check (made.ok(), "D-71: (a sample with a filter of a later version)");
+            check (made.ok(), "D-71: (a sample with a shaper of a later version)");
             gatedRecipe = r;
             gatedId = made ? made->id : 0;
             open (host->document().source().sampleId, host, gatedId);
@@ -1056,7 +1056,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
         now ([this]
         {
             const auto n = win().standingNotice();
-            check (n.find ("tg.svf/2") != std::string::npos && n.find ("ORIGINAL") != std::string::npos && n.find (host->document().source().fileName) != std::string::npos && n.find ("switched off") == std::string::npos,
+            check (n.find ("tg.transient/9") != std::string::npos && n.find ("ORIGINAL") != std::string::npos && n.find (host->document().source().fileName) != std::string::npos && n.find ("switched off") == std::string::npos,
                    "D-71: the notice names the stage and the original, and does not offer a switch that does nothing: " + n);
             clickSwitch (0);
             check (question() == nullptr && host->document().controller().recipe() == gatedRecipe && ! host->unsaved(), "D-71: its switch does nothing");
@@ -1068,7 +1068,7 @@ struct EditorFixesSelfTest::Impl final : private juce::Timer
             clickPlay();
         });
         until ("the original to play", [this] { return host->transportPlaying(); });
-        now ([this] { check (host->transportPlaysOriginal(), "D-71: Play gives the original, not the edit without its filter"); clickStop(); });
+        now ([this] { check (host->transportPlaysOriginal(), "D-71: Play gives the original, not the edit without its shaper"); clickStop(); });
     }
     juce::AlertWindow* question()
     {

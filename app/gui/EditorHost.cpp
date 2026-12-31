@@ -83,6 +83,8 @@ std::string rootSourceText (recipe::RootSource s)
 
 } // namespace
 
+void EditorHost::loadFonts() { loadEditorFonts(); }
+
 EditorHost* EditorHost::midiTarget = nullptr;
 int EditorHost::nextKeyBase = 0;
 
@@ -177,9 +179,16 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d, 
     loadSlices();
     binding = std::make_unique<editor::gui::EditorBinding> (window, doc->controller());
     binding->onHostEvent = [this] (const W::Event& e) { hostEvent (e); };
-    binding->onRecipeChanged = [this] { showSaveAndAddSoon(); showIdentity(); showHonestly(); recipeChangedWhilePlaying(); if (window.wavTile().isMouseOver()) prepareDragFile(); };
+    binding->onRecipeChanged = [this] { showSaveAndAddSoon(); showIdentity(); showHonestly(); followPeak(); recipeChangedWhilePlaying(); if (window.wavTile().isMouseOver()) prepareDragFile(); };
     binding->onRefused = [this] (const std::vector<std::string>& why) { window.showRefusal (why); };   // PB: the reason, in the window
     binding->askFirst = [this] (const std::string& stage, const std::string& text, std::function<void (bool)> answer) { askSwitchOff (stage, text, std::move (answer)); };
+    // D-74: the question before a very loud sound, Turn Down to Fit, Clear
+    gate.onAsk = [this] (const engine::ClipLevel&) { askLoud(); };
+    gate.onWithdrawn = [this] { window.takeBackQuestion(); };
+    gate.onRefused = [this] (const std::string& why) { if (breakShown()) sayInBreak ("This sound does not play: " + why + "."); else window.showHint ("This sound does not play: " + why + "."); };
+    window.onTurnDown = [this] { turnDownToFit(); };
+    window.onClearOutput = [this] { model.clearOutputReport(); showLoudness(); };
+    originalPeak.wanted (editor::originalSoundName);
     showIdentity();
     // S-6: the spectrogram's lanes are computed as the model's background jobs, their results posted back here
     // (dropped when the app is closing); the processed side is rendered on a worker when the tab asks for it
@@ -217,6 +226,7 @@ EditorHost::EditorHost (AppModel& m, std::unique_ptr<editor::EditorDocument> d, 
     midiPoll.startTimer (10);
     showTransport();
     showHonestly();
+    followPeak();
     placing = false;
 }
 
@@ -227,6 +237,8 @@ EditorHost::~EditorHost()
     window.setCover (nullptr);
     breakParts.reset();                // D-74: before the session it shows
     if (midiTarget == this) midiTarget = nullptr;
+    gate.withdraw();
+    peakGeneration->fetch_add (1);
     closing->store (true);             // key renders still running stop early
     stopTimer();
     renderGeneration->fetch_add (1);   // renders still running are no longer wanted
@@ -326,6 +338,7 @@ void EditorHost::hostEvent (const W::Event& e)
     if (e.name == "value-drag")
     {
         valueDragging = e.a != 0;
+        if (! valueDragging && gate.holding()) { gate.onlyFor (soundsNow()); gate.release(); }      // D-74: let go: now the question about what was not heard on the way
         if (! valueDragging && window.showsSpectrogram() && ! hearsOriginal()) renderForSpectrogram();
         return;
     }
@@ -341,7 +354,7 @@ void EditorHost::hostEvent (const W::Event& e)
     }
     else if (e.name == "export") askExport();
     else if (e.name == "close") closeButtonPressed();
-    else if (e.name == "audition") { showHonestly(); if (transportPlaying()) play (playingSlice, true); }   // A/B is heard at once
+    else if (e.name == "audition") { gate.withdraw(); showHonestly(); followPeak(); if (transportPlaying()) play (playingSlice, true); }   // A/B is heard at once
     else if (e.name == "play") { if (e.a != 0 || soundTaken()) play(); else stopPlaying(); }
     else if (e.name == "play-slice") play ((int) e.a);
     else if (e.name == "stop") stopPlaying();
@@ -377,6 +390,7 @@ void EditorHost::askSwitchOff (const std::string& stage, const std::string& text
 
 void EditorHost::stopPlaying()
 {
+    gate.withdraw();
     renderGeneration->fetch_add (1);
     renderPending = false;
     releaseKeys();
@@ -413,6 +427,7 @@ void EditorHost::togglePlay()
 
 void EditorHost::recipeChangedWhilePlaying()
 {
+    if (gate.holding()) gate.onlyFor (soundsNow());      // D-74: what waits for an answer was an earlier state of the edit
     if (! transportPlaying() && ! renderPending) return;
     if (! playingOriginal && ! window.content().refusals.empty())
     {
@@ -476,7 +491,7 @@ void EditorHost::play (int slice, bool keepPosition)
         r = slices[(std::size_t) slice];
         if (! processed) r = originalSlice (r);
     }
-    else if (slice == originalPart) r = originalSlice (r);
+    else if (slice == originalPart) r = originalSlice (r);      // asked about like B: EditorDocument::originalPartClip marks it as the original
     const double rate = model.auditionDeviceRate();
     const std::int64_t clipId = clipIdFor (processed);
     const int generation = renderGeneration->fetch_add (1) + 1;
@@ -496,6 +511,7 @@ void EditorHost::play (int slice, bool keepPosition)
     model.startUrgent ([safe, gen, generation, stops = model.everySoundStops(), processed, slice, keepPosition, editsBefore, rhythmic, load = renderLoad, rec = r, pcm = doc->pcm(), rate, clipId]
     {
         engine::ClipPtr clip;
+        std::optional<render::PeakReport> report;
         std::string error;
         const int running = ++load->now;
         for (int m = load->most; running > m && ! load->most.compare_exchange_weak (m, running);) {}
@@ -508,52 +524,64 @@ void EditorHost::play (int slice, bool keepPosition)
                 const auto* k = static_cast<const Ticket*> (t);
                 return k->gen->load() != k->generation;
             } };
-            auto made = editor::EditorDocument::processedClip (pcm, rec, rate, clipId, stale);
-            if (made) clip = *made; else error = made.error().message;
+            render::PeakReport loud;
+            auto made = slice == originalPart ? editor::EditorDocument::originalPartClip (pcm, rec, rate, clipId, stale)
+                                              : editor::EditorDocument::processedClip (pcm, rec, rate, clipId, stale, &loud);
+            if (made) { clip = *made; report = loud; } else error = made.error().message;
         }
         else clip = editor::EditorDocument::originalClip (*pcm, rate, clipId);
         --load->now;
-        juce::MessageManager::callAsync ([safe, gen, generation, stops, clip, error, processed, slice, keepPosition, editsBefore, rhythmic, rec]
+        juce::MessageManager::callAsync ([safe, gen, generation, stops, clip, report, error, processed, slice, keepPosition, editsBefore, rhythmic, rec]
         {
             if (safe != nullptr && safe->replayRunning == generation) safe->replayRunning = 0;
             if (safe == nullptr || gen->load() != generation) return;   // closed, or a newer play replaced it
             safe->renderPending = false;
             if (stops != safe->model.everySoundStops()) { safe->showTransport(); return; }   // D-62: another editor was opened meanwhile
             if (! clip) { safe->showTransport(); safe->failed ("Could not play", error); return; }
-            using Engine = engine::AuditionEngine;
-            bool same = false;
-            auto place = Engine::Place::source;
-            auto curve = Engine::Curve::equalPower;
-            if (keepPosition)
+            safe->replayHeard = editsBefore;                                     // heard now, or held until the question is answered
+            if (report && processed && slice < 0) { safe->editPeak.measured (clip->level->sound, *report); safe->showLoudness(); }
+            if (keepPosition && ! safe->transportPlaying()) { safe->showTransport(); return; }   // it ended meanwhile: nothing starts by itself
+            const bool otherSide = keepPosition && safe->playingOriginal == processed;
+            // D-74: through the question before a very loud sound. Until it is answered the last sound goes on; never the original under A's name, or the edit under B's
+            const auto outcome = safe->gate.offer (editor::SoundGate::Way::transport, clip, [safe, stops, processed, slice, keepPosition, rec, clip] (editor::LoudGuard::Pass pass)
             {
-                if (! safe->transportPlaying()) { safe->showTransport(); return; }   // it ended meanwhile: nothing starts by itself
+                if (safe == nullptr) return;
+                using Engine = engine::AuditionEngine;
+                bool same = false;
+                auto place = Engine::Place::source;
+                auto curve = Engine::Curve::equalPower;
+                const bool takeOver = keepPosition && safe->transportPlaying();  // answered after the old sound had ended: from the beginning, as Play
                 // ADR-0042: the audio thread takes the place, from what sounds when the clip arrives. Here only what the two sounds are to each other.
-                if (processed && ! safe->playingOriginal && slice == safe->playingSlice && safe->playingRecipe)
+                if (takeOver && processed && ! safe->playingOriginal && slice == safe->playingSlice && safe->playingRecipe)
                 {
                     same = editor::sameSoundSamePlace (*safe->playingRecipe, rec);
                     if (editor::sameSoundOtherCrop (*safe->playingRecipe, rec)) curve = Engine::Curve::equalGain;
                     if (safe->playingRecipe->region.reverse != rec.region.reverse) place = Engine::Place::time;   // Reverse goes on after the same time, as before
                 }
-            }
-            ++safe->auditionRendersStarted;
-            safe->replayHeard = editsBefore;
-            safe->playingSlice = slice;
-            safe->playingRecipe = rec;
-            safe->playingOriginal = ! processed;
-            safe->playingClipId = clip->sampleId;
-            safe->playedAtStops = stops;
-            safe->playingSeconds = clip->sampleRate > 0 ? (double) clip->frames() / clip->sampleRate : 0;
-            const char* what = processed ? "the sample editor: A, processed" : "the sample editor: B, the original";
-            if (keepPosition)
+                ++safe->auditionRendersStarted;
+                safe->playingSlice = slice;
+                safe->playingRecipe = rec;
+                safe->playingOriginal = ! processed;
+                safe->playingClipId = clip->sampleId;
+                safe->playedAtStops = stops;
+                safe->playingSeconds = clip->sampleRate > 0 ? (double) clip->frames() / clip->sampleRate : 0;
+                const char* what = processed ? "the sample editor: A, processed" : "the sample editor: B, the original";
+                if (takeOver)
+                {
+                    ++(same ? safe->exchangesMade : safe->placesTaken);
+                    safe->model.exchangeEditorClip (pass, safe->model.looping(), place, curve, ! same, what);
+                }
+                else safe->model.playEditorClip (pass, safe->model.looping(), 0, what);
+                safe->tookOver = takeOver;
+                safe->startSeen = false;
+                safe->startWaitTicks = 0;
+                safe->startTimerHz (30);
+            }, safe->valueDragging);
+            if (outcome != editor::SoundGate::Outcome::started)
             {
-                ++(same ? safe->exchangesMade : safe->placesTaken);
-                safe->model.exchangeEditorClip (clip, safe->model.looping(), place, curve, ! same, what);
+                if (otherSide) { safe->model.stop(); safe->stopTimer(); safe->playingClipId = 0; }
+                safe->showTransport();
             }
-            else safe->model.playEditorClip (clip, safe->model.looping(), 0, what);
-            safe->tookOver = keepPosition;
-            safe->startSeen = false;
-            safe->startWaitTicks = 0;
-            safe->startTimerHz (30);
             if (safe->replayWanted != editsBefore)   // edited while this was rendered
             {
                 if (rhythmic || safe->valueDragging) safe->replayInRhythm();
@@ -739,7 +767,7 @@ void EditorHost::requestClip (const KeySound& s)
         clipsInFlight.insert (s.clipKey);
         model.startUrgent ([safe, s, audio = keyAudio, rate, clipId]
         {
-            auto clip = editor::noteClip (*audio, s.ratio, rate, clipId);
+            auto clip = editor::noteClip (*audio, s.ratio, rate, clipId, s.soundName(), s.original);
             juce::MessageManager::callAsync ([safe, s, clip]
             {
                 if (safe == nullptr) return;
@@ -774,7 +802,7 @@ void EditorHost::requestClip (const KeySound& s)
             else error = made.error().message;
         }
         engine::ClipPtr clip;
-        if (audio != nullptr && ! closing->load()) clip = editor::noteClip (*audio, s.ratio, rate, clipId);
+        if (audio != nullptr && ! closing->load()) clip = editor::noteClip (*audio, s.ratio, rate, clipId, s.soundName(), s.original);
         juce::MessageManager::callAsync ([safe, s, audio, clip, error]
         {
             if (safe == nullptr) return;
@@ -842,14 +870,114 @@ void EditorHost::startNote (int note, engine::ClipPtr clip)
     // a key released before its clip was ready plays nothing
     const auto down = held.find (note);
     if (down == held.end()) return;
-    renderGeneration->fetch_add (1);   // a Play still rendering does not start over the note
-    if (model.playing()) model.stop(); // a key takes over from Play (or the browser's preview), as before the voices
-    const double seconds = clip->sampleRate > 0 ? (double) clip->frames() / clip->sampleRate : 0;
-    // the note's voice, at its velocity (a note already sounding on this key is faded out by the engine)
-    if (! model.playEditorNote (keyBase + note, std::move (clip), engine::AuditionEngine::velocityGain (down->second), model.looping(),
-                                hearsOriginal() || ! window.content().refusals.empty() ? "the sample editor's keys: B, the original" : "the sample editor's keys: A, processed")) return;
-    sounding.erase (std::remove_if (sounding.begin(), sounding.end(), [note] (const auto& n) { return n.first == note; }), sounding.end());
-    sounding.emplace_back (note, seconds);
+    // D-74: a very loud sound is asked about first, whatever the key's velocity. What sounds goes on until then
+    (void) gate.offer (editor::SoundGate::Way::note, std::move (clip), [this, note, velocity = down->second] (editor::LoudGuard::Pass pass)
+    {
+        renderGeneration->fetch_add (1);   // a Play still rendering does not start over the note
+        renderPending = false;
+        if (model.playing()) model.stop(); // a key takes over from Play (or the browser's preview), as before the voices
+        const char* what = hearsOriginal() || ! window.content().refusals.empty() ? "the sample editor's keys: B, the original" : "the sample editor's keys: A, processed";
+        // Play Anyway, and the key is up by now: the sound once, as that key would play it
+        if (held.count (note) == 0) { model.playEditorClip (pass, false, 0, what); return; }
+        const double seconds = pass.clip()->sampleRate > 0 ? (double) pass.clip()->frames() / pass.clip()->sampleRate : 0;
+        // the note's voice, at its velocity (a note already sounding on this key is faded out by the engine)
+        if (! model.playEditorNote (keyBase + note, pass, engine::AuditionEngine::velocityGain (velocity), model.looping(), what)) return;
+        sounding.erase (std::remove_if (sounding.begin(), sounding.end(), [note] (const auto& n) { return n.first == note; }), sounding.end());
+        sounding.emplace_back (note, seconds);
+    });
+}
+
+// ------------------------------------------------------------------------------------------ D-74: how loud it is
+std::set<std::string> EditorHost::soundsNow() const
+{
+    std::set<std::string> out { editor::originalSoundName, editor::soundName (doc->controller().recipe()), editor::EditorDocument::originalPartName (doc->controller().recipe()) };
+    for (const auto& r : doc->controller().session().sliceRecipes()) { out.insert (editor::soundName (r)); out.insert (editor::soundName (originalSlice (r))); }
+    return out;
+}
+
+void EditorHost::followPeak()
+{
+    const auto& refusals = window.content().refusals;
+    const auto name = editor::soundName (doc->controller().recipe());
+    editPeak.wanted (name);
+    if (! refusals.empty()) editPeak.failed (name, refusals[0]);
+    showLoudness();
+    measurePeakSoon();
+}
+
+void EditorHost::measurePeakSoon()
+{
+    if (headroom().state() != editor::Headroom::State::measuring && editPeak.state() != editor::Headroom::State::measuring) return;
+    juce::Timer::callAfterDelay (200, [safe = juce::Component::SafePointer<EditorHost> (this), at = peakGeneration->fetch_add (1) + 1]
+    {
+        if (safe != nullptr && safe->peakGeneration->load() == at) safe->measurePeak();
+    });
+}
+
+void EditorHost::measurePeak()
+{
+    const bool original = hearsOriginal() && originalPeak.state() == editor::Headroom::State::measuring;
+    if (! original && editPeak.state() != editor::Headroom::State::measuring) return;
+    if (! original && ! hearsOriginal() && replayRunning != 0) { measurePeakSoon(); return; }        // the render that is to be heard brings the number
+    ++peakRendersAsked;
+    const int at = peakGeneration->fetch_add (1) + 1;
+    model.startUrgent ([safe = juce::Component::SafePointer<EditorHost> (this), alive = model.aliveFlag(), gen = peakGeneration, at, original, rec = doc->controller().recipe(), pcm = doc->pcm()]
+    {
+        struct Ticket { const std::atomic<int>* gen; int at; } ticket { gen.get(), at };
+        const render::CancelCheck stale { &ticket, [] (const void* t) { const auto* k = static_cast<const Ticket*> (t); return k->gen->load() != k->at; } };
+        std::optional<render::PeakReport> report;
+        std::string error;
+        if (original)
+        {
+            render::RenderedAudio a;
+            a.sampleRate = pcm->sampleRate;
+            for (const auto& c : pcm->channels) a.channels.emplace_back (c.begin(), c.end());
+            report = render::peakReport (a);
+        }
+        else if (auto made = render::renderAudio (*pcm, rec, {}, stale)) report = render::peakReport (*made);
+        else error = made.error().message;
+        juce::MessageManager::callAsync ([safe, alive, gen, at, original, name = original ? std::string (editor::originalSoundName) : editor::soundName (rec), report, error]
+        {
+            if (! alive->load() || safe == nullptr) return;
+            auto& h = original ? safe->originalPeak : safe->editPeak;
+            if (report) h.measured (name, *report);                              // dropped when the edit is another one by now
+            else if (gen->load() == at) h.failed (name, error);                  // else it was only cancelled
+            safe->showLoudness();
+            if (gen->load() == at) safe->measurePeakSoon();                      // the other side, if that is not known yet
+        });
+    });
+}
+
+void EditorHost::showLoudness()
+{
+    const bool original = hearsOriginal();
+    const auto& h = headroom();
+    window.setLoudness (editor::peakLine (h, original), editor::outputLine (model.outputReport()), editor::loudDetails (h, (double) doc->pcm()->sampleRate, (int) doc->pcm()->channels.size()), ! original);
+    if (gate.asking() && ! gate.heldLevel()->original && doc->controller().fit (editPeak).why != askedFit) askLoud();      // measured meanwhile: it can be turned down now
+}
+
+void EditorHost::askLoud()
+{
+    const auto* level = gate.heldLevel();
+    if (level == nullptr) return;
+    const auto fit = doc->controller().fit (editPeak);
+    askedFit = fit.why;
+    const bool offers = ! level->original && ! hearsOriginal();
+    window.askLoud (editor::loudQuestion (*level, offers ? &fit : nullptr), offers, [this] (editor::gui::LoudPanel::Choice choice)
+    {
+        if (choice == editor::gui::LoudPanel::Choice::playAnyway) { gate.playAnyway(); showTransport(); return; }
+        gate.cancel();
+        if (choice == editor::gui::LoudPanel::Choice::fit) turnDownToFit();
+    });
+}
+
+void EditorHost::turnDownToFit()
+{
+    const auto a = doc->controller().turnDownToFit (editPeak);
+    if (a.kind != editor::Applied::Kind::recipe) { if (! a.errors.empty()) window.showHint (a.errors[0]); return; }
+    binding->refresh();
+    if (binding->onRecipeChanged) binding->onRecipeChanged();
+    showTransport();
 }
 
 void EditorHost::pollMidi()
@@ -866,6 +994,7 @@ void EditorHost::pollMidi()
         else if (v <= 0 && midiDown[(size_t) n]) { midiDown[(size_t) n] = false; window.releaseNote (n); }
         held += midiDown[(size_t) n] ? 1 : 0;
     }
+    if (polls10 % 10 == 0) showLoudness();                       // D-74: the Output line follows what is put out
     if (++polls10 % 50 == 0) { watchOrganisation(); window.setOutputChannels (model.outputChannels()); }      // the second: D-63 (stream W)
     showTransport();   // the clip ended, the browser took the engine, or its Repeat button changed: at most 10 ms behind
     // the MIDI line: the app's MIDI input, every channel, a dot for each note held (up to four)

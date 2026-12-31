@@ -19,6 +19,8 @@
 #include "AppModel.h"
 #include "Organisation.h"
 #include "Theme.h"
+#include "LoudnessView.h"
+#include "sv/editor/LoudGuard.h"
 #include "sv/engine/Audition.h"
 #include "sv/export/ExportService.h"
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -143,6 +145,7 @@ public:
     PreviewState previewState (std::size_t index) const;
     const exp::PreviewResult* selectedPreview() const { return shownPreview.get(); }
     bool previewBusy() const { return previewJobs > 0; }
+    editor::gui::LoudPanel& loudPanel() { return loudQuestion; }
     const std::string& previewOwner() const { return pinOwner; }
 
 private:
@@ -217,6 +220,8 @@ private:
     std::size_t selectedItem = 0;
     std::shared_ptr<const exp::PreviewResult> shownPreview;
     engine::ClipPtr clipA, clipB;
+    editor::SoundGate gate;                     // D-74: a very loud preview is asked about
+    editor::gui::LoudPanel loudQuestion;
     bool playingSide = false, exportedSide = true, levelMatch = true;
     int previewJobs = 0;
     exp::PreviewStats stats;

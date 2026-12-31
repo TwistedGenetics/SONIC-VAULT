@@ -68,10 +68,12 @@ void EditorHost::showBreak()
     breakParts->panel->focusFirst();
 }
 
+void EditorHost::sayInBreak (const std::string& what) { if (auto* p = breakPanel()) p->say (what); }
+
 void EditorHost::hideBreak()
 {
     if (! breakShown()) return;
-    if (playingSlice == originalPart) stopPlaying();
+    if (playingSlice == originalPart || gate.holding()) stopPlaying();      // also a very loud one that waits for an answer
     window.setCover (nullptr);
     breakParts->panel.reset();
     window.grabKeyboardFocus();
