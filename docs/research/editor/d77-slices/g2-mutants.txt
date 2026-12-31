@@ -1,0 +1,8 @@
+ok  the right method: no objection
+ok  everything one frame late: a, b, c, d, e, f
+ok  a run-up of 6 ms: a
+ok  something added: b
+ok  the wrong part of the source: b
+ok  one channel quieter: b
+ok  not a number: c, d, e, f, g
+ok  one frame short: f

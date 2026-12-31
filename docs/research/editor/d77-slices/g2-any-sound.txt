@@ -1,0 +1,12 @@
+any sound, seed 977100
+
+every gap 5 ms or longer: 175 renders, 912 gaps, 0 of them under 5 ms
+   broken: a 0, b 0, c 0, d 0, e 0, f 0, g 0; read loosely (the faded end counts as gap), e is broken 0 times
+   heard twice: median 5.00, most 5.00 ms a hit
+   silence left in a gap: median 35.5 ms where /2 has 40.4; none left in 0 of 912
+with shorter gaps: 161 renders, 741 gaps, 612 of them under 5 ms
+   broken: a 0, b 0, c 0, d 0, e 503, f 0, g 0; read loosely (the faded end counts as gap), e is broken 0 times
+   heard twice: median 4.99, most 5.00 ms a hit
+   silence left in a gap: median 0.0 ms where /2 has 1.1; none left in 612 of 741
+
+G2 of /3 (tg.eval.slicefit3.g2/1): a PASS, b PASS, c PASS, d PASS, e FAIL, f PASS, g PASS: NOT MET
