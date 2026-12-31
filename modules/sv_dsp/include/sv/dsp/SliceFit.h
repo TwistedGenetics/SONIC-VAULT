@@ -54,12 +54,20 @@ struct SliceFitPlan
 std::int64_t sliceFitFadeFrames (std::int64_t sampleRate);
 /** X of version 2: round-half-even (rate x 15 / 1000), in integers. */
 std::int64_t sliceFitTailFadeFrames (std::int64_t sampleRate);
+/** P: round-half-even (rate x 10 / 1000), in integers: the start of a slice that no fade may touch where /2 is used (GAP-FADE-RULES.md, Review 12). */
+std::int64_t sliceFitAttackFrames (std::int64_t sampleRate);
+/** The range in which /2 with a gap was measured and passed B5, on generated natural breaks only. A control offers no more than this as tested. */
+inline constexpr double sliceFitQualifiedMinRatio = 0.8, sliceFitQualifiedMaxRatio = 1.25;
 /** round-half-even (frames x ratio): the position of a slice start, and the output length. */
 std::int64_t sliceFitPosition (std::int64_t frames, double ratio);
 
 /** The whole plan, or why not: slices_none, slices_too_many, slices_start, slices_order, slices_outside, slices_ratio,
     slices_too_close, slices_format. */
 Result<SliceFitPlan> planSliceFit (const SliceFitRequest& request);
+
+/** The slices whose fade would start inside those first frames, in order. Asked by whoever uses the method, before it renders;
+    the method itself does not refuse for it, so its bytes stay what they are. Empty at ratio 1. */
+std::vector<std::size_t> sliceFitTouchedAttacks (const SliceFitPlan& plan, std::int64_t sampleRate);
 
 /** Renders `in` (planar, every channel plan.frames long) into `out`, which is replaced only when everything went well.
     Errors: planSliceFit's, slices_format, cancelled. `cancelled` may be empty. */

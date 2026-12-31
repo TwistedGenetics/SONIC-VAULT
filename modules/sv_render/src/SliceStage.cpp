@@ -2,6 +2,7 @@
 #include "sv/dsp/SliceFit.h"
 #include "sv/recipe/RecipeIO.h"
 #include <algorithm>
+#include <cstdio>
 
 namespace sv::render {
 
@@ -31,6 +32,22 @@ std::optional<dsp::SliceFitPlan> planOf (const Recipe& r)
     return *dsp::planSliceFit (requestOf (r));
 }
 
+// Review 12, ruling 2: what is too short is named and refused, never worked round
+std::optional<Error> attackError (const dsp::SliceFitRequest& q, const dsp::SliceFitPlan& plan)
+{
+    const auto touched = q.version == 2 ? dsp::sliceFitTouchedAttacks (plan, q.sampleRate) : std::vector<std::size_t> {};
+    if (touched.empty()) return std::nullopt;
+    const auto& c = plan.slices[touched[0]];
+    const double rate = (double) q.sampleRate;
+    const bool cut = c.slot < c.material;
+    char text[320];
+    std::snprintf (text, sizeof text, "slice %zu (%.3f s from the start of the sound) is too short for this tempo: it is %.1f ms long%s, and its fade would reach into its first 10 ms; it needs at least %d ms",
+                   touched[0] + 1, (double) c.source / rate, 1000.0 * (double) c.sounding / rate, cut ? " at the new tempo" : "", cut ? 13 : 20);
+    std::string why (text);
+    if (const auto more = touched.size() - 1; more > 0) why += " (and " + std::to_string (more) + (more == 1 ? " more slice" : " more slices") + ")";
+    return Error { "slices_attack", why };
+}
+
 } // namespace
 
 std::vector<Error> checkSliceStage (const Recipe& r)
@@ -44,8 +61,17 @@ std::vector<Error> checkSliceStage (const Recipe& r)
     if (r.pitch.transposeSemitones != 0 || r.pitch.fineCents != 0) together ("a pitch change");
     if (r.loop.enabled) together ("a loop");
     if (! out.empty()) return out;
-    if (const auto plan = dsp::planSliceFit (requestOf (r)); ! plan) out.push_back (plan.error());
+    const auto request = requestOf (r);
+    if (const auto plan = dsp::planSliceFit (request); ! plan) out.push_back (plan.error());
+    else if (auto why = attackError (request, *plan)) out.push_back (*std::move (why));
     return out;
+}
+
+bool sliceRatioQualified (const Recipe& r)
+{
+    if (! checkSliceStage (r).empty()) return false;
+    const auto q = requestOf (r);
+    return q.version == 2 && q.tail == dsp::SliceTail::gap && q.ratio >= dsp::sliceFitQualifiedMinRatio && q.ratio <= dsp::sliceFitQualifiedMaxRatio;
 }
 
 std::optional<std::int64_t> sliceStageFrames (const Recipe& r)
@@ -62,6 +88,14 @@ Result<void> applySliceStage (const Recipe& r, std::vector<std::vector<double>>&
     if (auto done = dsp::applySliceFit (request, channels, channels, cancelled.poll, cancelled.context); ! done) return done.error();
     if (request.ratio != 1.0) methods.emplace_back (request.version == 2 ? dsp::sliceFitMethod2 : dsp::sliceFitMethod);
     return {};
+}
+
+std::vector<SlicePlace> slicePlaces (const Recipe& r)
+{
+    std::vector<SlicePlace> out;
+    if (const auto plan = planOf (r))
+        for (const auto& c : plan->slices) out.push_back ({ r.region.startFrame + c.source, c.material, c.output, c.slot });
+    return out;
 }
 
 std::optional<std::int64_t> sliceStageOutputOf (const Recipe& r, std::int64_t p)

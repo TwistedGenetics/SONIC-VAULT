@@ -1,0 +1,10 @@
+{
+ "note": "HELD OUT for tg.eval.slicefit.gapfade/1 (GAP-FADE-RULES.md). Used once by gapfade.py. None of these patterns is in natural.py, heldout.json, heldout-d71.json or BreakGenerator.h.",
+ "tempos": [120.7, 129.8, 136.9, 146.3, 153.1, 160.7, 167.9, 176.2],
+ "patterns": [
+  ["K.GhS.KhG.K.SrhG", "KrKhS.GhK.hGS.Ko"],
+  ["KhG.SrK.hGK.So.K", "K.K.ShGhKo.GSK.h"],
+  ["KTmhS.TKhGmKSTGh", "KKTmSh.TKTS.STKS"],
+  ["KG.KS.GKK.SGKS.G", "KS.GSKGKSG.KSSKG"]
+ ]
+}

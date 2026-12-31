@@ -1,0 +1,23 @@
+tg.eval.slicefit.gapfade/1, held-out sounds
+
+natural dense: 24 breaks, 2592 slots, shortest slice 46.3 ms; refused (of 96): 0; largest part of G1's limit used 1.000
+   whole slice before a gap loses: median 0.15, 95 % 0.34, worst 0.51 dB
+   step into the next slice from silence, against that slice's peak: at most 0.1 in 39.3 % of 624; median 0.141, 95 % 0.576, worst 0.891
+natural separated: 24 breaks, 1440 slots, shortest slice 46.3 ms; refused (of 96): 0; largest part of G1's limit used 1.000
+   whole slice before a gap loses: median 0.00, 95 % 0.00, worst 0.00 dB
+   step into the next slice from silence, against that slice's peak: at most 0.1 in 99.7 % of 336; median 0.003, 95 % 0.024, worst 0.149
+stress dense: 24 breaks, 2160 slots, shortest slice 45.1 ms; refused (of 96): 0; largest part of G1's limit used 1.000
+   whole slice before a gap loses: median 0.06, 95 % 0.25, worst 0.59 dB
+   step into the next slice from silence, against that slice's peak: at most 0.1 in 54.8 % of 516; median 0.089, 95 % 0.378, worst 0.723
+stress separated: 24 breaks, 1404 slots, shortest slice 46.1 ms; refused (of 96): 0; largest part of G1's limit used 0.999
+   whole slice before a gap loses: median 0.00, 95 % 0.00, worst 0.00 dB
+   step into the next slice from silence, against that slice's peak: at most 0.1 in 7.6 % of 327; median 0.716, 95 % 1.000, worst 1.000
+steady noise, 40 each, the most a whole slice loses (dB): 20 ms 2.04, 25 ms 1.81, 30 ms 1.79, 40 ms 1.34, 59 ms 0.86, 60 ms 0.85, 90 ms 0.56, 120 ms 0.40, 250 ms 0.19 
+
+G1 PASS
+G2 PASS
+G3 PASS
+G4 FAIL
+G5 PASS
+G6 FAIL
+G9 PASS

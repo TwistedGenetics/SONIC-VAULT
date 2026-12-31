@@ -1066,7 +1066,7 @@ void EditorWindowA::setContent (Content c)
 }
 
 void EditorWindowA::setProcessedAudio (std::shared_ptr<const render::SourcePcm> pcm, std::string recipeId, std::int64_t regionStart, std::int64_t regionEnd,
-                                       double ratio, bool reversed)
+                                       double ratio, bool reversed, std::vector<render::SlicePlace> slices)
 {
     processedPcm = std::move (pcm);
     processedRecipe = std::move (recipeId);
@@ -1074,6 +1074,7 @@ void EditorWindowA::setProcessedAudio (std::shared_ptr<const render::SourcePcm> 
     processedRegionEnd = regionEnd;
     processedRatio = ratio > 0 ? ratio : 1.0;
     processedReversed = reversed;
+    processedSlices = std::move (slices);
     updateSpectrogramSide();
 }
 
@@ -1207,6 +1208,7 @@ void EditorWindowA::updateSpectrogramSide()
             side.regionEnd = processedRegionEnd;
             side.ratio = processedRatio;
             side.reversed = processedReversed;
+            side.slices = processedSlices;
             if (processedPcm->channels.size() < 2) channels = { 0 };   // a mono render: one lane
         }
         else side.key = "processed (not rendered) " + model.recipeId;

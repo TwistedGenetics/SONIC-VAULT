@@ -432,3 +432,47 @@ TEST_CASE ("exchangeAtPlace(): the same full-scale sound on both sides swells by
         CHECK (last < (std::size_t) fadeFrames + 1);
     }
 }
+
+TEST_CASE ("exchangeAtPlace(): a clip in pieces (a break fitted by slices): every place by its own slice, with no memory and no lock on the audio thread", "[engine][d3][slices]")
+{
+    using Piece = sv::engine::Timeline::Piece;
+    const auto pieces = [] (std::vector<Piece> p) { return std::make_shared<const std::vector<Piece>> (std::move (p)); };
+    // source slices [100, 1100), [1100, 1600), [1600, 3600); slower with gaps, and faster with their ends cut away
+    const sv::engine::Timeline slow { &theSource, 0, 1, pieces ({ { 0, 1500, 100, 1000 }, { 1500, 750, 1100, 500 }, { 2250, 3000, 1600, 2000 } }) };
+    const sv::engine::Timeline fast { &theSource, 0, 1, pieces ({ { 0, 500, 100, 1000 }, { 500, 250, 1100, 500 }, { 750, 1000, 1600, 2000 } }) };
+    const sv::engine::Timeline line { &theSource, 0, 1 };
+    CHECK (slow.at (0) == 100); CHECK (slow.at (999) == 1099); CHECK (slow.at (1000) == 1100); CHECK (slow.at (1499.5) == 1100); CHECK (slow.at (1500) == 1100); CHECK (slow.at (2000.5) == 1600);
+    CHECK (slow.at (2250.25) == 1600.25); CHECK (slow.at (5249) == 3600); CHECK (slow.at (5250) == 3600); CHECK (slow.at (5260) == 3610); CHECK (slow.at (-5) == 95);
+    CHECK (fast.at (499) == 599); CHECK (fast.at (500) == 1100); CHECK (fast.at (749) == 1349); CHECK (fast.at (1749) == 2599); CHECK (fast.at (1751) == 3601);
+    CHECK (slow.placeOf (100) == 0); CHECK (slow.placeOf (1099) == 999); CHECK (slow.placeOf (1100) == 1500); CHECK (slow.placeOf (3599) == 4249); CHECK (slow.placeOf (3600) == 5250); CHECK (slow.placeOf (3601) == 5251); CHECK (slow.placeOf (90) == -10);
+    CHECK (fast.placeOf (599) == 499); CHECK (fast.placeOf (600) == 500); CHECK (fast.placeOf (1099) == 500); CHECK (fast.placeOf (1100) == 500); CHECK (fast.placeOf (3000) == 1750);
+    CHECK (line.at (7) == 7); CHECK (line.placeOf (7) == 7);
+    CHECK (slow == sv::engine::Timeline { &theSource, 0, 1, pieces (*slow.pieces) }); CHECK_FALSE (slow == fast); CHECK_FALSE (slow == line);
+
+    // the most pieces there can be, exchanged in every block
+    std::vector<Piece> many;
+    for (int i = 0; i < 4096; ++i) many.push_back ({ i * 12.0, 12, i * 10.0, 10 });
+    const auto clip = [&] (sv::engine::Timeline t) { auto c = std::make_shared<AudioClip>(); c->sampleId = 1; c->sampleRate = rate; c->channels = 1; c->timeline = std::move (t); c->samples.assign (50000, 0.25f); return ClipPtr (c); };
+    const auto a = clip ({ &theSource, 0, 1, pieces (many) }), b = clip ({ &theSource, 0, 1, pieces (many) }), whole = clip (line);
+    many[4095].slot = 13;
+    const auto other = clip ({ &theSource, 0, 1, pieces (many) });
+    AuditionEngine e;
+    e.prepare (rate, block);
+    e.play (a, true, 5005);                                                     // 1 frame into slot 417: a place, not a gap
+    std::vector<float> l (block), r (block);
+    float* out[2] { l.data(), r.data() };
+    e.process (out, 2, block);
+    sv::rt::resetViolations();
+    std::int64_t at = 5005 + block;
+    for (int k = 0; k < 200; ++k)
+    {
+        e.exchangeAtPlace (k % 3 == 0 ? b : k % 3 == 1 ? other : a, true, Place::source, Curve::equalPower);
+        if (k % 3 != 0)                                                          // another map: from a gap to the next slice
+            if (const auto in = at % 12; in > 10) at += 12 - in; else if (in == 10) at += 2;
+        e.process (out, 2, block);
+        at += block;
+        CHECK (e.positionFrames() == at);
+    }
+    const auto& v = sv::rt::violations();
+    CHECK (v.allocations == 0); CHECK (v.frees == 0); CHECK (v.locks == 0); CHECK (v.blocking == 0); CHECK (v.io == 0);
+}

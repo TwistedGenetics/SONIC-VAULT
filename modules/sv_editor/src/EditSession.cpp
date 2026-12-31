@@ -342,6 +342,7 @@ std::vector<Recipe> EditSession::sliceRecipes() const
             r.time.ratio = render::timeRatio (current);
             r.time.targetFrames.reset();
         }
+        recipe::clearSlices (r);                     // one slice alone has no tempo to be fitted to: its own sound, whole, as a 1.0 recipe (ADR-0041)
         EditResult ignored;
         fitFades (r, ignored);
         out.push_back (std::move (r));
@@ -482,11 +483,27 @@ void EditSession::fitFades (Recipe& r, EditResult& result) const
     if (r.envelope.fadeOut.frames > n) { r.envelope.fadeOut.frames = n; result.notes.push_back ("fade-out shortened to fit the region"); }
 }
 
+// A recipe that fits a break by slices holds its points, and the first one is the start of the region: another crop needs its own (ADR-0041). Its cuts inside the crop stay
+// where they are, whatever became of the markers since. Where the crop grows, the markers there give the cuts. A start that is no marker is only the edge of a crop.
+void EditSession::followCrop (Recipe& next) const
+{
+    if (! next.time.slicePoints || next.region.endFrame <= next.region.startFrame) return;
+    const auto& from = gesture && gesture->recipe.time.slicePoints ? gesture->recipe : current;      // of before the drag: its cuts come back when the crop does
+    if (! from.time.slicePoints) return;
+    std::vector<std::int64_t> points;
+    for (const auto p : *from.time.slicePoints) if (p != from.region.startFrame) points.push_back (p);
+    for (const auto m : slicePoints) if (m <= from.region.startFrame || m >= from.region.endFrame) points.push_back (m);
+    std::sort (points.begin(), points.end());
+    points.erase (std::unique (points.begin(), points.end()), points.end());
+    next.time.slicePoints = slicePointsOf (next.region, points);
+}
+
 EditResult EditSession::setStartMarker (std::int64_t frame, Snap snap)
 {
     EditResult res;
     Recipe next = current;
     next.region.startFrame = snapped (frame, snap, res);
+    followCrop (next);
     fitFades (next, res);
     return commit (std::move (next), "Set Start", std::move (res));
 }
@@ -496,6 +513,7 @@ EditResult EditSession::setEndMarker (std::int64_t frame, Snap snap)
     EditResult res;
     Recipe next = current;
     next.region.endFrame = snapped (frame, snap, res);
+    followCrop (next);
     fitFades (next, res);
     return commit (std::move (next), "Set End", std::move (res));
 }
@@ -509,6 +527,7 @@ EditResult EditSession::cropToSelection (Snap snap)
     const auto startSnap = res.snappedTo;
     next.region.endFrame = snapped (sel.end, snap, res);
     if (! res.snappedTo) res.snappedTo = startSnap;
+    followCrop (next);
     fitFades (next, res);
     return commit (std::move (next), "Crop", std::move (res));
 }
@@ -519,6 +538,7 @@ EditResult EditSession::resetRegion()
     Recipe next = current;
     next.region.startFrame = 0;
     next.region.endFrame = current.source.frames;
+    followCrop (next);
     return commit (std::move (next), "Reset Region", std::move (res));
 }
 
@@ -540,6 +560,7 @@ EditResult EditSession::trimSilence (double thresholdDb, Snap snap)
     Recipe next = current;
     next.region.startFrame = snapped (a, snap, res);
     next.region.endFrame = snapped (b, snap, res);
+    followCrop (next);
     fitFades (next, res);
     return commit (std::move (next), "Trim Silence", std::move (res));
 }

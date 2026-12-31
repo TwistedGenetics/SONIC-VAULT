@@ -54,6 +54,41 @@ SpectroLane computeSpectroLane (const SpectroSide& side, const SpectroRequest& r
     const int cb = std::clamp ((int) std::ceil ((c1 - s0) / perColumn), ca, out.columns);
     if (cb <= ca) return out;
     const double a = std::max (c0, s0 + ca * perColumn), b = std::min (c1, s0 + cb * perColumn);
+    if (! side.identity && ! side.slices.empty())
+    {   // slice by slice: each run of columns whose middles lie in what is heard of one slice, from that slice's own place in the render
+        const auto pieceAt = [&] (int column) -> const render::SlicePlace*
+        {
+            const double s = s0 + (column + 0.5) * perColumn;
+            const auto next = std::upper_bound (side.slices.begin(), side.slices.end(), s, [] (double v, const render::SlicePlace& p) { return v < (double) p.source; });
+            if (next == side.slices.begin()) return nullptr;
+            const auto& p = *std::prev (next);
+            return s < (double) (p.source + std::min (p.material, p.slot)) ? &p : nullptr;
+        };
+        for (int c = ca; c < cb;)
+        {
+            const auto* p = pieceAt (c);
+            int e = c + 1;
+            while (e < cb && pieceAt (e) == p) ++e;
+            if (p != nullptr)
+            {
+                const auto place = [&] (double s) { return (double) p->output + std::clamp (s - (double) p->source, 0.0, (double) std::min (p->material, p->slot)); };
+                const auto from = std::clamp<std::int64_t> ((std::int64_t) std::floor (place (s0 + c * perColumn)), 0, pcm.frames());
+                const auto to = std::clamp<std::int64_t> ((std::int64_t) std::ceil (place (s0 + e * perColumn)), from, pcm.frames());
+                if (to > from)
+                {
+                    const auto sg = dsp::spectrogram (v, rate, from, to, e - c, settings);
+                    out.fftsComputed += sg.fftsComputed;
+                    if (sg.columns == e - c && sg.bands == out.bands)
+                    {
+                        if (! sg.bandEdgesHz.empty()) out.bandEdgesHz = sg.bandEdgesHz;
+                        std::copy (sg.db.begin(), sg.db.end(), out.db.begin() + (std::ptrdiff_t) c * out.bands);
+                    }
+                }
+            }
+            c = e;
+        }
+        return out;
+    }
     // source frames to the audio's frames (the processed render: offset into the region / ratio, reversed or not)
     auto toAudio = [&] (double s)
     {

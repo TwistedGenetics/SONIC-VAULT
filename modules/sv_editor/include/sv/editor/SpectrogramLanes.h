@@ -3,10 +3,12 @@
 // computed from PCM (the decoded source, C1, or the processed render; never the overview's levels) over the
 // waveform's view, one column per screen column class, on a worker. The lane is laid out on the source
 // timeline the waveform shows: for the processed side, source frame s inside the region stands for output
-// frame (s - regionStart) / ratio, or (regionEnd - s) / ratio when the recipe reverses; outside the region
+// frame (s - regionStart) / ratio, or (regionEnd - s) / ratio when the recipe reverses; with slices (a break
+// fitted to a tempo) each slice for its own place, and what a shorter slot cut away holds the floor; outside the region
 // the processed side has nothing and the lane holds the floor there.
 #include "sv/dsp/Spectrum.h"
 #include "sv/render/Render.h"
+#include "sv/render/SliceStage.h"
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -24,6 +26,7 @@ struct SpectroSide
     std::int64_t regionStart = 0, regionEnd = 0;    // processed: the region (source frames)
     double ratio = 1.0;                             // processed: the repitch ratio (output frame = offset / ratio)
     bool reversed = false;                          // processed: the region reversed
+    std::vector<render::SlicePlace> slices {};      // processed, fitted by slices: where each lies (then ratio and reversed are not used)
 };
 
 /** One lane over a view of the source timeline. */

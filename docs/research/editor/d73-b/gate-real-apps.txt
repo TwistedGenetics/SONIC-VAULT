@@ -1,0 +1,13 @@
+3e40c8d6, real app, after Save, Save after Reverse, 16 equal slices made:
+edit "Funky chopped" had 1.0.0 82D31A39, now 1.0.0 91DDE92C
+edit "Funky chopped S01" had 1.0.0 59030391, now 1.0.0 0CB7EBE6
+edit "Funky chopped S02" had 1.0.0 61BE9B26, now 1.0.0 4B0E7AD4
+edit "Funky chopped S03" had 1.0.0 8B94BA0E, now 1.0.0 88371B2C
+new edits: "Funky chopped S02" (1.0.0), "Funky chopped S03" (1.0.0), "Funky chopped S04" (1.0.0), "Funky chopped S06" (1.0.0), "Funky chopped S07" (1.0.0), "Funky chopped S08" (1.0.0), "Funky chopped S09" (1.0.0), "Funky chopped S10" (1.0.0), "Funky chopped S12" (1.0.0), "Funky chopped S13" (1.0.0), "Funky chopped S14" (1.0.0), "Funky chopped S15" (1.0.0), "Funky chopped S16" (1.0.0)
+
+44b401ff, the same:
+edit "Funky chopped" had 1.0.0 82D31A39, now 1.0.0 91DDE92C
+edit "Funky chopped S01" had 1.0.0 59030391, now 1.0.0 0CB7EBE6
+edit "Funky chopped S02" had 1.0.0 61BE9B26, now 1.0.0 4B0E7AD4
+edit "Funky chopped S03" had 1.0.0 8B94BA0E, now 1.0.0 88371B2C
+new edits: "Funky chopped S02" (1.0.0), "Funky chopped S03" (1.0.0), "Funky chopped S04" (1.0.0), "Funky chopped S06" (1.0.0), "Funky chopped S07" (1.0.0), "Funky chopped S08" (1.0.0), "Funky chopped S09" (1.0.0), "Funky chopped S10" (1.0.0), "Funky chopped S12" (1.0.0), "Funky chopped S13" (1.0.0), "Funky chopped S14" (1.0.0), "Funky chopped S15" (1.0.0), "Funky chopped S16" (1.0.0)

@@ -83,6 +83,7 @@ const std::map<std::string, const char*>& table()
         { "slices_outside", "a slice lies outside the sound" },
         { "slices_ratio", "the new tempo is too far from the old one" },
         { "slices_too_close", "two slice markers are too close together" },
+        { "slices_attack", "a slice is too short for this tempo: its fade would reach into its first 10 ms" },
         { "slices_format", "the slices do not fit the sound" },
         { "too_large_for_wav", "it is too large for a WAV file" },
         { "write_failed", "the file could not be written" },

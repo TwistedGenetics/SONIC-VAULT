@@ -33,10 +33,12 @@ int make (const fs::path& root, const fs::path& data, const fs::path& cache)
         return recipe::makeNeutral ({ st.text (0), contracts::hashText (st.text (1)), st.int64 (2), st.int64 (3), st.int64 (4) });
     };
     auto plain = [&] (const std::string& f, double gain) { auto r = neutral (sample (f)); r.level.gainDb = gain; return r; };
-    auto fitted = [&] (const std::string& f, double from, double to, recipe::SliceTail tail)
+    // Review 12: every 1.1 edit is a real tg.slicefit/2 recipe with a gap, the only one that could ever be written. (D-67 and D-69 ran the gate with /1.)
+    auto fitted = [&] (const std::string& f, double from, double to)
     {
         auto r = neutral (sample (f));
-        recipe::setSlices (r, { 0, 11025, 22050, 33075, 44100, 55125, 66150, 77175 }, from, to, tail);
+        recipe::setSlices (r, { 0, 11025, 22050, 33075, 44100, 55125, 66150, 77175 }, from, to, recipe::SliceTail::gap, recipe::slicesMethod2);
+        if (! render::checkSliceStage (r).empty()) throw std::runtime_error ("not a recipe that renders: " + render::checkSliceStage (r).front().message);
         return r;
     };
     editor::RecipeStore store (*db, true);
@@ -44,10 +46,10 @@ int make (const fs::path& root, const fs::path& data, const fs::path& cache)
     add ("Kick_01.wav", "Kick quieter", plain ("Kick_01.wav", -3));
     add ("Think_136.wav", "Think plain", plain ("Think_136.wav", -2));
     const auto versions = add ("Think_136.wav", "Think 10 then 11", plain ("Think_136.wav", -4));
-    must (store.save (versions, fitted ("Think_136.wav", 136, 170, recipe::SliceTail::gap), "to 170"), "version");
-    const auto back = add ("Think_136.wav", "Think 11 then 10", fitted ("Think_136.wav", 136, 160, recipe::SliceTail::gap));
+    must (store.save (versions, fitted ("Think_136.wav", 136, 170), "to 170"), "version");
+    const auto back = add ("Think_136.wav", "Think 11 then 10", fitted ("Think_136.wav", 136, 160));
     must (store.save (back, plain ("Think_136.wav", -5), "back"), "version");
-    const auto only = add ("Amen_170.wav", "Amen at 140", fitted ("Amen_170.wav", 170, 140, recipe::SliceTail::repeat));      // the only edit of its source
+    const auto only = add ("Amen_170.wav", "Amen at 140", fitted ("Amen_170.wav", 170, 140));      // the only edit of its source
 
     virt::Organiser o (*db);
     const virt::WriteGuard guard {};
@@ -72,7 +74,7 @@ int make (const fs::path& root, const fs::path& data, const fs::path& cache)
         (void) must (virt::makeSlices (o, guard, own, third, ks), "slices");
         must (virt::moveVirtualSamplesToRecentlyDeleted (o, guard, { third }), "trash");
         (void) must (virt::deleteVirtualSamplesNow (o, guard, { third }), "delete");
-        auto k = ks[1]; recipe::setSlices (k, { 22050, 33075 }, 165, 150, recipe::SliceTail::repeat);
+        auto k = ks[1]; recipe::setSlices (k, { 22050, 33075 }, 165, 150, recipe::SliceTail::gap, recipe::slicesMethod2);
         (void) must (store.save (idOf (*db, "Kick chopped S02"), k), "free slice to 1.1");
     }
 
@@ -88,7 +90,7 @@ int make (const fs::path& root, const fs::path& data, const fs::path& cache)
         (void) must (virt::makeSlices (o, guard, slices, chopped, rs), "slices");
         // Review 09 section 3: every way to put 1.1 on the slice is refused and changes nothing; Save as New Sample makes a sample that no marker points to
         auto r = rs[1];
-        recipe::setSlices (r, { 22050, 33075, 44100 }, 165, 174, recipe::SliceTail::gap);
+        recipe::setSlices (r, { 22050, 33075, 44100 }, 165, 174, recipe::SliceTail::gap, recipe::slicesMethod2);
         const auto slice = idOf (*db, "Funky chopped S02");
         const auto rows = [&] { std::string t; for (const auto* q : { "SELECT recipe_id, name FROM virtual_samples ORDER BY id", "SELECT virtual_id, start_frame || ' ' || coalesce(slice_virtual_id, 0) FROM virtual_slices ORDER BY 1, 2",
                                                              "SELECT seq, virtual_id || ' ' || recipe_id FROM virtual_recipe_history ORDER BY 2, 1", "SELECT count(*), '' FROM command_journal" }) for (auto& [x, y] : list (*db, q)) t += std::to_string (x) + y + "\n"; return t; };
@@ -113,7 +115,7 @@ int make (const fs::path& root, const fs::path& data, const fs::path& cache)
     // the last step: an edit saved into a folder, as Save & Add records it
     must (o.record ({}, [&] (virt::ChangeRecorder& rec) -> Result<void>
     {
-        auto v = store.create (sample ("Reese_F.wav"), "Reese fitted", fitted ("Reese_F.wav", 174, 170, recipe::SliceTail::gap));
+        auto v = store.create (sample ("Reese_F.wav"), "Reese fitted", fitted ("Reese_F.wav", 174, 170));
         if (! v) return v.error();
         db->prepare ("UPDATE virtual_samples SET trashed_at = ?2 WHERE id = ?1").bind (1, v->id).bind (2, v->createdAt).exec();
         rec.touch ("virtual_samples", v->id);

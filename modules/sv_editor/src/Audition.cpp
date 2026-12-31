@@ -18,6 +18,12 @@ engine::ClipPtr makeAuditionClip (const render::RenderedAudio& audio, double dev
     clip->sampleRate = deviceRate > 0 ? deviceRate : audio.sampleRate;
     clip->channels = ch;
     timeline.step *= audio.sampleRate / clip->sampleRate;
+    if (timeline.pieces != nullptr && clip->sampleRate != (double) audio.sampleRate)
+    {   // the places in the clip are in the clip's own frames
+        auto pieces = *timeline.pieces;
+        for (auto& p : pieces) { p.at *= clip->sampleRate / audio.sampleRate; p.slot *= clip->sampleRate / audio.sampleRate; }
+        timeline.pieces = std::make_shared<const std::vector<engine::Timeline::Piece>> (std::move (pieces));
+    }
     clip->timeline = timeline;
     clip->samples.assign (interleaved.begin(), interleaved.end());
     clip->fullyLoaded = true;

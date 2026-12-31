@@ -42,7 +42,7 @@ method is integrated; a clash is resolved by the lead.
 | Equaliser | `tg.eq.biquad/1` | C | `sv_dsp` (`Eq`, `Biquad`) | recipe stage 6 eq, minimum phase, W3C Audio EQ Cookbook biquads (Q form, Direct Form I); 0 dB bands skipped |
 | Stereo width | `tg.width/1` | C | `sv_dsp` (`StereoWidth`) | recipe stage 6 width without bass mono (E-111 bound for review) |
 | Break to tempo by slices | `tg.slicefit/1` | D-67 B | `sv_dsp` (`SliceFit`), stage `sv_render` (`SliceStage`, hidden: `RenderOptions::enableSlices`, off) | recipe 1.1, `time.algorithm` slices (ADR-0041); proposed, off in the app |
-| Break to tempo by slices, softer ends | `tg.slicefit/2` | D-70, D-71 B | the same | recipe 1.1 with tail `gap` only; proposed, off in the app. Its repeated tail is research in `sv_dsp`, no recipe value |
+| Break to tempo by slices, softer ends | `tg.slicefit/2` | D-70, D-71 B | the same | recipe 1.1 with tail `gap` only; proposed, off in the app. Its repeated tail is research in `sv_dsp`, no recipe value. Since D-73 the stage refuses slices whose fade would reach into the first 10 ms (`slices_attack`) |
 | Vintage sampler styles | `tg.vintage/1` | C | `sv_dsp` (`Vintage`) | recipe stage 6 vintage_sampler: SP-1200, MPC60 and S1000 styles (published nominal word length and rate; our own filters; hardware-inspired, D-41); S950 and Amiga refused until a rate is decided (DSP-SPECIFICATIONS §12) |
 | Filter | `tg.svf/1` | C (D-69) | `sv_dsp` (`Svf`) | recipe stage 6 filter: trapezoidal state-variable filter, 12 and 24 dB, 20 Hz to 0.45 of the rate (SPEC-SVF-1, ADR-0043) |
 | Transient shaper | `tg.transient/1` | C (D-69) | `sv_dsp` (`Transient`) | recipe stage 6 transient_shaper: attack and sustain up to 12 dB, 1 ms look-ahead (SPEC-TRANSIENT-1, ADR-0044) |
