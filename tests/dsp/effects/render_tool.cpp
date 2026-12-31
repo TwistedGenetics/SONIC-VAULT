@@ -2,6 +2,7 @@
 //   render <rate> <channels> <encode 0|1> <in: planar float32> <out: planar float64> <effect> [+ <effect> ...]
 //     effect: [bypass] filter <shape> <cutoff> <resonance> <slope>  |  [bypass] transient <attack> <sustain> <speed or ->
 //     answers "ok", with encode "ok <clipped at 16 bit> <clipped at 24 bit> <over in float>", or "refused <code>: <message>"
+//   export <rate> <channels> <in> <out> <WAV out> <effect> [+ ...]   as render, and the bytes of the product's 32-bit float WAV of it
 //   chain <rate> <channels> <in> <out> <semitones> <Akai ratio or -> <reverse 0|1> <fade in> <fade out, output frames, linear> <gain dB> <peak normalise dBFS or -> <effect> [+ ...], or "none"
 //     the whole chain; effects here also: width <w>, peak <f> <dB> <q>. Answers "ok <frames>"
 //   decay <noise|square> <rate> <most frames> filter ...   the filter's own state after 10 s of full scale: "ok <frames of silence until all is 0, -1: not in time or not finite>"
@@ -106,6 +107,21 @@ static std::string rendered (std::istream& in)
         answer += " " + std::to_string (bits == 32 ? s.overSamples : s.clippedSamples);
     }
     return answer;
+}
+
+static std::string exported (std::istream& in)
+{
+    int rate, channels; std::string from, to, wav;
+    in >> rate >> channels >> from >> to >> wav;
+    const auto pcm = soundOf (from, rate, channels);
+    const auto out = render::renderAudio (pcm, recipeOf (pcm, in));
+    if (! out.ok()) return "refused " + out.error().code + ": " + out.error().message;
+    std::ofstream o (to, std::ios::binary);
+    for (const auto& c : out->channels) o.write ((const char*) c.data(), (std::streamsize) (c.size() * 8));
+    const auto bytes = render::encodeWav (*out, { rate, 32, true, channels, "none", "wav", {} }, nullptr);
+    std::ofstream w (wav, std::ios::binary);
+    w.write ((const char*) bytes.data(), (std::streamsize) bytes.size());
+    return "ok";
 }
 
 static std::string chain (std::istream& in)
@@ -235,6 +251,6 @@ int main()
     {
         std::istringstream in (line);
         std::string what; in >> what;
-        std::cout << (what == "render" ? rendered (in) : what == "chain" ? chain (in) : what == "decay" ? decay (in) : what == "time" ? timed (in) : what == "cost" ? cost (in) : what == "pairs" ? pairs (in) : std::string ("refused: no such job")) << std::endl;
+        std::cout << (what == "render" ? rendered (in) : what == "export" ? exported (in) : what == "chain" ? chain (in) : what == "decay" ? decay (in) : what == "time" ? timed (in) : what == "cost" ? cost (in) : what == "pairs" ? pairs (in) : std::string ("refused: no such job")) << std::endl;
     }
 }
