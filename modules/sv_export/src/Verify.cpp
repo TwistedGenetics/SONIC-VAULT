@@ -484,6 +484,12 @@ VerifyReport verifyExport (const ExportPlan& plan, const ExportReport& report, T
         if (! presence (f, facts)) { rep.files.push_back (std::move (f)); continue; }
         c.equal (f, "bytes", std::to_string (x.outputBytes), std::to_string (facts.bytes));
         c.equal (f, "sha256", x.outputSha256, facts.sha256);
+        if (x.kind == midiProgramKind)                          // a MIDI file names no sample: its beginning is checked instead
+        {
+            c.equal (f, "midi_header", "MThd", facts.head.substr (0, 4));
+            rep.files.push_back (std::move (f));
+            continue;
+        }
         const auto slash = x.relativePath.rfind ('/');
         const std::string folder = slash == std::string::npos ? std::string() : x.relativePath.substr (0, slash + 1);
         std::string missing;

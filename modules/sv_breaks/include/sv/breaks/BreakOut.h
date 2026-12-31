@@ -7,6 +7,7 @@
 #include "sv/export/Exporter.h"
 #include "sv/export/Kit.h"
 #include "sv/export/Rendering.h"
+#include "sv/export/Verify.h"
 
 #include <string>
 #include <vector>
@@ -21,7 +22,7 @@ inline constexpr const char* badBreakOut = "break_out_invalid";
 } // namespace errc
 
 inline constexpr const char* breakOutVersion = "break-out/1";
-inline constexpr const char* midiFileKind = "mid";               // the manifest's programs[].kind
+inline constexpr const char* midiFileKind = exp::midiProgramKind;              // the manifest's programs[].kind
 inline constexpr int defaultBaseNote = 36;                      // C1 where note 60 is C3 (Live's naming)
 
 struct BreakSlice
