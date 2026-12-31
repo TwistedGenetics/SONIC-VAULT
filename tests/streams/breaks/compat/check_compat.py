@@ -120,7 +120,8 @@ if a.play:
                 worst_like = min(worst_like, abs(float(np.dot(z, x) / (np.linalg.norm(z) * np.linalg.norm(x) + 1e-30))))
                 places.append(k - min(400, at))
             spread = max(places) - min(places)
-            check(worst_like > 0.9, f'fluidsynth plays the MIDI file on it: every slice is heard as in the source (least likeness {worst_like:.3f} below 6 kHz, {min(full):.3f} over all)')
+            check(min(full) > 0.9, f'fluidsynth plays the MIDI file on it: every slice sounds as in the source, all frequencies (least likeness {min(full):.3f}, limit 0.9; why: why_likeness.py)')
+            check(worst_like > 0.9, f'beside it, below 6 kHz only: which slice plays where (least likeness {worst_like:.3f})')
             check(spread <= 2 * 64, f'fluidsynth: all at the same distance from their places within {spread} frames (it starts notes in blocks of 64)')
 
 print(f'{"FAILED: " + str(len(bad)) if bad else "all ok"}')

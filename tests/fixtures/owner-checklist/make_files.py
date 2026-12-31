@@ -142,7 +142,7 @@ def main(folder):
     files = {
         '1 Break 170 BPM with swing.wav': (scaled(drums, level(-1)), False),
         '2 Break 170 BPM mono saved as stereo.wav': (scaled([mono, mono], level(-1)), False),
-        '3 VERY LOUD float break peak +9 dBFS.wav': (scaled([c[:BARS2 // 2] for c in quiet_then_loud], level(9)), True),
+        '3 VERY LOUD float break peak 9 dB over.wav': (scaled([c[:BARS2 // 2] for c in quiet_then_loud], level(9)), True),
         '4 Float break peak -4 dBFS.wav': (scaled([c[:BARS2 // 2] for c in drums], level(-4)), True),
         '5 Steady tone for four keys at once.wav': (scaled([tone(4)], level(-1)), False),
     }
