@@ -56,14 +56,15 @@ tree = '''<h2>What is written</h2><div class="tree"><div><b>Amen 170 Kit</b><spa
 <div class="in"><span>Amen 170 Kit.sfz</span><span class="dim">kit, C1 to D#2</span></div>
 <div class="in"><span>Amen 170 Kit.mid</span><span class="dim">MIDI, 16 notes</span></div>
 <div class="in"><span>sonic-vault-manifest.json</span><span class="dim">list of the files</span></div></div>
-<span>In Ableton: load the kit in a sampler that reads SFZ, and put the MIDI file on its track. Every slice plays where it was in the break.</span>
-<div class="note"><b>Not tried yet</b> in Ableton or in an SFZ player.</div>'''
+<div class="steps"><b>In Ableton</b><span>1. Put a Drum Rack on a MIDI track.</span><span>2. Drop the 16 WAV files on its pad C1.</span><span>3. Drop the MIDI file on the same track.</span>
+<span class="dim">The SFZ file is for samplers that read SFZ.</span></div>
+<div class="note"><b>Not tried yet</b> in Ableton or in an SFZ sampler.</div>'''
 PAGES = {
     '1-break-workflow': workflow(8, typed, '<span class="dim">Making slices is one Undo step.</span>'),
     '2-break-workflow-project-tempo': workflow(16, project, '<span class="dim">Making slices is one Undo step.</span>'),
     '3-break-out': sheet('<span class="dim">Nothing with this name is there yet.</span>', tree, '<span class="btn">Cancel</span><span class="btn pri">Write 19 files</span>'),
-    '4-break-out-folder-exists': sheet('<div class="note bad"><b>This folder is already there.</b> It has 12 files. Nothing is replaced unless you say so.</div>', tree,
-                                       '<span class="btn">Cancel</span><span class="btn">Replace the folder…</span><span class="btn pri">Use “Amen 170 Kit 2”</span>'),
+    '4-break-out-folder-exists': sheet('<div class="note bad"><b>This folder is already there.</b> It has 12 files. Nothing in it is changed. Choose another name.</div>', tree,
+                                       '<span class="btn">Cancel</span><span class="btn pri">Use “Amen 170 Kit 2”</span>'),
 }
 DRAW = '<script>const draw=()=>{const v=document.getElementById("wave");if(!v)return;const HITS=' + json.dumps(HITS) + r''';
 const W=v.clientWidth,H=v.clientHeight,per=+v.dataset.perBar,step=16/per,t=W>1400?21:18,top=t+16,foot=H-t-18,mid=(top+foot)/2,amp=(foot-top)/2-3;

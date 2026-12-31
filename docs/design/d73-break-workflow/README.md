@@ -16,6 +16,10 @@ Colours, type and radii: `design/tokens/modular-dark.json`; layout after the app
 ## For the owner to decide
 1. A **Break** view beside **Edit** in the editor, over the whole width? Or a panel inside the present view?
 2. The three steps and their words: right?
-3. When the folder is already there: is a new name the main button right?
+3. Break Out writes the break at **its own tempo**, not at the target tempo. The MIDI file then follows the tempo of your project in Ableton; the slices keep their sound and pitch. Agreed?
+
+For information: Break Out never replaces or changes a folder that is there. It offers another name, or Cancel.
+
+"In Ableton" is from Ableton's public manual: several samples dropped on a Drum Rack pad go upwards from that pad. That they go in order of name is our assumption. **Nobody has tried it yet.** C1 is MIDI note 36. Ableton's list of sampler formats does not name SFZ.
 
 Make them again: `python3 make.py` (it stops when text is under 16 px, cut off or outside the window).

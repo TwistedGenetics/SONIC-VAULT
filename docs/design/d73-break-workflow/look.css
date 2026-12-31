@@ -58,3 +58,4 @@ h2 i { font-style:normal; display:inline-flex; width:1.5em; height:1.5em; border
 .note { border-radius:8px; padding:10px 14px; border:1px solid var(--warnBorder); background:var(--warnBg); color:var(--warnInk); }
 .note.bad { border-color:var(--dangerBorder); background:var(--dangerBg); color:var(--dangerInk); }
 .note.good { border-color:var(--safeBorder); background:var(--safeBg); color:var(--safeInk); }
+.steps { display:grid; gap:7px; }

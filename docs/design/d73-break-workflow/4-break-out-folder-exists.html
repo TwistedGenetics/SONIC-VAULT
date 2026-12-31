@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><title>4-break-out-folder-exists</title><link rel="stylesheet" href="look.css"></head><body><div class="top"><svg viewBox="0 0 32 20"><path d="M1 10C6 0 10 0 16 10S26 20 31 10M1 10C6 20 10 20 16 10S26 0 31 10" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M6 4.6v10.8M11 3.4v13.2M21 3.4v13.2M26 4.6v10.8" stroke="currentColor" stroke-width="1.4"/></svg><span class="name">Amen_Break_Chopped_170</span><span class="tag yes">Source is only read</span><span class="grow"></span><span class="seg"><span>Edit</span><span class="on">Break</span></span><span class="btn">↶ Undo Beat Grid Slices</span><span class="btn">✕ Close</span></div>
 <div class="scrim"><div class="sheet"><div class="head"><h1>Break Out</h1><span class="dim">Amen_Break_Chopped_170, 2 bars at 170.00 BPM, 16 slices</span></div>
 <div class="two"><div><h2>Where</h2><div class="row"><span class="field calm" style="flex:1">Music › Ableton › Breaks</span><span class="btn">Choose…</span></div>
-<h2>Name of the new folder</h2><span class="field">Amen 170 Kit</span><div class="note bad"><b>This folder is already there.</b> It has 12 files. Nothing is replaced unless you say so.</div>
+<h2>Name of the new folder</h2><span class="field">Amen 170 Kit</span><div class="note bad"><b>This folder is already there.</b> It has 12 files. Nothing in it is changed. Choose another name.</div>
 <h2>Sound</h2><span>WAV, 44.1 kHz, 16-bit stereo, like the source</span>
 <h2>Tempo</h2><span>The break’s own: 170.00 BPM. The target tempo is not used here.</span></div>
 <div><h2>What is written</h2><div class="tree"><div><b>Amen 170 Kit</b><span class="dim">folder</span></div>
@@ -9,9 +9,10 @@
 <div class="in"><span>Amen 170 Kit.sfz</span><span class="dim">kit, C1 to D#2</span></div>
 <div class="in"><span>Amen 170 Kit.mid</span><span class="dim">MIDI, 16 notes</span></div>
 <div class="in"><span>sonic-vault-manifest.json</span><span class="dim">list of the files</span></div></div>
-<span>In Ableton: load the kit in a sampler that reads SFZ, and put the MIDI file on its track. Every slice plays where it was in the break.</span>
-<div class="note"><b>Not tried yet</b> in Ableton or in an SFZ player.</div></div></div>
-<div class="foot" style="border-radius:0 0 12px 12px;border-top:1px solid var(--line)"><span class="dim">Your source file is not changed.</span><span class="grow"></span><span class="btn">Cancel</span><span class="btn">Replace the folder…</span><span class="btn pri">Use “Amen 170 Kit 2”</span></div></div></div><script>const draw=()=>{const v=document.getElementById("wave");if(!v)return;const HITS=[[0, 1], [2.03, 0.55], [4.05, 0.95], [6.1, 0.4], [7.06, 0.6], [8.02, 0.5], [9.12, 0.55], [10, 0.9], [12.07, 0.95], [14.1, 0.5], [16, 1], [18.05, 0.5], [20.04, 0.95], [22.1, 0.45], [23.08, 0.6], [25.1, 0.55], [26, 0.9], [28.06, 0.98], [30.1, 0.5], [31.05, 0.4]];
+<div class="steps"><b>In Ableton</b><span>1. Put a Drum Rack on a MIDI track.</span><span>2. Drop the 16 WAV files on its pad C1.</span><span>3. Drop the MIDI file on the same track.</span>
+<span class="dim">The SFZ file is for samplers that read SFZ.</span></div>
+<div class="note"><b>Not tried yet</b> in Ableton or in an SFZ sampler.</div></div></div>
+<div class="foot" style="border-radius:0 0 12px 12px;border-top:1px solid var(--line)"><span class="dim">Your source file is not changed.</span><span class="grow"></span><span class="btn">Cancel</span><span class="btn pri">Use “Amen 170 Kit 2”</span></div></div></div><script>const draw=()=>{const v=document.getElementById("wave");if(!v)return;const HITS=[[0, 1], [2.03, 0.55], [4.05, 0.95], [6.1, 0.4], [7.06, 0.6], [8.02, 0.5], [9.12, 0.55], [10, 0.9], [12.07, 0.95], [14.1, 0.5], [16, 1], [18.05, 0.5], [20.04, 0.95], [22.1, 0.45], [23.08, 0.6], [25.1, 0.55], [26, 0.9], [28.06, 0.98], [30.1, 0.5], [31.05, 0.4]];
 const W=v.clientWidth,H=v.clientHeight,per=+v.dataset.perBar,step=16/per,t=W>1400?21:18,top=t+16,foot=H-t-18,mid=(top+foot)/2,amp=(foot-top)/2-3;
 const L=50,R=W-60,x=s=>L+(R-L)*s/32;let r=4,o='';const rnd=()=>(r=(r*16807)%2147483647)/2147483647;
 for(let X=0;X<W;X+=1.5){const s=(X-L)/(R-L)*32;let a=s<0?.35*Math.exp(-(s+1.8)/1.1):s>=32?Math.exp(-(s-32)/1.1):0;

@@ -9,8 +9,9 @@
 <div class="in"><span>Amen 170 Kit.sfz</span><span class="dim">kit, C1 to D#2</span></div>
 <div class="in"><span>Amen 170 Kit.mid</span><span class="dim">MIDI, 16 notes</span></div>
 <div class="in"><span>sonic-vault-manifest.json</span><span class="dim">list of the files</span></div></div>
-<span>In Ableton: load the kit in a sampler that reads SFZ, and put the MIDI file on its track. Every slice plays where it was in the break.</span>
-<div class="note"><b>Not tried yet</b> in Ableton or in an SFZ player.</div></div></div>
+<div class="steps"><b>In Ableton</b><span>1. Put a Drum Rack on a MIDI track.</span><span>2. Drop the 16 WAV files on its pad C1.</span><span>3. Drop the MIDI file on the same track.</span>
+<span class="dim">The SFZ file is for samplers that read SFZ.</span></div>
+<div class="note"><b>Not tried yet</b> in Ableton or in an SFZ sampler.</div></div></div>
 <div class="foot" style="border-radius:0 0 12px 12px;border-top:1px solid var(--line)"><span class="dim">Your source file is not changed.</span><span class="grow"></span><span class="btn">Cancel</span><span class="btn pri">Write 19 files</span></div></div></div><script>const draw=()=>{const v=document.getElementById("wave");if(!v)return;const HITS=[[0, 1], [2.03, 0.55], [4.05, 0.95], [6.1, 0.4], [7.06, 0.6], [8.02, 0.5], [9.12, 0.55], [10, 0.9], [12.07, 0.95], [14.1, 0.5], [16, 1], [18.05, 0.5], [20.04, 0.95], [22.1, 0.45], [23.08, 0.6], [25.1, 0.55], [26, 0.9], [28.06, 0.98], [30.1, 0.5], [31.05, 0.4]];
 const W=v.clientWidth,H=v.clientHeight,per=+v.dataset.perBar,step=16/per,t=W>1400?21:18,top=t+16,foot=H-t-18,mid=(top+foot)/2,amp=(foot-top)/2-3;
 const L=50,R=W-60,x=s=>L+(R-L)*s/32;let r=4,o='';const rnd=()=>(r=(r*16807)%2147483647)/2147483647;

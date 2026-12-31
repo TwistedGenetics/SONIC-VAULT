@@ -38,20 +38,23 @@ There is no MIDI file writer in the repository; that is new. The new module is `
 
 ## 5. Break Out
 One folder: the slices as WAV, an SFZ, a MIDI file, the manifest. At the break's **own** tempo.
-- **Notes:** slice i has note `base + i`, base 36 as default. More slices than notes up to 127: refused, with the highest base that fits. At most 128 slices.
+- **Notes:** the first slice has MIDI note 36, every next one a key higher. Note names here and in the app's pictures: C3 = note 60, so note 36 is **C1**, as in Live. Another first note is possible. More slices than notes up to 127: refused, with the highest base that fits. At most 128 slices.
 - **Velocity 127 for all:** the loudness is in the slices. A lower number would make them quieter.
 - **MIDI:** format 0, 960 ticks per beat. At tick 0: name, tempo, 4/4. Note on at `round (s x 960 / frames per beat)`, a half goes up. Note off at the next slice's note on, at least 1 tick later. End of track at the region's end, or at the last note off if that is later. One channel (1). Nothing else.
 - **Tempo event:** whole microseconds per beat, as the format demands. If this rounding alone could move a note by more than half a tick, the export is refused.
 - **Two slices closer than one tick** would sound together: refused, with the two slices named.
 - **Slices must be as long as in the source.** A stretched, repitched or reversed one is refused, because its place in the source would no longer be its place in the sound.
-- **Names** come from the slices' names through the export's name rules; equal names get a number. Same input, same names and same MIDI bytes.
+- **Names** come from the slices' names through the export's name rules; equal names get a number. In order of name the files are always in order of slice: where the names alone would not give that, each gets its slice number in front (`01 `, or `001 ` from 100 slices). Same input, same names and same MIDI bytes.
 - **Manifest:** the existing one, unchanged. The MIDI entry's notes hold tempo, origin and one line for each slice: note, tick, source frames, file.
-- **All or nothing.** One missing or changed source, a full disk or Cancel leaves no folder. An existing folder is never replaced without a confirmation made for exactly its present content.
+- **All or nothing.** One missing or changed source, a full disk or Cancel leaves no folder. An existing folder is never written into, replaced or emptied, also not on request: only another name or Cancel.
+- **In Ableton Live** (public documentation, not tried): a multi-selection dropped on a Drum Rack pad is mapped upwards chromatically from that pad ([manual](https://www.ableton.com/en/manual/instrument-drum-and-effect-racks/)). So: the WAV files on pad C1, the MIDI file on the same track. The manual does not say in which order the files of a selection go; by name is our assumption. Live calls note 60 C3 as installed ([list](https://microsoft.github.io/MIDI/kb/where-is-middle-c/)).
+  Ableton's [list of sampler formats](https://help.ableton.com/hc/en-us/articles/115001134410-Supported-sample-formats) does not name SFZ. The SFZ is for samplers that read it.
 
 ## 6. Limits known now
 Only 4/4 and one tempo. No detection of bars. No REX2, patterns, drum classes or transparent stretch. SFZ is still not loaded in a real player by us. MIDI is not yet loaded in Ableton by us.
 
 ## 7. Criteria (fixed now)
+Changed once, on the lead's instruction of 31 December, before Break Out had passed any test: X2 made stricter (no replacing at all), X3 added. Nothing was loosened.
 Reference: Python `fractions`, written from this text. MIDI and SFZ are read by an own Python program that shares no code with the writer.
 
 | # | Criterion |
@@ -70,6 +73,7 @@ Reference: Python `fractions`, written from this text. MIDI and SFZ are read by 
 | K1 | Kit and MIDI played by the independent player from slices made by our renderer: each slice is the source bit for bit (32-bit float, no fades) at a place less than 1 tick off |
 | K2 | Where all places fall on whole ticks and frames, the whole playback is the source bit for bit; with fades it differs only inside them |
 | X1 | Equal names, missing source, changed source, Cancel at each step, full disk, failed write, failed rename: right result, no folder left, sources unchanged |
-| X2 | A name with `../` or `/` never writes outside the chosen folder; an existing folder is not touched without confirmation; a folder inside the library is refused |
+| X2 | A name with `../` or `/` never writes outside the chosen folder; an existing folder is never written into, even with a replace confirmation; a folder inside the library is refused |
+| X3 | Sorted by name, the WAV files are in slice order, with the notes 36, 37, ... |
 
 Cases for M and K: mono and stereo; 44.1, 48, 88.2, 96, 176.4, 192 kHz; on the grid and off it (swing); from 1 slice to 128; regions of 1 and 64 bars; regions that do not start at 0.
