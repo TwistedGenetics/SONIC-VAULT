@@ -150,10 +150,8 @@ std::int64_t sourceOf (db::Database& db, std::int64_t edit) { return db.scalarIn
         auto r = store.recipe (db->scalarInt ("SELECT recipe_id FROM virtual_samples WHERE id = " + std::to_string (id)));
         o << id << "|" << name << "|";
         if (! r) { o << "unreadable|||\n"; continue; }
-        auto plain = *r;
-        if (recipe::usesSchema11 (*r)) recipe::clearSlices (plain);              // the slice stage is not connected: it follows here, on what the renderer makes of the rest
-        auto a = render::renderAudio (*decoded.pcm, plain);
-        if (a && recipe::usesSchema11 (*r)) if (auto s = render::applySliceStage (*r, a->channels, a->methods); ! s) a = s.error();
+        render::RenderOptions hidden; hidden.enableSlices = true;                // the real renderer's own stage (Review 11); off in the app
+        auto a = render::renderAudio (*decoded.pcm, *r, hidden);
         if (! a) { o << a.error().message << "||\n"; continue; }
         render::SourcePcm p; p.sampleRate = a->sampleRate;
         for (auto& c : a->channels) p.channels.emplace_back (c.begin(), c.end());
