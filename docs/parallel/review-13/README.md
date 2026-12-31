@@ -30,7 +30,7 @@ Conflicts: Akai test comment (1), the four between B and D, and the test list th
 | Akai values from the app itself | 72 of 72 ([raw](raw/app-akai-chain.txt)) |
 | Reference pictures | `main-grid-analysis`, `main-grid-search` **FAIL**, the two known ones |
 | AddressSanitizer, UndefinedBehaviorSanitizer | all 1,106 library tests: 0 reports; the same 4 intended failures ([raw](raw/sanitizers.txt)) |
-| ThreadSanitizer | all 11 library test programs: **0 data races**. One extra **FAIL** there: "Interface writes during a scan" waited 271 ms, limit 250 ms ([raw](raw/sanitizers.txt)) |
+| ThreadSanitizer | all 12 library test programs: **0 data races**. One extra **FAIL** there: "Interface writes during a scan" waited 271 ms, limit 250 ms ([raw](raw/sanitizers.txt)) |
 
 Not run: macOS, Windows, a real ARM processor, a real sound device, the app itself under sanitizers. The gate with the two older apps ran on stream B, not again on the joint commit.
 
