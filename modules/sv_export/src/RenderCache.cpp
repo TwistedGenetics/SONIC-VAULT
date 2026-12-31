@@ -368,6 +368,9 @@ struct RenderCache::Impl
         return journal ? Result<void> {} : fail (errc::ioError, "reopen render cache journal");
     }
 
+    /** Known to be gone; a question the system cannot answer (no permission, a drive that does not respond) is no answer. */
+    static bool fileGone (const Record& e) { std::error_code ec; return fs::symlink_status (e.file, ec).type() == fs::file_type::not_found; }
+
     void touch (Record& e) { e.lastUse = ++clock; e.lastUsedAt = nowIso(); }
 
     EvictionReport enforce (bool everything)
@@ -587,10 +590,21 @@ Result<CacheEntry> RenderCache::acquire (const RenderKey& key, CacheArea area, c
     const auto slot = Impl::k (area, id);
     std::unique_lock lk (d.m);
     std::optional<Record> copyFrom;
+    std::set<PinOwner> projects;             // of an entry whose file is gone: they still want the render
     while (true)
     {
+        // Review 13, ruling 2: a file somebody took away while the app runs is not there, whatever the index says (the next start would drop
+        // its entry). It is made again, by this key's own render function.
+        if (auto gone = d.entries.find (slot); gone != d.entries.end() && ! d.busy.count (slot) && d.fileGone (gone->second)
+            && (area == CacheArea::cache || fs::exists (d.cfg.keptRoot)))       // a Rendered folder on a drive that is away keeps its entries
+        {
+            const Record copy = gone->second;
+            for (const auto& p : copy.pins) if (p.kind == PinOwner::Kind::packProject) projects.insert (p);
+            if (auto s = d.dropEntry (copy); ! s.ok()) return s.error();
+        }
         auto hit = d.entries.find (slot);
-        if (hit == d.entries.end() && area == CacheArea::cache) hit = d.entries.find (Impl::k (CacheArea::kept, id));
+        if (hit == d.entries.end() && area == CacheArea::cache)
+            if (hit = d.entries.find (Impl::k (CacheArea::kept, id)); hit != d.entries.end() && d.fileGone (hit->second)) hit = d.entries.end();
         if (hit != d.entries.end())
         {
             if (! hit->second.pins.count (owner))
@@ -601,7 +615,7 @@ Result<CacheEntry> RenderCache::acquire (const RenderKey& key, CacheArea area, c
         if (d.inflight.count (slot)) { d.cv.wait (lk); continue; }
         d.inflight.insert (slot);
         if (area == CacheArea::kept)
-            if (auto c = d.entries.find (Impl::k (CacheArea::cache, id)); c != d.entries.end())
+            if (auto c = d.entries.find (Impl::k (CacheArea::cache, id)); c != d.entries.end() && ! d.fileGone (c->second))
             {
                 copyFrom = c->second;
                 ++d.busy[c->first];   // not evicted while it is copied
@@ -621,6 +635,7 @@ Result<CacheEntry> RenderCache::acquire (const RenderKey& key, CacheArea area, c
     std::string ext;
     Result<void> st;
     std::error_code ec;
+    fs::create_directories (d.stagingDir, ec);        // it goes too when somebody empties the cache folder
     for (int attempt = 0; attempt < 4; ++attempt)
     {
         const auto uuid = newUuid();
@@ -711,6 +726,7 @@ Result<CacheEntry> RenderCache::acquire (const RenderKey& key, CacheArea area, c
     if (auto s = d.putEntry (e); ! s.ok()) return s.error();
     auto& stored = d.entries[slot];
     if (auto s = d.pinOp ("pin", stored, owner); ! s.ok()) return s.error();
+    for (const auto& p : projects) if (! stored.pins.count (p)) (void) d.pinOp ("pin", stored, p);
     d.touch (stored);
     const CacheEntry result = toEntry (stored);
     if (area == CacheArea::cache) (void) d.enforce (false);
@@ -722,7 +738,7 @@ std::optional<CacheEntry> RenderCache::find (const RenderKey& key)
     std::lock_guard lk (d_->m);
     const auto id = contracts::renderKeyDigest (key);
     for (auto a : { CacheArea::cache, CacheArea::kept })
-        if (auto it = d_->entries.find (Impl::k (a, id)); it != d_->entries.end())
+        if (auto it = d_->entries.find (Impl::k (a, id)); it != d_->entries.end() && ! d_->fileGone (it->second))
         {
             d_->touch (it->second);
             return toEntry (it->second);
