@@ -1,0 +1,13 @@
+== editor-selftest
+222
+0 check(s) failed
+editor fixes: 0 check(s) failed
+== save-add-selftest
+195
+FAIL  scrolling and painting never hold the message thread for 50 ms (this machine, this build)
+FAIL  no step of it takes 50 ms (this machine, this build)
+2 check(s) failed of 197
+editor-selftest: exit 0 in 125 s
+save-add-selftest: exit 1 in 147 s
+== editor-selftest: 0 report(s) with our frames, 0 third-party only
+== save-add-selftest: 0 report(s) with our frames, 0 third-party only
