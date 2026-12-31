@@ -1,0 +1,52 @@
+F1           PASS  768 cases, 0 ERROR; at or above -60 dB: largest error 6.04e-10 dB (limit 0.01), at (8000, 100, 'lowpass', 12, 1)
+F2           PASS  under -60 dB, complex: largest error 3.42e-12 (limit 1.15e-6), at (192000, 20, 'notch', 12, 1)
+F4           PASS  level at the cut-off against Q, low and high: 3.61e-11 dB (limit 0.01)
+F5           PASS  -3 dB width x Q / fc, band and notch, fc 1 kHz, five rates: 2.14e-13 from 1 (limit 0.001)
+near notch   ----  largest phase error at fc x 0.99 to 1.01 where the level is -60 dB or more: 8.54e-10 rad
+F1 tones     PASS  24 drawn tones, 0 ERROR: 1.21e-09 dB; under -60 dB 1.59e-12 complex
+F3           PASS  192 notches, tone at fc: 3.55e-12 of the tone (limit 1.15e-6)
+F6           PASS  1728 runs of noise, clicks and tones: largest difference 3.99e-13 of full scale (limit 1e-9)
+separate     PASS  224 runs on the 56 separate sounds: 5.15e-14 from the reference; 0 faults (finite, no tiny values, channels exchanged, opposed channels)
+separate     ----  largest growth of the peak: +23.05 dB (single hit 8, lowpass 12, 1714 Hz, r 0.95)
+F7           ----  8000 Hz, cut-off 20 Hz: slowest to exact 0 44.45 s (lowpass 24, r 1, square)
+F7           ----  8000 Hz, cut-off 100 Hz: slowest to exact 0 8.31 s (lowpass 24, r 1, square)
+F7           ----  8000 Hz, cut-off 1000 Hz: slowest to exact 0 0.94 s (highpass 24, r 1, square)
+F7           ----  8000 Hz, cut-off 3600 Hz: slowest to exact 0 2.19 s (highpass 24, r 1, square)
+F7           ----  44100 Hz, cut-off 20 Hz: slowest to exact 0 71.91 s (highpass 24, r 1, square)
+F7           ----  44100 Hz, cut-off 100 Hz: slowest to exact 0 8.98 s (highpass 24, r 1, square)
+F7           ----  44100 Hz, cut-off 1000 Hz: slowest to exact 0 0.84 s (lowpass 24, r 1, square)
+F7           ----  44100 Hz, cut-off 8000 Hz: slowest to exact 0 0.13 s (lowpass 24, r 1, square)
+F7           ----  44100 Hz, cut-off 19845 Hz: slowest to exact 0 0.40 s (highpass 24, r 1, square)
+F7           ----  48000 Hz, cut-off 20 Hz: slowest to exact 0 75.27 s (highpass 24, r 1, square)
+F7           ----  48000 Hz, cut-off 100 Hz: slowest to exact 0 9.08 s (highpass 24, r 1, square)
+F7           ----  48000 Hz, cut-off 1000 Hz: slowest to exact 0 0.84 s (lowpass 24, r 1, square)
+F7           ----  48000 Hz, cut-off 8000 Hz: slowest to exact 0 0.13 s (lowpass 24, r 1, square)
+F7           ----  48000 Hz, cut-off 21600 Hz: slowest to exact 0 0.37 s (highpass 24, r 1, square)
+F7           ----  96000 Hz, cut-off 20 Hz: slowest to exact 0 115.33 s (notch 24, r 1, square)
+F7           ----  96000 Hz, cut-off 100 Hz: slowest to exact 0 9.58 s (notch 24, r 1, square)
+F7           ----  96000 Hz, cut-off 1000 Hz: slowest to exact 0 0.84 s (lowpass 24, r 1, square)
+F7           ----  96000 Hz, cut-off 8000 Hz: slowest to exact 0 0.11 s (lowpass 24, r 1, square)
+F7           ----  96000 Hz, cut-off 30000 Hz: slowest to exact 0 0.06 s (highpass 24, r 1, square)
+F7           ----  192000 Hz, cut-off 20 Hz: slowest to exact 0 212.68 s (highpass 24, r 1, noise)
+F7           ----  192000 Hz, cut-off 100 Hz: slowest to exact 0 13.43 s (highpass 24, r 1, square)
+F7           ----  192000 Hz, cut-off 1000 Hz: slowest to exact 0 0.83 s (highpass 24, r 1, square)
+F7           ----  192000 Hz, cut-off 8000 Hz: slowest to exact 0 0.11 s (lowpass 24, r 1, square)
+F7           ----  192000 Hz, cut-off 30000 Hz: slowest to exact 0 0.03 s (highpass 24, r 1, square)
+F7           PASS  0 later than the bound of the addendum, nothing not finite; at most 0.99 of the bound; slowest 212.7 s (highpass 24, r 1, noise)
+F7 render    PASS  the slowest corner of each rate through renderAudio, exact 0 at the output after: 8000 Hz lowpass 24 r 1: 44.4 s (states 44.4 s); 44100 Hz highpass 24 r 1: 71.9 s (states 71.9 s); 44100 Hz lowpass 24 r 1: 71.9 s (states 71.9 s); 48000 Hz highpass 24 r 1: 75.3 s (states 75.3 s); 48000 Hz lowpass 24 r 1: 75.3 s (states 75.3 s); 96000 Hz notch 24 r 1: 34.9 s (states 115.3 s); 96000 Hz lowpass 24 r 1: 38.8 s (states 40.7 s); 192000 Hz highpass 24 r 1: 39.5 s (states 40.5 s); 192000 Hz lowpass 24 r 1: 38.4 s (states 40.5 s)
+headroom     PASS  1152 settings: sum of the absolute impulse response within 4.8e-09 dB of the reference's (limit 0.01)
+headroom     ----  lowpass 12: any sound at all grows by at most +28.42 dB (at 44100 Hz, cut-off 19845 Hz, r 1)
+headroom     ----  lowpass 24: any sound at all grows by at most +28.67 dB (at 44100 Hz, cut-off 19845 Hz, r 1)
+headroom     ----  highpass 12: any sound at all grows by at most +28.47 dB (at 192000 Hz, cut-off 20 Hz, r 1)
+headroom     ----  highpass 24: any sound at all grows by at most +28.86 dB (at 192000 Hz, cut-off 20 Hz, r 1)
+headroom     ----  bandpass 12: any sound at all grows by at most +3.61 dB (at 8000 Hz, cut-off 1000 Hz, r 0)
+headroom     ----  bandpass 24: any sound at all grows by at most +4.61 dB (at 44100 Hz, cut-off 19845 Hz, r 0)
+headroom     ----  notch 12: any sound at all grows by at most +7.85 dB (at 192000 Hz, cut-off 20 Hz, r 0)
+headroom     ----  notch 24: any sound at all grows by at most +9.32 dB (at 192000 Hz, cut-off 20 Hz, r 0)
+F8           PASS  fc 1 kHz, 44.1 kHz, r 1, noise, square and the worst sound: lowpass 12 +28.12, lowpass 24 +28.21, highpass 12 +28.46, highpass 24 +28.78, bandpass 12 +2.10, bandpass 24 +2.11, notch 12 +7.10, notch 24 +8.33 dB; half the input gives half the output
+no limiter   PASS  the worst sound at full scale reaches the sum within 7.9e-13 dB, up to +28.86 dBFS
+clipping     PASS  32 encodings at 16 and 24 bit, and float: the encoder's number of clipped (over) samples is the number counted from outside; 0 differ
+F9           PASS  silence gives 0.0; 10 s of silence after noise take at most 1.02 of the time for noise (limit 1.5); tiny values: see F7 and separate
+F10 F11      PASS  identical, exchanged, alone, twice, bypassed (-0 kept): 0 differences
+F13          PASS  10 settings outside the limits refused, 0 rendered; the limits themselves render. First answer: unsupported_stage: a filter of 6 dB per octave is not implemented in renderer 0.3.0; 12 and 24 are
+0 FAIL

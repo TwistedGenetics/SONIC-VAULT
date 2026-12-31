@@ -1,0 +1,42 @@
+T1           PASS  378 runs: largest difference from the reference 7.11e-15 of full scale (limit 1e-9)
+T2           PASS  bypass, and A = S = 0: every byte as before, -0 too, one and two channels
+T3           PASS  jumps of 80 dB, p 1: largest gain 12.000000 dB (limit 12; read from outside within 1e-9)
+T12          PASS  the same: largest movement between two frames 0.532 dB (limit 0.6)
+T4           PASS  54 steady tones, 2 s to the look-ahead before the end: 0 not bit-identical
+T4           ----  start: gain 0 for good after at most 0.07 s; end: largest gain in the last 1 ms 0.000 dB
+T5           PASS  attack +12 / -12, 0 to 10 ms in dB: 60 Hz +11.9 / -11.9, later +0.00 / +0.00; 200 Hz +11.9 / -11.9, later +0.00 / +0.00; 3000 Hz +11.9 / -11.9, later +0.00 / +0.00; 8000 Hz +11.9 / -11.8, later +0.00 / +0.00
+T6           PASS  sustain +12 / -12, 60 to 200 ms in dB: 60 Hz +8.5 / -6.3, first +0.00 / +0.00; 200 Hz +9.3 / -7.7, first +0.00 / +0.00; 3000 Hz +10.5 / -9.9, first +0.00 / +0.00; 8000 Hz +12.0 / -12.0, first +0.00 / +0.00
+T7           PASS  the ninth of twelve hits 88 ms apart, attack +12, first 5 ms: +9.71 dB (limit 9)
+T8           PASS  gain of the two channels within 8.9e-16 (limit 1e-12); identical and exchanged channels: 0 differences
+T9           PASS  silence is exact 0, a sound never over -60 dBFS keeps every byte, no tiny value: 0 faults
+T10          PASS  44.1, 48 and 96 kHz: within 0.0036 dB (limit 0.1)
+T14          PASS  4 beyond 12 dB refused, 0 rendered (another algorithm, keyFor and old keys: unit tests). First answer: unsupported_stage: a transient shaper with attack 12.0001 dB is outside what renderer 0.3.0 renders: -12 to 12 dB
+before a hit ----  quiet tone of -50 dBFS: up to 10.25 dB in the last 1 ms before the hit (3000 Hz, A 12, S 12)
+before a hit ----  quiet tone of -70 dBFS: up to 10.29 dB in the last 1 ms before the hit (60 Hz, A 12, S 12)
+before a hit PASS  gain exactly 0 in the 200 frames before that: 0 runs not
+short hit    ----  0.5 ms: attack +12: peak +11.17, energy +10.98 dB; -12: peak -10.72, energy -10.96 dB
+short hit    ----  1 ms: attack +12: peak +11.63, energy +11.31 dB; -12: peak -10.72, energy -11.28 dB
+short hit    ----  2 ms: attack +12: peak +11.93, energy +11.62 dB; -12: peak -10.72, energy -11.58 dB
+short hit    ----  5 ms: attack +12: peak +12.00, energy +11.85 dB; -12: peak -10.72, energy -11.82 dB
+short hit    ----  10 ms: attack +12: peak +12.00, energy +11.93 dB; -12: peak -10.72, energy -11.91 dB
+short hit    ----  20 ms: attack +12: peak +12.00, energy +10.59 dB; -12: peak -4.34, energy -9.08 dB
+under floor  ----  hit of 200 Hz, decay 60 ms, then -70 dBFS, p 0: unchanged for good after, and largest gain from 60 ms on: A 12 S 0: 0.06 s, +0.0 dB; A -12 S 0: 0.06 s, +0.0 dB; A 0 S 12: 0.70 s, +12.0 dB; A 0 S -12: 0.70 s, -12.0 dB
+under floor  ----  hit of 200 Hz, decay 60 ms, then -70 dBFS, p 0.5: unchanged for good after, and largest gain from 60 ms on: A 12 S 0: 0.03 s, +0.0 dB; A -12 S 0: 0.03 s, +0.0 dB; A 0 S 12: 0.45 s, +12.0 dB; A 0 S -12: 0.45 s, -12.0 dB
+under floor  ----  hit of 200 Hz, decay 60 ms, then -70 dBFS, p 1: unchanged for good after, and largest gain from 60 ms on: A 12 S 0: 0.02 s, +0.0 dB; A -12 S 0: 0.02 s, +0.0 dB; A 0 S 12: 0.40 s, +12.0 dB; A 0 S -12: 0.40 s, -12.0 dB
+latency      PASS  a single frame at 9000 comes out at [np.int64(9000)]: 0 frames of delay
+separate     FAIL  672 runs on the 56 separate sounds: 7.99e-15 from the reference; largest gain 12.000000 dB; 48 faults; channels' gain within 8.9e-16
+separate N1  PASS  addendum 2, the same 672 runs: 0 new tiny values, 66288 passed through, 0 changed; 0 other faults
+clipping     PASS  the encoder's number of clipped samples at 16 and 24 bit is the number counted from outside in all 672 runs: 0 differ
+headroom     PASS  largest growth of a peak +12.00 dB (limit 12): opposed channels 1, A 12, S 12, p 1
+separate     ----  largest movement of the gain between two frames: 1.00 dB at 44100 Hz, 0.85 dB at 48000 Hz, 0.44 dB at 96000 Hz
+separate     ----  A -12 S -12, 0 to 10 ms, 257 hits: 5 %, middle, 95 % of the change -12.0, -9.8, -0.6 dB
+separate     ----  A -12 S -12, 60 to 200 ms, 243 hits: 5 %, middle, 95 % of the change -12.0, -4.8, -1.3 dB
+separate     ----  A -12 S +12, 0 to 10 ms, 257 hits: 5 %, middle, 95 % of the change -12.0, -1.2, +12.0 dB
+separate     ----  A -12 S +12, 60 to 200 ms, 243 hits: 5 %, middle, 95 % of the change -1.6, +4.6, +11.9 dB
+separate     ----  A +12 S -12, 0 to 10 ms, 257 hits: 5 %, middle, 95 % of the change -12.0, +2.8, +12.0 dB
+separate     ----  A +12 S -12, 60 to 200 ms, 243 hits: 5 %, middle, 95 % of the change -11.9, -0.9, +10.0 dB
+separate     ----  A +12 S +12, 0 to 10 ms, 257 hits: 5 %, middle, 95 % of the change +0.6, +10.6, +12.0 dB
+separate     ----  A +12 S +12, 60 to 200 ms, 243 hits: 5 %, middle, 95 % of the change +2.2, +7.7, +12.0 dB
+separate     ----  windows not measured (under -80 dBFS or past the end): 56
+low tones    ----  largest gain from 2 s on: 26.3 Hz p 0: 0.00 dB, 26.3 Hz p 0.5: 0.00 dB, 26.3 Hz p 1: 0.01 dB, 26.3 Hz p 0: 0.00 dB, 26.3 Hz p 0.5: 0.00 dB, 26.3 Hz p 1: 0.00 dB, 26.4 Hz p 0: 0.00 dB, 26.4 Hz p 0.5: 0.00 dB, 26.4 Hz p 1: 0.00 dB, 28.6 Hz p 0: 0.00 dB, 28.6 Hz p 0.5: 0.00 dB, 28.6 Hz p 1: 0.00 dB, 31.8 Hz p 0: 0.00 dB, 31.8 Hz p 0.5: 0.00 dB, 31.8 Hz p 1: 0.00 dB, 43.6 Hz p 0: 0.00 dB, 43.6 Hz p 0.5: 0.00 dB, 43.6 Hz p 1: 0.00 dB
+1 FAIL separate
