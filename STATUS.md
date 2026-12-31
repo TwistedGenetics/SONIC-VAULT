@@ -1,6 +1,6 @@
 # SONIC-VAULT status
 
-**Checkpoint (resume from it):** [docs/parallel/CHECKPOINT.md](docs/parallel/CHECKPOINT.md), 31 December 2026, D-73. The owner's retest and Review 05: ([record](docs/parallel/review-05/INDEPENDENT-REVIEW-D61-OWNER-RETEST.md)).
+**Checkpoint (resume from it):** [docs/parallel/CHECKPOINT.md](docs/parallel/CHECKPOINT.md), 31 December 2026, D-76. The owner's retest and Review 05: ([record](docs/parallel/review-05/INDEPENDENT-REVIEW-D61-OWNER-RETEST.md)).
 Everything this file said before 24 December is kept word for word in [STATUS-ARCHIVE-2026-12-24.md](docs/parallel/STATUS-ARCHIVE-2026-12-24.md); its open items still stand unless a register closes them.
 
 ## Now
@@ -29,11 +29,11 @@ Everything this file said before 24 December is kept word for word in [STATUS-AR
 - Owner, 23 December: 48 of 49 checks on `3e40c8d6` ([ACCEPTANCE-REGISTER.md](docs/beta/0.2.0-test-1/ACCEPTANCE-REGISTER.md)). ChatGPT, 24 December: the width formula.
 
 ## Decided (all: [decision-register.md](docs/registers/decision-register.md))
-- Jamie: D-59 to D-73; the Collections tab stays; the [four workflow designs](docs/parallel/review-05/owner-approved-designs/README.md) of 24 December (direction only; no build authorised).
+- Jamie: D-59 to D-76; the Collections tab stays; the [four workflow designs](docs/parallel/review-05/owner-approved-designs/README.md) of 24 December (direction only; no build authorised).
 - ChatGPT: short-loop tempo stays off; the fine-cents proposal is not adopted yet; wider slice sensitivity only as a new method version.
 
 ## Standing restrictions
 - [CLAUDE.md](CLAUDE.md), AGENTS.md, handover §8 and the [owner instructions](docs/parallel/owner-instructions/). No merge into `main`, no beta or release without Jamie; nothing runs on his computers; source audio read-only; no baseline replaced; Paula's Revenge, DSP-Lab and TG-Development not modified.
 
 ## Next
-1. **D-73, no paid build:** joint candidate `0b38ae2c` (`integration-work/d73-joint`) is ready, four streams joined, [Review 12 list](docs/parallel/review-12/REQUIREMENTS.md). 2. ChatGPT: [package 13](docs/parallel/review-13/README.md). 3. Jamie: nine [design decisions](docs/design/d73-owner-package/); he tests the diagnostic build `480edb50` ([D-72](docs/beta/0.2.0-test-1/DELIVERY-D72.md)). [Waiting reviews](docs/parallel/REVIEW-QUEUE.md).
+1. **D-74 to D-76, no paid build:** four streams from `0b38ae2c` by the [Review 13 list](docs/parallel/review-13/REQUIREMENTS.md); the nine new screens are approved and in work. 2. ChatGPT: one [early question](docs/parallel/review-14/EARLY-QUESTION.md) about the shaper. 3. Package 14, then Jamie decides about a Mac build. 4. Jamie tests `480edb50` when he likes ([D-72](docs/beta/0.2.0-test-1/DELIVERY-D72.md)). [Waiting reviews](docs/parallel/REVIEW-QUEUE.md).
