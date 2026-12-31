@@ -43,6 +43,7 @@ public:
     std::string message() const;
     std::string soundText() const;
     std::string tempoText() const;
+    const std::string& timing() const { return facts.timing; }
     struct Line { std::string name, what; };
     std::vector<Line> lines() const;                            // the folder first
     std::vector<std::string> abletonSteps() const;

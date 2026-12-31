@@ -19,6 +19,7 @@
 #include "gui/SimilaritySelfTest.h"
 #include "gui/ExportSheets.h"   // Stream F (D-51)
 #include "gui/PackDropSelfTest.h"
+#include "gui/BreakSelfTest.h"
 #include "gui/MacSystem.h"
 #include "gui/StallMonitor.h"
 #include "gui/ListsSelfTest.h"
@@ -2962,6 +2963,7 @@ private:
                 safe->toFront (true);
                 safe->showExport (std::move (scope));
             });
+            host->connectBreakOut (*safe->exports);   // D-74
             host->onClosed = [safe] (EditorHost* closed)
             {
                 if (safe == nullptr) return;
@@ -6352,6 +6354,24 @@ public:
                 [this] (int rc) { setApplicationReturnValue (rc); quit(); });
             return;
         }
+        if (args.contains ("--break-selftest"))   // D-74: the Break view and Break Out, in the app's own window
+        {
+            MainComponent::startWithGroupsArea = true;
+            breakTest = std::make_unique<BreakSelfTest> (sv::utf8ToPath (argValue (args, "--break-selftest").toStdString()),
+                [this] (AppModel& on, const juce::File& file)
+                {
+                    saveAddSettings = std::make_unique<Settings> (sv::utf8ToPath (file.getFullPathName().toStdString()));
+                    auto made = std::make_unique<MainWindow> (getApplicationName(), on, *saveAddSettings);
+                    auto* mw = made.get();
+                    SaveAndAddSelfTest::Window w;
+                    w.main = &mw->mainContent();
+                    w.editors = [mw] { return mw->openEditors(); };
+                    w.window = std::move (made);
+                    return w;
+                },
+                [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
         if (args.contains ("--lists-selftest"))   // D-61: the two sample lists
         {
             listsTest = std::make_unique<ListsSelfTest> (sv::utf8ToPath (argValue (args, "--lists-selftest").toStdString()), argValue (args, "--rows").getIntValue(), [this] (int rc) { setApplicationReturnValue (rc); quit(); });
@@ -6506,6 +6526,7 @@ public:
         widthTest.reset();
         editorEntryTest.reset();
         savedStateTest.reset();
+        breakTest.reset();
         editorTest.reset();
         editorFixesTest.reset();
         listsTest.reset();
@@ -6552,6 +6573,7 @@ private:
     std::unique_ptr<Settings> similaritySettings;   // outlives the test's main window
     std::unique_ptr<SimilaritySelfTest> similarityTest;
     std::unique_ptr<ExportSelfTest> exportTest;   // D-51, Stream F
+    std::unique_ptr<BreakSelfTest> breakTest;         // D-74, stream C
     std::unique_ptr<PackDropSelfTest> packDropTest;   // D-59, stream X
     std::unique_ptr<SelectionSelfTest> selectionTest;   // D-57
     std::unique_ptr<InterfaceMeasurement> measurement;

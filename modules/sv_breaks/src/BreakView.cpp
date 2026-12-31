@@ -161,6 +161,13 @@ bool BreakView::choose (SliceChoice c)
     return yes();
 }
 
+std::vector<std::int64_t> BreakView::starts() const
+{
+    std::vector<std::int64_t> v { region().start };
+    v.insert (v.end(), edit.slices().begin(), edit.slices().end());
+    return v;
+}
+
 std::string BreakView::sliceNote() const
 {
     const auto now = choice();

@@ -10,13 +10,15 @@ juce_add_gui_app(SonicVaultApp
 
 target_sources(SonicVaultApp PRIVATE
   Main.cpp gui/Theme.cpp gui/LookAndFeel.cpp gui/Widgets.cpp gui/AppModel.cpp gui/Panels.cpp gui/Inspector.cpp gui/MainComponent.cpp gui/Evidence.cpp gui/Settings.cpp gui/LibraryHealth.cpp gui/HealthWindow.cpp gui/StallMonitor.cpp gui/Organisation.cpp gui/OrgNodes.cpp gui/GroupsPanel.cpp gui/CollectionsBar.cpp gui/ListPath.cpp gui/ListsSelfTest.cpp gui/GroupsSelfTest.cpp
-  gui/EditorHost.cpp gui/EditorSaveAndAdd.cpp gui/SelfTestWindow.cpp gui/SaveAndAddSelfTest.cpp gui/EditorEntrySelfTest.cpp gui/SavedStateSelfTest.cpp gui/StorageInfo.cpp gui/SourceWatch.cpp gui/EditorFixesSelfTest.cpp gui/EditorAudioExport.cpp gui/ExportSheets.cpp gui/SearchCombo.cpp gui/MeasurePanel.cpp gui/LibraryDrop.cpp gui/PackDropSelfTest.cpp
+  gui/EditorHost.cpp gui/EditorBreak.cpp gui/BreakPanel.cpp gui/BreakOutSheet.cpp gui/BreakControls.cpp gui/BreakSelfTest.cpp gui/EditorSaveAndAdd.cpp gui/SelfTestWindow.cpp gui/SaveAndAddSelfTest.cpp gui/EditorEntrySelfTest.cpp gui/SavedStateSelfTest.cpp gui/StorageInfo.cpp gui/SourceWatch.cpp gui/EditorFixesSelfTest.cpp gui/EditorAudioExport.cpp gui/ExportSheets.cpp gui/SearchCombo.cpp gui/MeasurePanel.cpp gui/LibraryDrop.cpp gui/PackDropSelfTest.cpp
   gui/SimilarPanel.cpp gui/SimilaritySelfTest.cpp gui/DuplicateReviewWindow.cpp)   # Stream E (D-51): the Similar tab and its self-test; Stream F: export sheets
 if(APPLE)
   target_sources(SonicVaultApp PRIVATE gui/MacSystem.mm)
 else()
   target_sources(SonicVaultApp PRIVATE gui/SystemPortable.cpp)
 endif()
+
+include("${PROJECT_SOURCE_DIR}/modules/sv_breaks/module.cmake")   # D-74: not in the lead's list of modules
 
 # The commit the app was configured from, shown in the evidence report (with "-modified" when the
 # working tree had uncommitted changes at configure time).
@@ -69,7 +71,7 @@ endif()
 
 target_link_libraries(SonicVaultApp PRIVATE
   sv_synthetic sv_core sv_db sv_audio_io sv_analysis sv_platform sv_library sv_search sv_engine sv_waveform sv_virtual
-  sv_editor sv_editor_gui sv_export_app
+  sv_editor sv_editor_gui sv_export_app sv_breaks_app
   sv_similarity_service sv_similarity
   juce::juce_gui_basics juce::juce_audio_devices juce::juce_audio_utils
   juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
@@ -78,7 +80,7 @@ target_link_libraries(SonicVaultApp PRIVATE
 if(APPLE)
   set_source_files_properties(Main.cpp gui/Theme.cpp gui/LookAndFeel.cpp gui/Widgets.cpp gui/AppModel.cpp gui/Panels.cpp
     gui/Inspector.cpp gui/MainComponent.cpp gui/ListPath.cpp gui/Evidence.cpp gui/Settings.cpp gui/LibraryHealth.cpp gui/HealthWindow.cpp gui/StallMonitor.cpp
-    gui/EditorHost.cpp gui/EditorSaveAndAdd.cpp gui/SelfTestWindow.cpp gui/SaveAndAddSelfTest.cpp gui/EditorEntrySelfTest.cpp gui/SavedStateSelfTest.cpp gui/StorageInfo.cpp gui/SourceWatch.cpp gui/EditorFixesSelfTest.cpp gui/EditorAudioExport.cpp gui/SearchCombo.cpp gui/MeasurePanel.cpp
+    gui/EditorHost.cpp gui/EditorBreak.cpp gui/BreakPanel.cpp gui/BreakOutSheet.cpp gui/BreakControls.cpp gui/BreakSelfTest.cpp gui/EditorSaveAndAdd.cpp gui/SelfTestWindow.cpp gui/SaveAndAddSelfTest.cpp gui/EditorEntrySelfTest.cpp gui/SavedStateSelfTest.cpp gui/StorageInfo.cpp gui/SourceWatch.cpp gui/EditorFixesSelfTest.cpp gui/EditorAudioExport.cpp gui/SearchCombo.cpp gui/MeasurePanel.cpp
     gui/Organisation.cpp gui/ExportSheets.cpp gui/LibraryDrop.cpp gui/PackDropSelfTest.cpp
     gui/SimilarPanel.cpp gui/SimilaritySelfTest.cpp gui/DuplicateReviewWindow.cpp
     PROPERTIES COMPILE_OPTIONS "-Werror=unguarded-availability-new")

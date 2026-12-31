@@ -769,6 +769,8 @@ EditorWindowA::EditorWindowA()
                                                                         &ab, &transport, &keysPlay, &noteNames, &midi, &keyboard })
         addAndMakeVisible (c);
     addChildComponent (placement);
+    addChildComponent (editOrBreak);
+    editOrBreak.onChange = [this] (int) { editOrBreak.setSelected (0); if (onBreakView) onBreakView(); };
     for (auto* b : { &openOriginal, &locateOriginal, &revealOriginal, &storage }) addChildComponent (b);
     openOriginal.setTooltip ("Starts a new edit of the original file. This edit stays open as it is.");
     locateOriginal.setTooltip ("Shows the original file in the library's list.");
@@ -964,6 +966,23 @@ EditorWindowA::EditorWindowA()
 void EditorWindowA::openPlacePicker()
 {
     picker.openBelow (getLocalArea (&addSection.placeField(), addSection.placeField().getLocalBounds()));      // D-62 (stream S)
+}
+
+void EditorWindowA::setBreakView (std::function<void()> f)
+{
+    onBreakView = std::move (f);
+    editOrBreak.setVisible (onBreakView != nullptr);
+    layoutChildren();
+    repaint();
+}
+
+void EditorWindowA::setCover (juce::Component* over)
+{
+    if (cover != nullptr) removeChildComponent (cover);
+    cover = over;
+    if (cover != nullptr) { focusLost (focusChangedDirectly); addAndMakeVisible (cover); }     // no note stays on below it
+    layoutChildren();
+    repaint();
 }
 
 void EditorWindowA::setPlacementButton (std::string t, std::string tip)
@@ -1609,6 +1628,7 @@ void EditorWindowA::resized() { layoutChildren(); }
 void EditorWindowA::layoutChildren()
 {
     if (getWidth() <= 0) return;
+    if (cover != nullptr) cover->setBounds (getLocalBounds());
     const auto g = geometry();
     auto at = [] (juce::Component& c, float x, float y, float w, float h) { c.setBounds (juce::Rectangle<float> (x, y, w, h).getSmallestIntegerContainer()); };
     auto atR = [] (juce::Component& c, float x, float y, float w, float h) { c.setBounds ((int) std::lround (x), (int) std::lround (y), (int) std::lround (w), (int) std::lround (h)); };
@@ -1621,6 +1641,7 @@ void EditorWindowA::layoutChildren()
     {
         float row = 16 + 14;
         for (auto* b : { &close, &placement, &exportButton, &render, &saveAs, &save, &redo, &undo }) if (b != &placement || placement.isVisible()) row += b->preferredWidthExact() + 14;
+        if (editOrBreak.isVisible()) row += (float) editOrBreak.preferredWidth() + 14;
         return g.toolbar.getWidth() - row - 62 - 53;
     };
     undo.setText (undoText (true));
@@ -1639,6 +1660,7 @@ void EditorWindowA::layoutChildren()
         edge (*b, x - w, x, g.toolbar.getY() + 12, 38);
         x -= w + 14;
     }
+    if (editOrBreak.isVisible()) edge (editOrBreak, x - (float) editOrBreak.preferredWidth(), x, g.toolbar.getY() + 12, 38);
     // left
     const bool histOpen = ! isCollapsed ("History"), versOpen = ! isCollapsed ("Recipe versions"), nvOpen = ! isCollapsed ("Save & Add");
     leftClip.setBounds (g.history.toNearestInt());
@@ -1978,7 +2000,7 @@ void EditorWindowA::paintTitleAndToolbar (juce::Graphics& g, const Geometry& geo
     const std::string of = what + "**" + model.sourceFile + "**";
     const float identNatural = std::max (measureText (model.sampleName, 20, Weight::bold), richWidth (of, 15, Weight::regular, Weight::bold));
     float lw = 11 + 17 + 7 + measureText (model.lockText, 15, Weight::semibold) + 11;
-    const float room = (float) undo.getX() - 14 - x;
+    const float room = (float) (editOrBreak.isVisible() ? editOrBreak.getX() : undo.getX()) - 14 - x;
     float identW = std::min (identNatural, room - 14 - lw - 14);
     const bool chipText = identW >= 100 || identW >= identNatural;
     if (! chipText) { lw = 11 + 17 + 11; identW = std::min (identNatural, room - 14 - lw - 14); }
@@ -2660,6 +2682,7 @@ bool EditorWindowA::keyPressed (const juce::KeyPress& k)
     if (k == juce::KeyPress ('s', cmd | juce::ModifierKeys::shiftModifier, 0)) { if (saveAs.isAvailable() && saveAs.onClick) saveAs.onClick(); return true; }
     if (k == juce::KeyPress ('s', cmd, 0)) { if (save.isAvailable() && save.onClick) save.onClick(); return true; }
     if (k == juce::KeyPress ('r', cmd, 0)) { if (render.isAvailable() && render.onClick) render.onClick(); return true; }
+    if (onBreakView && k == juce::KeyPress ('b', cmd, 0)) { if (cover == nullptr) onBreakView(); return true; }
     // P-11: the computer keyboard plays notes (no modifier: Command, Control and Option keys stay shortcuts)
     const auto mods = k.getModifiers();
     if (! mods.isCommandDown() && ! mods.isCtrlDown() && ! mods.isAltDown())
@@ -3352,6 +3375,7 @@ void EditorWindowA::showRefusal (const std::vector<std::string>& reasons)
 
 void EditorWindowA::paintOverChildren (juce::Graphics& g)
 {
+    if (cover != nullptr) return;
     // PB: a refused edit's reason over the top of the waveform, in the warning colours (the warning chip's), 15 px
     const auto r = refusalBounds (geometry());
     if (r.isEmpty()) return;

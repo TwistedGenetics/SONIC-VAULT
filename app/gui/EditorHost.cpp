@@ -224,6 +224,8 @@ EditorHost::~EditorHost()
 {
     juce::Desktop::getInstance().removeFocusChangeListener (this);
     midiPoll.stopTimer();
+    window.setCover (nullptr);
+    breakParts.reset();                // D-74: before the session it shows
     if (midiTarget == this) midiTarget = nullptr;
     closing->store (true);             // key renders still running stop early
     stopTimer();
@@ -398,14 +400,14 @@ void EditorHost::keysChanged() { if (spaceHeld && ! window.keyIsDown (juce::KeyP
 void EditorHost::spacePressed()
 {
     if (std::exchange (spaceHeld, true) || window.placePicker().isVisible()) return;       // let go: keysChanged
-    if (renderPending || (transportPlaying() && ! soundTaken())) stopPlaying(); else play();
+    if (renderPending || (transportPlaying() && ! soundTaken())) stopPlaying(); else playShown();
     showTransport();
 }
 
 void EditorHost::togglePlay()
 {
     if (model.playing() || renderPending || transportPlaying()) stopPlaying();
-    else play();
+    else playShown();
     showTransport();
 }
 
@@ -460,7 +462,7 @@ void EditorHost::play (int slice, bool keepPosition)
 {
     if (! model.canAudition()) { failed ("No audio output", "The app has no audio device open (Audio, MIDI and Preferences)."); return; }
     const auto& refusals = window.content().refusals;
-    const bool processed = ! hearsOriginal();
+    const bool processed = slice != originalPart && ! hearsOriginal();
     if (processed && ! refusals.empty())   // the window has switched to B by now; never the original in A's name
     {
         failed ("Your edit cannot be played", refusals[0]);
@@ -474,6 +476,7 @@ void EditorHost::play (int slice, bool keepPosition)
         r = slices[(std::size_t) slice];
         if (! processed) r = originalSlice (r);
     }
+    else if (slice == originalPart) r = originalSlice (r);
     const double rate = model.auditionDeviceRate();
     const std::int64_t clipId = clipIdFor (processed);
     const int generation = renderGeneration->fetch_add (1) + 1;
@@ -496,7 +499,7 @@ void EditorHost::play (int slice, bool keepPosition)
         std::string error;
         const int running = ++load->now;
         for (int m = load->most; running > m && ! load->most.compare_exchange_weak (m, running);) {}
-        if (processed || slice >= 0)
+        if (processed || slice >= 0 || slice == originalPart)
         {
             // a newer play, a stop or closing the window cancels this render (polled between its stages)
             struct Ticket { const std::atomic<int>* gen; int generation; } ticket { gen.get(), generation };

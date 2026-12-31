@@ -24,6 +24,7 @@ public:
     // ---- the selected part
     SourceRegion region() const { return regionOf (edit); }
     const std::string& name() const { return title; }
+    void setName (std::string n) { title = std::move (n); }
     std::string partText() const;                               // "1.412 s to 4.235 s"
     std::string formatText() const;                             // "124,518 frames, 44.1 kHz stereo"
 
@@ -44,6 +45,8 @@ public:
     /** One undo step. Markers a person placed, and those with slices in the library, stay. */
     bool choose (SliceChoice);
     std::size_t sliceCount() const { return edit.slices().size() + 1; }
+    /** Where the slices start, the first at the part's start. */
+    std::vector<std::int64_t> starts() const;
     std::string sliceNote() const;
     /** How the MIDI notes will lie: straight on a grid, or the break's own timing (Review 13, ruling 6). */
     std::string timingText() const;
