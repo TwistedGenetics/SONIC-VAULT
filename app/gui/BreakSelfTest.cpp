@@ -563,6 +563,7 @@ void BreakSelfTest::Impl::folderWindow (const std::string& size)
     click ("Cancel in the folder window", button ("Cancel"));
     (void) until ([&] { return dialog() == nullptr; }, "the folder window to close");
     on ([&] { check (sheet() != nullptr && sheet()->question().folder() == was && ! sheet()->isWriting(), "Cancel in the folder window: the place stays as it was"); });
+    (void) until ([&] { return sheet() != nullptr && sheet()->hasKeyboardFocus (true); }, "the keyboard back on the screen after Cancel, not in the window behind it", 5000);
     pressSheet ("Choose");
     if (! until ([&] { return dialog() != nullptr; }, "the folder window again")) return;
     on ([&]
