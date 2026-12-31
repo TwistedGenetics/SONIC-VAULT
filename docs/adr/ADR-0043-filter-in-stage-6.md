@@ -30,3 +30,9 @@ Recipe 1.0 has had an effect `filter` since the start, and every renderer refuse
 
 ## Review 11 (30 December 2026) and D-71
 Switching it off asks first and is one way; a filter this version cannot render stays as it is. See ADR-0044, the same heading.
+
+## Review 12 (31 December 2026) and D-73
+- The near-silence rule at 2^-100 stands as this filter's own documented rule: an active filter is not transparent for very quiet sound ([SPEC-SVF-1](../research/editor/SPEC-SVF-1.md), addendum 2). Bypass and an edit without the stage are exact.
+- **Redo** repeats a switch-off without a second question only for the step that the person confirmed: from that recipe to that recipe, in the edit that is open. The same switch in another state, stage, value or method is asked about, also by a click forward in
+  the history. `EditorController::confirmed` keeps this in memory only; nothing of it is saved, and no recipe holds it.
+- A list stays silent for an edit it cannot make, names the original and says that it is a separate sample. The controls and the peak display wait for the owner ([mock-ups](../design/d73-processing/DECISIONS.md)).

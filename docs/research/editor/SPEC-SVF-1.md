@@ -170,3 +170,18 @@ cut-offs, shapes and slopes of F1, r 0, 0.0939509, 0.25, 0.5, 0.75, 1. The state
 the other turned over stays that, bit for bit), nothing not finite, and the peak, reported. Four settings a sound, drawn by the same seed.
 
 **States and slices.** The filter starts from rest at the first frame of the region and its ringing is cut at the last. A region from the middle of a wave gets the filter's own onset. That is in section 7 and is no fault.
+
+## 13. Addendum 2 (31 December 2026, after Review 12, ruling 5): what the rule at 2^-100 does to very quiet sound
+
+Nothing in the method changes; `tg.svf/1`, its bytes and its 24 recorded hashes stay. This says plainly what section 3 already defines.
+
+- **A filter that is on is not transparent for very quiet sound.** Every result under 2^-100 (about -602 dBFS) in magnitude becomes exactly 0 (+0), and so does every state. A 32-bit float goes down to
+  2^-126 as an ordinary number and to 2^-149 as a subnormal one. So a source may hold values, ordinary ones among them, that an active filter removes, at every cut-off and resonance.
+- It is the filter's own rule, about the filter's own results. It is **not** the shaper's rule ([SPEC-TRANSIENT-1](SPEC-TRANSIENT-1.md), addendum 3), which leaves every tiny value of the source as it is. No text may say that
+  all active stages keep the source's tiny values.
+- The border: a result of exactly 2^-100 or more stays, with its sign; anything less is 0. Each channel is judged alone, so a loud right side does not save a quiet left one, and does not disturb it.
+- **Bypass, and an edit without a filter, are exact:** every value of the source comes out bit for bit, tiny ones and -0 too.
+- For 16- and 24-bit sources it is without effect on their values: their smallest step is 2^-15 and 2^-23. Resonance that dies away passes the border on its way to silence.
+- Another behaviour would be another method (`tg.svf/2`), never a change of this one.
+
+Tested in `test_d73_processing.cpp` (border from both sides, both signs, stereo, ordinary quiet floats, bypass) and `test_effects_tiny.cpp`.

@@ -979,6 +979,7 @@ private:
         std::int64_t recipeId = 0, sourceId = 0;
         std::string name, sourceName, problem, renderKey;      // renderKey: the C4 key's digest
         bool sourceAway = false;                               // the problem is the source's, not the edit's
+        bool notMade = false, sourceThere = false;             // this version cannot make the edit; the catalogue has its original at hand
         std::shared_ptr<const sv::recipe::Recipe> edit;
         std::filesystem::path file;
     };

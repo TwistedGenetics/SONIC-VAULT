@@ -2,6 +2,8 @@
 //   render <rate> <channels> <encode 0|1> <in: planar float32> <out: planar float64> <effect> [+ <effect> ...]
 //     effect: [bypass] filter <shape> <cutoff> <resonance> <slope>  |  [bypass] transient <attack> <sustain> <speed or ->
 //     answers "ok", with encode "ok <clipped at 16 bit> <clipped at 24 bit> <over in float>", or "refused <code>: <message>"
+//   chain <rate> <channels> <in> <out> <semitones> <Akai ratio or -> <reverse 0|1> <fade in> <fade out, output frames, linear> <gain dB> <peak normalise dBFS or -> <effect> [+ ...], or "none"
+//     the whole chain; effects here also: width <w>, peak <f> <dB> <q>. Answers "ok <frames>"
 //   decay <noise|square> <rate> <most frames> filter ...   the filter's own state after 10 s of full scale: "ok <frames of silence until all is 0, -1: not in time or not finite>"
 //   time <rate> filter ...   "ok <seconds for 10 s of noise> <seconds for the 10 s of silence after it>", the median of 5
 //   pairs <rate> <channels> <rounds> <in 1> <in 2> <in 3> <effect> [+ ...], or "none"   renderAudio of the three sounds directly after each other, one round that is not
@@ -39,6 +41,12 @@ static std::vector<rc::Effect> effectsOf (std::istream& in)
             rc::FilterParams p; std::string s; in >> s >> p.cutoffHz >> p.resonance >> p.slopeDbOct;
             for (auto v : { rc::FilterShape::lowpass, rc::FilterShape::highpass, rc::FilterShape::bandpass, rc::FilterShape::notch }) if (s == rc::toString (v)) p.shape = v;
             e.algorithm = "tg.svf/1"; e.params = p;
+        }
+        else if (word == "width") { rc::StereoWidthParams p; in >> p.width; e.algorithm = "tg.width/1"; e.params = p; }
+        else if (word == "peak")
+        {
+            rc::EqBand b; b.kind = rc::EqBandKind::peak; in >> b.freqHz >> b.gainDb >> b.q;
+            rc::EqParams p; p.bands = { b }; e.algorithm = "tg.eq.biquad/1"; e.params = p;
         }
         else
         {
@@ -98,6 +106,26 @@ static std::string rendered (std::istream& in)
         answer += " " + std::to_string (bits == 32 ? s.overSamples : s.clippedSamples);
     }
     return answer;
+}
+
+static std::string chain (std::istream& in)
+{
+    int rate, channels, reverse; std::string from, to, ratio, target; double semitones, gain; std::int64_t fadeIn, fadeOut;
+    in >> rate >> channels >> from >> to >> semitones >> ratio >> reverse >> fadeIn >> fadeOut >> gain >> target;
+    const auto pcm = soundOf (from, rate, channels);
+    auto r = recipeOf (pcm, in);
+    r.pitch.transposeSemitones = (std::int64_t) semitones;
+    r.region.reverse = reverse != 0;
+    if (ratio != "-") { r.time.mode = rc::TimeMode::ratio; r.time.ratio = std::stod (ratio); r.time.algorithm = rc::TimeAlgorithm::akaiClassic; r.time.akai = rc::AkaiParams {}; r.time.akai->cycleLength = 400; }
+    r.envelope.fadeIn.frames = fadeIn;
+    r.envelope.fadeOut.frames = fadeOut;
+    r.level.gainDb = gain;
+    if (target != "-") { r.level.normalise.mode = rc::NormaliseMode::peak; r.level.normalise.target = std::stod (target); }
+    const auto out = render::renderAudio (pcm, r);
+    if (! out.ok()) return "refused " + out.error().code + ": " + out.error().message;
+    std::ofstream o (to, std::ios::binary);
+    for (const auto& c : out->channels) o.write ((const char*) c.data(), (std::streamsize) (c.size() * 8));
+    return "ok " + std::to_string (out->frames());
 }
 
 static std::string decay (std::istream& in)
@@ -207,6 +235,6 @@ int main()
     {
         std::istringstream in (line);
         std::string what; in >> what;
-        std::cout << (what == "render" ? rendered (in) : what == "decay" ? decay (in) : what == "time" ? timed (in) : what == "cost" ? cost (in) : what == "pairs" ? pairs (in) : std::string ("refused: no such job")) << std::endl;
+        std::cout << (what == "render" ? rendered (in) : what == "chain" ? chain (in) : what == "decay" ? decay (in) : what == "time" ? timed (in) : what == "cost" ? cost (in) : what == "pairs" ? pairs (in) : std::string ("refused: no such job")) << std::endl;
     }
 }

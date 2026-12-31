@@ -1,0 +1,18 @@
+<!DOCTYPE html><html lang="en-GB"><meta charset="utf-8"><title>The two lines and the + Add menu, every state (mock-up, D-73)</title><link rel="stylesheet" href="look.css">
+<style>html,body{overflow:visible;height:auto}body{padding:24px;width:1220px}h1{font-size:24px;margin-bottom:4px}p{font-size:16px;color:var(--ink2)}.g{display:grid;grid-template-columns:264px 1fr;gap:12px 22px;align-items:center;margin:12px 0 20px;font-size:16px;line-height:22px}h2{font-size:19px}
+.mn{width:430px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px;font-size:16px}.mn div{padding:6px 12px}.mn .new{color:var(--ink);font-weight:600}.mn .x{color:var(--ink3);opacity:.7}</style>
+<body><h1>The two lines, in every state</h1><p>Drawn at the size they have in the app (18 px bold). Words and a sign carry the meaning; the colour only helps.</p>
+<h2 style="margin-top:14px">Peak: this edit, after Gain and Normalise</h2><div class="g">
+<div class="peak">Peak −3.2 dBFS</div><div>It fits. The highest sample of the finished edit (sample peak, not true peak).</div>
+<div class="peak">Peak 0.0 dBFS</div><div>Exactly full scale is not over.</div>
+<div class="peak w"><i class="tri"></i>Over by 7.4 dB<span class="btn sm">Details</span></div><div>Output exceeds full scale. Details has the numbers and Turn Down to Fit.</div>
+<div class="peak w"><i class="tri"></i>Over by under 0.1 dB</div><div>A tiny excess is never rounded to “over by 0.0 dB”. (Details then opens with a click on the line.)</div>
+<div class="peak q">Peak: measuring…</div><div>The sound is being made. The old number is taken away at once.</div>
+<div class="peak q">Peak not known</div><div>The edit cannot be made, or has a value that is not a number. It does not play, and the notice says why.</div>
+<div class="peak">Silent</div><div>Every sample is zero: there is no peak in dB.</div>
+<div class="peak">Peak −4.0 dBFS<span class="m">Original</span></div><div>B is chosen: the original's own peak.</div></div>
+<h2>Output: everything this app sends out, after the volume</h2><div class="g" style="grid-template-columns:294px 1fr">
+<div class="peak q" style="width:294px">Output: nothing played yet</div><div>Nothing was measured.</div>
+<div class="peak" style="width:294px">Output not over 0 dBFS</div><div>Measured since the start or the last Clear.</div>
+<div class="peak w" style="width:294px"><i class="tri"></i>Output over 0 dBFS<span class="btn sm" id="c">Clear</span></div><div>At least one sample left the app over full scale. It stays until Clear. It does not say that your device clipped: the app cannot measure that.</div></div>
+<h2>Effects, + Add</h2><div class="mn" style="margin-top:12px"><div>Equaliser</div><div>Stereo width</div><div class="new">Filter</div><div class="new">Transient shaper</div><div>Vintage sampler</div><div class="x">Compressor: not implemented</div><div class="x">Saturation: needs a reviewer decision</div></div></body></html>

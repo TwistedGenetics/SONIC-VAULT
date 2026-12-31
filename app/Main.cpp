@@ -4020,6 +4020,8 @@ private:
                 check (! vRefusal.empty() && model->auditionProblem().find (vRefusal) != std::string::npos && model->statusText() == model->auditionProblem()
                            && model->virtualRendersMade() == vRenders + 1,
                        "the refused recipe plays nothing; the status gives the renderer's reason: " + model->auditionProblem());
+                check (model->auditionProblem().find ("original, " + model->editedFrom (vRefused)) != std::string::npos && ! model->editedFrom (vRefused).empty(),
+                       "D-73: and names the original, which was not played in its place");
                 // doc 10's offline badge: with the source's library offline the row says so and plays nothing
                 {
                     const auto library = model->database().scalarInt ("SELECT library_id FROM sample_files WHERE id = " + std::to_string (amen));

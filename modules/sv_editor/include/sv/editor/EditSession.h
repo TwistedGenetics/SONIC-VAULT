@@ -124,6 +124,8 @@ public:
     /** The history for display: labels of the undo steps (oldest first) and of the redo steps (next first). */
     std::vector<std::string> undoLabels() const;
     std::vector<std::string> redoLabels() const;
+    /** The recipes that Redo would bring, next first, at most `most` of them. */
+    std::vector<recipe::Recipe> redoRecipes (std::size_t most) const;
 
     /** Everything until endGesture() is one undo step (marker drags, fade handles). */
     void beginGesture (std::string label);

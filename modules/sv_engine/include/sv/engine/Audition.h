@@ -96,6 +96,16 @@ struct AudioClip
 };
 using ClipPtr = std::shared_ptr<const AudioClip>;
 
+/** What left the engine, measured on the finished output: after every voice, note, exchange, the volume and the fold to one channel (D-73, Review 12
+    section 4). It is the SAMPLE peak: what a converter makes between two samples (the true peak) can be higher and is not measured. Nor is what the
+    system's mixer, the driver or the device does with it: "over" means over 0 dBFS here, never "the device clipped". */
+struct OutputReport
+{
+    std::uint64_t over = 0;           // finite samples with |x| > 1, all channels together. Exactly 1 (0 dBFS) is not over
+    std::uint64_t notFinite = 0;      // never expected; counted apart, so that it can neither pass for quiet nor for a level
+    float peak = 0;                   // the largest finite |x|; 0: only silence was put out
+};
+
 class AuditionEngine
 {
 public:
@@ -136,6 +146,12 @@ public:
     void process (float* const* out, int numChannels, int numFrames) noexcept;
 
     // ---- state for the UI (atomics) -----------------------------------------------------------
+    /** The output since the engine was made or the last clear. Any thread. Each number is right by itself; while a block is being finished one can be a
+        block newer than another. It only measures: nothing is limited or turned down. */
+    OutputReport outputReport() const noexcept;
+    /** Starts again from nothing (one thread at a time, the interface's). outputReport() is empty from this call on; the audio thread forgets its own numbers at its next block, so a
+        block that was being made when this was called is not in the new report. */
+    void clearOutputReport() noexcept { clearsAsked.fetch_add (1); }
     bool isPlaying() const { return playing.load(); }
     std::int64_t playingSampleId() const { return playingId.load(); }
     std::int64_t positionFrames() const { return position.load(); }
@@ -240,6 +256,7 @@ private:
         bool active = false, loop = false, released = false;
     };
     void mix (float* const* out, int numChannels, int numFrames) noexcept;
+    void measureOutput (const float* const* out, int numChannels, int numFrames) noexcept;
     void startVoice (Command& c) noexcept;
     void exchangeVoice (Command& c) noexcept;
     Voice& freeVoice() noexcept;
@@ -270,6 +287,12 @@ private:
     std::atomic<std::int64_t> playingId { 0 }, position { 0 }, length { 0 };
     std::atomic<std::uint64_t> startedCount { 0 };
     std::atomic<std::int64_t> startedAtNanos { 0 };
+
+    // the output report: written by the audio thread only (load and store, no read-modify-write), read anywhere
+    std::atomic<std::uint64_t> outOver { 0 }, outNotFinite { 0 };
+    std::atomic<float> outPeak { 0.0f };
+    std::atomic<std::uint32_t> clearsAsked { 0 }, clearsDone { 0 };
+    static_assert (std::atomic<std::uint64_t>::is_always_lock_free && std::atomic<float>::is_always_lock_free && std::atomic<std::uint32_t>::is_always_lock_free);
 
     // note voices (audio thread only, except the published atomics)
     NoteVoice notes[noteSlots];

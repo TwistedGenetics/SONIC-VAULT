@@ -605,6 +605,13 @@ std::vector<std::string> EditSession::undoLabels() const
     return v;
 }
 
+std::vector<recipe::Recipe> EditSession::redoRecipes (std::size_t most) const
+{
+    std::vector<recipe::Recipe> v;
+    for (auto it = redoStack.rbegin(); it != redoStack.rend() && v.size() < most; ++it) v.push_back (it->recipe);
+    return v;
+}
+
 std::vector<std::string> EditSession::redoLabels() const
 {
     std::vector<std::string> v;
