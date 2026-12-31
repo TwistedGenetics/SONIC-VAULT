@@ -2,6 +2,7 @@
 #include "BreakOutSheet.h"
 #include "BreakPanel.h"
 #include "EditorHost.h"
+#include "sv/core/Log.h"
 #include "sv/library/Library.h"
 #include "sv/virtual/CollectionStore.h"
 

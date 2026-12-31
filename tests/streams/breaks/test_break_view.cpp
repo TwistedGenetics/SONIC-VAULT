@@ -142,9 +142,18 @@ TEST_CASE ("Break view: a person's markers stay and are counted", "[breaks][view
     CHECK (v.choice() == C::eighth);
     CHECK (v.sliceCount() == 17);
     CHECK (v.sliceNote().find ("1 marker is yours.") != std::string::npos);
-    REQUIRE (s.session->moveSlice (4, s.session->slices()[4] + 500).ok());        // moved by hand: no longer this grid
+    // moved by hand by 11 ms: it is the person's now and stands for its line, just as when 1/8 is chosen with it there
+    REQUIRE (s.session->moveSlice (4, s.session->slices()[4] + 500).ok());
     v.refresh();
-    CHECK (v.choice() != C::eighth);
+    CHECK (v.choice() == C::eighth);
+    CHECK (v.sliceNote().find ("2 markers are yours.") != std::string::npos);
+    CHECK (s.session->undoDepth() == 3);
+    REQUIRE (v.choose (C::eighth));
+    CHECK (s.session->undoDepth() == 3);
+    // moved by 68 ms: its line has no marker now, so these are not the grid's slices
+    REQUIRE (s.session->moveSlice (4, s.session->slices()[4] + 3000).ok());
+    v.refresh();
+    CHECK (v.choice() == C::own);
     CHECK (v.bars() == 2);
 }
 
