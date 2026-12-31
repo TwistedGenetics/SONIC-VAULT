@@ -1,4 +1,4 @@
-# Features: approved, built, accepted (28 December 2026, D-66)
+# Features: approved, built, accepted (28 December 2026, D-66; rows 7, 9 and F-11 updated 31 December, D-73)
 
 The [feature register](feature-register.md) holds the approved requirements; its "Planned" column was never updated. This page is the reconciled state. It was made by looking
 in the code of `integration-work/d66-lead` and in the [acceptance register](../beta/0.2.0-test-1/ACCEPTANCE-REGISTER.md), not in older status texts.
@@ -16,9 +16,9 @@ in the code of `integration-work/d66-lead` and in the [acceptance register](../b
 | 4 | Edited samples as recipes | Built | yes |
 | 5 | Waveform editing | Built | yes |
 | 6 | MIDI keyboard | Built | yes |
-| 7 | Audio processing | **Partly:** gain, fades, repitch, equaliser, width, three of five vintage styles (SP-1200, MPC60, S1000; S950 and Amiga refuse). **Not built: time stretch, pitch with the length kept, filter, compressor, saturation, transient shaper, envelope** | yes for what is built; width since 28 December; vintage styles not reviewed |
+| 7 | Audio processing | **Partly:** gain, fades, repitch, equaliser, width, three of five vintage styles (SP-1200, MPC60, S1000; S950 and Amiga refuse). **Built, owner's listening pending: Classic Akai stretch. Built, hidden: filter, transient shaper. Not built: pitch with the length kept, compressor, saturation, envelope** | yes for what is built; width since 28 December; vintage styles not reviewed |
 | 8 | Sample identification | Partly: names, folders, DSP. No learned model in use | categories: yes |
-| 9 | Breakbeats | **Partly:** detection, equal slices, editing, slices as samples, slices on keys. **Not built: tempo fit, bar grid, drum classes, harvesting, groove export, REX2** | slices: yes |
+| 9 | Breakbeats | **Partly:** detection, equal slices, editing, slices as samples, slices on keys. **Built, switched off: tempo fit by slices. In work: bar grid, groove export. Not built: drum classes, harvesting, REX2** | slices: yes |
 | 10 | Similar sounds | Built, experimental; near duplicates off by default | duplicates: yes |
 | 11 | Packs | Built: folder and ZIP, naming, quality check, kits as SFZ and Decent Sampler. Not built: artwork, metadata editor | export: yes |
 | 12 | Hardware samplers | Partly: profiles as data, no device file written, none tried on a device | |
@@ -34,7 +34,7 @@ in the code of `integration-work/d66-lead` and in the [acceptance register](../b
 | F-05 | Usage tracking | Not built | |
 | F-06 | Undo | Partly | works in a session; Redo does not outlive the app (see SV-ENG-047) |
 | F-10 | Vintage sampler | Partly | three of five styles; review |
-| F-11 | Classic Akai stretch | **Built, awaiting review**, joint candidate of D-68, not in the owner's build | a character effect; A4, A6, L1 and L3 fail, ChatGPT rules; Linux only |
+| F-11 | Classic Akai stretch | **Built, auto tested**, in the diagnostic build `480edb50`; owner's listening pending | a character effect; A4, A6, L1 and L3 fail, accepted as character, stay failed; SV-ENG-053 after a pitch change |
 | F-12 | Breakbeat slicing | Partly | drum classes, harvesting; packages B and C |
 | F-13 | REX2 import | Not built | licence not read |
 | F-14 | Spectrum-coloured waveforms | Not built | |

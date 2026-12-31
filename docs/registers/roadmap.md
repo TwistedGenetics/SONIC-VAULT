@@ -1,4 +1,4 @@
-# Development roadmap (updated 29 December 2026)
+# Development roadmap (updated 31 December 2026)
 
 This updates the Phase 0 roadmap ([doc 12](../phase-0/12-development-roadmap.md), kept unchanged as the approved baseline) with the owner's second approval set: decisions D-09 to D-19, the 22 approved features (D-20, [feature register](feature-register.md)) the review findings SV-R01 to SV-R12 and the owner's testing findings SV-R13 to SV-R22 ([engineering issue register](engineering-issues.md)), and the round 4 decisions D-21 to D-26. Nothing approved earlier has been removed or deferred. The phase gate is unchanged: a phase starts only after the owner has reviewed the previous phase's exit evidence.
 
@@ -8,18 +8,18 @@ This updates the Phase 0 roadmap ([doc 12](../phase-0/12-development-roadmap.md)
 Behind the plan are processing, time and breaks: no time stretch, no filter, compressor, saturation or transient shaper, no tempo fit, no groove export. The next cycle is proposed for that gap:
 [package D-66](../parallel/package-d66/README.md), reviewed in Review 08 and accepted by the owner (D-67). No approved feature is dropped.
 
-| Package | State, 30 December 2026 (Review 09, D-69) |
+| Package | State, 31 December 2026 (Review 12, D-73) |
 |---|---|
-| A Classic Akai style stretch | **built**, in the joint candidate, as a character effect. Original A4 (pitch) and A6 (level) stay failed; of the new criteria, pitch inside the cycles passes, level (L1) and end (L3) fail: ChatGPT rules. Owner listens before acceptance |
-| B Break to tempo by slices | **held apart, switched off.** The safety gate now passes on Linux; dense breaks (B5) still fail when slowed down: ChatGPT rules |
-| D Filter, transient shaper | **built** on their own branch for preview and export, not in the next Mac build. No controls yet: they need a design |
-| D SV-ENG-018 | **corrected**, Linux; needs a real device |
-| C Break workflow | after A and B |
+| A Classic Akai style stretch | **built, auto tested, in the diagnostic Mac build** as a character effect; owner's listening pending. Original A4 and A6, L1 and L3 stay failed. After a pitch change a Mac may join elsewhere: SV-ENG-053, being corrected with a new renderer identity |
+| B Break to tempo by slices | **built, switched off twice.** `tg.slicefit/2` with gap: natural sounds pass, stress sounds **fail**. Real breaks not run. Repeat is research only |
+| C Break workflow | **started** 31 December: engine parts and mock-ups first |
+| D Filter, transient shaper | **built, hidden.** No controls before the owner approves a mock-up |
+| D SV-ENG-018 | **corrected**, in the diagnostic build; needs a real device |
 | E Transparent stretch | separate research, not started, holds up nothing |
 
-**Next:** the diagnostic Mac build of `e8ccb518` (D-70, run 286) and the owner's short checklist. In parallel, for the candidate after it: filter and shaper hidden, `tg.slicefit/2`, a fixed rule for Akai ties ([Review 10](../parallel/review-10/REQUIREMENTS.md)).
+**Next:** one joint candidate from `480edb50`, its full Linux checks, [package 13](../parallel/review-13/README.md). Then the owner is asked about a Mac build. No phase is accepted by this table. Reviews that wait without blocking: [queue](../parallel/REVIEW-QUEUE.md).
 
-All gates: [Review 09](../parallel/review-09/REQUIREMENTS.md), [Review 08](../parallel/review-08/REQUIREMENTS.md).
+Rulings: [Review 12](../parallel/review-12/REQUIREMENTS.md), [Review 11](../parallel/review-11/REQUIREMENTS.md), [Review 10](../parallel/review-10/REQUIREMENTS.md). All gates: [Review 09](../parallel/review-09/REQUIREMENTS.md), [Review 08](../parallel/review-08/REQUIREMENTS.md).
 
 ## The cycles before (25 December 2026, D-64)
 

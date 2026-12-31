@@ -1,6 +1,6 @@
 # SONIC-VAULT status
 
-**Checkpoint (resume from it):** [docs/parallel/CHECKPOINT.md](docs/parallel/CHECKPOINT.md), 30 December 2026, D-71. The owner's retest and Review 05: ([record](docs/parallel/review-05/INDEPENDENT-REVIEW-D61-OWNER-RETEST.md)).
+**Checkpoint (resume from it):** [docs/parallel/CHECKPOINT.md](docs/parallel/CHECKPOINT.md), 31 December 2026, D-73. The owner's retest and Review 05: ([record](docs/parallel/review-05/INDEPENDENT-REVIEW-D61-OWNER-RETEST.md)).
 Everything this file said before 24 December is kept word for word in [STATUS-ARCHIVE-2026-12-24.md](docs/parallel/STATUS-ARCHIVE-2026-12-24.md); its open items still stand unless a register closes them.
 
 ## Now
@@ -16,11 +16,11 @@ Everything this file said before 24 December is kept word for word in [STATUS-AR
 ## Open items (outstanding)
 - **The question about unsaved changes (blocker of Review 06, SV-ENG-032)** is corrected with red and green tests; Review 07: pass; passes on GitHub's Mac too. Open, cause not known: **SV-ENG-045 (Mac, twice: a click in the list gave no sound)**, SV-ENG-040 (list of 5,000 folders at times over 50 ms), SV-ENG-041 (steps heard while Width moves quickly).
 - Windows, Linux and sanitizer jobs on GitHub last ran on `b576c818`, not on the final code.
-- **Failing gates (they stay failed):** Classic Akai A4 and A6; the new L1 and L3; slices to tempo B5 on dense breaks. SV-ENG-047: automatic checks passed on the Mac (run 286), owner's test to come. **SV-ENG-049 is open and holds a delivery.** SV-ENG-018 is corrected on Linux, still in the owner's build. Four intended test failures stay failing. Off until reviewed: short-loop tempo, mono export, length-preserving stretch, formants.
+- **Failing gates (they stay failed):** Classic Akai A4 and A6; the new L1 and L3; slices to tempo B5 on dense breaks. SV-ENG-047: automatic checks passed on the Mac (runs 286, 287), owner's test to come. SV-ENG-049: passed on the Mac in run 287, the reviewer closes it. **SV-ENG-053** (pitch change, then Akai Revised, on a Mac) is open. SV-ENG-018 is corrected on Linux, still in the owner's build. Four intended test failures stay failing. Off until reviewed: short-loop tempo, mono export, length-preserving stretch, formants.
 - Older defects, search gates and limits: [known-issues.md](docs/registers/known-issues.md), `docs/beta/0.2.0-test-1/KNOWN-LIMITATIONS.md` (on `integration/2026-12-14`), the archive.
 
 ## Waiting on
-- **Jamie:** the short checklist once the Mac build is delivered, with the look of the Classic Akai controls; screen and interface size; a "drum kit / instrument" line in the export window; new reference pictures (new window, search, Analysis, wording); side meter and peak warning for width; repository visibility (recorded wish: private; it is still public); the unanswered questions of the [owner packages](docs/parallel/owner-package-2026-12-22/README.md).
+- **Jamie:** the short checklist for `480edb50`, with the look of the Classic Akai controls; screen and interface size; a "drum kit / instrument" line in the export window; new reference pictures (new window, search, Analysis, wording); side meter and peak warning for width; repository visibility (recorded wish: private; it is still public); the unanswered questions of the [owner packages](docs/parallel/owner-package-2026-12-22/README.md).
 - **ChatGPT:** the rest of [Review 05](docs/parallel/review-05/README.md) (similarity length rule, ADR-0034 to 0036, two-list model), Review 04, ADR-0028 to 0032.
 
 ## Accepted (last 5)
@@ -29,11 +29,11 @@ Everything this file said before 24 December is kept word for word in [STATUS-AR
 - Owner, 23 December: 48 of 49 checks on `3e40c8d6` ([ACCEPTANCE-REGISTER.md](docs/beta/0.2.0-test-1/ACCEPTANCE-REGISTER.md)). ChatGPT, 24 December: the width formula.
 
 ## Decided (all: [decision-register.md](docs/registers/decision-register.md))
-- Jamie: D-59 to D-72; the Collections tab stays; the [four workflow designs](docs/parallel/review-05/owner-approved-designs/README.md) of 24 December (direction only; no build authorised).
+- Jamie: D-59 to D-73; the Collections tab stays; the [four workflow designs](docs/parallel/review-05/owner-approved-designs/README.md) of 24 December (direction only; no build authorised).
 - ChatGPT: short-loop tempo stays off; the fine-cents proposal is not adopted yet; wider slice sensitivity only as a new method version.
 
 ## Standing restrictions
 - [CLAUDE.md](CLAUDE.md), AGENTS.md, handover §8 and the [owner instructions](docs/parallel/owner-instructions/). No merge into `main`, no beta or release without Jamie; nothing runs on his computers; source audio read-only; no baseline replaced; Paula's Revenge, DSP-Lab and TG-Development not modified.
 
 ## Next
-1. **Mac run 286 (`e8ccb518`) is on hold, not delivered:** [RUN-286](docs/beta/0.2.0-test-1/RUN-286.md). Corrected: `480edb50`, **[run 287](docs/beta/0.2.0-test-1/RUN-287.md): no required check failed; delivered as DIAGNOSTIC, [D-72](docs/beta/0.2.0-test-1/DELIVERY-D72.md)**; Jamie tests. 2. By the [Review 11 list](docs/parallel/review-11/REQUIREMENTS.md). 3. ChatGPT: [package 12](docs/parallel/review-12/README.md) (A, B, D, seven questions). 4. C. No further paid build without Jamie.
+1. **D-73, no paid build:** joint candidate `integration-work/d73-joint` from `480edb50`; four streams (Akai and SV-ENG-053, slices, break workflow, filter and shaper) by the [Review 12 list](docs/parallel/review-12/REQUIREMENTS.md). 2. Package 13 for ChatGPT, mock-ups for Jamie. 3. Jamie tests the diagnostic build `480edb50` ([D-72](docs/beta/0.2.0-test-1/DELIVERY-D72.md)). [Waiting reviews](docs/parallel/REVIEW-QUEUE.md).
