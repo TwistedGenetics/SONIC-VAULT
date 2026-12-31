@@ -14,7 +14,8 @@
 // only with enableProposedMethods. A
 // recipe that asks for any other stage is refused with "unsupported_stage", never rendered
 // approximately: pitch shift keeping the length, the other time stretches, other effects, amplitude envelope.
-// 0.3.0 renders every recipe 0.1.0 and 0.2.0 rendered to the same bytes.
+// 0.3.0 renders every recipe 0.1.0 and 0.2.0 rendered to the same bytes. 0.3.1 (ADR-0045) is the same definition: the key of what
+// r8brain has touched, compiled without fused arithmetic everywhere.
 //
 // This is the pure core: it includes no file-system header (SHARED-ARCHITECTURE §3 rule 1). Results are
 // sv::Result / sv::Error (sv_core); sources are C1 PcmSources (sv/contracts/PcmAccess.h, which has no
@@ -32,9 +33,17 @@
 
 namespace sv::render {
 
-/** Renderer version: part of every render key. A change to any output byte changes it. */
+/** The renderer's definition: what recipes are written for (render_version) and what refusals name. */
 inline constexpr std::string_view rendererVersion = "0.3.0";
-/** Versions whose recipes this renderer reproduces exactly (render_version pinned in recipes). */
+/** ADR-0045 (SV-ENG-053): the identity of every render r8brain has touched, since r8brain is compiled without fused arithmetic in the whole
+    app. On Apple Silicon 0.3.0 may have given other last bits there (and Classic Akai behind it other joins). Never seen by the user. */
+inline constexpr std::string_view resamplingRendererVersion = "0.3.1";
+/** The version that goes into a render key: the oldest renderer that gives these bytes. A change to any output byte changes it, and only
+    for the renders whose bytes change, so that every other stored render stays valid. */
+std::string_view keyVersion (const recipe::Recipe& r);                          // render(): with a repitch, resamplingRendererVersion
+std::string_view conversionKeyVersion (int sourceRate, int targetRate);         // convert(): with a change of rate, the same
+/** Versions whose recipes this renderer renders by the same definition (render_version pinned in recipes). To the same bytes too, but for
+    a repitch rendered on Apple Silicon before ADR-0045. */
 inline constexpr std::string_view compatibleRenderVersions[] = { "0.1.0", "0.2.0", "0.3.0" };
 /** Resampler ids this renderer reproduces (engine.algorithms.resampler, used by repitch). */
 inline constexpr std::string_view repitchResampler = "r8brain.24/7.7";

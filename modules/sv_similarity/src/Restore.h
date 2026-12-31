@@ -4,7 +4,8 @@
 
 namespace sv::similarity::detail {
 
-/** `y` read at `fromRate`, at `toRate`: r8brain-free-src 7.7, CDSPResampler24, `outLength` frames, in blocks of at most `maxBlock`. */
-std::vector<double> resampleR8brain (const std::vector<double>& y, double fromRate, double toRate, int outLength, int maxBlock);
+/** `y` read at `fromRate`, at `toRate`: r8brain-free-src 7.7, CDSPResampler24, `outLength` frames, in blocks of at most `maxBlock`.
+    `y` is not const because r8brain's oneshot() takes it so. */
+std::vector<double> resampleR8brain (std::vector<double>& y, double fromRate, double toRate, int outLength, int maxBlock);
 
 } // namespace sv::similarity::detail

@@ -70,6 +70,9 @@ const char* pitchVariantMethod (PitchVariantVersion v) noexcept;
     resampler (ARCHITECTURE.md section 4.7). Both are used for every fingerprint of the check, including
     the unshifted ones (r = 1). */
 enum class Restorer { polyphase, r8brain };
+/** The arithmetic behind Restorer::r8brain (ADR-0045): since 31 December 2026 without fused multiply-add on every system. On Apple Silicon
+    earlier builds may have given scores with other last digits; none was ever stored. */
+inline constexpr const char* r8brainArithmetic = "r8brain.24/7.7, unfused";
 
 struct PitchVariantItem
 {

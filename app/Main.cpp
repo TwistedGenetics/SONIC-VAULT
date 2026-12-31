@@ -27,6 +27,7 @@
 #include "sv/virtual/Destinations.h"
 #include "gui/GroupsSelfTest.h"
 #include "gui/NodeRows.h"
+#include "AkaiChainCheck.h"
 #include "Synthetic.h"   // svault::generateLibrary: the D-11 scratch library of the integration self-test
 #include "gui/Theme.h"
 #include "sv/core/Hash.h"
@@ -6264,6 +6265,12 @@ public:
         std::atexit (checkNothingOutlivesJuce);
         auto args = juce::StringArray::fromTokens (commandLine, true);
         for (auto& a : args) a = a.unquoted();
+        if (args.contains ("--akai-chain"))      // ADR-0045: Repitch and Classic Akai as this very program renders them; no window, no database
+        {
+            setApplicationReturnValue (sv::akaichain::run (sv::utf8ToPath (argValue (args, "--akai-chain").toStdString())));
+            quit();
+            return;
+        }
         if (args.contains ("--build-info") || args.contains ("--check-database"))
         {
             setApplicationReturnValue (args.contains ("--build-info") ? printBuildInfo()

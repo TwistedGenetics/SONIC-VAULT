@@ -162,9 +162,16 @@ TEST_CASE ("golden render hashes: identical across platforms where the arithmeti
         if (keyForVerdict == "equal") ++keysBefore;
         const std::string& hash = res.value().outputSha256;
         const std::string keyDigest = KEY_DIGEST (res.value().key);
+        // ADR-0045: key_digest is the recording of 2 to 15 December (renderer 0.3.0) and is not edited. What r8brain has touched has another
+        // key since: with 0.3.0 in the version's place it must still be the recorded one, and without it, not.
+        CHECK (res.value().key.rendererVersion == (libmDependent ? "0.3.1" : "0.3.0"));
+        auto recordedAs = res.value().key;
+        recordedAs.rendererVersion = "0.3.0";
+        const std::string keyAsRecorded = KEY_DIGEST (recordedAs);
+        CHECK ((keyAsRecorded == keyDigest) == ! libmDependent);
         sv::json::Value entry = sv::json::Value::object();
         entry.set ("sha256", hash);
-        entry.set ("key_digest", keyDigest);
+        entry.set ("key_digest", keyAsRecorded);
         entry.set ("libm_dependent", libmDependent);
         recorded.set (name, entry);
         const auto& want = golden["cases"][name]["sha256"];
@@ -173,18 +180,18 @@ TEST_CASE ("golden render hashes: identical across platforms where the arithmeti
         else if (want.asString() == hash) verdict = "identical";
         else verdict = libmDependent ? "DIFFERS (r8brain uses the C library: investigate)" : "DIFFERS";
         const auto& wantKey = golden["cases"][name]["key_digest"];
-        const std::string keyVerdict = ! wantKey.isString() ? "NO RECORDING" : wantKey.asString() == keyDigest ? "identical" : "DIFFERS";
+        const std::string keyVerdict = ! wantKey.isString() ? "NO RECORDING" : wantKey.asString() != keyAsRecorded ? "DIFFERS" : libmDependent ? "identical but for 0.3.1" : "identical";
         table << "| " << name << " | " << (libmDependent ? "r8brain (C library)" : "deterministic") << " | " << hash
               << " | " << verdict << " | " << keyDigest << " | " << keyVerdict << " | " << keyForVerdict << " |\n";
         if (verdict == "identical") ++identical;
-        if (keyVerdict == "identical") ++keysIdentical;
+        if (keyVerdict.rfind ("identical", 0) == 0) ++keysIdentical;
         if (! writeTo)
         {
             CHECK (want.isString());   // missing data is an error, never a pass
             if (want.isString()) CHECK (want.asString() == hash);   // every case, the repitch ones included
             // the key is text hashing only (no audio arithmetic): identical on every platform
             CHECK (wantKey.isString());
-            if (wantKey.isString()) CHECK (wantKey.asString() == keyDigest);
+            if (wantKey.isString()) CHECK (wantKey.asString() == keyAsRecorded);
             ++compared;
         }
     };

@@ -112,6 +112,10 @@ public:
      *  subject recorded is kept: one render can serve several items with the same source and recipe.
      *  Errors: not_found (no entry for the key), io_error. */
     Result<void> setSubject (const RenderKey&, const contracts::ItemRef& subject);
+    /** ADR-0045: what other renderer versions made of the same source, recipe and settings, in both areas, by version and area. An older
+     *  render stays where it is and is never served for `key`; this is how it is told from the new one. Changes nothing, the order of use
+     *  included. */
+    std::vector<CacheEntry> otherVersions (const RenderKey& key) const;
     /** Every entry of both areas, by area and id. */
     std::vector<IndexedEntry> indexed() const;
     /** Writes the snapshot (with LRU positions) and truncates the journal. */

@@ -2,7 +2,7 @@
 set(SV_EDITOR_TEST_SOURCES
   ${PROJECT_SOURCE_DIR}/tests/unit/test_main.cpp
   ${CMAKE_CURRENT_LIST_DIR}/editor/test_recipe.cpp)
-foreach(sv_editor_optional test_dsp test_render test_editor_session test_slicing test_processing test_measure test_stretch_eval test_golden test_resampling test_convert test_loudness test_effects test_editor_controller test_render_interface test_editor_document test_editor_keyboard test_slice_detectors test_spectrogram_lanes test_editor_params test_vintage test_channels test_stretch_harness_checks test_h1_proposal_eval test_channels_more test_isolation_audit test_width_paths test_exchange_place_editor test_side_level test_fades_fit test_saved_state test_akai test_akai_ties test_filter test_transient test_effects_without_controls test_effects_tiny test_effects_exchange test_peak_report test_slicefit test_slicefit2 test_slicefit2_b6 test_recipe_v11 test_slice_render test_slice_save)
+foreach(sv_editor_optional test_dsp test_render test_editor_session test_slicing test_processing test_measure test_stretch_eval test_golden test_resampling test_convert test_loudness test_effects test_editor_controller test_render_interface test_editor_document test_editor_keyboard test_slice_detectors test_spectrogram_lanes test_editor_params test_vintage test_channels test_stretch_harness_checks test_h1_proposal_eval test_channels_more test_isolation_audit test_width_paths test_exchange_place_editor test_side_level test_fades_fit test_saved_state test_akai test_akai_ties test_filter test_transient test_effects_without_controls test_effects_tiny test_effects_exchange test_peak_report test_slicefit test_slicefit2 test_slicefit2_b6 test_recipe_v11 test_slice_render test_slice_save test_resampler_identity)
   if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/editor/${sv_editor_optional}.cpp")
     list(APPEND SV_EDITOR_TEST_SOURCES "${CMAKE_CURRENT_LIST_DIR}/editor/${sv_editor_optional}.cpp")
   endif()
@@ -94,6 +94,29 @@ add_test(NAME "editor: every consumer of r8brain, app and tests, is compiled wit
 add_test(NAME "editor: the check of r8brain's consumers fails when one lacks the flag"
          COMMAND ${CMAKE_COMMAND} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/r8brain-selftest -P ${CMAKE_CURRENT_LIST_DIR}/editor/tools/check_r8brain_consumers_selftest.cmake)
 set_tests_properties("editor: every consumer of r8brain, app and tests, is compiled without fused arithmetic" "editor: the check of r8brain's consumers fails when one lacks the flag" PROPERTIES LABELS "editor;akai;print-on-pass")
+
+# The same question put to the app's own link (Review 12): the app's sv_ libraries in the app's order, read from its CMakeLists.txt; and, where the
+# app is built, to the app itself.
+file(READ "${PROJECT_SOURCE_DIR}/app/CMakeLists.txt" sv_app_text)
+string(REGEX MATCH "target_link_libraries\\(SonicVaultApp PRIVATE([^)]*)\\)" sv_app_link "${sv_app_text}")
+string(REGEX MATCHALL "sv_[a-z_]+" sv_app_link "${CMAKE_MATCH_1}")
+list(LENGTH sv_app_link sv_app_link_count)
+if(sv_app_link_count LESS 10)
+  message(FATAL_ERROR "The app's list of libraries was not found in app/CMakeLists.txt: ${sv_app_link}")
+endif()
+list(REMOVE_ITEM sv_app_link sv_editor_gui)      # windows only: it would compile JUCE again, and holds no r8brain
+add_executable(sv_akai_app_link "${CMAKE_CURRENT_LIST_DIR}/../dsp/akai/app_link.cpp")
+target_link_libraries(sv_akai_app_link PRIVATE ${sv_app_link} sv_dsp sv_render sv_recipe sv_build_flags)
+add_executable(sv_akai_chain_app_link EXCLUDE_FROM_ALL "${CMAKE_CURRENT_LIST_DIR}/../dsp/akai/chain_runs.cpp")      # K1 to K5 (AKAI-CHAIN-CRITERIA-1), by hand
+target_link_libraries(sv_akai_chain_app_link PRIVATE ${sv_app_link} sv_dsp sv_render sv_recipe sv_build_flags)
+target_compile_definitions(sv_akai_chain_app_link PRIVATE SV_APP_LINK)
+target_compile_options(sv_akai_chain_app_link PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>)
+add_executable(sv_akai_sources_app_link EXCLUDE_FROM_ALL "${CMAKE_CURRENT_LIST_DIR}/../dsp/akai/source_runs.cpp")    # non-WAV sources, preview, scores: by hand
+target_link_libraries(sv_akai_sources_app_link PRIVATE ${sv_app_link} sv_dsp sv_render sv_recipe sv_build_flags)
+target_compile_options(sv_akai_sources_app_link PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>)
+add_test(NAME "editor: akai chain, linked as the app is: Repitch in front of Revised gives the 72 recorded values"
+         COMMAND sv_akai_app_link "${CMAKE_CURRENT_LIST_DIR}/editor/data")
+set_tests_properties("editor: akai chain, linked as the app is: Repitch in front of Revised gives the 72 recorded values" PROPERTIES LABELS "editor;akai;golden;print-on-pass")
 
 # The editor's GUI component gallery and checks (D-34): only where JUCE is built (SV_BUILD_APP=ON).
 # sv_editor_gui_gallery renders each shared component at the size and with the data of the approved

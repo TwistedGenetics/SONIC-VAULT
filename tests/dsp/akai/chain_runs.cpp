@@ -5,6 +5,9 @@
 #include "sv/dsp/AkaiStretch.h"
 #include "sv/recipe/RecipeIO.h"
 #include "sv/render/Render.h"
+#ifdef SV_APP_LINK      // target sv_akai_chain_app_link (D-73): the app's libraries in the app's order; the audition loader is used first, as in the app
+#include "sv/engine/Audition.h"
+#endif
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -67,6 +70,10 @@ static int nearTies (const Channels& c, const std::vector<sv::dsp::AkaiStretcher
 int main (int argc, char** v)
 {
     if (argc != 3) return 2;
+#ifdef SV_APP_LINK
+    sv::engine::ClipLoader loader (1);
+    if (sv::engine::resampleInterleaved (std::vector<float> (64, 0.5f), 1, 44100, 48000).empty()) return 2;
+#endif
     std::FILE* list = std::fopen (v[1], "r");
     if (list == nullptr) return 2;
     const bool dumps = std::strcmp (v[2], "-") != 0;

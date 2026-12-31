@@ -34,15 +34,26 @@ make x64-gcc-O3 app "" "" g++ -O3 $off
 make x64-gcc-O3-native app "" "" g++ -O3 -march=native $off
 make x64-clang-O2 app "" "" clang++ -O2 $off
 make x64-clang-O3-native app "" "" clang++ -O3 -march=native $off
+# D-73 (ADR-0045): APPLINK names programs that CMake built with the project's own rules and the app's own link (target sv_akai_chain_app_link), one
+# "NAME PATH" a line, arm64-... ones run under QEMU. They are group "link" (K3); the hand-made link orders below, WITHOUT the flag, are then
+# group "before": they show that the runs still see the fault.
+link=link
+if [ -n "${APPLINK:-}" ]; then
+  link=before
+  while read -r name path; do
+    run=; case "$name" in arm64-*) run="$arm/root/usr/bin/qemu-aarch64-static ";; esac
+    printf '%s\tlink\t%s\n' "$name" "$run$path" >> "$out/builds.txt"
+  done < "$APPLINK"
+fi
 printf '%s\t%s\t%s\n' x64-gcc-O2-other-maths maths "env GLIBC_TUNABLES=glibc.cpu.hwcaps=-FMA,-FMA4,-AVX2 $out/x64-gcc-O2" >> "$out/builds.txt"
-make x64-gcc-O2-app-link link "" engine g++ -O2 $off
+make x64-gcc-O2-app-link "$link" "" engine g++ -O2 $off
 make x64-gcc-O2-fma fused "" "" g++ -O2 -mfma -ffp-contract=fast
 if [ -n "$arm" ]; then
   q=$arm/root/usr/bin/qemu-aarch64-static
   make arm64-gcc-O2 app "$q" "" "$arm/gxx.sh" -O2 $off
   make arm64-clang-O2 app "$q" "" "$arm/clangxx.sh" -O2 $off
-  make arm64-gcc-O2-app-link link "$q" engine "$arm/gxx.sh" -O2 $off
-  make arm64-clang-O2-app-link link "$q" engine "$arm/clangxx.sh" -O2 $off
+  make arm64-gcc-O2-app-link $link "$q" engine "$arm/gxx.sh" -O2 $off
+  make arm64-clang-O2-app-link $link "$q" engine "$arm/clangxx.sh" -O2 $off
   make arm64-gcc-O2-default fused "$q" "" "$arm/gxx.sh" -O2
   make arm64-clang-O2-default fused "$q" "" "$arm/clangxx.sh" -O2
 fi

@@ -6,7 +6,7 @@
 
 namespace sv::similarity::detail {
 
-std::vector<double> resampleR8brain (const std::vector<double>& y, double fromRate, double toRate, int outLength, int maxBlock)
+std::vector<double> resampleR8brain (std::vector<double>& y, double fromRate, double toRate, int outLength, int maxBlock)
 {
     std::vector<double> out ((std::size_t) outLength, 0.0);
     const int n = (int) y.size();

@@ -3059,3 +3059,118 @@ TEST_CASE ("integration, D-63: all in one folder, each identical sample once: by
         CHECK (writtenPaths (*p, out) == std::set<std::string> { "Kick 44k1 16 mono.wav", "Twin.wav", "Kick, not changed.wav" });
     }
 }
+
+// ADR-0045 (D-73, SV-ENG-053, Review 12 ruling 1): r8brain is compiled without fused arithmetic everywhere now, so a repitch may have other last
+// bits than on a Mac before. The older renders get no new bytes under their name, are not served, not changed and not removed.
+TEST_CASE ("integration, ADR-0045: renders of the older renderer stay, are told from the new ones, and are served only where the bytes are the same",
+           "[integration][export][app][cache][renderer-identity]")
+{
+    App app (clickSources());
+    auto akai = [] (rc::Recipe& r)
+    {
+        r.pitch.transposeSemitones = -5; r.pitch.fineCents = 37;
+        r.time.mode = rc::TimeMode::ratio; r.time.ratio = 1.25; r.time.algorithm = rc::TimeAlgorithm::akaiRevised; r.time.akai = rc::AkaiParams { 1000, std::nullopt };
+    };
+    auto stretchOnly = [&] (rc::Recipe& r) { akai (r); r.pitch.transposeSemitones = 0; r.pitch.fineCents = 0; };
+    const std::vector<std::pair<std::string, bool>> edits = { { "Up", true }, { "Down and longer", true }, { "Longer", false }, { "Quiet", false } };   // second: r8brain touches it
+    const std::vector<ex::ItemRef> items = { app.addVirtual (clicks, edits[0].first, [] (rc::Recipe& r) { r.pitch.transposeSemitones = 7; }), app.addVirtual (clicks, edits[1].first, akai),
+                                             app.addVirtual (clicks, edits[2].first, stretchOnly), app.addVirtual (clicks, edits[3].first, [] (rc::Recipe& r) { r.level.gainDb = -6; }) };
+    const auto recipeOf = [&] (const ex::ItemRef& item)
+    {
+        auto st = app.lib.db->prepare ("SELECT recipe_id FROM virtual_samples WHERE id = ?1");
+        st.bind (1, item.id);
+        REQUIRE (st.step());
+        auto r = sv::editor::RecipeStore (*app.lib.db).recipe (st.int64 (0));
+        REQUIRE (r.ok());
+        return *r;
+    };
+    const auto recipeRows = [&]
+    {
+        std::string all;
+        auto st = app.lib.db->prepare ("SELECT id, hex(hash), schema_version, render_version, json, created_at FROM recipes ORDER BY id");
+        while (st.step()) for (int k = 0; k < 6; ++k) all += st.text (k) + "|";
+        return all;
+    };
+    c::RenderSettings s;
+    s.sampleRate = 44100; s.bitDepth = 16; s.channels = 1; s.ditherMode = "tpdf"; s.writeRecipeMetadata = true;
+    const sv::render::FileRenderer keys ({ app.lib.root });
+    const auto source = sv::audio::PcmReader::open (app.lib.root / sv::utf8ToPath (clicks));
+    REQUIRE (source.ok());
+    std::vector<c::RenderKey> now;
+    // The store as an older app on a Mac left it: entries of renderer 0.3.0 in both areas, one 16-bit step away in one sample.
+    const c::PinOwner then { c::PinOwner::Kind::exportJob, "an older app" };
+    for (const auto& item : items)
+    {
+        const auto r = recipeOf (item);
+        const auto key = keys.keyFor ((*source)->info(), r, s);
+        REQUIRE (key.ok());
+        now.push_back (*key);
+        auto old = *key;
+        old.rendererVersion = "0.3.0";
+        for (const auto area : { c::CacheArea::cache, c::CacheArea::kept })
+        {
+            const auto made = app.service->renderStore().acquire (old, area, then, [&] (const fs::path& dir) -> sv::Result<c::RenderResult>
+            {
+                sv::render::FileRenderer f ({ app.lib.root });
+                c::CancelToken go;
+                auto out = f.render (**source, r, s, dir, go);
+                if (! out) return out;
+                auto bytes = fileBytes (out->file);
+                bytes[44 + 2 * 1000] = (char) (bytes[44 + 2 * 1000] ^ 1);
+                std::ofstream (out->file, std::ios::binary | std::ios::trunc) << bytes;
+                out->outputSha256 = sv::sha256Hex (bytes);
+                out->key = old;
+                return out;
+            });
+            REQUIRE (made.ok());
+        }
+    }
+    app.service->renderStore().releaseOwner (then);
+    app.reopen();                                                    // the new version starts
+    const auto oldCache = hashTree (app.lib.tmp.path / "Caches" / "Renders"), oldKept = hashTree (app.lib.tmp.path / "Rendered");
+    const auto recipesBefore = recipeRows();
+    REQUIRE (oldKept.size() == items.size());
+
+    for (std::size_t i = 0; i < items.size(); ++i)
+    {
+        INFO (edits[i].first);
+        const bool resampled = edits[i].second;
+        CHECK (now[i].rendererVersion == (resampled ? "0.3.1" : "0.3.0"));
+        auto& store = app.service->renderStore();
+        CHECK (store.find (now[i]).has_value() == ! resampled);      // never served for the new key; still valid where no byte can differ
+        const auto older = store.otherVersions (now[i]);
+        CHECK (older.size() == (resampled ? 2u : 0u));
+        for (const auto& e : older) { CHECK (e.key.rendererVersion == "0.3.0"); CHECK (fs::exists (e.file)); }
+        int renders = -1;
+        const auto file = exportOne (app, items[i], edits[i].first, 0, "First " + std::to_string (i), &renders);
+        CHECK (renders == (resampled ? 1 : 0));
+        const auto first = fileBytes (file);
+        const auto again = exportOne (app, items[i], edits[i].first, 0, "Second " + std::to_string (i), &renders);
+        CHECK (renders == 0);
+        CHECK (fileBytes (again) == first);
+        CHECK (fileBytes (file) == first);                           // an exported file is never touched by a later one
+        if (resampled) CHECK (app.service->renderStore().find (now[i])->key.rendererVersion == "0.3.1");
+        CHECK (app.service->renderStore().otherVersions (now[i]).size() == (resampled ? 2u : 0u));
+    }
+    // An original that is only converted: a change of rate is r8brain's work, a change of word length is not.
+    c::RenderSettings conv;
+    conv.bitDepth = 16;
+    CHECK (keys.conversionKeyFor ((*source)->info(), conv)->rendererVersion == "0.3.0");
+    conv.sampleRate = 44100;
+    CHECK (keys.conversionKeyFor ((*source)->info(), conv)->rendererVersion == "0.3.0");
+    conv.sampleRate = 48000;
+    CHECK (keys.conversionKeyFor ((*source)->info(), conv)->rendererVersion == "0.3.1");
+
+    // What was there is there, byte for byte, in both areas, also after the next start.
+    app.reopen();
+    const auto cacheAfter = hashTree (app.lib.tmp.path / "Caches" / "Renders");
+    for (const auto& [name, hash] : oldCache) { INFO (name); REQUIRE (cacheAfter.count (name) == 1); CHECK (cacheAfter.at (name) == hash); }
+    CHECK (hashTree (app.lib.tmp.path / "Rendered") == oldKept);
+    // The database: the version in the mirror tells old from new; recipes and schema are as they were.
+    CHECK (app.lib.db->scalarInt ("SELECT count(*) FROM cache_entries WHERE algo_version = '0.3.1'") == 2);
+    CHECK (app.lib.db->scalarInt ("SELECT count(*) FROM cache_entries WHERE algo_version = '0.3.0'") == 8);
+    CHECK (app.lib.db->scalarInt ("SELECT max(version) FROM schema_migrations") == 14);
+    CHECK (recipeRows() == recipesBefore);
+    for (const auto& item : items) CHECK (recipeOf (item).engine.renderVersion == "0.3.0");
+    CHECK (hashTree (app.lib.root) == app.lib.sourcesBefore);
+}

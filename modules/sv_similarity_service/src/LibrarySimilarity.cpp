@@ -1240,6 +1240,7 @@ PitchResult LibrarySimilarity::pitchRelationsOf (db::Database& conn, std::int64_
     const auto t0 = std::chrono::steady_clock::now();
     PitchResult out;
     out.method = PitchVariantParamsV02::method;
+    out.resampling = r8brainArithmetic;
     Hash128 audio;
     {
         auto q = conn.prepare ("SELECT audio_hash FROM sample_files WHERE id = ?");

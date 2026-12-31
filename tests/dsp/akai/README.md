@@ -13,3 +13,6 @@ AKAIZER is not touched: its licence is not cleared.
 - `ties.py`, `tie_runs.cpp`, `build_ties.sh`: how the choice between equally good joins depends on the build, and the prototype `AkaiStretch2` of `/2` (test tree only; D-70). Results: `docs/research/editor/D70-A.md`.
 - `character.py`: criteria P1 to P4, L1 to L3, T1 to T3 of `docs/research/editor/AKAI-CHARACTER-CRITERIA-1.md` (Review 09). `validate` first, then the product; `report` prints the verdicts. Results: `docs/research/editor/D69-A.md`.
 - `chain.py`, `chain_runs.cpp`, `build_chain.sh`: Repitch in front of Revised, through the app's own renderer, in many builds and in the app's link order (D-71). Results: `docs/research/editor/D71-A.md`.
+- `app_link.cpp`, `app/AkaiChainCheck.h`: the 72 chain values from a program linked as the app is (ctest), and from the app itself: `SonicVault --akai-chain tests/streams/editor/data` (D-73, ADR-0045).
+- `kept_copies.py BUILD TARGET...`: which object file each r8brain function of a program comes from. `sv_akai_chain_app_link` is `chain_runs.cpp` linked as the app; `APPLINK=<list>` gives such programs to `build_chain.sh`.
+- `source_runs.cpp`, `sources.py`: MP3, Ogg, FLAC, AIFF and WAV through reader, Repitch, Akai, effects, preview, change of rate and pitch score, compared between builds. Results: `docs/research/editor/D73-A.md`.

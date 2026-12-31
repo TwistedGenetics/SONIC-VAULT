@@ -214,7 +214,7 @@ Result<RenderKey> FileRenderer::keyFor (const PcmInfo& info, const recipe::Recip
     auto resolved = resolveSettings (settings, r.source.sampleRate, (int) channelsOut (r));
     if (! resolved) return resolved.error();
     if (settings.writeRecipeMetadata) resolved->metadata = recipeMetadata (r, settings.sourceRoot);
-    return RenderKey { info.pcmHash, recipe::recipeHash (r), settingsHash (*resolved), std::string (rendererVersion) };
+    return RenderKey { info.pcmHash, recipe::recipeHash (r), settingsHash (*resolved), std::string (keyVersion (r)) };
 }
 
 Result<RenderKey> FileRenderer::conversionKeyFor (const PcmInfo& info, const RenderSettings& settings) const
@@ -223,7 +223,8 @@ Result<RenderKey> FileRenderer::conversionKeyFor (const PcmInfo& info, const Ren
         return Error { "source_unreadable", "implausible format: " + std::to_string (info.channels) + " channels at " + std::to_string (info.sampleRate) + " Hz" };
     auto resolved = resolveConversionSettings (settings, (int) info.sampleRate, info.channels, options);   // §9
     if (! resolved) return resolved.error();
-    return RenderKey { info.pcmHash, contracts::conversionOnlyRecipeHash, settingsHash (*resolved), std::string (rendererVersion) };
+    return RenderKey { info.pcmHash, contracts::conversionOnlyRecipeHash, settingsHash (*resolved),
+                       std::string (conversionKeyVersion ((int) info.sampleRate, resolved->sampleRate)) };
 }
 
 Result<RenderReport> FileRenderer::renderWithReport (const PcmSource& source, const recipe::Recipe& r, const RenderSettings& settings,
