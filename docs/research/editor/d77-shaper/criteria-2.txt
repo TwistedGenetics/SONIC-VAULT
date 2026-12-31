@@ -1,0 +1,85 @@
+commit a557577b603281598b4e4e35bcbdf15f9d33963f, Linux x86-64, GCC, 2026-12-31 22:09 UTC: tests/dsp/transient/tiny2.py build/local-gui/tests/sv_effect_tool
+56 sounds, 0 not as committed
+54 sounds, 0 not as committed
+ok    as specified: found by nothing
+ok    the rule missing: found by V1, V4
+ok    all tiny values set to 0: found by V2, V4
+ok    one value changed at unity: found by V2
+ok    -0 lost: found by V2, V4
+ok    one infinite value: found by V3, V4, V7
+ok    1e-6 too loud: found by V4
+ok    another value in the file: found by V6
+
+== the separate sounds of addendum 1
+-- by sound: runs, runs with a fault | tiny at unity | tiny under a gain | + to 0 | - to 0 | 2^-126 | the float below | the float above | -0
+dense hits                     36   0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+bass and break                 36   0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+opposed channels               24   0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+quiet tail                     36   0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+block edges                    48   0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+low tone                       72   0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 36
+single hit                    288   0 | 66288 | 0 | 0 | 0 | 0 | 0 | 0 | 916632
+slice of                      108   0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+full scale                     24   0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+-- by setting: runs, runs with a fault | tiny at unity | tiny under a gain | + to 0 | - to 0 | 2^-126 | the float below | the float above | -0
+A +12 S +12 p 0                56   0 | 5524 | 0 | 0 | 0 | 0 | 0 | 0 | 76389
+A +12 S -12 p 0                56   0 | 5524 | 0 | 0 | 0 | 0 | 0 | 0 | 76389
+A -12 S +12 p 0                56   0 | 5524 | 0 | 0 | 0 | 0 | 0 | 0 | 76389
+A -12 S -12 p 0                56   0 | 5524 | 0 | 0 | 0 | 0 | 0 | 0 | 76389
+A +12 S +12 p 0.5              56   0 | 5524 | 0 | 0 | 0 | 0 | 0 | 0 | 76389
+A +12 S -12 p 0.5              56   0 | 5524 | 0 | 0 | 0 | 0 | 0 | 0 | 76389
+A -12 S +12 p 0.5              56   0 | 5524 | 0 | 0 | 0 | 0 | 0 | 0 | 76389
+A -12 S -12 p 0.5              56   0 | 5524 | 0 | 0 | 0 | 0 | 0 | 0 | 76389
+A +12 S +12 p 1                56   0 | 5524 | 0 | 0 | 0 | 0 | 0 | 0 | 76389
+A +12 S -12 p 1                56   0 | 5524 | 0 | 0 | 0 | 0 | 0 | 0 | 76389
+A -12 S +12 p 1                56   0 | 5524 | 0 | 0 | 0 | 0 | 0 | 0 | 76389
+A -12 S -12 p 1                56   0 | 5524 | 0 | 0 | 0 | 0 | 0 | 0 | 76389
+V1 PASS  0 faults in 672 runs
+V2 PASS  0 faults in 672 runs
+V3 PASS  0 faults in 672 runs
+V4 PASS  0 faults in 672 runs
+V5 PASS  0 faults in 672 runs
+V6 PASS  0 faults in 672 runs
+V7 PASS  0 faults in 672 runs
+at a border within 1e-9: 0
+
+== the fresh set
+-- by sound: runs, runs with a fault | tiny at unity | tiny under a gain | + to 0 | - to 0 | 2^-126 | the float below | the float above | -0
+dying hit                     168   0 | 321032 | 238702 | 4006 | 5327 | 0 | 0 | 0 | 2546565
+tiny bed                      168   0 | 878662 | 4352228 | 66152 | 64995 | 0 | 0 | 0 | 141624
+border                        126   0 | 566948 | 2882113 | 580583 | 582008 | 864339 | 860538 | 856443 | 431319
+quiet everywhere               84   0 | 481467 | 0 | 0 | 0 | 17241 | 16842 | 17997 | 246918
+break                         126   0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 147
+over full scale                84   0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+falling bass                   84   0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0
+short tiny                    105   0 | 1764 | 0 | 0 | 0 | 630 | 336 | 315 | 273
+short loud                    105   0 | 0 | 0 | 1414 | 0 | 3087 | 0 | 0 | 0
+other rate                     42   0 | 108609 | 506124 | 98257 | 98661 | 153909 | 152754 | 155211 | 77469
+zeros                          42   0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1233414
+-- by setting: runs, runs with a fault | tiny at unity | tiny under a gain | + to 0 | - to 0 | 2^-126 | the float below | the float above | -0
+A +12 S +12 p 0                54   0 | 32327 | 459942 | 0 | 0 | 49486 | 49070 | 49046 | 222749
+A +12 S -12 p 0                54   0 | 32327 | 459942 | 75763 | 76384 | 49486 | 49070 | 49046 | 222749
+A -12 S +12 p 0                54   0 | 32327 | 459942 | 14732 | 14669 | 49486 | 49070 | 49046 | 222749
+A -12 S -12 p 0                54   0 | 32327 | 459942 | 92054 | 92674 | 49486 | 49070 | 49046 | 222749
+A +12 S +12 p 0.5              54   0 | 45872 | 446397 | 0 | 0 | 49486 | 49070 | 49046 | 222749
+A +12 S -12 p 0.5              54   0 | 45872 | 446397 | 86806 | 86757 | 49486 | 49070 | 49046 | 222749
+A -12 S +12 p 0.5              54   0 | 45872 | 446397 | 9795 | 9640 | 49486 | 49070 | 49046 | 222749
+A -12 S -12 p 0.5              54   0 | 45872 | 446397 | 97635 | 97487 | 49486 | 49070 | 49046 | 222749
+A +12 S +12 p 1                54   0 | 63312 | 428957 | 0 | 0 | 49486 | 49070 | 49046 | 222749
+A +12 S -12 p 1                54   0 | 63347 | 428922 | 89258 | 89312 | 49486 | 49070 | 49046 | 222749
+A -12 S +12 p 1                54   0 | 63347 | 428922 | 5208 | 5055 | 49486 | 49070 | 49046 | 222749
+A -12 S -12 p 1                54   0 | 63312 | 428957 | 94712 | 94625 | 49486 | 49070 | 49046 | 222749
+drawn                         324   0 | 315561 | 2638053 | 184449 | 184388 | 296916 | 294420 | 294276 | 1336494
+neutral 0 0                    54   0 | 492269 | 0 | 0 | 0 | 49486 | 49070 | 49046 | 222749
+neutral -0 -0                  54   0 | 492269 | 0 | 0 | 0 | 49486 | 49070 | 49046 | 222749
+bypass                         54   0 | 492269 | 0 | 0 | 0 | 49486 | 49070 | 49046 | 222749
+V1 PASS  0 faults in 1134 runs
+V2 PASS  0 faults in 1134 runs
+V3 PASS  0 faults in 1134 runs
+V4 PASS  0 faults in 1134 runs
+V5 PASS  0 faults in 1134 runs
+V6 PASS  0 faults in 1134 runs
+V7 PASS  0 faults in 1134 runs
+at a border within 1e-9: 0
+the fresh set holds enough of each case: PASS
+exit 0
