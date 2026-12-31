@@ -75,7 +75,7 @@ A slow drive takes as long as reading the file once.
 | midi, pack-drop | 7, 87 | | |
 
 evidence and interaction ran without an error. The gallery of the editor's parts: 0 failed.
-Library suite: SUITE
+Library suite (`gui` build): 1152 tests, 4 failed, the four intended ones (key 0.3.0 opening bass, S-5 harness, S-5 H1, ai_dsp port report).
 
 ## 5. Not verified, and limits
 - macOS: AAC, the display's real free part, the real window server. ThreadSanitizer on the changed loader. A real slow or unplugged drive (a renamed folder and slowed reading stood in).
