@@ -2,9 +2,8 @@
 
 #include "Numerics.h"
 #include "PcmRead.h"
+#include "Restore.h"
 #include "sv/similarity/PitchInvariant.h"   // pitchinv::analysisSignal: the same 22,050 Hz float32 signal
-
-#include <CDSPResampler.h>                   // r8brain-free-src 7.7 (MIT), header-only, in the tree
 
 #include <algorithm>
 #include <cmath>
@@ -68,11 +67,8 @@ Fingerprint restoredFingerprint (const std::vector<float>& analysis, double r, R
         sig = y;
     else
     {
-        const int n = (int) y.size();
-        const int outLen = (int) std::ceil ((double) n * factor);
-        sig.assign ((std::size_t) outLen, 0.0);
-        r8b::CDSPResampler24 rs ((double) P::storeRate / r, (double) fp.sampleRate, (int) std::min<std::int64_t> (n, P::readBlockFrames));
-        rs.oneshot (y.data(), n, sig.data(), outLen);
+        const int outLen = (int) std::ceil ((double) (int) y.size() * factor);
+        sig = detail::resampleR8brain (y, (double) P::storeRate / r, (double) fp.sampleRate, outLen, (int) P::readBlockFrames);
     }
     if (upOut != nullptr) *upOut = up;
     if (downOut != nullptr) *downOut = down;

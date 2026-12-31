@@ -1,0 +1,355 @@
+44 files; compared with x64-gcc
+| file | stage | x64-gcc-mfma | arm64-gcc | arm64-clang |
+|---|---|---|---|---|
+| break0.aiff | decoded | equal | equal | equal |
+| break0.aiff | repitch | equal | equal | equal |
+| break0.aiff | repitch+akai | equal | equal | equal |
+| break0.aiff | joins | equal | equal | equal |
+| break0.aiff | all | equal | equal | equal |
+| break0.aiff | preview48k | equal | equal | equal |
+| break0.aiff | converted | equal | equal | equal |
+| break0.aiff | score | equal | equal | equal |
+| break0.flac | decoded | equal | equal | equal |
+| break0.flac | repitch | equal | equal | equal |
+| break0.flac | repitch+akai | equal | equal | equal |
+| break0.flac | joins | equal | equal | equal |
+| break0.flac | all | equal | equal | equal |
+| break0.flac | preview48k | equal | equal | equal |
+| break0.flac | converted | equal | equal | equal |
+| break0.flac | score | equal | equal | equal |
+| break0.mp3 | decoded | equal | -90.3 dB | -90.3 dB |
+| break0.mp3 | repitch | equal | -92.0 dB | -92.1 dB |
+| break0.mp3 | repitch+akai | equal | -92.1 dB | -92.1 dB |
+| break0.mp3 | joins | equal | equal | equal |
+| break0.mp3 | all | equal | -68.9 dB | -68.9 dB |
+| break0.mp3 | preview48k | equal | -68.9 dB | -68.9 dB |
+| break0.mp3 | converted | equal | -91.2 dB | -91.2 dB |
+| break0.mp3 | score | equal | equal | equal |
+| break0.ogg | decoded | equal | -135.0 dB | -135.0 dB |
+| break0.ogg | repitch | equal | -137.8 dB | -137.7 dB |
+| break0.ogg | repitch+akai | equal | -139.2 dB | -138.4 dB |
+| break0.ogg | joins | equal | equal | equal |
+| break0.ogg | all | equal | -68.9 dB | -68.9 dB |
+| break0.ogg | preview48k | equal | -68.9 dB | -68.9 dB |
+| break0.ogg | converted | equal | -137.8 dB | -137.8 dB |
+| break0.ogg | score | equal | equal | equal |
+| break0.wav | decoded | equal | equal | equal |
+| break0.wav | repitch | equal | equal | equal |
+| break0.wav | repitch+akai | equal | equal | equal |
+| break0.wav | joins | equal | equal | equal |
+| break0.wav | all | equal | equal | equal |
+| break0.wav | preview48k | equal | equal | equal |
+| break0.wav | converted | equal | equal | equal |
+| break0.wav | score | equal | equal | equal |
+| break1.aiff | decoded | equal | equal | equal |
+| break1.aiff | repitch | equal | equal | equal |
+| break1.aiff | repitch+akai | equal | equal | equal |
+| break1.aiff | joins | equal | equal | equal |
+| break1.aiff | all | equal | equal | equal |
+| break1.aiff | preview48k | equal | equal | equal |
+| break1.aiff | converted | equal | equal | equal |
+| break1.aiff | score | equal | equal | equal |
+| break1.flac | decoded | equal | equal | equal |
+| break1.flac | repitch | equal | equal | equal |
+| break1.flac | repitch+akai | equal | equal | equal |
+| break1.flac | joins | equal | equal | equal |
+| break1.flac | all | equal | equal | equal |
+| break1.flac | preview48k | equal | equal | equal |
+| break1.flac | converted | equal | equal | equal |
+| break1.flac | score | equal | equal | equal |
+| break1.mp3 | decoded | equal | -90.3 dB | -90.3 dB |
+| break1.mp3 | repitch | equal | -92.1 dB | -92.1 dB |
+| break1.mp3 | repitch+akai | equal | -93.2 dB | -93.2 dB |
+| break1.mp3 | joins | equal | equal | equal |
+| break1.mp3 | all | equal | -68.0 dB | -68.0 dB |
+| break1.mp3 | preview48k | equal | -68.4 dB | -69.0 dB |
+| break1.mp3 | converted | equal | -90.5 dB | -90.5 dB |
+| break1.mp3 | score | equal | equal | equal |
+| break1.ogg | decoded | equal | -135.0 dB | -135.0 dB |
+| break1.ogg | repitch | equal | -137.1 dB | -137.1 dB |
+| break1.ogg | repitch+akai | equal | -138.8 dB | -138.8 dB |
+| break1.ogg | joins | equal | equal | equal |
+| break1.ogg | all | equal | -72.5 dB | -72.5 dB |
+| break1.ogg | preview48k | equal | -73.2 dB | -73.2 dB |
+| break1.ogg | converted | equal | -134.5 dB | -134.4 dB |
+| break1.ogg | score | equal | equal | equal |
+| break1.wav | decoded | equal | equal | equal |
+| break1.wav | repitch | equal | equal | equal |
+| break1.wav | repitch+akai | equal | equal | equal |
+| break1.wav | joins | equal | equal | equal |
+| break1.wav | all | equal | equal | equal |
+| break1.wav | preview48k | equal | equal | equal |
+| break1.wav | converted | equal | equal | equal |
+| break1.wav | score | equal | equal | equal |
+| break2.aiff | decoded | equal | equal | equal |
+| break2.aiff | repitch | equal | equal | equal |
+| break2.aiff | repitch+akai | equal | equal | equal |
+| break2.aiff | joins | equal | equal | equal |
+| break2.aiff | all | equal | equal | equal |
+| break2.aiff | preview48k | equal | equal | equal |
+| break2.aiff | converted | equal | equal | equal |
+| break2.aiff | score | equal | equal | equal |
+| break2.flac | decoded | equal | equal | equal |
+| break2.flac | repitch | equal | equal | equal |
+| break2.flac | repitch+akai | equal | equal | equal |
+| break2.flac | joins | equal | equal | equal |
+| break2.flac | all | equal | equal | equal |
+| break2.flac | preview48k | equal | equal | equal |
+| break2.flac | converted | equal | equal | equal |
+| break2.flac | score | equal | equal | equal |
+| break2.mp3 | decoded | equal | -90.3 dB | -90.3 dB |
+| break2.mp3 | repitch | equal | -92.1 dB | -92.1 dB |
+| break2.mp3 | repitch+akai | equal | -92.8 dB | -92.1 dB |
+| break2.mp3 | joins | equal | equal | equal |
+| break2.mp3 | all | equal | -68.9 dB | -68.9 dB |
+| break2.mp3 | preview48k | equal | -68.9 dB | -68.9 dB |
+| break2.mp3 | converted | equal | -91.2 dB | -91.2 dB |
+| break2.mp3 | score | equal | equal | equal |
+| break2.ogg | decoded | equal | -135.0 dB | -135.0 dB |
+| break2.ogg | repitch | equal | -135.7 dB | -135.0 dB |
+| break2.ogg | repitch+akai | equal | -136.3 dB | -135.0 dB |
+| break2.ogg | joins | equal | equal | equal |
+| break2.ogg | all | equal | -146.0 dB | -145.3 dB |
+| break2.ogg | preview48k | equal | -138.5 dB | -138.5 dB |
+| break2.ogg | converted | equal | -134.9 dB | -134.9 dB |
+| break2.ogg | score | equal | equal | equal |
+| break2.wav | decoded | equal | equal | equal |
+| break2.wav | repitch | equal | equal | equal |
+| break2.wav | repitch+akai | equal | equal | equal |
+| break2.wav | joins | equal | equal | equal |
+| break2.wav | all | equal | equal | equal |
+| break2.wav | preview48k | equal | equal | equal |
+| break2.wav | converted | equal | equal | equal |
+| break2.wav | score | equal | equal | equal |
+| break3.aiff | decoded | equal | equal | equal |
+| break3.aiff | repitch | equal | equal | equal |
+| break3.aiff | repitch+akai | equal | equal | equal |
+| break3.aiff | joins | equal | equal | equal |
+| break3.aiff | all | equal | equal | equal |
+| break3.aiff | preview48k | equal | equal | equal |
+| break3.aiff | converted | equal | equal | equal |
+| break3.aiff | score | equal | equal | equal |
+| break3.flac | decoded | equal | equal | equal |
+| break3.flac | repitch | equal | equal | equal |
+| break3.flac | repitch+akai | equal | equal | equal |
+| break3.flac | joins | equal | equal | equal |
+| break3.flac | all | equal | equal | equal |
+| break3.flac | preview48k | equal | equal | equal |
+| break3.flac | converted | equal | equal | equal |
+| break3.flac | score | equal | equal | equal |
+| break3.mp3 | decoded | equal | -90.3 dB | -90.3 dB |
+| break3.mp3 | repitch | equal | -92.1 dB | -92.1 dB |
+| break3.mp3 | repitch+akai | equal | -92.1 dB | -92.1 dB |
+| break3.mp3 | joins | equal | equal | equal |
+| break3.mp3 | all | equal | -68.8 dB | -72.3 dB |
+| break3.mp3 | preview48k | equal | -68.8 dB | -72.3 dB |
+| break3.mp3 | converted | equal | -91.2 dB | -91.3 dB |
+| break3.mp3 | score | equal | equal | equal |
+| break3.ogg | decoded | equal | -135.0 dB | -135.0 dB |
+| break3.ogg | repitch | equal | -138.9 dB | -138.4 dB |
+| break3.ogg | repitch+akai | equal | -140.2 dB | -139.8 dB |
+| break3.ogg | joins | equal | equal | equal |
+| break3.ogg | all | equal | -149.5 dB | -148.4 dB |
+| break3.ogg | preview48k | equal | -144.5 dB | -144.5 dB |
+| break3.ogg | converted | equal | -138.6 dB | -138.5 dB |
+| break3.ogg | score | equal | equal | equal |
+| break3.wav | decoded | equal | equal | equal |
+| break3.wav | repitch | equal | equal | equal |
+| break3.wav | repitch+akai | equal | equal | equal |
+| break3.wav | joins | equal | equal | equal |
+| break3.wav | all | equal | equal | equal |
+| break3.wav | preview48k | equal | equal | equal |
+| break3.wav | converted | equal | equal | equal |
+| break3.wav | score | equal | equal | equal |
+| break4.aiff | decoded | equal | equal | equal |
+| break4.aiff | repitch | equal | equal | equal |
+| break4.aiff | repitch+akai | equal | equal | equal |
+| break4.aiff | joins | equal | equal | equal |
+| break4.aiff | all | equal | equal | equal |
+| break4.aiff | preview48k | equal | equal | equal |
+| break4.aiff | converted | equal | equal | equal |
+| break4.aiff | score | equal | equal | equal |
+| break4.flac | decoded | equal | equal | equal |
+| break4.flac | repitch | equal | equal | equal |
+| break4.flac | repitch+akai | equal | equal | equal |
+| break4.flac | joins | equal | equal | equal |
+| break4.flac | all | equal | equal | equal |
+| break4.flac | preview48k | equal | equal | equal |
+| break4.flac | converted | equal | equal | equal |
+| break4.flac | score | equal | equal | equal |
+| break4.mp3 | decoded | equal | -90.3 dB | -90.3 dB |
+| break4.mp3 | repitch | equal | -91.8 dB | -92.1 dB |
+| break4.mp3 | repitch+akai | equal | -92.6 dB | -93.4 dB |
+| break4.mp3 | joins | equal | equal | equal |
+| break4.mp3 | all | equal | -68.0 dB | -72.5 dB |
+| break4.mp3 | preview48k | equal | -68.0 dB | -73.1 dB |
+| break4.mp3 | converted | equal | -90.5 dB | -90.5 dB |
+| break4.mp3 | score | equal | equal | equal |
+| break4.ogg | decoded | equal | -135.0 dB | -135.0 dB |
+| break4.ogg | repitch | equal | -135.2 dB | -135.1 dB |
+| break4.ogg | repitch+akai | equal | -135.9 dB | -135.8 dB |
+| break4.ogg | joins | equal | equal | equal |
+| break4.ogg | all | equal | -72.5 dB | -146.0 dB |
+| break4.ogg | preview48k | equal | -71.7 dB | -138.5 dB |
+| break4.ogg | converted | equal | -134.8 dB | -134.8 dB |
+| break4.ogg | score | equal | equal | equal |
+| break4.wav | decoded | equal | equal | equal |
+| break4.wav | repitch | equal | equal | equal |
+| break4.wav | repitch+akai | equal | equal | equal |
+| break4.wav | joins | equal | equal | equal |
+| break4.wav | all | equal | equal | equal |
+| break4.wav | preview48k | equal | equal | equal |
+| break4.wav | converted | equal | equal | equal |
+| break4.wav | score | equal | equal | equal |
+| break5.aiff | decoded | equal | equal | equal |
+| break5.aiff | repitch | equal | equal | equal |
+| break5.aiff | repitch+akai | equal | equal | equal |
+| break5.aiff | joins | equal | equal | equal |
+| break5.aiff | all | equal | equal | equal |
+| break5.aiff | preview48k | equal | equal | equal |
+| break5.aiff | converted | equal | equal | equal |
+| break5.aiff | score | equal | equal | equal |
+| break5.flac | decoded | equal | equal | equal |
+| break5.flac | repitch | equal | equal | equal |
+| break5.flac | repitch+akai | equal | equal | equal |
+| break5.flac | joins | equal | equal | equal |
+| break5.flac | all | equal | equal | equal |
+| break5.flac | preview48k | equal | equal | equal |
+| break5.flac | converted | equal | equal | equal |
+| break5.flac | score | equal | equal | equal |
+| break5.mp3 | decoded | equal | -90.3 dB | -90.3 dB |
+| break5.mp3 | repitch | equal | -92.1 dB | -92.1 dB |
+| break5.mp3 | repitch+akai | equal | -92.8 dB | -93.5 dB |
+| break5.mp3 | joins | equal | equal | equal |
+| break5.mp3 | all | equal | -68.8 dB | -72.2 dB |
+| break5.mp3 | preview48k | equal | -68.8 dB | -72.2 dB |
+| break5.mp3 | converted | equal | -91.2 dB | -91.2 dB |
+| break5.mp3 | score | equal | equal | equal |
+| break5.ogg | decoded | equal | -135.0 dB | -135.0 dB |
+| break5.ogg | repitch | equal | -137.6 dB | -136.7 dB |
+| break5.ogg | repitch+akai | equal | -138.3 dB | -138.0 dB |
+| break5.ogg | joins | equal | equal | equal |
+| break5.ogg | all | equal | -69.7 dB | -69.7 dB |
+| break5.ogg | preview48k | equal | -69.7 dB | -69.7 dB |
+| break5.ogg | converted | equal | -139.8 dB | -140.0 dB |
+| break5.ogg | score | equal | equal | equal |
+| break5.wav | decoded | equal | equal | equal |
+| break5.wav | repitch | equal | equal | equal |
+| break5.wav | repitch+akai | equal | equal | equal |
+| break5.wav | joins | equal | equal | equal |
+| break5.wav | all | equal | equal | equal |
+| break5.wav | preview48k | equal | equal | equal |
+| break5.wav | converted | equal | equal | equal |
+| break5.wav | score | equal | equal | equal |
+| break6.aiff | decoded | equal | equal | equal |
+| break6.aiff | repitch | equal | equal | equal |
+| break6.aiff | repitch+akai | equal | equal | equal |
+| break6.aiff | joins | equal | equal | equal |
+| break6.aiff | all | equal | equal | equal |
+| break6.aiff | preview48k | equal | equal | equal |
+| break6.aiff | converted | equal | equal | equal |
+| break6.aiff | score | equal | equal | equal |
+| break6.flac | decoded | equal | equal | equal |
+| break6.flac | repitch | equal | equal | equal |
+| break6.flac | repitch+akai | equal | equal | equal |
+| break6.flac | joins | equal | equal | equal |
+| break6.flac | all | equal | equal | equal |
+| break6.flac | preview48k | equal | equal | equal |
+| break6.flac | converted | equal | equal | equal |
+| break6.flac | score | equal | equal | equal |
+| break6.mp3 | decoded | equal | -90.3 dB | -90.3 dB |
+| break6.mp3 | repitch | equal | -92.2 dB | -92.2 dB |
+| break6.mp3 | repitch+akai | equal | -93.1 dB | -93.1 dB |
+| break6.mp3 | joins | equal | equal | equal |
+| break6.mp3 | all | equal | -68.9 dB | -68.9 dB |
+| break6.mp3 | preview48k | equal | -68.9 dB | -68.9 dB |
+| break6.mp3 | converted | equal | -91.2 dB | -91.2 dB |
+| break6.mp3 | score | equal | equal | equal |
+| break6.ogg | decoded | equal | -133.6 dB | -133.6 dB |
+| break6.ogg | repitch | equal | -134.3 dB | -134.3 dB |
+| break6.ogg | repitch+akai | equal | -136.4 dB | -136.1 dB |
+| break6.ogg | joins | equal | equal | equal |
+| break6.ogg | all | equal | -72.4 dB | -72.4 dB |
+| break6.ogg | preview48k | equal | -72.4 dB | -72.4 dB |
+| break6.ogg | converted | equal | -134.9 dB | -134.9 dB |
+| break6.ogg | score | equal | equal | equal |
+| break6.wav | decoded | equal | equal | equal |
+| break6.wav | repitch | equal | equal | equal |
+| break6.wav | repitch+akai | equal | equal | equal |
+| break6.wav | joins | equal | equal | equal |
+| break6.wav | all | equal | equal | equal |
+| break6.wav | preview48k | equal | equal | equal |
+| break6.wav | converted | equal | equal | equal |
+| break6.wav | score | equal | equal | equal |
+| break7.aiff | decoded | equal | equal | equal |
+| break7.aiff | repitch | equal | equal | equal |
+| break7.aiff | repitch+akai | equal | equal | equal |
+| break7.aiff | joins | equal | equal | equal |
+| break7.aiff | all | equal | equal | equal |
+| break7.aiff | preview48k | equal | equal | equal |
+| break7.aiff | converted | equal | equal | equal |
+| break7.aiff | score | equal | equal | equal |
+| break7.flac | decoded | equal | equal | equal |
+| break7.flac | repitch | equal | equal | equal |
+| break7.flac | repitch+akai | equal | equal | equal |
+| break7.flac | joins | equal | equal | equal |
+| break7.flac | all | equal | equal | equal |
+| break7.flac | preview48k | equal | equal | equal |
+| break7.flac | converted | equal | equal | equal |
+| break7.flac | score | equal | equal | equal |
+| break7.mp3 | decoded | equal | -90.3 dB | -90.3 dB |
+| break7.mp3 | repitch | equal | -92.1 dB | -92.2 dB |
+| break7.mp3 | repitch+akai | equal | -92.3 dB | -92.2 dB |
+| break7.mp3 | joins | equal | equal | equal |
+| break7.mp3 | all | equal | -72.4 dB | -72.4 dB |
+| break7.mp3 | preview48k | equal | -71.8 dB | -71.8 dB |
+| break7.mp3 | converted | equal | -90.5 dB | -90.5 dB |
+| break7.mp3 | score | equal | equal | equal |
+| break7.ogg | decoded | equal | -133.6 dB | -133.6 dB |
+| break7.ogg | repitch | equal | -134.7 dB | -134.5 dB |
+| break7.ogg | repitch+akai | equal | -134.7 dB | -135.3 dB |
+| break7.ogg | joins | equal | equal | equal |
+| break7.ogg | all | equal | -146.1 dB | -145.9 dB |
+| break7.ogg | preview48k | equal | -138.5 dB | -138.5 dB |
+| break7.ogg | converted | equal | -133.9 dB | -133.9 dB |
+| break7.ogg | score | equal | equal | equal |
+| break7.wav | decoded | equal | equal | equal |
+| break7.wav | repitch | equal | equal | equal |
+| break7.wav | repitch+akai | equal | equal | equal |
+| break7.wav | joins | equal | equal | equal |
+| break7.wav | all | equal | equal | equal |
+| break7.wav | preview48k | equal | equal | equal |
+| break7.wav | converted | equal | equal | equal |
+| break7.wav | score | equal | equal | equal |
+| tone440.aiff | decoded | equal | equal | equal |
+| tone440.aiff | repitch | equal | equal | equal |
+| tone440.aiff | repitch+akai | equal | equal | equal |
+| tone440.aiff | joins | equal | equal | equal |
+| tone440.aiff | all | equal | equal | equal |
+| tone440.aiff | preview48k | equal | equal | equal |
+| tone440.aiff | converted | equal | equal | equal |
+| tone440.aiff | score | equal | equal | equal |
+| tone440.flac | decoded | equal | equal | equal |
+| tone440.flac | repitch | equal | equal | equal |
+| tone440.flac | repitch+akai | equal | equal | equal |
+| tone440.flac | joins | equal | equal | equal |
+| tone440.flac | all | equal | equal | equal |
+| tone440.flac | preview48k | equal | equal | equal |
+| tone440.flac | converted | equal | equal | equal |
+| tone440.flac | score | equal | equal | equal |
+| tone440.mp3 | decoded | equal | -90.3 dB | -90.3 dB |
+| tone440.mp3 | repitch | equal | -92.1 dB | -92.1 dB |
+| tone440.mp3 | repitch+akai | equal | -92.1 dB | -93.1 dB |
+| tone440.mp3 | joins | equal | equal | equal |
+| tone440.mp3 | all | equal | -105.0 dB | -72.5 dB |
+| tone440.mp3 | preview48k | equal | -104.8 dB | -72.2 dB |
+| tone440.mp3 | converted | equal | -90.5 dB | -90.5 dB |
+| tone440.mp3 | score | equal | 1,3.168892268820195,varispeed for 1,3.16889228723316,varispeed | 1,3.1688923023020061,varispeed for 1,3.16889228723316,varispeed |
+| tone440.ogg | decoded | equal | -132.5 dB | -132.5 dB |
+| tone440.ogg | repitch | equal | -132.4 dB | -132.2 dB |
+| tone440.ogg | repitch+akai | equal | -132.8 dB | -132.7 dB |
+| tone440.ogg | joins | equal | equal | equal |
+| tone440.ogg | all | equal | -72.5 dB | -72.5 dB |
+| tone440.ogg | preview48k | equal | -72.6 dB | -72.6 dB |
+| tone440.ogg | converted | equal | -131.6 dB | -131.7 dB |
+| tone440.ogg | score | equal | 1,3.170044308154047,varispeed for 1,3.1700443054101779,varispeed | 1,3.1700443070791953,varispeed for 1,3.1700443054101779,varispeed |

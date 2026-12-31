@@ -730,6 +730,19 @@ std::optional<CacheEntry> RenderCache::find (const RenderKey& key)
     return std::nullopt;
 }
 
+std::vector<CacheEntry> RenderCache::otherVersions (const RenderKey& key) const
+{
+    std::lock_guard lk (d_->m);
+    std::vector<CacheEntry> out;
+    for (const auto& [slot, e] : d_->entries)
+        if (e.key.sourcePcmHash == key.sourcePcmHash && e.key.recipeHash == key.recipeHash && e.key.settingsHash == key.settingsHash
+            && e.key.rendererVersion != key.rendererVersion)
+            out.push_back (toEntry (e));
+    std::sort (out.begin(), out.end(), [] (const CacheEntry& a, const CacheEntry& b)
+               { return a.key.rendererVersion != b.key.rendererVersion ? a.key.rendererVersion < b.key.rendererVersion : a.area < b.area; });
+    return out;
+}
+
 Result<void> RenderCache::release (const RenderKey& key, const PinOwner& owner)
 {
     std::lock_guard lk (d_->m);

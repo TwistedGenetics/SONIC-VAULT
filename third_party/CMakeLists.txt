@@ -6,6 +6,9 @@ target_include_directories(sv_tp_xxhash SYSTEM INTERFACE "${xxhash_SOURCE_DIR}")
 
 add_library(sv_tp_r8brain INTERFACE)
 target_include_directories(sv_tp_r8brain SYSTEM INTERFACE "${r8brain_SOURCE_DIR}")
+# ADR-0045 (SV-ENG-053): header code, so the linker keeps ONE copy of each function, whichever file comes first. Every file that includes it must
+# therefore be compiled alike: no fused multiply-add. The rule is here, so that no consumer can forget it. /fp:precise is Visual Studio's default.
+target_compile_options(sv_tp_r8brain INTERFACE $<IF:$<CXX_COMPILER_ID:MSVC>,/fp:precise,-ffp-contract=off>)
 
 add_library(sv_tp_decoders STATIC src/dr_libs_impl.c src/stb_vorbis_impl.c)
 target_include_directories(sv_tp_decoders SYSTEM PUBLIC "${drlibs_SOURCE_DIR}" "${stb_SOURCE_DIR}")

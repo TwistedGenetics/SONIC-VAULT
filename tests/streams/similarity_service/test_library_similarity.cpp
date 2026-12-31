@@ -577,6 +577,7 @@ TEST_CASE ("similarity service: \"Repitched copy\" and \"Same sound, other note\
     const auto p = service->pitchRelationsOf (*db, reeseId, 10);
     REQUIRE (p.state == svc::PitchResult::State::ok);
     CHECK (p.method == "pitch-variant/0.2-proto");
+    CHECK (p.resampling == "r8brain.24/7.7, unfused");      // ADR-0045
     CHECK (p.verified == p.candidates);
     CHECK (p.unreadable == 0);
     const auto* rep = find (p, up);

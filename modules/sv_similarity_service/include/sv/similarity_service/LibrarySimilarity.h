@@ -167,6 +167,7 @@ struct PitchResult
     State state = State::unknownSample;
     std::string reason;
     std::string method;                // pitch-variant/0.2-proto
+    std::string resampling;            // provenance of the scores: similarity::r8brainArithmetic (ADR-0045)
     std::vector<PitchEntry> entries;   // best first
     int candidates = 0, verified = 0, unreadable = 0;
     double milliseconds = 0;

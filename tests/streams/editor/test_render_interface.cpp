@@ -63,7 +63,7 @@ TEST_CASE ("render/1.2 interface: through contracts::Renderer the key before ren
 
     auto key = renderer.keyFor (src.info(), r, s);
     REQUIRE (key);
-    CHECK (key->rendererVersion == std::string (rendererVersion));
+    CHECK (key->rendererVersion == "0.3.1");          // a repitch: ADR-0045
     CHECK (key->sourcePcmHash == src.info().pcmHash);
     CHECK (key->recipeHash == rc::recipeHash (r));
     auto out = renderer.render (src, r, s, tmp.path, never);
@@ -87,6 +87,7 @@ TEST_CASE ("render/1.2 interface: through contracts::Renderer the key before ren
     auto ck = renderer.conversionKeyFor (src.info(), conv);
     REQUIRE (ck);
     CHECK (ck->recipeHash == c::conversionOnlyRecipeHash);
+    CHECK (ck->rendererVersion == "0.3.1");           // a change of rate: ADR-0045
     svtest::TempDir tmp3;
     auto cv = renderer.convert (src, conv, tmp3.path, never);
     REQUIRE (cv);
@@ -250,7 +251,11 @@ TEST_CASE ("render/1.4 (D-59, ADR-0037): without a source root every key is the 
         s.writeRecipeMetadata = true;
         const auto without = renderer.keyFor (info, r, s);
         REQUIRE (without.ok());
-        CHECK (sv::contracts::renderKeyDigest (*without) == keys13[c]);
+        // ADR-0045: a repitch has a new renderer version, on purpose. Everything else in the key is as render/1.3 made it.
+        CHECK (without->rendererVersion == "0.3.1");
+        auto as13 = *without;
+        as13.rendererVersion = "0.3.0";
+        CHECK (sv::contracts::renderKeyDigest (as13) == keys13[c]);
         s.sourceRoot = 40;
         const auto with = renderer.keyFor (info, r, s);
         REQUIRE (with.ok());

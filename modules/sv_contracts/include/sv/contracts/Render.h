@@ -92,7 +92,7 @@ struct RenderKey
     std::string sourcePcmHash;     // C1 hash text of the verified source PCM ("xxh3-128:<32 hex>")
     std::string recipeHash;        // SHA-256 hex of the canonical recipe, or conversionOnlyRecipeHash
     std::string settingsHash;      // SHA-256 hex of the resolved settings (sv-render-settings/1)
-    std::string rendererVersion;   // the provider's renderer version (semver)
+    std::string rendererVersion;   // the oldest renderer version that gives these bytes (semver; ADR-0045)
     bool operator== (const RenderKey&) const = default;
 };
 

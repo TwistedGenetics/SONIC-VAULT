@@ -1,0 +1,9 @@
+SonicVaultApp: 113 kept r8brain functions
+    112 from modules/libsv_engine.a(ClipLoader.cpp.o): without fused arithmetic
+      1 from modules/libsv_render.a(Render.cpp.o): without fused arithmetic
+sv_akai_app_link: 113 kept r8brain functions
+    112 from modules/libsv_engine.a(ClipLoader.cpp.o): without fused arithmetic
+      1 from modules/libsv_render.a(Render.cpp.o): without fused arithmetic
+sv_akai_chain_app_link: 113 kept r8brain functions
+    112 from modules/libsv_engine.a(ClipLoader.cpp.o): without fused arithmetic
+      1 from modules/libsv_render.a(Render.cpp.o): without fused arithmetic

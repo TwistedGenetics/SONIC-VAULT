@@ -1,0 +1,24 @@
+[svrun] 04:15:28 waiting for slot (d73-akai-gui)
+[svrun] 04:34:55 running (d73-akai-gui)
+built
+174M	/home/claude/a73/cm-gui
+[svrun] rc=0 in 272s (d73-akai-gui)
+[svrun] 04:39:27 waiting for slot (d73-akai-app)
+[svrun] 05:00:19 running (d73-akai-app)
+akai-chain rc 0: akai chain in this program: 72 of 72 equal to the recording made on Linux
+editor-fixes rc 0, FAIL lines 0
+ok    the source file is unchanged, byte for byte: Wide Hits.wav
+editor fixes: 0 check(s) failed
+save-add rc 0, FAIL lines 0
+ok    the editor closed: no folder, no edited sample, no reference, no step
+0 check(s) failed of 197
+similarity rc 0, FAIL lines 0
+ok    no file of the first library was changed by any of it, and the removed library's files are still on disk
+0 check(s) failed
+export rc 0, FAIL lines 0
+ok    every file of the library is unchanged after the exports (12 files; rule 1)
+export self-test: 58 of 58 checks passed
+editor rc 0, FAIL lines 0
+ok    the source file is unchanged, byte for byte: Wide Hits.wav
+editor fixes: 0 check(s) failed
+[svrun] rc=0 in 91s (d73-akai-app)

@@ -169,6 +169,9 @@ std::int64_t channelsOut (const Recipe& r)
     }
 }
 
+std::string_view keyVersion (const Recipe& r) { return pitchRatio (r) != 1.0 ? resamplingRendererVersion : rendererVersion; }   // stage 5a's own condition
+std::string_view conversionKeyVersion (int sourceRate, int targetRate) { return sourceRate != targetRate ? resamplingRendererVersion : rendererVersion; }
+
 std::vector<Error> checkRenderable (const Recipe& r, const RenderOptions& options)
 {
     std::vector<Error> out;
