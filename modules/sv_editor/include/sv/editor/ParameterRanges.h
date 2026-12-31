@@ -34,5 +34,16 @@ inline constexpr ParameterRange stretchRange { 0.25, 4 };
 inline constexpr ParameterRange cycleRange { 20, 2000 };
 /** stereo_width.width: 0 mono, 1 unchanged, 2 double the side. */
 inline constexpr ParameterRange widthRange { 0, 2 };
+/** The filter tg.svf/1 (SPEC-SVF-1): cutoff_hz, up to the lower of 30 kHz and 0.45 of the sample rate (highestCutoff); resonance. */
+inline constexpr ParameterRange cutoffRange { 20, 30000 };
+constexpr double highestCutoff (double sampleRate) { return sampleRate > 0 && 0.45 * sampleRate < cutoffRange.hi ? 0.45 * sampleRate : cutoffRange.hi; }
+inline constexpr ParameterRange resonanceRange { 0, 1 };
+/** The transient shaper tg.transient/1 (SPEC-TRANSIENT-1): attack_db and sustain_db; speed. */
+inline constexpr ParameterRange shaperDbRange { -12, 12 };
+inline constexpr ParameterRange shaperSpeedRange { 0, 1 };
+
+/** THE switch for the transient shaper's controls. Off: Review 13, ruling 7 keeps them hidden while the 48 of 672 of SPEC-TRANSIENT-1, addendum 1, are not resolved.
+    An edit that has a shaper keeps it and is heard with it. Only tests set it; a source check looks (tests/streams/editor/tools/check_sound_doors.cmake). */
+inline bool shaperHasControls = false;
 
 } // namespace sv::editor

@@ -1,9 +1,17 @@
 #include "sv/editor/Audition.h"
+#include "sv/render/PeakReport.h"
 #include <memory>
+#include <utility>
 
 namespace sv::editor {
 
-engine::ClipPtr makeAuditionClip (const render::RenderedAudio& audio, double deviceRate, std::int64_t clipId, engine::Timeline timeline)
+std::shared_ptr<const engine::ClipLevel> clipLevel (const render::RenderedAudio& audio, std::string sound, bool original)
+{
+    const auto r = render::peakReport (audio);
+    return std::make_shared<const engine::ClipLevel> (engine::ClipLevel { std::move (sound), r.peak, r.notFinite > 0, original });
+}
+
+engine::ClipPtr makeAuditionClip (const render::RenderedAudio& audio, double deviceRate, std::int64_t clipId, engine::Timeline timeline, std::string sound, bool original)
 {
     const int ch = (int) audio.channels.size();
     const std::int64_t frames = audio.frames();
@@ -25,6 +33,7 @@ engine::ClipPtr makeAuditionClip (const render::RenderedAudio& audio, double dev
         timeline.pieces = std::make_shared<const std::vector<engine::Timeline::Piece>> (std::move (pieces));
     }
     clip->timeline = timeline;
+    clip->level = clipLevel (audio, std::move (sound), original);
     clip->samples.assign (interleaved.begin(), interleaved.end());
     clip->fullyLoaded = true;
     clip->readyFrames.store (-1);

@@ -97,6 +97,16 @@ struct Timeline
 
 using ClipSamples = std::vector<float, DefaultInitAllocator<float>>;
 
+/** How loud what a clip was made from is (D-74): measured where the clip is made, never by the audio thread and never read by it. `sound` names the finished
+    render completely (the same name is the same sound); the peak is the SAMPLE peak of that render, before it was brought to the device's rate. */
+struct ClipLevel
+{
+    std::string sound;
+    double peak = 0;                  // the largest |sample|, linear
+    bool notFinite = false;           // a value that is not a number: the peak means nothing
+    bool original = false;            // the decoded source, nothing applied
+};
+
 struct AudioClip
 {
     std::int64_t sampleId = 0;
@@ -118,6 +128,7 @@ struct AudioClip
         when it is next asked for. Never read by the audio thread. */
     bool shorterThanHeader = false;
     Timeline timeline;
+    std::shared_ptr<const ClipLevel> level;   // null: not measured. Written before the clip is handed over; not for the audio thread
     LoadTiming timing;
     std::int64_t capacityFrames() const { return channels > 0 ? (std::int64_t) samples.size() / channels : 0; }
     std::int64_t frames() const { const auto e = endFrames.load (std::memory_order_acquire); return e >= 0 ? std::min (e, capacityFrames()) : capacityFrames(); }

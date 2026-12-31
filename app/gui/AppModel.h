@@ -6,6 +6,7 @@
 #include "sv/analysis/Features.h"
 #include "sv/core/Json.h"
 #include "sv/audio_io/Peaks.h"
+#include "sv/editor/LoudGuard.h"
 #include "sv/engine/Audition.h"
 #include "sv/library/AddFolders.h"
 #include "sv/library/Changes.h"
@@ -791,34 +792,45 @@ public:
     void startUrgent (std::function<void()> job) { startWorker (std::move (job), true); }
     std::shared_ptr<const std::atomic<bool>> aliveFlag() const { return alive; }
     bool canAudition() const { return audioAvailable(); }
-    void playEditorClip (engine::ClipPtr clip, bool loopIt, std::int64_t startFrame = 0, const char* what = "an export preview")   // startFrame: Stream F hook (D-51), the previews' A/B switch
+    // D-74 (Review 13, ruling 7): the engine gets a sound at four places only, here and in playBrowserClip, and each needs a LoudGuard::Pass: the question before a very
+    // loud sound cannot be passed by. A source check looks for a fifth place (tests/streams/editor/tools/check_sound_doors.cmake).
+    void playEditorClip (const editor::LoudGuard::Pass& pass, bool loopIt, std::int64_t startFrame = 0, const char* what = "an export preview")   // startFrame: Stream F hook (D-51), the previews' A/B switch
     {
-        if (! clip || ! audioAvailable()) return;
+        if (! audioAvailable()) return;
         dropPendingBrowserSounds();                              // one that is still being loaded must not replace it
         browserSounds = false;
         lastPlayed = what;
-        engine.play (std::move (clip), loopIt, startFrame);
+        engine.play (pass.clip(), loopIt, startFrame);
         notify (onTransport);
     }
     /** ADR-0038, ADR-0042: another render of what plays takes over at its place, which the audio thread finds itself (AuditionEngine::exchangeAtPlace).
         `another`: not the same sound with another level or colour, but another pitch, crop or side: as playEditorClip, it wins over a browser sound still loading. */
-    void exchangeEditorClip (engine::ClipPtr clip, bool loopIt, engine::AuditionEngine::Place place, engine::AuditionEngine::Curve curve, bool another, const char* what)
+    void exchangeEditorClip (const editor::LoudGuard::Pass& pass, bool loopIt, engine::AuditionEngine::Place place, engine::AuditionEngine::Curve curve, bool another, const char* what)
     {
-        if (! clip || ! audioAvailable()) return;
+        if (! audioAvailable()) return;
         if (another) { dropPendingBrowserSounds(); browserSounds = false; }
         lastPlayed = what;
-        engine.exchangeAtPlace (std::move (clip), loopIt, place, curve);
+        engine.exchangeAtPlace (pass.clip(), loopIt, place, curve);
         notify (onTransport);
     }
     /** P-11 (GUI-DEVIATIONS K-1, K-2): the editor's keyboard plays on the engine's note voices, beside the
         single sound above (which these never stop or replace): `key` is the caller's (one voice per key),
         `gain` linear (AuditionEngine::velocityGain). False when there is no output or the clip is refused. */
-    bool playEditorNote (int key, engine::ClipPtr clip, float gain, bool loopIt, const char* what)
+    bool playEditorNote (int key, const editor::LoudGuard::Pass& pass, float gain, bool loopIt, const char* what)
     {
         dropPendingBrowserSounds();
         lastPlayed = what;
-        return clip && audioAvailable() && engine.noteOn (key, std::move (clip), gain, loopIt);
+        return audioAvailable() && engine.noteOn (key, pass.clip(), gain, loopIt);
     }
+    /** What left the app since it started or the last Clear (the Output line). */
+    engine::OutputReport outputReport() const { return engine.outputReport(); }
+    void clearOutputReport() { engine.clearOutputReport(); }
+    /** How many sounds of the lists were given to the engine (Play in order: whether the one asked about was started). */
+    std::uint64_t listSoundsGiven() const { return listSounds; }
+    /** An edited sample played from the lists that is very loud waits here; the main window asks (onLoudInList), and answers with the gate's playAnyway() or cancel(). */
+    editor::SoundGate& listGate() { return listsGate; }
+    std::function<void (const std::string& name, const engine::ClipLevel&)> onLoudInList;
+    std::function<void()> onLoudInListWithdrawn;
     void releaseEditorNote (int key) { engine.noteOff (key); }
 
     // ---- virtual samples in a folder's or collection's saved order (doc 10; integration-work/A-virtual) ----
@@ -1003,7 +1015,8 @@ private:
     static constexpr std::size_t virtualSourceBudget = 64u << 20;
     std::string playProblem, playPending;
     // D-62: whose sound the engine was given last, and the lists' requests up to now
-    void playBrowserClip (engine::ClipPtr clip, const char* what);
+    void offerListEdit (const std::string& name, engine::ClipPtr clip);      // asks first when it is very loud
+    void playBrowserClip (const editor::LoudGuard::Pass& pass, const char* what);
     void dropPendingBrowserSounds();
     std::uint64_t browserSerial = 0, browserRequests = 0, soundStops = 0;
     bool browserSounds = false;
@@ -1133,6 +1146,8 @@ private:
     void handleFileChanges (double nowMs);
 
     engine::AuditionEngine engine;
+    editor::SoundGate listsGate;
+    std::uint64_t listSounds = 0;
     engine::ClipLoader loader;
     bool loop = false;
     float volume = 1.0f;

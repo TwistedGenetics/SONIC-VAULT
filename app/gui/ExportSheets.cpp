@@ -1,6 +1,7 @@
 // Export screens (Stream F; D-51). This file belongs to Stream F: see ExportSheets.h.
 #include "ExportSheets.h"
 
+#include "EditorHost.h"
 #include "Widgets.h"
 #include "sv/core/Json.h"
 #include "sv/core/Util.h"
@@ -381,6 +382,20 @@ ExportSheet* ExportSheet::show (juce::Component& owner, ExportHost& host, exp::E
 ExportSheet::ExportSheet (ExportHost& h, exp::ExportScope sc) : host (h), scope (std::move (sc))
 {
     setWantsKeyboardFocus (true);
+    addChildComponent (loudQuestion);
+    gate.onAsk = [this] (const engine::ClipLevel& level)
+    {
+        EditorHost::loadFonts();
+        loudQuestion.setBounds (getLocalBounds());
+        loudQuestion.showQuestion (editor::loudQuestion (level, nullptr), false);
+    };
+    gate.onWithdrawn = [this] { loudQuestion.close(); };
+    gate.onRefused = [this] (const std::string& why) { status = "This preview does not play: " + juce::String::fromUTF8 (why.c_str()) + "."; repaint(); };
+    loudQuestion.onChoice = [this] (bool, editor::gui::LoudPanel::Choice choice)
+    {
+        if (choice == editor::gui::LoudPanel::Choice::playAnyway) gate.playAnyway(); else gate.cancel();
+        grabKeyboardFocus();
+    };
     for (auto* b : { &cancelButton, &previewsButton, &qaButton, &exportButton, &backButton, &saveButton, &stopButton, &revealButton, &doneButton,
                      &makeAllButton, &releaseButton })
         addChildComponent (b);
@@ -423,6 +438,7 @@ void ExportSheet::close()
 {
     if (current == Page::running) return;   // Stop first: the export stops between files and cleans up
     previewCancel->cancel();
+    gate.withdraw();
     if (playingSide && host.appModel().playing()) host.appModel().stop();
     if (ownOwner)   // this sheet's own previews (a selection or folder): released; a pack project's stay for the project
         if (auto svc = host.service()) svc->endPreviewSession (pinOwner);   // a render still running for it leaves no pin
@@ -661,7 +677,8 @@ engine::ClipPtr previewClip (const exp::PreviewAudio& a, double gainDb, double d
         for (std::size_t i = 0; i < c.size(); ++i) d[i] = (double) c[i] * g;
         r.channels.push_back (std::move (d));
     }
-    return editor::makeAuditionClip (r, deviceRate, nextPreviewClipId());
+    const auto id = nextPreviewClipId();
+    return editor::makeAuditionClip (r, deviceRate, id, {}, "preview " + std::to_string (id));
 }
 
 } // namespace
@@ -741,9 +758,15 @@ void ExportSheet::playSide (bool exported)
     std::int64_t start = 0;
     if (playingSide && model.playing()) start = (std::int64_t) std::llround (model.positionSeconds() * model.auditionDeviceRate());   // A/B: the same place
     if (start < 0 || start >= clip->frames()) start = 0;
-    model.playEditorClip (clip, false, start);
-    playingSide = true;
-    exportedSide = exported;
+    // D-74: a very loud preview is asked about; the other side does not play on under this one's name
+    const auto outcome = gate.offer (editor::SoundGate::Way::transport, clip, [this, start, exported] (editor::LoudGuard::Pass pass)
+    {
+        host.appModel().playEditorClip (pass, false, start);
+        playingSide = true;
+        exportedSide = exported;
+        repaint();
+    });
+    if (outcome != editor::SoundGate::Outcome::started && playingSide) { model.stop(); playingSide = false; }
     repaint();
 }
 
@@ -915,6 +938,7 @@ void ExportSheet::saveQaReport()
 
 void ExportSheet::resized()
 {
+    loudQuestion.setBounds (getLocalBounds());
     layoutFooter();
     const bool on = current == Page::settings;
     if (nameField.isVisible() != on) nameField.setVisible (on);

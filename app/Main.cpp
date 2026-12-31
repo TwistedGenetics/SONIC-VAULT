@@ -16,6 +16,7 @@
 #include "gui/SavedStateSelfTest.h"
 #include "gui/StorageInfo.h"
 #include "gui/EditorFixesSelfTest.h"
+#include "gui/LoudnessSelfTest.h"
 #include "gui/SimilaritySelfTest.h"
 #include "gui/ExportSheets.h"   // Stream F (D-51)
 #include "gui/PackDropSelfTest.h"
@@ -2108,8 +2109,8 @@ const char* const buildStatusText =
     "- Transparent time stretching and pitch shift that keeps the length: unavailable until the stretcher passes its quality test (S-5). "
     "Classic Akai style is a character effect: the pitch is not guaranteed, and above \xc3\x97" "1 the end can have gaps. No hardware emulation is claimed. The vintage sampler's S950 and Amiga "
     "styles are listed but unavailable until you decide their sample rate (C-16).\n"
-    "- Editor effects other than fades, gain, the equaliser, stereo width and the vintage sampler: the compressor, saturation and the "
-    "soft clipper are not implemented. The filter and the transient shaper cannot be added or switched on yet: they have no controls. A sample that already "
+    "- Editor effects other than fades, gain, the equaliser, stereo width, the filter and the vintage sampler: the compressor, saturation and the "
+    "soft clipper are not implemented. The transient shaper cannot be added or switched on yet: it has no controls. A sample that already "
     "has one is played and exported with it. DC removal is unavailable.\n"
     "- The keyboard's root note is the sample's own, or C3 (MIDI 60) when it has none; the editor cannot set it yet, "
     "and the playable zone is fixed at an octave each way.\n"
@@ -6427,6 +6428,11 @@ public:
             selectionTest = std::make_unique<SelectionSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
             return;
         }
+        if (args.contains ("--loudness-selftest"))   // D-74
+        {
+            loudnessTest = std::make_unique<LoudnessSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
+            return;
+        }
         if (args.contains ("--editor-fixes-selftest"))   // D-57, workstream B, alone
         {
             editorFixesTest = std::make_unique<EditorFixesSelfTest> (args, [this] (int rc) { setApplicationReturnValue (rc); quit(); });
@@ -6544,6 +6550,7 @@ private:
     std::unique_ptr<SavedStateSelfTest> savedStateTest;   // D-63
     std::unique_ptr<EditorSelfTest> editorTest;
     std::unique_ptr<EditorFixesSelfTest> editorFixesTest;   // D-57
+    std::unique_ptr<LoudnessSelfTest> loudnessTest;   // D-74
     std::unique_ptr<ListsSelfTest> listsTest;   // D-61
     std::unique_ptr<Settings> saveAddSettings;   // outlives the test's main window
     std::unique_ptr<SaveAndAddSelfTest> saveAddTest;

@@ -3,6 +3,7 @@
 #include "sv/dsp/Onsets.h"
 #include "sv/dsp/ZeroCrossing.h"
 #include "sv/editor/EditSession.h"
+#include "sv/editor/EditorController.h"
 #include "sv/editor/ParameterRanges.h"
 #include "sv/recipe/NumberText.h"
 #include "sv/editor/KeyboardAudition.h"
@@ -302,6 +303,8 @@ ParameterBody::ParameterBody()
 {
     const auto& C = Theme::colours();
     addChildComponent (editor);
+    setWantsKeyboardFocus (true);
+    setMouseClickGrabsKeyboardFocus (false);           // a click leaves the computer's keys to the notes, as before
     editor.setColour (juce::TextEditor::backgroundColourId, C.well);
     editor.setColour (juce::TextEditor::outlineColourId, C.sel);
     editor.setColour (juce::TextEditor::focusedOutlineColourId, C.sel);
@@ -344,7 +347,7 @@ std::string ParameterBody::typing() const { return editing >= 0 && editing < (in
 int ParameterBody::cellAt (juce::Point<float> p) const
 {
     for (int i = 0; i < (int) items.size(); ++i)
-        if (items[(std::size_t) i].type != Cell::Type::label && items[(std::size_t) i].type != Cell::Type::note && items[(std::size_t) i].bounds.contains (p)) return i;
+        if (items[(std::size_t) i].type != Cell::Type::label && items[(std::size_t) i].type != Cell::Type::note && items[(std::size_t) i].type != Cell::Type::hint && items[(std::size_t) i].bounds.contains (p)) return i;
     return -1;
 }
 
@@ -567,6 +570,44 @@ void ParameterBody::paint (juce::Graphics& g)
                 else valueBox (g, b, active, barColour);
                 drawText (g, c.text, b.reduced (4, 0), 15, c.selected ? Weight::bold : Weight::semibold, c.selected ? C.moduleInk : C.ink, juce::Justification::centred);
                 break;
+            case Cell::Type::menu:
+            {
+                // .menu: well, 1 px line, radius 7, 16 px semibold at the left, the arrow at the right
+                valueBox (g, b, active, barColour);
+                drawText (g, c.text, b.withTrimmedLeft (11).withTrimmedRight (28), 16, Weight::semibold, C.ink);
+                juce::Path p;
+                p.startNewSubPath (b.getRight() - 21, b.getCentreY() - 3);
+                p.lineTo (b.getRight() - 15.5f, b.getCentreY() + 3);
+                p.lineTo (b.getRight() - 10, b.getCentreY() - 3);
+                g.setColour (C.ink2);
+                g.strokePath (p, juce::PathStrokeType (2.f));
+                break;
+            }
+            case Cell::Type::segment:
+            {
+                // .seg: one well for the row, the choice filled with the effect's colour
+                juce::Path p;
+                p.addRoundedRectangle (b.getX(), b.getY(), b.getWidth(), b.getHeight(), 8.f, 8.f, c.first, c.last, c.first, c.last);
+                g.setColour (C.well);
+                g.fillPath (p);
+                g.setColour (C.line);
+                g.fillRect (b.withHeight (1).reduced (c.first || c.last ? 6.f : 0.f, 0));
+                g.fillRect (b.withTop (b.getBottom() - 1).reduced (c.first || c.last ? 6.f : 0.f, 0));
+                {
+                    juce::Graphics::ScopedSaveState clip (g);          // the outline of its end, open towards its neighbour
+                    g.reduceClipRegion (b.getSmallestIntegerContainer());
+                    g.drawRoundedRectangle (b.withTrimmedLeft (c.first ? 0.5f : -20.f).withTrimmedRight (c.last ? 0.5f : -20.f).reduced (0, 0.5f), 8.f, 1.f);
+                }
+                if (c.selected) { g.setColour (barColour); g.fillRoundedRectangle (b.reduced (c.first || c.last ? 3.f : 1.f, 3.f), 6.f); }
+                drawText (g, c.text, b, 14.5f, c.selected ? Weight::bold : Weight::semibold, c.selected ? C.moduleInk : C.ink2, juce::Justification::centred);
+                break;
+            }
+            case Cell::Type::hint:
+            {
+                const auto rows = juce::StringArray::fromLines (juce::String::fromUTF8 (c.text.c_str()));
+                for (int k = 0; k < rows.size(); ++k) rich (g, rows[k].toStdString(), b.getX(), baselineIn (b.getY() + (float) k * 20, 20, 15), 15, Weight::regular, C.ink2, Weight::bold, C.ink);
+                break;
+            }
             case Cell::Type::add:
                 // .addfx: 1 px dashed line, radius 7, 15 px semibold ink2
                 dashedRoundRect (g, b, 7.f, C.line);
@@ -596,7 +637,53 @@ void ParameterBody::paint (juce::Graphics& g)
                 break;
         }
         if (dim) g.endTransparencyLayer();
+        if (i == keyCell && hasKeyboardFocus (false)) { g.setColour (C.ink); g.drawRoundedRectangle (b.reduced (1), 7.f, 2.f); }
     }
+}
+
+bool ParameterBody::takesKeys (int i) const
+{
+    if (i < 0 || i >= (int) items.size()) return false;
+    const auto& c = items[(std::size_t) i];
+    return c.unavailable.empty() && (c.click || c.commit);
+}
+
+void ParameterBody::focusGained (FocusChangeType why)
+{
+    if (why != focusChangedDirectly && ! takesKeys (keyCell))
+    {
+        const bool back = why == focusChangedByTabKey && juce::ModifierKeys::currentModifiers.isShiftDown();
+        keyCell = back ? (int) items.size() - 1 : 0;
+        while (keyCell >= 0 && keyCell < (int) items.size() && ! takesKeys (keyCell)) keyCell += back ? -1 : 1;
+    }
+    repaint();
+}
+
+bool ParameterBody::keyPressed (const juce::KeyPress& k)
+{
+    using K = juce::KeyPress;
+    if (editing >= 0) return false;
+    const bool shift = k.getModifiers().isShiftDown();
+    if (k.getKeyCode() == K::tabKey)
+    {
+        for (int i = keyCell + (shift ? -1 : 1); i >= 0 && i < (int) items.size(); i += shift ? -1 : 1) if (takesKeys (i)) { keyCell = i; repaint(); return true; }
+        keyCell = -1;
+        return false;                                  // out of the body, to the next control
+    }
+    if (! takesKeys (keyCell)) return false;
+    const auto c = items[(std::size_t) keyCell];       // a copy: setting a value makes the cells anew
+    if (k.getKeyCode() == K::returnKey)
+    {
+        if (c.click) c.click(); else if (c.type == Cell::Type::big || c.type == Cell::Type::value) beginTyping (keyCell);
+        return true;
+    }
+    if (c.drag && c.commit && (k.getKeyCode() == K::upKey || k.getKeyCode() == K::downKey))
+    {
+        const double v = c.drag (c.value, (k.getKeyCode() == K::upKey ? -1.f : 1.f) * (shift ? 10.f : 1.f));
+        if (v != c.value) c.commit (v);
+        return true;
+    }
+    return false;
 }
 
 // ================================================================================================ sample inset
@@ -766,7 +853,7 @@ EditorWindowA::EditorWindowA()
                                                                         &viewTabs, &lanes, &snap, &overview, &wave, &inset, &sliceMethod,
                                                                         &sensitivity, &equalCount, &equalCustom, &playSlice, &addSlice, &removeSlice, &slicesToVirtual, &scrollBack, &scrollFwd,
                                                                         &zoomOut, &zoomFit, &zoomIn, &zoomSelection, &zoomSamples,
-                                                                        &ab, &transport, &keysPlay, &noteNames, &midi, &keyboard })
+                                                                        &ab, &transport, &keysPlay, &noteNames, &midi, &keyboard, &peakView, &outputView })
         addAndMakeVisible (c);
     addChildComponent (placement);
     for (auto* b : { &openOriginal, &locateOriginal, &revealOriginal, &storage }) addChildComponent (b);
@@ -775,6 +862,19 @@ EditorWindowA::EditorWindowA()
     revealOriginal.setTooltip ("Shows the original file in the Finder.");
     storage.setTooltip ("Where your edits and the audio dragged out are kept.");
     addChildComponent (picker);
+    addChildComponent (loud);
+    peakView.onAction = [this]
+    {
+        if (loud.showsDetails()) loud.close();
+        else if (! loudNumbers.rows.empty()) loud.showDetails (loudNumbers, { peakView.getX(), peakView.getY() - 8 }, loudCanTurnDown);
+    };
+    outputView.onAction = [this] { if (onClearOutput) onClearOutput(); };
+    loud.onChoice = [this] (bool question, LoudPanel::Choice choice)
+    {
+        if (isShowing()) grabKeyboardFocus();              // the computer's keys play notes again
+        if (question) { if (auto answer = std::exchange (loudAnswer, nullptr)) answer (choice); }
+        else if (choice == LoudPanel::Choice::fit && onTurnDown) onTurnDown();
+    };
     placement.onClick = [this] { if (onPlacement) onPlacement(); };
     addSection.onChoose = [this] { openPlacePicker(); };
     picker.onClosed = [this] { addSection.placeField().grabKeyboardFocus(); };
@@ -936,7 +1036,9 @@ EditorWindowA::EditorWindowA()
                     if (r == 1) model.effects.push_back ({ "Equaliser", "flat", Theme::colours().violet, StageState::on, {} });
                     if (r == 2) model.effects.push_back ({ "Stereo width", "100 %", Theme::colours().sky, StageState::on, {} });
                     if (r == 4) model.effects.push_back ({ "Vintage sampler", "SP-1200 style \xc2\xb7 drive 0.00", Theme::colours().coral, StageState::on, {} });
-                    if (r == 1 || r == 2 || r == 4)
+                    if (r == 7) model.effects.push_back ({ "Filter", "Low-pass", Theme::colours().violet, StageState::bypassed, {} });
+                    if (r == 8) model.effects.push_back ({ "Transient shaper", "Attack 0.0", Theme::colours().amber, StageState::on, {} });
+                    if (r == 1 || r == 2 || r == 4 || r == 7 || r == 8)
                     {
                         emit ({ "effect-add", 0, 0, model.effects.back().name });
                         refresh();
@@ -964,6 +1066,30 @@ EditorWindowA::EditorWindowA()
 void EditorWindowA::openPlacePicker()
 {
     picker.openBelow (getLocalArea (&addSection.placeField(), addSection.placeField().getLocalBounds()));      // D-62 (stream S)
+}
+
+void EditorWindowA::setLoudness (const LoudLine& peak, const LoudLine& output, LoudDetails details, bool canTurnDown)
+{
+    peakView.setLine (peak);
+    outputView.setLine (output);
+    const bool same = details.title == loudNumbers.title && details.rows == loudNumbers.rows && canTurnDown == loudCanTurnDown;
+    loudNumbers = std::move (details);
+    loudCanTurnDown = canTurnDown;
+    if (! same && loud.showsDetails()) loud.close();       // the numbers of an edit that is no more
+}
+
+void EditorWindowA::askLoud (const LoudQuestion& q, bool offersFit, std::function<void (LoudPanel::Choice)> answer)
+{
+    while (! model.keysOn.empty()) { const int n = model.keysOn.back(); releaseNote (n); }       // a key let go behind the question would not be heard of
+    qwertyHeld.clear();
+    loudAnswer = std::move (answer);
+    loud.showQuestion (q, offersFit);
+}
+
+void EditorWindowA::takeBackQuestion()
+{
+    loudAnswer = nullptr;
+    if (loud.showsQuestion()) { loud.close(); if (isShowing()) grabKeyboardFocus(); }
 }
 
 void EditorWindowA::setPlacementButton (std::string t, std::string tip)
@@ -1763,8 +1889,12 @@ void EditorWindowA::layoutChildren()
     atR (noteNames, kx + kw - noteNames.preferredWidth(), k.getY() + 8, (float) noteNames.preferredWidth(), 34);
     atR (midi, (float) keysPlay.getRight() + 12, k.getY() + 9 + 6, midi.preferredWidth() + 1, 20);
     midi.setVisible (midi.getRight() <= noteNames.getX() - 12);   // hidden, not overlapped, when the dock is narrow
-    atR (keyboard, kx, k.getY() + 67.5f, kw, k.getHeight() - 67.5f - 10);
+    atR (keyboard, kx, k.getY() + 67.5f, kw, k.getHeight() - 36 - 67.5f - 10);
     keyboard.setKeysTop (24);
+    // D-75, 3 and 4: the two lines, 11 px above the lower edge
+    atR (peakView, t.getX() + 14, t.getBottom() - 47, t.getWidth() - 28, LoudLineView::height);
+    atR (outputView, kx, k.getBottom() - 47, std::min (kw, 340.f), LoudLineView::height);
+    loud.setBounds (getLocalBounds());
 }
 
 // The slicer's own setting beside the method: Transients has the sensitivity, Equal the number of slices, the beat grid none.
@@ -1871,7 +2001,7 @@ void EditorWindowA::setPanelSizes (int l, int r, int d)
 {
     leftW = juce::jlimit (240, 420, l);
     rackW = juce::jlimit (360, 560, r);
-    dockH = juce::jlimit (156, 300, d);
+    dockH = juce::jlimit (minimumDock, 300, d);
     // the centre keeps room for the slicer (620 px) and its 12 px margins
     const int over = leftW + rackW + 4 + 24 + 620 - getWidth();
     if (getWidth() > 0 && over > 0)
@@ -2624,11 +2754,13 @@ juce::PopupMenu EditorWindowA::addEffectMenu()
     juce::PopupMenu m;
     m.addItem (1, "Equaliser (tg.eq.biquad/1)");
     m.addItem (2, "Stereo width (tg.width/1)");
+    m.addItem (7, "Filter (tg.svf/1)");
+    if (shaperHasControls) m.addItem (8, "Transient shaper (tg.transient/1)");
+    m.addItem (4, "Vintage sampler (tg.vintage/1: SP-1200, MPC60, S1000 styles)");
     m.addSeparator();
     m.addItem (3, "Compressor: not implemented", false);
-    m.addItem (4, "Vintage sampler (tg.vintage/1: SP-1200, MPC60, S1000 styles)");
     m.addItem (5, "Saturation: needs a reviewer decision", false);
-    m.addItem (6, "Filter, transient shaper: no controls in this version", false);
+    if (! shaperHasControls) m.addItem (6, "Transient shaper: no controls in this version", false);
     return m;
 }
 
@@ -2761,7 +2893,7 @@ std::string EditorWindowA::reasonAt (juce::Point<float> p) const
             const auto& fx = model.effects[(std::size_t) i];
             if (fx.editable && p.x >= effectBounds (i).getX() + 20 && p.x <= effectBounds (i).getRight() - 120)
                 return fx.vintage ? (fx.unavailable.empty() ? "Click to set the style, drive and mix." : fx.unavailable + " Click to choose a measured style.")
-                       : fx.width ? "Click to set the width." : "Click to set the bands.";
+                       : fx.width ? "Click to set the width." : fx.filter ? "Click to set the filter." : fx.shaper ? "Click to set attack, sustain and speed." : "Click to set the bands.";
             return fx.unavailable.empty() ? fx.withoutControls : fx.unavailable;
         }
     for (const auto* v : { &model.stagesBefore, &model.stagesAfter })
@@ -2794,6 +2926,8 @@ float EditorWindowA::parametersHeight() const
     const auto& e = model.effects[(std::size_t) fx];
     if (e.width) return 8 + 55.5f + 8 + (noticeHeight() > 0 ? noticeHeight() + 8 : 0.f);
     if (e.vintage) return 8 + 34 + 7 + 55.5f + 8;                              // the style, then Drive and Mix
+    if (e.filter) return 8 + 34 + 7 + 55.5f + 8 + (e.state == StageState::on ? 0.f : 7 + 40.f);      // the shape and slope, Cut-off and Resonance, how to switch it on
+    if (e.shaper) return 8 + 55.5f + 8 + (e.shaper->attack == 0 && e.shaper->sustain == 0 ? 7 + 20.f : 0.f);
     return 8 + (float) e.bands.size() * 38 + 34 + 8;                          // a row per band, then + Add band
 }
 
@@ -3041,6 +3175,146 @@ void EditorWindowA::buildParameters()
             mx.commit = [send, vs] (double v) { send (vs.machine, vs.drive, v / 100); };
             mx.tooltip = "The processed share, 0 to 100 %: drag (1 % a pixel) or click to type.";
             cells.push_back (std::move (mx));
+        }
+        else if (e.filter)
+        {
+            const auto now = *e.filter;
+            static const char* const shapes[] = { "lowpass", "highpass", "bandpass", "notch" };
+            static const char* const shapeNames[] = { "Low-pass", "High-pass", "Band-pass", "Notch" };
+            int current = 0;
+            for (int i = 0; i < 4; ++i) if (now.shape == shapes[i]) current = i;
+            const auto send = [this, fx] (const EffectRow::Filter& f) { emit ({ "filter", 0, fx, f.shape + " " + num (f.cutoff) + " " + num (f.resonance) + " " + std::to_string (f.slope) }); };
+            const float slopes = 136, menuW = right - x0 - 7 - slopes, y2 = 8 + 34 + 7, bw = (right - x0 - 8) / 2;
+            Cell m;
+            m.type = Cell::Type::menu;
+            m.id = "filter-shape";
+            m.text = shapeNames[current];
+            m.bounds = { x0, 8, menuW, 34 };
+            m.parse = [] (const std::string& t) -> std::optional<double>
+            {
+                const auto n = lowerAscii (trimmed (t));
+                for (int i = 0; i < 4; ++i) if (n == shapes[i] || n == lowerAscii (shapeNames[i])) return (double) i;
+                return std::nullopt;
+            };
+            m.what = "a filter shape";
+            m.commit = [send, now] (double v) { auto f = now; f.shape = shapes[juce::jlimit (0, 3, (int) v)]; send (f); };
+            m.click = [this, now, current, send]
+            {
+                juce::PopupMenu menu;
+                for (int i = 0; i < 4; ++i) menu.addItem (i + 1, shapeNames[i], true, i == current);
+                menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&paramBody),
+                                    [safe = juce::Component::SafePointer<EditorWindowA> (this), now, send] (int r) { if (safe != nullptr && r > 0) { auto f = now; f.shape = shapes[r - 1]; send (f); } });
+            };
+            m.tooltip = "What the filter lets through: the sound below the cut-off, above it, around it, or all but around it (tg.svf/1).";
+            cells.push_back (std::move (m));
+            const bool poles = current >= 2;                              // SPEC-SVF-1, section 2: for these two 12 and 24 are 2 and 4 poles, not slopes
+            for (int i = 0; i < 2; ++i)
+            {
+                Cell s;
+                s.type = Cell::Type::segment;
+                s.id = i == 0 ? "filter-12" : "filter-24";
+                s.text = poles ? (i == 0 ? "2-pole" : "4-pole") : (i == 0 ? "12 dB" : "24 dB");
+                s.first = i == 0;
+                s.last = i == 1;
+                s.selected = now.slope == (i == 0 ? 12 : 24);
+                s.bounds = { right - slopes + (float) i * slopes / 2, 8, slopes / 2, 34 };
+                s.click = [send, now, i] { auto f = now; f.slope = i == 0 ? 12 : 24; if (f.slope != now.slope) send (f); };
+                s.tooltip = poles ? "2 poles: wide and gentle. 4 poles: steeper." : "How steep the filter is, for each octave beyond the cut-off.";
+                cells.push_back (std::move (s));
+            }
+            const double top = highestCutoff (rate);
+            Cell f;
+            f.type = Cell::Type::big;
+            f.id = "filter-cutoff";
+            f.label = "Cut-off";
+            f.value = now.cutoff;
+            f.bounds = { x0, y2, bw, 55.5f };
+            f.format = [] (double v) { return cutoffText (v); };
+            f.drag = [top] (double from, float dy)
+            {
+                double v = juce::jlimit (cutoffRange.lo, top, from * std::pow (2.0, -dy / 48.0));       // an octave every 48 px, as the equaliser
+                v = v < 100 ? std::round (v * 10) / 10 : v < 1000 ? std::round (v) : std::round (v / 10) * 10;
+                return juce::jlimit (cutoffRange.lo, top, v);
+            };
+            f.parse = [] (const std::string& t) -> std::optional<double>
+            {
+                auto plain = t;
+                plain.erase (std::remove (plain.begin(), plain.end(), ','), plain.end());                // "1,000 Hz", as it is shown
+                const auto v = typedNumber (plain, { "khz", "hz", "k" });
+                if (! v) return std::nullopt;
+                return v->first * (v->second == "khz" || v->second == "k" ? 1000.0 : 1.0);
+            };
+            f.what = "a frequency (Hz or kHz)";
+            f.commit = [send, now] (double v) { auto x = now; x.cutoff = v; send (x); };
+            f.tooltip = "The cut-off, 20 Hz to " + cutoffText (top) + " for this sample: drag (an octave every 48 px) or click to type.";
+            cells.push_back (std::move (f));
+            Cell r;
+            r.type = Cell::Type::big;
+            r.id = "filter-resonance";
+            r.label = "Resonance";
+            r.value = now.resonance * 100;
+            r.bounds = { x0 + bw + 8, y2, bw, 55.5f };
+            r.format = [] (double v) { return fixed (v, std::abs (v - std::round (v)) > 1e-9 ? 1 : 0) + " %"; };
+            r.drag = [] (double from, float dy) { return juce::jlimit (0.0, 100.0, std::round (from - dy)); };
+            r.parse = [] (const std::string& t) -> std::optional<double> { const auto v = typedNumber (t, { "%" }); return v ? std::optional<double> (v->first) : std::nullopt; };
+            r.what = "a resonance in %";
+            r.commit = [send, now] (double v) { auto x = now; x.resonance = v / 100; send (x); };
+            r.tooltip = "The resonance raises what lies at the cut-off, up to 28.9 dB at 100 %. Drag (1 % a pixel) or click to type. The Peak line shows how loud the edit becomes.";
+            cells.push_back (std::move (r));
+            if (e.state != StageState::on)
+            {
+                Cell n;
+                n.type = Cell::Type::hint;
+                n.id = "filter-off";
+                n.text = "A new filter is added switched off. Click\n**Bypassed** to switch it on.";
+                n.bounds = { x0, y2 + 55.5f + 7, right - x0, 40 };
+                cells.push_back (std::move (n));
+            }
+        }
+        else if (e.shaper)
+        {
+            const auto now = *e.shaper;
+            const auto send = [this, fx] (const EffectRow::Shaper& t) { emit ({ "transient", 0, fx, num (t.attack) + " " + num (t.sustain) + " " + num (t.speed) }); };
+            const float unit = (right - x0 - 12) / 3.25f;
+            float x = x0;
+            for (int i = 0; i < 3; ++i)
+            {
+                Cell k;
+                k.type = Cell::Type::big;
+                k.id = i == 0 ? "shaper-attack" : i == 1 ? "shaper-sustain" : "shaper-speed";
+                k.label = i == 0 ? "Attack" : i == 1 ? "Sustain" : "Speed";
+                k.value = i == 0 ? now.attack : i == 1 ? now.sustain : now.speed * 100;
+                const float w = unit * (i < 2 ? 1.2f : 0.85f);
+                k.bounds = { x, 8, w, 55.5f };
+                x += w + 6;
+                if (i < 2)
+                {
+                    k.format = [] (double v) { return signedFixed (v, 1) + " dB"; };
+                    k.drag = [] (double from, float dy) { return juce::jlimit (shaperDbRange.lo, shaperDbRange.hi, std::round ((from - dy * 0.1) * 10) / 10); };
+                    k.parse = [] (const std::string& t) -> std::optional<double> { const auto v = typedNumber (t, { "db" }); return v ? std::optional<double> (v->first) : std::nullopt; };
+                    k.what = "a change in dB";
+                    k.tooltip = std::string (i == 0 ? "The beginning of each hit" : "What comes after the beginning of each hit") + ", \xe2\x88\x92" "12 to +12 dB: drag (0.1 dB a pixel) or click to type.";
+                }
+                else
+                {
+                    k.format = [] (double v) { return fixed (v, std::abs (v - std::round (v)) > 1e-9 ? 1 : 0) + " %"; };
+                    k.drag = [] (double from, float dy) { return juce::jlimit (0.0, 100.0, std::round (from - dy)); };
+                    k.parse = [] (const std::string& t) -> std::optional<double> { const auto v = typedNumber (t, { "%" }); return v ? std::optional<double> (v->first) : std::nullopt; };
+                    k.what = "a speed in %";
+                    k.tooltip = "How fast it follows the sound. Held tones below 30 Hz can be changed at fast settings.";
+                }
+                k.commit = [send, now, i] (double v) { auto t = now; (i == 0 ? t.attack : i == 1 ? t.sustain : t.speed) = i == 2 ? v / 100 : v; send (t); };
+                cells.push_back (std::move (k));
+            }
+            if (now.attack == 0 && now.sustain == 0)
+            {
+                Cell n;
+                n.type = Cell::Type::hint;
+                n.id = "shaper-neutral";
+                n.text = "At 0.0 dB the sound is unchanged.";
+                n.bounds = { x0, 8 + 55.5f + 7, right - x0, 20 };
+                cells.push_back (std::move (n));
+            }
         }
         else if (e.width)
         {
