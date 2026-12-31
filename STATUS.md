@@ -1,6 +1,6 @@
 # SONIC-VAULT status
 
-**Checkpoint (resume from it):** [docs/parallel/CHECKPOINT.md](docs/parallel/CHECKPOINT.md), 31 December 2026, D-76. The owner's retest and Review 05: ([record](docs/parallel/review-05/INDEPENDENT-REVIEW-D61-OWNER-RETEST.md)).
+**Checkpoint (resume from it):** [docs/parallel/CHECKPOINT.md](docs/parallel/CHECKPOINT.md), 31 December 2026, D-77. The owner's retest and Review 05: ([record](docs/parallel/review-05/INDEPENDENT-REVIEW-D61-OWNER-RETEST.md)).
 Everything this file said before 24 December is kept word for word in [STATUS-ARCHIVE-2026-12-24.md](docs/parallel/STATUS-ARCHIVE-2026-12-24.md); its open items still stand unless a register closes them.
 
 ## Now
@@ -29,11 +29,11 @@ Everything this file said before 24 December is kept word for word in [STATUS-AR
 - Owner, 23 December: 48 of 49 checks on `3e40c8d6` ([ACCEPTANCE-REGISTER.md](docs/beta/0.2.0-test-1/ACCEPTANCE-REGISTER.md)). ChatGPT, 24 December: the width formula.
 
 ## Decided (all: [decision-register.md](docs/registers/decision-register.md))
-- Jamie: D-59 to D-76; the Collections tab stays; the [four workflow designs](docs/parallel/review-05/owner-approved-designs/README.md) of 24 December (direction only; no build authorised).
+- Jamie: D-59 to D-77; the Collections tab stays; the [four workflow designs](docs/parallel/review-05/owner-approved-designs/README.md) of 24 December (direction only; no build authorised).
 - ChatGPT: short-loop tempo stays off; the fine-cents proposal is not adopted yet; wider slice sensitivity only as a new method version.
 
 ## Standing restrictions
 - [CLAUDE.md](CLAUDE.md), AGENTS.md, handover §8 and the [owner instructions](docs/parallel/owner-instructions/). No merge into `main`, no beta or release without Jamie; nothing runs on his computers; source audio read-only; no baseline replaced; Paula's Revenge, DSP-Lab and TG-Development not modified.
 
 ## Next
-1. **Joint candidate `0986cfb9`** (`integration-work/d74-joint`): Break view, Break Out, filter, loudness question, SV-ENG-053, faster scan; Linux only. 2. ChatGPT: [package 14](docs/parallel/review-14/README.md). 3. Jamie, after the review: yes or no to one Mac build; [checklist](docs/parallel/review-14/ACCEPTANCE-NEXT-MAC.md); hits in four breaks; new reference pictures. [Waiting reviews](docs/parallel/REVIEW-QUEUE.md).
+1. **Preflight for one Mac build (D-77):** [Review 14 list](docs/parallel/review-14/REQUIREMENTS.md), from `0986cfb9`. Then Jamie's yes or no to one macOS-only run of the exact commit. 2. Beside it: slices research, Phase 1 closure papers, roadmap plan. 3. Jamie, when he likes: hits in four breaks, whether they were stretched or lossy, new reference pictures. [Waiting reviews](docs/parallel/REVIEW-QUEUE.md).
