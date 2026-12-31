@@ -1,0 +1,15 @@
+tg.eval.slicefit3.attribution/1: /3 beside /2, tail gap, clean (877200001 877200101 1.15); events frozen in events-d77-clean.json, SHA-256 252cdc0eb77ed6ba
+
+dense, clean tails: 24 breaks, 516 hits; unprocessed: recall 0.9709, extra 5: the instrument QUALIFIES. Old limits: all extra 73.7, new 25.8
+  x0.8  /2  OLD GATES: B5 PASS (extra 6), supplementary PASS (new 1, breaks alone over 0); R1 0.9981, R2 1.0000 | inherited: heard already 5, EXPOSED 0 | the method's own: doubled 0, made 1; 1 in all, breaks alone over hits / 7: 0 | with the events moved by 60 ms: inherited 0, own 6
+  x0.8  /3  OLD GATES: B5 PASS (extra 6), supplementary PASS (new 1, breaks alone over 0); R1 0.9981, R2 1.0000 | inherited: heard already 5, EXPOSED 0 | the method's own: doubled 0, made 1; 1 in all, breaks alone over hits / 7: 0 | with the events moved by 60 ms: inherited 0, own 6
+  x0.9  /2  OLD GATES: B5 PASS (extra 7), supplementary PASS (new 2, breaks alone over 0); R1 1.0000, R2 1.0000 | inherited: heard already 5, EXPOSED 0 | the method's own: doubled 0, made 2; 2 in all, breaks alone over hits / 7: 0 | with the events moved by 60 ms: inherited 0, own 7
+  x0.9  /3  OLD GATES: B5 PASS (extra 7), supplementary PASS (new 2, breaks alone over 0); R1 1.0000, R2 1.0000 | inherited: heard already 5, EXPOSED 0 | the method's own: doubled 0, made 2; 2 in all, breaks alone over hits / 7: 0 | with the events moved by 60 ms: inherited 0, own 7
+  x1.1  /2  OLD GATES: B5 PASS (extra 7), supplementary PASS (new 2, breaks alone over 0); R1 1.0000, R2 1.0000 | inherited: heard already 5, EXPOSED 0 | the method's own: doubled 0, made 2; 2 in all, breaks alone over hits / 7: 0 | with the events moved by 60 ms: inherited 0, own 7
+  x1.1  /3  OLD GATES: B5 PASS (extra 7), supplementary PASS (new 2, breaks alone over 0); R1 1.0000, R2 1.0000 | inherited: heard already 5, EXPOSED 0 | the method's own: doubled 0, made 2; 2 in all, breaks alone over hits / 7: 0 | with the events moved by 60 ms: inherited 0, own 7
+  x1.25 /2  OLD GATES: B5 PASS (extra 7), supplementary PASS (new 2, breaks alone over 0); R1 1.0000, R2 1.0000 | inherited: heard already 5, EXPOSED 0 | the method's own: doubled 0, made 2; 2 in all, breaks alone over hits / 7: 0 | with the events moved by 60 ms: inherited 0, own 7
+  x1.25 /3  OLD GATES: B5 PASS (extra 7), supplementary PASS (new 2, breaks alone over 0); R1 1.0000, R2 1.0000 | inherited: heard already 5, EXPOSED 0 | the method's own: doubled 0, made 2; 2 in all, breaks alone over hits / 7: 0 | with the events moved by 60 ms: inherited 0, own 7
+
+Old gates, all extra and all new onsets, /2, clean: PASS
+Old gates, all extra and all new onsets, /3, clean: PASS
+Control: 87 clicks put in were heard, 87 of them were counted as the method's own (100 %, wanted 75): the attribution can be read

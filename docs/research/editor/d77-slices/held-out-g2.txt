@@ -1,0 +1,44 @@
+natural dense x1.1: 24 renders, 702 gaps, 8 of them under 5 ms
+   broken: a 0, b 0, c 0, d 0, e 6, f 0, g 0; read loosely (the faded end counts as gap), e is broken 0 times
+   heard twice: median 4.99, most 5.00 ms a hit; the second hearing's peak against the hit's: median 0.289, 95 % 0.742, most 1.079
+   silence left in a gap: median 5.4 ms where /2 has 10.4; none left in 9 of 702
+   the loop's seam, played round: step against the first slice's peak median 0.065, most 0.937; silence before it median 50 ms (no run-up there; these breaks begin with 50 ms of room before the first hit)
+natural dense x1.25: 24 renders, 702 gaps, 0 of them under 5 ms
+   broken: a 0, b 0, c 0, d 0, e 0, f 0, g 0; read loosely (the faded end counts as gap), e is broken 0 times
+   heard twice: median 4.99, most 5.00 ms a hit; the second hearing's peak against the hit's: median 0.289, 95 % 0.742, most 1.079
+   silence left in a gap: median 20.9 ms where /2 has 25.9; none left in 0 of 702
+   the loop's seam, played round: step against the first slice's peak median 0.065, most 0.937; silence before it median 125 ms (no run-up there; these breaks begin with 50 ms of room before the first hit)
+natural separated x1.1: 24 renders, 372 gaps, 12 of them under 5 ms
+   broken: a 0, b 0, c 0, d 0, e 10, f 0, g 0; read loosely (the faded end counts as gap), e is broken 0 times
+   heard twice: median 4.99, most 5.00 ms a hit; the second hearing's peak against the hit's: median 0.001, 95 % 0.049, most 0.286
+   silence left in a gap: median 14.3 ms where /2 has 19.3; none left in 13 of 372
+   the loop's seam, played round: step against the first slice's peak median 0.078, most 0.978; silence before it median 61 ms (no run-up there; these breaks begin with 50 ms of room before the first hit)
+natural separated x1.25: 24 renders, 372 gaps, 0 of them under 5 ms
+   broken: a 0, b 0, c 0, d 0, e 0, f 0, g 0; read loosely (the faded end counts as gap), e is broken 0 times
+   heard twice: median 4.99, most 5.00 ms a hit; the second hearing's peak against the hit's: median 0.001, 95 % 0.049, most 0.286
+   silence left in a gap: median 43.2 ms where /2 has 48.2; none left in 0 of 372
+   the loop's seam, played round: step against the first slice's peak median 0.078, most 0.978; silence before it median 152 ms (no run-up there; these breaks begin with 50 ms of room before the first hit)
+
+G2 of /3 (tg.eval.slicefit3.g2/1): a PASS, b PASS, c PASS, d PASS, e FAIL, f PASS, g PASS: NOT MET
+stress dense x1.1: 24 renders, 516 gaps, 13 of them under 5 ms
+   broken: a 0, b 0, c 0, d 0, e 13, f 0, g 0; read loosely (the faded end counts as gap), e is broken 0 times
+   heard twice: median 4.99, most 5.00 ms a hit; the second hearing's peak against the hit's: median 0.169, 95 % 0.493, most 1.007
+   silence left in a gap: median 6.1 ms where /2 has 11.1; none left in 15 of 516
+   the loop's seam, played round: step against the first slice's peak median 0.046, most 0.880; silence before it median 66 ms (no run-up there; these breaks begin with 50 ms of room before the first hit)
+stress dense x1.25: 24 renders, 516 gaps, 0 of them under 5 ms
+   broken: a 0, b 0, c 0, d 0, e 0, f 0, g 0; read loosely (the faded end counts as gap), e is broken 0 times
+   heard twice: median 4.99, most 5.00 ms a hit; the second hearing's peak against the hit's: median 0.169, 95 % 0.493, most 1.007
+   silence left in a gap: median 22.8 ms where /2 has 27.8; none left in 0 of 516
+   the loop's seam, played round: step against the first slice's peak median 0.046, most 0.880; silence before it median 164 ms (no run-up there; these breaks begin with 50 ms of room before the first hit)
+stress separated x1.1: 24 renders, 341 gaps, 12 of them under 5 ms
+   broken: a 0, b 0, c 0, d 0, e 12, f 0, g 0; read loosely (the faded end counts as gap), e is broken 0 times
+   heard twice: median 4.99, most 5.00 ms a hit; the second hearing's peak against the hit's: median 0.000, 95 % 0.000, most 0.000
+   silence left in a gap: median 15.4 ms where /2 has 20.4; none left in 14 of 341
+   the loop's seam, played round: step against the first slice's peak median 0.061, most 0.098; silence before it median 46 ms (no run-up there; these breaks begin with 50 ms of room before the first hit)
+stress separated x1.25: 24 renders, 341 gaps, 0 of them under 5 ms
+   broken: a 0, b 0, c 0, d 0, e 0, f 0, g 0; read loosely (the faded end counts as gap), e is broken 0 times
+   heard twice: median 4.99, most 5.00 ms a hit; the second hearing's peak against the hit's: median 0.000, 95 % 0.000, most 0.000
+   silence left in a gap: median 46.1 ms where /2 has 51.0; none left in 0 of 341
+   the loop's seam, played round: step against the first slice's peak median 0.061, most 0.098; silence before it median 116 ms (no run-up there; these breaks begin with 50 ms of room before the first hit)
+
+G2 of /3 (tg.eval.slicefit3.g2/1): a PASS, b PASS, c PASS, d PASS, e FAIL, f PASS, g PASS: NOT MET
