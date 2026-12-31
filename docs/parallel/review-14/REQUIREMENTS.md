@@ -11,11 +11,11 @@ Working list of [INDEPENDENT-REVIEW.md](INDEPENDENT-REVIEW.md) (`d46a76c4`), acc
 | R14-4 | Break Out: number order, MIDI 36, refusal of stretched, repitched and reversed input; 0.83 over all frequencies stays FAIL, cause looked for | in work |
 | R14-5 | Sanitizers on the joint app's changed paths (audition, export, shaper); Save & Add 50 ms repeated with measured load | open |
 | R14-6 | Mac job: native arm64 proved, 72 answers, 39 hashes, 12 near ties, no fused instruction; scan latency test back in the Mac thread job, no run for it alone | in work |
-| R14-7 | One checklist with what is left of `480edb50`; clear numbering; test files prepared | open |
+| R14-7 | One checklist with what is left of `480edb50`; clear numbering; test files prepared | list written ([one list](ACCEPTANCE-NEXT-MAC.md)); test files made; last check after the join |
 | R14-8 | Two pictures: side by side, owner asked once | asked 31 December |
 | R14-9 | Exact commit, then the owner's yes to one macOS-only run | open |
 | **In parallel** | | |
-| R14-10 | `/3`: its own G2, source events frozen and mapped one to one, clean stress counterpart, low rates; no renderer | in work |
-| R14-11 | Faster tempos: own gate for the step at a join, fixed before a held-out run | in work |
+| R14-10 | `/3`: its own G2, source events frozen and mapped one to one, clean stress counterpart, low rates; no renderer | done, for review: new G2 **NOT MET** (clause e: gaps under 5 ms, 6 of 702 at x1.1); clean and fresh sounds pass; the stress set still FAILS the old gates, 2 of its 89 extra onsets are made by the method; low rates explained. [Record](https://github.com/TwistedGenetics/SONIC-VAULT/blob/be8afff6/docs/research/editor/D77-slices.md) |
+| R14-11 | Faster tempos: own gate for the step at a join, fixed before a held-out run | done, for review: the step limit **FAILS** for every real candidate on dense breaks (best 81 %); the source's own step is already over the limit in 19 to 28 % of joins. New "handover 3/5" keeps 99 % of the hits and adds no step of its own. [Record](https://github.com/TwistedGenetics/SONIC-VAULT/blob/be8afff6/docs/research/editor/D77-slices.md). No threshold changed |
 | R14-12 | Real breaks: limits accepted; nine clips are examples; second person marks four by ear | waits for the owner |
-| R14-13 | Phase 1 closure evidence; plan of the remaining roadmap | in work |
+| R14-13 | Phase 1 closure evidence; plan of the remaining roadmap | written: [closure paper](../phase-1-closure/PHASE-1-CLOSURE.md) (50 rows: 23 met, 22 met with a limit, 3 not met, 2 not run), [plan](../ROADMAP-PLAN.md); decisions open |
