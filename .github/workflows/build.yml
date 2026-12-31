@@ -87,6 +87,15 @@ jobs:
         run: |
           sw_vers; uname -m; sysctl -n machdep.cpu.brand_string; sysctl -n hw.ncpu hw.memsize
           cmake --version; clang++ --version | head -1; xcodebuild -version
+      # Review 14, ruling 3: the arithmetic check speaks only for a Mac with Apple Silicon and a process that is not translated. Asked before the build, so that a wrong machine costs a minute.
+      - name: Runner and architecture (native arm64, not under Rosetta; anything else ends the job)
+        run: |
+          translated="$(sysctl -n sysctl.proc_translated 2> /dev/null || echo absent)"      # absent: native too (Apple's documentation); a translated process says x86_64 below
+          {
+            echo "runner: $RUNNER_NAME, $RUNNER_OS $RUNNER_ARCH, image ${ImageOS:-unknown} ${ImageVersion:-unknown}, $(sw_vers -productVersion)"
+            echo "processor: $(sysctl -n machdep.cpu.brand_string); this process: $(uname -m), sysctl.proc_translated = $translated"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$(uname -m)" = arm64 && test "$RUNNER_ARCH" = ARM64 && test "$translated" != 1
       - name: Install Ninja
         run: brew install ninja
       - uses: actions/cache@v4
@@ -107,6 +116,10 @@ jobs:
         if: always()
         shell: bash
         run: ctest --preset macos-arm64 -L print-on-pass -V --timeout 300 || echo "(a print-on-pass test failed; its failure is reported by the Test step)"
+      - name: Classic Akai on Apple Silicon, the 39 hashes and the 12 near-ties (SV-ENG-053; any difference or a missing answer fails)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: tools/ci/check_akai_hashes.sh build/macos-arm64 build/macos-arm64/akai-chain
       - name: macOS 13 deployment target and linkage (SV-R01, static evidence only)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
@@ -182,6 +195,15 @@ jobs:
           APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
           cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/export-data"
           "$APP" --export-selftest build/macos-arm64/export-selftest --db "$RUNNER_TEMP/export-data/library.sqlite" --peaks "$RUNNER_TEMP/export-data/peaks.sqlite"
+      - name: Loudness self-test in the app (D-74, D-77; the question before a very loud edit or original, the Peak and Output lines, the filter's controls)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('app/gui/LoudnessSelfTest.cpp') != '') }}
+        run: |
+          APP=build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault
+          cp -R "$RUNNER_TEMP/showcase/data" "$RUNNER_TEMP/loudness-data"
+          "$APP" --loudness-selftest build/macos-arm64/loudness-selftest --db "$RUNNER_TEMP/loudness-data/library.sqlite" --peaks "$RUNNER_TEMP/loudness-data/peaks.sqlite"
+      - name: Break view and Break Out self-test in the app (D-74)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('app/gui/BreakSelfTest.cpp') != '') }}
+        run: build/macos-arm64/app/SonicVaultApp_artefacts/RelWithDebInfo/SonicVault.app/Contents/MacOS/SonicVault --break-selftest build/macos-arm64/break-selftest
       - name: Groups, lists, pack name, folders from Finder, and Save & Add self-tests in the app (D-61; real mouse and drag events)
         if: ${{ !cancelled() && steps.build.outcome == 'success' && (hashFiles('app/gui/GroupsPanel.h') != '') }}
         run: |
@@ -288,13 +310,17 @@ jobs:
             build/macos-arm64/benchmarks/*.json
             build/macos-arm64/evidence/*
             build/macos-arm64/akai-chain/*
+            build/macos-arm64/loudness-selftest/*.png
+            build/macos-arm64/break-selftest/**/*.png
           if-no-files-found: ignore
 
   macos-tsan:
     # Review 01 §9: ThreadSanitizer on macOS (KI-21). Libraries and tests only (no app), every stream
-    # module included. Races fail the job (halt_on_error). Excluded here, and only here: the two
-    # interface-wait timing checks (SV-R03, SV-R26) and the long-MP3 start-time check (SV-R18),
+    # module included. Races fail the job (halt_on_error). Excluded here, and only here: one
+    # interface-wait timing check (SV-R03) and the long-MP3 start-time check (SV-R18),
     # because TSan slows code 5 to 15 times (KI-44); they run unchanged in every normal build above.
+    # "Interface writes during a scan wait only ..." (SV-R26) is back with its limit of 250 ms (Review 14, ruling 7):
+    # its failures here were a fault of the scanner, corrected in D-74. This job is not part of an only=macos run.
     name: macOS arm64 ThreadSanitizer (libraries + tests)
     if: ${{ inputs.only != 'macos' && inputs.only != 'macos-screens' }}
     runs-on: macos-latest
@@ -316,7 +342,7 @@ jobs:
       - name: Test
         env:
           TSAN_OPTIONS: halt_on_error=1 second_deadlock_stack=1 history_size=4
-        run: ctest --test-dir build/macos-tsan --output-on-failure --parallel 2 -E "Edits stay responsive while scanning|Interface writes during a scan wait only|A long MP3 starts playing"
+        run: ctest --test-dir build/macos-tsan --output-on-failure --parallel 2 -E "Edits stay responsive while scanning|A long MP3 starts playing"
 
   windows:
     name: Windows x64 (libraries + tests, D-08)
