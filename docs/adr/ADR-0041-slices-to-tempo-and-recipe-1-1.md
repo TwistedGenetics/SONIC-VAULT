@@ -96,3 +96,10 @@ place for them. Older apps read the same library and must never misread or overw
 **Alternatives**
 - *A shorter fade for short slices:* a click again, and other bytes under the same name. It would be a version of its own.
 - *Refusing every crop of a fitted break:* safe, but a crop would then have to take the tempo away.
+
+## Extended 31 December 2026 (Review 13, ruling 4): 25 ms before a gap
+
+**Decision:** where a slice of `/2` fades out before a gap it must be at least 25 ms long, compared exactly. Shorter: refused (`slices_short`) with the slice's number and what to do. Not for slices without a fade, not for slices cut by a faster tempo (13 ms, as before), not at ratio 1, not for other modes.
+It is a rule of using the method (`tg.slicefit.use/2`, [GAP-FADE-RULES.md](../../tests/dsp/slicefit2/GAP-FADE-RULES.md), section 6), so the method, recipe hashes and render keys stay as they are. `/2` was never switched on: no stored sound changes.
+
+**Alternative:** *a new method identity for it:* the bytes of everything that renders are the same, so two names would mean one sound.

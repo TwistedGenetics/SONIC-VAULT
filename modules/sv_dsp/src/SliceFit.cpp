@@ -89,6 +89,14 @@ std::vector<std::size_t> sliceFitTouchedAttacks (const SliceFitPlan& plan, std::
     return out;
 }
 
+std::vector<std::size_t> sliceFitTooShortForGap (const SliceFitPlan& plan, std::int64_t rate)
+{
+    std::vector<std::size_t> out;
+    for (std::size_t i = 0; i < plan.slices.size(); ++i)
+        if (const auto& c = plan.slices[i]; c.fade > 0 && c.slot > c.material && c.material < sliceFitGapMinimumFrames (rate)) out.push_back (i);
+    return out;
+}
+
 std::int64_t sliceFitPosition (std::int64_t frames, double ratio) { return (std::int64_t) std::nearbyint ((double) frames * ratio); }
 
 Result<SliceFitPlan> planSliceFit (const SliceFitRequest& rq)

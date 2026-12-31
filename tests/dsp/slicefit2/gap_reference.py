@@ -16,7 +16,7 @@ def touched(starts, out, frames, rate):
         m, d = s[i + 1] - s[i], out[i + 1] - out[i]
         if m == d: continue
         f = min(rhe(Fraction(rate * 15, 1000)), m // 2) if d > m else min(rhe(Fraction(rate * 3, 1000)), d // 2)
-        if min(m, d) - f < rhe(Fraction(rate * 10, 1000)): bad.append(i + 1)
+        if (d > m and 1000 * m < 25 * rate) or min(m, d) - f < rhe(Fraction(rate * 10, 1000)): bad.append(i + 1)      # 25 ms before a gap: section 6 (Review 13)
     return bad
 
 

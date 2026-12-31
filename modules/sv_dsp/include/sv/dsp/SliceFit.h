@@ -56,6 +56,9 @@ std::int64_t sliceFitFadeFrames (std::int64_t sampleRate);
 std::int64_t sliceFitTailFadeFrames (std::int64_t sampleRate);
 /** P: round-half-even (rate x 10 / 1000), in integers: the start of a slice that no fade may touch where /2 is used (GAP-FADE-RULES.md, Review 12). */
 std::int64_t sliceFitAttackFrames (std::int64_t sampleRate);
+/** The shortest slice that may end in a gap where /2 is used: 25 ms, compared exactly (frames x 1000 >= rate x 25), not rounded (Review 13, ruling 4; rule of use tg.slicefit.use/2). */
+inline constexpr std::int64_t sliceFitGapMinimumMs = 25;
+constexpr std::int64_t sliceFitGapMinimumFrames (std::int64_t sampleRate) { return (sampleRate * sliceFitGapMinimumMs + 999) / 1000; }
 /** The range in which /2 with a gap was measured and passed B5, on generated natural breaks only. A control offers no more than this as tested. */
 inline constexpr double sliceFitQualifiedMinRatio = 0.8, sliceFitQualifiedMaxRatio = 1.25;
 /** round-half-even (frames x ratio): the position of a slice start, and the output length. */
@@ -68,6 +71,10 @@ Result<SliceFitPlan> planSliceFit (const SliceFitRequest& request);
 /** The slices whose fade would start inside those first frames, in order. Asked by whoever uses the method, before it renders;
     the method itself does not refuse for it, so its bytes stay what they are. Empty at ratio 1. */
 std::vector<std::size_t> sliceFitTouchedAttacks (const SliceFitPlan& plan, std::int64_t sampleRate);
+
+/** The slices that fade out before a gap (slot longer than the slice) and are shorter than sliceFitGapMinimumFrames, in order. Like the function above: a rule for
+    using the method, not a part of it. Slices without a fade, slices cut by a shorter slot and ratio 1 are never in it. */
+std::vector<std::size_t> sliceFitTooShortForGap (const SliceFitPlan& plan, std::int64_t sampleRate);
 
 /** Renders `in` (planar, every channel plan.frames long) into `out`, which is replaced only when everything went well.
     Errors: planSliceFit's, slices_format, cancelled. `cancelled` may be empty. */

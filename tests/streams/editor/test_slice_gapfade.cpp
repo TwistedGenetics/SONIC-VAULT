@@ -1,5 +1,5 @@
 // The fade before a gap of tg.slicefit/2 and the refusal of slices that are too short for it (Review 12, section 1, ruling 2): tests/dsp/slicefit2/GAP-FADE-RULES.md, criteria G1 to G3, G5, G7, G8,
-// G10. The rule and the places are worked out here from the text, not taken from the plan. G4, G6 and G9 are about breaks: gapfade.py.
+// G10; and the 25 ms of Review 13, ruling 4 (section 6 there: rule of use tg.slicefit.use/2). The rule and the places are worked out here from the text, not taken from the plan. G4, G6 and G9 are about breaks: gapfade.py.
 #include "BreakGenerator.h"
 #include "EditorTestSupport.h"
 #include "sv/dsp/SliceFit.h"
@@ -22,18 +22,19 @@ bool same (double a, double b) { return std::memcmp (&a, &b, sizeof a) == 0; }
 bool zero (double v) { return same (v, 0.0); }
 std::int64_t rhe (double v) { return (std::int64_t) std::nearbyint (v); }
 
-struct Part { std::int64_t s, m, o, d, heard, fade; bool touched; };
+struct Part { std::int64_t s, m, o, d, heard, fade; bool touched, brief; };        // touched: refused; brief: because of the 25 ms
 std::vector<Part> parts (std::int64_t rate, std::int64_t frames, double ratio, const std::vector<std::int64_t>& starts)
 {
     std::vector<Part> out;
     for (std::size_t i = 0; i < starts.size(); ++i)
     {
         const auto e = i + 1 < starts.size() ? starts[i + 1] : frames;
-        Part p { starts[i], e - starts[i], rhe ((double) starts[i] * ratio), 0, 0, 0, false };
+        Part p { starts[i], e - starts[i], rhe ((double) starts[i] * ratio), 0, 0, 0, false, false };
         p.d = rhe ((double) e * ratio) - p.o;
         p.heard = std::min (p.m, p.d);
         p.fade = p.d == p.m ? 0 : p.d > p.m ? std::min (rhe ((double) rate * 0.015), p.m / 2) : std::min (rhe ((double) rate * 0.003), p.d / 2);
-        p.touched = p.fade > 0 && p.heard - p.fade < rhe ((double) rate / 100);
+        p.brief = p.d > p.m && 1000 * p.m < 25 * rate;                                        // exactly, no rounding: 1102 frames at 44.1 kHz are 24.99 ms
+        p.touched = p.brief || (p.fade > 0 && p.heard - p.fade < rhe ((double) rate / 100));
         out.push_back (p);
     }
     return out;
@@ -66,6 +67,9 @@ Planar sound (int kind, std::int64_t frames, std::int64_t rate, int channels, st
     return p;
 }
 
+/** The shortest fade there can be before a gap: half of the shortest slice (25 ms, whole frames upwards), rounded down as the method rounds it. 551 frames at 44.1 kHz, not 551.25. */
+std::int64_t shortestFade (std::int64_t rate) { return (25 * rate + 999) / 1000 / 2; }
+
 struct Seen { int accepted = 0, refused = 0, touchedSlices = 0; std::int64_t steps = 0; double used = 0, added = 0, most = 0; int bad = 0; };
 
 /** One sound and one set of points through the render stage. Everything that GAP-FADE-RULES.md asks of it. */
@@ -86,7 +90,7 @@ void look (Seen& seen, std::int64_t rate, double ratio, const std::vector<std::i
         const auto more = std::count_if (first + 1, plan.end(), [] (const Part& p) { return p.touched; });
         seen.touchedSlices += (int) more + 1;
         const auto name = "slice " + std::to_string (first - plan.begin() + 1) + " (";
-        const bool right = ! done.ok() && done.error().code == "slices_attack" && done.error().message.rfind (name, 0) == 0
+        const bool right = ! done.ok() && done.error().code == (first->brief ? "slices_short" : "slices_attack") && done.error().message.rfind (name, 0) == 0
                         && (done.error().message.find ("(and " + std::to_string (more) + " more slice") != std::string::npos) == (more > 0);
         seen.bad += ! right || out != in || ! methods.empty() || canonicalJson (r) != text || sliceRatioQualified (r) || checkSliceStage (r).size() != 1;
         return;
@@ -108,7 +112,7 @@ void look (Seen& seen, std::int64_t rate, double ratio, const std::vector<std::i
             {   // G1
                 const double own = std::abs (x[k] - x[k - 1]), most = std::max (std::abs (x[k]), std::abs (x[k - 1])), step = std::abs (y[k] - y[k - 1]);
                 seen.used = std::max (seen.used, step / (own + pi / (2.0 * (double) p.fade) * most + 1e-15));
-                if (p.d > p.m && most > 0) { seen.added = std::max (seen.added, (step - own) / most * (double) rate / 1000); seen.most = std::max (seen.most, pi / (2.0 * (double) (attack - 1)) * (double) rate / 1000); }
+                if (p.d > p.m && most > 0) { seen.added = std::max (seen.added, (step - own) / most * (double) rate / 1000); seen.most = std::max (seen.most, pi / (2.0 * (double) shortestFade (rate)) * (double) rate / 1000); }
                 ++seen.steps;
             }
         }
@@ -119,9 +123,9 @@ void judge (const Seen& s, const char* what)
     INFO (what);
     CHECK (s.bad == 0);
     CHECK (s.used <= 1.0);
-    // GAP-FADE-RULES.md says 0.157 a millisecond, worked out for a fade of 10 ms. floor (m / 2) may be one frame less: 79 frames at 8 kHz give 0.1591. G1 itself, by the real length, holds. D73-B.md, section 2.
+    // pi / (2 f) of the level a frame, with the whole-numbered f of shortestFade: GAP-FADE-RULES.md, section 6. The 0.157 a millisecond of its section 3 was worked out for 10 ms without that rounding.
     CHECK (s.added <= s.most);
-    std::printf ("gap fade, %s: %d accepted, %d refused (%d slices); G1 uses %.4f of its limit in %lld steps; a fade adds at most %.4f of the level a millisecond (written: 0.157; possible: %.4f)\n", what, s.accepted, s.refused, s.touchedSlices, s.used,
+    std::printf ("gap fade, %s: %d accepted, %d refused (%d slices); G1 uses %.4f of its limit in %lld steps; a fade adds at most %.4f of the level a millisecond (possible: %.4f)\n", what, s.accepted, s.refused, s.touchedSlices, s.used,
                  (long long) s.steps, s.added, s.most);
 }
 
@@ -134,13 +138,6 @@ TEST_CASE ("slice gap fade: every length of slice and slot around the limits is 
         for (std::int64_t m = rate * 8 / 1000; m <= rate * 34 / 1000; m += rate == 44100 ? 13 : 1)
             for (const double ratio : { 0.5, 0.6180339, 0.8, 0.9, 1.0, 1.01, 1.1, 1.25, 2.0 })
                 look (seen, rate, ratio, { 0, 4 * m, 5 * m }, sound ((int) (m % 5), 9 * m, rate, 1, (std::uint64_t) m));
-    // to the frame: 881 frames at 44.1 kHz fade from frame 441 on, 880 from 440
-    for (const std::int64_t m : { 879, 880, 881, 882 })
-    {
-        const auto r = recipeOf (44100, 1, 10000, 1.25, { 0, 5000, 5000 + m });
-        CHECK (checkSliceStage (r).empty() == (m >= 881));
-        look (seen, 44100, 1.25, { 0, 5000, 5000 + m }, sound (3, 10000, 44100, 1, 1));
-    }
     judge (seen, "every length");
     CHECK (seen.accepted > 1000); CHECK (seen.refused > 1000);
 }
@@ -215,8 +212,8 @@ TEST_CASE ("slice gap fade: at ratio 1 the sound is the source, also through the
     close.source.audioHash = pcmHash (pcm);
     const auto why = renderAudio (pcm, close, hidden);
     REQUIRE_FALSE (why.ok());
-    CHECK (why.error().code == "slices_attack");
-    CHECK (why.error().message == "slice 2 (0.113 s from the start of the sound) is too short for this tempo: it is 4.5 ms long, and its fade would reach into its first 10 ms; it needs at least 20 ms");
+    CHECK (why.error().code == "slices_short");
+    CHECK (why.error().message == "slice 2 (0.113 s from the start of the sound) is too short for this tempo: it is 4.5 ms long and needs at least 25 ms, because it fades out before a gap. Move or remove its marker or the next one, or keep the original tempo");
     CHECK (inPlainWords (why.error(), close) == why.error().message);
     Planar x { std::vector<double> (20000, 0.5) }, y;
     CHECK (sv::dsp::applySliceFit ({ 44100, 20000, 1.25, { 0, 5000, 5200 }, sv::dsp::SliceTail::gap, 2 }, x, y).ok());
@@ -225,7 +222,42 @@ TEST_CASE ("slice gap fade: at ratio 1 the sound is the source, also through the
     CHECK (renderAudio (pcm, one, hidden).ok());
     // the shorter slot has its own number
     auto fast = recipeOf (44100, 2, 20000, 0.5, { 0, 5000, 6000 });
-    CHECK (checkSliceStage (fast).front().message == "slice 2 (0.113 s from the start of the sound) is too short for this tempo: it is 11.3 ms long at the new tempo, and its fade would reach into its first 10 ms; it needs at least 13 ms");
+    CHECK (checkSliceStage (fast).front().message == "slice 2 (0.113 s from the start of the sound) is too short for this tempo: it is 11.3 ms long at the new tempo and needs at least 13 ms, so that its fade does not reach into its first 10 ms. Move or remove its marker or the next one, or keep the original tempo");
+    // the first slice has no marker of its own that could move, the last has none after it; the length is never rounded up to the limit
+    CHECK (checkSliceStage (recipeOf (44100, 2, 20000, 1.25, { 0, 1102 })).front().message == "slice 1 (0.000 s from the start of the sound) is too short for this tempo: it is 24.9 ms long and needs at least 25 ms, because it fades out before a gap. Move or remove the marker after it, or keep the original tempo");
+    CHECK (checkSliceStage (recipeOf (44100, 2, 20000, 1.25, { 0, 500, 1000, 19000 })).front().message.find ("(and 2 more slices). Move or remove the marker after it, or") != std::string::npos);
+    CHECK (checkSliceStage (recipeOf (44100, 2, 20000, 1.25, { 0, 19000 })).front().message.find ("a gap. Move or remove its marker, or keep the original tempo") != std::string::npos);
+}
+
+TEST_CASE ("slice gap fade: the 25 ms, to the frame, at every supported rate, for the first, a middle and the last slice", "[editor][slicefit][gapfade][border]")
+{
+    Seen seen;
+    // 25 ms in frames, written out by hand; where 25 ms is no whole number, the next one up
+    const std::vector<std::pair<std::int64_t, std::int64_t>> rates { { 1000, 25 }, { 8000, 200 }, { 11025, 276 }, { 12000, 300 }, { 16000, 400 }, { 22050, 552 }, { 24000, 600 }, { 32000, 800 }, { 44100, 1103 }, { 48000, 1200 },
+                                                                         { 64000, 1600 }, { 88200, 2205 }, { 96000, 2400 }, { 176400, 4410 }, { 192000, 4800 }, { 352800, 8820 }, { 384000, 9600 }, { 705600, 17640 }, { 768000, 19200 } };
+    for (const auto& [rate, least] : rates)
+        for (const std::int64_t m : { least - 1, least, least + 1 })
+            for (const double ratio : { 1.1, 1.25, 2.0 })
+            {
+                const std::int64_t frames = 9 * least;
+                const std::vector<std::vector<std::int64_t>> where { { 0, m }, { 0, 4 * least, 4 * least + m }, { 0, frames - m } };
+                for (std::size_t w = 0; w < where.size(); ++w)
+                {
+                    INFO (rate << " Hz, " << m << " frames, x" << ratio << ", place " << w);
+                    const auto errors = checkSliceStage (recipeOf (rate, 1, frames, ratio, where[w]));
+                    CHECK (errors.empty() == (m >= least));
+                    if (! errors.empty()) { CHECK (errors[0].code == "slices_short"); CHECK (errors[0].message.rfind (w == 0 ? "slice 1 (" : "slice 2 (", 0) == 0); }
+                    look (seen, rate, ratio, where[w], sound (3, frames, rate, 1 + (int) w % 2, (std::uint64_t) m));
+                }
+                // only where a gap follows: not at the original tempo, not for /1, not where a faster tempo cuts the slice
+                CHECK (checkSliceStage (recipeOf (rate, 1, frames, 1.0, where[1])).empty());
+                CHECK (checkSliceStage (recipeOf (rate, 1, frames, ratio, where[1], slicesMethod)).empty());
+                CHECK (checkSliceStage (recipeOf (rate, 1, frames, 0.8, where[1])).empty());
+            }
+    // a tempo so little slower that this slice's slot does not grow: no fade, no gap, no refusal; the slice stays whole
+    CHECK (checkSliceStage (recipeOf (44100, 1, 20000, 1.0002, { 0, 1000, 1100, 1900 })).empty());                 // only the last slice grows, by 4 frames, and it is long enough
+    judge (seen, "the 25 ms border");
+    CHECK (seen.accepted == 19 * 2 * 3 * 3); CHECK (seen.refused == 19 * 3 * 3);
 }
 
 TEST_CASE ("slice gap fade: which tempos may be called tested", "[editor][slicefit][gapfade]")
