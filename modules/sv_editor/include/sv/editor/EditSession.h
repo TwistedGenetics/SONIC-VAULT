@@ -275,6 +275,7 @@ private:
     std::int64_t snappedBack (std::int64_t frame, std::int64_t snapBack, dsp::Slope slope, EditResult& result) const;
     std::int64_t snapped (std::int64_t frame, Snap snap, EditResult& result) const;
     void fitFades (recipe::Recipe& r, EditResult& result) const;
+    void followCrop (recipe::Recipe& next) const;     // a break fitted by slices: its points for the new crop
     void pushUndo (Entry e);
 
     recipe::Recipe current;

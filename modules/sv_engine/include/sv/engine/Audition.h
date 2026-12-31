@@ -6,12 +6,14 @@
 // render of the same sound at the same place, which the caller declares, uses an equal-gain curve (ADR-0038). When the new render has another
 // length, start or speed (pitch, crop, A/B), the audio thread works out the same place of the source itself (ADR-0042).
 #include "sv/core/SpscQueue.h"
+#include <algorithm>
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
 #include <filesystem>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <list>
 #include <memory>
@@ -57,13 +59,40 @@ template <typename T, typename U>
 bool operator!= (const DefaultInitAllocator<T>&, const DefaultInitAllocator<U>&) noexcept { return false; }
 
 /** Which part of which sound a clip holds (ADR-0042): its frame p is the frame start + p * step of the source; step is negative when it plays
-    backwards. Written before the clip is handed over, only read afterwards. */
+    backwards. Written before the clip is handed over, only read afterwards.
+    A break fitted to a tempo by slices is not one straight line: with `pieces` each slice has its own place (Review 12), and `start` is not used. Reading takes no lock and no memory; the
+    pieces go with the clip, never on the audio thread. */
 struct Timeline
 {
+    /** One slice. In frames of the clip: where its slot starts and how long the slot is. In frames of the source: where the slice starts and how long it is. */
+    struct Piece
+    {
+        double at = 0, slot = 0, source = 0, holds = 0;
+        bool operator== (const Piece&) const = default;
+    };
     const void* source = nullptr;     // what the clip was rendered from: compared, never followed; null = not known
     double start = 0, step = 1;
-    double at (double pos) const noexcept { return start + pos * step; }
-    bool operator== (const Timeline&) const = default;
+    std::shared_ptr<const std::vector<Piece>> pieces {};   // ascending in both; null = one straight line
+    /** The source's frame at frame `pos` of the clip. In the silence behind a slice: the slice's end, which is where the next one starts. */
+    double at (double pos) const noexcept
+    {
+        if (pieces == nullptr || pieces->empty()) return start + pos * step;
+        const auto& p = *std::prev (std::upper_bound (pieces->begin() + 1, pieces->end(), pos, [] (double v, const Piece& q) { return v < q.at; }));
+        if (&p == &pieces->back() && pos >= p.at + p.slot) return p.source + p.holds + (pos - p.at - p.slot) * step;      // beyond the end
+        return p.source + std::min ((pos - p.at) * step, p.holds);
+    }
+    /** The clip's frame that holds the source's frame `from`. What a shorter slot cuts away is at the slot's end, where the next slice starts. step must not be 0. */
+    double placeOf (double from) const noexcept
+    {
+        if (pieces == nullptr || pieces->empty()) return (from - start) / step;
+        const auto& p = *std::prev (std::upper_bound (pieces->begin() + 1, pieces->end(), from, [] (double v, const Piece& q) { return v < q.source; }));
+        if (&p == &pieces->back() && from >= p.source + p.holds) return p.at + p.slot + (from - p.source - p.holds) / step;
+        return p.at + std::min ((from - p.source) / step, p.slot);
+    }
+    bool operator== (const Timeline& o) const noexcept
+    {
+        return source == o.source && start == o.start && step == o.step && (pieces == o.pieces || (pieces != nullptr && o.pieces != nullptr && *pieces == *o.pieces));
+    }
 };
 
 using ClipSamples = std::vector<float, DefaultInitAllocator<float>>;

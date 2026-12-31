@@ -134,7 +134,7 @@ void AuditionEngine::exchangeVoice (Command& c) noexcept
     const std::int64_t oldLen = old->raw->frames(), len = c.clip->frames();
     double place = (double) old->pos + old->between;
     if (old->pos >= oldLen && c.loop) place += (double) (std::min<std::int64_t> (64, oldLen / 4) - oldLen);   // its next frame, as mix() would go round
-    if (c.place == Place::source && ! (to == old->raw->timeline)) place = (old->raw->timeline.at (place) - to.start) / to.step;
+    if (c.place == Place::source && ! (to == old->raw->timeline)) place = to.placeOf (old->raw->timeline.at (place));
     // Half a frame either way belongs to the clip: only rounding puts a place there. At its very end mix() goes round or ends, as the other would.
     const bool inside = place >= -0.5 && place < (double) len + 0.5;
     const std::int64_t pos = inside ? std::clamp<std::int64_t> ((std::int64_t) std::floor (place + 0.5), 0, len) : 0;

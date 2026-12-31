@@ -379,9 +379,9 @@ public:
     //      control (Stereo: L and R, Mid, L, R).
     /** The processed render for the A side, made by the host on a worker: its audio, the recipe it was rendered
         from (content().recipeId; a render of another recipe is not shown) and how it maps onto the source
-        timeline (the region, the repitch ratio, reversed or not). */
+        timeline (the region, the repitch ratio, reversed or not; fitted by slices: where each slice lies). */
     void setProcessedAudio (std::shared_ptr<const render::SourcePcm> pcm, std::string recipeId, std::int64_t regionStart, std::int64_t regionEnd,
-                            double ratio, bool reversed);
+                            double ratio, bool reversed, std::vector<render::SlicePlace> slices = {});
     /** Asked when the Spectrogram tab shows A · Processed and there is no render of the current recipe. */
     std::function<void()> onProcessedAudioWanted;
     /** The spectrogram lanes' jobs (WaveformView::runSpectrogramJob and postToMessageThread). */
@@ -552,6 +552,7 @@ private:
     std::int64_t processedRegionStart = 0, processedRegionEnd = 0;
     double processedRatio = 1;
     bool processedReversed = false;
+    std::vector<render::SlicePlace> processedSlices;
     std::vector<int> spectroLaneChannels;
     int qwertyOctave = 0;                               // Z and X: octaves from the root's C
     std::shared_ptr<const render::SourcePcm> lanePcm;   // Mid (amplitude-preserving (L + R) / 2), L or R alone

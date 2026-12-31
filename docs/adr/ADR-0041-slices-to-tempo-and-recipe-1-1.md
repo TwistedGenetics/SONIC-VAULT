@@ -83,3 +83,16 @@ place for them. Older apps read the same library and must never misread or overw
 **Alternatives**
 - *Refusing every write outside a transaction:* many present commands and tools write single statements, which SQLite makes whole by itself. The rule was missing, not the transaction.
 - *`repeat` allowed in the recipe and refused in the renderer:* a stored recipe would then have a sound that nobody has accepted.
+
+## Extended 31 December 2026 (Review 12, rulings 2 and 3): short slices, places, crop
+
+**Decision**
+- **A slice too short for its fade is refused, by its number** (`slices_attack`, [SLICEFIT2-SPEC.md](../research/editor/SLICEFIT2-SPEC.md) section 7). It is a rule of the render stage. `tg.slicefit/2` keeps its bytes, `/1` is not touched.
+- **Every place is worked out slice by slice:** clips (ADR-0042), the spectrogram, fades. A recipe that the stage refuses has no places; before, a proportional place was given.
+- **A crop of a fitted break sets the points for the new region.** Cuts inside it stay on their frames. Where the crop grows, the markers there give the cuts. An edge of a crop that is no marker never becomes a cut.
+- **One slice of a fitted break, played or made into a sample, is that slice alone:** its own sound, whole, as a 1.0 recipe. It has no tempo to be fitted to, and a marker may point to it.
+- Both switches stay off.
+
+**Alternatives**
+- *A shorter fade for short slices:* a click again, and other bytes under the same name. It would be a version of its own.
+- *Refusing every crop of a fitted break:* safe, but a crop would then have to take the tempo away.

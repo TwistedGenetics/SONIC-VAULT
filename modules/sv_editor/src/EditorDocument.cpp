@@ -4,6 +4,7 @@
 #include "sv/db/Database.h"
 #include "sv/editor/Audition.h"
 #include "sv/recipe/RecipeIO.h"
+#include "sv/render/SliceStage.h"
 #include "sv/virtual/Organiser.h"
 #include <algorithm>
 #include <cmath>
@@ -328,6 +329,13 @@ Result<engine::ClipPtr> EditorDocument::processedClip (std::shared_ptr<const ren
 
 engine::Timeline timelineOf (const recipe::Recipe& r, const void* source, std::int64_t renderedFrames)
 {
+    if (r.time.mode != recipe::TimeMode::none && r.time.algorithm == recipe::TimeAlgorithm::slices)
+    {   // slice by slice (Review 12): one speed for the whole sound would be wrong by up to a slot
+        std::vector<engine::Timeline::Piece> pieces;
+        for (const auto& p : render::slicePlaces (r)) pieces.push_back ({ (double) p.output, (double) p.slot, (double) p.source, (double) p.material });
+        if (pieces.empty()) return {};                    // refused: no place is known, and none is claimed
+        return { source, (double) r.region.startFrame, 1, std::make_shared<const std::vector<engine::Timeline::Piece>> (std::move (pieces)) };
+    }
     const double n = (double) (r.region.endFrame - r.region.startFrame);
     // the exact ratio where the render's length is only that, rounded; with a time stage its own length says how far each frame goes
     const double step = r.time.mode == recipe::TimeMode::none || renderedFrames < 1 ? render::pitchRatio (r) : n / (double) renderedFrames;
@@ -355,6 +363,7 @@ bool sameSoundOtherCrop (const recipe::Recipe& a, recipe::Recipe b)
 {
     b.region.startFrame = a.region.startFrame;
     b.region.endFrame = a.region.endFrame;
+    if (a.time.slicePoints && b.time.slicePoints) b.time.slicePoints = a.time.slicePoints;     // a crop leaves out slices; those that stay sound the same
     return sameSoundSamePlace (a, std::move (b));
 }
 

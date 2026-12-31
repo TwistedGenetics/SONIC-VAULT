@@ -44,3 +44,9 @@ ADR-0038 corrected the first for changes that leave length and place alone (gain
 ## D-70 (30 December 2026)
 - Measured with the filter, the transient shaper and the Classic Akai stretch in the edit: 1,536 switches, at most +3.010 dB for at most 220 frames at 44.1 kHz, the place within half a frame of the new clip ([D70-D](../research/editor/D70-D.md), section 4).
   An edit with a filter or a shaper always uses the equal-power curve, a crop too.
+
+## Extended 31 December 2026 (Review 12, ruling 3): a clip in pieces
+- `Timeline` can hold one piece for each slice of a break fitted to a tempo. The audio thread looks for the slice by halving, at most twice in 4,096 pieces, and compares two lists at an exchange. No lock, no memory. The list goes with the clip.
+- In the silence behind a slice the place is the slice's end. An exchange there goes on with the next slice: nothing is heard twice, nothing is left out. If only gain, width or the like changes, the lists are equal and the time stays, also in a gap.
+- What a shorter slot cut away has no frame in the clip. An exchange from there goes on with the next slice.
+- Clips without slices take the same way as before: one multiplication and one division.

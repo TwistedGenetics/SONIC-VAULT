@@ -81,7 +81,7 @@ std::int64_t toOutputFrames (const Recipe& r, std::int64_t source)
 std::optional<std::int64_t> sourceToOutputBoundary (const Recipe& r, std::int64_t p)
 {
     if (p < r.region.startFrame || p > r.region.endFrame) return std::nullopt;
-    if (usesSlices (r)) if (const auto o = sliceStageOutputOf (r, p)) return o;     // slice by slice, not in proportion
+    if (usesSlices (r)) return sliceStageOutputOf (r, p);     // slice by slice, never in proportion: no place when the stage refuses the recipe
     const auto o = r.region.reverse ? r.region.endFrame - p : p - r.region.startFrame;
     return toOutputFrames (r, o);
 }
@@ -89,7 +89,7 @@ std::optional<std::int64_t> sourceToOutputBoundary (const Recipe& r, std::int64_
 std::optional<std::int64_t> outputToSourceBoundary (const Recipe& r, std::int64_t o)
 {
     if (o < 0 || o > outputFrames (r)) return std::nullopt;
-    if (usesSlices (r)) if (const auto p = sliceStageSourceOf (r, o)) return p;
+    if (usesSlices (r)) return sliceStageSourceOf (r, o);
     const double rho = pitchRatio (r);
     const auto length = r.region.endFrame - r.region.startFrame;
     const auto rel = r.time.mode != TimeMode::none ? std::min<std::int64_t> (length, (std::int64_t) std::nearbyint (toRegionOffset (r, o)))
