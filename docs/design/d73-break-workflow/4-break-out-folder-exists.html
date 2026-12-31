@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>4-break-out-folder-exists</title><link rel="stylesheet" href="look.css"></head><body><div class="top"><svg viewBox="0 0 32 20"><path d="M1 10C6 0 10 0 16 10S26 20 31 10M1 10C6 20 10 20 16 10S26 0 31 10" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M6 4.6v10.8M11 3.4v13.2M21 3.4v13.2M26 4.6v10.8" stroke="currentColor" stroke-width="1.4"/></svg><span class="name">Amen_Break_Chopped_170</span><span class="tag yes">Source is only read</span><span class="grow"></span><span class="seg"><span>Edit</span><span class="on">Break</span></span><span class="btn">↶ Undo Beat Grid Slices</span><span class="btn">✕ Close</span></div>
+<div class="scrim"><div class="sheet"><div class="head"><h1>Break Out</h1><span class="dim">Amen_Break_Chopped_170, 2 bars at 170.00 BPM, 16 slices</span></div>
+<div class="two"><div><h2>Where</h2><div class="row"><span class="field calm" style="flex:1">Music › Ableton › Breaks</span><span class="btn">Choose…</span></div>
+<h2>Name of the new folder</h2><span class="field">Amen 170 Kit</span><div class="note bad"><b>This folder is already there.</b> It has 12 files. Nothing in it is changed. Choose another name.</div>
+<h2>Sound</h2><span>WAV, 44.1 kHz, 16-bit stereo, like the source</span>
+<h2>Tempo</h2><span>The break’s own: 170.00 BPM. The target tempo is not used here.</span></div>
+<div><h2>What is written</h2><div class="tree"><div><b>Amen 170 Kit</b><span class="dim">folder</span></div>
+<div class="in"><span>Amen S01.wav to Amen S16.wav</span><span class="dim">16 slices</span></div>
+<div class="in"><span>Amen 170 Kit.sfz</span><span class="dim">kit, C1 to D#2</span></div>
+<div class="in"><span>Amen 170 Kit.mid</span><span class="dim">MIDI, 16 notes</span></div>
+<div class="in"><span>sonic-vault-manifest.json</span><span class="dim">list of the files</span></div></div>
+<div class="steps"><b>In Ableton</b><span>1. Put a Drum Rack on a MIDI track.</span><span>2. Drop the 16 WAV files on its pad C1.</span><span>3. Drop the MIDI file on the same track.</span>
+<span class="dim">The SFZ file is for samplers that read SFZ.</span></div>
+<div class="note"><b>Not tried yet</b> in Ableton or in an SFZ sampler.</div></div></div>
+<div class="foot" style="border-radius:0 0 12px 12px;border-top:1px solid var(--line)"><span class="dim">Your source file is not changed.</span><span class="grow"></span><span class="btn">Cancel</span><span class="btn pri">Use “Amen 170 Kit 2”</span></div></div></div><script>const draw=()=>{const v=document.getElementById("wave");if(!v)return;const HITS=[[0, 1], [2.03, 0.55], [4.05, 0.95], [6.1, 0.4], [7.06, 0.6], [8.02, 0.5], [9.12, 0.55], [10, 0.9], [12.07, 0.95], [14.1, 0.5], [16, 1], [18.05, 0.5], [20.04, 0.95], [22.1, 0.45], [23.08, 0.6], [25.1, 0.55], [26, 0.9], [28.06, 0.98], [30.1, 0.5], [31.05, 0.4]];
+const W=v.clientWidth,H=v.clientHeight,per=+v.dataset.perBar,step=16/per,t=W>1400?21:18,top=t+16,foot=H-t-18,mid=(top+foot)/2,amp=(foot-top)/2-3;
+const L=50,R=W-60,x=s=>L+(R-L)*s/32;let r=4,o='';const rnd=()=>(r=(r*16807)%2147483647)/2147483647;
+for(let X=0;X<W;X+=1.5){const s=(X-L)/(R-L)*32;let a=s<0?.35*Math.exp(-(s+1.8)/1.1):s>=32?Math.exp(-(s-32)/1.1):0;
+if(s>=0&&s<32)for(const[h,g]of HITS)if(s>=h)a=Math.max(a,g*Math.exp(-(s-h)/1.1));a=Math.min(1,a)*amp*(.55+.45*rnd())+2;
+o+=`<path d="M${X} ${mid-a}V${mid+a}" stroke="${s>=0&&s<32?'#DDE3EC':'#59606C'}" stroke-width="1.2"/>`}
+for(let k=0;k<=32;k+=step){const bar=k%16===0,beat=k%4===0;
+o+=`<path d="M${x(k)} ${top}V${foot}" stroke="${bar?'#F3F5F8':beat?'#6BBBF3':'#33B9A9'}" stroke-width="${bar?3:beat?2:1.5}"/>`;
+if(beat&&k<32)o+=`<text x="${x(k)+6}" y="${t+5}" font-size="${bar?t+3:t}" font-weight="${bar?700:500}" fill="${bar?'#F3F5F8':'#C9CED8'}">${(k>>4)+1}${bar?'':'.'+((k%16>>2)+1)}</text>`;
+if(k<32){const c=x(k+step/2),f=per===16?t-1:t;o+=`<rect x="${c-f*.8}" y="${foot+6}" width="${f*1.6}" height="${t+8}" rx="5" fill="#4A5361"/><text x="${c}" y="${foot+6+t*.75+6}" text-anchor="middle" font-size="${f}" font-weight="700" fill="#F3F5F8">${k/step+1}</text>`}}
+v.innerHTML=o};document.fonts.ready.then(draw);addEventListener('resize',draw)</script><script>addEventListener('load',()=>document.fonts.ready.then(()=>{if(window.draw||typeof draw==='function')draw();const bad=[];const W=innerWidth,H=innerHeight;
+document.querySelectorAll('body *').forEach(e=>{const own=[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim());const r=e.getBoundingClientRect();
+if(e.closest('svg')){if(e.tagName==='text'){const m=e.getScreenCTM().a*parseFloat(e.getAttribute('font-size'));if(m<16)bad.push('small '+m.toFixed(1)+' '+e.textContent)}return}
+if(!own)return;const t=e.textContent.trim().slice(0,30),f=parseFloat(getComputedStyle(e).fontSize);if(f<16)bad.push('small '+f+' '+t);
+if(e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).display!=='inline')bad.push('cut '+t);if(r.right>W+.5||r.bottom>H+.5||r.left<0)bad.push('outside '+t);
+let p=e.parentElement;while(p&&p!==document.body){const q=p.getBoundingClientRect();if(r.right>q.right+1||r.bottom>q.bottom+1){bad.push('leaves '+p.className+': '+t);break}p=p.parentElement}});
+document.documentElement.dataset.check=bad.join(' | ')||'fine'}))</script></body></html>

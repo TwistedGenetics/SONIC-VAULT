@@ -21,7 +21,8 @@
 //    the renderer's), so its check is that the header and the decoder agree;
 //  - decode (folder exports, when a decoder is given; C1's PcmReader at integration): the file decodes,
 //    with the header's channels, rate and frames.
-// Per program written: present, bytes and sha256 as recorded, and every sample it names exists in the pack.
+// Per program written: present, bytes and sha256 as recorded, and every sample it names exists in the pack. A MIDI file
+// (Break Out, D-73) names none: it must begin as a MIDI file instead.
 // The manifest: present where the settings put it, JSON of format export-manifest/1.1, listing every item.
 // A ZIP is read sequentially (local headers; the exporter writes sizes there): each entry's CRC-32 is
 // checked as well, and nothing is extracted to disk.
@@ -42,6 +43,9 @@
 namespace sv::exp {
 
 inline constexpr const char* exportVerifyVersion = "export-verify/0.2";
+
+/** ExtraFile::kind of a MIDI file. */
+inline constexpr const char* midiProgramKind = "mid";
 
 /** What an independent decoder reads from a written file. */
 struct DecodedAudio
