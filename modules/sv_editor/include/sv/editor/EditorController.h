@@ -22,7 +22,7 @@
 //   eq-band-remove      b = effect, a = band
 //   width               b = effect, text = the width (0..2)
 //   filter              b = effect, text = "<shape> <cutoff_hz> <resonance> <slope>" (the schema's shape names; 0..1; 12 or 24)
-//   transient           b = effect, text = "<attack_db> <sustain_db> <speed>" (-12..12, 0..1); refused while shaperHasControls is off
+//   transient           b = effect, text = "<attack_db> <sustain_db> <speed>" (-12..12, 0..1); refused when shaperHasControls is off
 //   vintage             b = effect, text = "<machine> <drive> <mix>" (the schema's machine names; drive and mix 0..1)
 //   time-mode           a = 3: the Classic Akai style on; 5: off (the others are not implemented)
 //   time-set            text = "mode 0|1|2" (Classic, Revised, Hard), "from <bpm>", "to <bpm>", "ratio <r>" or "cycle <n>"

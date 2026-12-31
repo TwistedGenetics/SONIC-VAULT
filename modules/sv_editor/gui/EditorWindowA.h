@@ -109,6 +109,7 @@ public:
         std::function<void (double)> commit;   // the value set
         std::function<void()> click;           // icon, button, add
     };
+    static constexpr float bigValueSides = 14;     // a big box's value has the box's width less this
     ParameterBody();
     void setCells (std::vector<Cell> cells, juce::Colour bar, bool stageStyle);
     const std::vector<Cell>& cells() const { return items; }
@@ -381,7 +382,7 @@ public:
     juce::Rectangle<float> effectBounds (int index) const;
     /** What the tooltip says at a place of the window; empty: nothing. */
     std::string reasonAt (juce::Point<float>) const;
-    /** What "+ Add" offers. The transient shaper is named and cannot be chosen while its controls are hidden (shaperHasControls). */
+    /** What "+ Add" offers. With its controls hidden (shaperHasControls) the transient shaper is named and cannot be chosen. */
     static juce::PopupMenu addEffectMenu();
     juce::Rectangle<float> pitchBoxBounds (int which) const;   // 0 semitones, 1 cents
     juce::Rectangle<float> headerBounds (const std::string& section) const;

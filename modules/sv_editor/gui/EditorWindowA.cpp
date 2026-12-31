@@ -533,7 +533,7 @@ void ParameterBody::paint (juce::Graphics& g)
                 // .pv .big: well, 1 px line, radius 7, padding 4 10; label 14 px, value 21 px bold
                 valueBox (g, b, active, barColour);
                 drawText (g, c.label, { b.getX() + 11, b.getY() + 5, b.getWidth() - 22, 18.2f }, 14, Weight::semibold, C.ink2);
-                if (i != editing) drawText (g, c.format ? c.format (c.value) : c.text, { b.getX() + 11, b.getY() + 5 + 18.2f, b.getWidth() - 22, lineHeight (21) }, 21, Weight::bold, C.ink);
+                if (i != editing) drawText (g, c.format ? c.format (c.value) : c.text, { b.getX() + 11, b.getY() + 5 + 18.2f, b.getWidth() - bigValueSides, lineHeight (21) }, 21, Weight::bold, C.ink);     // as in the drawings, a long value uses the space at its right
                 break;
             }
             case Cell::Type::value:
@@ -3338,7 +3338,7 @@ void EditorWindowA::buildParameters()
         {
             const auto now = *e.shaper;
             const auto send = [this, fx] (const EffectRow::Shaper& t) { emit ({ "transient", 0, fx, num (t.attack) + " " + num (t.sustain) + " " + num (t.speed) }); };
-            const float unit = (right - x0 - 12) / 3.25f;
+            const float unit = (right - x0 - 12 - 3 * 22) / 3.25f;        // look.css, .big: 1.2, 1.2 and 0.85 of what the three boxes' own 22 px leave
             float x = x0;
             for (int i = 0; i < 3; ++i)
             {
@@ -3347,7 +3347,7 @@ void EditorWindowA::buildParameters()
                 k.id = i == 0 ? "shaper-attack" : i == 1 ? "shaper-sustain" : "shaper-speed";
                 k.label = i == 0 ? "Attack" : i == 1 ? "Sustain" : "Speed";
                 k.value = i == 0 ? now.attack : i == 1 ? now.sustain : now.speed * 100;
-                const float w = unit * (i < 2 ? 1.2f : 0.85f);
+                const float w = 22 + unit * (i < 2 ? 1.2f : 0.85f);
                 k.bounds = { x, 8, w, 55.5f };
                 x += w + 6;
                 if (i < 2)

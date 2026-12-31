@@ -187,6 +187,7 @@ TEST_CASE ("whole chain: repitch, Akai, reverse, crop, equaliser, width, filter,
 
 TEST_CASE ("Redo asks nothing for the step that was confirmed, and for nothing else: another state, stage, value or method is asked about", "[editor][controller][d73]")
 {
+    struct NoControls { NoControls() { shaperHasControls = false; } ~NoControls() { shaperHasControls = true; } } hiddenAsBefore;      // D-77: the shaper has controls; this is about a stage that has none
     auto pcm = std::make_shared<rd::SourcePcm> (toPcm ({ noise (44100, 5, 0.3f), noise (44100, 9, 0.3f) }));
     auto r = recipeFor (*pcm);
     // two shapers: since D-74 the filter has controls, its switch works both ways and is not asked about (test_effects_without_controls.cpp)
