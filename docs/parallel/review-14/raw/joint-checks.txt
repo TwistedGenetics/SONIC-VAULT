@@ -1,0 +1,137 @@
+0986cfb93ffd4fd3614b64af71fa0d41d89fe2de
+[svbuild] 15:56:47 waiting for build slot (/home/claude/sv-wt/d74-joint gui)
+[svbuild] 15:56:47 building /home/claude/sv-wt/d74-joint gui
+[svbuild] OK in 997s (/home/claude/sv-wt/d74-joint gui)
+== display late by 0 ms
+[svrun] 16:13:48 waiting for slot (saved-0)
+[svrun] 16:13:48 running (saved-0)
+1920x1200 rc=0
+0 check(s) failed of 652
+1024x677 rc=0
+0 check(s) failed of 381; 1 not run on this display
+[svrun] rc=0 in 301s (saved-0)
+== display late by 60 ms
+[svrun] 16:18:49 waiting for slot (saved-60)
+[svrun] 16:18:49 running (saved-60)
+1920x1200 rc=0
+0 check(s) failed of 652
+1024x677 rc=0
+0 check(s) failed of 381; 1 not run on this display
+[svrun] rc=0 in 343s (saved-60)
+== display late by 300 ms
+[svrun] 16:24:32 waiting for slot (saved-300)
+[svrun] 16:24:32 running (saved-300)
+1920x1200 rc=0
+0 check(s) failed of 652
+1024x677 rc=0
+0 check(s) failed of 381; 1 not run on this display
+[svrun] rc=0 in 690s (saved-300)
+=== suite, app 7da4f738c3d8ecba, tree 0986cfb9 16:36
+	 12 - The pinned SQLite has the WAL-reset fix: 3.51.3 or later (KI-73) (Skipped)
+	1126 - ai_dsp_port_validation_report (Failed)
+	171 - Migration safety: a library in a folder this user may not write to is refused and not changed: the system's own refusal (D-53) (Skipped)
+	294 - key/0.3.0: the opening bass gives natural-minor loops their key; one detuned note has none (Failed)
+	426 - editor: S-5 harness: length, pitch, transients and spectrum measured for a stretcher (Failed)
+	497 - editor: S-5 harness FINDING (H1): the four-parameter fit started at the nominal 440 Hz, as evaluate() starts it, on tones detuned by +1.186 and -0.739 cents (Failed)
+	693 - export: folder export: a real read-only destination is refused (Skipped)
+	764 - export: disk full on a real volume: refused by the pre-flight, or failed cleanly while writing (Skipped)
+99% tests passed, 4 tests failed out of 1144
+=== big, app 7da4f738c3d8ecba, tree 0986cfb9 16:45
+[svrun] 16:45:00 waiting for slot (d63j-big)
+[svrun] 16:45:00 running (d63j-big)
+screenshots rc=0
+editor rc=0 ok=223 FAIL=0
+editor-fixes rc=0 ok=159 FAIL=0
+interaction rc=0 ok=0 FAIL=0
+evidence rc=0 ok=0 FAIL=0
+integration rc=0 ok=123 FAIL=0
+selection rc=0 ok=70 FAIL=0
+midi rc=0 ok=7 FAIL=0
+similarity rc=0 ok=98 FAIL=0
+export rc=0 ok=58 FAIL=0
+groups rc=0 ok=157 FAIL=0
+lists rc=0 ok=95 FAIL=0
+pack-drop rc=0 ok=87 FAIL=0
+save-add rc=0 ok=197 FAIL=0
+loudness rc=0 ok=112 FAIL=0
+break rc=0 ok=273 FAIL=0
+entry rc=0 ok=442 FAIL=0
+PASS  main-cards.png               mean 0.19581520833333332 big% 0.161375 
+PASS  main-compact.png             mean 0.19581520833333332 big% 0.161375 
+FAIL  main-grid-analysis.png       mean 0.9750085416666666 big%    0.755 
+FAIL  main-grid-search.png         mean 1.6564089583333332 big% 1.168625 
+PASS  main-grid.png                mean 0.19581520833333332 big% 0.161375 
+PASS  main-list.png                mean 0.1958275 big% 0.161375 
+PASS  main-waveforms.png           mean 0.19581520833333332 big% 0.161375 
+[svrun] rc=0 in 652s (d63j-big)
+=== mid, app 7da4f738c3d8ecba, tree 0986cfb9 16:55
+[svrun] 16:55:52 waiting for slot (d63j-mid)
+[svrun] 16:55:52 running (d63j-mid)
+screenshots rc=0
+editor rc=0 ok=223 FAIL=0
+editor-fixes rc=0 ok=159 FAIL=0
+integration rc=0 ok=123 FAIL=0
+selection rc=0 ok=70 FAIL=0
+similarity rc=0 ok=98 FAIL=0
+export rc=0 ok=58 FAIL=0
+groups rc=0 ok=157 FAIL=0
+lists rc=0 ok=95 FAIL=0
+pack-drop rc=0 ok=87 FAIL=0
+save-add rc=0 ok=197 FAIL=0
+loudness rc=0 ok=112 FAIL=0
+break rc=0 ok=273 FAIL=0
+entry rc=0 ok=442 FAIL=0
+PASS  main-cards.png               mean 0.19581520833333332 big% 0.161375 
+PASS  main-compact.png             mean 0.19581520833333332 big% 0.161375 
+FAIL  main-grid-analysis.png       mean 0.9750085416666666 big%    0.755 
+FAIL  main-grid-search.png         mean 1.6564089583333332 big% 1.168625 
+PASS  main-grid.png                mean 0.19581520833333332 big% 0.161375 
+PASS  main-list.png                mean 0.1958275 big% 0.161375 
+PASS  main-waveforms.png           mean 0.19581520833333332 big% 0.161375 
+[svrun] rc=0 in 596s (d63j-mid)
+=== small, app 7da4f738c3d8ecba, tree 0986cfb9 17:05
+[svrun] 17:05:48 waiting for slot (d63j-small)
+[svrun] 17:05:48 running (d63j-small)
+screenshots rc=0
+editor rc=0 ok=222 FAIL=0
+editor-fixes rc=0 ok=158 FAIL=0
+integration rc=0 ok=123 FAIL=0
+selection rc=0 ok=70 FAIL=0
+similarity rc=0 ok=98 FAIL=0
+export rc=0 ok=58 FAIL=0
+groups rc=0 ok=157 FAIL=0
+lists rc=0 ok=95 FAIL=0
+pack-drop rc=0 ok=87 FAIL=0
+save-add rc=0 ok=155 FAIL=0
+loudness rc=0 ok=112 FAIL=0
+break rc=0 ok=57 FAIL=0
+entry rc=0 ok=249 FAIL=0
+PASS  main-cards.png               mean 0.19581520833333332 big% 0.161375 
+PASS  main-compact.png             mean 0.19581520833333332 big% 0.161375 
+FAIL  main-grid-analysis.png       mean 0.9750085416666666 big%    0.755 
+FAIL  main-grid-search.png         mean 1.6564089583333332 big% 1.168625 
+PASS  main-grid.png                mean 0.19581520833333332 big% 0.161375 
+PASS  main-list.png                mean 0.1958275 big% 0.161375 
+PASS  main-waveforms.png           mean 0.19581520833333332 big% 0.161375 
+[svrun] rc=0 in 404s (d63j-small)
+=== width, app 7da4f738c3d8ecba, tree 0986cfb9 17:12
+rc=0
+127 rows, 0 FAIL
+[svrun] 17:17:28 waiting for slot (app-60)
+[svrun] 17:17:28 running (app-60)
+screenshots rc=0
+save-add rc=0 ok=155 FAIL=0
+groups rc=0 ok=157 FAIL=0
+lists rc=0 ok=95 FAIL=0
+break rc=0 ok=57 FAIL=0
+entry rc=0 ok=249 FAIL=0
+PASS  main-cards.png               mean 0.19581520833333332 big% 0.161375 
+PASS  main-compact.png             mean 0.19581520833333332 big% 0.161375 
+FAIL  main-grid-analysis.png       mean 0.9750085416666666 big%    0.755 
+FAIL  main-grid-search.png         mean 1.6564089583333332 big% 1.168625 
+PASS  main-grid.png                mean 0.19581520833333332 big% 0.161375 
+PASS  main-list.png                mean 0.1958275 big% 0.161375 
+PASS  main-waveforms.png           mean 0.19581520833333332 big% 0.161375 
+[svrun] rc=0 in 286s (app-60)
+0986cfb93ffd4fd3614b64af71fa0d41d89fe2de
+ENDED

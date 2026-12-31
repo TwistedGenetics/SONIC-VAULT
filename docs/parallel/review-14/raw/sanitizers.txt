@@ -1,0 +1,28 @@
+Sanitizers on 0986cfb9, 31 December 2026, Linux x86-64, GCC
+
+== AddressSanitizer + UndefinedBehaviorSanitizer (UBSAN halt_on_error=1:exitcode=99, so every report fails its test)
+0986cfb93ffd4fd3614b64af71fa0d41d89fe2de
+	 12 - The pinned SQLite has the WAL-reset fix: 3.51.3 or later (KI-73) (Skipped)
+	1126 - ai_dsp_port_validation_report (Failed)
+	171 - Migration safety: a library in a folder this user may not write to is refused and not changed: the system's own refusal (D-53) (Skipped)
+	294 - key/0.3.0: the opening bass gives natural-minor loops their key; one detuned note has none (Failed)
+	426 - editor: S-5 harness: length, pitch, transients and spectrum measured for a stretcher (Failed)
+	497 - editor: S-5 harness FINDING (H1): the four-parameter fit started at the nominal 440 Hz, as evaluate() starts it, on tones detuned by +1.186 and -0.739 cents (Failed)
+	693 - export: folder export: a real read-only destination is refused (Skipped)
+	764 - export: disk full on a real volume: refused by the pre-flight, or failed cleanly while writing (Skipped)
+99% tests passed, 4 tests failed out of 1144
+sanitizer reports: 0
+
+== ThreadSanitizer, each test program; the failures are three of the four intended ones (the fourth is a Python report)
+sv_tests reports=0 test cases:    254 |    252 passed | 2 skipped
+sv_tests_ai_dsp reports=0 test cases:    43 |    42 passed | 1 failed
+sv_tests_ai_dsp_app reports=0 All tests passed (241 assertions in 8 test cases)
+sv_tests_breaks reports=0 All tests passed (23719 assertions in 46 test cases)
+sv_tests_contracts reports=0 All tests passed (90034 assertions in 25 test cases)
+sv_tests_editor reports=0 test cases:    282 |    280 passed |  2 failed
+sv_tests_export reports=0 test cases:   139 |   137 passed | 2 skipped
+sv_tests_integration_export_contracts reports=0 All tests passed (11557 assertions in 75 test cases)
+sv_tests_organisation reports=0 All tests passed (46430 assertions in 161 test cases)
+sv_tests_similarity reports=0 All tests passed (453460 assertions in 77 test cases)
+sv_tests_similarity_integration reports=0 All tests passed (120 assertions in 2 test cases)
+sv_tests_similarity_service reports=0 All tests passed (636 assertions in 11 test cases)

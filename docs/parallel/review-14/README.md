@@ -7,7 +7,7 @@ For the independent reviewer (ChatGPT). 31 December 2026. Reported by the implem
 
 ## 2. The candidate and the four streams
 
-**`@@SHA@@`** on `integration-work/d74-joint`, from `0b38ae2c`. Database 14, recipe 1.0 written. Slices to tempo, recipe 1.1 and the shaper's controls are off by their switches.
+**`0986cfb93ffd4fd3614b64af71fa0d41d89fe2de`** on `integration-work/d74-joint`, from `0b38ae2c`. Database 14, recipe 1.0 written. Slices to tempo, recipe 1.1 and the shaper's controls are off by their switches.
 
 | Stream | Commit | Done | Not done |
 |---|---|---|---|
@@ -43,11 +43,11 @@ Records: [D74-A](https://github.com/TwistedGenetics/SONIC-VAULT/blob/integration
 | Stereo width | 0 of 127 rows failed |
 | Akai values from the app itself | 72 of 72 |
 | Reference pictures | the two known ones **FAIL**; cause found, no fault: [PICTURES](PICTURES.md) |
-| AddressSanitizer and UndefinedBehaviorSanitizer, library | @@ASAN@@ |
-| ThreadSanitizer, library | @@TSAN@@ |
+| AddressSanitizer and UndefinedBehaviorSanitizer, library | all 1,144 tests: 0 reports; every report ends its test; the same 4 intended failures ([raw](raw/sanitizers.txt)) |
+| ThreadSanitizer, library | all 12 library test programs: **0 data races**; the scan latency test passes; only intended failures ([raw](raw/sanitizers.txt)) |
 | The app under the sanitizers (stream A: editor, playback, save) | 0 reports, 0 races; 2 of 197 Save & Add checks **FAIL** there: the 50 ms interface limits, in builds that are several times slower; both pass in the normal build |
 | Older apps `480edb50`, `44b401ff`, `3e40c8d6` with the libraries of `0b38ae2c` | 0 unsafe in 47 steps each |
-| `480edb50` with a library of this commit | @@GATE@@ |
+| `480edb50` with a library of this commit | 0 unsafe in 47 steps; moving a marker replaces that slice's own stretch, as in every build ([raw](raw/older-app-480edb50.txt)) |
 
 DSP-Lab itself was not changed; the filter and shaper were measured again with the project's own scripts: verdicts as before.
 
@@ -76,7 +76,7 @@ DSP-Lab itself was not changed; the filter and shaper were measured again with t
 
 ## Decisions asked
 
-1. **Next Mac build:** is `@@SHORT@@` fit for one macOS-only diagnostic run, with section 7's contents, once the owner says yes?
+1. **Next Mac build:** is `0986cfb9` fit for one macOS-only diagnostic run, with section 7's contents, once the owner says yes?
 2. **Shaper:** (a) or (b) in the [early question](EARLY-QUESTION.md)?
 3. **SV-ENG-053:** does GitHub's virtual Mac on an Apple processor count as real Apple Silicon for the 72 values? Listening on the owner's Mac stays needed.
 4. **`/3`:** is sound in the last 5 ms of the gap acceptable (G2)? Must a method pass on test sounds that already contain cut-off clicks? If so, no method that leaves slices untouched can pass.

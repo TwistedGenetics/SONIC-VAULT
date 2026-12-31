@@ -1,0 +1,89 @@
+made: 5 files, 15 edits, 14 recipes of 1.0 and 6 of 1.1
+    made: 9 edits, 10 recipes, not 1.0: 0; renders 27, of them 0.3.1: 23
+by hand: 3 tags, 1 ratings, 1 favourites, 1 notes, 2 values set by hand, 2 labels set or rejected by hand, 5 dividers and folders, 9 items in folders, 3 slice markers
+480edb50 480edb500bae128581894a6610b73d986abf3f29 built
+480edb50: 16 steps, 0 unsafe
+480edb50: 22 steps, 1 edits whose stretch changed
+    CHANGE OF THE STRETCH: "Funky chopped S02"
+480edb50: 9 steps, 0 unsafe
+
+=== open: exit 0
+    open Kick quieter                          done     (virtual sample, version 1)
+    play Kick quieter                          done     
+    open Reese up 7                            done     (virtual sample, version 1)
+    play Reese up 7                            done     
+    open Amen Revised                          done     (virtual sample, version 1)
+    play Amen Revised                          done     
+    open Amen down 5, Revised                  done     (virtual sample, version 1)
+    play Amen down 5, Revised                  done     
+    open Think, two versions                   done     (virtual sample, version 2)
+    play Think, two versions                   done     
+    open Funky chopped                         done     (virtual sample, version 1)
+    play Funky chopped                         done     
+    open Funky chopped S01                     done     (virtual sample, version 1)
+    play Funky chopped S01                     done     
+    open Funky chopped S02                     done     (virtual sample, version 1)
+    play Funky chopped S02                     done     
+    open Funky chopped S03                     done     (virtual sample, version 1)
+    play Funky chopped S03                     done     
+    back in the candidate: 18 files, 18 of 18 as before, 0 renders made
+=== versions: exit 0
+    open version 2                             done     
+    open version 1                             done     
+    back in the candidate: 18 files, 18 of 18 as before, 0 renders made
+=== export: exit 0
+    export Kick quieter                        done     renders 0
+    export Reese up 7                          done     renders 1
+    export Amen Revised                        done     renders 0
+    export Amen down 5, Revised                done     renders 1
+    export Think, two versions                 done     renders 1
+    export Funky chopped                       done     renders 1
+    export Funky chopped S01                   done     renders 1
+    export Funky chopped S02                   done     renders 1
+    export Funky chopped S03                   done     renders 1
+    export Kick quieter 48k                    done     renders 1
+    export Reese up 7 48k                      done     renders 2
+    export Amen Revised 48k                    done     renders 1
+    export Amen down 5, Revised 48k            done     renders 2
+    export Think, two versions 48k             done     renders 2
+    export Funky chopped 48k                   done     renders 2
+    export Funky chopped S01 48k               done     renders 2
+    export Funky chopped S02 48k               done     renders 2
+    export Funky chopped S03 48k               done     renders 2
+    23 more in cache/Renders
+    exported files: 18, equal to the candidate's: 18; the same sound with another chunk: 0; refused with the reason: 0
+    back in the candidate: 18 files, 18 of 18 as before, 0 renders made
+=== save: exit 0
+    save Kick quieter                          done     version 2
+    save Reese up 7                            done     version 2
+    save Amen Revised                          done     version 2
+    save Amen down 5, Revised                  done     version 2
+    save Think, two versions                   done     version 3
+    save Funky chopped                         done     version 2
+    edit "Kick quieter" had 1.0.0 30D75A5A, now 1.0.0 D6237CB6
+    edit "Reese up 7" had 1.0.0 4AFD3626, now 1.0.0 030216D9
+    edit "Amen Revised" had 1.0.0 1DD9E6B7, now 1.0.0 5A1F4145
+    edit "Amen down 5, Revised" had 1.0.0 A1ACDD04, now 1.0.0 7E7F0BCF
+    edit "Think, two versions" had 1.0.0 6DF3F11C, now 1.0.0 3B4C1222
+    edit "Funky chopped" had 1.0.0 31AFC69C, now 1.0.0 0AE0E57A
+    back in the candidate: 18 files, 6 of 18 as before, 18 renders made
+=== slices: exit 0
+    no slice is taken for moved                done     
+    back in the candidate: 18 files, 18 of 18 as before, 0 renders made
+=== tags: exit 0
+    a tag and a rating                         done     
+    tags: new [(1, 'added by the older build', 'user')]
+    ratings: new [(1, 2)]
+    back in the candidate: 18 files, 18 of 18 as before, 0 renders made
+=== groups: exit 0
+    a folder in the divider, with an item      done     
+    undo both                                  done     
+    back in the candidate: 18 files, 18 of 18 as before, 0 renders made
+=== scan: exit 0
+    scan: 0 analysed, 0 failed
+    back in the candidate: 18 files, 18 of 18 as before, 0 renders made
+=== scan-full: exit 0
+    scan: 5 analysed, 0 failed
+    back in the candidate: 18 files, 18 of 18 as before, 0 renders made
+
+480edb50: 9 steps, 0 unsafe

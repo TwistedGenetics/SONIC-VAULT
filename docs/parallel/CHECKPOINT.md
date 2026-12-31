@@ -3,7 +3,7 @@
 Rewritten by the lead at every meaningful checkpoint (D-56 §9). After any interruption, read this first, then act on
 "Exact next actions". History is in `SESSION-2026-12-14.md`; the model is in `ADAPTIVE-MODEL.md`.
 
-**Now (31 December 2026, noon, D-74 to D-76): four streams on `integration-work/d74-akai`, `-slices`, `-breaks`, `-processing`, all from `0b38ae2c`; list: [Review 13](review-13/REQUIREMENTS.md), brief `/home/claude/lead/D74-BRIEF.md`. The nine new screens are approved and being built. Nine real breaks lie in `/home/claude/private-breaks` (never in Git); a fifth worker marks them.** Next: join them, full Linux checks, package 14, then ask the owner about one Mac build.
+**Now (31 December 2026, evening, D-74 to D-76): the joint candidate is `0986cfb9` on `integration-work/d74-joint`, four streams in, checked in full on Linux; [package 14](review-14/README.md) goes to ChatGPT.** No worker, no GitHub Actions run. **Next:** 1. ChatGPT's seven rulings; 2. then ask the owner for ONE macOS-only run of that commit (a pushed branch of its own, `only=macos`, never repeated); 3. from him: hits in four breaks, whether they were stretched or lossy, new reference pictures yes or no. Real breaks: `/home/claude/private-breaks`, never in Git. Raw results `/home/claude/keep/d74`.
 
 **Before (D-73):** Now (31 December 2026, D-73): the four streams are finished and joined at `0b38ae2c`; [package 13](review-13/README.md) goes to ChatGPT. No worker runs, no GitHub Actions run.** Phase by [Review 12](review-12/INDEPENDENT-REVIEW.md); list: [REQUIREMENTS](review-12/REQUIREMENTS.md).**
 
