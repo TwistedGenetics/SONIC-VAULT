@@ -35,3 +35,6 @@ Recipe 1.0 has an effect `transient_shaper` with `attack_db`, `sustain_db` and `
 - **A stage this version cannot render** (another method, a value outside the range) is not switched off here either: the edit would sound, and not as it was made. The window plays the original and names it. An edit with an unknown kind of stage does not open; the message names the original.
 - **The tiny rule at the precision of a float** (SPEC-TRANSIENT-1, addendum 3): the border is where a double becomes a subnormal 32-bit float. No recorded hash changed.
 - Alternative not taken: refuse to switch off at all. The person must be able to get out of a sound that is too loud.
+
+## Review 12 (31 December 2026) and D-73
+The rule about tiny numbers at the precision of a 32-bit float, and +0, are accepted for the prerelease. The 18 hashes stay, and so does the recorded failure 48 of 672. ARM and Windows are still to be verified. Redo, lists, controls: ADR-0043, the same heading.

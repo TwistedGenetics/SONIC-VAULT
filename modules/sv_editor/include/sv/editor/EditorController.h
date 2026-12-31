@@ -38,6 +38,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -160,6 +161,12 @@ public:
     /** Review 11, decision 7: what the person must be told BEFORE this command is applied, because its own switch cannot take it back: a filter or a
         transient shaper that is on is switched off. Empty for everything else. The interface asks with it, and applies the command only after a yes. */
     std::string warningBefore (const Command&) const;
+    /** D-73 (Review 12, ruling 6): the person said yes to warningBefore (c), in the state the edit is in now. Call it before apply (c). From then on Redo, and a
+        click forward in the history, repeat exactly this step (from this recipe to that one: same edit, stage, method and settings) without asking.
+        A step that nobody said yes to, or the same switch in any other state, is asked about. Held for this open edit only, never saved. */
+    void confirmed (const Command& c);
+    /** The stage that warningBefore (c) is about ("filter"), empty when there is no warning. */
+    std::string stageWarnedOf (const Command& c) const;
     EditorView view() const;
     /** Replaces the recipe with another of the same source (a saved version opened again): one undo
         step labelled `label`. The remembered values of switched-off stages are forgotten. */
@@ -192,6 +199,10 @@ public:
 
 private:
     Applied applyCommand (const Command&);
+    /** A stage without controls that a command would switch off, and the recipes before and after that step. */
+    struct SwitchOff { std::string stage, from, to; };
+    std::vector<SwitchOff> switchesOff (const Command&) const;
+    std::set<std::pair<std::string, std::string>> confirmedOffs;     // recipe hashes: before, after
     Applied applyEdit (const std::string& label, const std::function<EditResult()>& edit);
     Applied stage (const std::string& number, bool on);
     Applied parameter (const Command&);

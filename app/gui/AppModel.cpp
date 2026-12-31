@@ -10,6 +10,7 @@
 #include "sv/audio_io/PcmReader.h"
 #include "sv/contracts/Render.h"
 #include "sv/db/Database.h"
+#include "sv/editor/NotPlayed.h"
 #include "sv/editor/EditorDocument.h"
 #include "sv/editor/RecipeStore.h"
 #include "sv/render/Render.h"
@@ -3956,10 +3957,11 @@ AppModel::EditedSound AppModel::editedSound (std::int64_t virtualId)
         }
     }
     auto recipe = store.recipe (v->recipeId);
-    if (! recipe) { e.problem = recipe.error().message; return e; }
+    const bool there = listed && enabled && libraryState != "offline" && status != "missing";
+    if (! recipe) { e.problem = recipe.error().message; e.notMade = true; e.sourceThere = there; return e; }
     e.edit = std::make_shared<const recipe::Recipe> (*recipe);
     // a recipe this renderer refuses plays nothing and is not drawn, with the renderer's own reason
-    if (const auto problems = render::checkRenderable (*recipe); ! problems.empty()) { e.problem = render::inPlainWords (problems.front(), *recipe); return e; }
+    if (const auto problems = render::checkRenderable (*recipe); ! problems.empty()) { e.problem = render::inPlainWords (problems.front(), *recipe); e.notMade = true; e.sourceThere = there; return e; }
     e.sourceAway = true;
     if (! listed) { e.problem = "its source sample is no longer in the library"; return e; }
     if (libraryState == "offline" || ! enabled) { e.problem = "its source is on " + libraryName + ", which is offline"; return e; }
@@ -4110,6 +4112,12 @@ void AppModel::auditionVirtual (std::int64_t virtualId)
         notify (onStatus);
     };
     const auto v = editedSound (virtualId);
+    if (v.notMade)         // Review 12, ruling 7: silent, with the reason and the original's name
+    {
+        playProblem = editor::notPlayed (v.name, v.problem, v.sourceName, v.sourceThere);
+        notify (onStatus);
+        return;
+    }
     if (! v.problem.empty()) { refuse (v.name, v.problem); return; }
     const double rate = engine.deviceRate();
     const std::string cacheKey = v.renderKey + "@" + std::to_string ((long long) std::llround (rate));

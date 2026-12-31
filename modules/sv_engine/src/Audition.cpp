@@ -319,7 +319,12 @@ void AuditionEngine::renderNotes (float* const* out, int numChannels, int numFra
 void AuditionEngine::process (float* const* out, int numChannels, int numFrames) noexcept
 {
     rt::RealtimeScope realtime;
-    if (numChannels != 1) { mix (out, numChannels, numFrames); return; }
+    if (numChannels != 1)
+    {
+        mix (out, numChannels, numFrames);
+        measureOutput (out, numChannels, numFrames);
+        return;
+    }
     // ADR-0039: the finished sound is folded down here, after everything that has two channels. A block larger than the engine's room goes in parts.
     for (int done = 0; done < numFrames;)
     {
@@ -329,6 +334,39 @@ void AuditionEngine::process (float* const* out, int numChannels, int numFrames)
         for (int i = 0; i < n; ++i) two[0][i] = (two[0][i] + two[1][i]) * 0.5f;
         done += n;
     }
+    measureOutput (out, 1, numFrames);
+}
+
+// D-73: reads the finished block once and stores three numbers. No lock, no allocation, no wait: one writer, plain loads and stores.
+void AuditionEngine::measureOutput (const float* const* out, int numChannels, int numFrames) noexcept
+{
+    const auto asked = clearsAsked.load (std::memory_order_acquire);
+    const bool fresh = asked != clearsDone.load (std::memory_order_relaxed);
+    constexpr float most = std::numeric_limits<float>::max();
+    std::uint32_t over = 0, bad = 0;
+    float peak = 0;
+    for (int ch = 0; ch < numChannels; ++ch)
+    {
+        const float* x = out[ch];
+        for (int i = 0; i < numFrames; ++i)
+        {
+            const float v = std::abs (x[i]);
+            const bool finite = v <= most;          // false for infinity and for what is not a number
+            bad += ! finite;
+            over += finite && v > 1.0f;
+            peak = finite && v > peak ? v : peak;
+        }
+    }
+    outOver.store ((fresh ? 0 : outOver.load (std::memory_order_relaxed)) + over, std::memory_order_relaxed);
+    outNotFinite.store ((fresh ? 0 : outNotFinite.load (std::memory_order_relaxed)) + bad, std::memory_order_relaxed);
+    outPeak.store (fresh ? peak : std::max (peak, outPeak.load (std::memory_order_relaxed)), std::memory_order_relaxed);
+    if (fresh) clearsDone.store (asked, std::memory_order_release);
+}
+
+OutputReport AuditionEngine::outputReport() const noexcept
+{
+    if (clearsDone.load (std::memory_order_acquire) != clearsAsked.load (std::memory_order_relaxed)) return {};
+    return { outOver.load (std::memory_order_relaxed), outNotFinite.load (std::memory_order_relaxed), outPeak.load (std::memory_order_relaxed) };
 }
 
 void AuditionEngine::mix (float* const* out, int numChannels, int numFrames) noexcept

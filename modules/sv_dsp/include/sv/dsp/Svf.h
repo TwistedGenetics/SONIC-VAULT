@@ -2,6 +2,7 @@
 // The filter, method tg.svf/1 (docs/research/editor/SPEC-SVF-1.md): a trapezoidal (topology-preserving) state-variable filter in
 // double precision, one or two stages, coefficients from DetMath, so the bytes are the same on every platform. Fixed parameters only: the
 // proof of stability covers nothing else. It never limits, clips or changes the level: at resonance 1 a tone can grow by 26 dB.
+// Not transparent for very quiet sound: a result or a state under 2^-100 becomes 0, also where the source holds an ordinary float there (addendum 2).
 #include <array>
 #include <vector>
 

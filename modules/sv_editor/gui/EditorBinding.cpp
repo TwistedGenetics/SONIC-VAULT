@@ -150,7 +150,13 @@ void EditorBinding::handle (const EditorWindowA::Event& e)
     if (const auto warning = controller.warningBefore (cmd); ! warning.empty())
     {
         refresh();       // the window has shown the switch as off: nothing is, until the person has said so
-        if (askFirst) askFirst (e.text, warning, [this, cmd, event = e, asked = controller.session().recipeHash()] (bool yes) { if (yes && controller.session().recipeHash() == asked) apply (cmd, event); });
+        // the yes is to what was asked: the same edit in the same state, and the same thing still to be warned of (Redo's next step can be another by then)
+        if (askFirst) askFirst (e.text.empty() ? controller.stageWarnedOf (cmd) : e.text, warning, [this, cmd, warning, event = e, asked = controller.session().recipeHash()] (bool yes)
+        {
+            if (! yes || controller.session().recipeHash() != asked || controller.warningBefore (cmd) != warning) return;
+            controller.confirmed (cmd);
+            apply (cmd, event);
+        });
         return;
     }
     apply (cmd, e);

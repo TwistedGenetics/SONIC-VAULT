@@ -838,14 +838,54 @@ Applied EditorController::applyCommand (const Command& c)
     return a;
 }
 
+std::vector<EditorController::SwitchOff> EditorController::switchesOff (const Command& c) const
+{
+    std::vector<SwitchOff> out;
+    // the step from one recipe to the next, when it is that one switch and nothing else
+    const auto look = [&] (const Recipe& from, const Recipe& to)
+    {
+        for (std::size_t i = 0; i < from.effects.size(); ++i)
+        {
+            const auto& e = from.effects[i];
+            if (e.bypass || withoutControls (e).empty() || ! refusalsOf (e, from, options).empty()) continue;
+            auto off = from;
+            off.effects[i].bypass = true;
+            if (off == to) out.push_back ({ lower (describe (e).first), recipeHash (from), recipeHash (to) });
+        }
+    };
+    if (c.name == "effect" && c.a == 0 && c.b >= 0 && (std::size_t) c.b < edit.recipe().effects.size())
+    {
+        auto to = edit.recipe();
+        to.effects[(std::size_t) c.b].bypass = true;
+        look (edit.recipe(), to);
+    }
+    const auto depth = (std::int64_t) edit.undoDepth();
+    const std::size_t steps = c.name == "redo" ? 1 : c.name == "history" && c.a > depth ? (std::size_t) (c.a - depth) : 0;
+    if (steps > 0)
+    {
+        auto from = edit.recipe();
+        for (auto& to : edit.redoRecipes (steps)) { look (from, to); from = std::move (to); }
+    }
+    return out;
+}
+
+std::string EditorController::stageWarnedOf (const Command& c) const
+{
+    for (const auto& s : switchesOff (c))
+        if (c.name == "effect" || confirmedOffs.count ({ s.from, s.to }) == 0) return s.stage;      // the switch itself is a new command, and always asked about
+    return {};
+}
+
 std::string EditorController::warningBefore (const Command& c) const
 {
-    const auto& fx = edit.recipe().effects;
-    if (c.name != "effect" || c.a != 0 || c.b < 0 || (std::size_t) c.b >= fx.size()) return {};
-    const auto& e = fx[(std::size_t) c.b];
-    if (e.bypass || withoutControls (e).empty() || ! refusalsOf (e, edit.recipe(), options).empty()) return {};
-    const auto name = lower (describe (e).first);
+    const auto name = stageWarnedOf (c);
+    if (name.empty()) return {};
     return "The " + name + " has no controls in this version, so its switch cannot switch it on again.\n\nUndo brings it back, and so does an earlier version of this edit that was saved with it. Its settings are kept.";
+}
+
+void EditorController::confirmed (const Command& c)
+{
+    for (const auto& s : switchesOff (c)) confirmedOffs.insert ({ s.from, s.to });
 }
 
 EditorView EditorController::view() const
