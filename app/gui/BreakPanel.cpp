@@ -73,7 +73,7 @@ void BreakWave::paint (juce::Graphics& g)
         for (std::size_t c = 0; c < columns.size(); ++c)
         {
             const float at = (float) c * columnStep, hi = juce::jlimit (-1.f, 1.f, columns[c].second), lo = juce::jlimit (-1.f, 1.f, columns[c].first);
-            g.setColour (at >= waveLeft && at < right ? C.waveOverview : juce::Colour (0xFF59606C));
+            g.setColour (at >= waveLeft && at < right ? C.waveOverview : C.keyWhiteBorder);
             g.fillRect (at - 0.6f, mid - hi * amp - 1, 1.2f, (hi - lo) * amp + 2);
         }
     }

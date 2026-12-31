@@ -2,6 +2,7 @@
 // The controls of the Break view and the Break Out screen (D-74, approved drawings D-75, docs/design/d73-break-workflow/look.css): sizes,
 // buttons, choices and text fields that take the keyboard and say what they are to a screen reader. Message thread only.
 #include "EditorGui.h"
+#include "Theme.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <functional>
 #include <string>
@@ -24,9 +25,9 @@ constexpr int topHeight = 64, topControl = 42;
 constexpr float topText = 17, tagText = 16;
 
 struct Tones { juce::Colour bg, border, ink; };
-inline Tones warn() { return { juce::Colour (0xFF3B2A1A), juce::Colour (0xFF7A5626), juce::Colour (0xFFFFE0B0) }; }
-inline Tones safe() { return { juce::Colour (0xFF1E3532), juce::Colour (0xFF2E6B63), juce::Colour (0xFFCFF5EE) }; }
-inline Tones danger() { return { juce::Colour (0xFF3B2422), juce::Colour (0xFF8A4A40), juce::Colour (0xFFFFD3CB) }; }
+inline Tones warn() { return { theme().colour (C::warnBg), theme().colour (C::warnBorder), theme().colour (C::warnInk) }; }
+inline Tones safe() { return { theme().colour (C::safeBg), theme().colour (C::safeBorder), theme().colour (C::safeInk) }; }
+inline Tones danger() { return { theme().colour (C::dangerBg), theme().colour (C::dangerBorder), theme().colour (C::dangerInk) }; }
 
 inline juce::String u (const std::string& s) { return juce::String::fromUTF8 (s.c_str()); }
 

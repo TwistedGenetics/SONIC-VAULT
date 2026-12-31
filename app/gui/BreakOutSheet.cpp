@@ -249,7 +249,7 @@ void BreakOutSheet::resized()
 void BreakOutSheet::paint (juce::Graphics& g)
 {
     const auto& C = EdTheme::colours();
-    g.fillAll (juce::Colour (0xFF101216));
+    g.fillAll (theme().colour (sv::gui::C::base).overlaidWith (theme().colour (sv::gui::C::scrim)));
     const auto all = sheet.toFloat();
     g.setColour (C.panel);
     g.fillRoundedRectangle (all, 12);
