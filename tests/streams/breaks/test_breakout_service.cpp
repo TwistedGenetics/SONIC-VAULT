@@ -252,6 +252,7 @@ TEST_CASE ("break out in the app: an existing folder, a library, a bad place and
     CHECK (r->report.state == ex::JobState::failed);
     CHECK (r->report.destinationError.code == ex::errc::destinationExists);
     CHECK (br::resultOf (r).lead == "Nothing was written.");
+    CHECK (br::resultOf (r).text == "A folder with this name was made in the meantime. It is not changed. Choose another name.");
     CHECK (svtest::exp::listNames (s.out / "Later").empty());
     fs::remove (s.out / "Later");
     CHECK (hashTree (s.out) == mine);

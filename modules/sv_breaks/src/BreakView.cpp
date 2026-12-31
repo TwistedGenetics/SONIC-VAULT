@@ -208,12 +208,13 @@ std::string BreakView::timingText() const
 std::string BreakView::soundNote() const
 {
     const auto& r = edit.recipe();
-    std::string s;
-    if (const bool in = r.envelope.fadeIn.frames > 0, out = r.envelope.fadeOut.frames > 0; in || out) s = in && out ? "Every slice has the fades." : in ? "Every slice has the fade-in." : "Every slice has the fade-out.";
-    if (r.loop.enabled) s += std::string (s.empty() ? "" : " ") + (r.loop.crossfadeFrames.value_or (0) > 0 ? "The loop and its crossfade are not written." : "The loop is not written.");
+    const bool in = r.envelope.fadeIn.frames > 0, out = r.envelope.fadeOut.frames > 0;
     // these stages remember what came before; a slice has nothing before it
     const auto remembers = [] (const recipe::Effect& e) { const auto* w = std::get_if<recipe::StereoWidthParams> (&e.params); return ! e.bypass && (w == nullptr || w->bassMonoHz.has_value()); };
-    if (std::any_of (r.effects.begin(), r.effects.end(), remembers)) s += std::string (s.empty() ? "" : " ") + "Effects start anew in every slice.";
+    const bool effects = std::any_of (r.effects.begin(), r.effects.end(), remembers);
+    std::string s = effects ? (in || out ? "Fades and effects start anew in every slice." : "Effects start anew in every slice.")
+                    : in && out ? "Every slice has the fades." : in ? "Every slice has the fade-in." : out ? "Every slice has the fade-out." : "";
+    if (r.loop.enabled) s += s.empty() ? "The loop is not written." : " The loop is not written.";      // nor its crossfade
     return s;
 }
 

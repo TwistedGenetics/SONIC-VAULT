@@ -8,6 +8,7 @@
 #include "sv/core/Hash.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
+#include "sv/dsp/Svf.h"
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -519,6 +520,11 @@ void BreakSelfTest::Impl::refusals (const std::string& size)
     {
         const auto r = session().recipe().region;
         check (session().setLoop (r.startFrame, r.endFrame).ok() && session().setFadeIn (300, recipe::Curve::linear).ok() && session().setFadeOut (2000, recipe::Curve::linear).ok(), "(a loop and fades)");
+        recipe::Effect e;
+        e.id = newUuid();
+        e.algorithm = dsp::svfMethod;
+        e.params = recipe::FilterParams { recipe::FilterShape::lowpass, 8000, 0, 12 };
+        check (session().addEffect (std::move (e)).ok(), "(and a filter)");
     });
     pause (250);
     press (Part::breakOut);
@@ -527,7 +533,7 @@ void BreakSelfTest::Impl::refusals (const std::string& size)
     {
         sheet()->setFolder (places / size);
         const auto t = sheet()->question().soundText();
-        check (t.find ("Every slice has the fades") != std::string::npos && t.find ("The loop is not written") != std::string::npos, "a loop and fades: the screen says: " + t);
+        check (t.find ("Fades and effects start anew in every slice") != std::string::npos && t.find ("The loop is not written") != std::string::npos, "a loop and fades: the screen says: " + t);
     });
     picture (size + "-13-loop-and-fades");
     on ([&] { sheet()->setFolder (out / "library" / "Breaks"); });      // the longest message above it
@@ -616,7 +622,7 @@ void BreakSelfTest::Impl::races (const std::string& size)
     (void) until ([&] { return ! sheet()->isWriting(); }, "the end of the writing", 60000);
     on ([&]
     {
-        check (sheet()->result().lead == "Nothing was written." && onlyMine (here / "During"), "the folder came while it was writing: " + sheet()->result().lead + " " + sheet()->result().text);
+        check (sheet()->result().lead == "Nothing was written." && sheet()->result().text.find ("in the meantime") != std::string::npos && onlyMine (here / "During"), "the folder came while it was writing: " + sheet()->result().lead + " " + sheet()->result().text);
         check (sheet()->question().primaryText() == "Use \u201CDuring 2\u201D", "the button offers the free name: " + sheet()->question().primaryText());
         std::size_t n = 0;
         for (const auto& e : fs::directory_iterator (here)) { juce::ignoreUnused (e); ++n; }
@@ -646,7 +652,7 @@ void BreakSelfTest::Impl::races (const std::string& size)
     {
         check (one->isFinished() != two->isFinished(), "one of them has written it: " + one->result().lead + " | " + two->result().lead);
         auto* late = one->isFinished() ? two : one;
-        check (late->result().lead == "Nothing was written." && late->question().primaryText().rfind ("Use ", 0) == 0, "the other one says: " + late->result().lead + " " + late->result().text);
+        check (late->result().lead == "Nothing was written." && late->result().text.find ("in the meantime") != std::string::npos && late->question().primaryText().rfind ("Use ", 0) == 0, "the other one says: " + late->result().lead + " " + late->result().text);
         const auto kit = tree (here / "Together");
         check (kit.size() == (one->isFinished() ? 19u : 11u) && kit.count ("Together.sfz") == 1 && kit.count ("sonic-vault-manifest.json") == 1, "the folder is whole, " + std::to_string (kit.size()) + " files of one break only");
         std::size_t n = 0;

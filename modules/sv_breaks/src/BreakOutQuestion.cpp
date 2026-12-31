@@ -205,9 +205,11 @@ BreakOutQuestion::Action BreakOutQuestion::key (Part p, Key k)
 
 BreakOutResult resultOf (const Result<exp::ExportOutcome>& r)
 {
-    if (! r) return { false, false, "Nothing was written.", r.error().message };
+    static const std::string meanwhile = "A folder with this name was made in the meantime. It is not changed. Choose another name.";      // never replaced here, so the export service's words do not fit
+    if (! r) return { false, false, "Nothing was written.", r.error().code == exp::errc::destinationExists ? meanwhile : r.error().message };
     const auto& rep = r->report;
     if (rep.state == exp::JobState::cancelled) return { false, true, "Stopped.", "Nothing was written." };
+    if (rep.state != exp::JobState::completed && rep.leftover.empty() && rep.destinationError.code == exp::errc::destinationExists) return { false, false, "Nothing was written.", meanwhile };
     if (rep.state != exp::JobState::completed)
         return { false, false, rep.leftover.empty() ? "Nothing was written." : "It was not finished.",
                  rep.destinationError.message + (rep.leftover.empty() ? "" : " This folder could not be removed: " + pathToUtf8 (rep.leftover)) };
