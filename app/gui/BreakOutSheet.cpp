@@ -57,6 +57,7 @@ void BreakOutSheet::setFolder (const std::filesystem::path& p)
 
 void BreakOutSheet::chooseFolder()
 {
+    name.grabKeyboardFocus();                                   // the system gives the keyboard back to what had it before its window, and may do so after the answer below
     askFolder ([safe = juce::Component::SafePointer<BreakOutSheet> (this)] (std::filesystem::path p)
     {
         if (safe == nullptr) return;

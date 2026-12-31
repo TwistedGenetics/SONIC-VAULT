@@ -581,6 +581,7 @@ void BreakSelfTest::Impl::folderWindow (const std::string& size)
         check (fs::is_empty (wanted), "nothing is written yet");
     });
     (void) until ([&] { return sheet() != nullptr && sheet()->nameField().hasKeyboardFocus (true); }, "the keyboard in the name, once the folder window has gone", 5000);
+    on ([&] { auto* f = juce::Component::getCurrentlyFocusedComponent(); check (f == &sheet()->nameField(), "the keyboard is in the name; it is on: " + (f == nullptr ? std::string ("nothing") : f->getTitle().toStdString())); });
     // the chosen place is gone when Write is pressed
     on ([&] { fs::remove (wanted); });
     pressSheet ("Write 19 files");
