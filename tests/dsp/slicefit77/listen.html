@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en-GB">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Blind listening test</title>
+<style>
+*{box-sizing:border-box}
+body{font:22px/1.5 Arial,Helvetica,sans-serif;color:#111;background:#fff;max-width:960px;margin:0 auto;padding:24px}
+h1{font-size:34px;margin:0 0 8px}h2{font-size:30px;margin:0 0 12px}
+button,select,input,textarea{font:inherit;color:#111;background:#fff;border:2px solid #111;border-radius:8px;padding:10px 18px;min-height:52px}
+button{cursor:pointer;font-weight:bold}button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:4px solid #0a58ca;outline-offset:2px}
+button[aria-pressed=true]{background:#ffd54a;border-width:4px;padding:8px 16px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:14px 0}
+.play button{flex:1 1 150px;font-size:26px;min-height:72px}
+fieldset{border:2px solid #111;border-radius:8px;margin:16px 0;padding:8px 16px 14px}legend{font-weight:bold;padding:0 8px}
+fieldset .row{margin:6px 0}fieldset button{flex:1 1 130px;font-size:20px;padding:8px}
+fieldset button[aria-pressed=true]{padding:6px}
+textarea{width:100%;height:440px;font:20px/1.4 "Courier New",monospace}input{width:100%}
+[hidden]{display:none!important}.note{border-left:8px solid #ffd54a;padding:4px 16px;margin:16px 0}
+</style>
+<h1>Blind listening test</h1>
+
+<section id="start">
+<p>You will hear 12 short drum loops, each slowed down in three ways: <b>A</b>, <b>B</b> and <b>C</b>. The order is random. It takes about 15 to 20 minutes. You can stop and carry on later in the same browser.</p>
+<p>All the loops are made-up drums. They are mono, and matched in loudness.</p>
+<div class="note"><b>Start with your volume low</b>, press the test button, then turn it up to a comfortable level and leave it there. Headphones are best.</div>
+<div class="row"><button id="level">Play a loop to set the volume</button><button id="quiet">Stop</button></div>
+<p><label for="gear">What are you listening on?</label><br><input id="gear" placeholder="for example: headphones, or studio monitors"></p>
+<p><b>For each of A, B and C:</b> how much do clicks, holes, or a swell before the hits disturb you? Then pick the one you would use. There are no right answers. If you hear no difference, choose "No difference".</p>
+<div class="row"><button id="go">Start</button></div>
+</section>
+
+<section id="trial" hidden>
+<h2 id="title" tabindex="-1"></h2>
+<div class="row play" id="play"></div>
+<div class="row"><button id="stop">Stop</button><span>A, B and C switch at the same point in the loop. Keys: O, A, B, C, and S to stop.</span></div>
+<div id="marks"></div>
+<fieldset><legend>Which one would you use?</legend><div class="row" id="best"></div></fieldset>
+<p><label for="remark">Anything you noticed (optional)</label><br><input id="remark"></p>
+<div class="row"><button id="back">Back</button><button id="next">Next</button><span id="missing" role="status"></span></div>
+</section>
+
+<section id="end" hidden>
+<h2 tabindex="-1">Done. Thank you.</h2>
+<p id="left"></p>
+<p>Press Copy, then paste the text into the chat. If Copy does not work, click in the box, select all and copy.</p>
+<div class="row"><button id="copy">Copy my answers</button><span id="copied" role="status"></span><button id="again">Back to the loops</button></div>
+<textarea id="text" readonly aria-label="Your answers"></textarea>
+</section>
+
+<script>
+const SET='/*SET*/',RATE=/*RATE*/0,DATA=[
+/*DATA*/
+];
+const $=id=>document.getElementById(id),N=DATA.length,NAMES=['Original','A','B','C'],SCALE=['0 nothing','1 just heard','2 clear','3 disturbing','4 unusable'];
+const STORE='sv-blind-'+SET;
+let answers={gear:'',at:0,t:Array.from({length:N},()=>({m:[null,null,null],best:null,note:''}))};
+try{const s=JSON.parse(localStorage.getItem(STORE));if(s&&s.t&&s.t.length===N)answers=s}catch(e){}
+const keep=()=>{try{localStorage.setItem(STORE,JSON.stringify(answers))}catch(e){}};
+let ctx=null,now=null;const ready={};
+function buffer(t,k){
+  if(!ready[t+'-'+k]){const s=atob(DATA[t][k]),n=s.length/2,b=ctx.createBuffer(1,n,RATE),d=b.getChannelData(0);
+    for(let i=0;i<n;i++){let v=s.charCodeAt(2*i)|s.charCodeAt(2*i+1)<<8;if(v>32767)v-=65536;d[i]=v/32768}ready[t+'-'+k]=b}
+  return ready[t+'-'+k]}
+function stop(){if(now){const {src,gain}=now;gain.gain.setTargetAtTime(0,ctx.currentTime,.004);src.stop(ctx.currentTime+.04);now=null}lit(null)}
+function lit(k){document.querySelectorAll('#play button').forEach((b,i)=>b.setAttribute('aria-pressed',i===k))}
+function play(t,k){
+  ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume();
+  const b=buffer(t,k);let from=0;
+  if(now&&now.t===t&&k>0&&now.k>0)from=(now.from+ctx.currentTime-now.at)%b.duration;     // A, B and C have the same length
+  if(now)stop();
+  const src=ctx.createBufferSource(),gain=ctx.createGain(),at=ctx.currentTime+.045;
+  src.buffer=b;src.loop=true;src.connect(gain).connect(ctx.destination);
+  gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(1,at+(from?.008:.001));
+  if(from)from=(from+.045)%b.duration;src.start(at,from);now={src,gain,t,k,at,from};lit(k)}
+function choice(parent,list,get,set){list.forEach((label,i)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-pressed',get()===i);
+  b.onclick=()=>{set(i);[...parent.children].forEach((c,j)=>c.setAttribute('aria-pressed',i===j));keep();$('missing').textContent=''};parent.append(b)})}
+const whole=a=>a.m.every(v=>v!==null)&&a.best!==null;
+function only(id){['start','trial','end'].forEach(s=>$(s).hidden=s!==id);scrollTo(0,0)}
+function show(){
+  stop();const n=answers.at,a=answers.t[n];only('trial');$('title').textContent='Loop '+(n+1)+' of '+N;$('missing').textContent='';
+  $('play').replaceChildren(...NAMES.map((name,k)=>{const b=document.createElement('button');b.type='button';b.textContent='Play '+(k?name:'original');b.setAttribute('aria-pressed','false');b.onclick=()=>play(n,k);return b}));
+  $('marks').replaceChildren(...[0,1,2].map(k=>{const f=document.createElement('fieldset'),l=document.createElement('legend'),r=document.createElement('div');l.textContent=NAMES[k+1]+': how disturbing?';r.className='row';f.append(l,r);choice(r,SCALE,()=>a.m[k],v=>a.m[k]=v);return f}));
+  $('best').replaceChildren();choice($('best'),['A','B','C','No difference'],()=>a.best,v=>a.best=v);
+  $('remark').value=a.note;$('back').hidden=n===0;$('next').textContent=n===N-1?'Finish':'Next';$('title').focus()}
+function finish(){
+  stop();only('end');const open=answers.t.map((a,i)=>whole(a)?0:i+1).filter(Boolean);
+  $('left').textContent=open.length?'Not complete yet: loop '+open.join(', ')+'. You can still go back.':'All '+N+' loops are answered.';
+  const clean=s=>s.replace(/[\r\n|]+/g,' ').trim();
+  $('text').value=['SONIC-VAULT blind listening, set '+SET,'heard on: '+(clean(answers.gear)||'not said'),...answers.t.map((a,i)=>(i+1)+': '+a.m.map((v,k)=>'ABC'[k]+' '+(v===null?'-':v)).join('  ')+'  best '+(a.best===null?'-':['A','B','C','none'][a.best])+(clean(a.note)?' | '+clean(a.note):''))].join('\n');
+  $('copied').textContent='';document.querySelector('#end h2').focus()}
+$('gear').value=answers.gear;$('gear').oninput=e=>{answers.gear=e.target.value;keep()};
+$('level').onclick=()=>play(0,0);$('quiet').onclick=$('stop').onclick=stop;$('go').onclick=show;
+$('remark').oninput=e=>{answers.t[answers.at].note=e.target.value;keep()};
+$('back').onclick=()=>{answers.at--;keep();show()};
+$('next').onclick=e=>{const a=answers.t[answers.at];if(!whole(a)&&!$('missing').textContent){$('missing').textContent='Something is not marked yet. Press again to go on anyway.';return}
+  if(answers.at===N-1)finish();else{answers.at++;keep();show()}};
+$('again').onclick=()=>{const i=answers.t.findIndex(a=>!whole(a));answers.at=i<0?0:i;show()};
+$('copy').onclick=async()=>{const t=$('text');try{await navigator.clipboard.writeText(t.value);$('copied').textContent='Copied.'}catch(e){t.focus();t.select();$('copied').textContent=document.execCommand('copy')?'Copied.':'Please copy it by hand.'}};
+document.addEventListener('keydown',e=>{if($('trial').hidden||e.target.matches('input,textarea')||e.ctrlKey||e.metaKey||e.altKey)return;const k='oabc'.indexOf(e.key.toLowerCase());if(k>=0)play(answers.at,k);if(e.key.toLowerCase()==='s')stop()});
+</script>
+</html>

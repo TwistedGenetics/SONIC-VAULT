@@ -1,0 +1,20 @@
+dense x1.01, run-up as it is: G4 99.6 %, worst 0.14; run-up shortest 4.99, median 4.99 ms; under 5 ms in 0 %
+dense x1.01, run-up never longer than the gap: G4 100.0 %, worst 0.00; run-up shortest 0.46, median 1.06 ms; under 5 ms in 100 %
+dense x1.02, run-up as it is: G4 100.0 %, worst 0.07; run-up shortest 4.99, median 4.99 ms; under 5 ms in 0 %
+dense x1.02, run-up never longer than the gap: G4 100.0 %, worst 0.00; run-up shortest 0.94, median 2.12 ms; under 5 ms in 98 %
+dense x1.05, run-up as it is: G4 100.0 %, worst 0.01; run-up shortest 4.99, median 4.99 ms; under 5 ms in 0 %
+dense x1.05, run-up never longer than the gap: G4 100.0 %, worst 0.00; run-up shortest 2.33, median 4.99 ms; under 5 ms in 40 %
+dense x1.1, run-up as it is: G4 100.0 %, worst 0.00; run-up shortest 4.99, median 4.99 ms; under 5 ms in 0 %
+dense x1.1, run-up never longer than the gap: G4 100.0 %, worst 0.00; run-up shortest 4.67, median 4.99 ms; under 5 ms in 2 %
+dense x1.25, run-up as it is: G4 100.0 %, worst 0.00; run-up shortest 4.99, median 4.99 ms; under 5 ms in 0 %
+dense x1.25, run-up never longer than the gap: G4 100.0 %, worst 0.00; run-up shortest 4.99, median 4.99 ms; under 5 ms in 0 %
+separated x1.01, run-up as it is: G4 100.0 %, worst 0.00; run-up shortest 4.99, median 4.99 ms; under 5 ms in 0 %
+separated x1.01, run-up never longer than the gap: G4 100.0 %, worst 0.00; run-up shortest 0.45, median 2.00 ms; under 5 ms in 99 %
+separated x1.02, run-up as it is: G4 100.0 %, worst 0.00; run-up shortest 4.99, median 4.99 ms; under 5 ms in 0 %
+separated x1.02, run-up never longer than the gap: G4 100.0 %, worst 0.00; run-up shortest 0.93, median 3.99 ms; under 5 ms in 80 %
+separated x1.05, run-up as it is: G4 100.0 %, worst 0.00; run-up shortest 4.99, median 4.99 ms; under 5 ms in 0 %
+separated x1.05, run-up never longer than the gap: G4 100.0 %, worst 0.00; run-up shortest 2.31, median 4.99 ms; under 5 ms in 7 %
+separated x1.1, run-up as it is: G4 100.0 %, worst 0.00; run-up shortest 4.99, median 4.99 ms; under 5 ms in 0 %
+separated x1.1, run-up never longer than the gap: G4 100.0 %, worst 0.00; run-up shortest 4.65, median 4.99 ms; under 5 ms in 1 %
+separated x1.25, run-up as it is: G4 100.0 %, worst 0.00; run-up shortest 4.99, median 4.99 ms; under 5 ms in 0 %
+separated x1.25, run-up never longer than the gap: G4 100.0 %, worst 0.00; run-up shortest 4.99, median 4.99 ms; under 5 ms in 0 %
