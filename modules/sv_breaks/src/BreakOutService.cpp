@@ -6,6 +6,16 @@
 
 namespace sv::breaks {
 
+std::string breakSliceName (const std::string& breakName, std::int64_t index)
+{
+    static const auto rules = [] { auto r = exp::settingsForProfile ("generic-folder", {}); return r ? r->rules : exp::ExportSettings {}.rules; }();
+    const auto whole = virt::defaultSliceName (breakName, index);
+    const std::string wav = ".wav";
+    if (exp::componentFits (whole + wav, rules)) return whole;
+    const auto cut = exp::fitComponent (breakName, virt::defaultSliceName ("", index), wav, rules);
+    return cut.substr (0, cut.size() - wav.size());
+}
+
 bool isPlainCut (const recipe::Recipe& r)
 {
     auto plain = recipe::makeNeutral ({ r.source.sampleUuid, r.source.audioHash, r.source.sampleRate, r.source.channels, r.source.frames }, r.engine.renderVersion);
@@ -41,6 +51,9 @@ Result<PreparedBreakOut> prepareBreakOut (const exp::ExportService& service, con
     spec.tempo = q.tempo;
     spec.region = { first.region.startFrame, q.slices.back().region.endFrame, first.source.frames, (int) first.source.sampleRate };
     if (auto ok = checkRegion (spec.region); ! ok) return ok.error();
+    // Normalising is for a whole sound: slice by slice every quiet hit would become as loud as the loudest
+    if (std::any_of (q.slices.begin(), q.slices.end(), [] (const auto& r) { return r.level.normalise.mode != recipe::NormaliseMode::none; }))
+        return Error { errc::sliceNotAsSource, "The break is normalised. Each slice would be made as loud as the others. Switch Normalise off first." };
     if (q.tempo.origin == TempoOrigin::source)
     {
         const auto own = tempoFromBars (spec.region, q.tempo.bars);
@@ -55,7 +68,7 @@ Result<PreparedBreakOut> prepareBreakOut (const exp::ExportService& service, con
     for (std::size_t i = 0; i < q.slices.size(); ++i)
     {
         const contracts::ItemRef ref { contracts::ItemRef::Kind::virtualSample, -1 - (std::int64_t) i };
-        items[ref.id] = { q.sampleId, virt::defaultSliceName (q.breakName, (std::int64_t) i), std::make_shared<const recipe::Recipe> (q.slices[i]) };
+        items[ref.id] = { q.sampleId, breakSliceName (q.breakName, (std::int64_t) i), std::make_shared<const recipe::Recipe> (q.slices[i]) };
         spec.slices.push_back ({ ref, SourceFrame { q.slices[i].region.startFrame } });
     }
     PreparedBreakOut out;

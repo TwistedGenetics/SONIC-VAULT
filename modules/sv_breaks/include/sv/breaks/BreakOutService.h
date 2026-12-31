@@ -29,6 +29,9 @@ struct PreparedBreakOut
     std::size_t files() const { return plan.notes.size() + 3; }
 };
 
+/** "<break> S01": the slice's name. A name so long that the file system would cut the number off is shortened before the number. */
+std::string breakSliceName (const std::string& breakName, std::int64_t index);
+
 /** Only the region differs from a recipe that changes nothing. */
 bool isPlainCut (const recipe::Recipe&);
 

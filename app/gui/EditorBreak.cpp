@@ -58,7 +58,7 @@ void EditorHost::showBreak()
         q.slices = s.sliceRecipes();
         const auto sound = breaks::breakOutSound (model.database(), q.sampleId, q.slices);
         if (! sound) { why = sound.error().message; return nullptr; }
-        breaks::BreakOutQuestion::Facts f { v.name(), q.tempo, q.slices.size(), q.baseNote, v.timingText(), sound->sampleRate, sound->bitDepth, sound->channels, sound->isFloat, sound->plain };
+        breaks::BreakOutQuestion::Facts f { v.name(), q.tempo, q.slices.size(), q.baseNote, v.timingText(), sound->sampleRate, sound->bitDepth, sound->channels, sound->isFloat, sound->plain, v.soundNote() };
         std::vector<std::filesystem::path> roots;
         for (const auto& l : library::listLibraries (model.database(), false)) roots.push_back (l.root);
         return std::make_unique<BreakOutSheet> (*breakExports, std::move (f), std::move (q), std::move (roots));

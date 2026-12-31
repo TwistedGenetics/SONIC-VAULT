@@ -395,8 +395,8 @@ TEST_CASE ("break out in the app: every kind of edit is in the slices, or refuse
         { "loop", [] (S& e) { return e.setLoop (e.recipe().region.startFrame + 20000, e.recipe().region.endFrame - 20000); }, "", "loop is not written", 0 },
         { "fades", [] (S& e) { auto r = e.setFadeIn (400, rc::Curve::linear); return r.ok() ? e.setFadeOut (400, rc::Curve::linear) : r; }, "", "Every slice has the fades", 2 },
         { "fade-out", [] (S& e) { return e.setFadeOut (4000, rc::Curve::linear); }, "", "Every slice has the fade-out", 2 },
-        { "filter", [] (S& e) { return e.addEffect (effect (sv::dsp::svfMethod, rc::FilterParams { rc::FilterShape::lowpass, 400, 0.2, 12 })); }, "", "", 2 },
-        { "transient shaper", [] (S& e) { return e.addEffect (effect (sv::dsp::transientMethod, rc::TransientParams { 6, -6, 0.5 })); }, "", "", 2 },
+        { "filter", [] (S& e) { return e.addEffect (effect (sv::dsp::svfMethod, rc::FilterParams { rc::FilterShape::lowpass, 400, 0.2, 12 })); }, "", "Effects start anew in every slice", 2 },
+        { "transient shaper", [] (S& e) { return e.addEffect (effect (sv::dsp::transientMethod, rc::TransientParams { 6, -6, 0.5 })); }, "", "Effects start anew in every slice", 2 },
         { "an effect this version cannot render", [] (S& e) { return e.addEffect (effect ("tg.softclip/1", rc::SoftClipParams { -1, 0, 1 })); }, "cannot" },
     };
     Setup s;

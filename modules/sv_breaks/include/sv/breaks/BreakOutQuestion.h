@@ -25,6 +25,7 @@ public:
         int sampleRate = 44100, bitDepth = 16, channels = 2;    // of the files that are written
         bool isFloat = false;
         bool likeSource = true;                                 // plain cuts in the source's own word length
+        std::string soundNote {};                               // BreakView::soundNote
     };
     BreakOutQuestion (Facts, Look);
 

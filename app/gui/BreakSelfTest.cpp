@@ -572,9 +572,9 @@ void BreakSelfTest::Impl::folderWindow (const std::string& size)
     on ([&]
     {
         check (sheet() != nullptr && sheet()->question().folder() == wanted && sheet()->question().state() == breaks::BreakOutQuestion::State::ready, "the folder chosen there is the place: " + (sheet() != nullptr ? sheet()->question().folderText() : std::string()));
-        check (sheet() != nullptr && sheet()->nameField().hasKeyboardFocus (true), "the keyboard is in the name");
         check (fs::is_empty (wanted), "nothing is written yet");
     });
+    (void) until ([&] { return sheet() != nullptr && sheet()->nameField().hasKeyboardFocus (true); }, "the keyboard in the name, once the folder window has gone", 5000);
     // the chosen place is gone when Write is pressed
     on ([&] { fs::remove (wanted); });
     pressSheet ("Write 19 files");

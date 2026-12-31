@@ -205,6 +205,7 @@ std::size_t BreakPanel::stamp() const
 
 void BreakPanel::timerCallback()
 {
+    if (shown != stamp()) message.clear();                      // it was about the edit as it was
     if (shown != stamp() || laidOutFor != seenHeight()) update();                             // Undo by its shortcut, or from the main window
     if (const bool now = playing && playing(); now != playingShown) { playingShown = now; play.setText (now ? "\u25A0 Stop" : "\u25B6 Play original", now ? "Stop" : "Play original"); }
 }

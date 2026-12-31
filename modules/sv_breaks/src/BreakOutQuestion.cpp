@@ -145,7 +145,7 @@ std::string BreakOutQuestion::soundText() const
     std::snprintf (khz, sizeof khz, "%g kHz", facts.sampleRate / 1000.0);
     return std::string ("WAV, ") + khz + ", " + std::to_string (facts.bitDepth) + "-bit" + (facts.isFloat ? " float" : "")
            + (facts.channels == 1 ? " mono" : facts.channels == 2 ? " stereo" : ", " + std::to_string (facts.channels) + " channels")
-           + (facts.likeSource ? ", like the source" : ", with your edits");
+           + (facts.likeSource ? ", like the source" : ", with your edits") + (facts.soundNote.empty() ? "" : ". " + facts.soundNote);
 }
 
 std::string BreakOutQuestion::tempoText() const { return "The break\u2019s own: " + bpmText (facts.tempo.bpm) + " BPM. The target tempo is not used here."; }
@@ -154,7 +154,7 @@ std::vector<BreakOutQuestion::Line> BreakOutQuestion::lines() const
 {
     const auto root = output.empty() ? std::string ("\u2013") : output;
     const int last = facts.baseNote + (int) facts.slices - 1;
-    const auto wav = [&] (std::size_t i) { return exp::fitComponent (exp::sanitiseComponent (virt::defaultSliceName (facts.breakName, (std::int64_t) i), folderSettings().rules).text, "", ".wav", folderSettings().rules); };
+    const auto wav = [&] (std::size_t i) { return exp::fitComponent (exp::sanitiseComponent (breakSliceName (facts.breakName, (std::int64_t) i), folderSettings().rules).text, "", ".wav", folderSettings().rules); };
     const auto count = std::to_string (facts.slices);
     return { { root, "folder" },
              { facts.slices == 1 ? wav (0) : wav (0) + " to " + wav (facts.slices - 1), count + (facts.slices == 1 ? " slice" : " slices"),

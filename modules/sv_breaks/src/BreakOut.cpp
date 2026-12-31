@@ -23,7 +23,32 @@ std::string notAsSource (const exp::ItemInfo& info, const recipe::Recipe* r, con
     return "";
 }
 
-/** Sorted by name (as a file list or a drop sorts them) the files are in slice order. */
+/** Where digits count as numbers, as in Finder: "Hit 2" before "Hit 10". Lower case given. */
+bool numbersBefore (const std::string& a, const std::string& b)
+{
+    const auto digit = [] (char c) { return c >= '0' && c <= '9'; };
+    const auto number = [&] (const std::string& s, std::size_t& at)
+    {
+        while (at < s.size() && s[at] == '0') ++at;
+        const auto from = at;
+        while (at < s.size() && digit (s[at])) ++at;
+        return s.substr (from, at - from);
+    };
+    std::size_t i = 0, j = 0;
+    while (i < a.size() && j < b.size())
+    {
+        if (digit (a[i]) && digit (b[j]))
+        {
+            const auto x = number (a, i), y = number (b, j);
+            if (x != y) return x.size() != y.size() ? x.size() < y.size() : x < y;
+        }
+        else if (a[i] != b[j]) return (unsigned char) a[i] < (unsigned char) b[j];
+        else { ++i; ++j; }
+    }
+    return i == a.size() && j < b.size();
+}
+
+/** Sorted by name (as a file list or a drop sorts them) the files are in slice order, as text and with digits as numbers. */
 bool inSliceOrder (const exp::KitPlan& kp)
 {
     std::string before;
@@ -31,7 +56,7 @@ bool inSliceOrder (const exp::KitPlan& kp)
     {
         auto name = kp.plan.items[use[0]].relativePath;
         for (auto& c : name) if (c >= 'A' && c <= 'Z') c = (char) (c - 'A' + 'a');
-        if (! before.empty() && name <= before) return false;
+        if (! before.empty() && (name <= before || ! numbersBefore (before, name))) return false;
         before = std::move (name);
     }
     return true;
