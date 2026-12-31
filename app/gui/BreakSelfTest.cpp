@@ -470,6 +470,9 @@ void BreakSelfTest::Impl::breakOut (const std::string& size)
     on ([&] { sheet()->focusFirst(); });
     key (juce::KeyPress (juce::KeyPress::escapeKey));
     (void) until ([&] { return sheet() == nullptr; }, "Escape to close the screen");
+    press (Part::breakOut);
+    if (! until ([&] { return sheet() != nullptr; }, "the Break Out screen after a refused place")) return;
+    on ([&] { check (sheet()->question().folder() == chosen, "the refused place is not offered again, the last good one is"); panel()->closeSheet(); });
     // Undo at the top while the question is open: the question goes first, then the slices
     press (Part::breakOut);
     if (! until ([&] { return sheet() != nullptr; }, "the Break Out screen, fourth")) return;

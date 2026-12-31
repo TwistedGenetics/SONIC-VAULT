@@ -49,8 +49,8 @@ BreakOutSheet::~BreakOutSheet()
 
 void BreakOutSheet::setFolder (const std::filesystem::path& p)
 {
-    lastFolder = p;
     state.setFolder (p);
+    if (state.state() != Q::State::insideLibrary && state.state() != Q::State::folderMissing) lastFolder = p;      // a refused place is not offered again
     if (page == Page::failed) page = Page::asking;
     update();
 }
