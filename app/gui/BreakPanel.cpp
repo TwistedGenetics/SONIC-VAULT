@@ -205,7 +205,7 @@ std::size_t BreakPanel::stamp() const
 
 void BreakPanel::timerCallback()
 {
-    if (shown != stamp()) update();                             // Undo by its shortcut, or from the main window
+    if (shown != stamp() || laidOutFor != seenHeight()) update();                             // Undo by its shortcut, or from the main window
     if (const bool now = playing && playing(); now != playingShown) { playingShown = now; play.setText (now ? "\u25A0 Stop" : "\u25B6 Play original", now ? "Stop" : "Play original"); }
 }
 
@@ -357,9 +357,26 @@ bool BreakPanel::keyPressed (const juce::KeyPress& k)
 }
 
 // ---- layout and drawing
+std::function<int()> BreakPanel::displayHeight = []
+{
+    const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+    return d != nullptr ? d->userBounds.toNearestInt().getHeight() : 0;
+};
+
+int BreakPanel::seenHeight() const
+{
+    const auto* top = getTopLevelComponent();
+    const int display = displayHeight();
+    if (display <= 0 || top == nullptr || top->getPeer() == nullptr) return getHeight();
+    constexpr int titleBar = 32, least = 620;                    // the system's, as EditorHost::scaleFor; and what the Break Out screen needs
+    const float k = juce::Desktop::getInstance().getGlobalScaleFactor() / top->getDesktopScaleFactor();      // the app's units to this window's
+    const int room = (int) ((float) display * k) - titleBar - top->getLocalPoint (this, juce::Point<int>()).y;
+    return juce::jlimit (std::min (least, getHeight()), getHeight(), room);
+}
+
 void BreakPanel::resized()
 {
-    const int w = getWidth(), h = getHeight();
+    const int w = getWidth(), h = laidOutFor = seenHeight();
     if (w <= 0) return;
     m = Metrics::of (w);
     // the bar at the top
@@ -496,7 +513,7 @@ void BreakPanel::paint (juce::Graphics& g)
     }
     // the bar at the foot
     g.setColour (C.panel);
-    g.fillRect (foot);
+    g.fillRect (foot.withBottom (getHeight()));
     g.setColour (C.well);
     g.fillRect (foot.withHeight (2));
     const auto left = juce::Rectangle<int>::leftTopRightBottom (14, foot.getY() + 2, play.getX() - 12, foot.getBottom()).toFloat();

@@ -68,7 +68,7 @@ TEST_CASE ("Break view: the numbers and words of the drawing", "[breaks][view]")
     CHECK (v.undoText() == "Undo Beat Grid Slices");
     CHECK (v.breakOutText() == "Break Out 16 slices\u2026");
     CHECK (v.sliceNote() == "On the grid, not on zero crossings. \u201CHits\u201D keeps the break\u2019s own timing.");
-    CHECK (v.timingText().find ("straight, on 1/8") != std::string::npos);
+    CHECK (v.timingText().find ("Straight MIDI notes on 1/8") != std::string::npos);
     CHECK (v.whyNoBreakOut().empty());
     const auto lines = v.lines();
     REQUIRE (lines.size() == 17);

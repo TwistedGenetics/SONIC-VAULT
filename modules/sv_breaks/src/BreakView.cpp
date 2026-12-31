@@ -197,8 +197,8 @@ std::string BreakView::timingText() const
 {
     switch (choice())
     {
-        case SliceChoice::eighth: return "The MIDI notes are straight, on 1/8. The break\u2019s own swing is not in them.";
-        case SliceChoice::sixteenth: return "The MIDI notes are straight, on 1/16. The break\u2019s own swing is not in them.";
+        case SliceChoice::eighth: return "Straight MIDI notes on 1/8, without the break\u2019s own swing.";
+        case SliceChoice::sixteenth: return "Straight MIDI notes on 1/16, without the break\u2019s own swing.";
         case SliceChoice::hits: return "The MIDI notes follow the hits, with the break\u2019s own timing.";
         case SliceChoice::own: break;
     }

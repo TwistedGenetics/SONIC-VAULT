@@ -223,7 +223,7 @@ void BreakOutSheet::resized()
 {
     if (getWidth() <= 0) return;
     m = Metrics::of (getWidth());
-    sheet = getLocalBounds().reduced (26, 16);
+    sheet = getLocalBounds().reduced (26, getHeight() < 640 ? 6 : 16);
     const int headH = 28 + (int) std::lround ((m.head + 5) * 1.3f);
     foot = sheet.withTop (sheet.getBottom() - m.ctl - 22);
     const auto two = sheet.withTop (sheet.getY() + headH).withBottom (foot.getY());

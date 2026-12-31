@@ -516,6 +516,7 @@ void BreakSelfTest::Impl::steps()
         fs::create_directories (out / "data");
         writeBreak (lib / "Breaks" / amen);
         original = bytesOf (lib / "Breaks" / amen);
+        if (selftest::pretended()) BreakPanel::displayHeight = [] { return selftest::usableDisplay().getHeight(); };
         start();
         docks = w.main->editorArea().getWidth() >= W::dockedMinimumWidth && w.main->editorArea().getHeight() >= W::dockedMinimumHeight;
         (void) m->addLibraries ({ lib });

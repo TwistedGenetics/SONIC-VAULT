@@ -54,6 +54,9 @@ public:
     /** Every control a person can press now, with its name. */
     std::vector<std::pair<std::string, juce::Component*>> controls();
     void focusFirst();
+    /** The height of the part of the display that windows can use, in the app's units (0: not known). On a small display the smallest window goes on
+        under the Dock and cannot be moved higher: then the view keeps to the part that can be seen. Self-tests replace it. */
+    static std::function<int()> displayHeight;
 
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;
@@ -78,6 +81,8 @@ private:
     void commitTarget();
     void listProjects();
     std::size_t stamp() const;
+    int seenHeight() const;
+    int laidOutFor = 0;
 
     breaks::BreakView& state;
     editor::EditSession& session;
