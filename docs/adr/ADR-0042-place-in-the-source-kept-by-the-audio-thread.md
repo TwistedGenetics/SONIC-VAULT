@@ -46,7 +46,7 @@ ADR-0038 corrected the first for changes that leave length and place alone (gain
   An edit with a filter or a shaper always uses the equal-power curve, a crop too.
 
 ## Extended 31 December 2026 (Review 12, ruling 3): a clip in pieces
-- `Timeline` can hold one piece for each slice of a break fitted to a tempo. The audio thread looks for the slice by halving, at most twice in 4,096 pieces, and compares two lists at an exchange. No lock, no memory. The list goes with the clip.
+- `Timeline` can hold one piece for each slice of a break fitted to a tempo. At an exchange the audio thread looks for the slice by halving, once in each list, and compares the two lists (at most 4,096 slices). No lock, no memory. The list goes with the clip.
 - In the silence behind a slice the place is the slice's end. An exchange there goes on with the next slice: nothing is heard twice, nothing is left out. If only gain, width or the like changes, the lists are equal and the time stays, also in a gap.
 - What a shorter slot cut away has no frame in the clip. An exchange from there goes on with the next slice.
 - Clips without slices take the same way as before: one multiplication and one division.
