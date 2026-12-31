@@ -260,9 +260,10 @@ Result analyseOne (const WorkItem& item, const Vocabulary& vocab, const ScanOpti
     return r;
 }
 
-void writeResult (db::Database& db, const Result& r, std::int64_t jobId, bool c4IsMiddleC, bool withPeaks, bool successions)
+void writeResult (db::Database& db, const Result& r, std::int64_t jobId, bool c4IsMiddleC, bool withPeaks, bool successions, const ScanOptions& opts)
 {
     const auto now = nowIso();
+    if (opts.onFileStatForTests) opts.onFileStatForTests (db.inTransaction());
     std::error_code ec;
     const auto size = (std::int64_t) fs::file_size (r.item.file, ec);
     if (! r.ok)
@@ -793,7 +794,7 @@ void Scanner::run (std::int64_t onlyLibrary)
                                 if (why.empty())
                                 {
                                     db::Transaction one (*db);
-                                    try { writeResult (*db, r, jobId, opts.c4IsMiddleC, peaksDb != nullptr, successions); one.commit(); }
+                                    try { writeResult (*db, r, jobId, opts.c4IsMiddleC, peaksDb != nullptr, successions, opts); one.commit(); }
                                     catch (const std::exception& e)
                                     {
                                         if (! db::belongsToOneRow (e) || ! db->inTransaction()) throw;

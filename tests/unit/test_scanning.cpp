@@ -612,6 +612,53 @@ TEST_CASE ("Interface writes during a scan wait only for the current short trans
     CHECK (sv::db::interactiveYieldStats().count > 0);   // background transactions did hold back
 }
 
+namespace {
+// D-74 (Review 13): what a scan does while it holds the write lock and need not do there. SQLite asks an authoriser about every table a statement uses
+// WHILE IT COMPILES the statement, and never when it runs one, so questions asked inside a transaction are compilations with the lock held.
+std::atomic<int> gCompiledWithTheLock { 0 };
+int askedWhileCompiling (void* connection, int action, const char* table, const char*, const char*, const char*)
+{
+    // The full-text index keeps its own statements for its own tables (sample_fts_data and so on); they are SQLite's business.
+    if ((action == SQLITE_INSERT || action == SQLITE_UPDATE || action == SQLITE_DELETE || action == SQLITE_READ)
+        && std::string_view (table ? table : "").rfind ("sample_fts_", 0) != 0 && sqlite3_get_autocommit (static_cast<sqlite3*> (connection)) == 0) ++gCompiledWithTheLock;
+    return SQLITE_OK;
+}
+int askOnEveryConnection (sqlite3* connection, const char**, const void*) { return sqlite3_set_authorizer (connection, askedWhileCompiling, connection); }
+} // namespace
+
+TEST_CASE ("A scan does not compile the same statements again for every file, nor ask the file system, while it holds the write lock (SV-R26, D-74)", "[scan][responsiveness]")
+{
+    const auto scan = [] (int files)
+    {
+        TempDir dir;
+        const auto root = dir.path / "Lib";
+        for (int i = 0; i < files; ++i) writeWav (root / ("Bass_" + std::to_string (100 + i) + "_F#1_170bpm.wav"), sine (220, 0.3, 0.02, 8000), 8000, 1);
+        const auto dbFile = dir.path / "library.sqlite";
+        { auto db = sv::db::openLibraryDatabase (dbFile); lib::registerLibrary (*db, root, "Lib"); }
+        std::atomic<int> outside { 0 }, inside { 0 };
+        lib::ScanOptions o;
+        o.threads = 1;
+        o.onFileStatForTests = [&] (bool insideTransaction) { ++(insideTransaction ? inside : outside); };
+        gCompiledWithTheLock = 0;
+        const auto hook = reinterpret_cast<void (*)()> (askOnEveryConnection);
+        REQUIRE (sqlite3_auto_extension (hook) == SQLITE_OK);
+        {
+            lib::Scanner s (dbFile, o);
+            s.start(); s.wait();
+            sqlite3_cancel_auto_extension (hook);
+            REQUIRE (s.lastError().empty());
+            REQUIRE (s.progress().analysed.load() == files);
+        }
+        CHECK (outside + inside == files);
+        CHECK (inside == 0);                                     // a slow drive must not lengthen a transaction
+        return gCompiledWithTheLock.load();
+    };
+    const int few = scan (40), many = scan (120);
+    INFO ("tables asked about while compiling with the lock held: 40 files " << few << ", 120 files " << many);
+    CHECK (few > 0);                                             // the count sees something
+    CHECK (many < few * 3 / 2);                                  // each statement once for the scan, not once for each file
+}
+
 TEST_CASE ("Every scan records its reason, lifecycle and outcome: completed, cancelled, offline, interrupted (SV-R25, round 6)", "[scan][lifecycle]")
 {
     TempDir dir;

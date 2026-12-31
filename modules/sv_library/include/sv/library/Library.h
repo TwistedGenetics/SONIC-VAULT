@@ -183,6 +183,9 @@ struct ScanOptions
     /** Tests only: called for each audio file found by the folder walk, outside any transaction
         (simulates a slow drive; SV-R26). */
     std::function<void()> onFileFoundForTests;
+    /** Tests only (D-74): called where the size and time of an analysed file are asked of the file system, with whether the
+        library's write transaction is open then. */
+    std::function<void (bool insideTransaction)> onFileStatForTests;
     /** Tests only (SV-R42): a non-empty result is reported as that library-relative folder's read error. */
     std::function<std::string (const std::string& rel)> directoryErrorForTests;
 };
