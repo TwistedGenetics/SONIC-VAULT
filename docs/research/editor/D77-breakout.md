@@ -34,6 +34,7 @@ In the app's own self-test, also on the small display (1024 x 768 with menu bar 
 - The folder window opened by the app: Cancel changes nothing; the chosen folder is the place; a place that has gone is said and not made again. **On Linux with JUCE's window. The Mac's own window cannot be pressed by a test.**
 - The folder is made between the question and the press: the press takes the next free name and writes nothing yet.
 - It is made while the files are written: nothing is written, the new folder is untouched, nothing is left beside it. The message used to speak of "confirmation" to replace; corrected ([picture](d77-breakout/folder-came-while-writing.png)).
+- After the folder window the keyboard went to the editor's window behind the Break Out screen (seen on Linux, on all three displays). Corrected; also after Cancel. On the Mac not verified.
 - Two editors write the same name at once: one folder, whole, from one break; the other says that nothing was written. In the library tests 12 more rounds, each read back.
 
 Limit: on disks without an exclusive rename (the system says so) the exporter checks and then renames. Between the two is a very short gap. Not new, and not on a Mac's own disk (APFS).
@@ -73,7 +74,18 @@ What this does not say: how sforzando, Ableton or another player sounds. The lim
 "What works in this build" said that the editor's tile drags into the sidebar only. In truth it also gives a 24-bit WAV of the edits as they are now to the Finder or a DAW (`EditorHost::shouldDropFilesWhenDraggedExternally`, self-test `016`, accepted by the owner in D-59). Corrected, and two more: the editor's Export Audio writes unsaved edits too; there is no "collection field" any more.
 
 ## 7. Runs
-RUNS
+Linux, GCC, `9ef148a4`.
+
+| Check | Result |
+|---|---|
+| `sv_tests_breaks` | 51 test cases, 30,379 checks, all pass |
+| Library tests `breaks`, `export`, `integration` | 266 of 268 pass, 2 skipped (read-only destination, full disk: they need a real volume) |
+| `--break-selftest`, 2560 x 1600 and 1512 x 982 | 318 of 318 each |
+| `--break-selftest`, 1024 x 768 with menu bar and Dock | 102 of 102; the editor inside the main window has no room there: not run |
+| `check_compat.py --play`, both kits | all pass but one: FAIL, likeness over all frequencies 0.831 and 0.832 |
+
+Before the corrections: 3 of the 51 test cases failed, with 29 checks. The library tests ran two commits earlier; after them only `BreakOutSheet.cpp`, `BreakSelfTest.cpp` and pictures changed.
+Not run on this branch: the editor and similarity tests with their source checks, the other app self-tests, sanitizers. The joint candidate needs them.
 
 ## Not verified
-macOS; Finder; Ableton Live; an SFZ player other than those of D74-C; real breaks; nobody has listened. No sanitizer run of this delta.
+macOS; Finder; Ableton Live; an SFZ player other than those of D74-C; real breaks; nobody has listened.
