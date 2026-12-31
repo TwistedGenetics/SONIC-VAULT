@@ -1,0 +1,10 @@
+{
+ "note": "HELD OUT for tg.eval.slicefit3.attribution/1 (ATTRIBUTION-RULES.md). None of these patterns is in natural.py, heldout.json, heldout-d71.json, heldout-d73.json, heldout-d74.json or BreakGenerator.h.",
+ "tempos": [121.6, 129.7, 137.4, 144.3, 153.9, 161.1, 167.2, 175.8],
+ "patterns": [
+  ["KrhGS.hKGrKhS.oG", "KhGKSrh.G.KKSGho"],
+  ["K.GoS.KhGhK.SrGh", "KGhKS.rG.KhGShKm"],
+  ["KTmhSGKhTmKhSTGm", "KmhTSKhmGTKTShTT"],
+  ["KKSGKSGKSK.GSSGK", "KSGSKKGSK.SGKSSG"]
+ ]
+}
