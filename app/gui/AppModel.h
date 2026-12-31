@@ -828,7 +828,7 @@ public:
     /** How many sounds of the lists were given to the engine (Play in order: whether the one asked about was started). */
     std::uint64_t listSoundsGiven() const { return listSounds; }
     /** A float file chosen in a list is being measured before it may be heard: the status says so, and Stop, Space or another choice takes it back. */
-    bool measuringSound() const { return measuring; }
+    bool measuringSound() const { return measuringPeak; }
     /** A sound played from the lists, an original or an edited one, that is very loud waits here; the main window asks (onLoudInList), and answers with the gate's playAnyway() or cancel(). */
     editor::SoundGate& listGate() { return listsGate; }
     std::function<void (const std::string& name, const engine::ClipLevel&)> onLoudInList;
@@ -1021,7 +1021,7 @@ private:
     std::uint64_t newListRequest();                                          // the newest choice wins: what was asked for before never starts
     void showMeasuring (std::uint64_t asked, const std::string& name);
     void measuringDone();
-    bool measuring = false;
+    bool measuringPeak = false;
     void playBrowserClip (const editor::LoudGuard::Pass& pass, const char* what);
     void dropPendingBrowserSounds();
     std::uint64_t browserSerial = 0, browserRequests = 0, soundStops = 0;

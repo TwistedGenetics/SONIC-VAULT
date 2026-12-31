@@ -120,14 +120,16 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
             const auto stops = juce::KeyboardFocusTraverser().getAllComponents (&win());
             check (c->getWantsKeyboardFocus() && std::find (stops.begin(), stops.end(), c) != stops.end(), "Tab reaches " + what);
         });
-        press (what, [line] { return line(); }, place);
+        auto bring = std::make_shared<selftest::Bring>();
+        until ("the display to show " + what, [bring, line, place] { return bring->ask ({ line(), place() }) == selftest::Bring::State::done; });
         now ([this, what, line]
         {
             const auto b = win().localAreaToGlobal (win().getLocalArea (line(), line()->buttonBounds().toNearestInt()));
             const auto free = selftest::usableDisplay();
             std::printf ("      %s: the button is at %s of the display, %s of it is free; the editor is laid out %d px high\n", what.c_str(), b.toString().toRawUTF8(), free.toString().toRawUTF8(), win().layoutHeight());
-            check (free.getY() <= b.getY() && b.getBottom() <= free.getBottom(), "all of " + what + " is above the Dock");
+            check (b.getHeight() > 20 && free.getY() <= b.getY() && b.getBottom() <= free.getBottom(), "all of " + what + " is above the Dock");
         });
+        press (what, [line] { return line(); }, place);
     }
     void pressChoice (Choice c, const std::string& what) { press (what, [this] { return &panel(); }, [this, c] { return panel().buttonBounds (c).toFloat().getCentre(); }); }
     void pressPlay() { press ("Play", [this] { return &win().transportView(); }, [] { return juce::Point<float> (23.f, 21.f); }); }
@@ -617,7 +619,17 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
         until ("their list", [this] { return rowNamed ("G Long.wav") >= 0; });
         now ([this] { check (rowNamed ("A Plain.wav") + 1 == rowNamed ("B Loud.wav") && rowNamed ("B Loud.wav") + 1 == rowNamed ("C Louder.wav"), "(the files stand in the order of their names)"); });
         // by mouse
-        now ([this] { model->stop(); model->clearOutputReport(); started = model->clipsStarted(); });
+        now ([this]
+        {
+            model->stop();
+            const AppModel::ListScope here (*model, ListId::library);
+            model->setView (View::list);
+            model->select (rowNamed ("B Loud.wav"), false);
+            main->browser().updateFromModel();
+            main->browser().ensureSelectionVisible();
+            model->clearOutputReport();
+            started = model->clipsStarted();
+        });
         press ("the row of a very loud original", [this] { return &main->browser(); }, [this] { return main->browser().boundsOfRow (rowNamed ("B Loud.wav")).getIntersection (main->browser().getLocalBounds().toFloat()).getCentre(); });
         until ("a click: the question", [this] { return asked().showsQuestion(); });
         wait (150);

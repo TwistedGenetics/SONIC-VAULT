@@ -490,7 +490,7 @@ void AppModel::select (int index, bool audition, bool chosen)
     if (! playProblem.empty() || ! playPending.empty())
     {
         playProblem.clear();        // a virtual sample's refusal or render is about the row chosen before
-        if (measuring) dropPendingBrowserSounds();
+        if (measuringPeak) dropPendingBrowserSounds();
         playPending.clear();
         virtualAuditionGeneration->fetch_add (1);
         notify (onStatus);
@@ -3846,14 +3846,14 @@ std::uint64_t AppModel::newListRequest()
 void AppModel::showMeasuring (std::uint64_t asked, const std::string& name)
 {
     if (asked != browserRequests) return;
-    measuring = true;
+    measuringPeak = true;
     playPending = "Measuring \xE2\x80\x9C" + name + "\xE2\x80\x9D before it plays\xE2\x80\xA6";
     notify (onStatus);
 }
 
 void AppModel::measuringDone()
 {
-    if (! std::exchange (measuring, false)) return;
+    if (! std::exchange (measuringPeak, false)) return;
     playPending.clear();
     notify (onStatus);
 }
@@ -3918,7 +3918,7 @@ bool AppModel::selectSample (std::int64_t id)
     return true;
 }
 
-void AppModel::togglePlay() { if (editorTransport && editorTransport (true)) return; if (engine.isPlaying() || measuring) stop(); else auditionSelected(); }
+void AppModel::togglePlay() { if (editorTransport && editorTransport (true)) return; if (engine.isPlaying() || measuringPeak) stop(); else auditionSelected(); }
 
 // ------------------------------------------------------------------------- virtual samples (doc 10)
 std::optional<std::int64_t> AppModel::selectedVirtualId()
@@ -4251,7 +4251,7 @@ void AppModel::dropPendingBrowserSounds()
     listsGate.withdraw();
     ++browserRequests;                                  // a file that is being loaded
     virtualAuditionGeneration->fetch_add (1);           // an edited sample that is being rendered
-    if (std::exchange (measuring, false)) loader.cancel();      // a long file on a slow drive is not read to its end for nothing
+    if (std::exchange (measuringPeak, false)) loader.cancel();      // a long file on a slow drive is not read to its end for nothing
     if (! playPending.empty()) { playPending.clear(); notify (onStatus); }
 }
 

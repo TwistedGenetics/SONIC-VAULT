@@ -1100,7 +1100,7 @@ int main (int argc, char** argv)
                     for (int m : { 1, 2, 0 }) { docked.segmented ("Transients")->setSelected (m); docked.resized(); ok = overlaps (docked).empty() && ok; }
                     for (auto* c : docked.getChildren()) ok = ok && (! c->isVisible() || c->getBounds().isEmpty() || c->getHeight() >= 700 || c->getBottom() <= 645);
                     const std::string what = std::string (edited ? "edited versions" : "no versions") + (source ? ", original's line" : "");
-                    check (ok, "docked: on a display that shows 645 px every control is in them, none on another (" + what + "), waveform " + std::to_string (docked.waveform().getHeight()) + " px");
+                    check (ok, ("docked: on a display that shows 645 px every control is in them, none on another (" + what + "), waveform " + std::to_string (docked.waveform().getHeight()) + " px").c_str());
                     save (docked, out, "seen-645-" + std::string (edited ? "versions" : "plain") + (source ? "-source" : ""));
                     docked.seenForTests = 0;
                 }
