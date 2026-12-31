@@ -20,7 +20,8 @@ namespace {
 
 Command cmd (std::string name, std::int64_t a = 0, std::int64_t b = 0, std::string text = {}) { Command c; c.name = std::move (name); c.a = a; c.b = b; c.text = std::move (text); return c; }
 rd::RenderedAudio audioOf (Channels c, int rate = 44100) { rd::RenderedAudio a; a.sampleRate = rate; a.channels = std::move (c); return a; }
-en::ClipPtr clipOf (double peak, const std::string& name, int id = 1) { return makeAuditionClip (audioOf ({ std::vector<double> (4410, peak) }), 44100, id, {}, name); }
+/** Renders of one source, as an editor's are: the engine exchanges no others. */
+en::ClipPtr clipOf (double peak, const std::string& name, int id = 1) { static const int one = 0; return makeAuditionClip (audioOf ({ std::vector<double> (88200, peak) }), 44100, id, { &one, 0, 1 }, name); }
 std::shared_ptr<rd::SourcePcm> source (float level = 0.5f) { return std::make_shared<rd::SourcePcm> (toPcm ({ noise (22050, 5, level), noise (22050, 9, level) })); }
 std::string number (double v) { char b[40]; std::snprintf (b, sizeof b, "%.17g", v); return b; }
 /** The largest |sample| an engine puts out in some blocks. */
@@ -408,4 +409,5 @@ TEST_CASE ("Details: the numbers the files would have, and no title when nothing
     CHECK (d.rows[0].second == "**+8.0 dBFS** (sample peak), right, at 0:01.412");
     CHECK (d.rows[1].second == "**2 samples would clip** (no dither)");
     CHECK (d.rows[2].second == "**keeps every value**");
+    CHECK (loudDetails (h, 44100, 1).rows[0].second == "**+8.0 dBFS** (sample peak), at 0:01.412");      // one channel has no left
 }

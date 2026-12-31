@@ -206,8 +206,14 @@ void LoudPanel::choose (Choice c)
 
 void LoudPanel::layout()
 {
-    const int side = question ? 20 : 18, w = std::min (question ? 560 : 480, std::max (0, getWidth() - 16));
-    float text = 0;
+    const int side = question ? 20 : 18;
+    float text = 0, column = 0, widest = 0;
+    if (! question)                                    // a long row makes the box wider, never cut
+    {
+        for (const auto& l : lines) column = std::max (column, l.left.empty() ? 0.f : measureText (l.left, l.px, Weight::regular) + 14);
+        for (const auto& l : lines) widest = std::max (widest, (l.left.empty() ? 0.f : column) + measureText (juce::String::fromUTF8 (l.text.c_str()).replace ("**", "").toStdString(), l.px, Weight::semibold));
+    }
+    const int w = std::min (question ? 560 : std::max (480, (int) std::ceil (widest) + 36), std::max (0, getWidth() - 16));
     for (const auto& l : lines) text += l.height + l.gap;
     const int head = question ? 58 : 14 + 24 + 6, foot = question ? 1 + 12 + 38 + 12 : 10 + 38 + 16;
     const int h = head + (question ? 32 : 0) + (int) std::ceil (text) + foot;

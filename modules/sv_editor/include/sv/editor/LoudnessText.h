@@ -31,7 +31,7 @@ LoudLine outputLine (const engine::OutputReport&);
 
 /** Behind "Details": the rows, left and right (**bold** parts). Empty when there is no report over full scale. */
 struct LoudDetails { std::string title; std::vector<std::pair<std::string, std::string>> rows; };
-LoudDetails loudDetails (const Headroom&, double sampleRate);
+LoudDetails loudDetails (const Headroom&, double sampleRate, int channels = 2);
 
 /** What Turn Down to Fit would do to the edit as it is now. */
 struct Fit

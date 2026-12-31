@@ -948,7 +948,7 @@ void EditorHost::showLoudness()
 {
     const bool original = hearsOriginal();
     const auto& h = headroom();
-    window.setLoudness (editor::peakLine (h, original), editor::outputLine (model.outputReport()), editor::loudDetails (h, (double) doc->pcm()->sampleRate), ! original);
+    window.setLoudness (editor::peakLine (h, original), editor::outputLine (model.outputReport()), editor::loudDetails (h, (double) doc->pcm()->sampleRate, (int) doc->pcm()->channels.size()), ! original);
     if (gate.asking() && ! gate.heldLevel()->original && doc->controller().fit (editPeak).why != askedFit) askLoud();      // measured meanwhile: it can be turned down now
 }
 

@@ -64,7 +64,7 @@ LoudLine outputLine (const engine::OutputReport& r)
     return { L::plain, "Output not over 0 dBFS", {}, {}, "Everything this app sent out since the start or the last Clear, after the volume (sample peak).", false };
 }
 
-LoudDetails loudDetails (const Headroom& h, double rate)
+LoudDetails loudDetails (const Headroom& h, double rate, int channels)
 {
     LoudDetails d;
     if (h.state() != Headroom::State::over) return d;
@@ -74,8 +74,8 @@ LoudDetails loudDetails (const Headroom& h, double rate)
     char at[32];
     std::snprintf (at, sizeof at, "%d:%06.3f", (int) (s / 60), s - 60.0 * (int) (s / 60));
     const auto dB = render::levelDb (r.peak);
-    const std::string side = r.channel == 0 ? "left" : r.channel == 1 ? "right" : "channel " + std::to_string (r.channel + 1);
-    d.rows.push_back ({ "Highest value", "**" + (dB < 0.1 ? std::string ("under +0.1") : decibels (dB, true)) + " dBFS** (sample peak), " + side + ", at " + at });
+    const std::string side = channels == 1 ? "" : r.channel == 0 ? "left" : r.channel == 1 ? "right" : "channel " + std::to_string (r.channel + 1);
+    d.rows.push_back ({ "Highest value", "**" + (dB < 0.1 ? std::string ("under +0.1") : decibels (dB, true)) + " dBFS** (sample peak)" + (side.empty() ? "" : ", " + side) + ", at " + at });
     const auto n = [] (std::int64_t v) { return groupedNumber (v) + (v == 1 ? " sample" : " samples"); };
     if (r.clipped16 == r.clipped24) d.rows.push_back ({ "16- or 24-bit file", "**" + n (r.clipped16) + " would clip** (no dither)" });
     else

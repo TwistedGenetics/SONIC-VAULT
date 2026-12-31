@@ -70,7 +70,7 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
         stopTimer();
         juce::MemoryBlock after;
         check (file.loadFileAsData (after) && after == bytes, "the source file is unchanged, byte for byte");
-        std::printf ("loudness: %d check(s) failed\n", failures);
+        std::printf ("loudness: %d check(s) failed%s\n", failures, notReached > 0 ? ("; " + std::to_string (notReached) + " place(s) the mouse does not reach on this display").c_str() : "");
         juce::MessageManager::callAsync ([d = done, rc = failures == 0 ? 0 : 1] { d (rc); });
     }
     W& win() { return host->editorWindow(); }
@@ -102,6 +102,28 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
             click (*c, place());
         });
     }
+    /** The two lines lie in the lowest 47 px of the editor. A display whose free part is lower than the editor's smallest layout does not show them (1024 x 768 with
+        the Dock): that is said and counted, never passed, and the keyboard must reach them there. On any display the keyboard's way is checked too. */
+    void pressLine (std::string what, std::function<editor::gui::LoudLineView*()> line)
+    {
+        auto bring = std::make_shared<selftest::Bring>();
+        const auto place = [line] { return line()->buttonBounds().getCentre(); };
+        until ("the mouse to reach " + what, [bring, line, place] { return bring->ask ({ line(), place() }) == selftest::Bring::State::done; });
+        now ([this, what, line, place]
+        {
+            auto* c = line();
+            auto* top = c->getTopLevelComponent();
+            const auto at = top->getLocalPoint (c, place());
+            const auto stops = juce::KeyboardFocusTraverser().getAllComponents (&win());
+            check (c->getWantsKeyboardFocus() && std::find (stops.begin(), stops.end(), c) != stops.end(), "Tab reaches " + what);
+            const auto free = selftest::usableDisplay();
+            const bool tooLow = selftest::titleBar + 1 + W::dockedMinimumHeight > free.getHeight();
+            if (selftest::reached (*top, at) && top->getComponentAt (at) == c) { check (true, "the mouse reaches " + what); click (*c, place()); return; }
+            if (tooLow) { ++notReached; std::printf ("NOT REACHED BY THE MOUSE: %s. This display has %d px free, the editor's smallest window needs %d\n", what.c_str(), free.getHeight(), selftest::titleBar + W::dockedMinimumHeight); }
+            else check (false, "the mouse reaches " + what);
+            check (c->keyPressed (juce::KeyPress (juce::KeyPress::returnKey)), "Return works on " + what);
+        });
+    }
     void pressChoice (Choice c, const std::string& what) { press (what, [this] { return &panel(); }, [this, c] { return panel().buttonBounds (c).toFloat().getCentre(); }); }
     void pressPlay() { press ("Play", [this] { return &win().transportView(); }, [] { return juce::Point<float> (23.f, 21.f); }); }
     void open (std::optional<std::int64_t> edited = {})
@@ -113,6 +135,8 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
         });
         until ("the editor", [this] { return host != nullptr; });
     }
+    /** As a click on the A/B switch: it moves, and says so. */
+    void side (int i) { win().segmented ("A \xc2\xb7 Processed")->setSelected (i, true); }
     std::string text() { return win().peakLine().line().text; }
     double dB() { const auto* r = host->headroom().report(); return r != nullptr ? render::levelDb (r->peak) : -999; }
     void measured (const std::string& what) { until ("the peak of " + what, [this] { return host->headroom().state() != editor::Headroom::State::measuring; }); }
@@ -155,13 +179,13 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
             snapshot ("pending");
         });
         measured ("+3 dB");
-        now ([this] { before = dB(); event ("audition", 1); });
+        now ([this] { before = dB(); side (1); });
         measured ("the original");
         now ([this]
         {
             check (win().peakLine().line().note == "Original" && std::abs (before - dB() - 3) < 1e-6, "under B the line has the original's own peak, 3 dB lower, and says Original");
             snapshot ("original");
-            event ("audition", 0);
+            side (0);
             check (win().peakLine().line().note.empty() && std::abs (dB() - before) < 1e-12, "and A's own again");
         });
     }
@@ -176,7 +200,7 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
             started = model->clipsStarted();
             check (host->headroom().state() == editor::Headroom::State::over && text().rfind ("Over by ", 0) == 0 && win().peakLine().line().button == "Details", "the line says so before it is played: " + text());
         });
-        press ("Details", [this] { return &win().peakLine(); }, [this] { return win().peakLine().buttonBounds().getCentre(); });
+        pressLine ("Details", [this] { return &win().peakLine(); });
         now ([this]
         {
             check (panel().showsDetails() && panel().wording().contains ("sample peak") && panel().wording().contains ("would clip") && panel().wording().contains ("keeps every value"), "Details: " + panel().wording().replace ("\n", " | ").toStdString());
@@ -221,7 +245,7 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
         stop();
         wait (300);
         now ([this] { check (win().outputLine().line().text == "Output over 0 dBFS", "it stays when the sound has ended"); });
-        press ("Clear", [this] { return &win().outputLine(); }, [this] { return win().outputLine().buttonBounds().getCentre(); });
+        pressLine ("Clear", [this] { return &win().outputLine(); });
         now ([this] { check (win().outputLine().line().text == "Output: nothing played yet", "until Clear"); started = model->clipsStarted(); });
         pressPlay();
         until ("the same sound, without a second question", [this] { return host->transportPlaying(); });
@@ -257,15 +281,15 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
         now ([this] { win().releaseNote (win().content().keys.root + 1); win().setKeysPlaySlices (false); });
         // A/B: B plays; A is very loud. B does not go on under A's name
         loud();
-        now ([this] { event ("audition", 1); event ("play", 1); });
+        now ([this] { side (1); event ("play", 1); });
         until ("B to play", [this] { return host->transportPlaying() && host->transportPlaysOriginal(); });
-        now ([this] { event ("audition", 0); });
+        now ([this] { side (0); });
         until ("A/B: the question", [this] { return panel().showsQuestion(); });
         until ("A/B: silence", [this] { return silent(); });
-        now ([this] { check (true, "A/B: to a very loud A: the question, and the original does not play on under A's name"); (void) panel().keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)); });
+        now ([this] { check (win().content().audition == 0 && silent() && panel().showsQuestion(), "A/B: to a very loud A: the question, and the original does not play on under A's name"); (void) panel().keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)); });
         // an edit while it plays (an exchange that is no drag), Undo and Redo among them
         gain (0);
-        now ([this] { event ("loop", 1); event ("play", 1); });
+        now ([this] { event ("loop", 1); model->clearOutputReport(); event ("play", 1); });
         until ("the safe edit to play", playing);
         loud();
         until ("an edit while it plays: the question", [this] { return panel().showsQuestion(); });
@@ -334,24 +358,16 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
             snapshot ("turned-down");
             event ("undo");
             check (host->document().controller().recipe() == was && s.undoDepth() == depth, "one Undo takes it back");
-            auto r = was;
-            r.level.normalise = { recipe::NormaliseMode::peak, 6.5, std::nullopt };
-            (void) host->document().controller().openRecipe (r, "Normalise to +6.5 dBFS");
-            host->editorWindow().onEvent ({ "gain", 0, 0, "1" });
+            event ("gain", 0, 0, "0");
         });
-        measured ("an edit with Normalise");
+        measured ("the edit at 0 dB");
         now ([this]
         {
+            // Normalise and the lowest Gain are refused in the library's tests: with this renderer's stages neither can be over full scale at the same time
             const auto r = host->document().controller().recipe();
-            if (host->headroom().state() == editor::Headroom::State::over)
-            {
-                win().onTurnDown();
-                check (host->document().controller().recipe() == r, "with Normalise on it changes nothing");
-                snapshot ("refused");
-            }
-            else check (true, "(this renderer takes no Normalise target over 0 dBFS: the refusal is tested in the library)");
-            (void) host->document().controller().openRecipe (was, "back");
-            event ("gain", 0, 0, "0");
+            win().onTurnDown();
+            check (host->document().controller().recipe() == r && win().shownRefusal().find ("Not turned down") == 0 && win().shownRefusal().find ("Nothing was changed") != std::string::npos, "asked for when nothing is over: refused with the reason: " + win().shownRefusal());
+            snapshot ("refused");
         });
     }
 
@@ -392,7 +408,8 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
             auto& b = win().parameterBody();
             check (now12() == 24, "24 dB is set");
             check (b.typeInto ("filter-cutoff", "1.5 kHz") && value().cutoffHz == 1500, "a cut-off is typed");
-            check (b.typeInto ("filter-cutoff", "40 kHz") && value().cutoffHz == 1500 && win().shownRefusal().find ("20 Hz to") != std::string::npos, "one outside the range is refused with the range: " + win().shownRefusal());
+            const bool typed = b.typeInto ("filter-cutoff", "40 kHz");
+            check (typed && value().cutoffHz == 1500 && win().shownRefusal().find ("20 Hz to") != std::string::npos, "one outside the range is refused with the range: " + win().shownRefusal());
             check (b.typeInto ("filter-shape", "Notch") && b.cell ("filter-24")->text == "4-pole", "for a notch the two steps are called 2-pole and 4-pole");
             check (b.typeInto ("filter-shape", "Low-pass") && b.typeInto ("filter-cutoff", "420"), "low-pass at 420 Hz");
             depth = host->document().controller().session().undoDepth();
@@ -433,6 +450,7 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
         for (const auto& [w, h, scale, name] : { std::tuple { W::dockedMinimumWidth, W::dockedMinimumHeight, 1.0f, "smallest-1220x748" }, std::tuple { 1680, 1014, 1.0f, "full-1680x1014" }, std::tuple { 1460, 882, 1.15f, "115-percent" } })
         {
             win().setSize (w, h);
+            win().openParameters ("fx0");
             bool ok = win().waveform().getHeight() >= 60 && win().getLocalBounds().contains (win().peakLine().getBounds()) && win().getLocalBounds().contains (win().outputLine().getBounds())
                       && ! win().peakLine().getBounds().intersects (win().transportView().getBounds()) && ! win().outputLine().getBounds().intersects (win().keyboardView().getBounds());
             const auto peak = win().peakLine().line(), output = win().outputLine().line();
@@ -443,7 +461,7 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
             { win().outputLine().setLine (l); ok = ok && win().outputLine().fits(); }
             win().peakLine().setLine (peak);
             win().outputLine().setLine (output);
-            check (ok, std::string ("every state of both lines fits, and covers nothing: ") + name);
+            check (ok, std::string ("every state of both lines fits, and covers nothing: ") + name + ", waveform " + std::to_string (win().waveform().getHeight()) + " px high");
             const auto img = win().createComponentSnapshot (win().getLocalBounds(), true, scale);
             juce::File f (juce::String::fromUTF8 (pathToUtf8 (out / (std::string ("normal--") + name + ".png")).c_str()));
             f.deleteFile();
@@ -528,7 +546,7 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
     std::int64_t sample = 0, loudId = 0, safeId = 0;
     std::uint64_t started = 0;
     std::size_t depth = 0;
-    int ticks = 0, failures = 0, louder = 0, midi = 0;
+    int ticks = 0, failures = 0, notReached = 0, louder = 0, midi = 0;
     double before = 0;
     bool resonant = false;
     recipe::Recipe was;

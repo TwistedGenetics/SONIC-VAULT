@@ -1889,7 +1889,7 @@ void EditorWindowA::layoutChildren()
     atR (noteNames, kx + kw - noteNames.preferredWidth(), k.getY() + 8, (float) noteNames.preferredWidth(), 34);
     atR (midi, (float) keysPlay.getRight() + 12, k.getY() + 9 + 6, midi.preferredWidth() + 1, 20);
     midi.setVisible (midi.getRight() <= noteNames.getX() - 12);   // hidden, not overlapped, when the dock is narrow
-    atR (keyboard, kx, k.getY() + 67.5f, kw, k.getHeight() - 36 - 67.5f - 10);
+    atR (keyboard, kx, k.getY() + 58, kw, k.getHeight() - 58 - 55);      // the keys from 82 px, and 8 px above the Output line, as drawn
     keyboard.setKeysTop (24);
     // D-75, 3 and 4: the two lines, 11 px above the lower edge
     atR (peakView, t.getX() + 14, t.getBottom() - 47, t.getWidth() - 28, LoudLineView::height);
