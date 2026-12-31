@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # The builds of docs/research/editor/AKAI-CHAIN-CRITERIA-1.md. build_chain.sh OUTDIR R8BRAIN XXHASH [ARMDIR]     (ARMDIR as in build_ties.sh)
-# Every build compiles the app's own sv_core (three files), sv_recipe, sv_dsp and sv_render (without Renderer.cpp and Encode.cpp).
+# Every build compiles the app's own sv_core (three files), sv_recipe, sv_dsp and sv_render (without Renderer.cpp, Encode.cpp and PeakReport.cpp).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../../.." && pwd); out=$1; r8b=$2; xxh=$3; arm=${4:-}; m=$root/modules
 mkdir -p "$out"; : > "$out/builds.txt"
-src=("$here/chain_runs.cpp" "$m"/sv_render/src/{Render,TimeStage}.cpp "$m"/sv_dsp/src/*.cpp "$m"/sv_recipe/src/*.cpp "$m"/sv_core/src/{Hash,Json,Util}.cpp)
+src=("$here/chain_runs.cpp" "$m"/sv_render/src/{Render,TimeStage,FilterStage,TransientStage,SliceStage}.cpp "$m"/sv_dsp/src/*.cpp "$m"/sv_recipe/src/*.cpp "$m"/sv_core/src/{Hash,Json,Util}.cpp)
 inc=(); for d in "$m"/*/include; do inc+=("-I$d"); done
 # make NAME GROUP RUN FIRST COMPILER FLAGS...   FIRST: "engine" links the app's other user of r8brain (sv_engine/ClipLoader.cpp), compiled with
 # the project's flags for sv_engine, that is without -ffp-contract=off, in front of the rest: the order of the app's own link line.

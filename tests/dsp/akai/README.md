@@ -15,4 +15,5 @@ AKAIZER is not touched: its licence is not cleared.
 - `chain.py`, `chain_runs.cpp`, `build_chain.sh`: Repitch in front of Revised, through the app's own renderer, in many builds and in the app's link order (D-71). Results: `docs/research/editor/D71-A.md`.
 - `app_link.cpp`, `app/AkaiChainCheck.h`: the 72 chain values from a program linked as the app is (ctest), and from the app itself: `SonicVault --akai-chain tests/streams/editor/data` (D-73, ADR-0045).
 - `kept_copies.py BUILD TARGET...`: which object file each r8brain function of a program comes from. `sv_akai_chain_app_link` is `chain_runs.cpp` linked as the app; `APPLINK=<list>` gives such programs to `build_chain.sh`.
+- `score_runs.cpp`: the pitch-variant score with the resampler fused and not fused.
 - `source_runs.cpp`, `sources.py`: MP3, Ogg, FLAC, AIFF and WAV through reader, Repitch, Akai, effects, preview, change of rate and pitch score, compared between builds. Results: `docs/research/editor/D73-A.md`.
