@@ -1,0 +1,80 @@
+=== open: exit 0
+    open Kick quieter                          done     (virtual sample, version 1)
+    play Kick quieter                          done     
+    open Reese up 7                            done     (virtual sample, version 1)
+    play Reese up 7                            done     
+    open Amen Revised                          done     (virtual sample, version 1)
+    play Amen Revised                          REFUSED  time stretching (stage 5b) is not implemented in renderer 0.3.0
+    open Amen down 5, Revised                  done     (virtual sample, version 1)
+    play Amen down 5, Revised                  REFUSED  time stretching (stage 5b) is not implemented in renderer 0.3.0
+    open Think, two versions                   done     (virtual sample, version 2)
+    play Think, two versions                   done     
+    open Funky chopped                         done     (virtual sample, version 1)
+    play Funky chopped                         done     
+    open Funky chopped S01                     done     (virtual sample, version 1)
+    play Funky chopped S01                     done     
+    open Funky chopped S02                     done     (virtual sample, version 1)
+    play Funky chopped S02                     done     
+    open Funky chopped S03                     done     (virtual sample, version 1)
+    play Funky chopped S03                     done     
+    back in the candidate: 18 files, 18 of 18 as before, 0 renders made
+=== versions: exit 0
+    open version 2                             done     
+    open version 1                             done     
+    back in the candidate: 18 files, 18 of 18 as before, 0 renders made
+=== export: exit 0
+    export Kick quieter                        done     renders 0
+    export Reese up 7                          done     renders 1
+    export Amen Revised                        REFUSED  'Amen Revised': time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export Amen down 5, Revised                REFUSED  'Amen down 5, Revised': time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export Think, two versions                 done     renders 1
+    export Funky chopped                       done     renders 1
+    export Funky chopped S01                   done     renders 1
+    export Funky chopped S02                   done     renders 1
+    export Funky chopped S03                   done     renders 1
+    export Kick quieter 48k                    done     renders 1
+    export Reese up 7 48k                      done     renders 2
+    export Amen Revised 48k                    REFUSED  'Amen Revised': time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export Amen down 5, Revised 48k            REFUSED  'Amen down 5, Revised': time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export Think, two versions 48k             done     renders 2
+    export Funky chopped 48k                   done     renders 2
+    export Funky chopped S01 48k               done     renders 2
+    export Funky chopped S02 48k               done     renders 2
+    export Funky chopped S03 48k               done     renders 2
+    19 more in cache/Renders
+    exported files: 14, equal to the candidate's: 14; refused with the reason: 4
+    back in the candidate: 18 files, 18 of 18 as before, 0 renders made
+=== save: exit 0
+    save Kick quieter                          done     version 2
+    save Reese up 7                            done     version 2
+    save Amen Revised                          done     version 2
+    save Amen down 5, Revised                  done     version 2
+    save Think, two versions                   done     version 3
+    save Funky chopped                         done     version 2
+    edit "Kick quieter" had 1.0.0 E83B252D, now 1.0.0 07BAD6D2
+    edit "Reese up 7" had 1.0.0 B3C7F186, now 1.0.0 6CF75F38
+    edit "Amen Revised" had 1.0.0 A2734BB8, now 1.0.0 9E83A133
+    edit "Amen down 5, Revised" had 1.0.0 BBE99C76, now 1.0.0 F9667C1B
+    edit "Think, two versions" had 1.0.0 944CBFD1, now 1.0.0 D8B860B7
+    edit "Funky chopped" had 1.0.0 84937FA5, now 1.0.0 4DEFFA24
+    back in the candidate: 18 files, 6 of 18 as before, 18 renders made
+=== slices: exit 0
+    no slice is taken for moved                done     
+    back in the candidate: 18 files, 18 of 18 as before, 0 renders made
+=== tags: exit 0
+    a tag and a rating                         done     
+    tags: new [(1, 'added by the older build', 'user')]
+    ratings: new [(1, 2)]
+    back in the candidate: 18 files, 18 of 18 as before, 0 renders made
+=== groups: exit 0
+    a folder in the divider, with an item      done     
+    undo both                                  done     
+    back in the candidate: 18 files, 18 of 18 as before, 0 renders made
+=== scan: exit 0
+    scan: 0 analysed, 0 failed
+    back in the candidate: 18 files, 18 of 18 as before, 0 renders made
+=== scan-full: exit 0
+    scan: 5 analysed, 0 failed
+    back in the candidate: 18 files, 18 of 18 as before, 0 renders made
+
+44b401ff: 9 steps, 0 unsafe

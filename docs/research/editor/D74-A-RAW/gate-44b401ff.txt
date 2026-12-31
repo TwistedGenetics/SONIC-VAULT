@@ -1,0 +1,110 @@
+=== open: exit 0
+    edit Kick quieter                          done     (virtual sample, version 1)
+    edit Think plain                           done     (virtual sample, version 1)
+    edit Think 10 then 11                      REFUSED  invalid_recipe: stored recipe 4: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer
+    edit Think 11 then 10                      done     (virtual sample, version 2)
+    edit Amen at 140                           REFUSED  invalid_recipe: stored recipe 7: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer
+    edit Kick chopped S01                      done     (virtual sample, version 1)
+    edit Kick chopped S02                      REFUSED  invalid_recipe: stored recipe 12: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer
+    edit Kick chopped S03                      done     (virtual sample, version 1)
+    edit Funky chopped                         done     (virtual sample, version 1)
+    edit Funky chopped S01                     done     (virtual sample, version 1)
+    edit Funky chopped S02                     done     (virtual sample, version 2)
+    edit Funky chopped S03                     done     (virtual sample, version 1)
+    edit Funky S02 at 174                      REFUSED  invalid_recipe: stored recipe 17: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer
+    edit Think to chop                         done     (virtual sample, version 1)
+    edit Reese fitted                          REFUSED  invalid_recipe: stored recipe 20: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer
+    original Kick_01.wav                       done     (new virtual sample, not saved)
+    original Reese_F.wav                       done     (new virtual sample, not saved)
+    original Amen_170.wav                      done     (new virtual sample, not saved)
+    original Funky_165.wav                     done     (new virtual sample, not saved)
+    original Think_136.wav                     done     (new virtual sample, not saved)
+    rows: no difference
+=== original: exit 0
+    save another edit beside it                done     
+    save as variation                          done     
+    rows: new edits: "Saved by the old build" (1.0.0), "Variation by the old build" (1.0.0)
+=== versions: exit 0
+    open version 2                             done     
+    open version 1                             REFUSED  stored recipe 5: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer
+    save                                       done     version 2
+    rows: no difference
+=== copy: exit 0
+    copy Amen at 140                           REFUSED  stored recipe 7: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer
+    copy Think plain                           done     
+    duplicate the folder Breaks                REFUSED  stored recipe 4: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer
+    rows: new edits: "Think plain" (1.0.0)
+=== export: exit 0
+    export Kick quieter                        done     renders 1
+    export Think plain                         done     renders 1
+    export Think 10 then 11                    REFUSED  1 reasons, first: 'Think 10 then 11': its recipe cannot be read (stored recipe 4: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer)
+    export Think 11 then 10                    done     renders 1
+    export Amen at 140                         REFUSED  1 reasons, first: 'Amen at 140': its recipe cannot be read (stored recipe 7: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer)
+    export Kick chopped S01                    done     renders 1
+    export Kick chopped S02                    REFUSED  1 reasons, first: 'Kick chopped S02': its recipe cannot be read (stored recipe 12: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer)
+    export Kick chopped S03                    done     renders 1
+    export Funky chopped                       done     renders 1
+    export Funky chopped S01                   done     renders 1
+    export Funky chopped S02                   done     renders 1
+    export Funky chopped S03                   done     renders 1
+    export Funky S02 at 174                    REFUSED  1 reasons, first: 'Funky S02 at 174': its recipe cannot be read (stored recipe 17: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer)
+    export Think to chop                       done     renders 1
+    export Reese fitted                        REFUSED  1 reasons, first: 'Reese fitted': its recipe cannot be read (stored recipe 20: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer)
+    export all edits together                  REFUSED  5 reasons, first: 'Think 10 then 11': its recipe cannot be read (stored recipe 4: "slices" is not one of: transparent, akai_classic, akai_revised, akai_hard, akaizer)
+    rows: no difference
+    written: Funky chopped/Funky chopped.wav 944171298143, Funky chopped S01/Funky chopped S01.wav 2bd3064cc11f, Funky chopped S02/Funky chopped S02.wav d4622236a9a9, Funky chopped S03/Funky chopped S03.wav 32f61c9b373f, Kick chopped S01/Kick chopped S01.wav 298398d6b09c, Kick chopped S03/Kick chopped S03.wav dc2bda68e7ee, Kick quieter/Kick quieter.wav b7e3219c2e49, Think 11 then 10/Think 11 then 10.wav e1d60639fc17, Think plain/Think plain.wav b1f9320fb880, Think to chop/Think to chop.wav 43034841c880
+=== collection: exit 0
+    export the collection                      done     
+    read it back                               done     11 recipes
+    plan its import                            done     12 edits matched, 0 not
+    import it                                  done     13 items
+    rows: no difference
+=== backup: exit 0
+    remove a folder and restore the backup     done     13 items, 0 not found
+    rows: no difference
+=== undo: exit 0
+    undo step 9                                REFUSED  Cannot undo “Move “Kick chopped” to Recently Deleted”: virtual_samples row 6 no longer exists. Nothing was changed.
+    after undo: 11 edits not in Recently deleted, 6 recipes of 1.1
+    undo and redo                              done     8 undone, 8 redone
+    rows: no difference
+=== rows: exit 0
+    Breaks: Think_136                          done     
+    Breaks: Think plain                        done     Gain −2.0 dB
+    Breaks: Think 10 then 11                   REFUSED  The stored recipe cannot be read.
+    Breaks: Think 11 then 10                   done     Gain −5.0 dB
+    Breaks: Amen at 140                        REFUSED  The stored recipe cannot be read.
+    Breaks: Reese fitted                       REFUSED  The stored recipe cannot be read.
+    Drums: Kick quieter                        done     Gain −3.0 dB
+    Drums: Amen at 140                         REFUSED  The stored recipe cannot be read.
+    rows: no difference
+=== trash: exit 0
+    move a 1.1 edit to Recently deleted        done     
+    undo that                                  done     
+    rows: no difference
+=== slices: exit 0
+    no slice is taken for moved                done     
+    rows: no difference
+=== slices-edited: exit 0
+    save the break                             done     
+    no slice is taken for moved                done     
+    rows: edit "Funky chopped" had 1.0.0 3A65DE32, now 1.0.0 B80D8CFC
+=== marker: exit 0
+    taken for moved: "Funky chopped S01" (another region)
+    taken for moved: "Funky chopped S02" (another region)
+    save new versions of 2 slices              done     
+    rows: edit "Funky chopped S01" had 1.0.0 468214B3, now 1.0.0 A35DF789; edit "Funky chopped S02" had 1.0.0 2FBF2E9A, now 1.0.0 9B3B16D1
+=== make-slices: exit 0
+    make slices of Think to chop               done     3 made, 0 there already
+    make slices of Funky chopped               done     0 made, 3 there already
+    rows: new edits: "Think to chop S01" (1.0.0), "Think to chop S02" (1.0.0), "Think to chop S03" (1.0.0)
+=== slice-save: exit 0
+    open version 2                             done     
+    open version 1                             done     
+    save it                                    done     
+    edit and save                              done     
+    rows: edit "Funky chopped S02" had 1.0.0 2FBF2E9A, now 1.0.0 55DEEFBA
+=== break-trash: exit 0
+    break to Recently deleted and back         done     3 links
+    rows: no difference
+
+44b401ff: 16 steps, 0 unsafe

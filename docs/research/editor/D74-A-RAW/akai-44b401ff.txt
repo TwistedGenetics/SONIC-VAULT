@@ -1,0 +1,340 @@
+=== open: exit 0
+    Kick plain                                 done     time section: off
+        length shown 88200 frames, stored 2000 ms, modified 0
+    Amen Classic 140                           done     time section: on, mode 3, "time stretching (stage 5b) is not implemented in renderer 0.3.0"
+        cannot be played: time stretching (stage 5b) is not implemented in renderer 0.3.0
+        length shown 88200 frames, stored 2429 ms, modified 0
+    Think Revised longer                       done     time section: on, mode 3, "time stretching (stage 5b) is not implemented in renderer 0.3.0"
+        cannot be played: time stretching (stage 5b) is not implemented in renderer 0.3.0
+        length shown 88200 frames, stored 3000 ms, modified 0
+    Reese Hard shorter                         done     time section: on, mode 3, "time stretching (stage 5b) is not implemented in renderer 0.3.0"
+        cannot be played: time stretching (stage 5b) is not implemented in renderer 0.3.0
+        length shown 74167 frames, stored 841 ms, modified 0
+    Akai then plain                            done     time section: off
+        length shown 88200 frames, stored 2000 ms, modified 0
+    Plain then Akai                            done     time section: on, mode 3, "time stretching (stage 5b) is not implemented in renderer 0.3.0"
+        cannot be played: time stretching (stage 5b) is not implemented in renderer 0.3.0
+        length shown 88200 frames, stored 2429 ms, modified 0
+    Funky chopped                              done     time section: off
+        length shown 88200 frames, stored 2000 ms, modified 0
+    Funky chopped S01                          done     time section: off
+        length shown 22050 frames, stored 500 ms, modified 0
+    Funky chopped S02                          done     time section: on, mode 3, "time stretching (stage 5b) is not implemented in renderer 0.3.0"
+        cannot be played: time stretching (stage 5b) is not implemented in renderer 0.3.0
+        length shown 33075 frames, stored 911 ms, modified 0
+    Funky chopped S03                          done     time section: off
+        length shown 33075 frames, stored 750 ms, modified 0
+    Amen chopped                               done     time section: on, mode 3, "time stretching (stage 5b) is not implemented in renderer 0.3.0"
+        cannot be played: time stretching (stage 5b) is not implemented in renderer 0.3.0
+        length shown 88200 frames, stored 2429 ms, modified 0
+    Amen chopped S01                           done     time section: on, mode 3, "time stretching (stage 5b) is not implemented in renderer 0.3.0"
+        cannot be played: time stretching (stage 5b) is not implemented in renderer 0.3.0
+        length shown 22050 frames, stored 607 ms, modified 0
+    Amen chopped S02                           done     time section: on, mode 3, "time stretching (stage 5b) is not implemented in renderer 0.3.0"
+        cannot be played: time stretching (stage 5b) is not implemented in renderer 0.3.0
+        length shown 33075 frames, stored 911 ms, modified 0
+    Amen chopped S03                           done     time section: on, mode 3, "time stretching (stage 5b) is not implemented in renderer 0.3.0"
+        cannot be played: time stretching (stage 5b) is not implemented in renderer 0.3.0
+        length shown 33075 frames, stored 911 ms, modified 0
+    Reese to chop                              done     time section: on, mode 3, "time stretching (stage 5b) is not implemented in renderer 0.3.0"
+        cannot be played: time stretching (stage 5b) is not implemented in renderer 0.3.0
+        length shown 88200 frames, stored 2429 ms, modified 0
+=== play: exit 0
+    A of Kick plain                            done     
+    A of Amen Classic 140                      REFUSED  time stretching (stage 5b) is not implemented in renderer 0.3.0
+    A of Think Revised longer                  REFUSED  time stretching (stage 5b) is not implemented in renderer 0.3.0; fade_out.frames (120000) is longer than the output (88200 frames)
+    A of Reese Hard shorter                    REFUSED  time stretching (stage 5b) is not implemented in renderer 0.3.0
+    A of Akai then plain                       done     
+    A of Plain then Akai                       REFUSED  time stretching (stage 5b) is not implemented in renderer 0.3.0
+    A of Funky chopped                         done     
+    A of Funky chopped S01                     done     
+    A of Funky chopped S02                     REFUSED  time stretching (stage 5b) is not implemented in renderer 0.3.0
+    A of Funky chopped S03                     done     
+    A of Amen chopped                          REFUSED  time stretching (stage 5b) is not implemented in renderer 0.3.0
+    A of Amen chopped S01                      REFUSED  time stretching (stage 5b) is not implemented in renderer 0.3.0
+    A of Amen chopped S02                      REFUSED  time stretching (stage 5b) is not implemented in renderer 0.3.0
+    A of Amen chopped S03                      REFUSED  time stretching (stage 5b) is not implemented in renderer 0.3.0
+    A of Reese to chop                         REFUSED  time stretching (stage 5b) is not implemented in renderer 0.3.0
+=== save-as-is: exit 0
+    save Kick plain                            done     version 1
+    save Amen Classic 140                      done     version 1
+    save Think Revised longer                  done     version 1
+    save Reese Hard shorter                    done     version 1
+    save Akai then plain                       done     version 2
+    save Plain then Akai                       done     version 2
+    save Funky chopped                         done     version 1
+    save Funky chopped S01                     done     version 1
+    save Funky chopped S02                     done     version 2
+    save Funky chopped S03                     done     version 1
+    save Amen chopped                          done     version 1
+    save Amen chopped S01                      done     version 1
+    save Amen chopped S02                      done     version 1
+    save Amen chopped S03                      done     version 1
+    save Reese to chop                         done     version 1
+=== gain: exit 0
+    gain -7, save Kick plain                   done     version 2
+    gain -7, save Amen Classic 140             done     version 2
+    gain -7, save Think Revised longer         done     version 2
+    gain -7, save Reese Hard shorter           done     version 2
+    gain -7, save Akai then plain              done     version 3
+    gain -7, save Plain then Akai              done     version 3
+    gain -7, save Funky chopped                done     version 2
+    gain -7, save Funky chopped S01            done     version 2
+    gain -7, save Funky chopped S02            done     version 3
+    gain -7, save Funky chopped S03            done     version 2
+    gain -7, save Amen chopped                 done     version 2
+    gain -7, save Amen chopped S01             done     version 2
+    gain -7, save Amen chopped S02             done     version 2
+    gain -7, save Amen chopped S03             done     version 2
+    gain -7, save Reese to chop                done     version 2
+    "Kick plain" changed in: level.gain_db
+    "Amen Classic 140" changed in: level.gain_db
+    "Think Revised longer" changed in: level.gain_db
+    "Reese Hard shorter" changed in: level.gain_db
+    "Akai then plain" changed in: level.gain_db
+    "Plain then Akai" changed in: level.gain_db
+    "Funky chopped" changed in: level.gain_db
+    "Funky chopped S01" changed in: level.gain_db
+    "Funky chopped S02" changed in: level.gain_db
+    "Funky chopped S03" changed in: level.gain_db
+    "Amen chopped" changed in: level.gain_db
+    "Amen chopped S01" changed in: level.gain_db
+    "Amen chopped S02" changed in: level.gain_db
+    "Amen chopped S03" changed in: level.gain_db
+    "Reese to chop" changed in: level.gain_db
+    stored length of "Amen Classic 140" is 2000 ms, it is 2429 ms
+    stored length of "Think Revised longer" is 2000 ms, it is 3000 ms
+    stored length of "Reese Hard shorter" is 1682 ms, it is 841 ms
+    stored length of "Plain then Akai" is 2000 ms, it is 2429 ms
+    stored length of "Funky chopped S02" is 750 ms, it is 911 ms
+    stored length of "Amen chopped" is 2000 ms, it is 2429 ms
+    stored length of "Amen chopped S01" is 500 ms, it is 607 ms
+    stored length of "Amen chopped S02" is 750 ms, it is 911 ms
+    stored length of "Amen chopped S03" is 750 ms, it is 911 ms
+    stored length of "Reese to chop" is 2000 ms, it is 2429 ms
+=== crop: exit 0
+    crop, save Kick plain                      done     version 2
+    crop, save Amen Classic 140                done     version 2
+    crop, save Think Revised longer            done     version 2
+    crop, save Reese Hard shorter              done     version 2
+    crop, save Akai then plain                 done     version 3
+    crop, save Plain then Akai                 done     version 3
+    crop, save Funky chopped                   done     version 2
+    crop, save Funky chopped S01               done     version 2
+    crop, save Funky chopped S02               done     version 3
+    crop, save Funky chopped S03               done     version 2
+    crop, save Amen chopped                    done     version 2
+    crop, save Amen chopped S01                done     version 2
+    crop, save Amen chopped S02                done     version 2
+    crop, save Amen chopped S03                done     version 2
+    crop, save Reese to chop                   done     version 2
+    "Kick plain" changed in: region.end_frame
+    "Amen Classic 140" changed in: region.end_frame
+    "Think Revised longer" changed in: envelope.fade_out (120000 -> 87200 frames), region.end_frame
+    "Reese Hard shorter" changed in: region.end_frame
+    "Akai then plain" changed in: region.end_frame
+    "Plain then Akai" changed in: region.end_frame
+    "Funky chopped" changed in: region.end_frame
+    "Funky chopped S01" changed in: region.end_frame
+    "Funky chopped S02" changed in: region.end_frame
+    "Funky chopped S03" changed in: region.end_frame
+    "Amen chopped" changed in: region.end_frame
+    "Amen chopped S01" changed in: region.end_frame
+    "Amen chopped S02" changed in: region.end_frame
+    "Amen chopped S03" changed in: region.end_frame
+    "Reese to chop" changed in: region.end_frame
+    stored length of "Amen Classic 140" is 1977 ms, it is 2401 ms
+    stored length of "Think Revised longer" is 1977 ms, it is 2966 ms
+    stored length of "Reese Hard shorter" is 1663 ms, it is 831 ms
+    stored length of "Plain then Akai" is 1977 ms, it is 2401 ms
+    stored length of "Funky chopped S02" is 727 ms, it is 883 ms
+    stored length of "Amen chopped" is 1977 ms, it is 2401 ms
+    stored length of "Amen chopped S01" is 477 ms, it is 580 ms
+    stored length of "Amen chopped S02" is 727 ms, it is 883 ms
+    stored length of "Amen chopped S03" is 727 ms, it is 883 ms
+    stored length of "Reese to chop" is 1977 ms, it is 2401 ms
+=== fade: exit 0
+    fade out, save Kick plain                  done     version 2
+    fade out, save Amen Classic 140            done     version 2
+    fade out, save Think Revised longer        done     version 2
+    fade out, save Reese Hard shorter          done     version 2
+    fade out, save Akai then plain             done     version 3
+    fade out, save Plain then Akai             done     version 3
+    fade out, save Funky chopped               done     version 2
+    fade out, save Funky chopped S01           done     version 2
+    fade out, save Funky chopped S02           done     version 3
+    fade out, save Funky chopped S03           done     version 2
+    fade out, save Amen chopped                done     version 2
+    fade out, save Amen chopped S01            done     version 2
+    fade out, save Amen chopped S02            done     version 2
+    fade out, save Amen chopped S03            done     version 2
+    fade out, save Reese to chop               done     version 2
+    "Kick plain" changed in: envelope.fade_out (0 -> 4000 frames)
+    "Amen Classic 140" changed in: envelope.fade_out (0 -> 4000 frames)
+    "Think Revised longer" changed in: envelope.fade_out (120000 -> 4000 frames)
+    "Reese Hard shorter" changed in: envelope.fade_out (0 -> 4000 frames)
+    "Akai then plain" changed in: envelope.fade_out (0 -> 4000 frames)
+    "Plain then Akai" changed in: envelope.fade_out (0 -> 4000 frames)
+    "Funky chopped" changed in: envelope.fade_out (0 -> 4000 frames)
+    "Funky chopped S01" changed in: envelope.fade_out (0 -> 4000 frames)
+    "Funky chopped S02" changed in: envelope.fade_out (0 -> 4000 frames)
+    "Funky chopped S03" changed in: envelope.fade_out (0 -> 4000 frames)
+    "Amen chopped" changed in: envelope.fade_out (0 -> 4000 frames)
+    "Amen chopped S01" changed in: envelope.fade_out (0 -> 4000 frames)
+    "Amen chopped S02" changed in: envelope.fade_out (0 -> 4000 frames)
+    "Amen chopped S03" changed in: envelope.fade_out (0 -> 4000 frames)
+    "Reese to chop" changed in: envelope.fade_out (0 -> 4000 frames)
+    stored length of "Amen Classic 140" is 2000 ms, it is 2429 ms
+    stored length of "Think Revised longer" is 2000 ms, it is 3000 ms
+    stored length of "Reese Hard shorter" is 1682 ms, it is 841 ms
+    stored length of "Plain then Akai" is 2000 ms, it is 2429 ms
+    stored length of "Funky chopped S02" is 750 ms, it is 911 ms
+    stored length of "Amen chopped" is 2000 ms, it is 2429 ms
+    stored length of "Amen chopped S01" is 500 ms, it is 607 ms
+    stored length of "Amen chopped S02" is 750 ms, it is 911 ms
+    stored length of "Amen chopped S03" is 750 ms, it is 911 ms
+    stored length of "Reese to chop" is 2000 ms, it is 2429 ms
+=== pitch: exit 0
+    pitch +12, save Kick plain                 done     version 2
+    pitch +12, save Amen Classic 140           done     version 2
+    pitch +12, save Think Revised longer       done     version 2
+    pitch +12, save Reese Hard shorter         done     version 2
+    pitch +12, save Akai then plain            done     version 3
+    pitch +12, save Plain then Akai            done     version 3
+    pitch +12, save Funky chopped              done     version 2
+    pitch +12, save Funky chopped S01          done     version 2
+    pitch +12, save Funky chopped S02          done     version 3
+    pitch +12, save Funky chopped S03          done     version 2
+    pitch +12, save Amen chopped               done     version 2
+    pitch +12, save Amen chopped S01           done     version 2
+    pitch +12, save Amen chopped S02           done     version 2
+    pitch +12, save Amen chopped S03           done     version 2
+    pitch +12, save Reese to chop              done     version 2
+    "Kick plain" changed in: pitch.transpose_semitones
+    "Amen Classic 140" changed in: pitch.transpose_semitones
+    "Think Revised longer" changed in: envelope.fade_out (120000 -> 44100 frames), pitch.transpose_semitones
+    "Reese Hard shorter" changed in: pitch.transpose_semitones
+    "Akai then plain" changed in: pitch.transpose_semitones
+    "Plain then Akai" changed in: pitch.transpose_semitones
+    "Funky chopped" changed in: pitch.transpose_semitones
+    "Funky chopped S01" changed in: pitch.transpose_semitones
+    "Funky chopped S02" changed in: pitch.transpose_semitones
+    "Funky chopped S03" changed in: pitch.transpose_semitones
+    "Amen chopped" changed in: pitch.transpose_semitones
+    "Amen chopped S01" changed in: pitch.transpose_semitones
+    "Amen chopped S02" changed in: pitch.transpose_semitones
+    "Amen chopped S03" changed in: pitch.transpose_semitones
+    "Reese to chop" changed in: pitch.transpose_semitones
+    stored length of "Amen Classic 140" is 1000 ms, it is 2429 ms
+    stored length of "Think Revised longer" is 1000 ms, it is 1500 ms
+    stored length of "Reese Hard shorter" is 1000 ms, it is 500 ms
+    stored length of "Plain then Akai" is 1000 ms, it is 2429 ms
+    stored length of "Funky chopped S02" is 375 ms, it is 911 ms
+    stored length of "Amen chopped" is 1000 ms, it is 2429 ms
+    stored length of "Amen chopped S01" is 250 ms, it is 607 ms
+    stored length of "Amen chopped S02" is 375 ms, it is 911 ms
+    stored length of "Amen chopped S03" is 375 ms, it is 911 ms
+    stored length of "Reese to chop" is 1000 ms, it is 2429 ms
+=== controls: exit 0
+    time-mode 0                                REFUSED  time-mode : time stretching (stage 5b) is not implemented in renderer 0.3.0 (the stretch is still in the recipe)
+    time-mode 3                                REFUSED  time-mode : time stretching (stage 5b) is not implemented in renderer 0.3.0 (the stretch is still in the recipe)
+    time-mode 4                                REFUSED  time-mode : time stretching (stage 5b) is not implemented in renderer 0.3.0 (the stretch is still in the recipe)
+    stage 0 5b                                 REFUSED  stage 5b: no stage 5b (the stretch is still in the recipe)
+    stage 1 5b                                 REFUSED  stage 5b: no stage 5b (the stretch is still in the recipe)
+    time-mode 5                                done      (the stretch is out; Undo and the earlier version have it)
+=== off-undo: exit 0
+    Off, Undo, Save                            done     
+=== versions: exit 0
+    Akai then plain: open version 2            done     without a stretch
+    save                                       done     version 2
+    Akai then plain: open version 1            done     with the stretch
+    Plain then Akai: open version 2            done     with the stretch
+    save                                       done     version 2
+    Plain then Akai: open version 1            done     without a stretch
+=== variation: exit 0
+    save as variation                          done     
+    save as new                                done     
+    stored length of "Variation by the old build" is 2000 ms, it is 2429 ms
+    stored length of "Saved by the old build" is 2000 ms, it is 2429 ms
+=== slices: exit 0
+    Funky chopped: no slice is taken for moved done     
+    Amen chopped: no slice is taken for moved  done     
+=== slices-edited: exit 0
+    save Funky chopped                         done     
+    Funky chopped: no slice is taken for moved done     
+    save Amen chopped                          done     
+    Amen chopped: no slice is taken for moved  done     
+    "Funky chopped" changed in: level.gain_db
+    "Amen chopped" changed in: level.gain_db
+    stored length of "Amen chopped" is 2000 ms, it is 2429 ms
+=== marker: exit 0
+    taken for moved: "Funky chopped S01" (another region)
+    taken for moved: "Funky chopped S02" (another region)
+    new versions of 2 slices of Funky chopped  done     
+    taken for moved: "Amen chopped S01" (another region)
+    taken for moved: "Amen chopped S02" (another region)
+    new versions of 2 slices of Amen chopped   done     
+    "Funky chopped S01" changed in: region.end_frame
+    CHANGE OF THE STRETCH: "Funky chopped S02"
+    "Funky chopped S02" changed in: region.start_frame, time.akai, time.algorithm, time.mode, time.source_bpm, time.target_bpm
+    "Amen chopped S01" changed in: region.end_frame
+    "Amen chopped S02" changed in: region.start_frame
+    stored length of "Amen chopped S01" is 544 ms, it is 661 ms
+    stored length of "Amen chopped S02" is 706 ms, it is 857 ms
+=== make-slices: exit 0
+    make slices of Reese to chop               done     3 made, 0 there already
+    make slices of Funky chopped               done     0 made, 3 there already
+    make slices of Amen chopped                done     0 made, 3 there already
+    stored length of "Reese to chop S01" is 500 ms, it is 607 ms
+    stored length of "Reese to chop S02" is 750 ms, it is 911 ms
+    stored length of "Reese to chop S03" is 750 ms, it is 911 ms
+=== copy: exit 0
+    copy Amen Classic 140                      done     
+    duplicate the folder Breaks                done     
+    stored length of "Amen Classic 140" is 2000 ms, it is 2429 ms
+    stored length of "Amen Classic 140" is 2000 ms, it is 2429 ms
+    stored length of "Think Revised longer" is 2000 ms, it is 3000 ms
+    stored length of "Reese Hard shorter" is 1682 ms, it is 841 ms
+    stored length of "Plain then Akai" is 2000 ms, it is 2429 ms
+=== export: exit 0
+    export Kick plain                          done     renders 0
+    export Amen Classic 140                    REFUSED  1 reasons, first: 'Amen Classic 140': time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export Think Revised longer                REFUSED  2 reasons, first: 'Think Revised longer': time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export Reese Hard shorter                  REFUSED  1 reasons, first: 'Reese Hard shorter': time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export Akai then plain                     done     renders 0
+    export Plain then Akai                     REFUSED  1 reasons, first: 'Plain then Akai': time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export Funky chopped                       done     renders 0
+    export Funky chopped S01                   done     renders 0
+    export Funky chopped S02                   REFUSED  1 reasons, first: 'Funky chopped S02': time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export Funky chopped S03                   done     renders 0
+    export Amen chopped                        REFUSED  1 reasons, first: 'Amen chopped': time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export Amen chopped S01                    REFUSED  1 reasons, first: 'Amen chopped S01': time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export Amen chopped S02                    REFUSED  1 reasons, first: 'Amen chopped S02': time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export Amen chopped S03                    REFUSED  1 reasons, first: 'Amen chopped S03': time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export Reese to chop                       REFUSED  1 reasons, first: 'Reese to chop': time stretching (stage 5b) is not implemented in renderer 0.3.0
+    export all edits together                  REFUSED  11 reasons, first: 'Amen Classic 140': time stretching (stage 5b) is not implemented in renderer 0.3.0
+    written: Akai then plain/Akai then plain.wav 776b239835b6, Funky chopped/Funky chopped.wav 8715b0978f92, Funky chopped S01/Funky chopped S01.wav e3cd9357bf55, Funky chopped S03/Funky chopped S03.wav 6e8570de7f78, Kick plain/Kick plain.wav 94763050d965
+=== collection: exit 0
+    collection out and in                      done     13 items
+=== backup: exit 0
+    remove a folder and restore the backup     done     13 items, 0 not found
+=== undo: exit 0
+    undo step 10                               REFUSED  Cannot undo “Make slices of “Amen chopped””: export_items now refers to virtual_samples row 12. Nothing was changed.
+    undo and redo                              done     9 undone, 9 redone
+=== trash: exit 0
+    to Recently deleted                        done     
+    undo that                                  done     
+=== rows: exit 0
+    Breaks: Think_136                          done     
+    Breaks: Kick plain                         done     Gain −3.0 dB
+    Breaks: Amen Classic 140                   REFUSED  Time stretched | time stretching (stage 5b) is not implemented in renderer 0.3.0
+    Breaks: Think Revised longer               REFUSED  Time stretched, fade out | time stretching (stage 5b) is not implemented in renderer 0.3.0; fade_out.frames (120000) is longer than the output (88200 frames)
+    Breaks: Reese Hard shorter                 REFUSED  Repitched +3 st, time stretched | time stretching (stage 5b) is not implemented in renderer 0.3.0
+    Breaks: Akai then plain                    done     No changes
+    Breaks: Plain then Akai                    REFUSED  Time stretched, gain −4.0 dB | time stretching (stage 5b) is not implemented in renderer 0.3.0
+    Chops: Funky chopped                       done     Gain −1.0 dB
+    Chops: Funky chopped S01                   done     Cropped to 0.50 s of the source, gain −1.0 dB
+    Chops: Funky chopped S02                   REFUSED  Cropped to 0.75 s of the source, time stretched, gain −1.0 dB | time stretching (stage 5b) is not implemented in renderer 0.3.0
+    Chops: Amen chopped S02                    REFUSED  Cropped to 0.75 s of the source, time stretched | time stretching (stage 5b) is not implemented in renderer 0.3.0
+
+44b401ff: 22 steps, 1 edits whose stretch changed
