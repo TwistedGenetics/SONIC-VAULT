@@ -1,0 +1,96 @@
+HELD-OUT DATA, tg.slicefit/1, tg.eval.onset/1, tolerance 20 ms
+
+set D dense: 24 breaks, 516 annotated hits; in the UNPROCESSED breaks the instrument hears 262 (recall 0.5078)
+  x0.80 gap     R1 234/516 = 0.4535 FAIL   R2 225/266 = 0.8459 FAIL   extra 0 (limit 73.7)
+    below the limit alone: pattern 0, 140 BPM, seed 671229001, humanised, 44100 Hz: R1 13/19, R2 13/14, extra 0
+    below the limit alone: pattern 1, 169 BPM, seed 671229002, room, 44100 Hz: R1 7/23, R2 11/13, extra 0
+    below the limit alone: pattern 2, 153 BPM, seed 671229003, humanised, mono, 44100 Hz: R1 7/17, R2 6/10, extra 0
+    below the limit alone: pattern 3, 135 BPM, seed 671229004, humanised, flams, 96000 Hz: R1 9/27, R2 8/10, extra 0
+    below the limit alone: pattern 0, 164 BPM, seed 671229005, 12-bit, 44100 Hz: R1 9/19, R2 9/11, extra 0
+    below the limit alone: pattern 1, 146 BPM, seed 671229006, humanised, 44100 Hz: R1 12/23, R2 12/13, extra 0
+    below the limit alone: pattern 2, 129 BPM, seed 671229007, humanised, room, 48000 Hz: R1 9/17, R2 9/11, extra 0
+    below the limit alone: pattern 1, 169 BPM, seed 671229010, humanised, mono, 44100 Hz: R1 11/23, R2 10/13, extra 0
+    below the limit alone: pattern 2, 153 BPM, seed 671229011, 12-bit, 44100 Hz: R1 7/17, R2 7/12, extra 0
+    below the limit alone: pattern 0, 164 BPM, seed 671229013, humanised, 44100 Hz: R1 9/19, R2 8/9, extra 0
+    below the limit alone: pattern 1, 146 BPM, seed 671229014, 44100 Hz: R1 12/23, R2 12/15, extra 0
+    below the limit alone: pattern 2, 129 BPM, seed 671229015, humanised, 48000 Hz: R1 10/17, R2 10/11, extra 0
+    below the limit alone: pattern 3, 159 BPM, seed 671229016, humanised, flams, 44100 Hz: R1 10/27, R2 8/9, extra 0
+    below the limit alone: pattern 0, 140 BPM, seed 671229017, room, 12-bit, mono, 44100 Hz: R1 11/19, R2 11/13, extra 0
+    below the limit alone: pattern 1, 169 BPM, seed 671229018, humanised, 44100 Hz: R1 11/23, R2 11/12, extra 0
+    below the limit alone: pattern 2, 153 BPM, seed 671229019, humanised, 44100 Hz: R1 7/17, R2 6/10, extra 0
+    below the limit alone: pattern 0, 164 BPM, seed 671229021, humanised, 44100 Hz: R1 10/19, R2 9/11, extra 0
+    below the limit alone: pattern 1, 146 BPM, seed 671229022, humanised, room, 44100 Hz: R1 12/23, R2 12/13, extra 0
+    below the limit alone: pattern 2, 129 BPM, seed 671229023, 12-bit, 48000 Hz: R1 11/17, R2 11/12, extra 0
+    below the limit alone: pattern 3, 159 BPM, seed 671229024, humanised, flams, mono, 44100 Hz: R1 8/27, R2 7/9, extra 0
+  x0.80 repeat  R1 234/516 = 0.4535 FAIL   R2 225/266 = 0.8459 FAIL   extra 0 (limit 73.7)
+    below the limit alone: pattern 0, 140 BPM, seed 671229001, humanised, 44100 Hz: R1 13/19, R2 13/14, extra 0
+    below the limit alone: pattern 1, 169 BPM, seed 671229002, room, 44100 Hz: R1 7/23, R2 11/13, extra 0
+    below the limit alone: pattern 2, 153 BPM, seed 671229003, humanised, mono, 44100 Hz: R1 7/17, R2 6/10, extra 0
+    below the limit alone: pattern 3, 135 BPM, seed 671229004, humanised, flams, 96000 Hz: R1 9/27, R2 8/10, extra 0
+    below the limit alone: pattern 0, 164 BPM, seed 671229005, 12-bit, 44100 Hz: R1 9/19, R2 9/11, extra 0
+    below the limit alone: pattern 1, 146 BPM, seed 671229006, humanised, 44100 Hz: R1 12/23, R2 12/13, extra 0
+    below the limit alone: pattern 2, 129 BPM, seed 671229007, humanised, room, 48000 Hz: R1 9/17, R2 9/11, extra 0
+    below the limit alone: pattern 1, 169 BPM, seed 671229010, humanised, mono, 44100 Hz: R1 11/23, R2 10/13, extra 0
+    below the limit alone: pattern 2, 153 BPM, seed 671229011, 12-bit, 44100 Hz: R1 7/17, R2 7/12, extra 0
+    below the limit alone: pattern 0, 164 BPM, seed 671229013, humanised, 44100 Hz: R1 9/19, R2 8/9, extra 0
+    below the limit alone: pattern 1, 146 BPM, seed 671229014, 44100 Hz: R1 12/23, R2 12/15, extra 0
+    below the limit alone: pattern 2, 129 BPM, seed 671229015, humanised, 48000 Hz: R1 10/17, R2 10/11, extra 0
+    below the limit alone: pattern 3, 159 BPM, seed 671229016, humanised, flams, 44100 Hz: R1 10/27, R2 8/9, extra 0
+    below the limit alone: pattern 0, 140 BPM, seed 671229017, room, 12-bit, mono, 44100 Hz: R1 11/19, R2 11/13, extra 0
+    below the limit alone: pattern 1, 169 BPM, seed 671229018, humanised, 44100 Hz: R1 11/23, R2 11/12, extra 0
+    below the limit alone: pattern 2, 153 BPM, seed 671229019, humanised, 44100 Hz: R1 7/17, R2 6/10, extra 0
+    below the limit alone: pattern 0, 164 BPM, seed 671229021, humanised, 44100 Hz: R1 10/19, R2 9/11, extra 0
+    below the limit alone: pattern 1, 146 BPM, seed 671229022, humanised, room, 44100 Hz: R1 12/23, R2 12/13, extra 0
+    below the limit alone: pattern 2, 129 BPM, seed 671229023, 12-bit, 48000 Hz: R1 11/17, R2 11/12, extra 0
+    below the limit alone: pattern 3, 159 BPM, seed 671229024, humanised, flams, mono, 44100 Hz: R1 8/27, R2 7/9, extra 0
+  x0.90 gap     R1 264/516 = 0.5116 FAIL   R2 247/266 = 0.9286 FAIL   extra 0 (limit 73.7)
+    below the limit alone: pattern 0, 140 BPM, seed 671229001, humanised, 44100 Hz: R1 13/19, R2 13/14, extra 0
+    below the limit alone: pattern 1, 169 BPM, seed 671229002, room, 44100 Hz: R1 7/23, R2 11/13, extra 0
+    below the limit alone: pattern 2, 153 BPM, seed 671229003, humanised, mono, 44100 Hz: R1 9/17, R2 9/10, extra 0
+    below the limit alone: pattern 0, 164 BPM, seed 671229005, 12-bit, 44100 Hz: R1 8/19, R2 8/11, extra 0
+    below the limit alone: pattern 1, 169 BPM, seed 671229010, humanised, mono, 44100 Hz: R1 13/23, R2 11/13, extra 0
+    below the limit alone: pattern 2, 153 BPM, seed 671229011, 12-bit, 44100 Hz: R1 10/17, R2 10/12, extra 0
+    below the limit alone: pattern 2, 129 BPM, seed 671229015, humanised, 48000 Hz: R1 10/17, R2 10/11, extra 0
+    below the limit alone: pattern 3, 159 BPM, seed 671229016, humanised, flams, 44100 Hz: R1 10/27, R2 8/9, extra 0
+    below the limit alone: pattern 0, 140 BPM, seed 671229017, room, 12-bit, mono, 44100 Hz: R1 12/19, R2 12/13, extra 0
+    below the limit alone: pattern 1, 169 BPM, seed 671229018, humanised, 44100 Hz: R1 12/23, R2 11/12, extra 0
+    below the limit alone: pattern 0, 164 BPM, seed 671229021, humanised, 44100 Hz: R1 12/19, R2 10/11, extra 0
+    below the limit alone: pattern 2, 129 BPM, seed 671229023, 12-bit, 48000 Hz: R1 10/17, R2 10/12, extra 0
+    below the limit alone: pattern 3, 159 BPM, seed 671229024, humanised, flams, mono, 44100 Hz: R1 10/27, R2 8/9, extra 0
+  x0.90 repeat  R1 264/516 = 0.5116 FAIL   R2 247/266 = 0.9286 FAIL   extra 0 (limit 73.7)
+    below the limit alone: pattern 0, 140 BPM, seed 671229001, humanised, 44100 Hz: R1 13/19, R2 13/14, extra 0
+    below the limit alone: pattern 1, 169 BPM, seed 671229002, room, 44100 Hz: R1 7/23, R2 11/13, extra 0
+    below the limit alone: pattern 2, 153 BPM, seed 671229003, humanised, mono, 44100 Hz: R1 9/17, R2 9/10, extra 0
+    below the limit alone: pattern 0, 164 BPM, seed 671229005, 12-bit, 44100 Hz: R1 8/19, R2 8/11, extra 0
+    below the limit alone: pattern 1, 169 BPM, seed 671229010, humanised, mono, 44100 Hz: R1 13/23, R2 11/13, extra 0
+    below the limit alone: pattern 2, 153 BPM, seed 671229011, 12-bit, 44100 Hz: R1 10/17, R2 10/12, extra 0
+    below the limit alone: pattern 2, 129 BPM, seed 671229015, humanised, 48000 Hz: R1 10/17, R2 10/11, extra 0
+    below the limit alone: pattern 3, 159 BPM, seed 671229016, humanised, flams, 44100 Hz: R1 10/27, R2 8/9, extra 0
+    below the limit alone: pattern 0, 140 BPM, seed 671229017, room, 12-bit, mono, 44100 Hz: R1 12/19, R2 12/13, extra 0
+    below the limit alone: pattern 1, 169 BPM, seed 671229018, humanised, 44100 Hz: R1 12/23, R2 11/12, extra 0
+    below the limit alone: pattern 0, 164 BPM, seed 671229021, humanised, 44100 Hz: R1 12/19, R2 10/11, extra 0
+    below the limit alone: pattern 2, 129 BPM, seed 671229023, 12-bit, 48000 Hz: R1 10/17, R2 10/12, extra 0
+    below the limit alone: pattern 3, 159 BPM, seed 671229024, humanised, flams, mono, 44100 Hz: R1 10/27, R2 8/9, extra 0
+  x1.10 gap     R1 516/516 = 1.0000 PASS   R2 266/266 = 1.0000 PASS   extra 0 (limit 73.7)
+  x1.10 repeat  R1 310/516 = 0.6008 FAIL   R2 259/266 = 0.9737 PASS   extra 3 (limit 73.7)
+    below the limit alone: pattern 2, 153 BPM, seed 671229003, humanised, mono, 44100 Hz: R1 11/17, R2 9/10, extra 1
+    below the limit alone: pattern 3, 135 BPM, seed 671229004, humanised, flams, 96000 Hz: R1 11/27, R2 9/10, extra 0
+    below the limit alone: pattern 1, 169 BPM, seed 671229010, humanised, mono, 44100 Hz: R1 13/23, R2 12/13, extra 0
+    below the limit alone: pattern 1, 146 BPM, seed 671229014, 44100 Hz: R1 17/23, R2 14/15, extra 0
+    below the limit alone: pattern 3, 159 BPM, seed 671229016, humanised, flams, 44100 Hz: R1 11/27, R2 8/9, extra 0
+    below the limit alone: pattern 2, 129 BPM, seed 671229023, 12-bit, 48000 Hz: R1 12/17, R2 10/12, extra 0
+  x1.25 gap     R1 516/516 = 1.0000 PASS   R2 266/266 = 1.0000 PASS   extra 0 (limit 73.7)
+  x1.25 repeat  R1 387/516 = 0.7500 FAIL   R2 265/266 = 0.9962 PASS   extra 12 (limit 73.7)
+    below the limit alone: pattern 0, 164 BPM, seed 671229021, humanised, 44100 Hz: R1 13/19, R2 10/11, extra 0
+
+set S separated: 24 breaks, 328 annotated hits; in the UNPROCESSED breaks the instrument hears 328 (recall 1.0000)
+  x0.80 gap     R1 328/328 = 1.0000 PASS   R2 328/328 = 1.0000 PASS   extra 0 (limit 46.9)
+  x0.80 repeat  R1 328/328 = 1.0000 PASS   R2 328/328 = 1.0000 PASS   extra 0 (limit 46.9)
+  x0.90 gap     R1 328/328 = 1.0000 PASS   R2 328/328 = 1.0000 PASS   extra 0 (limit 46.9)
+  x0.90 repeat  R1 328/328 = 1.0000 PASS   R2 328/328 = 1.0000 PASS   extra 0 (limit 46.9)
+  x1.10 gap     R1 328/328 = 1.0000 PASS   R2 328/328 = 1.0000 PASS   extra 0 (limit 46.9)
+  x1.10 repeat  R1 328/328 = 1.0000 PASS   R2 328/328 = 1.0000 PASS   extra 0 (limit 46.9)
+  x1.25 gap     R1 328/328 = 1.0000 PASS   R2 328/328 = 1.0000 PASS   extra 0 (limit 46.9)
+  x1.25 repeat  R1 328/328 = 1.0000 PASS   R2 328/328 = 1.0000 PASS   extra 0 (limit 46.9)
+
+R1 (all annotated hits) on both sets: FAIL; R2 (hits the instrument hears unprocessed) on both sets: FAIL

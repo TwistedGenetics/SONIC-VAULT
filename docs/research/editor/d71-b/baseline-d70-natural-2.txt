@@ -1,0 +1,49 @@
+tg.eval.slicefit.baseline/1: tg.slicefit/2, natural (812344001 812344101 /home/claude/sv-wt/d70-slices/tests/dsp/slicefit2/heldout.json), tg.eval.onset/2. Beside B5, whose verdicts it does not change.
+
+dense: 24 breaks, 654 hits; unprocessed: recall 0.9648, baseline 7 extra onsets (B5 limit 93.4): the instrument QUALIFIES here; limit for new ones 32.7
+  x0.8  gap    PASS  all 6 (B5: within; 0 breaks alone over)  present before 6 (by chance 1)  NEW 0  breaks alone over with new ones 0  gone 1  | new: in the untouched part 0, in the changed part 0
+  x0.8  repeat PASS  all 6 (B5: within; 0 breaks alone over)  present before 6 (by chance 1)  NEW 0  breaks alone over with new ones 0  gone 1  | new: in the untouched part 0, in the changed part 0
+  x0.9  gap    PASS  all 7 (B5: within; 0 breaks alone over)  present before 7 (by chance 1)  NEW 0  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 0
+  x0.9  repeat PASS  all 7 (B5: within; 0 breaks alone over)  present before 7 (by chance 1)  NEW 0  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 0
+  x1.1  gap    PASS  all 7 (B5: within; 0 breaks alone over)  present before 7 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 0
+  x1.1  repeat PASS  all 20 (B5: within; 0 breaks alone over)  present before 7 (by chance 0)  NEW 13  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 13
+         repeat only, not in gap: 13: an event read again 0 (by chance 0), a turn 13, neither 0; all of them near the 1st, 2nd, later turns: 13, 0, 0
+  x1.25 gap    PASS  all 8 (B5: within; 0 breaks alone over)  present before 7 (by chance 1)  NEW 1  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 1
+  x1.25 repeat PASS  all 24 (B5: within; 1 breaks alone over)  present before 7 (by chance 1)  NEW 17  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 17
+         repeat only, not in gap: 16: an event read again 0 (by chance 0), a turn 16, neither 0; all of them near the 1st, 2nd, later turns: 16, 0, 0
+  x0.5  gap    beside  all 1 (B5: within; 0 breaks alone over)  present before 1 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 6  | new: in the untouched part 0, in the changed part 0  R1, R2, attacks or tails: FAIL
+  x0.5  repeat beside  all 1 (B5: within; 0 breaks alone over)  present before 1 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 6  | new: in the untouched part 0, in the changed part 0  R1, R2, attacks or tails: FAIL
+  x0.67 gap    beside  all 5 (B5: within; 0 breaks alone over)  present before 5 (by chance 1)  NEW 0  breaks alone over with new ones 0  gone 2  | new: in the untouched part 0, in the changed part 0
+  x0.67 repeat beside  all 5 (B5: within; 0 breaks alone over)  present before 5 (by chance 1)  NEW 0  breaks alone over with new ones 0  gone 2  | new: in the untouched part 0, in the changed part 0
+  x1.5  gap    beside  all 8 (B5: within; 0 breaks alone over)  present before 7 (by chance 1)  NEW 1  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 1
+  x1.5  repeat beside  all 34 (B5: within; 1 breaks alone over)  present before 7 (by chance 1)  NEW 27  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 27
+         repeat only, not in gap: 26: an event read again 0 (by chance 0), a turn 26, neither 0; all of them near the 1st, 2nd, later turns: 25, 1, 0
+  x2.0  gap    beside  all 8 (B5: within; 0 breaks alone over)  present before 7 (by chance 1)  NEW 1  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 1
+  x2.0  repeat beside  all 35 (B5: within; 1 breaks alone over)  present before 7 (by chance 1)  NEW 28  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 28
+         repeat only, not in gap: 27: an event read again 0 (by chance 0), a turn 27, neither 0; all of them near the 1st, 2nd, later turns: 25, 1, 1
+
+separated: 24 breaks, 354 hits; unprocessed: recall 1.0000, baseline 8 extra onsets (B5 limit 50.6): the instrument QUALIFIES here; limit for new ones 17.7
+  x0.8  gap    PASS  all 5 (B5: within; 0 breaks alone over)  present before 5 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 3  | new: in the untouched part 0, in the changed part 0
+  x0.8  repeat PASS  all 5 (B5: within; 0 breaks alone over)  present before 5 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 3  | new: in the untouched part 0, in the changed part 0
+  x0.9  gap    PASS  all 5 (B5: within; 0 breaks alone over)  present before 5 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 3  | new: in the untouched part 0, in the changed part 0
+  x0.9  repeat PASS  all 5 (B5: within; 0 breaks alone over)  present before 5 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 3  | new: in the untouched part 0, in the changed part 0
+  x1.1  gap    PASS  all 8 (B5: within; 1 breaks alone over)  present before 8 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 0
+  x1.1  repeat PASS  all 10 (B5: within; 2 breaks alone over)  present before 8 (by chance 0)  NEW 2  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 2
+         repeat only, not in gap: 2: an event read again 0 (by chance 0), a turn 2, neither 0; all of them near the 1st, 2nd, later turns: 2, 0, 0
+  x1.25 gap    PASS  all 9 (B5: within; 1 breaks alone over)  present before 8 (by chance 0)  NEW 1  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 1
+  x1.25 repeat PASS  all 11 (B5: within; 2 breaks alone over)  present before 8 (by chance 0)  NEW 3  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 3
+         repeat only, not in gap: 3: an event read again 0 (by chance 0), a turn 3, neither 0; all of them near the 1st, 2nd, later turns: 3, 0, 0
+  x0.5  gap    beside  all 1 (B5: within; 0 breaks alone over)  present before 1 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 7  | new: in the untouched part 0, in the changed part 0
+  x0.5  repeat beside  all 1 (B5: within; 0 breaks alone over)  present before 1 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 7  | new: in the untouched part 0, in the changed part 0
+  x0.67 gap    beside  all 3 (B5: within; 0 breaks alone over)  present before 3 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 5  | new: in the untouched part 0, in the changed part 0
+  x0.67 repeat beside  all 3 (B5: within; 0 breaks alone over)  present before 3 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 5  | new: in the untouched part 0, in the changed part 0
+  x1.5  gap    beside  all 9 (B5: within; 1 breaks alone over)  present before 8 (by chance 0)  NEW 1  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 1
+  x1.5  repeat beside  all 11 (B5: within; 2 breaks alone over)  present before 8 (by chance 0)  NEW 3  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 3
+         repeat only, not in gap: 3: an event read again 0 (by chance 0), a turn 3, neither 0; all of them near the 1st, 2nd, later turns: 3, 0, 0
+  x2.0  gap    beside  all 9 (B5: within; 1 breaks alone over)  present before 8 (by chance 0)  NEW 1  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 1
+  x2.0  repeat beside  all 11 (B5: within; 2 breaks alone over)  present before 8 (by chance 0)  NEW 3  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 3
+         repeat only, not in gap: 3: an event read again 0 (by chance 0), a turn 3, neither 0; all of them near the 1st, 2nd, later turns: 3, 0, 0
+
+The B5 totals are those of the record.
+Supplementary gate, tail gap, natural set: PASS (8 of 8 conditions). B5 is judged by judge.py alone.
+Supplementary gate, tail repeat, natural set: PASS (8 of 8 conditions). B5 is judged by judge.py alone.

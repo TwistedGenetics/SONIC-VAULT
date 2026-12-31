@@ -4,6 +4,7 @@
 #include "sv/db/Database.h"
 #include "sv/recipe/RecipeIO.h"
 #include "sv/render/Render.h"
+#include "sv/render/SliceStage.h"
 #include <cmath>
 #include <exception>
 
@@ -29,7 +30,8 @@ std::optional<double> outBpm (const recipe::Recipe& r)
 std::int64_t outDurationMs (const recipe::Recipe& r)
 {
     if (r.source.sampleRate <= 0) return 0;
-    return (std::int64_t) std::llround ((double) render::outputFrames (r) * 1000.0 / (double) r.source.sampleRate);
+    const auto frames = recipe::usesSchema11 (r) ? render::sliceStageFrames (r).value_or (0) : render::outputFrames (r);
+    return (std::int64_t) std::llround ((double) frames * 1000.0 / (double) r.source.sampleRate);
 }
 
 VirtualSampleRecord readVirtual (db::Statement& s)
@@ -46,6 +48,15 @@ VirtualSampleRecord readVirtual (db::Statement& s)
     return v;
 }
 
+/** Whether a slice marker points to it (ADR-0041). Asked inside the write transaction. */
+bool linkedSlice (db::Database& db, std::int64_t virtualId)
+{
+    if (db.scalarInt ("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'virtual_slices'") == 0) return false;
+    auto s = db.prepare ("SELECT 1 FROM virtual_slices WHERE slice_virtual_id = ?");
+    s.bind (1, virtualId);
+    return s.step();
+}
+
 constexpr const char* virtualColumns = "id, uuid, source_sample_id, recipe_id, name, variation_of_id, created_at, updated_at";
 
 } // namespace
@@ -54,15 +65,24 @@ Result<std::int64_t> RecipeStore::put (const recipe::Recipe& r)
 {
     if (const auto errors = recipe::validate (r); ! errors.empty())
         return Error { "invalid_recipe", (errors[0].path.empty() ? "" : errors[0].path + ": ") + errors[0].message };
+    if (recipe::usesSchema11 (r) && ! schema11)
+        return Error { "recipe_version_off", "Break to tempo by slices is not switched on in this version, so the edit is not saved" };
     try
     {
         const auto hash = recipe::recipeHashBytes (r);
-        auto find = db.prepare ("SELECT id FROM recipes WHERE hash = ?");
+        const auto json = recipe::canonicalJson (r);
+        auto find = db.prepare ("SELECT id, schema_version, json FROM recipes WHERE hash = ?");
         find.bindBlob (1, hash.data(), hash.size());
-        if (find.step()) return find.int64 (0);
+        if (find.step())
+        {
+            // The row with this hash holds this text, or it is damaged. A damaged one is never used for a new edit (Review 10)
+            if (find.text (1) != r.schemaVersion || find.text (2) != json)
+                return Error { "recipe_damaged", "The library holds a damaged copy of this edit (recipe " + std::to_string (find.int64 (0)) + "). Nothing was saved. A backup of the library has the undamaged one" };
+            return find.int64 (0);
+        }
         auto ins = db.prepare ("INSERT INTO recipes (hash, schema_version, render_version, json, created_at) VALUES (?, ?, ?, ?, ?)");
         ins.bindBlob (1, hash.data(), hash.size()).bind (2, r.schemaVersion).bind (3, r.engine.renderVersion)
-           .bind (4, recipe::canonicalJson (r)).bind (5, nowIso());
+           .bind (4, json).bind (5, nowIso());
         ins.exec();
         return db.lastInsertId();
     }
@@ -118,6 +138,14 @@ Result<RecipeVersion> RecipeStore::save (std::int64_t virtualId, const recipe::R
         db::Transaction tx (db);
         auto current = virtualSample (virtualId);
         if (! current) return current.error();
+        if (linkedSlice (db, virtualId))
+        {
+            if (r.schemaVersion != recipe::currentSchemaVersion) return Error { "slice_recipe_version", db::sliceLinkRefused };
+            // what is there now is of a later app, or damaged: it is not saved over
+            const auto now = recipe (current->recipeId);
+            if (! now || now->schemaVersion != recipe::currentSchemaVersion)
+                return Error { "slice_unreadable", "The edit that this slice has in the library cannot be used by this version, so it is left as it is. Save as a new sample instead" };
+        }
         auto recipeId = put (r);
         if (! recipeId) return recipeId.error();
         auto last = db.prepare ("SELECT seq, recipe_id, saved_at, coalesce(note, '') FROM virtual_recipe_history WHERE virtual_id = ? ORDER BY seq DESC LIMIT 1");

@@ -1,0 +1,71 @@
+{
+  "format": "tg.sonicvault.recipe",
+  "schema_version": "1.1.0",
+  "engine": {
+    "render_version": "0.3.0",
+    "algorithms": {
+      "resampler": "r8brain.24/7.7",
+      "stretcher": "tg.slicefit/2"
+    }
+  },
+  "source": {
+    "sample_uuid": "e81cde68-1c3a-5fb3-9066-1b73f8c50961",
+    "audio_hash": "xxh3-128:0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+    "sample_rate": 44100,
+    "channels": 1,
+    "frames": 155647
+  },
+  "region": {
+    "start_frame": 1000,
+    "end_frame": 90000,
+    "reverse": false,
+    "dc_remove": false
+  },
+  "channels": {
+    "mode": "preserve"
+  },
+  "pitch": {
+    "root_note": null,
+    "target_note": null,
+    "transpose_semitones": 0,
+    "fine_cents": 0,
+    "mode": "repitch"
+  },
+  "time": {
+    "mode": "ratio",
+    "ratio": 1.25,
+    "algorithm": "slices",
+    "slice_points": [
+      1000,
+      20000,
+      40001
+    ],
+    "tail": "gap"
+  },
+  "effects": [],
+  "loop": {
+    "enabled": false
+  },
+  "envelope": {
+    "fade_in": {
+      "frames": 0,
+      "curve": "linear"
+    },
+    "fade_out": {
+      "frames": 0,
+      "curve": "linear"
+    },
+    "amp": null
+  },
+  "level": {
+    "gain_db": 0.0,
+    "normalise": {
+      "mode": "none"
+    }
+  },
+  "metadata_out": {
+    "write_root_note": true,
+    "write_loop_points": true,
+    "write_tempo": true
+  }
+}

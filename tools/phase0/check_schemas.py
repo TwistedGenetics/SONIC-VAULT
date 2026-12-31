@@ -279,6 +279,12 @@ def semantic_errors(r: dict) -> list[str]:
     for k in need:
         if k not in t:
             errs.append(f"time: mode {t['mode']} needs {k}")
+    pts = t.get("slice_points")   # schema 1.1 (ADR-0041)
+    if pts is not None:
+        if pts[0] != reg["start_frame"]:
+            errs.append("time: the first slice point must be the region start")
+        if any(b <= a for a, b in zip(pts, pts[1:])) or pts[-1] >= reg["end_frame"]:
+            errs.append("time: slice points must be strictly ascending and inside the region")
     ids = [e["id"] for e in r["effects"]]
     if len(ids) != len(set(ids)):
         errs.append("effects: duplicate stage id")
@@ -314,6 +320,12 @@ def check_recipes() -> None:
         check(f"canonical hash stable: {f.name}", h == again, h[:16])
         hashes[f.name] = h
     check("each example recipe has a distinct hash", len(set(hashes.values())) == len(hashes))
+    for f in sorted((EXAMPLES / "v1_1").glob("*.json")):   # schema 1.1: accepted now, and refused by the 1.0 schema
+        r = json.loads(f.read_text(encoding="utf-8"))
+        errs = [e.message for e in v.iter_errors(r)] or semantic_errors(r)
+        check(f"valid 1.1 recipe accepted: {f.name}", not errs, "; ".join(errs[:3]))
+        old = Draft202012Validator(json.loads((EXAMPLES / "v1_1" / "schema-1.0" / "recipe.schema.json").read_text(encoding="utf-8")))
+        check(f"and refused by the 1.0 schema: {f.name}", any(old.iter_errors(r)))
     for f in sorted((EXAMPLES / "invalid").glob("*.json")):
         r = json.loads(f.read_text(encoding="utf-8"))
         schema_errs = [e.message for e in v.iter_errors(r)]

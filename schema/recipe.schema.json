@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://twistedgenetics.co.uk/schemas/sonic-vault/recipe-1.0.0.json",
+  "$id": "https://twistedgenetics.co.uk/schemas/sonic-vault/recipe-1.1.0.json",
   "title": "Sonic Vault processing recipe",
-  "description": "Everything needed to reproduce an edited (virtual) sample deterministically from its source audio. Phase 0 proposal, schema version 1.0.0. Semantic rules that JSON Schema cannot express (pitch consistency, frame ranges, unique stage ids) are listed in docs/phase-0/09-processing-recipe-spec.md and enforced by tools/phase0/check_schemas.py and later by sv_recipe.",
+  "description": "Everything needed to reproduce an edited (virtual) sample deterministically from its source audio. Schema versions 1.0.0 and 1.1.0: 1.1.0 (ADR-0041) adds break to tempo by slices and is written only for recipes that use it; every other recipe is 1.0.0. Semantic rules that JSON Schema cannot express (pitch consistency, frame ranges, unique stage ids) are listed in docs/phase-0/09-processing-recipe-spec.md and enforced by tools/phase0/check_schemas.py and later by sv_recipe.",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "schema_version", "engine", "source", "region", "channels", "pitch", "time", "effects", "loop", "envelope", "level"],
@@ -107,7 +107,12 @@
         "source_bpm": { "type": "number", "minimum": 20, "maximum": 999 },
         "target_bpm": { "type": "number", "minimum": 20, "maximum": 999 },
         "target_frames": { "type": "integer", "minimum": 1, "description": "mode = fit_frames, at the source sample rate" },
-        "algorithm": { "enum": ["transparent", "akai_classic", "akai_revised", "akai_hard", "akaizer"], "default": "transparent" },
+        "algorithm": { "enum": ["transparent", "akai_classic", "akai_revised", "akai_hard", "akaizer", "slices"], "default": "transparent", "description": "slices: schema 1.1 (tg.slicefit/1, or tg.slicefit/2 with tail gap only)" },
+        "slice_points": {
+          "description": "Schema 1.1, algorithm slices only. Slice starts in SOURCE frames at source.sample_rate, strictly ascending; the first is region.start_frame.",
+          "type": "array", "minItems": 2, "maxItems": 4096, "items": { "type": "integer", "minimum": 0 }
+        },
+        "tail": { "enum": ["gap", "repeat"], "description": "Schema 1.1, algorithm slices only. What fills a longer slot." },
         "transient_preserve": { "type": "boolean", "default": true },
         "akai": {
           "type": "object",
@@ -197,6 +202,34 @@
       }
     }
   },
+
+  "if": {
+    "properties": { "time": { "anyOf": [
+      { "properties": { "algorithm": { "const": "slices" } }, "required": ["algorithm"] },
+      { "required": ["slice_points"] },
+      { "required": ["tail"] }
+    ] } }
+  },
+  "then": {
+    "properties": {
+      "schema_version": { "pattern": "^1\\.0*[1-9][0-9]*\\.[0-9]+$" },
+      "engine": { "properties": { "algorithms": { "properties": { "stretcher": { "enum": ["tg.slicefit/1", "tg.slicefit/2"] } }, "required": ["stretcher"] } } },
+      "time": {
+        "properties": {
+          "mode": { "enum": ["ratio", "bpm_sync"] },
+          "algorithm": { "const": "slices" },
+          "akai": false, "transient_preserve": false, "target_frames": false
+        },
+        "required": ["algorithm", "slice_points", "tail"],
+        "if": { "properties": { "mode": { "const": "ratio" } } },
+        "then": { "properties": { "source_bpm": false, "target_bpm": false } },
+        "else": { "properties": { "ratio": false } }
+      }
+    },
+    "if": { "properties": { "engine": { "properties": { "algorithms": { "properties": { "stretcher": { "const": "tg.slicefit/2" } }, "required": ["stretcher"] } } } } },
+    "then": { "properties": { "time": { "properties": { "tail": { "const": "gap" } } } } }
+  },
+  "else": { "properties": { "schema_version": { "not": { "pattern": "^1\\.0*1\\.[0-9]+$" } } } },
 
   "$defs": {
     "semver": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.]+)?$" },

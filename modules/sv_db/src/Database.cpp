@@ -42,7 +42,7 @@ struct StatementStore
     }
 };
 
-Statement::Statement (sqlite3* d, std::string_view sql, std::shared_ptr<StatementStore> reuse) : db (d), home (std::move (reuse))
+Statement::Statement (sqlite3* d, std::string_view sql, std::shared_ptr<StatementStore> reuse, Database* o) : db (d), owner (o), home (std::move (reuse))
 {
     if (home)
     {
@@ -73,10 +73,10 @@ void Statement::release() noexcept
     sqlite3_finalize (s);
 }
 Statement::~Statement() { release(); }
-Statement::Statement (Statement&& o) noexcept : db (o.db), stmt (std::exchange (o.stmt, nullptr)), home (std::move (o.home)), key (std::move (o.key)) {}
+Statement::Statement (Statement&& o) noexcept : db (o.db), owner (o.owner), stmt (std::exchange (o.stmt, nullptr)), home (std::move (o.home)), key (std::move (o.key)) {}
 Statement& Statement::operator= (Statement&& o) noexcept
 {
-    if (this != &o) { release(); db = o.db; stmt = std::exchange (o.stmt, nullptr); home = std::move (o.home); key = std::move (o.key); }
+    if (this != &o) { release(); db = o.db; owner = o.owner; stmt = std::exchange (o.stmt, nullptr); home = std::move (o.home); key = std::move (o.key); }
     return *this;
 }
 Statement& Statement::bind (int i, std::int64_t v) { check (db, sqlite3_bind_int64 (stmt, i, v), "bind"); return *this; }
@@ -92,6 +92,7 @@ Statement& Statement::bindBlob (int i, const void* d, std::size_t n)
 Statement& Statement::bindNull (int i) { check (db, sqlite3_bind_null (stmt, i), "bind"); return *this; }
 bool Statement::step()
 {
+    if (owner && owner->sliceGuardWaits && ! sqlite3_stmt_busy (stmt) && ! sqlite3_stmt_readonly (stmt)) owner->lookForSliceTables();
     const int rc = sqlite3_step (stmt);
     if (rc == SQLITE_ROW) return true;
     if (rc == SQLITE_DONE) return false;
@@ -152,6 +153,7 @@ std::unique_ptr<Database> Database::open (const std::filesystem::path& f, Mode m
     sqlite3_extended_result_codes (d->db, 1);
     applyPragmas (*d, mode == Mode::readOnly);
     sqlite3_busy_handler (d->db, backgroundBusyHandler, nullptr);   // round 6: replaces busy_timeout's back-off
+    if (mode == Mode::readWrite) guardSliceLinks (*d);              // every connection that can write (Review 09 section 3)
     return d;
 }
 
@@ -237,10 +239,52 @@ YieldStats interactiveYieldStats()
     return yieldStats;
 }
 
+void Database::lookForSliceTables()
+{
+    if (! sliceGuardWaits) return;
+    const bool inside = inTransaction();
+    sliceGuardWaits = false;                // for the statements in here
+    try
+    {
+        // Set inside a transaction or a savepoint, the triggers go with its rollback: asked, not remembered.
+        if (! inside || scalarInt ("SELECT count(*) FROM sqlite_temp_master WHERE type = 'trigger' AND name GLOB 'sv_slice_*'") != sliceGuardTriggers) guardSliceLinks (*this);
+    }
+    catch (...) { sliceGuardWaits = true; throw; }
+    if (inside) sliceGuardWaits = true;
+}
+
+/** exec() on a connection that is older than the slice tables: one statement of the text may make them, and the next one write to them. */
+void Database::execOneByOne (const std::string& sql)
+{
+    for (const char* at = sql.c_str(); *at != 0;)
+    {
+        sqlite3_stmt* one = nullptr;
+        const char* const from = at;
+        int rc = sqlite3_prepare_v2 (db, from, -1, &one, &at);
+        if (rc == SQLITE_OK && one != nullptr)
+        {
+            try { if (! sqlite3_stmt_readonly (one)) lookForSliceTables(); }
+            catch (...) { sqlite3_finalize (one); throw; }
+            while ((rc = sqlite3_step (one)) == SQLITE_ROW) {}
+            if (rc == SQLITE_DONE) rc = SQLITE_OK;
+        }
+        if (rc != SQLITE_OK)
+        {
+            const std::string msg = sqlite3_errmsg (db);
+            const int extended = sqlite3_extended_errcode (db);
+            sqlite3_finalize (one);
+            throw Error ("exec: " + msg + " (" + std::string (sqlite3_errstr (extended)) + ", code " + std::to_string (extended) + ", in: " + std::string (from).substr (0, 60) + ")",
+                         (rc & 0xff) == SQLITE_ERROR ? Error::notCompiled : rc & 0xff);
+        }
+        sqlite3_finalize (one);
+    }
+}
+
 void Database::exec (std::string_view sql)
 {
     char* err = nullptr;
     const std::string s (sql);
+    if (sliceGuardWaits) { execOneByOne (s); return; }
     const int rc = sqlite3_exec (db, s.c_str(), nullptr, nullptr, &err);
     if (rc != SQLITE_OK)
     {
@@ -310,6 +354,8 @@ Transaction::Transaction (Database& d, bool immediate) : db (d)
     if (nested) { db.exec ("SAVEPOINT sv_nested"); return; }
     if (! db.isInteractive()) yieldToInteractiveWriters();
     db.exec (immediate ? "BEGIN IMMEDIATE" : "BEGIN");
+    try { db.lookForSliceTables(); }        // for a connection that was opened before the library had its tables
+    catch (...) { try { db.exec ("ROLLBACK"); } catch (...) {} throw; }
 }
 Transaction::~Transaction()
 {

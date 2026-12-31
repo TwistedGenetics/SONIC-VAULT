@@ -3,6 +3,7 @@
 #include "TimeStage.h"
 #include "FilterStage.h"
 #include "TransientStage.h"
+#include "sv/render/SliceStage.h"
 #include "sv/core/Hash.h"
 #include "sv/dsp/DetMath.h"
 #include "sv/dsp/Eq.h"
@@ -56,9 +57,12 @@ double pitchRatio (const Recipe& r)
     return semitones == 0 ? 1.0 : dsp::det::exp (semitones / 12.0 * dsp::det::ln2);
 }
 
+namespace { bool usesSlices (const Recipe& r) { return r.time.mode != TimeMode::none && r.time.algorithm == TimeAlgorithm::slices; } }
+
 std::int64_t outputFrames (const Recipe& r)
 {
     if (r.time.mode == TimeMode::none) return repitchedFrames (r);
+    if (usesSlices (r)) if (const auto n = sliceStageFrames (r)) return *n;
     return (std::int64_t) std::nearbyint (toOutputOffset (r, r.region.endFrame - r.region.startFrame));
 }
 
@@ -77,6 +81,7 @@ std::int64_t toOutputFrames (const Recipe& r, std::int64_t source)
 std::optional<std::int64_t> sourceToOutputBoundary (const Recipe& r, std::int64_t p)
 {
     if (p < r.region.startFrame || p > r.region.endFrame) return std::nullopt;
+    if (usesSlices (r)) if (const auto o = sliceStageOutputOf (r, p)) return o;     // slice by slice, not in proportion
     const auto o = r.region.reverse ? r.region.endFrame - p : p - r.region.startFrame;
     return toOutputFrames (r, o);
 }
@@ -84,6 +89,7 @@ std::optional<std::int64_t> sourceToOutputBoundary (const Recipe& r, std::int64_
 std::optional<std::int64_t> outputToSourceBoundary (const Recipe& r, std::int64_t o)
 {
     if (o < 0 || o > outputFrames (r)) return std::nullopt;
+    if (usesSlices (r)) if (const auto p = sliceStageSourceOf (r, o)) return p;
     const double rho = pitchRatio (r);
     const auto length = r.region.endFrame - r.region.startFrame;
     const auto rel = r.time.mode != TimeMode::none ? std::min<std::int64_t> (length, (std::int64_t) std::nearbyint (toRegionOffset (r, o)))
@@ -209,7 +215,7 @@ std::vector<Error> checkRenderable (const Recipe& r, const RenderOptions& option
                                                       + " (warn the user first)" });
         if (repitchedFrames (r) < 1) out.push_back ({ "empty_output", "the repitched region would have no frames" });
     }
-    for (auto& e : checkTimeStage (r)) out.push_back (std::move (e));      // stage 5b
+    for (auto& e : checkTimeStage (r, options)) out.push_back (std::move (e));      // stage 5b
     // stage 6: eq (tg.eq.biquad/1, §10), stereo width (tg.width/1, §11), the vintage sampler's measured
     // styles (tg.vintage/1, §12), the filter (tg.svf/1, SPEC-SVF-1) and the transient shaper (tg.transient/1, SPEC-TRANSIENT-1); every other effect type needs a decision first (docs/research/editor/REFUSED-STAGES.md)
     for (const auto& e : r.effects)

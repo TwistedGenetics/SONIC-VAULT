@@ -50,7 +50,8 @@ std::optional<SchemaVersion> parseSchemaVersion (std::string_view text);
 
 enum class VersionSupport
 {
-    current,           // the version this build writes
+    current,           // 1.0.0, the version of a recipe with nothing newer in it
+    currentSlices,     // 1.1.0, known to this build: read without a warning
     olderMinor,        // 1.x older than current: read as is (minor versions only add optional members)
     newerMinor,        // 1.x newer than current: read with a warning; a member this build does not know is an error
     unsupportedMajor,  // needs a migration this build does not have

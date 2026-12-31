@@ -135,6 +135,10 @@ private:
     std::vector<std::pair<std::string, std::int64_t>> groupOrder;
 };
 
+/** Whether the current recipe of a virtual sample is one that a slice marker may point to: this version reads it and it is of schema 1.0
+    (Review 09 section 3). errc::conflict with the reason otherwise. */
+Result<void> linkedRecipeReads (db::Database& db, std::int64_t virtualId);
+
 enum class Direction { revert, reapply };
 
 /** Undo (revert: write the before images) or redo (reapply: write the after images) inside one

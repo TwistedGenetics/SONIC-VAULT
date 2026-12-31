@@ -16,6 +16,8 @@
 #include "sv/editor/Opening.h"
 #include "sv/editor/RecipeStore.h"
 #include "sv/engine/Audition.h"
+#include "sv/recipe/Recipe.h"
+#include "sv/virtual/Slices.h"
 #include "sv/waveform/Levels.h"
 #include <filesystem>
 #include <memory>
@@ -73,7 +75,8 @@ public:
         else a new one (a neutral recipe, saved at the first Save). Message thread: no pass over the audio here (the hash
         is the decoded source's). */
     static Result<std::unique_ptr<EditorDocument>> open (db::Database&, SourceInfo, DecodedSource,
-                                                         std::optional<std::int64_t> virtualId = std::nullopt, OpenRule rule = openRuleInForce);
+                                                         std::optional<std::int64_t> virtualId = std::nullopt, OpenRule rule = openRuleInForce,
+                                                         bool schema11 = recipe::writeSchema11);     // schema11: as RecipeStore's; the app never passes it
 
     EditorController& controller() { return *ctl; }
     const SourceInfo& source() const { return src; }
@@ -103,6 +106,23 @@ public:
     /** "Save As" (SV-BETA-012): a new virtual sample of the same source with the current recipe, standing on its own
         (no variation_of_id), which becomes the document's. The one it was opened from keeps its last saved state. */
     Result<VirtualSampleRecord> saveAs (const std::string& name);
+    /** What Save stores beside the recipe: new versions of slices whose markers moved, and the whole marker set. */
+    struct WithSlices
+    {
+        std::vector<virt::SliceVersion> versions;
+        std::string note;                                             // of those versions
+        std::optional<std::vector<virt::SliceMarker>> markers;        // nothing: the markers are not saved
+    };
+    /** Save: the recipe when it changed, the slices' versions and the markers in ONE transaction and as one organisation step (ADR-0041,
+        Review 10). A refusal of any part, or of the commit, changes no row, and this document stays as unsaved as it was.
+        Undo takes the slices' part back, as before; the recipe's version stays in the versions list. */
+    Result<void> save (virt::Organiser& organiser, const virt::WriteGuard& guard, virt::SliceRecipeStore& slices, const WithSlices& with);
+    /** "Save As" or "Save as new variation" with its markers, in the same way: a sample without its markers is never left behind. */
+    Result<VirtualSampleRecord> saveNewWithMarkers (virt::Organiser& organiser, const virt::WriteGuard& guard, const std::string& name, bool variation,
+                                                    const std::vector<virt::SliceMarker>& markers);
+    /** Why this edit cannot be saved over the sample it was opened from, only as a new sample (ADR-0041): it uses recipe 1.1 and a slice
+        marker points to that sample. Nothing when it can. */
+    std::optional<std::string> onlyAsNewSample() const;
     /** Opens saved version `index` (into versions()) in the session as one undo step. */
     Result<void> openVersion (std::size_t index);
 
@@ -117,9 +137,10 @@ public:
     std::shared_ptr<const waveform::Levels> levels() const { return waveLevels; }
 
 private:
-    EditorDocument (db::Database& d, SourceInfo s) : database (d), store (d), src (std::move (s)) {}
+    EditorDocument (db::Database& d, SourceInfo s, bool schema11) : database (d), store (d, schema11), src (std::move (s)) {}
     Result<void> reloadVersions();
     Result<void> sourceStillThere();     // the source's id still belongs to its uuid (SV-ENG-005)
+    std::string labelFor (const WithSlices&) const;
     Result<VirtualSampleRecord> saveNew (const std::string& name, std::optional<std::int64_t> variationOf);
     db::Database& database;
     RecipeStore store;   // on the interface's database connection

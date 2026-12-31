@@ -1,0 +1,128 @@
+B5 with tg.eval.onset/2, product
+
+dense: 24 breaks, 516 hits; unprocessed: recall 0.9748, extra 59 (limit 73.7)
+  x0.80-gap     R1 513/516 = 0.9942 PASS   R2 502/503 = 0.9980 PASS   extra 46 PASS
+      by break, R1: lowest 0.941, 10th percentile 0.970, median 1.000; R2: lowest 0.941, 10th percentile 1.000, median 1.000; extra / limit: median 0.52, highest 1.30; timing 5 to 95 %: -6.0 to +1.6 ms; attacks 3 dB weaker: 0, largest loss +0.00 dB
+      alone under a limit: pattern 3, 158 BPM, seed 740227008, flams, 44100 Hz: R1 1.000, R2 1.000, extra 1.30 of the limit
+      alone under a limit: pattern 2, 128 BPM, seed 740227015, humanised, 48000 Hz: R1 1.000, R2 1.000, extra 1.24 of the limit
+      alone under a limit: pattern 3, 158 BPM, seed 740227016, humanised, flams, 44100 Hz: R1 1.000, R2 1.000, extra 1.04 of the limit
+      alone under a limit: pattern 2, 152 BPM, seed 740227019, humanised, 44100 Hz: R1 0.941, R2 0.941, extra 0.82 of the limit
+      alone under a limit: pattern 3, 158 BPM, seed 740227024, humanised, flams, mono, 44100 Hz: R1 1.000, R2 1.000, extra 1.30 of the limit
+  x0.80-repeat  R1 513/516 = 0.9942 PASS   R2 502/503 = 0.9980 PASS   extra 46 PASS
+      by break, R1: lowest 0.941, 10th percentile 0.970, median 1.000; R2: lowest 0.941, 10th percentile 1.000, median 1.000; extra / limit: median 0.52, highest 1.30; timing 5 to 95 %: -6.0 to +1.6 ms; attacks 3 dB weaker: 0, largest loss +0.00 dB
+      alone under a limit: pattern 3, 158 BPM, seed 740227008, flams, 44100 Hz: R1 1.000, R2 1.000, extra 1.30 of the limit
+      alone under a limit: pattern 2, 128 BPM, seed 740227015, humanised, 48000 Hz: R1 1.000, R2 1.000, extra 1.24 of the limit
+      alone under a limit: pattern 3, 158 BPM, seed 740227016, humanised, flams, 44100 Hz: R1 1.000, R2 1.000, extra 1.04 of the limit
+      alone under a limit: pattern 2, 152 BPM, seed 740227019, humanised, 44100 Hz: R1 0.941, R2 0.941, extra 0.82 of the limit
+      alone under a limit: pattern 3, 158 BPM, seed 740227024, humanised, flams, mono, 44100 Hz: R1 1.000, R2 1.000, extra 1.30 of the limit
+  x0.90-gap     R1 512/516 = 0.9922 PASS   R2 502/503 = 0.9980 PASS   extra 51 PASS
+      by break, R1: lowest 0.941, 10th percentile 0.957, median 1.000; R2: lowest 0.941, 10th percentile 1.000, median 1.000; extra / limit: median 0.67, highest 1.30; timing 5 to 95 %: -6.0 to +1.0 ms; attacks 3 dB weaker: 0, largest loss +0.00 dB
+      alone under a limit: pattern 1, 145 BPM, seed 740227006, humanised, 44100 Hz: R1 0.957, R2 1.000, extra 1.22 of the limit
+      alone under a limit: pattern 3, 158 BPM, seed 740227008, flams, 44100 Hz: R1 1.000, R2 1.000, extra 1.30 of the limit
+      alone under a limit: pattern 2, 128 BPM, seed 740227015, humanised, 48000 Hz: R1 1.000, R2 1.000, extra 1.24 of the limit
+      alone under a limit: pattern 3, 158 BPM, seed 740227016, humanised, flams, 44100 Hz: R1 1.000, R2 1.000, extra 1.04 of the limit
+      alone under a limit: pattern 2, 152 BPM, seed 740227019, humanised, 44100 Hz: R1 0.941, R2 0.941, extra 0.82 of the limit
+      alone under a limit: pattern 3, 158 BPM, seed 740227024, humanised, flams, mono, 44100 Hz: R1 1.000, R2 1.000, extra 1.30 of the limit
+  x0.90-repeat  R1 512/516 = 0.9922 PASS   R2 502/503 = 0.9980 PASS   extra 51 PASS
+      by break, R1: lowest 0.941, 10th percentile 0.957, median 1.000; R2: lowest 0.941, 10th percentile 1.000, median 1.000; extra / limit: median 0.67, highest 1.30; timing 5 to 95 %: -6.0 to +1.0 ms; attacks 3 dB weaker: 0, largest loss +0.00 dB
+      alone under a limit: pattern 1, 145 BPM, seed 740227006, humanised, 44100 Hz: R1 0.957, R2 1.000, extra 1.22 of the limit
+      alone under a limit: pattern 3, 158 BPM, seed 740227008, flams, 44100 Hz: R1 1.000, R2 1.000, extra 1.30 of the limit
+      alone under a limit: pattern 2, 128 BPM, seed 740227015, humanised, 48000 Hz: R1 1.000, R2 1.000, extra 1.24 of the limit
+      alone under a limit: pattern 3, 158 BPM, seed 740227016, humanised, flams, 44100 Hz: R1 1.000, R2 1.000, extra 1.04 of the limit
+      alone under a limit: pattern 2, 152 BPM, seed 740227019, humanised, 44100 Hz: R1 0.941, R2 0.941, extra 0.82 of the limit
+      alone under a limit: pattern 3, 158 BPM, seed 740227024, humanised, flams, mono, 44100 Hz: R1 1.000, R2 1.000, extra 1.30 of the limit
+  x1.10-gap     R1 516/516 = 1.0000 PASS   R2 503/503 = 1.0000 PASS   extra 92 FAIL
+      by break, R1: lowest 1.000, 10th percentile 1.000, median 1.000; R2: lowest 1.000, 10th percentile 1.000, median 1.000; extra / limit: median 0.74, highest 3.71; timing 5 to 95 %: -6.3 to -0.4 ms; attacks 3 dB weaker: 0, largest loss +0.00 dB
+      alone under a limit: pattern 2, 152 BPM, seed 740227003, humanised, mono, 44100 Hz: R1 1.000, R2 1.000, extra 2.47 of the limit
+      alone under a limit: pattern 1, 145 BPM, seed 740227006, humanised, 44100 Hz: R1 1.000, R2 1.000, extra 1.22 of the limit
+      alone under a limit: pattern 2, 128 BPM, seed 740227007, humanised, room, 48000 Hz: R1 1.000, R2 1.000, extra 3.71 of the limit
+      alone under a limit: pattern 3, 158 BPM, seed 740227008, flams, 44100 Hz: R1 1.000, R2 1.000, extra 2.59 of the limit
+      alone under a limit: pattern 2, 152 BPM, seed 740227011, 12-bit, 44100 Hz: R1 1.000, R2 1.000, extra 2.47 of the limit
+      alone under a limit: pattern 2, 128 BPM, seed 740227015, humanised, 48000 Hz: R1 1.000, R2 1.000, extra 2.88 of the limit
+      alone under a limit: pattern 3, 158 BPM, seed 740227016, humanised, flams, 44100 Hz: R1 1.000, R2 1.000, extra 2.33 of the limit
+      alone under a limit: pattern 2, 152 BPM, seed 740227019, humanised, 44100 Hz: R1 1.000, R2 1.000, extra 2.06 of the limit
+      alone under a limit: pattern 2, 128 BPM, seed 740227023, 12-bit, 48000 Hz: R1 1.000, R2 1.000, extra 2.06 of the limit
+      alone under a limit: pattern 3, 158 BPM, seed 740227024, humanised, flams, mono, 44100 Hz: R1 1.000, R2 1.000, extra 2.33 of the limit
+  x1.10-repeat  R1 515/516 = 0.9981 PASS   R2 503/503 = 1.0000 PASS   extra 92 FAIL
+      by break, R1: lowest 0.957, 10th percentile 1.000, median 1.000; R2: lowest 1.000, 10th percentile 1.000, median 1.000; extra / limit: median 0.74, highest 3.29; timing 5 to 95 %: -6.5 to +0.6 ms; attacks 3 dB weaker: 0, largest loss +0.00 dB
+      alone under a limit: pattern 2, 152 BPM, seed 740227003, humanised, mono, 44100 Hz: R1 1.000, R2 1.000, extra 2.06 of the limit
+      alone under a limit: pattern 1, 145 BPM, seed 740227006, humanised, 44100 Hz: R1 1.000, R2 1.000, extra 1.22 of the limit
+      alone under a limit: pattern 2, 128 BPM, seed 740227007, humanised, room, 48000 Hz: R1 1.000, R2 1.000, extra 3.29 of the limit
+      alone under a limit: pattern 3, 158 BPM, seed 740227008, flams, 44100 Hz: R1 1.000, R2 1.000, extra 2.59 of the limit
+      alone under a limit: pattern 2, 152 BPM, seed 740227011, 12-bit, 44100 Hz: R1 1.000, R2 1.000, extra 2.47 of the limit
+      alone under a limit: pattern 2, 128 BPM, seed 740227015, humanised, 48000 Hz: R1 1.000, R2 1.000, extra 2.88 of the limit
+      alone under a limit: pattern 3, 158 BPM, seed 740227016, humanised, flams, 44100 Hz: R1 1.000, R2 1.000, extra 2.07 of the limit
+      alone under a limit: pattern 2, 152 BPM, seed 740227019, humanised, 44100 Hz: R1 1.000, R2 1.000, extra 2.47 of the limit
+      alone under a limit: pattern 2, 128 BPM, seed 740227023, 12-bit, 48000 Hz: R1 1.000, R2 1.000, extra 3.29 of the limit
+      alone under a limit: pattern 3, 158 BPM, seed 740227024, humanised, flams, mono, 44100 Hz: R1 1.000, R2 1.000, extra 2.07 of the limit
+  x1.25-gap     R1 516/516 = 1.0000 PASS   R2 503/503 = 1.0000 PASS   extra 184 FAIL
+      by break, R1: lowest 1.000, 10th percentile 1.000, median 1.000; R2: lowest 1.000, 10th percentile 1.000, median 1.000; extra / limit: median 2.59, highest 4.53; timing 5 to 95 %: -6.6 to -2.5 ms; attacks 3 dB weaker: 0, largest loss +0.00 dB
+      alone under a limit: pattern 0, 139 BPM, seed 740227001, humanised, 44100 Hz: R1 1.000, R2 1.000, extra 1.11 of the limit
+      alone under a limit: pattern 1, 168 BPM, seed 740227002, room, 44100 Hz: R1 1.000, R2 1.000, extra 1.83 of the limit
+      alone under a limit: pattern 2, 152 BPM, seed 740227003, humanised, mono, 44100 Hz: R1 1.000, R2 1.000, extra 3.71 of the limit
+      alone under a limit: pattern 3, 134 BPM, seed 740227004, humanised, flams, 96000 Hz: R1 1.000, R2 1.000, extra 1.81 of the limit
+      alone under a limit: pattern 0, 163 BPM, seed 740227005, 12-bit, 44100 Hz: R1 1.000, R2 1.000, extra 3.32 of the limit
+      alone under a limit: pattern 1, 145 BPM, seed 740227006, humanised, 44100 Hz: R1 1.000, R2 1.000, extra 2.43 of the limit
+      alone under a limit: pattern 2, 128 BPM, seed 740227007, humanised, room, 48000 Hz: R1 1.000, R2 1.000, extra 4.53 of the limit
+      alone under a limit: pattern 3, 158 BPM, seed 740227008, flams, 44100 Hz: R1 1.000, R2 1.000, extra 2.85 of the limit
+      alone under a limit: pattern 0, 139 BPM, seed 740227009, humanised, 44100 Hz: R1 1.000, R2 1.000, extra 2.21 of the limit
+      alone under a limit: pattern 1, 168 BPM, seed 740227010, humanised, mono, 44100 Hz: R1 1.000, R2 1.000, extra 1.22 of the limit
+      alone under a limit: pattern 2, 152 BPM, seed 740227011, 12-bit, 44100 Hz: R1 1.000, R2 1.000, extra 4.12 of the limit
+      alone under a limit: pattern 3, 134 BPM, seed 740227012, humanised, flams, room, 96000 Hz: R1 1.000, R2 1.000, extra 1.81 of the limit
+      alone under a limit: pattern 0, 163 BPM, seed 740227013, humanised, 44100 Hz: R1 1.000, R2 1.000, extra 2.58 of the limit
+      alone under a limit: pattern 1, 145 BPM, seed 740227014, 44100 Hz: R1 1.000, R2 1.000, extra 2.74 of the limit
+      alone under a limit: pattern 2, 128 BPM, seed 740227015, humanised, 48000 Hz: R1 1.000, R2 1.000, extra 4.12 of the limit
+      alone under a limit: pattern 3, 158 BPM, seed 740227016, humanised, flams, 44100 Hz: R1 1.000, R2 1.000, extra 2.59 of the limit
+      alone under a limit: pattern 0, 139 BPM, seed 740227017, room, 12-bit, mono, 44100 Hz: R1 1.000, R2 1.000, extra 1.11 of the limit
+      alone under a limit: pattern 2, 152 BPM, seed 740227019, humanised, 44100 Hz: R1 1.000, R2 1.000, extra 3.71 of the limit
+      alone under a limit: pattern 3, 134 BPM, seed 740227020, flams, 96000 Hz: R1 1.000, R2 1.000, extra 2.07 of the limit
+      alone under a limit: pattern 0, 163 BPM, seed 740227021, humanised, 44100 Hz: R1 1.000, R2 1.000, extra 2.95 of the limit
+      alone under a limit: pattern 1, 145 BPM, seed 740227022, humanised, room, 44100 Hz: R1 1.000, R2 1.000, extra 1.83 of the limit
+      alone under a limit: pattern 2, 128 BPM, seed 740227023, 12-bit, 48000 Hz: R1 1.000, R2 1.000, extra 3.71 of the limit
+      alone under a limit: pattern 3, 158 BPM, seed 740227024, humanised, flams, mono, 44100 Hz: R1 1.000, R2 1.000, extra 2.85 of the limit
+  x1.25-repeat  R1 514/516 = 0.9961 PASS   R2 501/503 = 0.9960 PASS   extra 239 FAIL
+      by break, R1: lowest 0.957, 10th percentile 1.000, median 1.000; R2: lowest 0.955, 10th percentile 1.000, median 1.000; extra / limit: median 3.08, highest 9.06; timing 5 to 95 %: -6.0 to -0.0 ms; attacks 3 dB weaker: 0, largest loss +0.00 dB
+      alone under a limit: pattern 0, 139 BPM, seed 740227001, humanised, 44100 Hz: R1 1.000, R2 1.000, extra 3.32 of the limit
+      alone under a limit: pattern 1, 168 BPM, seed 740227002, room, 44100 Hz: R1 1.000, R2 1.000, extra 1.83 of the limit
+      alone under a limit: pattern 2, 152 BPM, seed 740227003, humanised, mono, 44100 Hz: R1 1.000, R2 1.000, extra 3.71 of the limit
+      alone under a limit: pattern 3, 134 BPM, seed 740227004, humanised, flams, 96000 Hz: R1 1.000, R2 1.000, extra 2.85 of the limit
+      alone under a limit: pattern 0, 163 BPM, seed 740227005, 12-bit, 44100 Hz: R1 1.000, R2 1.000, extra 3.68 of the limit
+      alone under a limit: pattern 1, 145 BPM, seed 740227006, humanised, 44100 Hz: R1 0.957, R2 0.955, extra 2.74 of the limit
+      alone under a limit: pattern 2, 128 BPM, seed 740227007, humanised, room, 48000 Hz: R1 1.000, R2 1.000, extra 7.82 of the limit
+      alone under a limit: pattern 3, 158 BPM, seed 740227008, flams, 44100 Hz: R1 1.000, R2 1.000, extra 3.11 of the limit
+      alone under a limit: pattern 0, 139 BPM, seed 740227009, humanised, 44100 Hz: R1 1.000, R2 1.000, extra 3.32 of the limit
+      alone under a limit: pattern 1, 168 BPM, seed 740227010, humanised, mono, 44100 Hz: R1 1.000, R2 1.000, extra 1.83 of the limit
+      alone under a limit: pattern 2, 152 BPM, seed 740227011, 12-bit, 44100 Hz: R1 1.000, R2 1.000, extra 4.12 of the limit
+      alone under a limit: pattern 3, 134 BPM, seed 740227012, humanised, flams, room, 96000 Hz: R1 1.000, R2 1.000, extra 2.07 of the limit
+      alone under a limit: pattern 0, 163 BPM, seed 740227013, humanised, 44100 Hz: R1 1.000, R2 1.000, extra 2.58 of the limit
+      alone under a limit: pattern 1, 145 BPM, seed 740227014, 44100 Hz: R1 0.957, R2 0.955, extra 3.04 of the limit
+      alone under a limit: pattern 2, 128 BPM, seed 740227015, humanised, 48000 Hz: R1 1.000, R2 1.000, extra 5.35 of the limit
+      alone under a limit: pattern 3, 158 BPM, seed 740227016, humanised, flams, 44100 Hz: R1 1.000, R2 1.000, extra 3.11 of the limit
+      alone under a limit: pattern 0, 139 BPM, seed 740227017, room, 12-bit, mono, 44100 Hz: R1 1.000, R2 1.000, extra 2.21 of the limit
+      alone under a limit: pattern 1, 168 BPM, seed 740227018, humanised, 44100 Hz: R1 1.000, R2 1.000, extra 1.83 of the limit
+      alone under a limit: pattern 2, 152 BPM, seed 740227019, humanised, 44100 Hz: R1 1.000, R2 1.000, extra 4.12 of the limit
+      alone under a limit: pattern 3, 134 BPM, seed 740227020, flams, 96000 Hz: R1 1.000, R2 1.000, extra 1.56 of the limit
+      alone under a limit: pattern 0, 163 BPM, seed 740227021, humanised, 44100 Hz: R1 1.000, R2 1.000, extra 2.95 of the limit
+      alone under a limit: pattern 1, 145 BPM, seed 740227022, humanised, room, 44100 Hz: R1 1.000, R2 1.000, extra 2.43 of the limit
+      alone under a limit: pattern 2, 128 BPM, seed 740227023, 12-bit, 48000 Hz: R1 1.000, R2 1.000, extra 9.06 of the limit
+      alone under a limit: pattern 3, 158 BPM, seed 740227024, humanised, flams, mono, 44100 Hz: R1 1.000, R2 1.000, extra 3.37 of the limit
+
+separated: 24 breaks, 327 hits; unprocessed: recall 1.0000, extra 0 (limit 46.7)
+  x0.80-gap     R1 327/327 = 1.0000 PASS   R2 327/327 = 1.0000 PASS   extra 0 PASS
+      by break, R1: lowest 1.000, 10th percentile 1.000, median 1.000; R2: lowest 1.000, 10th percentile 1.000, median 1.000; extra / limit: median 0.00, highest 0.00; timing 5 to 95 %: -6.1 to -0.9 ms; attacks 3 dB weaker: 0, largest loss +0.00 dB
+  x0.80-repeat  R1 327/327 = 1.0000 PASS   R2 327/327 = 1.0000 PASS   extra 0 PASS
+      by break, R1: lowest 1.000, 10th percentile 1.000, median 1.000; R2: lowest 1.000, 10th percentile 1.000, median 1.000; extra / limit: median 0.00, highest 0.00; timing 5 to 95 %: -6.1 to -0.9 ms; attacks 3 dB weaker: 0, largest loss +0.00 dB
+  x0.90-gap     R1 327/327 = 1.0000 PASS   R2 327/327 = 1.0000 PASS   extra 0 PASS
+      by break, R1: lowest 1.000, 10th percentile 1.000, median 1.000; R2: lowest 1.000, 10th percentile 1.000, median 1.000; extra / limit: median 0.00, highest 0.00; timing 5 to 95 %: -6.1 to -0.9 ms; attacks 3 dB weaker: 0, largest loss +0.00 dB
+  x0.90-repeat  R1 327/327 = 1.0000 PASS   R2 327/327 = 1.0000 PASS   extra 0 PASS
+      by break, R1: lowest 1.000, 10th percentile 1.000, median 1.000; R2: lowest 1.000, 10th percentile 1.000, median 1.000; extra / limit: median 0.00, highest 0.00; timing 5 to 95 %: -6.1 to -0.9 ms; attacks 3 dB weaker: 0, largest loss +0.00 dB
+  x1.10-gap     R1 327/327 = 1.0000 PASS   R2 327/327 = 1.0000 PASS   extra 0 PASS
+      by break, R1: lowest 1.000, 10th percentile 1.000, median 1.000; R2: lowest 1.000, 10th percentile 1.000, median 1.000; extra / limit: median 0.00, highest 0.00; timing 5 to 95 %: -5.9 to -1.0 ms; attacks 3 dB weaker: 0, largest loss +0.00 dB
+  x1.10-repeat  R1 327/327 = 1.0000 PASS   R2 327/327 = 1.0000 PASS   extra 0 PASS
+      by break, R1: lowest 1.000, 10th percentile 1.000, median 1.000; R2: lowest 1.000, 10th percentile 1.000, median 1.000; extra / limit: median 0.00, highest 0.00; timing 5 to 95 %: -5.9 to -1.0 ms; attacks 3 dB weaker: 0, largest loss +0.00 dB
+  x1.25-gap     R1 327/327 = 1.0000 PASS   R2 327/327 = 1.0000 PASS   extra 0 PASS
+      by break, R1: lowest 1.000, 10th percentile 1.000, median 1.000; R2: lowest 1.000, 10th percentile 1.000, median 1.000; extra / limit: median 0.00, highest 0.00; timing 5 to 95 %: -6.0 to -0.9 ms; attacks 3 dB weaker: 0, largest loss +0.00 dB
+  x1.25-repeat  R1 327/327 = 1.0000 PASS   R2 327/327 = 1.0000 PASS   extra 0 PASS
+      by break, R1: lowest 1.000, 10th percentile 1.000, median 1.000; R2: lowest 1.000, 10th percentile 1.000, median 1.000; extra / limit: median 0.00, highest 0.00; timing 5 to 95 %: -6.0 to -0.9 ms; attacks 3 dB weaker: 0, largest loss +0.00 dB
+
+B5 (R1, R2 and extra, every set, ratio and tail): FAIL

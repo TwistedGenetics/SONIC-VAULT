@@ -1,0 +1,28 @@
+B6 every length: 14406 turned tails; part of the limit used: H-1/H 0.938, first turn 0.924, later turns 0.454, between 0.475, last fade 0.473, turn in the last fade 0.445 (157438 steps)
+B6 rates, ratios, stereo: 2640 turned tails; part of the limit used: H-1/H 1.000, first turn 1.000, later turns 0.501, between 0.501, last fade 0.251, turn in the last fade 0.501 (4203540 steps)
+B6 between slots: the greatest step from a silent end into the next slice is 1.000: that slice's own first value, never changed
+B6 short slices, 44100 Hz, 2 frames (0.05 ms): 120 gaps, 0 turned tails; the gap's fade uses 165.50 of 'own step + 4 A / X', 1.000 of its own slope
+B6 short slices, 44100 Hz, 3 frames (0.07 ms): 120 gaps, 0 turned tails; the gap's fade uses 165.50 of 'own step + 4 A / X', 1.000 of its own slope
+B6 short slices, 44100 Hz, 4 frames (0.09 ms): 120 gaps, 0 turned tails; the gap's fade uses 82.75 of 'own step + 4 A / X', 0.734 of its own slope
+B6 short slices, 44100 Hz, 5 frames (0.11 ms): 120 gaps, 0 turned tails; the gap's fade uses 82.75 of 'own step + 4 A / X', 0.796 of its own slope
+B6 short slices, 44100 Hz, 44 frames (1.00 ms): 120 gaps, 0 turned tails; the gap's fade uses 11.78 of 'own step + 4 A / X', 0.981 of its own slope
+B6 short slices, 44100 Hz, 110 frames (2.49 ms): 120 gaps, 0 turned tails; the gap's fade uses 4.73 of 'own step + 4 A / X', 0.993 of its own slope
+B6 short slices, 44100 Hz, 220 frames (4.99 ms): 120 gaps, 0 turned tails; the gap's fade uses 2.36 of 'own step + 4 A / X', 0.996 of its own slope
+B6 short slices, 44100 Hz, 441 frames (10.00 ms): 120 gaps, 0 turned tails; the gap's fade uses 1.18 of 'own step + 4 A / X', 0.998 of its own slope
+B6 short slices, 44100 Hz, 661 frames (14.99 ms): 120 gaps, 0 turned tails; the gap's fade uses 1.00 of 'own step + 4 A / X', 0.999 of its own slope
+B6 short slices, 44100 Hz, 882 frames (20.00 ms): 120 gaps, 0 turned tails; the gap's fade uses 1.00 of 'own step + 4 A / X', 0.999 of its own slope
+B6 short slices, 44100 Hz, 1323 frames (30.00 ms): 120 gaps, 0 turned tails; the gap's fade uses 1.00 of 'own step + 4 A / X', 0.999 of its own slope
+B6 short slices, 44100 Hz, 2601 frames (58.98 ms): 108 gaps, 12 turned tails; the gap's fade uses 1.00 of 'own step + 4 A / X', 0.999 of its own slope
+B6 short slices, 96000 Hz, 2 frames (0.02 ms): 120 gaps, 0 turned tails; the gap's fade uses 360.00 of 'own step + 4 A / X', 1.000 of its own slope
+B6 short slices, 96000 Hz, 3 frames (0.03 ms): 120 gaps, 0 turned tails; the gap's fade uses 360.00 of 'own step + 4 A / X', 1.000 of its own slope
+B6 short slices, 96000 Hz, 4 frames (0.04 ms): 120 gaps, 0 turned tails; the gap's fade uses 180.00 of 'own step + 4 A / X', 0.734 of its own slope
+B6 short slices, 96000 Hz, 5 frames (0.05 ms): 120 gaps, 0 turned tails; the gap's fade uses 180.00 of 'own step + 4 A / X', 0.796 of its own slope
+B6 short slices, 96000 Hz, 96 frames (1.00 ms): 120 gaps, 0 turned tails; the gap's fade uses 11.77 of 'own step + 4 A / X', 0.992 of its own slope
+B6 short slices, 96000 Hz, 240 frames (2.50 ms): 120 gaps, 0 turned tails; the gap's fade uses 4.71 of 'own step + 4 A / X', 0.997 of its own slope
+B6 short slices, 96000 Hz, 480 frames (5.00 ms): 120 gaps, 0 turned tails; the gap's fade uses 2.36 of 'own step + 4 A / X', 0.998 of its own slope
+B6 short slices, 96000 Hz, 960 frames (10.00 ms): 120 gaps, 0 turned tails; the gap's fade uses 1.18 of 'own step + 4 A / X', 0.999 of its own slope
+B6 short slices, 96000 Hz, 1440 frames (15.00 ms): 120 gaps, 0 turned tails; the gap's fade uses 1.00 of 'own step + 4 A / X', 0.999 of its own slope
+B6 short slices, 96000 Hz, 1920 frames (20.00 ms): 120 gaps, 0 turned tails; the gap's fade uses 1.00 of 'own step + 4 A / X', 0.999 of its own slope
+B6 short slices, 96000 Hz, 2880 frames (30.00 ms): 108 gaps, 12 turned tails; the gap's fade uses 1.00 of 'own step + 4 A / X', 0.999 of its own slope
+B6 short slices, 96000 Hz, 5664 frames (59.00 ms): 108 gaps, 12 turned tails; the gap's fade uses 1.00 of 'own step + 4 A / X', 0.999 of its own slope
+All tests passed (370056 assertions in 5 test cases)

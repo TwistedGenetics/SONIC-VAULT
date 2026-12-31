@@ -1,6 +1,7 @@
 // Stage 5b, time. The length and the positions are here for every algorithm; the algorithms themselves are in sv_dsp.
 #include "TimeStage.h"
 #include "sv/dsp/AkaiStretch.h"
+#include "sv/render/SliceStage.h"
 #include "sv/recipe/NumberText.h"
 #include <cmath>
 #include <cstdio>
@@ -20,7 +21,7 @@ std::optional<dsp::AkaiMode> akaiMode (const Time& t)
         case TimeAlgorithm::akaiClassic: return dsp::AkaiMode::classic;
         case TimeAlgorithm::akaiRevised: return dsp::AkaiMode::revised;
         case TimeAlgorithm::akaiHard: return dsp::AkaiMode::hard;
-        case TimeAlgorithm::transparent: case TimeAlgorithm::akaizer: break;
+        case TimeAlgorithm::transparent: case TimeAlgorithm::akaizer: case TimeAlgorithm::slices: break;
     }
     return std::nullopt;
 }
@@ -71,7 +72,7 @@ double toRegionOffset (const Recipe& r, std::int64_t outputOffset)
     return o * repitch (r) / timeRatio (r);
 }
 
-std::vector<Error> checkTimeStage (const Recipe& r)
+std::vector<Error> checkTimeStage (const Recipe& r, const RenderOptions& options)
 {
     std::vector<Error> out;
     if (r.time.mode == TimeMode::none) return out;
@@ -81,6 +82,9 @@ std::vector<Error> checkTimeStage (const Recipe& r)
         return { { "unsupported_stage", "transparent time stretching (stage 5b) is not implemented in renderer " + version + ": no stretcher has passed its quality test" } };
     if (algorithm == TimeAlgorithm::akaizer)
         return { { "unsupported_stage", "the akaizer time stretch (stage 5b) is not implemented in renderer " + version + ": its licence is not cleared" } };
+    if (algorithm == TimeAlgorithm::slices && options.enableSlices) return checkSliceStage (r);
+    if (algorithm == TimeAlgorithm::slices)                      // recipe 1.1 (ADR-0041): hidden
+        return { { "unsupported_stage", "break to tempo by slices (stage 5b) is not implemented in renderer " + version } };
     if (! r.time.akai || ! r.time.akai->cycleLength)
         out.push_back ({ "akai_cycle_missing", "the Classic Akai style stretch needs time.akai.cycle_length; there is no hidden default" });
     if (r.time.akai && r.time.akai->cycleFreq.value_or (0) != 0)
@@ -94,6 +98,11 @@ std::vector<Error> checkTimeStage (const Recipe& r)
 std::optional<Error> applyTimeStage (RenderedAudio& audio, const Recipe& r, CancelCheck cancelled)
 {
     if (r.time.mode == TimeMode::none) return std::nullopt;
+    if (r.time.algorithm == TimeAlgorithm::slices)
+    {
+        if (auto done = applySliceStage (r, audio.channels, audio.methods, cancelled); ! done) return done.error();
+        return std::nullopt;
+    }
     const double ratio = timeRatio (r);
     const std::int64_t in = audio.frames(), frames = outputFrames (r);
     if (ratio == 1.0 && frames == in) return std::nullopt;       // no stretch asked for: the audio stays as it is

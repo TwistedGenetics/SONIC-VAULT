@@ -1,0 +1,114 @@
+=== open: exit 0
+    edit Kick quieter                          done     (virtual sample, version 1)
+    edit Think plain                           done     (virtual sample, version 1)
+    edit Think 10 then 11                      done     (virtual sample, version 2)
+    edit Think 11 then 10                      done     (virtual sample, version 2)
+    edit Amen at 140                           done     (virtual sample, version 1)
+    edit Kick chopped S01                      done     (virtual sample, version 1)
+    edit Kick chopped S02                      done     (virtual sample, version 2)
+    edit Kick chopped S03                      done     (virtual sample, version 1)
+    edit Funky chopped                         done     (virtual sample, version 1)
+    edit Funky chopped S01                     done     (virtual sample, version 1)
+    edit Funky chopped S02                     done     (virtual sample, version 2)
+    edit Funky chopped S03                     done     (virtual sample, version 1)
+    edit Funky S02 at 174                      done     (virtual sample, version 1)
+    edit Think to chop                         done     (virtual sample, version 1)
+    edit Reese fitted                          done     (virtual sample, version 1)
+    original Kick_01.wav                       done     (new virtual sample, not saved)
+    original Reese_F.wav                       done     (new virtual sample, not saved)
+    original Amen_170.wav                      done     (new virtual sample, not saved)
+    original Funky_165.wav                     done     (new virtual sample, not saved)
+    original Think_136.wav                     done     (new virtual sample, not saved)
+    rows: no difference
+=== original: exit 0
+    save another edit beside it                done     
+    save as variation                          done     
+    rows: new edits: "Saved by the old build" (1.0.0), "Variation by the old build" (1.0.0)
+=== versions: exit 0
+    open version 2                             done     
+    open version 1                             done     
+    save                                       REFUSED  Break to tempo by slices is not switched on in this version, so the edit is not saved
+    rows: no difference
+=== copy: exit 0
+    copy Amen at 140                           REFUSED  Break to tempo by slices is not switched on in this version, so the edit is not saved
+    copy Think plain                           done     
+    duplicate the folder Breaks                REFUSED  Break to tempo by slices is not switched on in this version, so the edit is not saved
+    rows: new edits: "Think plain" (1.0.0)
+=== export: exit 0
+    export Kick quieter                        done     renders 1
+    export Think plain                         done     renders 1
+    export Think 10 then 11                    REFUSED  1 reasons, first: 'Think 10 then 11': break to tempo by slices (stage 5b) is not implemented in renderer 0.3.0
+    export Think 11 then 10                    done     renders 1
+    export Amen at 140                         REFUSED  1 reasons, first: 'Amen at 140': break to tempo by slices (stage 5b) is not implemented in renderer 0.3.0
+    export Kick chopped S01                    done     renders 1
+    export Kick chopped S02                    REFUSED  1 reasons, first: 'Kick chopped S02': break to tempo by slices (stage 5b) is not implemented in renderer 0.3.0
+    export Kick chopped S03                    done     renders 1
+    export Funky chopped                       done     renders 1
+    export Funky chopped S01                   done     renders 1
+    export Funky chopped S02                   done     renders 1
+    export Funky chopped S03                   done     renders 1
+    export Funky S02 at 174                    REFUSED  1 reasons, first: 'Funky S02 at 174': break to tempo by slices (stage 5b) is not implemented in renderer 0.3.0
+    export Think to chop                       done     renders 1
+    export Reese fitted                        REFUSED  1 reasons, first: 'Reese fitted': break to tempo by slices (stage 5b) is not implemented in renderer 0.3.0
+    export all edits together                  REFUSED  5 reasons, first: 'Think 10 then 11': break to tempo by slices (stage 5b) is not implemented in renderer 0.3.0
+    rows: no difference
+    written: Funky chopped/Funky chopped.wav 9be79ce4f355, Funky chopped S01/Funky chopped S01.wav a811293da762, Funky chopped S02/Funky chopped S02.wav 5b923ebc7bdc, Funky chopped S03/Funky chopped S03.wav e08cbf48a16a, Kick chopped S01/Kick chopped S01.wav 0b9d3c1ebf00, Kick chopped S03/Kick chopped S03.wav 9fc04e6a0762, Kick quieter/Kick quieter.wav 645e8a8e683d, Think 11 then 10/Think 11 then 10.wav 89081d00ba44, Think plain/Think plain.wav 0b2ab51a608b, Think to chop/Think to chop.wav cd2dfc791fe4
+=== collection: exit 0
+    export the collection                      done     
+    read it back                               done     11 recipes
+    plan its import                            done     12 edits matched, 0 not
+    import it                                  done     13 items
+    rows: no difference
+=== backup: exit 0
+    remove a folder and restore the backup     done     13 items, 0 not found
+    rows: no difference
+=== undo: exit 0
+    undo step 9                                REFUSED  Cannot undo “Move “Kick chopped” to Recently Deleted”: virtual_samples row 6 no longer exists. Nothing was changed.
+    after undo: 11 edits not in Recently deleted, 6 recipes of 1.1
+    undo and redo                              done     8 undone, 8 redone
+    rows: no difference
+=== rows: exit 0
+    Breaks: Think_136                          done     
+    Breaks: Think plain                        done     Gain −2.0 dB
+    Breaks: Think 10 then 11                   REFUSED  Time stretchedbreak to tempo by slices (stage 5b) is not implemented in renderer 0.3.0
+    Breaks: Think 11 then 10                   done     Gain −5.0 dB
+    Breaks: Amen at 140                        REFUSED  Time stretchedbreak to tempo by slices (stage 5b) is not implemented in renderer 0.3.0
+    Breaks: Reese fitted                       REFUSED  Time stretchedbreak to tempo by slices (stage 5b) is not implemented in renderer 0.3.0
+    Drums: Kick quieter                        done     Gain −3.0 dB
+    Drums: Amen at 140                         REFUSED  Time stretchedbreak to tempo by slices (stage 5b) is not implemented in renderer 0.3.0
+    rows: no difference
+=== trash: exit 0
+    move a 1.1 edit to Recently deleted        done     
+    undo that                                  done     
+    rows: no difference
+=== slices: exit 0
+    no slice is taken for moved                done     
+    rows: no difference
+=== slices-edited: exit 0
+    save the break                             done     
+    no slice is taken for moved                done     
+    rows: edit "Funky chopped" had 1.0.0 29641AEF, now 1.0.0 B65E7AE1
+=== marker: exit 0
+    taken for moved: "Funky chopped S01" (another region)
+    taken for moved: "Funky chopped S02" (another region)
+    save new versions of 2 slices              done     
+    rows: edit "Funky chopped S01" had 1.0.0 5FCD16F2, now 1.0.0 AB7EF75A; edit "Funky chopped S02" had 1.0.0 2BE0C131, now 1.0.0 BDFCA95B
+=== make-slices: exit 0
+    make slices of Think to chop               done     3 made, 0 there already
+    make slices of Funky chopped               done     0 made, 3 there already
+    rows: new edits: "Think to chop S01" (1.0.0), "Think to chop S02" (1.0.0), "Think to chop S03" (1.0.0)
+=== slice-save: exit 0
+    open version 2                             done     
+    open version 1                             done     
+    save it                                    done     
+    edit and save                              done     
+    rows: edit "Funky chopped S02" had 1.0.0 2BE0C131, now 1.0.0 24141302
+=== break-trash: exit 0
+    break to Recently deleted and back         done     3 links
+    rows: no difference
+
+this-branch: 16 steps, 0 unsafe
+new slice version of 1.1                   REFUSED  A slice that a marker points to cannot use break to tempo by slices or a later kind of edit. Save it as a new sample instead
+save 1.1 on the slice                      REFUSED  A slice that a marker points to cannot use break to tempo by slices or a later kind of edit. Save it as a new sample instead
+plain SQL                                  REFUSED  exec: A slice that a marker points to cannot use break to tempo by slices or a later kind of edit. Save it as a new sample instead (constraint failed, code 1811, in: UPDATE virtual_samples SET recipe_id = 17 WHERE id = 12)
+made: 5 files, 15 edits, 14 recipes of 1.0 and 6 of 1.1

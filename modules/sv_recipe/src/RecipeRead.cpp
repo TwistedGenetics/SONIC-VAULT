@@ -235,6 +235,19 @@ void readTime (Obj& top, Recipe& r)
             r.time.akai = p;
         }
     }
+    // schema 1.1 (validate() refuses them in a 1.0 recipe)
+    r.time.tail = o.enumeration<SliceTail> ("tail", false);
+    if (const JNode* n = o.member ("slice_points", false))
+    {
+        if (n->kind != JNode::Kind::array) o.context().error ("/time/slice_points", typeError ("an array", *n));
+        else
+        {
+            std::vector<std::int64_t> v;
+            for (std::size_t i = 0; i < n->items.size(); ++i)
+                if (const auto p = o.integerOf (n->items[i], "/time/slice_points/" + std::to_string (i))) v.push_back (*p);
+            r.time.slicePoints = std::move (v);
+        }
+    }
     o.finish();
 }
 

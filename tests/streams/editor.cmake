@@ -2,13 +2,17 @@
 set(SV_EDITOR_TEST_SOURCES
   ${PROJECT_SOURCE_DIR}/tests/unit/test_main.cpp
   ${CMAKE_CURRENT_LIST_DIR}/editor/test_recipe.cpp)
-foreach(sv_editor_optional test_dsp test_render test_editor_session test_slicing test_processing test_measure test_stretch_eval test_golden test_resampling test_convert test_loudness test_effects test_editor_controller test_render_interface test_editor_document test_editor_keyboard test_slice_detectors test_spectrogram_lanes test_editor_params test_vintage test_channels test_stretch_harness_checks test_h1_proposal_eval test_channels_more test_isolation_audit test_width_paths test_exchange_place_editor test_side_level test_fades_fit test_saved_state test_akai test_akai_ties test_filter test_transient test_effects_without_controls test_effects_tiny test_effects_exchange test_peak_report)
+foreach(sv_editor_optional test_dsp test_render test_editor_session test_slicing test_processing test_measure test_stretch_eval test_golden test_resampling test_convert test_loudness test_effects test_editor_controller test_render_interface test_editor_document test_editor_keyboard test_slice_detectors test_spectrogram_lanes test_editor_params test_vintage test_channels test_stretch_harness_checks test_h1_proposal_eval test_channels_more test_isolation_audit test_width_paths test_exchange_place_editor test_side_level test_fades_fit test_saved_state test_akai test_akai_ties test_filter test_transient test_effects_without_controls test_effects_tiny test_effects_exchange test_peak_report test_slicefit test_slicefit2 test_slicefit2_b6 test_recipe_v11 test_slice_render test_slice_save)
   if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/editor/${sv_editor_optional}.cpp")
     list(APPEND SV_EDITOR_TEST_SOURCES "${CMAKE_CURRENT_LIST_DIR}/editor/${sv_editor_optional}.cpp")
   endif()
 endforeach()
 list(APPEND SV_EDITOR_TEST_SOURCES "${CMAKE_CURRENT_LIST_DIR}/../dsp/akai/AkaiStretch2.cpp")   # D-70: a prototype, in the test tree only; nothing in the app links it
 list(APPEND SV_EDITOR_TEST_SOURCES "${CMAKE_CURRENT_LIST_DIR}/editor/test_integration_render_keys.cpp")   # integration branch only (INTEGRATION-TESTS.md, Rendering)
+# ADR-0041: the 1.0 recipe reader, a kept copy (tools/make_compat10.py), for the tests of what a 1.0 app does with recipe 1.1
+foreach(sv_compat10 Recipe RecipeRead RecipeWrite Validate NumberText StrictJson)
+  list(APPEND SV_EDITOR_TEST_SOURCES "${CMAKE_CURRENT_LIST_DIR}/editor/compat10/${sv_compat10}.cpp")
+endforeach()
 add_executable(sv_tests_editor ${SV_EDITOR_TEST_SOURCES})
 set(SV_EDITOR_TEST_LIBS sv_recipe sv_core)
 foreach(sv_editor_lib sv_dsp sv_render sv_editor)
@@ -19,7 +23,7 @@ endforeach()
 # sv_platform: tests/unit/TestSupport.h includes sv/platform/Platform.h since SV-R44 (develop 6253a90).
 target_link_libraries(sv_tests_editor PRIVATE ${SV_EDITOR_TEST_LIBS} sv_audio_io sv_engine sv_platform sv_tp_ebur128 Catch2::Catch2 sv_build_flags)
 target_compile_definitions(sv_tests_editor PRIVATE SV_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-target_include_directories(sv_tests_editor PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/editor" "${CMAKE_CURRENT_LIST_DIR}/../dsp/akai")
+target_include_directories(sv_tests_editor PRIVATE "${PROJECT_SOURCE_DIR}/tests/unit" "${CMAKE_CURRENT_LIST_DIR}/editor" "${CMAKE_CURRENT_LIST_DIR}/../dsp/akai" "${PROJECT_SOURCE_DIR}/tests/dsp")
 target_compile_options(sv_tests_editor PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>)
 # Catch2 tags become ctest labels: the golden render test is tagged [print-on-pass], so CI prints its
 # per-platform hash table even when it passes (tests/streams/README.md). PRE_TEST discovery names the
@@ -43,6 +47,15 @@ target_link_libraries(sv_s5_stereo PRIVATE sv_dsp sv_tp_r8brain)
 add_test(NAME "editor: isolation audit: nothing under app/, modules/ or tools/ turns proposed (unreviewed) methods on"
          COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -P ${CMAKE_CURRENT_LIST_DIR}/editor/tools/check_proposed_methods_off.cmake)
 set_tests_properties("editor: isolation audit: nothing under app/, modules/ or tools/ turns proposed (unreviewed) methods on" PROPERTIES LABELS "editor")
+# ADR-0041: the shipped app cannot write recipe 1.1 (source check).
+add_test(NAME "editor: recipe 1.1 is switched off in the app: no source writes it"
+         COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -P ${CMAKE_CURRENT_LIST_DIR}/editor/tools/check_schema11_off.cmake)
+set_tests_properties("editor: recipe 1.1 is switched off in the app: no source writes it" PROPERTIES LABELS "editor")
+# B5 of tg.slicefit/1: evaluation only, by hand; the held-out seeds are run once (docs/research/editor/SLICEFIT-SPEC.md section 7).
+add_executable(sv_slicefit_onsets "${CMAKE_CURRENT_LIST_DIR}/editor/eval/slicefit_onsets.cpp")
+target_include_directories(sv_slicefit_onsets PRIVATE "${CMAKE_CURRENT_LIST_DIR}/editor" "${PROJECT_SOURCE_DIR}/tests/dsp")
+target_compile_options(sv_slicefit_onsets PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>)
+target_link_libraries(sv_slicefit_onsets PRIVATE sv_dsp)
 # Review 03 (stream A, finding 6): the editor's host in the app starts no thread of its own (source check).
 add_test(NAME "editor: the app's sample editor starts no thread of its own (background jobs the app waits for)"
          COMMAND ${CMAKE_COMMAND} -DAPP_GUI_DIR=${PROJECT_SOURCE_DIR}/app/gui -P ${CMAKE_CURRENT_LIST_DIR}/editor/tools/check_editor_host_threads.cmake)
@@ -134,7 +147,6 @@ if(SV_S5_CANDIDATES)
   target_compile_options(sv_s5_perf PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>)
   target_link_libraries(sv_s5_perf PRIVATE sv_dsp sv_s5_bungee sv_tp_r8brain)
 endif()
-
 # Package A (D-67): the Classic Akai style port on a file, for tests/dsp/akai/measure.py. Test tool, never shipped.
 add_executable(sv_akai_port ${CMAKE_CURRENT_LIST_DIR}/../dsp/akai/port.cpp)
 target_link_libraries(sv_akai_port PRIVATE sv_dsp)
@@ -142,3 +154,4 @@ target_link_libraries(sv_akai_port PRIVATE sv_dsp)
 # Package D (D-69): the product's render as a program for tests/dsp/svf/measure.py and tests/dsp/transient/measure.py. Test tool, never shipped.
 add_executable(sv_effect_tool ${CMAKE_CURRENT_LIST_DIR}/../dsp/effects/render_tool.cpp)
 target_link_libraries(sv_effect_tool PRIVATE sv_render sv_recipe sv_dsp sv_core)
+include("${PROJECT_SOURCE_DIR}/tests/compat11-gate/gate.cmake")   # ADR-0041: the driver of the compatibility gate, off by default

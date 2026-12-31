@@ -1,6 +1,7 @@
 #include "sv/virtual/ChangeSet.h"
 #include "sv/db/Database.h"
 #include "sv/core/Hash.h"
+#include "sv/recipe/RecipeIO.h"
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -622,6 +623,17 @@ Result<void> checkTableRules (const ChangeSet& cs)
     return {};
 }
 
+Result<void> linkedRecipeReads (db::Database& db, std::int64_t virtualId)
+{
+    auto st = db.prepare ("SELECT v.name, r.schema_version, r.json FROM virtual_samples v LEFT JOIN recipes r ON r.id = v.recipe_id WHERE v.id = ?1");
+    st.bind (1, virtualId);
+    if (! st.step()) return fail (errc::conflict, "a slice marker would point to a virtual sample that does not exist");
+    const auto parsed = recipe::parse (st.text (2));
+    if (parsed.ok() && st.text (1) == recipe::currentSchemaVersion && parsed.recipe->schemaVersion == recipe::currentSchemaVersion) return {};
+    return fail (errc::conflict, "“" + st.text (0) + "” " + (parsed.ok() ? "uses break to tempo by slices, which a slice of a marker cannot have"
+                                                                              : "has an edit that this version cannot read, so it is left as it is"));
+}
+
 Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
 {
     if (auto rules = checkTableRules (cs); ! rules) return rules;
@@ -846,6 +858,27 @@ Result<void> apply (db::Database& db, const ChangeSet& cs, Direction direction)
         }
         for (auto& s : groupSteps)
             if (! sameRows (reader.readGroup (s.g->table, s.g->virtualId), *s.target)) return conflict (describe (*s.g) + " did not end as recorded");
+        // 8. No marker may point to a sample whose recipe is not a 1.0 one that reads (Review 09 section 3): each link and each recipe
+        // this step set is read. The connection's triggers have refused what they can see already; this also finds a damaged recipe.
+        std::set<std::int64_t> links;
+        for (auto& s : steps)
+            if (s.rc->table == "virtual_samples" && *s.target)
+            {
+                const Cell* was = *s.expected ? find (**s.expected, "recipe_id") : nullptr;
+                const Cell* is = find (**s.target, "recipe_id");
+                if ((! was || ! is || ! (*was == *is)) && tableExists (db, "virtual_slices")
+                    && db.prepare ("SELECT 1 FROM virtual_slices WHERE slice_virtual_id = ?1").bind (1, s.rc->rowid).step()) links.insert (s.rc->rowid);
+            }
+        for (auto& s : groupSteps)
+        {
+            if (s.g->table != "virtual_slices") continue;
+            std::set<std::int64_t> before;
+            const auto linkOf = [] (const RowImage& row) { const Cell* x = find (row, "slice_virtual_id"); return x && x->type == Cell::Type::integer ? x->i : 0; };
+            for (auto& row : *s.expected) before.insert (linkOf (row));
+            for (auto& row : *s.target) if (const auto id = linkOf (row); id != 0 && ! before.count (id)) links.insert (id);
+        }
+        for (const auto id : links)
+            if (auto reads = linkedRecipeReads (db, id); ! reads) return conflict (reads.error().message);
         std::set<std::string> touched;
         for (auto& s : steps) touched.insert (s.rc->table);
         for (auto& s : groupSteps) touched.insert (s.g->table);

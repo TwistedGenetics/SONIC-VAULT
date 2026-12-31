@@ -165,6 +165,13 @@ std::string canonicalJson (const Recipe& r)
          .opt ("target_bpm", r.time.targetBpm, num).opt ("target_frames", r.time.targetFrames, integer)
          .opt ("algorithm", r.time.algorithm, [] (TimeAlgorithm e) { return enumeration (e); })
          .opt ("transient_preserve", r.time.transientPreserve, boolean)
+         .opt ("tail", r.time.tail, [] (SliceTail e) { return enumeration (e); })
+         .opt ("slice_points", r.time.slicePoints, [] (const std::vector<std::int64_t>& v)
+         {
+             std::string a = "[";
+             for (std::size_t i = 0; i < v.size(); ++i) { if (i) a += ','; a += integer (v[i]); }
+             return a + "]";
+         })
          .opt ("akai", r.time.akai, [] (const AkaiParams& a)
          {
              return Obj().opt ("cycle_length", a.cycleLength, integer).opt ("cycle_freq", a.cycleFreq, integer).text();

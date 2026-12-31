@@ -68,7 +68,8 @@ MigrationReport migrate (Database& db, const std::filesystem::path& backupFolder
 
     std::vector<const Migration*> pending;
     for (auto& m : all) if (m.version > r.fromVersion && m.version <= targetVersion) pending.push_back (&m);
-    if (pending.empty()) return r;
+    if (pending.empty()) { guardSliceLinks (db); return r; }
+    unguardSliceLinks (db);
 
     if (r.fromVersion > 0)
     {
@@ -120,9 +121,11 @@ MigrationReport migrate (Database& db, const std::filesystem::path& backupFolder
     catch (...)
     {
         db.exec ("PRAGMA foreign_keys = ON");
+        guardSliceLinks (db);
         throw;
     }
     db.exec ("PRAGMA foreign_keys = ON");
+    guardSliceLinks (db);
     r.toVersion = schemaVersion (db);
     return r;
 }

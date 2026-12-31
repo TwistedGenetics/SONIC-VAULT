@@ -1,0 +1,22 @@
+Green: the same tests after the change. svtest.sh gui, 30 December 2026. In the two test files, text that is not JSON is now put in with SQLite's CHECK switched off: the schema itself refuses it, which the red run had shown.
+ 1/37 Test #517: editor: slice save: the first Save and Save As leave no sample behind without its markers .....................................   Passed    0.09 sec
+ 2/37 Test #518: editor: slice save: a failure at the very end, in the undo journal, changes nothing ...........................................   Passed    0.09 sec
+ 3/37 Test #519: editor: slice save: versions and markers are one undo step ....................................................................   Passed    0.09 sec
+ 4/37 Test #516: editor: slice save: a damaged link refuses the whole Save, the break's version too ............................................   Passed    0.36 sec
+ 5/37 Test #827: organisation: Slice links: a recipe that calls itself 1.0 and cannot be read is refused by the database itself ................   Passed    0.13 sec
+ 6/37 Test #829: organisation: Slice links: a stored recipe whose text is damaged is not taken for the one with its hash .......................   Passed    0.09 sec
+ 7/37 Test #830: organisation: Slice links: every way to a connection that can write has the rule ..............................................   Passed    0.17 sec
+ 8/37 Test #481: editor: recipe 1.1 in a library: refused by a 1.0 app wherever it is read, and nothing is changed .............................   Passed    0.09 sec
+12/37 Test #828: organisation: Slice links: a library that is damaged already stays as it is, and can be repaired by hand ......................   Passed    1.18 sec
+25/37 Test #511: editor: recipe 1.1: verdicts, canonical texts and hashes equal the Python reference; the 1.0 reader refuses every valid one ...   Passed    0.01 sec
+26/37 Test #513: editor: recipe 1.1 is used exactly when slices are, and everything that shapes the sound is in the hash .......................   Passed    0.01 sec
+27/37 Test #514: editor: recipe 1.1 cannot be written by the app: the switch is off, and the store refuses and leaves the library as it was ....   Passed    0.10 sec
+28/37 Test #520: editor: slice save: a fitted slice is saved as a new sample, never over the slice .............................................   Passed    0.10 sec
+29/37 Test #821: organisation: Slice links: a linked slice never gets a 1.1 recipe, by Save, by an earlier version or in Recently deleted ......   Passed    0.12 sec
+30/37 Test #822: organisation: Slice links: Make slices and new slice versions never store 1.1, and never go over a slice that is not 1.0 ......   Passed    0.12 sec
+31/37 Test #823: organisation: Slice links: plain SQL on any connection of the app is refused too ..............................................   Passed    0.10 sec
+32/37 Test #824: organisation: Slice links: Undo, Redo, copies, folders, backups and imports keep the rule .....................................   Passed    0.16 sec
+33/37 Test #825: organisation: Slice links: a slice whose marker is gone for good may become 1.1, and no Undo brings the link back .............   Passed    0.08 sec
+34/37 Test #826: organisation: Slice links: two connections at once, one links and one saves 1.1; never both ...................................   Passed    0.31 sec
+35/37 Test #980: editor: recipe 1.1 is switched off in the app: no source writes it ............................................................   Passed    0.24 sec
+36/37 Test #985: organisation: every library connection carries the slice link rule: no source goes round it ...................................   Passed    0.57 sec

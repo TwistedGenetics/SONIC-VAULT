@@ -1,0 +1,49 @@
+tg.eval.slicefit.baseline/1: tg.slicefit/2, stress (812355001 812355101 0.4), tg.eval.onset/2. Beside B5, whose verdicts it does not change.
+
+dense: 24 breaks, 516 hits; unprocessed: recall 0.9767, baseline 59 extra onsets (B5 limit 73.7): the instrument QUALIFIES here; limit for new ones 25.8
+  x0.8  gap    PASS  all 46 (B5: within; 4 breaks alone over)  present before 45 (by chance 1)  NEW 1  breaks alone over with new ones 0  gone 14  | new: in the untouched part 1, in the changed part 0; at a cut-off 1 (by chance 0; nearest: kick 1, snare 0, hat 0, open hat 0)
+  x0.8  repeat PASS  all 46 (B5: within; 4 breaks alone over)  present before 45 (by chance 1)  NEW 1  breaks alone over with new ones 0  gone 14  | new: in the untouched part 1, in the changed part 0; at a cut-off 1 (by chance 0; nearest: kick 1, snare 0, hat 0, open hat 0)
+  x0.9  gap    PASS  all 52 (B5: within; 5 breaks alone over)  present before 51 (by chance 3)  NEW 1  breaks alone over with new ones 0  gone 8  | new: in the untouched part 1, in the changed part 0; at a cut-off 1 (by chance 0; nearest: kick 1, snare 0, hat 0, open hat 0)
+  x0.9  repeat PASS  all 52 (B5: within; 5 breaks alone over)  present before 51 (by chance 3)  NEW 1  breaks alone over with new ones 0  gone 8  | new: in the untouched part 1, in the changed part 0; at a cut-off 1 (by chance 0; nearest: kick 1, snare 0, hat 0, open hat 0)
+  x1.1  gap    FAIL  all 83 (B5: OVER; 11 breaks alone over)  present before 58 (by chance 1)  NEW 25  breaks alone over with new ones 6  gone 1  | new: in the untouched part 13, in the changed part 12; at a cut-off 25 (by chance 5; nearest: kick 25, snare 0, hat 0, open hat 0)
+  x1.1  repeat FAIL  all 83 (B5: OVER; 11 breaks alone over)  present before 58 (by chance 1)  NEW 25  breaks alone over with new ones 6  gone 1  | new: in the untouched part 13, in the changed part 12; at a cut-off 25 (by chance 5; nearest: kick 25, snare 0, hat 0, open hat 0)
+         repeat only, not in gap: 0: an event read again 0 (by chance 0), a turn 0, neither 0; all of them near the 1st, 2nd, later turns: 0, 0, 0
+  x1.25 gap    FAIL  all 93 (B5: OVER; 13 breaks alone over)  present before 58 (by chance 1)  NEW 35 OVER  breaks alone over with new ones 6  gone 1  | new: in the untouched part 13, in the changed part 22; at a cut-off 35 (by chance 3; nearest: kick 35, snare 0, hat 0, open hat 0)
+  x1.25 repeat FAIL  all 111 (B5: OVER; 20 breaks alone over)  present before 58 (by chance 4)  NEW 53 OVER  breaks alone over with new ones 7  gone 1  | new: in the untouched part 13, in the changed part 40; at a cut-off 36 (by chance 10; nearest: kick 34, snare 2, hat 0, open hat 0)
+         repeat only, not in gap: 19: an event read again 14 (by chance 5), a turn 5, neither 0; all of them near the 1st, 2nd, later turns: 13, 6, 0
+  x0.5  gap    beside  all 14 (B5: within; 0 breaks alone over)  present before 14 (by chance 1)  NEW 0  breaks alone over with new ones 0  gone 45  | new: in the untouched part 0, in the changed part 0; at a cut-off 0 (by chance 0; nearest: kick 0, snare 0, hat 0, open hat 0)
+  x0.5  repeat beside  all 14 (B5: within; 0 breaks alone over)  present before 14 (by chance 1)  NEW 0  breaks alone over with new ones 0  gone 45  | new: in the untouched part 0, in the changed part 0; at a cut-off 0 (by chance 0; nearest: kick 0, snare 0, hat 0, open hat 0)
+  x0.67 gap    beside  all 39 (B5: within; 3 breaks alone over)  present before 38 (by chance 1)  NEW 1  breaks alone over with new ones 0  gone 21  | new: in the untouched part 1, in the changed part 0; at a cut-off 1 (by chance 0; nearest: kick 1, snare 0, hat 0, open hat 0)
+  x0.67 repeat beside  all 39 (B5: within; 3 breaks alone over)  present before 38 (by chance 1)  NEW 1  breaks alone over with new ones 0  gone 21  | new: in the untouched part 1, in the changed part 0; at a cut-off 1 (by chance 0; nearest: kick 1, snare 0, hat 0, open hat 0)
+  x1.5  gap    beside  all 93 (B5: OVER; 13 breaks alone over)  present before 58 (by chance 1)  NEW 35 OVER  breaks alone over with new ones 6  gone 1  | new: in the untouched part 14, in the changed part 21; at a cut-off 35 (by chance 3; nearest: kick 35, snare 0, hat 0, open hat 0)
+  x1.5  repeat beside  all 202 (B5: OVER; 23 breaks alone over)  present before 58 (by chance 7)  NEW 144 OVER  breaks alone over with new ones 18  gone 1  | new: in the untouched part 14, in the changed part 130; at a cut-off 78 (by chance 35; nearest: kick 34, snare 10, hat 34, open hat 0)
+         repeat only, not in gap: 111: an event read again 97 (by chance 43), a turn 14, neither 0; all of them near the 1st, 2nd, later turns: 89, 18, 4
+  x2.0  gap    beside  all 93 (B5: OVER; 13 breaks alone over)  present before 58 (by chance 1)  NEW 35 OVER  breaks alone over with new ones 6  gone 1  | new: in the untouched part 13, in the changed part 22; at a cut-off 35 (by chance 3; nearest: kick 35, snare 0, hat 0, open hat 0)
+  x2.0  repeat beside  all 227 (B5: OVER; 23 breaks alone over)  present before 58 (by chance 10)  NEW 169 OVER  breaks alone over with new ones 19  gone 1  | new: in the untouched part 13, in the changed part 156; at a cut-off 79 (by chance 54; nearest: kick 34, snare 10, hat 35, open hat 0)
+         repeat only, not in gap: 135: an event read again 119 (by chance 115), a turn 16, neither 0; all of them near the 1st, 2nd, later turns: 90, 26, 19
+
+separated: 24 breaks, 318 hits; unprocessed: recall 1.0000, baseline 0 extra onsets (B5 limit 45.4): the instrument QUALIFIES here; limit for new ones 15.9
+  x0.8  gap    PASS  all 0 (B5: within; 0 breaks alone over)  present before 0 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 0
+  x0.8  repeat PASS  all 0 (B5: within; 0 breaks alone over)  present before 0 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 0
+  x0.9  gap    PASS  all 0 (B5: within; 0 breaks alone over)  present before 0 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 0
+  x0.9  repeat PASS  all 0 (B5: within; 0 breaks alone over)  present before 0 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 0
+  x1.1  gap    PASS  all 0 (B5: within; 0 breaks alone over)  present before 0 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 0
+  x1.1  repeat PASS  all 0 (B5: within; 0 breaks alone over)  present before 0 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 0
+         repeat only, not in gap: 0: an event read again 0 (by chance 0), a turn 0, neither 0; all of them near the 1st, 2nd, later turns: 0, 0, 0
+  x1.25 gap    PASS  all 0 (B5: within; 0 breaks alone over)  present before 0 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 0
+  x1.25 repeat PASS  all 0 (B5: within; 0 breaks alone over)  present before 0 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 0
+         repeat only, not in gap: 0: an event read again 0 (by chance 0), a turn 0, neither 0; all of them near the 1st, 2nd, later turns: 0, 0, 0
+  x0.5  gap    beside  all 0 (B5: within; 0 breaks alone over)  present before 0 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 0
+  x0.5  repeat beside  all 0 (B5: within; 0 breaks alone over)  present before 0 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 0
+  x0.67 gap    beside  all 0 (B5: within; 0 breaks alone over)  present before 0 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 0
+  x0.67 repeat beside  all 0 (B5: within; 0 breaks alone over)  present before 0 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 0
+  x1.5  gap    beside  all 0 (B5: within; 0 breaks alone over)  present before 0 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 0
+  x1.5  repeat beside  all 0 (B5: within; 0 breaks alone over)  present before 0 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 0
+         repeat only, not in gap: 0: an event read again 0 (by chance 0), a turn 0, neither 0; all of them near the 1st, 2nd, later turns: 0, 0, 0
+  x2.0  gap    beside  all 0 (B5: within; 0 breaks alone over)  present before 0 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 0
+  x2.0  repeat beside  all 0 (B5: within; 0 breaks alone over)  present before 0 (by chance 0)  NEW 0  breaks alone over with new ones 0  gone 0  | new: in the untouched part 0, in the changed part 0
+         repeat only, not in gap: 0: an event read again 0 (by chance 0), a turn 0, neither 0; all of them near the 1st, 2nd, later turns: 0, 0, 0
+
+The B5 totals are those of the record.
+Supplementary gate, tail gap, stress set: FAIL (6 of 8 conditions). B5 is judged by judge.py alone.
+Supplementary gate, tail repeat, stress set: FAIL (6 of 8 conditions). B5 is judged by judge.py alone.

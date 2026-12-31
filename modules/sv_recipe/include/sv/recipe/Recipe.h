@@ -17,8 +17,14 @@
 namespace sv::recipe {
 
 inline constexpr std::string_view formatId = "tg.sonicvault.recipe";
-/** The schema version this build writes; it reads every 1.x (doc 09 §5). */
+/** The schema version of a recipe that uses nothing newer (every recipe the app writes); it reads every 1.x (doc 09 §5). */
 inline constexpr std::string_view currentSchemaVersion = "1.0.0";
+/** Schema 1.1 (ADR-0041): break to tempo by slices. A recipe has this version exactly when it uses it (usesSchema11), so
+    every other recipe keeps its bytes and hash, and a 1.0 app refuses each 1.1 recipe it meets. */
+inline constexpr std::string_view slicesSchemaVersion = "1.1.0";
+/** THE SWITCH: whether the app may store recipes of schema 1.1. False until the lead turns it on after the compatibility
+    gate (docs/research/editor/D67-B.md). Reading is always possible. Checked by editor::RecipeStore, the only writer. */
+inline constexpr bool writeSchema11 = false;
 /** Method version of this model, its validation and canonical form (method-version register). */
 inline constexpr std::string_view methodVersion = "recipe/1.0.0";
 /** Canonical serialisation used for the recipe hash. */
@@ -42,7 +48,8 @@ enum class ChannelMode { preserve, monoSum, left, right, swap, mid, side, monoTo
 enum class RootSource { detected, embedded, filename, user };
 enum class PitchMode { repitch, shift, shiftFormant };
 enum class TimeMode { none, ratio, bpmSync, fitFrames };
-enum class TimeAlgorithm { transparent, akaiClassic, akaiRevised, akaiHard, akaizer };
+enum class TimeAlgorithm { transparent, akaiClassic, akaiRevised, akaiHard, akaizer, slices };   // slices: schema 1.1
+enum class SliceTail { gap, repeat };
 enum class LoopMode { forward, pingPong };
 enum class NormaliseMode { none, peak, truePeak, loudness };
 
@@ -117,6 +124,9 @@ struct Time
     std::optional<TimeAlgorithm> algorithm;
     std::optional<bool> transientPreserve;
     std::optional<AkaiParams> akai;
+    // schema 1.1, with algorithm slices only (both required then)
+    std::optional<std::vector<std::int64_t>> slicePoints;   // source frames at source.sample_rate; the first is region.start_frame
+    std::optional<SliceTail> tail;
     bool operator== (const Time&) const = default;
 };
 
@@ -281,6 +291,21 @@ struct Recipe
     bool operator== (const Recipe&) const = default;
 };
 
+/** Slices per recipe, at most (tg.slicefit/1), and the method a 1.1 recipe pins in engine.algorithms.stretcher. */
+inline constexpr std::size_t maxSlicePoints = 4096;
+inline constexpr std::string_view slicesMethod = "tg.slicefit/1";
+/** The second version (SLICEFIT2-SPEC.md): softer ends before a gap. With tail gap only: its repeated tail is research and is no recipe value (Review 11). */
+inline constexpr std::string_view slicesMethod2 = "tg.slicefit/2";
+/** Whether the recipe holds anything that schema 1.0 does not have. */
+bool usesSchema11 (const Recipe& r);
+/** Turns `r` into a slice recipe: schema 1.1, the algorithm and its version, the points, the tail, and the tempos (mode
+    bpm_sync). The unused time members are cleared. validate() says whether the result is right. */
+void setSlices (Recipe& r, std::vector<std::int64_t> points, double sourceBpm, double targetBpm, SliceTail tail = SliceTail::gap, std::string_view method = slicesMethod);
+/** Back to a recipe without a time change, of schema 1.0: the bytes it had before setSlices when it had no time change. */
+void clearSlices (Recipe& r);
+/** The points for a region from its markers (source frames, ascending): the region start, then every marker strictly inside. */
+std::vector<std::int64_t> slicePointsOf (const Region& region, const std::vector<std::int64_t>& markers);
+
 /** What a neutral recipe needs to know about its source. */
 struct SourceDescription
 {
@@ -306,6 +331,7 @@ std::string_view toString (RootSource);
 std::string_view toString (PitchMode);
 std::string_view toString (TimeMode);
 std::string_view toString (TimeAlgorithm);
+std::string_view toString (SliceTail);
 std::string_view toString (LoopMode);
 std::string_view toString (NormaliseMode);
 std::string_view toString (FilterShape);

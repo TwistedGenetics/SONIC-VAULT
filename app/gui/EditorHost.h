@@ -386,6 +386,7 @@ private:
     void saveKnown (std::function<void (bool saved)> then);      // save, with no newer version elsewhere or after the choice
     void saveAsking (bool keepOutside, std::function<void (bool saved)> then);   // asks about changed slices, then saveNow
     void askMakeSlices();
+    void askAsNewSample (const std::string& why, std::function<void (bool saved)> then);      // ADR-0041: a fitted slice is never saved over the slice
     void askSaveAs();
     void askExport();                     // the Export menu
     void askExportAudio (EditorAudioFormat);

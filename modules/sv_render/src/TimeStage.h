@@ -12,9 +12,9 @@ std::int64_t repitchedFrames (const recipe::Recipe& r);
 double toOutputOffset (const recipe::Recipe& r, std::int64_t offset);
 double toRegionOffset (const recipe::Recipe& r, std::int64_t outputOffset);
 /** Why the recipe's time stage is refused; empty when it renders or is off. */
-std::vector<Error> checkTimeStage (const recipe::Recipe& r);
+std::vector<Error> checkTimeStage (const recipe::Recipe& r, const RenderOptions& options);
 /** Stage 5b in place, on the audio of stage 5a. Does nothing when time.mode is none, or when the ratio is exactly 1.
-    An error: cancelled. The recipe passed checkTimeStage. */
+    An error: cancelled, or a slice plan that is refused. The recipe passed checkTimeStage. */
 std::optional<Error> applyTimeStage (RenderedAudio& audio, const recipe::Recipe& r, CancelCheck cancelled);
 
 } // namespace sv::render

@@ -40,9 +40,12 @@ struct RecipeVersion
 class RecipeStore
 {
 public:
-    explicit RecipeStore (db::Database& database) : db (database) {}
+    /** schema11: whether recipes of schema 1.1 may be stored (ADR-0041). The app never passes it: recipe::writeSchema11
+        decides, and it is off. Tests pass true, for libraries of their own. Reading is not affected. */
+    explicit RecipeStore (db::Database& database, bool schema11Allowed = recipe::writeSchema11) : db (database), schema11 (schema11Allowed) {}
 
-    /** The recipe's row id, inserted when its hash is new. Refuses an invalid recipe. */
+    /** The recipe's row id, inserted when its hash is new. Refuses an invalid recipe, and one of schema 1.1
+        unless allowed (recipe_version_off). */
     Result<std::int64_t> put (const recipe::Recipe&);
     /** A stored recipe, parsed (strictly, as any recipe file). */
     Result<recipe::Recipe> recipe (std::int64_t recipeId);
@@ -53,7 +56,8 @@ public:
                                         std::optional<std::int64_t> variationOf = std::nullopt, const std::string& note = {});
     /** Saves a new state of a virtual sample: the recipe row, virtual_samples.recipe_id and the derived
         columns, and a history row (the next seq). When the recipe is already the current one nothing is
-        written and the current version is returned. */
+        written and the current version is returned. A sample that a slice marker points to keeps to schema 1.0:
+        anything else is refused (slice_recipe_version), and nothing is written. create() makes a sample of its own. */
     Result<RecipeVersion> save (std::int64_t virtualId, const recipe::Recipe&, const std::string& note = {});
     Result<VirtualSampleRecord> virtualSample (std::int64_t virtualId);
     /** Saved versions, newest first. */
@@ -63,6 +67,7 @@ public:
 
 private:
     db::Database& db;
+    bool schema11;
 };
 
 } // namespace sv::editor

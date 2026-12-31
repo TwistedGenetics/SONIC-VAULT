@@ -1,0 +1,65 @@
+tg.eval.slicefit.b5/2: tg.slicefit/2, natural set (812344001 812344101 /home/claude/sv-wt/d70-slices/tests/dsp/slicefit2/heldout.json), tg.eval.onset/2, tg.eval.breaks.natural/1, tg.eval.annotate/1
+
+dense: 24 breaks, 654 hits; UNPROCESSED: recall 0.9648, extra 7 (limit 93.4): the instrument QUALIFIES here
+  x0.8  gap    PASS  R1 0.9801  R2 0.9921  extra 6  attacks: 1 dB weaker 0, worst +0.00 dB
+         by break: recall lowest 0.929; extra / limit median 0.00, highest 0.32, breaks alone over the limit 0
+  x0.8  repeat PASS  R1 0.9801  R2 0.9921  extra 6  attacks: 1 dB weaker 0, worst +0.00 dB
+         by break: recall lowest 0.929; extra / limit median 0.00, highest 0.32, breaks alone over the limit 0
+  x0.9  gap    PASS  R1 0.9862  R2 0.9968  extra 7  attacks: 1 dB weaker 0, worst +0.00 dB
+         by break: recall lowest 0.955; extra / limit median 0.00, highest 0.50, breaks alone over the limit 0
+  x0.9  repeat PASS  R1 0.9862  R2 0.9968  extra 7  attacks: 1 dB weaker 0, worst +0.00 dB
+         by break: recall lowest 0.955; extra / limit median 0.00, highest 0.50, breaks alone over the limit 0
+  x1.1  gap    PASS  R1 1.0000  R2 1.0000  extra 7  attacks: 1 dB weaker 0, worst +0.00 dB  slices lose: median 0.15, 95 % 0.35, worst 0.72 dB; their last 30 ms: median 1.3 dB
+         by break: recall lowest 1.000; extra / limit median 0.00, highest 0.50, breaks alone over the limit 0
+  x1.1  repeat PASS  R1 1.0000  R2 1.0000  extra 20  attacks: 1 dB weaker 0, worst +0.00 dB  slices lose: median 0.15, 95 % 0.35, worst 0.72 dB; their last 30 ms: median 1.3 dB
+         by break: recall lowest 1.000; extra / limit median 0.24, highest 0.75, breaks alone over the limit 0
+  x1.25 gap    PASS  R1 1.0000  R2 1.0000  extra 8  attacks: 1 dB weaker 0, worst +0.00 dB  slices lose: median 0.15, 95 % 0.35, worst 0.72 dB; their last 30 ms: median 1.3 dB
+         by break: recall lowest 1.000; extra / limit median 0.00, highest 0.75, breaks alone over the limit 0
+  x1.25 repeat PASS  R1 1.0000  R2 1.0000  extra 24  attacks: 1 dB weaker 0, worst +0.00 dB  slices lose: median 0.13, 95 % 0.34, worst 0.80 dB; their last 30 ms: median 1.2 dB
+         by break: recall lowest 1.000; extra / limit median 0.24, highest 1.25, breaks alone over the limit 1
+  x0.67 gap    PASS (beside, no gate)  R1 0.9648  R2 0.9810  extra 5  attacks: 1 dB weaker 0, worst +0.00 dB
+         by break: recall lowest 0.897; extra / limit median 0.00, highest 0.32, breaks alone over the limit 0
+  x0.67 repeat PASS (beside, no gate)  R1 0.9648  R2 0.9810  extra 5  attacks: 1 dB weaker 0, worst +0.00 dB
+         by break: recall lowest 0.897; extra / limit median 0.00, highest 0.32, breaks alone over the limit 0
+  x1.5  gap    PASS (beside, no gate)  R1 1.0000  R2 1.0000  extra 8  attacks: 1 dB weaker 0, worst +0.00 dB  slices lose: median 0.15, 95 % 0.35, worst 0.72 dB; their last 30 ms: median 1.3 dB
+         by break: recall lowest 1.000; extra / limit median 0.00, highest 0.75, breaks alone over the limit 0
+  x1.5  repeat PASS (beside, no gate)  R1 1.0000  R2 1.0000  extra 34  attacks: 1 dB weaker 0, worst +0.00 dB  slices lose: median 0.13, 95 % 0.34, worst 0.80 dB; their last 30 ms: median 1.2 dB
+         by break: recall lowest 1.000; extra / limit median 0.28, highest 1.50, breaks alone over the limit 1
+  x2.0  gap    PASS (beside, no gate)  R1 1.0000  R2 1.0000  extra 8  attacks: 1 dB weaker 0, worst +0.00 dB  slices lose: median 0.15, 95 % 0.35, worst 0.72 dB; their last 30 ms: median 1.3 dB
+         by break: recall lowest 1.000; extra / limit median 0.00, highest 0.75, breaks alone over the limit 0
+  x2.0  repeat PASS (beside, no gate)  R1 1.0000  R2 1.0000  extra 35  attacks: 1 dB weaker 0, worst +0.00 dB  slices lose: median 0.13, 95 % 0.34, worst 0.80 dB; their last 30 ms: median 1.2 dB
+         by break: recall lowest 1.000; extra / limit median 0.24, highest 1.50, breaks alone over the limit 1
+
+separated: 24 breaks, 354 hits; UNPROCESSED: recall 1.0000, extra 8 (limit 50.6): the instrument QUALIFIES here
+  x0.8  gap    PASS  R1 1.0000  R2 1.0000  extra 5  attacks: 1 dB weaker 0, worst +0.00 dB
+         by break: recall lowest 1.000; extra / limit median 0.00, highest 0.93, breaks alone over the limit 0
+  x0.8  repeat PASS  R1 1.0000  R2 1.0000  extra 5  attacks: 1 dB weaker 0, worst +0.00 dB
+         by break: recall lowest 1.000; extra / limit median 0.00, highest 0.93, breaks alone over the limit 0
+  x0.9  gap    PASS  R1 1.0000  R2 1.0000  extra 5  attacks: 1 dB weaker 0, worst +0.00 dB
+         by break: recall lowest 1.000; extra / limit median 0.00, highest 0.93, breaks alone over the limit 0
+  x0.9  repeat PASS  R1 1.0000  R2 1.0000  extra 5  attacks: 1 dB weaker 0, worst +0.00 dB
+         by break: recall lowest 1.000; extra / limit median 0.00, highest 0.93, breaks alone over the limit 0
+  x1.1  gap    PASS  R1 1.0000  R2 1.0000  extra 8  attacks: 1 dB weaker 0, worst +0.00 dB  slices lose: median 0.00, 95 % 0.00, worst 0.01 dB; their last 30 ms: median 1.0 dB
+         by break: recall lowest 1.000; extra / limit median 0.00, highest 2.00, breaks alone over the limit 1
+  x1.1  repeat PASS  R1 1.0000  R2 1.0000  extra 10  attacks: 1 dB weaker 0, worst +0.00 dB  slices lose: median 0.00, 95 % 0.00, worst 0.01 dB; their last 30 ms: median 1.0 dB
+         by break: recall lowest 1.000; extra / limit median 0.00, highest 2.00, breaks alone over the limit 2
+  x1.25 gap    PASS  R1 1.0000  R2 1.0000  extra 9  attacks: 1 dB weaker 0, worst +0.00 dB  slices lose: median 0.00, 95 % 0.00, worst 0.01 dB; their last 30 ms: median 1.0 dB
+         by break: recall lowest 1.000; extra / limit median 0.00, highest 2.50, breaks alone over the limit 1
+  x1.25 repeat PASS  R1 1.0000  R2 1.0000  extra 11  attacks: 1 dB weaker 0, worst +0.00 dB  slices lose: median 0.00, 95 % 0.00, worst 0.01 dB; their last 30 ms: median 1.0 dB
+         by break: recall lowest 1.000; extra / limit median 0.00, highest 2.00, breaks alone over the limit 2
+  x0.67 gap    PASS (beside, no gate)  R1 1.0000  R2 1.0000  extra 3  attacks: 1 dB weaker 0, worst +0.00 dB
+         by break: recall lowest 1.000; extra / limit median 0.00, highest 0.50, breaks alone over the limit 0
+  x0.67 repeat PASS (beside, no gate)  R1 1.0000  R2 1.0000  extra 3  attacks: 1 dB weaker 0, worst +0.00 dB
+         by break: recall lowest 1.000; extra / limit median 0.00, highest 0.50, breaks alone over the limit 0
+  x1.5  gap    PASS (beside, no gate)  R1 1.0000  R2 1.0000  extra 9  attacks: 1 dB weaker 0, worst +0.00 dB  slices lose: median 0.00, 95 % 0.00, worst 0.01 dB; their last 30 ms: median 1.0 dB
+         by break: recall lowest 1.000; extra / limit median 0.00, highest 2.50, breaks alone over the limit 1
+  x1.5  repeat PASS (beside, no gate)  R1 1.0000  R2 1.0000  extra 11  attacks: 1 dB weaker 0, worst +0.00 dB  slices lose: median 0.00, 95 % 0.00, worst 0.01 dB; their last 30 ms: median 1.0 dB
+         by break: recall lowest 1.000; extra / limit median 0.00, highest 2.00, breaks alone over the limit 2
+  x2.0  gap    PASS (beside, no gate)  R1 1.0000  R2 1.0000  extra 9  attacks: 1 dB weaker 0, worst +0.00 dB  slices lose: median 0.00, 95 % 0.00, worst 0.01 dB; their last 30 ms: median 1.0 dB
+         by break: recall lowest 1.000; extra / limit median 0.00, highest 2.50, breaks alone over the limit 1
+  x2.0  repeat PASS (beside, no gate)  R1 1.0000  R2 1.0000  extra 11  attacks: 1 dB weaker 0, worst +0.00 dB  slices lose: median 0.00, 95 % 0.00, worst 0.01 dB; their last 30 ms: median 1.0 dB
+         by break: recall lowest 1.000; extra / limit median 0.00, highest 2.00, breaks alone over the limit 2
+
+The instrument: qualified
+B5, tail gap, natural set: PASS (8 of 8 conditions)
+B5, tail repeat, natural set: PASS (8 of 8 conditions)

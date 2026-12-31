@@ -14,7 +14,8 @@ template <> struct Names<ChannelMode> { static constexpr std::array<std::string_
 template <> struct Names<RootSource> { static constexpr std::array<std::string_view, 4> v { "detected", "embedded", "filename", "user" }; };
 template <> struct Names<PitchMode> { static constexpr std::array<std::string_view, 3> v { "repitch", "shift", "shift_formant" }; };
 template <> struct Names<TimeMode> { static constexpr std::array<std::string_view, 4> v { "none", "ratio", "bpm_sync", "fit_frames" }; };
-template <> struct Names<TimeAlgorithm> { static constexpr std::array<std::string_view, 5> v { "transparent", "akai_classic", "akai_revised", "akai_hard", "akaizer" }; };
+template <> struct Names<TimeAlgorithm> { static constexpr std::array<std::string_view, 6> v { "transparent", "akai_classic", "akai_revised", "akai_hard", "akaizer", "slices" }; };
+template <> struct Names<SliceTail> { static constexpr std::array<std::string_view, 2> v { "gap", "repeat" }; };
 template <> struct Names<LoopMode> { static constexpr std::array<std::string_view, 2> v { "forward", "ping_pong" }; };
 template <> struct Names<NormaliseMode> { static constexpr std::array<std::string_view, 4> v { "none", "peak", "true_peak", "loudness" }; };
 template <> struct Names<FilterShape> { static constexpr std::array<std::string_view, 4> v { "highpass", "lowpass", "bandpass", "notch" }; };

@@ -1,0 +1,9 @@
+30 December 2026, Linux, build "libs", code of 94d074d9 with the new tests only.
+svtest.sh d70-slices libs -R 'Slice links|slice save': 23 tests, 6 failed, all six of the new group [direct]:
+	833 Slice links: a statement outside any transaction has the rule too, on a connection that is older than the tables (Failed)
+	834 Slice links: outside a transaction, one text that makes the tables and a wrong link stops at the link (Failed)
+	835 Slice links: outside a transaction, a statement that was compiled before the markers came has the rule when it runs (Failed)
+	836 Slice links: BEGIN and ROLLBACK as plain statements do not get round the rule (Failed)
+	837 Slice links: a rule that could be set only in part refuses the write, and is complete the next time (Failed)
+	838 Slice links: a library whose slice tables have lost a part is not written on outside a transaction (Failed)
+The wrong link was really made (violations > 0). The new test "'Slices to N samples' is two operations" passed at once: it holds what is there.
