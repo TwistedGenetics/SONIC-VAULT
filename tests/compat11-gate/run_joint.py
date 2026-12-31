@@ -43,6 +43,15 @@ def wavs(folder: Path) -> dict:
     return {k: v for k, v in files(folder).items() if k.endswith(".wav")}
 
 
+def chunks(wav: Path) -> dict:
+    b, at, out = wav.read_bytes(), 12, {}
+    while at + 8 <= len(b):
+        n = int.from_bytes(b[at + 4:at + 8], "little")
+        out[b[at:at + 4].decode("latin-1")] = b[at + 8:at + 8 + n]
+        at += 8 + n + n % 2
+    return out
+
+
 def main() -> int:
     mode, gate, work = sys.argv[1], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
     samples, made = work / "samples", work / "made"
@@ -89,9 +98,17 @@ def main() -> int:
         if step != "save": found = [f'UNSAFE: "{n}" sounds different' for i, (n, h) in sound.items() if after.get(i, (n, None))[1] != h] + found
         if step == "export":
             its = wavs(run / "out")
-            diff = [f for f in exported if its.get(f) != exported[f]]
-            found.append(f"exported files: {len(its)}, equal to the candidate's: {len(exported) - len(diff)} of {len(exported)}")
+            said = {line[4:].strip().removeprefix("export ").split("  ")[0] for line in ("    " + x for x in r.stdout.splitlines()) if "REFUSED" in line}
+            silent = [f for f in exported if f not in its and f.split("/")[0] not in said]
+            diff, other = [], []
+            for f in (f for f in its if its[f] != exported.get(f)):
+                a, c = chunks(run / "out" / f), chunks(work / "exported by the candidate" / f)
+                (other if a["data"] == c["data"] and a["fmt "] == c["fmt "] else diff).append(f)
+                if f in other: print(f"    {f}: the same sound; other chunks: " + ", ".join(f"{k}: {a[k].hex() if k in a else 'none'}, the candidate's {c[k].hex() if k in c else 'none'}" for k in sorted(set(a) | set(c)) if a.get(k) != c.get(k)))
+            found.append(f"exported files: {len(its)}, equal to the candidate's: {len(its) - len(diff) - len(other)}; the same sound with another chunk: {len(other)}; refused with the reason: {len(said)}")
             if diff: found.insert(0, f"UNSAFE: other bytes than the candidate exported (Linux): {diff}")
+            if silent: found.insert(0, f"UNSAFE: neither written nor refused: {silent}")
+            if len(its) + len(said) != len(exported): found.insert(0, "UNSAFE: files and refusals do not add up")
         # Back to the candidate: it opens the library, finds its own renders under its own keys, and exports the same sound as before.
         b = drive(new, "export", run, "back")
         renders = sum(int(line.rsplit(" ", 1)[1]) for line in b.stdout.splitlines() if "renders " in line)
