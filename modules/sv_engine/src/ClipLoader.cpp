@@ -3,6 +3,7 @@
 #include <limits>
 #include "sv/audio_io/AudioReader.h"
 #include "sv/core/Log.h"
+#include "sv/core/Util.h"
 #include <CDSPResampler.h>
 #include <algorithm>
 #include <chrono>
@@ -38,23 +39,74 @@ ClipLoader::~ClipLoader()
 
 namespace {
 std::int64_t nowNs() { return (std::int64_t) std::chrono::duration_cast<std::chrono::nanoseconds> (std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+/** Size and time of a file, as the library tells a changed file (size_bytes, mtime_ns). size -1: it is not there. */
+struct Stamp { std::int64_t size = -1, time = 0; bool operator== (const Stamp&) const = default; };
+Stamp stampOf (const std::filesystem::path& p)
+{
+    std::error_code a, b;
+    const auto size = std::filesystem::file_size (p, a);
+    const auto time = std::filesystem::last_write_time (p, b);
+    if (a || b) return {};
+    return { (std::int64_t) size, (std::int64_t) time.time_since_epoch().count() };
 }
 
-void ClipLoader::request (std::int64_t id, std::filesystem::path file, double rate, Callback cb)
+enum class Range { bounded, measured, watched };
+/** What a source's decoded numbers can be. Unknown codecs are watched. */
+Range rangeOf (const audio::AudioInfo& i)
+{
+    if (i.isFloat) return Range::measured;
+    for (const char* c : { "pcm_s", "flac", "alac", "mp3", "alaw", "mulaw", "adpcm" }) if (i.codec.rfind (c, 0) == 0) return i.decoder.rfind ("coreaudio", 0) == 0 && i.codec == "mp3" ? Range::watched : Range::bounded;
+    return Range::watched;
+}
+
+/** The largest |x| of a block. Not a number, or infinite: false. */
+bool blockPeak (const float* x, std::size_t n, double& peak)
+{
+    float top = 0;
+    bool finite = true;
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        const float a = std::abs (x[i]);
+        finite = finite && a <= std::numeric_limits<float>::max();       // false for NaN too
+        top = a > top ? a : top;
+    }
+    peak = std::max (peak, (double) top);
+    return finite;
+}
+
+std::shared_ptr<const ClipLevel> levelOf (const std::string& path, Stamp s, double peak, bool notFinite, bool bound)
+{
+    auto l = std::make_shared<ClipLevel>();
+    l->peak = peak; l->notFinite = notFinite; l->bound = bound; l->original = true;
+    if (! bound) l->sound = "file " + path + " " + std::to_string (s.size) + " " + std::to_string (s.time) + " " + std::to_string (peak);
+    return l;
+}
+}
+
+void ClipLoader::request (std::int64_t id, std::filesystem::path file, double rate, Callback cb, std::function<void()> onMeasuring)
 {
     {
         std::lock_guard<std::mutex> l (m);
-        urgent = Job { id, std::move (file), rate, std::move (cb), generation.fetch_add (1) + 1, nowNs() };
+        urgent = Job { id, std::move (file), rate, std::move (cb), generation.fetch_add (1) + 1, nowNs(), std::move (onMeasuring) };
         urgentWaiting = true;
     }
     cv.notify_one();
+}
+
+void ClipLoader::cancel()
+{
+    std::lock_guard<std::mutex> l (m);
+    urgent.reset();
+    urgentWaiting = false;
+    generation.fetch_add (1);
 }
 
 void ClipLoader::prefetch (std::int64_t id, std::filesystem::path file, double rate)
 {
     { std::lock_guard<std::mutex> l (m);
       if (background.size() > 8) background.pop_front();
-      background.push_back (Job { id, std::move (file), rate, nullptr, 0, nowNs() }); }
+      background.push_back (Job { id, std::move (file), rate, nullptr, 0, nowNs(), {} }); }
     cv.notify_one();
 }
 
@@ -88,9 +140,49 @@ void ClipLoader::addToCache (const ClipPtr& clip)
     }
 }
 
-ClipPtr ClipLoader::load (const Job& job, bool isUrgent, std::string& error, bool& handedOver)
+std::optional<ClipLoader::Peak> ClipLoader::measure (const Job& job, const std::function<bool()>& superseded, std::string& error, bool& whole)
 {
-    handedOver = false;
+    whole = false;
+    const auto began = nowNs();
+    bool said = false;
+    for (int tries = 0; tries < 3; ++tries)
+    {
+        Peak p;
+        const auto before = stampOf (job.file);
+        auto reader = audio::openFile (job.file, &error);
+        if (! reader) return std::nullopt;
+        const auto info = reader->info();
+        const int ch = std::max (1, info.channels);
+        if (info.sampleRate <= 0) { error = "invalid sample rate"; return std::nullopt; }
+        measured.fetch_add (1);
+        constexpr int chunk = 16384;
+        std::vector<float> block ((std::size_t) chunk * (std::size_t) ch);
+        const std::int64_t limit = (std::int64_t) (maxAuditionSeconds * info.sampleRate);      // what a list plays at most
+        std::int64_t read = 0;
+        while (read < limit)
+        {
+            if (superseded()) return std::nullopt;
+            const auto got = reader->read (block.data(), std::min<std::int64_t> (chunk, limit - read));
+            if (const int d = readDelayMicrosForTests.load()) std::this_thread::sleep_for (std::chrono::microseconds (d));
+            if (got <= 0) break;
+            read += got;
+            if (! blockPeak (block.data(), (std::size_t) got * (std::size_t) ch, p.peak)) { p.notFinite = true; break; }
+            if (! said && (double) (nowNs() - began) / 1e6 > sayMeasuringAfterMs) { said = true; if (job.onMeasuring) job.onMeasuring(); }
+        }
+        if (superseded()) return std::nullopt;
+        if (stampOf (job.file) != before) continue;                        // changed meanwhile: again
+        p.size = before.size;
+        p.time = before.time;
+        whole = p.notFinite || info.frames <= 0 || read >= std::min (info.frames, limit);       // a drive that went away reads short
+        return p;
+    }
+    error = "the file keeps changing while it is read";
+    return std::nullopt;
+}
+
+ClipPtr ClipLoader::load (const Job& job, bool isUrgent, std::string& error, bool& handedOver, bool remeasure, bool& exceeded)
+{
+    handedOver = exceeded = false;
     loadsBegunForTests.fetch_add (1);
     const auto seams = seamsForTests;   // tests only; null in the app
     if (seams && seams->loadBegun) seams->loadBegun (job.id);
@@ -106,10 +198,68 @@ ClipPtr ClipLoader::load (const Job& job, bool isUrgent, std::string& error, boo
     auto reader = audio::openFile (job.file, &error);
     c->timing.openedNs = nowNs();
     if (! reader) return nullptr;
-    const auto info = reader->info();
+    auto info = reader->info();
+    if (info.sampleRate <= 0) { error = "invalid sample rate"; return nullptr; }
+    // D-77: how loud it can be is known before a frame of it can be played.
+    const auto range = rangeOf (info);
+    double allowed = 1;                                             // no block above this is made playable
+    if (range == Range::bounded && ! remeasure)
+    {
+        static const auto fullScale = levelOf ({}, {}, 1, false, true);
+        c->level = fullScale;
+    }
+    else
+    {
+        if (! isUrgent && info.frames > 0 && (double) info.frames / info.sampleRate > prefetchMaxSeconds) return nullptr;      // as below: do not even measure it
+        c->canExceed = true;
+        const auto path = pathToUtf8 (job.file);
+        auto stamp = stampOf (job.file);
+        auto known = peaks.find (path);
+        if (known != peaks.end() && (remeasure || known->second.size != stamp.size || known->second.time != stamp.time)) { peaks.erase (known); known = peaks.end(); }
+        std::optional<Peak> p;
+        if (known != peaks.end()) { known->second.used = ++peakUse; p = known->second; }
+        else if (range == Range::measured || remeasure)
+        {
+            reader.reset();
+            bool whole = false;
+            p = measure (job, superseded, error, whole);
+            if (! p) return nullptr;
+            if (whole)
+            {
+                if (peaks.size() >= peaksKept)                      // the half that was used longest ago goes
+                {
+                    std::vector<std::uint64_t> uses;
+                    for (const auto& [f, q] : peaks) uses.push_back (q.used);
+                    std::nth_element (uses.begin(), uses.begin() + (std::ptrdiff_t) (uses.size() / 2), uses.end());
+                    std::erase_if (peaks, [middle = uses[uses.size() / 2]] (const auto& q) { return q.second.used < middle; });
+                }
+                p->used = ++peakUse;
+                peaks[path] = *p;
+            }
+            stamp = { p->size, p->time };
+            if (! p->notFinite)
+            {
+                reader = audio::openFile (job.file, &error);
+                if (! reader) return nullptr;
+                info = reader->info();
+                if (info.sampleRate <= 0) { error = "invalid sample rate"; return nullptr; }
+            }
+        }
+        c->fileSize = stamp.size;
+        c->fileTime = stamp.time;
+        c->level = p ? levelOf (path, stamp, p->peak, p->notFinite, false) : levelOf (path, stamp, unmeasuredPeak, false, true);
+        allowed = std::max (unmeasuredPeak, p ? p->peak * 1.001 : 0.0);      // a system decoder need not repeat its last digits
+        if (p && p->notFinite) { c->channels = std::max (1, info.channels); c->timing.firstReadyNs = nowNs(); c->timing.completedNs = c->timing.firstReadyNs; return c; }      // no frame of it
+    }
     const int ch = std::max (1, info.channels);
     c->channels = ch;
-    if (info.sampleRate <= 0) { error = "invalid sample rate"; return nullptr; }
+    /** False: the block holds what the level does not say, so it is not to be heard. */
+    auto asKnown = [&] (const float* x, std::int64_t frames)
+    {
+        if (! c->canExceed) return true;
+        double peak = 0;
+        return blockPeak (x, (std::size_t) frames * (std::size_t) ch, peak) && peak <= allowed;
+    };
     // SV-R18: a stream whose exact length is known only after decoding (MP3) still loads
     // progressively, into a buffer sized from the reader's upper bound; playback ends where the
     // decoded audio ends. Only a reader with no bound at all decodes everything before playing.
@@ -131,6 +281,7 @@ ClipPtr ClipLoader::load (const Job& job, bool isUrgent, std::string& error, boo
         std::int64_t total = 0;
         for (std::int64_t got; total < limitIn && (got = reader->read (block.data(), chunk)) > 0; total += got)
         {
+            if (! asKnown (block.data(), got)) { exceeded = true; return nullptr; }
             all.insert (all.end(), block.begin(), block.begin() + got * ch);
             if (superseded()) return nullptr;
         }
@@ -199,9 +350,9 @@ ClipPtr ClipLoader::load (const Job& job, bool isUrgent, std::string& error, boo
         if (const int d = readDelayMicrosForTests.load()) std::this_thread::sleep_for (std::chrono::microseconds (d));
         if (got <= 0) break;
         if (seams && seams->blockRead) seams->blockRead (job.id, ++blocksRead);
-        consumed += got;
-        feed (block.data(), (int) got, false);
-        if (superseded())
+        if (! asKnown (block.data(), got)) exceeded = true;
+        else { consumed += got; feed (block.data(), (int) got, false); }
+        if (exceeded || superseded())
         {
             c->endFrames.store (ready, std::memory_order_release);     // what is loaded plays; nothing more
             c->readyFrames.store (-1, std::memory_order_release);
@@ -236,10 +387,23 @@ void ClipLoader::run()
             if (urgent) { job = std::move (*urgent); urgent.reset(); urgentWaiting = false; isUrgent = true; }
             else { job = std::move (background.front()); background.pop_front(); }
         }
-        if (ClipPtr hit = cached (job.id, job.rate)) { if (job.cb) job.cb (hit, {}); continue; }
+        if (ClipPtr hit = cached (job.id, job.rate))
+        {
+            // a file that is not there now plays from memory, as every clip does: its level is that of exactly this sound
+            const auto now = hit->canExceed ? stampOf (job.file) : Stamp {};
+            if (now.size < 0 || now == Stamp { hit->fileSize, hit->fileTime }) { if (job.cb && generation.load() == job.generation) job.cb (hit, {}); continue; }
+            std::lock_guard<std::mutex> l (m);
+            cache.remove (hit);
+        }
         std::string error;
-        bool handedOver = false;
-        ClipPtr clip = load (job, isUrgent, error, handedOver);
+        bool handedOver = false, exceeded = false;
+        ClipPtr clip = load (job, isUrgent, error, handedOver, false, exceeded);
+        if (exceeded && job.cb && generation.load() == job.generation)
+        {
+            // what was handed over has ended before that block; now the measured clip, for the question
+            clip = load (job, isUrgent, error, handedOver, true, exceeded);
+            if (exceeded && ! handedOver) { clip = nullptr; error = "the file keeps changing while it is read"; }
+        }
         if (clip)
         {
             const bool complete = clip->readyFrames.load() < 0 && (clip->endFrames.load() < 0 || clip->frames() > 0);

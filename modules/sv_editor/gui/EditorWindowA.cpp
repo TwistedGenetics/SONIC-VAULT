@@ -199,6 +199,7 @@ std::string actionName (const std::string& title)
 }
 
 constexpr float kTitle = 36, kToolbar = 64;
+constexpr float kLowToolbar = 56, kLowDock = 180;     // D-77: where the display does not show the smallest layout
 constexpr int kStageH = 33, kRackGap = 4, kModHead = 34;
 constexpr float kTimeControls = 8 + 34 + 7 + 55.5f + 7 + 55.5f + 7 + 21 + 8;     // the mode; the tempos; length and cycle; the seconds
 const char* const timeModes[] = { "Transparent", "Percussive", "Tonal", "Classic Akai", "Repitch", "Off" };
@@ -1682,15 +1683,37 @@ float EditorWindowA::listHeight (const Geometry& g) const
     return juce::jlimit (0.f, (float) history.preferredHeight(), std::floor (avail / 31) * 31 - 2);
 }
 
+std::function<int()> EditorWindowA::displayHeight = []
+{
+    const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+    return d != nullptr ? d->userBounds.toNearestInt().getHeight() : 0;
+};
+
+int EditorWindowA::layoutHeight() const
+{
+    if (seenForTests > 0) return juce::jmin (getHeight(), seenForTests);
+    const auto* top = getTopLevelComponent();
+    if (top == nullptr || top->getPeer() == nullptr) return getHeight();
+    const int display = displayHeight();
+    if (display <= 0) return getHeight();
+    constexpr int system = 32;                                   // the system's title bar, as EditorHost::scaleFor and BreakPanel::seenHeight
+    const float k = juce::Desktop::getInstance().getGlobalScaleFactor() / top->getDesktopScaleFactor();      // the app's units to this window's
+    const int room = (int) ((float) display * k) - system - top->getLocalPoint (this, juce::Point<int>()).y;
+    const int least = dockedMinimumHeight + (drawTitleBar ? 36 : 0);
+    return room >= least ? getHeight() : juce::jmin (getHeight(), juce::jmax (room, seenMinimumHeight));
+}
+
 EditorWindowA::Geometry EditorWindowA::geometry() const
 {
     Geometry g;
     const auto sides = sideWidths();
-    const float W = (float) getWidth(), H = (float) getHeight(), L = (float) sides[0], R = (float) sides[1], D = (float) dockH;
+    const float W = (float) getWidth(), H = (float) layoutHeight(), L = (float) sides[0], R = (float) sides[1];
+    const bool low = laidOutLow();                               // D-77
+    const float D = low ? kLowDock : (float) dockH, bar = low ? kLowToolbar : kToolbar;
     const float tH = drawTitleBar ? kTitle : 0.f;
-    const float y0 = tH + kToolbar;
+    const float y0 = tH + bar;
     g.titleBar = { 0, 0, W, tH };
-    g.toolbar = { 0, tH, W, kToolbar };
+    g.toolbar = { 0, tH, W, bar };
     g.left = { 0, y0, L, H - y0 };
     const float centreW = W - L - R - 4;
     g.centre = { L + 2, y0, centreW, H - y0 - D - 2 };
@@ -1715,7 +1738,14 @@ EditorWindowA::Geometry EditorWindowA::geometry() const
     const float lacks = juce::jlimit (0.f, 24.f, 60 - (bottom - 222 - (y1 + 146)));
     g.overview = { g.cx, y1 + 48, g.cw, 62 - lacks };
     g.ruler = { g.cx, y1 + 116 - lacks, g.cw, 30 };
-    g.main = { g.cx, y1 + 146 - lacks, g.cw, juce::jmax (60.f, bottom - 222 - (y1 + 146 - lacks)) };
+    if (const float left = bottom - 222 - (y1 + 146); low && left + 24 < 60)      // one line above it, or both: the overview goes, then the ruler
+    {
+        g.overview = { g.cx, y1 + 48, g.cw, 0 };
+        const float ruler = left + 68 < 60 ? 0.f : 30.f;
+        g.ruler = { g.cx, y1 + 48, g.cw, ruler };
+        g.main = { g.cx, y1 + 48 + ruler, g.cw, juce::jmax (60.f, bottom - 222 - (y1 + 48 + ruler)) };
+    }
+    else g.main = { g.cx, y1 + 146 - lacks, g.cw, juce::jmax (60.f, bottom - 222 - (y1 + 146 - lacks)) };
     g.strip = { g.centre.getX(), bottom - 222, centreW, 176 };
     g.zbar = { g.centre.getX(), bottom - 46, centreW, 46 };
     // the strip: the slicer keeps 620 px; the sample view takes up to 318 px of the rest, and below 180 px it is hidden
@@ -1755,7 +1785,10 @@ void EditorWindowA::layoutChildren()
 {
     if (getWidth() <= 0) return;
     if (cover != nullptr) cover->setBounds (getLocalBounds());
+    laidOutFor = layoutHeight();
+    const bool low = laidOutLow();
     const auto g = geometry();
+    const float buttonY = g.toolbar.getY() + (g.toolbar.getHeight() - 2 - 38) / 2;
     auto at = [] (juce::Component& c, float x, float y, float w, float h) { c.setBounds (juce::Rectangle<float> (x, y, w, h).getSmallestIntegerContainer()); };
     auto atR = [] (juce::Component& c, float x, float y, float w, float h) { c.setBounds ((int) std::lround (x), (int) std::lround (y), (int) std::lround (w), (int) std::lround (h)); };
     // toolbar: buttons right-aligned, 14 px apart, padding 16; .btn height 38
@@ -1788,10 +1821,10 @@ void EditorWindowA::layoutChildren()
     {
         if (b == &placement && ! placement.isVisible()) continue;
         const float w = b->preferredWidthExact();
-        edge (*b, x - w, x, g.toolbar.getY() + 12, 38);
+        edge (*b, x - w, x, buttonY, 38);
         x -= w + apart;
     }
-    if (editOrBreak.isVisible()) edge (editOrBreak, x - (float) editOrBreak.preferredWidth(), x, g.toolbar.getY() + 12, 38);
+    if (editOrBreak.isVisible()) edge (editOrBreak, x - (float) editOrBreak.preferredWidth(), x, buttonY, 38);
     // left
     const bool histOpen = ! isCollapsed ("History"), versOpen = ! isCollapsed ("Recipe versions"), nvOpen = ! isCollapsed ("Save & Add");
     leftClip.setBounds (g.history.toNearestInt());
@@ -1819,6 +1852,7 @@ void EditorWindowA::layoutChildren()
     atR (viewTabs, g.cx, g.whead.getY() + 7, (float) viewTabs.preferredWidth(), 34);
     atR (lanes, (float) viewTabs.getRight() + 10, g.whead.getY() + 7, (float) lanes.preferredWidth(), 34);
     atR (snap, (float) lanes.getRight() + 10, g.whead.getY() + 14, (float) snap.preferredWidth(), 20);
+    overview.setVisible (g.overview.getHeight() > 0);
     at (overview, g.overview.getX(), g.overview.getY(), g.overview.getWidth(), g.overview.getHeight());
     atR (wave, g.main.getX(), g.main.getY(), g.main.getWidth(), g.main.getHeight());
     const float sy = g.strip.getY() + 10, sx = g.sx, sw = g.sw;
@@ -1916,11 +1950,12 @@ void EditorWindowA::layoutChildren()
     atR (noteNames, kx + kw - noteNames.preferredWidth(), k.getY() + 8, (float) noteNames.preferredWidth(), 34);
     atR (midi, (float) keysPlay.getRight() + 12, k.getY() + 9 + 6, midi.preferredWidth() + 1, 20);
     midi.setVisible (midi.getRight() <= noteNames.getX() - 12);   // hidden, not overlapped, when the dock is narrow
-    atR (keyboard, kx, k.getY() + 58, kw, k.getHeight() - 58 - 55);      // the keys from 82 px, and 8 px above the Output line, as drawn
+    const float foot = low ? 41 : 47;
+    atR (keyboard, kx, k.getY() + 58, kw, k.getHeight() - 58 - 8 - foot);      // the keys from 82 px, and 8 px above the Output line, as drawn
     keyboard.setKeysTop (24);
-    // D-75, 3 and 4: the two lines, 11 px above the lower edge
-    atR (peakView, t.getX() + 14, t.getBottom() - 47, t.getWidth() - 28, LoudLineView::height);
-    atR (outputView, kx, k.getBottom() - 47, std::min (kw, 340.f), LoudLineView::height);
+    // D-75, 3 and 4: the two lines, 11 px above the lower edge (5 in the low layout)
+    atR (peakView, t.getX() + 14, t.getBottom() - foot, t.getWidth() - 28, LoudLineView::height);
+    atR (outputView, kx, k.getBottom() - foot, std::min (kw, 340.f), LoudLineView::height);
     loud.setBounds (getLocalBounds());
 }
 
@@ -2124,8 +2159,8 @@ void EditorWindowA::paintTitleAndToolbar (juce::Graphics& g, const Geometry& geo
     }
     // .tb: panel, 2 px base line below; padding 0 16, gap 14
     g.setColour (C.panel);
-    g.fillRect (geo.toolbar.withHeight (kToolbar - 2));
-    const float cy = geo.toolbar.getY() + (kToolbar - 2) / 2;
+    g.fillRect (geo.toolbar.withHeight (geo.toolbar.getHeight() - 2));
+    const float cy = geo.toolbar.getY() + (geo.toolbar.getHeight() - 2) / 2;
     markIcon (g, { 16, cy - 10, 32, 20 }, C.sel);
     float x = 16 + 32 + 14;
     const float nameH = lineHeight (20), ofH = lineHeight (15), top = cy - (nameH + ofH) / 2;
@@ -2141,7 +2176,7 @@ void EditorWindowA::paintTitleAndToolbar (juce::Graphics& g, const Geometry& geo
     if (! chipText) { lw = 11 + 17 + 11; identW = std::min (identNatural, room - 14 - lw - 14); }
     {
         juce::Graphics::ScopedSaveState clipIdent (g);
-        g.reduceClipRegion (juce::Rectangle<float> (x, geo.toolbar.getY(), juce::jmax (0.f, identW), kToolbar).toNearestInt());
+        g.reduceClipRegion (juce::Rectangle<float> (x, geo.toolbar.getY(), juce::jmax (0.f, identW), geo.toolbar.getHeight()).toNearestInt());
         g.setColour (C.ink);
         g.setFont (Theme::font (20, Weight::bold));
         g.drawText (juce::String::fromUTF8 (model.sampleName.c_str()), juce::Rectangle<float> (x, top, identW, nameH), juce::Justification::centredLeft, true);
@@ -2642,7 +2677,7 @@ EditorWindowA::Divider EditorWindowA::dividerAt (juce::Point<float> p) const
     const auto g = geometry();
     if (p.y > g.left.getY() && std::abs (p.x - (g.left.getRight() + 1)) <= 4) return Divider::left;
     if (p.y > g.rack.getY() && std::abs (p.x - (g.rack.getX() - 1)) <= 4) return Divider::rack;
-    if (p.x > g.centre.getX() && p.x < g.centre.getRight() && std::abs (p.y - (g.dockTransport.getY() - 1)) <= 4) return Divider::dock;
+    if (! laidOutLow() && p.x > g.centre.getX() && p.x < g.centre.getRight() && std::abs (p.y - (g.dockTransport.getY() - 1)) <= 4) return Divider::dock;
     return Divider::none;
 }
 

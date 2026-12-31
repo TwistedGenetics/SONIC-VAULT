@@ -40,6 +40,7 @@ if [ "$(uname -s)" = Darwin ]; then
   [ "$(uname -m)" = arm64 ] || fail "this Mac is not Apple Silicon ($(uname -m))"
   lipo -archs "$APP" | grep -qw arm64 || fail "the program holds no arm64 code"
   [ "$(sysctl -n sysctl.proc_translated 2> /dev/null || echo 0)" = 0 ] || fail "running under Rosetta"
+  grep -qx 'process arm64, native' "$OUT/machine.txt" || fail "the app's own process does not say that it is native arm64"
 fi
 
 # The machine code: r8brain without fused arithmetic (GCC and Clang fuse by default on arm64; with the rule there are none).

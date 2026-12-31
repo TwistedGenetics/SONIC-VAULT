@@ -15,7 +15,7 @@ The filter can raise an edit by up to 28.9 dB, Gain by 48 dB. Nothing in the app
 
 ## Consequences
 - The peak is that of the finished render, before it is brought to the device's rate; the converted sound can be a little higher. The Output line measures what really went out.
-- **An original file played from the lists is not asked about.** It starts while it is still being read, so its peak is not known; only a 32-bit float file can exceed full scale at all. In the editor B is asked about like A.
+- **An original file played from the lists is asked about too** (D-77, below). In the editor B is asked about like A.
 - Export and dragged files are written as they are and ask nothing: no sound starts. The export sheet's previews are asked about.
 - A sound with a value that is not a number does not start.
 
@@ -23,3 +23,14 @@ The filter can raise an edit by up to 28.9 dB, Gain by 48 dB. Nothing in the app
 - *Check in each way of starting:* what D-71 proposed; nothing would show a forgotten one.
 - *Check in the engine:* the audio thread cannot ask, and would have to choose silence or a lower level by itself.
 - *A limiter:* refused by the owner and the reviewer.
+
+## Originals in the lists (D-77; Review 14, ruling 1)
+**Status:** Proposed, 31 December 2026. Until then they were not asked about: they start while they are still being read.
+- `engine::ClipLoader` gives every clip its level before a frame of it can be played, so the exception in `LoudGuard` is gone and the source check allows none.
+- **Integer PCM, FLAC, ALAC, MP3** (the decoder gives 16-bit numbers) cannot exceed full scale. The level is that bound. Nothing is measured and nothing waits.
+- **Float files** are read to their end once on the loader's thread and measured; then they load and start as before. The peak is kept in memory for exactly this file: path, size and time, as the library tells a changed file. No database, nothing on disk. The catalogue's own peak is not used: it does not say whether a value is not a number.
+- **Other lossy files** (Vorbis, AAC) start at once, as before, and are looked at while they load.
+- **While any but the first kind loads, a block above what its level says, or above 1.995 (just under 6 dB), is never made playable.** The clip ends before it, the file is measured, and the measured clip is offered, with the question. This also covers a file changed under the same size and time.
+- After 100 ms of measuring the status line says so. Stop, Space or another choice ends it. A newer choice always wins.
+- The question of a window that lies over the main one (Listen in the duplicate review) brings the main window to the front, and gives it back.
+- *Not chosen:* a table of peaks in the database (a new version of it); the catalogue's peak; waiting for every file.

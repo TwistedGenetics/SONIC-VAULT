@@ -490,6 +490,7 @@ void AppModel::select (int index, bool audition, bool chosen)
     if (! playProblem.empty() || ! playPending.empty())
     {
         playProblem.clear();        // a virtual sample's refusal or render is about the row chosen before
+        if (measuring) dropPendingBrowserSounds();
         playPending.clear();
         virtualAuditionGeneration->fetch_add (1);
         notify (onStatus);
@@ -3732,13 +3733,17 @@ void AppModel::auditionSelected()
     }
     if (selectionStartNs > 0) rec.selectionMs = (double) (auditionRequestedNanos - selectionStartNs) / 1e6;
     selectionStartNs = 0;
-    if (auto c = loader.cached (id, engine.deviceRate()))
+    const auto name = r->filename;
+    const auto asked = newListRequest();
+    const auto have = loader.cached (id, engine.deviceRate());
+    // D-77: a float file's clip is played only after the loader has looked whether the file is still the one that was measured
+    if (have && (! have->canExceed || ! samplePath (id).available()))
     {
         rec.cacheHit = true;
         playCommandNs = steadyNs();
         pendingAudition = rec;
-        playBrowserClip (editor::LoudGuard::originalFile (c), "the lists: the original");
-        auditionLatencyMs.push_back (juce::Time::getMillisecondCounterHiRes() - auditionRequestedAt);
+        if (offerListSound (name, have, "the lists: the original")) auditionLatencyMs.push_back (juce::Time::getMillisecondCounterHiRes() - auditionRequestedAt);
+        else auditionNotPlayed ("it was asked about first, or refused");
         notify (onTransport);
         return;
     }
@@ -3752,7 +3757,7 @@ void AppModel::auditionSelected()
         return;
     }
     const auto flag = alive;
-    loader.request (id, where.path, engine.deviceRate(), [this, flag, id, asked = browserRequests] (engine::ClipPtr clip, std::string)
+    loader.request (id, where.path, engine.deviceRate(), [this, flag, id, asked, name] (engine::ClipPtr clip, std::string)
     {
         if (! clip)
         {
@@ -3761,15 +3766,17 @@ void AppModel::auditionSelected()
             // checked on a worker and, if found again, auditioned once more.
             juce::MessageManager::callAsync ([this, flag, id, asked]
             {
-                if (! *flag || asked != browserRequests) return;          // D-62: an editor has the sound since
+                if (! *flag || asked != browserRequests) return;          // D-62: an editor has the sound since; D-77: or something else was chosen
+                measuringDone();
                 if (pendingAudition && pendingAudition->sampleId == id) auditionNotPlayed ("the file could not be loaded");
                 revalidateAfterFailedLoad (id);
             });
             return;
         }
-        juce::MessageManager::callAsync ([this, flag, clip, id, asked]
+        juce::MessageManager::callAsync ([this, flag, clip, id, asked, name]
         {
-            if (! *flag || asked != browserRequests) return;              // D-62: an editor has the sound since
+            if (! *flag || asked != browserRequests) return;              // D-62: an editor has the sound since; D-77: or something else was chosen
+            measuringDone();
             if (selectedId() != id)
             {
                 if (pendingAudition && pendingAudition->sampleId == id && playCommandNs == 0)
@@ -3778,7 +3785,8 @@ void AppModel::auditionSelected()
             }
             {
                 playCommandNs = steadyNs();
-                if (pendingAudition)
+                if (pendingAudition && clip->timing.requestedNs < auditionRequestedNanos) pendingAudition->cacheHit = true;       // from the cache, after a look at the file
+                else if (pendingAudition)
                 {
                     const auto& tm = clip->timing;
                     auto& p = *pendingAudition;
@@ -3789,12 +3797,12 @@ void AppModel::auditionSelected()
                     p.progressive = tm.progressive;
                     p.limited = clip->limitedForAudition;
                 }
-                playBrowserClip (editor::LoudGuard::originalFile (clip), "the lists: the original");
-                auditionLatencyMs.push_back (juce::Time::getMillisecondCounterHiRes() - auditionRequestedAt);
+                if (offerListSound (name, clip, "the lists: the original")) auditionLatencyMs.push_back (juce::Time::getMillisecondCounterHiRes() - auditionRequestedAt);
+                else auditionNotPlayed ("it was asked about first, or refused");
                 notify (onTransport);
             }
         });
-    });
+    }, [this, flag, asked, name] { juce::MessageManager::callAsync ([this, flag, asked, name] { if (*flag) showMeasuring (asked, name); }); });
 }
 
 void AppModel::auditionSample (std::int64_t id)
@@ -3804,25 +3812,50 @@ void AppModel::auditionSample (std::int64_t id)
     if (id <= 0 || ! audioAvailable()) return;
     completeAuditionIfStarted();
     auditionNotPlayed ("replaced by a sound played from the Similar tab before it played");
-    if (auto c = loader.cached (id, engine.deviceRate()))
+    const auto asked = newListRequest();
+    const auto where = samplePath (id);
+    const auto name = pathToUtf8 (where.path.filename());
+    if (const auto c = loader.cached (id, engine.deviceRate()); c && (! c->canExceed || ! where.available()))
     {
-        playBrowserClip (editor::LoudGuard::originalFile (c), "the lists: the original");
+        (void) offerListSound (name, c, "the lists: the original");
         notify (onTransport);
         return;
     }
-    const auto where = samplePath (id);
     if (! where.available()) return;
     const auto flag = alive;
-    loader.request (id, where.path, engine.deviceRate(), [this, flag, asked = browserRequests] (engine::ClipPtr clip, std::string)
+    loader.request (id, where.path, engine.deviceRate(), [this, flag, asked, name] (engine::ClipPtr clip, std::string)
     {
-        if (! clip) return;
-        juce::MessageManager::callAsync ([this, flag, clip, asked]
+        juce::MessageManager::callAsync ([this, flag, clip, asked, name]
         {
             if (! *flag || asked != browserRequests) return;
-            playBrowserClip (editor::LoudGuard::originalFile (clip), "the lists: the original");
+            measuringDone();
+            if (! clip) return;
+            (void) offerListSound (name, clip, "the lists: the original");
             notify (onTransport);
         });
-    });
+    }, [this, flag, asked, name] { juce::MessageManager::callAsync ([this, flag, asked, name] { if (*flag) showMeasuring (asked, name); }); });
+}
+
+std::uint64_t AppModel::newListRequest()
+{
+    dropPendingBrowserSounds();
+    if (! playProblem.empty()) { playProblem.clear(); notify (onStatus); }      // about the sound chosen before
+    return browserRequests;
+}
+
+void AppModel::showMeasuring (std::uint64_t asked, const std::string& name)
+{
+    if (asked != browserRequests) return;
+    measuring = true;
+    playPending = "Measuring \xE2\x80\x9C" + name + "\xE2\x80\x9D before it plays\xE2\x80\xA6";
+    notify (onStatus);
+}
+
+void AppModel::measuringDone()
+{
+    if (! std::exchange (measuring, false)) return;
+    playPending.clear();
+    notify (onStatus);
 }
 
 std::optional<std::string> AppModel::recordPairDecision (std::int64_t sampleId, std::int64_t otherId,
@@ -3885,7 +3918,7 @@ bool AppModel::selectSample (std::int64_t id)
     return true;
 }
 
-void AppModel::togglePlay() { if (editorTransport && editorTransport (true)) return; if (engine.isPlaying()) stop(); else auditionSelected(); }
+void AppModel::togglePlay() { if (editorTransport && editorTransport (true)) return; if (engine.isPlaying() || measuring) stop(); else auditionSelected(); }
 
 // ------------------------------------------------------------------------- virtual samples (doc 10)
 std::optional<std::int64_t> AppModel::selectedVirtualId()
@@ -4103,10 +4136,8 @@ void AppModel::auditionVirtual (std::int64_t virtualId)
     // a catalogue audition waiting for its sound is replaced, as by another sample (the report counts it)
     completeAuditionIfStarted();
     auditionNotPlayed ("replaced by a newer audition request before it played");
-    listsGate.withdraw();
+    (void) newListRequest();
     const int generation = virtualAuditionGeneration->fetch_add (1) + 1;
-    playProblem.clear();
-    playPending.clear();
     auto refuse = [this] (const std::string& name, const std::string& why)
     {
         playProblem = "Cannot play \xE2\x80\x9C" + name + "\xE2\x80\x9D: " + why;
@@ -4126,7 +4157,7 @@ void AppModel::auditionVirtual (std::int64_t virtualId)
         if (it->key == cacheKey)
         {
             virtualRenders.splice (virtualRenders.begin(), virtualRenders, it);
-            offerListEdit (v.name, it->clip);
+            (void) offerListSound (v.name, it->clip, "the lists: an edited sample as it is saved");
             return;
         }
     playPending = "Rendering \xE2\x80\x9C" + v.name + "\xE2\x80\x9D\xE2\x80\xA6";
@@ -4178,24 +4209,33 @@ void AppModel::auditionVirtual (std::int64_t virtualId)
             if (! clip) { playProblem = "Cannot play \xE2\x80\x9C" + name + "\xE2\x80\x9D: " + error; notify (onStatus); return; }
             notify (onStatus);
             if (selectedVirtualId() != virtualId) return;
-            offerListEdit (name, clip);
+            (void) offerListSound (name, clip, "the lists: an edited sample as it is saved");
         });
     }, true);
 }
-void AppModel::offerListEdit (const std::string& name, engine::ClipPtr clip)
+bool AppModel::offerListSound (const std::string& name, engine::ClipPtr clip, const char* what)
 {
     listsGate.onAsk = [this, name] (const engine::ClipLevel& level) { if (onLoudInList) onLoudInList (name, level); };
     listsGate.onWithdrawn = [this] { if (onLoudInListWithdrawn) onLoudInListWithdrawn(); };
     listsGate.onRefused = [this, name] (const std::string& why) { playProblem = "Cannot play \xE2\x80\x9C" + name + "\xE2\x80\x9D: " + why; notify (onStatus); };
-    const auto outcome = listsGate.offer (editor::SoundGate::Way::transport, std::move (clip), [this] (editor::LoudGuard::Pass pass)
+    const auto outcome = listsGate.offer (editor::SoundGate::Way::transport, std::move (clip), [this, what] (editor::LoudGuard::Pass pass)
     {
-        playBrowserClip (pass, "the lists: an edited sample as it is saved");
+        playBrowserClip (pass, what);
         notify (onTransport);
     });
     if (outcome != editor::SoundGate::Outcome::started && browserSounds) { browserSounds = false; engine.stop(); notify (onTransport); }     // the row before it does not sound on under this one's name
+    return outcome == editor::SoundGate::Outcome::started;
 }
 
-void AppModel::stop() { listsGate.withdraw(); browserSounds = false; engine.stop(); notify (onTransport); }
+void AppModel::stop()
+{
+    completeAuditionIfStarted();
+    auditionNotPlayed ("stopped before it played");
+    dropPendingBrowserSounds();                         // D-77: also a file that is being measured or loaded, or an edit being rendered
+    browserSounds = false;
+    engine.stop();
+    notify (onTransport);
+}
 
 void AppModel::playBrowserClip (const editor::LoudGuard::Pass& pass, const char* what)
 {
@@ -4211,6 +4251,7 @@ void AppModel::dropPendingBrowserSounds()
     listsGate.withdraw();
     ++browserRequests;                                  // a file that is being loaded
     virtualAuditionGeneration->fetch_add (1);           // an edited sample that is being rendered
+    if (std::exchange (measuring, false)) loader.cancel();      // a long file on a slow drive is not read to its end for nothing
     if (! playPending.empty()) { playPending.clear(); notify (onStatus); }
 }
 

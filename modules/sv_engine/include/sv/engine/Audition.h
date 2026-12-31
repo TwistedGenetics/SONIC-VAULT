@@ -16,6 +16,7 @@
 #include <iterator>
 #include <limits>
 #include <list>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -105,6 +106,7 @@ struct ClipLevel
     double peak = 0;                  // the largest |sample|, linear
     bool notFinite = false;           // a value that is not a number: the peak means nothing
     bool original = false;            // the decoded source, nothing applied
+    bool bound = false;               // not measured: nothing that is played is above `peak` (ClipLoader)
 };
 
 struct AudioClip
@@ -127,6 +129,10 @@ struct AudioClip
         whole once the drive is back. The reader does not tell an error from the end, so every such clip is read again
         when it is next asked for. Never read by the audio thread. */
     bool shorterThanHeader = false;
+    /** ClipLoader, D-77: the source's numbers can exceed full scale (32- or 64-bit float, or a lossy decoder's), and what the file was when it was
+        read. Such a clip is given out again only after its file was looked at (request()), not straight from cached(). */
+    bool canExceed = false;
+    std::int64_t fileSize = -1, fileTime = 0;
     Timeline timeline;
     std::shared_ptr<const ClipLevel> level;   // null: not measured. Written before the clip is handed over; not for the audio thread
     LoadTiming timing;
@@ -348,7 +354,14 @@ private:
 /** Decodes and converts clips to the device rate on a background thread, with a small cache so
     re-auditioning and arrow-key browsing are immediate. */
 /** Decodes and converts clips on its own thread. Long files start playing after the first part is
-    decoded and keep loading while they play; a newer request abandons the current load (SV-R18). */
+    decoded and keep loading while they play; a newer request abandons the current load (SV-R18).
+    D-77 (Review 14, ruling 1): every clip carries its level (ClipLevel) before a frame of it can be played.
+      - Integer PCM, FLAC, ALAC, MP3 (its decoder gives 16-bit numbers): cannot exceed full scale. The level is that bound; nothing is measured, nothing waits.
+      - Float files: read to their end once and measured, then loaded as any other. The peak is kept in memory for exactly this file (path, size, time).
+        A value that is not a number: a clip without a frame, whose level says so.
+      - Other lossy files (Vorbis, AAC): start at once. Every block is looked at before it can be played.
+    While any but the first kind loads, a block above what its level says (or above 1.995, just under 6 dB) is never made playable: the clip ends before it, the file is
+    measured, and the callback comes a second time, with the measured clip. That is also what happens when a file is changed while it is read. */
 class ClipLoader
 {
 public:
@@ -383,16 +396,32 @@ public:
     static inline std::shared_ptr<const TestSeams> seamsForTests;
     explicit ClipLoader (std::size_t cacheClips = 24);
     ~ClipLoader();
-    /** Most recent request wins; older pending requests are dropped (fast browsing). */
-    void request (std::int64_t sampleId, std::filesystem::path file, double deviceRate, Callback onReady);
+    /** A block of a file whose peak is not known may hold this much and no more: under the 6 dB from which a sound is asked about. */
+    static constexpr double unmeasuredPeak = 1.995;
+    static constexpr double sayMeasuringAfterMs = 100;    // a shorter measurement is not worth a word
+    /** Most recent request wins; older pending requests are dropped (fast browsing). onMeasuring: on the loader's thread, at most once, when the file has
+        been measured for sayMeasuringAfterMs and is not done. */
+    void request (std::int64_t sampleId, std::filesystem::path file, double deviceRate, Callback onReady, std::function<void()> onMeasuring = {});
+    /** The last request is no longer wanted: its measuring or loading ends at the next block. What of it was handed over ends where it was loaded to. */
+    void cancel();
+    /** How many files were measured (tests). */
+    int measurements() const { return measured.load(); }
     /** Decode into the cache without playing (neighbours of the selection). */
     void prefetch (std::int64_t sampleId, std::filesystem::path file, double deviceRate);
     ClipPtr cached (std::int64_t sampleId, double deviceRate);
     void clear();
 private:
-    struct Job { std::int64_t id; std::filesystem::path file; double rate; Callback cb; std::uint64_t generation = 0; std::int64_t requestedNs = 0; };
+    struct Job { std::int64_t id; std::filesystem::path file; double rate; Callback cb; std::uint64_t generation = 0; std::int64_t requestedNs = 0; std::function<void()> onMeasuring {}; };
+    /** Of one file as it was: its peak, or that it holds something that is not a number. Loader thread only, in memory only. */
+    struct Peak { std::int64_t size = -1, time = 0; double peak = 0; bool notFinite = false; std::uint64_t used = 0; };
+    std::map<std::string, Peak> peaks;
+    std::uint64_t peakUse = 0;
+    static constexpr std::size_t peaksKept = 20000;
+    std::atomic<int> measured { 0 };
+    std::optional<Peak> measure (const Job& job, const std::function<bool()>& superseded, std::string& error, bool& whole);
     void run();
-    ClipPtr load (const Job& job, bool urgent, std::string& error, bool& handedOver);
+    /** remeasure: what was known of the file was wrong. exceeded: a block was above what was known, and is not in the clip. */
+    ClipPtr load (const Job& job, bool urgent, std::string& error, bool& handedOver, bool remeasure, bool& exceeded);
     void addToCache (const ClipPtr& clip);
     std::atomic<std::uint64_t> generation { 0 };
     std::atomic<bool> urgentWaiting { false };

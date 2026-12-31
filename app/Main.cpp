@@ -22,6 +22,7 @@
 #include "gui/PackDropSelfTest.h"
 #include "gui/BreakSelfTest.h"
 #include "gui/MacSystem.h"
+#include "gui/SelfTestWindow.h"
 #include "gui/StallMonitor.h"
 #include "gui/ListsSelfTest.h"
 #include "gui/ListPath.h"
@@ -60,6 +61,9 @@
 #include <cstdlib>
 #include <functional>
 #include <map>
+#if defined (__APPLE__)
+ #include <sys/sysctl.h>
+#endif
 
 // sqlite3.h is private to sv_db; the selection self-test counts queries with this one function (SQLite's C API, its exact signature).
 struct sqlite3;
@@ -2127,6 +2131,16 @@ const char* const buildStatusText =
 int printBuildInfo()
 {
     std::printf ("SONIC-VAULT %s\ncommit %s\nschema %d\n", SV_VERSION, SV_GIT_COMMIT, sv::db::builtinMigrations().back().version);
+   #if JUCE_MAC
+    int translated = 0;                                          // Review 14, ruling 3: what THIS process runs as. No answer: not translated (Apple's rule)
+    size_t size = sizeof translated;
+    if (sysctlbyname ("sysctl.proc_translated", &translated, &size, nullptr, 0) != 0) translated = 0;
+    #if defined (__arm64__)
+    std::printf ("process arm64, %s\n", translated == 1 ? "translated" : "native");
+    #else
+    std::printf ("process x86_64, %s\n", translated == 1 ? "translated by Rosetta" : "native");
+    #endif
+   #endif
     std::fflush (stdout);
     return 0;
 }
@@ -6288,6 +6302,8 @@ public:
         juce::LookAndFeel::setDefaultLookAndFeel (lookAndFeel.get());
         // The exit rule's guard stops the process in every self-test, measurement and screenshot mode (CI): a model
         // destroyed while a background job still runs fails the run instead of passing by luck.
+        for (const auto& a : args)
+            if (a.endsWith ("-selftest") && selftest::pretended()) sv::editor::gui::EditorWindowA::displayHeight = [] { return selftest::usableDisplay().getHeight(); };
         for (const auto& a : args)
             if (a.endsWith ("-selftest") || a == "--screenshot" || a == "--measure-interface") AppModel::abortOnTeardownViolation = true;
         // D-61: the window with Groups below the libraries is the app's. Without it only for the pictures of 3e40c8d6.

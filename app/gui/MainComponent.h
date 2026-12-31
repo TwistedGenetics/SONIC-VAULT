@@ -124,7 +124,8 @@ private:
     Rail rail;
     Sidebar sidebar;
     Browser browserPanel, lowerBrowser;
-    editor::gui::LoudPanel loudQuestion;         // D-74: a very loud edited sample, played from the lists
+    editor::gui::LoudPanel loudQuestion;         // D-74, D-77: a very loud sound, played from the lists
+    juce::Component::SafePointer<juce::Component> askedFrom;      // the window it was played from, when that is another one
     ListPath upperPath, lowerPath;
     std::unique_ptr<GroupsPanel> groups;            // while the Groups area is on
     std::unique_ptr<CollectionsBar> collections;    // likewise; seen while the Collections tab is chosen

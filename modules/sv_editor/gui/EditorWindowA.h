@@ -276,6 +276,15 @@ public:
     /** The smallest size inside the main window (D-61), without a title bar: every control is there, none cut or on another, with the
         side columns at their narrowest. Measured by the gallery (sv_editor_gui_gallery, "docked"), which fails one step below it. */
     static constexpr int dockedMinimumWidth = 1220, dockedMinimumHeight = 748;
+    /** D-77 (Review 14, ruling 1): on a display whose free part does not show dockedMinimumHeight below the window's title bar, everything is laid out in the part
+        that can be seen, down to this height, and the mouse reaches all of it. Toolbar and dock are then lower, the overview gives way to the waveform, and, with a
+        line above it, goes. Wherever 748 can be seen nothing differs. */
+    static constexpr int seenMinimumHeight = 640;
+    /** The height of the display that windows can use, in the app's units; 0: not known. Self-tests that pretend a display say theirs. */
+    static std::function<int()> displayHeight;
+    int layoutHeight() const;
+    int seenForTests = 0;                                        // a window without a display (the gallery): what of its height could be seen
+    bool laidOutLow() const { return layoutHeight() - (drawTitleBar ? 36 : 0) < dockedMinimumHeight; }
 
     EditorWindowA();
     void setContent (Content c);
@@ -379,6 +388,7 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void parentHierarchyChanged() override { if (getWidth() > 0 && layoutHeight() != laidOutFor) layoutChildren(); }
     void mouseMove (const juce::MouseEvent&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
@@ -524,7 +534,7 @@ private:
     bool hostConnected = false, drawTitleBar = true;
     std::map<std::string, std::string> hostReasons;
     std::vector<std::string> collapsed;
-    int leftW = 298, rackW = 404, dockH = minimumDock;
+    int leftW = 298, rackW = 404, dockH = minimumDock, laidOutFor = 0;
     Divider dragging = Divider::none;
     int dragStartSize = 0;
     int pitchDrag = -1, effectDrag = -1;

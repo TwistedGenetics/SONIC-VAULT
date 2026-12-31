@@ -5,7 +5,9 @@
 //     can never belong to another render than the one about to start, whatever order renders finish in.
 //   - The app's engine takes a clip only with a LoudGuard::Pass, and only a guard makes one. A new way of starting a sound that forgets the question does
 //     not compile. Until the question is answered there is no Pass: the new sound does not start. What sounds already may go on; the original is never a stand-in.
-//   - A clip without a measured peak, or with a value that is not a number, does not start.
+//   - An original file played from the lists is no exception (D-77; Review 14, ruling 1): engine::ClipLoader gives every clip its level before it can be played.
+//     A source that cannot exceed full scale has that bound for its level and starts as fast as ever; a float file is measured first.
+//   - A clip without a level, or with a value that is not a number, does not start.
 // Message thread only. The audio thread knows nothing of it.
 #include "sv/engine/Audition.h"
 #include <functional>
@@ -37,9 +39,6 @@ public:
     Verdict look (const engine::ClipPtr&) const;
     /** Nothing unless look() says start. */
     std::optional<Pass> pass (engine::ClipPtr) const;
-    /** An original file played from the lists: it starts while it is still being read, so its peak is not known. It is the person's own file as it is, never an
-        edit, and is not asked about (as before D-74). For nothing else. */
-    static Pass originalFile (engine::ClipPtr c) { return Pass (std::move (c)); }
 
     /** "Play Anyway": from now on this sound (its id names the render completely) starts without a question, here. Another render is asked about again. */
     void accept (const engine::ClipPtr&);

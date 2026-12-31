@@ -95,12 +95,17 @@ MainComponent::MainComponent (AppModel& m)
         EditorHost::loadFonts();
         loudQuestion.setBounds (getLocalBounds());
         loudQuestion.showQuestion (editor::loudQuestion (level, nullptr), false);
+        // Listen in the duplicate review: a window of its own, which may lie over this one
+        auto* asking = juce::TopLevelWindow::getActiveTopLevelWindow();
+        askedFrom = asking != nullptr && asking != getTopLevelComponent() ? asking : nullptr;
+        if (askedFrom != nullptr) { getTopLevelComponent()->toFront (true); loudQuestion.grabKeyboardFocus(); }
     };
     model.onLoudInListWithdrawn = [this] { loudQuestion.close(); };
     loudQuestion.onChoice = [this] (bool, editor::gui::LoudPanel::Choice choice)
     {
         if (choice == editor::gui::LoudPanel::Choice::playAnyway) model.listGate().playAnyway(); else model.listGate().cancel();
-        browserPanel.grabKeyboardFocus();
+        if (askedFrom != nullptr) askedFrom->toFront (true); else browserPanel.grabKeyboardFocus();
+        askedFrom = nullptr;
     };
     upperPath.onGo = [this] (const Source& s) { goTo (ListId::library, s); };
     lowerPath.onGo = [this] (const Source& s) { goTo (ListId::groups, s); };

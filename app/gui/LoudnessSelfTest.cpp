@@ -77,7 +77,7 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
         stopTimer();
         juce::MemoryBlock after;
         check (file.loadFileAsData (after) && after == bytes, "the source file is unchanged, byte for byte");
-        std::printf ("loudness: %d check(s) failed%s\n", failures, notReached > 0 ? ("; " + std::to_string (notReached) + " place(s) the mouse does not reach on this display").c_str() : "");
+        std::printf ("loudness: %d check(s) failed\n", failures);
         juce::MessageManager::callAsync ([d = done, rc = failures == 0 ? 0 : 1] { d (rc); });
     }
     W& win() { return host->editorWindow(); }
@@ -109,26 +109,24 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
             click (*c, place());
         });
     }
-    /** The two lines lie in the lowest 47 px of the editor. A display whose free part is lower than the editor's smallest layout does not show them (1024 x 768 with
-        the Dock): that is said and counted, never passed, and the keyboard must reach them there. On any display the keyboard's way is checked too. */
+    /** The buttons of the two lines: the whole button is on the part of the display that windows can use, the mouse reaches its middle, and Tab gets there too. On
+        every display (Review 14, ruling 1). */
     void pressLine (std::string what, std::function<editor::gui::LoudLineView*()> line)
     {
-        auto bring = std::make_shared<selftest::Bring>();
         const auto place = [line] { return line()->buttonBounds().getCentre(); };
-        until ("the mouse to reach " + what, [bring, line, place] { return bring->ask ({ line(), place() }) == selftest::Bring::State::done; });
-        now ([this, what, line, place]
+        now ([this, what, line]
         {
             auto* c = line();
-            auto* top = c->getTopLevelComponent();
-            const auto at = top->getLocalPoint (c, place());
             const auto stops = juce::KeyboardFocusTraverser().getAllComponents (&win());
             check (c->getWantsKeyboardFocus() && std::find (stops.begin(), stops.end(), c) != stops.end(), "Tab reaches " + what);
+        });
+        press (what, [line] { return line(); }, place);
+        now ([this, what, line]
+        {
+            const auto b = win().localAreaToGlobal (win().getLocalArea (line(), line()->buttonBounds().toNearestInt()));
             const auto free = selftest::usableDisplay();
-            const bool tooLow = selftest::titleBar + 1 + W::dockedMinimumHeight > free.getHeight();
-            if (selftest::reached (*top, at) && top->getComponentAt (at) == c) { check (true, "the mouse reaches " + what); click (*c, place()); return; }
-            if (tooLow) { ++notReached; std::printf ("NOT REACHED BY THE MOUSE: %s. This display has %d px free, the editor's smallest window needs %d\n", what.c_str(), free.getHeight(), selftest::titleBar + W::dockedMinimumHeight); }
-            else check (false, "the mouse reaches " + what);
-            check (c->keyPressed (juce::KeyPress (juce::KeyPress::returnKey)), "Return works on " + what);
+            std::printf ("      %s: the button is at %s of the display, %s of it is free; the editor is laid out %d px high\n", what.c_str(), b.toString().toRawUTF8(), free.toString().toRawUTF8(), win().layoutHeight());
+            check (free.getY() <= b.getY() && b.getBottom() <= free.getBottom(), "all of " + what + " is above the Dock");
         });
     }
     void pressChoice (Choice c, const std::string& what) { press (what, [this] { return &panel(); }, [this, c] { return panel().buttonBounds (c).toFloat().getCentre(); }); }
@@ -808,7 +806,7 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
     std::map<std::string, std::string> hashes;
     std::uint64_t started = 0;
     std::size_t depth = 0;
-    int ticks = 0, failures = 0, notReached = 0, louder = 0, midi = 0;
+    int ticks = 0, failures = 0, louder = 0, midi = 0;
     double before = 0;
     bool resonant = false;
     recipe::Recipe was;

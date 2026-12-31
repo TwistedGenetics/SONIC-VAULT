@@ -1083,6 +1083,27 @@ int main (int argc, char** argv)
             check (fits (W::dockedMinimumWidth, W::dockedMinimumHeight, true), "docked: nothing is cut or on another control at the size the app docks at");
             check (smallestW <= W::dockedMinimumWidth && h <= W::dockedMinimumHeight, "docked: the app's smallest size is not below the measured one");
             save (docked, out, "docked-smallest");
+            // D-77: a display that shows only 645 px of it (1024 x 768 with the menu bar and the Dock): all of it in that part, with none, one and both lines above the waveform
+            for (const bool edited : { false, true })
+                for (const bool source : { false, true })
+                {
+                    auto lc = dc;
+                    if (! edited) lc.variations.clear();
+                    docked.setContent (lc);
+                    W::SourceActions a;
+                    if (source) a.open = a.locate = a.reveal = a.storage = [] {};
+                    docked.setSourceActions (a);
+                    docked.seenForTests = 645;
+                    docked.setSize (W::dockedMinimumWidth, W::dockedMinimumHeight - 32);
+                    docked.resized();
+                    bool ok = docked.waveform().getHeight() >= 60;
+                    for (int m : { 1, 2, 0 }) { docked.segmented ("Transients")->setSelected (m); docked.resized(); ok = overlaps (docked).empty() && ok; }
+                    for (auto* c : docked.getChildren()) ok = ok && (! c->isVisible() || c->getBounds().isEmpty() || c->getHeight() >= 700 || c->getBottom() <= 645);
+                    const std::string what = std::string (edited ? "edited versions" : "no versions") + (source ? ", original's line" : "");
+                    check (ok, "docked: on a display that shows 645 px every control is in them, none on another (" + what + "), waveform " + std::to_string (docked.waveform().getHeight()) + " px");
+                    save (docked, out, "seen-645-" + std::string (edited ? "versions" : "plain") + (source ? "-source" : ""));
+                    docked.seenForTests = 0;
+                }
         }
         // the macOS CI runner's screen gave the in-app editor 1360 x 792, below the minimum height (the window
         // cannot be made smaller than the screen): its layout is checked there too

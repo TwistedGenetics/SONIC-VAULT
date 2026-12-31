@@ -4083,6 +4083,7 @@ void OrderPlayer::timerCallback()
     }
     if (model.playing()) { started = true; return; }
     if (model.listGate().holding()) { asking = true; return; }
+    if (model.measuringSound()) { requestedMs = juce::Time::getMillisecondCounterHiRes(); return; }     // D-77: a long float file: as long as it takes
     if (std::exchange (asking, false))
     {
         requestedMs = juce::Time::getMillisecondCounterHiRes();
