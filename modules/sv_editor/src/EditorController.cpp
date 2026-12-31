@@ -917,7 +917,7 @@ Applied EditorController::applyCommand (const Command& c)
         else if (c.text == "Filter") { e.algorithm = dsp::svfMethod; e.params = FilterParams {}; e.bypass = true; }        // switched off: a filter always changes the sound (D-75, 4)
         else if (c.text == "Transient shaper" && shaperHasControls) { e.algorithm = dsp::transientMethod; e.params = TransientParams { 0, 0, 0.5 }; }      // on, and changes nothing
         else return refused ("\"" + c.text + "\" cannot be added: the editor has controls for the equaliser, stereo width, the filter, " + std::string (shaperHasControls ? "the transient shaper " : "") + "and the vintage sampler's measured styles only");
-        return applyEdit (label ("Add " + lower (c.text)), [&] { return edit.addEffect (std::move (e)); });
+        return applyEdit (label (c.text == "Transient shaper" ? "Add shaper" : "Add " + lower (c.text)), [&] { return edit.addEffect (std::move (e)); });
     }
     static const char* viewOnly[] = { "view-tab", "lanes", "snap", "playhead", "slice-select", "follow", "keys-mode", "note-names" };
     for (const char* v : viewOnly) if (c.name == v) return kind (Applied::Kind::view);

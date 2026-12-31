@@ -109,6 +109,7 @@ public:
         std::function<void (double)> commit;   // the value set
         std::function<void()> click;           // icon, button, add
     };
+    static constexpr float bigValueSides = 14;     // a big box's value has the box's width less this
     ParameterBody();
     void setCells (std::vector<Cell> cells, juce::Colour bar, bool stageStyle);
     const std::vector<Cell>& cells() const { return items; }

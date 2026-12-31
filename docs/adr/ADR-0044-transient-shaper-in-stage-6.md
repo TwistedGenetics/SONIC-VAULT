@@ -42,3 +42,9 @@ The rule about tiny numbers at the precision of a 32-bit float, and +0, are acce
 ## Review 13 (31 December 2026) and D-74
 - **The controls are written and cannot be reached.** One switch, `shaperHasControls` in `ParameterRanges.h`, is off; a source check fails when anything in the product sets it.
 - **The 48 of 672 cannot be passed by any method:** addendum 1 forbids a tiny result, Reviews 10 and 11 forbid changing the tiny source values that cause it ([proof](../research/editor/d74-d/contradiction.txt)). So there is no `tg.transient/2`. The reviewer has the question.
+
+## Review 14 (31 December 2026) and D-77
+- **The controls are shown** (`shaperHasControls`, on), for a diagnostic build only. Not a production approval. The method, its 18 hashes and the recorded FAIL 48 of 672 are unchanged.
+- The gate is [SHAPER-CRITERIA-2](../research/editor/SHAPER-CRITERIA-2.md), version 2 of the rule about tiny numbers, committed before its run: 0 faults in 672 and 1,134 runs ([D77-shaper](../research/editor/D77-shaper.md)).
+- Switching a shaper off no longer asks, and its switch works both ways, as the filter's. The code for a stage without controls stays and is tested with the switch off.
+- To hide it again: `false` in `ParameterRanges.h`, and the line in `check_sound_doors.cmake` that expects it on. Saved edits keep their shaper and are heard with it.

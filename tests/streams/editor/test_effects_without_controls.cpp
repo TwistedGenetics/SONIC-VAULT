@@ -467,6 +467,7 @@ TEST_CASE ("shaper controls: added on at 0 dB and changes no bit; its switch wor
     const auto plain = sound (c);
     const auto same = [] (const Channels& a, const Channels& b) { for (std::size_t k = 0; k < a.size(); ++k) if (! sameBits (a[k], b[k])) return false; return a.size() == b.size(); };
     REQUIRE (c.apply (cmd ("effect-add", 0, 0, "Transient shaper")).kind == Applied::Kind::recipe);
+    CHECK (c.view().history.back().first == "Add shaper");
     CHECK_FALSE (c.recipe().effects[0].bypass);
     CHECK (std::get<rc::TransientParams> (c.recipe().effects[0].params) == rc::TransientParams { 0, 0, 0.5 });
     CHECK (c.recipe().schemaVersion == recipeFor (*pcm).schemaVersion);
@@ -508,9 +509,9 @@ TEST_CASE ("shaper controls: the ranges; outside them it is refused with the rea
         CHECK (c.recipe() == before);
         CHECK (c.session().undoDepth() == depth);
     }
-    for (int i = 0; i < 40; ++i) { auto x = cmd ("transient", 0, 0, std::to_string (6 + i * 0.1) + " -3 0.35"); x.continues = i > 0; REQUIRE (c.apply (x).kind == Applied::Kind::recipe); }
+    for (int i = 0; i < 40; ++i) { auto x = cmd ("transient", 0, 0, std::to_string (6.1 + i * 0.1) + " -3 0.35"); x.continues = i > 0; REQUIRE (c.apply (x).kind == Applied::Kind::recipe); }
     CHECK (c.session().undoDepth() == depth + 1);
-    CHECK (c.view().history.back().first == "Attack +9.9 dB");
+    CHECK (c.view().history.back().first == "Attack +10.0 dB");
     REQUIRE (c.apply (cmd ("undo")).kind == Applied::Kind::recipe);
     CHECK (c.recipe() == before);
 }

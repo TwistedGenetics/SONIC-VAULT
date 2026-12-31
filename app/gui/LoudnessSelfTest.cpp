@@ -104,18 +104,31 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
         if (s.openedOk()) juce::PNGImageFormat().writeImageToStream (img, s);
     }
     /** A click as a person makes one: the window is brought where the display shows the place, the mouse reaches it, and nothing lies over it. */
-    void press (std::string what, std::function<juce::Component*()> component, std::function<juce::Point<float>()> place)
+    void press (std::string what, std::function<juce::Component*()> component, std::function<juce::Point<float>()> place, bool inRack = false)
     {
         auto bring = std::make_shared<selftest::Bring>();
         until ("the mouse to reach " + what, [bring, component, place] { return bring->ask ({ component(), place() }) == selftest::Bring::State::done; });
-        now ([this, what, component, place]
+        now ([this, what, component, place, inRack]
         {
             auto* c = component();
             auto* top = c->getTopLevelComponent();
+            if (inRack) turnWheel (what, *c, place);
             const auto at = top->getLocalPoint (c, place());
             check (selftest::reached (*top, at) && top->getComponentAt (at) == c, "the mouse reaches " + what);
             click (*c, place());
         });
+    }
+    /** A display lower than the editor's smallest layout does not show the lowest part of the rack: a person turns the wheel over it. Said when it was needed. */
+    void turnWheel (const std::string& what, juce::Component& c, const std::function<juce::Point<float>()>& place)
+    {
+        auto* top = c.getTopLevelComponent();
+        int turns = 0;
+        for (; turns < 12 && ! selftest::reached (*top, top->getLocalPoint (&c, place())); ++turns)
+        {
+            const auto over = win().effectBounds (0).getCentre();
+            win().mouseWheelMove (mouse (win(), over, over, false), { 0.f, -0.25f, false, false, false });
+        }
+        if (turns > 0) std::printf ("      %s: %d turn(s) of the wheel over the rack\n", what.c_str(), turns);
     }
     /** The two lines lie in the lowest 47 px of the editor. A display whose free part is lower than the editor's smallest layout does not show them (1024 x 768 with
         the Dock): that is said and counted, never passed, and the keyboard must reach them there. On any display the keyboard's way is checked too. */
@@ -483,6 +496,14 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
             { win().outputLine().setLine (l); ok = ok && win().outputLine().fits(); }
             win().peakLine().setLine (peak);
             win().outputLine().setLine (output);
+            for (const auto& c : win().parameterBody().cells())
+                if (c.id.rfind ("shaper-", 0) == 0 && c.format)      // the longest values too, not cut
+                    for (const double v : { c.id == "shaper-speed" ? 100.0 : 12.0, c.id == "shaper-speed" ? 50.0 : -12.0, c.id == "shaper-speed" ? 88.0 : -10.8 })
+                    {
+                        const float has = c.bounds.getWidth() - editor::gui::ParameterBody::bigValueSides, needs = editor::gui::measureText (c.format (v), 21, editor::gui::Weight::bold);
+                        ok = ok && needs <= has;
+                        if (needs > has) std::printf ("      cut at %s: %s needs %.1f px and has %.1f\n", name, c.format (v).c_str(), needs, has);
+                    }
             for (const auto& c : win().parameterBody().cells()) ok = ok && win().parameterBody().getLocalBounds().toFloat().contains (c.bounds);
             check (ok, (lines ? "every state of both lines fits, and covers nothing: " : state + ": the lines and the open effect fit, and cover nothing: ") + name + ", waveform " + std::to_string (win().waveform().getHeight()) + " px high");
             const auto img = win().createComponentSnapshot (win().getLocalBounds(), true, scale);
@@ -538,7 +559,7 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
     }
     void reaches (const std::string& id)
     {
-        press ("the box " + id, [this] { return &win().parameterBody(); }, [this, id] { return win().parameterBody().cell (id)->bounds.getCentre(); });
+        press ("the box " + id, [this] { return &win().parameterBody(); }, [this, id] { return win().parameterBody().cell (id)->bounds.getCentre(); }, true);
         now ([this, id] { check (win().parameterBody().typing() == id, "a click on " + id + " opens it for typing"); (void) win().parameterBody().typeInto (id, text (id)); });
     }
     std::string text (const std::string& id) { const auto* c = win().parameterBody().cell (id); return c != nullptr ? c->format (c->value) : std::string(); }
@@ -568,6 +589,7 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
             for (const auto* id : { "shaper-attack", "shaper-sustain", "shaper-speed", "shaper-neutral" })
                 check (b.cell (id) != nullptr && b.getLocalBounds().toFloat().contains (b.cell (id)->bounds), std::string ("the control ") + id + " is there, inside its body");
             check (text ("shaper-attack") == "0.0 dB" && text ("shaper-sustain") == "0.0 dB" && text ("shaper-speed") == "50 %", "they say 0.0 dB, 0.0 dB, 50 %");
+            check (win().content().history.back().title == "Add shaper", "the history says Add shaper, as drawn");
             check (b.cell ("shaper-speed")->tooltip.find ("below 30 Hz") != std::string::npos, "the limit for very low notes is in the tooltip: " + b.cell ("shaper-speed")->tooltip);
             snapshot ("shaper-new");
             sizes ("shaper-new", "fx0", false);
@@ -636,7 +658,7 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
         now ([this] { side (0); });
         until ("A to play again", [this] { return host->transportPlaying() && ! host->transportPlaysOriginal(); });
         now ([this] { check (! panel().isVisible() && model->outputReport().over == 0, "A/B while it plays: B is the original, A the shaped edit, and nothing went over 0 dBFS"); renders = host->auditionRenders(); });
-        press ("the shaper's switch", [this] { return &win(); }, [this] { return switchOf (0); });
+        press ("the shaper's switch", [this] { return &win(); }, [this] { return switchOf (0); }, true);
         until ("the edit without the shaper", [this] { return host->auditionRenders() > renders; });
         now ([this]
         {
@@ -648,7 +670,7 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
             check (edit().effects[0].bypass && host->transportPlaying() && juce::ModalComponentManager::getInstance()->getNumModalComponents() == 0 && sameBits (made(), x), "switched off while it plays: no question, and the sound without a shaper, bit for bit");
             renders = host->auditionRenders();
         });
-        press ("the shaper's switch again", [this] { return &win(); }, [this] { return switchOf (0); });
+        press ("the shaper's switch again", [this] { return &win(); }, [this] { return switchOf (0); }, true);
         until ("the edit with the shaper", [this] { return host->auditionRenders() > renders; });
         now ([this] { check (edit() == was && sameBits (made(), shaped), "and on again: the same edit and the same sound"); event ("loop", 0); });
         stop();

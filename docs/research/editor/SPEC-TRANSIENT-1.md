@@ -204,3 +204,7 @@ They act in two other places: reading a tiny source float gives 0, and writing a
 Judged (`test_effects_tiny.cpp`): the rule at its exact borders, both signs, in both modes; 54 renders of chains of filter and shaper in both orders, with a second shaper, cropped and reversed: 0 new tiny floats, also in the bytes of the file; the same chains on eight threads, half of them with the mode set.
 The 18 recorded hashes stay. The 48 of 672 of addendum 1 stay FAIL.
 **No saved edit is affected:** no version given to anyone renders this stage.
+
+## 13. Addendum 4 (31 December 2026, after Review 14, ruling 2)
+
+The definition is unchanged. The gate for showing the controls is [SHAPER-CRITERIA-2](SHAPER-CRITERIA-2.md); the 48 of 672 of addendum 1 stay FAIL.
