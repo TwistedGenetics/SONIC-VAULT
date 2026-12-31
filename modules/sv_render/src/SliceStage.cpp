@@ -32,20 +32,27 @@ std::optional<dsp::SliceFitPlan> planOf (const Recipe& r)
     return *dsp::planSliceFit (requestOf (r));
 }
 
-// Review 12, ruling 2: what is too short is named and refused, never worked round
-std::optional<Error> attackError (const dsp::SliceFitRequest& q, const dsp::SliceFitPlan& plan)
+// Rule of use tg.slicefit.use/2 (Review 12, ruling 2; Review 13, ruling 4): what is too short is named and refused, never worked round
+std::optional<Error> shortSliceError (const dsp::SliceFitRequest& q, const dsp::SliceFitPlan& plan)
 {
-    const auto touched = q.version == 2 ? dsp::sliceFitTouchedAttacks (plan, q.sampleRate) : std::vector<std::size_t> {};
-    if (touched.empty()) return std::nullopt;
-    const auto& c = plan.slices[touched[0]];
-    const double rate = (double) q.sampleRate;
+    if (q.version != 2) return std::nullopt;
+    auto bad = dsp::sliceFitTooShortForGap (plan, q.sampleRate);
+    for (const auto i : dsp::sliceFitTouchedAttacks (plan, q.sampleRate))
+        if (std::find (bad.begin(), bad.end(), i) == bad.end()) bad.push_back (i);
+    if (bad.empty()) return std::nullopt;
+    std::sort (bad.begin(), bad.end());
+    const auto i = bad[0];
+    const auto& c = plan.slices[i];
     const bool cut = c.slot < c.material;
+    const double rate = (double) q.sampleRate, ms = (double) (c.sounding * 10000 / q.sampleRate) / 10;      // rounded down: 24.99 ms must not read as 25.0
     char text[320];
-    std::snprintf (text, sizeof text, "slice %zu (%.3f s from the start of the sound) is too short for this tempo: it is %.1f ms long%s, and its fade would reach into its first 10 ms; it needs at least %d ms",
-                   touched[0] + 1, (double) c.source / rate, 1000.0 * (double) c.sounding / rate, cut ? " at the new tempo" : "", cut ? 13 : 20);
+    std::snprintf (text, sizeof text, "slice %zu (%.3f s from the start of the sound) is too short for this tempo: it is %.1f ms long%s and needs at least %d ms, %s", i + 1, (double) c.source / rate, ms,
+                   cut ? " at the new tempo" : "", cut ? 13 : (int) dsp::sliceFitGapMinimumMs, cut ? "so that its fade does not reach into its first 10 ms" : "because it fades out before a gap");
     std::string why (text);
-    if (const auto more = touched.size() - 1; more > 0) why += " (and " + std::to_string (more) + (more == 1 ? " more slice" : " more slices") + ")";
-    return Error { "slices_attack", why };
+    if (const auto more = bad.size() - 1; more > 0) why += " (and " + std::to_string (more) + (more == 1 ? " more slice" : " more slices") + ")";
+    why += i == 0 ? ". Move or remove the marker after it" : i + 1 == plan.slices.size() ? ". Move or remove its marker" : ". Move or remove its marker or the next one";
+    why += ", or keep the original tempo";
+    return Error { cut ? "slices_attack" : "slices_short", why };
 }
 
 } // namespace
@@ -63,7 +70,7 @@ std::vector<Error> checkSliceStage (const Recipe& r)
     if (! out.empty()) return out;
     const auto request = requestOf (r);
     if (const auto plan = dsp::planSliceFit (request); ! plan) out.push_back (plan.error());
-    else if (auto why = attackError (request, *plan)) out.push_back (*std::move (why));
+    else if (auto why = shortSliceError (request, *plan)) out.push_back (*std::move (why));
     return out;
 }
 

@@ -54,7 +54,7 @@ adds `1.57 A / X`, but it cannot begin before the first turn is over, and by the
 - The renderer has the stage as 5b, behind `RenderOptions::enableSlices`: false, and set nowhere in the app.
 
 ## 7. What the renderer refuses, and the range that was tested (Review 12)
-- **`slices_attack`.** At any ratio but 1, a slice whose fade would start inside its first 10 ms is refused, and with it the whole render. Before a gap that is a slice under 20 ms, at a shorter slot a slot under 13 ms. The reason names the slice.
+- **`slices_attack`.** At any ratio but 1, a slice whose fade would start inside its first 10 ms is refused, and with it the whole render. Before a gap that was a slice under 20 ms; **since Review 13 it is 25 ms, refused as `slices_short`** ([GAP-FADE-RULES.md](../../../tests/dsp/slicefit2/GAP-FADE-RULES.md), section 6). At a shorter slot it is a slot under 13 ms. The reason names the slice and what can be done.
   Nothing is moved, merged or replaced. The method and its bytes are as before: only the stage of the renderer asks (`sliceFitTouchedAttacks`), and only for `/2`.
 - **Tested range: x0.8 to x1.25**, with a gap, on generated natural breaks. `sliceRatioQualified` says so. x0.5 to x2 is what the method can do, not what was found good: R1 at x0.5 was 0.936, under 0.95.
 - The fade's own limit: [GAP-FADE-RULES.md](../../../tests/dsp/slicefit2/GAP-FADE-RULES.md).

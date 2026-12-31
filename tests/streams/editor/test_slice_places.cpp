@@ -199,7 +199,7 @@ TEST_CASE ("slice places: another crop keeps the cuts where they are, and a crop
     else CHECK (rc::canonicalJson (s.recipe()) == before);
     // a crop that leaves 5 ms of a slice: refused by its number, not joined to the next
     REQUIRE (s.setStartMarker (3800).ok());
-    CHECK (rd::checkRenderable (s.recipe(), hidden()).front().code == "slices_attack");
+    CHECK (rd::checkRenderable (s.recipe(), hidden()).front().code == "slices_short");
     CHECK (rd::checkRenderable (s.recipe(), hidden()).front().message.rfind ("slice 1 (", 0) == 0);
     // other recipes know nothing of this
     EditSession plain (rc::makeNeutral ({ "4bf21da7-2d14-5401-b704-60a0eaa88772", rd::pcmHash (*pcm), 44100, 1, frames }), pcm);
