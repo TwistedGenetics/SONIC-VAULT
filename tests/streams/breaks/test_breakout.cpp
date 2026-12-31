@@ -317,6 +317,32 @@ TEST_CASE ("break out: sorted by name the files are in slice order, note 36 upwa
     CHECK (inOrder()[9] == "10 Chop 10.wav");
     for (const auto& s : f.spec.slices) f.catalogue.at (s.item).name = "Chop";
     CHECK (inOrder()[0].rfind ("01 Chop", 0) == 0);
+    // In order as text, but not where digits count as numbers (Finder): 1, 10, 11, ... 2
+    const char* textOrder[] = { "1", "10", "11", "12", "13", "14", "15", "16", "2", "3", "4", "5", "6", "7", "8", "9" };
+    REQUIRE (f.spec.slices.size() == 16);
+    for (std::size_t i = 0; i < 16; ++i) f.catalogue.at (f.spec.slices[i].item).name = std::string ("Hit ") + textOrder[i];
+    CHECK (inOrder()[8] == "09 Hit 2.wav");
+}
+
+TEST_CASE ("break out: 99, 100 and 128 slices: names in slice order as text and as numbers (D-77)", "[breaks][breakout]")
+{
+    for (const int count : { 99, 100, 128 })
+    {
+        INFO (count << " slices");
+        BreakFixture f (swingCase (44100, 1, 4, 170, count, 11));
+        char name[32];
+        for (std::size_t i = 0; i < f.spec.slices.size(); ++i) { std::snprintf (name, sizeof name, "Amen S%02d", (int) i + 1); f.catalogue.at (f.spec.slices[i].item).name = name; }
+        const auto p = f.plan();
+        REQUIRE_OK (p);
+        REQUIRE ((int) p->notes.size() == count);
+        const auto firstNumber = [] (const std::string& s) { return std::stoi (s.substr (s.find_first_of ("0123456789"))); };
+        for (std::size_t i = 0; i < p->notes.size(); ++i)
+        {
+            CHECK (p->notes[i].note == f.c.base + (int) i);
+            CHECK (firstNumber (p->notes[i].file) == (int) i + 1);
+            if (i > 0) CHECK (p->notes[i - 1].file < p->notes[i].file);
+        }
+    }
 }
 
 TEST_CASE ("break out: an existing folder is never written into, and never inside the library (X2)", "[breaks][breakout]")

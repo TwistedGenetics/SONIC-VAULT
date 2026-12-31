@@ -8,6 +8,7 @@
 #include "sv/core/Hash.h"
 #include "sv/core/Util.h"
 #include "sv/db/Database.h"
+#include "sv/dsp/Svf.h"
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -268,6 +269,9 @@ struct BreakSelfTest::Impl
     void breakOut (const std::string& size);
     void byKeyboard();
     void hitsKit (const std::string& size);
+    void refusals (const std::string& size);
+    void folderWindow (const std::string& size);
+    void races (const std::string& size);
     void veryLoud();
     void exactSize (const std::string& size);
     void start();
@@ -483,6 +487,184 @@ void BreakSelfTest::Impl::breakOut (const std::string& size)
     on ([&] { BreakPanel* p = panel(); check (p != nullptr && p->part (Part::breakOut).hasKeyboardFocus (true), "the keyboard is back on Break Out"); });
 }
 
+/** Edits that Break Out cannot write (Review 14): a press says why, nothing is opened or written, and the reason goes when the edit does. */
+void BreakSelfTest::Impl::refusals (const std::string& size)
+{
+    choose (Part::slices, 1);
+    const auto stretch = [] (editor::EditSession& e) { recipe::Time t; t.mode = recipe::TimeMode::ratio; t.ratio = 1.1; t.algorithm = recipe::TimeAlgorithm::akaiClassic; t.akai = recipe::AkaiParams { 1000, std::nullopt }; return e.setTime (t); };
+    const struct { const char *name, *words; std::function<editor::EditResult (editor::EditSession&)> edit; } all[] = {
+        { "repitched", "The break is repitched. Set its pitch to 0 first.", [] (editor::EditSession& e) { return e.setTranspose (3, 0); } },
+        { "stretched", "The break has a time stretch. Switch it off first.", stretch },
+        { "reversed", "The break is reversed. Switch Reverse off first.", [] (editor::EditSession& e) { return e.setReverse (true); } },
+        { "normalised", "The break is normalised.", [] (editor::EditSession& e) { return e.setPeakNormalise (-1); } },
+    };
+    std::map<std::string, std::string> before;
+    std::int64_t jobs = 0;
+    std::string library;
+    on ([&] { before = tree (places); jobs = number ("SELECT count(*) FROM export_jobs"); library = rows(); });
+    for (const auto& k : all)
+    {
+        on ([&] { check (k.edit (session()).ok(), std::string ("(the break is ") + k.name + ")"); });
+        pause (250);                                             // the view follows an edit made elsewhere by its own clock
+        on ([&] { check (! static_cast<breakui::Button&> (panel()->part (Part::breakOut)).isAvailable(), std::string (k.name) + ": Break Out is dimmed"); });
+        press (Part::breakOut);
+        on ([&] { check (sheet() == nullptr && panel()->said().rfind (k.words, 0) == 0, std::string (k.name) + ": the press opens nothing and says: " + panel()->said()); });
+        picture (size + "-12-refused-" + k.name);
+        key (juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 0));
+        pause (250);
+        on ([&] { check (panel()->said().empty() && panel()->view().whyNoBreakOut().empty(), std::string (k.name) + ": undone, the reason is gone" + (panel()->said().empty() ? "" : ", but it still says: " + panel()->said())); });
+    }
+    on ([&] { check (tree (places) == before && number ("SELECT count(*) FROM export_jobs") == jobs && rows() == library, "nothing was written, no export job, nothing in the library"); });
+    // written, but not in every way as in the whole break: the screen says it before
+    on ([&]
+    {
+        const auto r = session().recipe().region;
+        check (session().setLoop (r.startFrame, r.endFrame).ok() && session().setFadeIn (300, recipe::Curve::linear).ok() && session().setFadeOut (2000, recipe::Curve::linear).ok(), "(a loop and fades)");
+        recipe::Effect e;
+        e.id = newUuid();
+        e.algorithm = dsp::svfMethod;
+        e.params = recipe::FilterParams { recipe::FilterShape::lowpass, 8000, 0, 12 };
+        check (session().addEffect (std::move (e)).ok(), "(and a filter)");
+    });
+    pause (250);
+    press (Part::breakOut);
+    if (! until ([&] { return sheet() != nullptr; }, "the Break Out screen, with a loop and fades")) return;
+    on ([&]
+    {
+        sheet()->setFolder (places / size);
+        const auto t = sheet()->question().soundText();
+        check (t.find ("Fades and effects start anew in every slice") != std::string::npos && t.find ("The loop is not written") != std::string::npos, "a loop and fades: the screen says: " + t);
+    });
+    picture (size + "-13-loop-and-fades");
+    on ([&] { sheet()->setFolder (out / "library" / "Breaks"); });      // the longest message above it
+    picture (size + "-14-loop-and-fades-refused-place");
+    reachAll (size + ", Break Out screen, longest text", [this] { return sheet()->controls(); });
+    on ([&] { panel()->closeSheet(); while (session().canUndo() && (session().recipe().loop.enabled || session().recipe().envelope.fadeIn.frames > 0)) (void) session().undo(); });
+    pause (250);
+}
+
+/** The window that asks for the folder, opened by the app itself. Linux without zenity: JUCE's own window; macOS has the system's, which no test can press. */
+void BreakSelfTest::Impl::folderWindow (const std::string& size)
+{
+   #if JUCE_LINUX
+    const auto dialog = []() -> juce::FileChooserDialogBox* { for (int i = 0; i < juce::Desktop::getInstance().getNumComponents(); ++i) if (auto* d = dynamic_cast<juce::FileChooserDialogBox*> (juce::Desktop::getInstance().getComponent (i)); d != nullptr && d->isVisible()) return d; return nullptr; };
+    const std::function<juce::Component* (juce::Component&, const std::function<bool (juce::Component&)>&)> find = [&find] (juce::Component& c, const std::function<bool (juce::Component&)>& f) -> juce::Component*
+    { if (f (c)) return &c; for (auto* k : c.getChildren()) if (auto* r = find (*k, f)) return r; return nullptr; };
+    const auto button = [&] (const char* name) { return [&, name]() -> juce::Component* { auto* d = dialog(); return d == nullptr ? nullptr : find (*d, [name] (juce::Component& c) { auto* b = dynamic_cast<juce::TextButton*> (&c); return b != nullptr && b->isVisible() && b->getButtonText() == name; }); }; };
+    if (juce::FileChooser::isPlatformDialogAvailable()) { std::printf ("not run: the folder window: this system has its own\n"); return; }
+    const fs::path wanted = places / "By the folder window";
+    on ([&] { fs::create_directories (wanted); });
+    press (Part::breakOut);
+    if (! until ([&] { return sheet() != nullptr; }, "the Break Out screen, for the folder window")) return;
+    fs::path was;
+    on ([&] { was = sheet()->question().folder(); });
+    pressSheet ("Choose");
+    if (! until ([&] { return dialog() != nullptr; }, "the folder window")) return;
+    click ("Cancel in the folder window", button ("Cancel"));
+    (void) until ([&] { return dialog() == nullptr; }, "the folder window to close");
+    on ([&] { check (sheet() != nullptr && sheet()->question().folder() == was && ! sheet()->isWriting(), "Cancel in the folder window: the place stays as it was"); });
+    pressSheet ("Choose");
+    if (! until ([&] { return dialog() != nullptr; }, "the folder window again")) return;
+    on ([&]
+    {
+        auto* b = dynamic_cast<juce::FileBrowserComponent*> (find (*dialog(), [] (juce::Component& c) { return dynamic_cast<juce::FileBrowserComponent*> (&c) != nullptr; }));
+        check (b != nullptr, "the folder window shows folders");
+        if (b != nullptr) b->setRoot (juce::File (juce::String::fromUTF8 (pathToUtf8 (wanted).c_str())));
+    });
+    pause (300);
+    const auto open = [&]() -> juce::Component* { for (const char* n : { "Choose", "Open" }) if (auto* c = button (n)()) return c; return nullptr; };
+    click ("the button of the folder window", open);
+    (void) until ([&] { return dialog() == nullptr; }, "the folder window to close with a folder");
+    on ([&]
+    {
+        check (sheet() != nullptr && sheet()->question().folder() == wanted && sheet()->question().state() == breaks::BreakOutQuestion::State::ready, "the folder chosen there is the place: " + (sheet() != nullptr ? sheet()->question().folderText() : std::string()));
+        check (fs::is_empty (wanted), "nothing is written yet");
+    });
+    (void) until ([&] { return sheet() != nullptr && sheet()->nameField().hasKeyboardFocus (true); }, "the keyboard in the name, once the folder window has gone", 5000);
+    // the chosen place is gone when Write is pressed
+    on ([&] { fs::remove (wanted); });
+    pressSheet ("Write 19 files");
+    on ([&] { check (sheet() != nullptr && ! sheet()->isWriting() && sheet()->question().state() == breaks::BreakOutQuestion::State::folderMissing && ! fs::exists (wanted), "the place is gone: said, and not made again: " + sheet()->question().messageLead()); });
+    picture (size + "-15-place-gone");
+    on ([&] { fs::create_directories (wanted); sheet()->setFolder (wanted); });
+    pressSheet ("Write 19 files");
+    (void) until ([&] { return sheet()->isFinished(); }, "the files in the chosen folder", 60000);
+    on ([&] { std::size_t n = 0; for (const auto& e : fs::directory_iterator (wanted)) { juce::ignoreUnused (e); ++n; } check (n == 1, "one new folder in the chosen place"); });
+    pressSheet ("Done");
+    (void) until ([&] { return sheet() == nullptr; }, "the screen to close");
+   #else
+    juce::ignoreUnused (size);
+    std::printf ("not run: the folder window: the system's own cannot be pressed by a test\n");
+   #endif
+}
+
+/** The folder appears between the question and the writing, and while it writes; two editors write the same name at once. Never into, never over. */
+void BreakSelfTest::Impl::races (const std::string& size)
+{
+    const fs::path here = places / "Races";
+    const auto writeInto = [] (const fs::path& d) { fs::create_directories (d); std::ofstream (d / "mine.txt") << "keep"; };
+    const auto onlyMine = [] (const fs::path& d) { std::size_t n = 0; for (const auto& e : fs::directory_iterator (d)) { juce::ignoreUnused (e); ++n; } return n == 1 && bytesOf (d / "mine.txt") == "keep"; };
+    const auto opened = [&] (const std::string& name)
+    {
+        press (Part::breakOut);
+        if (! until ([&] { return sheet() != nullptr; }, "the Break Out screen, " + name)) return false;
+        on ([&] { fs::create_directories (here); sheet()->setFolder (here); sheet()->nameField().setText (juce::String::fromUTF8 (name.c_str())); check (sheet()->question().state() == breaks::BreakOutQuestion::State::ready, "(" + name + " is free)"); });
+        return true;
+    };
+    if (! opened ("Before")) return;
+    on ([&] { writeInto (here / "Before"); });
+    pressSheet ("Write 19 files");
+    on ([&] { check (sheet() != nullptr && ! sheet()->isWriting() && sheet()->question().name() == "Before 2" && onlyMine (here / "Before") && ! fs::exists (here / "Before 2"), "the folder came after the question: the press takes the free name instead and writes nothing"); });
+    on ([&] { panel()->closeSheet(); });
+    const auto primary = [] (BreakOutSheet& s) { for (auto& [n, c] : s.controls()) if (n.rfind ("Write", 0) == 0) return c; return static_cast<juce::Component*> (nullptr); };
+    if (! opened ("During")) return;
+    on ([&] { if (auto* c = primary (*sheet())) clickNow (*c, c->getLocalBounds().toFloat().getCentre()); check (sheet()->isWriting(), "(it writes)"); writeInto (here / "During"); });
+    (void) until ([&] { return ! sheet()->isWriting(); }, "the end of the writing", 60000);
+    on ([&]
+    {
+        check (sheet()->result().lead == "Nothing was written." && sheet()->result().text.find ("in the meantime") != std::string::npos && onlyMine (here / "During"), "the folder came while it was writing: " + sheet()->result().lead + " " + sheet()->result().text);
+        check (sheet()->question().primaryText() == "Use \u201CDuring 2\u201D", "the button offers the free name: " + sheet()->question().primaryText());
+        std::size_t n = 0;
+        for (const auto& e : fs::directory_iterator (here)) { juce::ignoreUnused (e); ++n; }
+        check (n == 2, "nothing half-made lies beside it");
+    });
+    picture (size + "-16-folder-came-while-writing");
+    on ([&] { panel()->closeSheet(); });
+    // two editors, one name
+    if (! opened ("Together")) return;
+    auto* first = editor();
+    BreakOutSheet* one = nullptr;
+    on ([&] { one = sheet(); });
+    showEditor (false, loudOne);
+    if (editor() == nullptr || editor() == first) return;
+    on ([&] { editor()->showBreak(); check (panel()->view().setBars (1) && panel()->view().choose (breaks::SliceChoice::eighth), "(another sample, one bar, 1/8)"); panel()->update(); });
+    if (! opened ("Together")) return;
+    BreakOutSheet* two = nullptr;
+    on ([&]
+    {
+        two = sheet();
+        one->grabKeyboardFocus();
+        for (auto* s : { one, two }) { const juce::KeyPress enter (juce::KeyPress::returnKey); s->nameField().grabKeyboardFocus(); if (auto* p = s->getPeer()) p->handleKeyPress (enter); }
+        check (one->isWriting() && two->isWriting(), "two editors write the same new folder at once");
+    });
+    (void) until ([&] { return ! one->isWriting() && ! two->isWriting(); }, "both to end", 60000);
+    on ([&]
+    {
+        check (one->isFinished() != two->isFinished(), "one of them has written it: " + one->result().lead + " | " + two->result().lead);
+        auto* late = one->isFinished() ? two : one;
+        check (late->result().lead == "Nothing was written." && late->result().text.find ("in the meantime") != std::string::npos && late->question().primaryText().rfind ("Use ", 0) == 0, "the other one says: " + late->result().lead + " " + late->result().text);
+        const auto kit = tree (here / "Together");
+        check (kit.size() == (one->isFinished() ? 19u : 11u) && kit.count ("Together.sfz") == 1 && kit.count ("sonic-vault-manifest.json") == 1, "the folder is whole, " + std::to_string (kit.size()) + " files of one break only");
+        std::size_t n = 0;
+        for (const auto& e : fs::directory_iterator (here)) { juce::ignoreUnused (e); ++n; }
+        check (n == 3, "nothing half-made lies beside it");
+    });
+    picture (size + "-17-two-at-once");
+    on ([&] { panel()->closeSheet(); auto* e = editor(); e->giveUpDock(); e->onClosed (e); });
+    (void) until ([&] { return editor() == first; }, "the second editor to close");
+    on ([&] { panel()->closeSheet(); });
+}
+
 /** Play original asks before a very loud sound, as B does in the Edit view (Review 13, ruling 7; ADR-0046). */
 void BreakSelfTest::Impl::veryLoud()
 {
@@ -622,7 +804,7 @@ void BreakSelfTest::Impl::steps()
         work (docked ? "docked" : "window");
         if (docked) byKeyboard();
         breakOut (docked ? "docked" : "window");
-        if (! docked) hitsKit ("window");
+        if (! docked) { hitsKit ("window"); refusals ("window"); folderWindow ("window"); races ("window"); }
         closeEditors();
     }
     veryLoud();

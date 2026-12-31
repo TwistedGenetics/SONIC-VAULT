@@ -205,6 +205,19 @@ std::string BreakView::timingText() const
     return "The MIDI notes follow the slice markers.";
 }
 
+std::string BreakView::soundNote() const
+{
+    const auto& r = edit.recipe();
+    const bool in = r.envelope.fadeIn.frames > 0, out = r.envelope.fadeOut.frames > 0;
+    // these stages remember what came before; a slice has nothing before it
+    const auto remembers = [] (const recipe::Effect& e) { const auto* w = std::get_if<recipe::StereoWidthParams> (&e.params); return ! e.bypass && (w == nullptr || w->bassMonoHz.has_value()); };
+    const bool effects = std::any_of (r.effects.begin(), r.effects.end(), remembers);
+    std::string s = effects ? (in || out ? "Fades and effects start anew in every slice." : "Effects start anew in every slice.")
+                    : in && out ? "Every slice has the fades." : in ? "Every slice has the fade-in." : out ? "Every slice has the fade-out." : "";
+    if (r.loop.enabled) s += s.empty() ? "The loop is not written." : " The loop is not written.";      // nor its crossfade
+    return s;
+}
+
 Result<std::vector<GridLine>> BreakView::grid (Division d) const
 {
     const auto t = tempo();
@@ -308,6 +321,8 @@ std::string BreakView::whyNoBreakOut() const
     if (r.region.reverse) return "The break is reversed. Switch Reverse off first." + own;
     if (r.time.mode != recipe::TimeMode::none) return "The break has a time stretch. Switch it off first." + own;
     if (render::outputFrames (r) != r.region.endFrame - r.region.startFrame) return "The break is repitched. Set its pitch to 0 first." + own;
+    if (r.level.normalise.mode != recipe::NormaliseMode::none) return "The break is normalised. Each slice would be made as loud as the others. Switch Normalise off first.";
+    if (const auto why = render::checkRenderable (r, renderOptions); ! why.empty()) return "This version cannot write this edit: " + why.front().message;
     if (sliceCount() > (std::size_t) (128 - defaultBaseNote))
         return plural (sliceCount(), "slice") + " do not fit: from note 36 (C1) up there are " + std::to_string (128 - defaultBaseNote) + " notes. Use fewer slices or a shorter part.";
     return {};

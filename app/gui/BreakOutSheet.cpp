@@ -147,7 +147,7 @@ void BreakOutSheet::write()
     {
         auto r = std::make_shared<Result<exp::ExportOutcome>> (Error { exp::errc::cancelled, "Stopped." });
         if (auto p = breaks::prepareBreakOut (*service, q); ! p) *r = p.error();
-        else if (! p->prepared.canExport()) *r = Error { exp::errc::invalidPlan, p->prepared.blockers.front() };
+        else if (! p->prepared.canExport()) *r = Error { p->prepared.preflight.status.code == exp::errc::destinationExists ? exp::errc::destinationExists : exp::errc::invalidPlan, p->prepared.blockers.front() };
         else *r = breaks::runBreakOut (*service, *p, *stop, *count);
         juce::MessageManager::callAsync ([r, safe, alive] { if (alive->load() && safe != nullptr) safe->finished (r); });
     });

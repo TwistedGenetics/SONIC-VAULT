@@ -50,6 +50,8 @@ public:
     std::string sliceNote() const;
     /** How the MIDI notes will lie: straight on a grid, or the break's own timing (Review 13, ruling 6). */
     std::string timingText() const;
+    /** What of the edit is not in the slices as in the whole break, for the Break Out screen; empty when nothing is. */
+    std::string soundNote() const;
     Result<std::vector<GridLine>> grid (Division) const;
     /** The lines to draw: 1/16 when that is chosen, else 1/8. Empty without a tempo. */
     std::vector<GridLine> lines() const;
