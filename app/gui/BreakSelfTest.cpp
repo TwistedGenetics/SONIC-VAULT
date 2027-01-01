@@ -563,6 +563,7 @@ void BreakSelfTest::Impl::folderWindow (const std::string& size)
     click ("Cancel in the folder window", button ("Cancel"));
     (void) until ([&] { return dialog() == nullptr; }, "the folder window to close");
     on ([&] { check (sheet() != nullptr && sheet()->question().folder() == was && ! sheet()->isWriting(), "Cancel in the folder window: the place stays as it was"); });
+    (void) until ([&] { return sheet() != nullptr && sheet()->hasKeyboardFocus (true); }, "the keyboard back on the screen after Cancel, not in the window behind it", 5000);
     pressSheet ("Choose");
     if (! until ([&] { return dialog() != nullptr; }, "the folder window again")) return;
     on ([&]
@@ -581,6 +582,7 @@ void BreakSelfTest::Impl::folderWindow (const std::string& size)
         check (fs::is_empty (wanted), "nothing is written yet");
     });
     (void) until ([&] { return sheet() != nullptr && sheet()->nameField().hasKeyboardFocus (true); }, "the keyboard in the name, once the folder window has gone", 5000);
+    on ([&] { auto* f = juce::Component::getCurrentlyFocusedComponent(); check (f == &sheet()->nameField(), "the keyboard is in the name; it is on: " + (f == nullptr ? std::string ("nothing") : f->getTitle().toStdString())); });
     // the chosen place is gone when Write is pressed
     on ([&] { fs::remove (wanted); });
     pressSheet ("Write 19 files");

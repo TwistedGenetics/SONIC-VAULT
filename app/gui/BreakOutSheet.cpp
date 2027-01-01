@@ -33,7 +33,8 @@ BreakOutSheet::BreakOutSheet (ExportHost& h, Q::Facts facts, breaks::BreakOutReq
         chooser = std::make_unique<juce::FileChooser> ("Choose the place for the new folder", lastFolder.empty() ? juce::File::getSpecialLocation (juce::File::userMusicDirectory) : juce::File (u (pathToUtf8 (lastFolder))), "");
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [then] (const juce::FileChooser& fc)
         {
-            if (const auto f = fc.getResult(); f != juce::File()) then (utf8ToPath (f.getFullPathName().toStdString()));
+            const auto f = fc.getResult();
+            then (f == juce::File() ? std::filesystem::path() : utf8ToPath (f.getFullPathName().toStdString()));
         });
     };
     reveal = [] (const std::filesystem::path& p) { juce::File (u (pathToUtf8 (p))).revealToUser(); };
@@ -57,11 +58,14 @@ void BreakOutSheet::setFolder (const std::filesystem::path& p)
 
 void BreakOutSheet::chooseFolder()
 {
+    name.grabKeyboardFocus();                                   // the system gives the keyboard back to what had it before its window, and may do so after the answer below
     askFolder ([safe = juce::Component::SafePointer<BreakOutSheet> (this)] (std::filesystem::path p)
     {
         if (safe == nullptr) return;
-        safe->setFolder (p);
+        if (! p.empty()) safe->setFolder (p);                   // empty: Cancel
         safe->name.grabKeyboardFocus();
+        for (const int ms : { 100, 400 })                       // or to the editor's window behind this screen, whose keys play
+            juce::Timer::callAfterDelay (ms, [safe] { if (safe != nullptr && ! safe->hasKeyboardFocus (true) && safe->getTopLevelComponent()->hasKeyboardFocus (true)) safe->focusFirst(); });
     });
 }
 
