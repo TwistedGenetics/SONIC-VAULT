@@ -1,0 +1,246 @@
+ok    the lines are there, 36 px high, inside the window
+ok    before anything is played the Peak line has the edit's peak: Peak −1.1 dBFS
+ok    and the Output line says that nothing was played
+ok    nothing was played to find out
+ok    an edit takes the old number away at once
+ok    under B the line has the original's own peak, 3 dB lower, and says Original
+ok    and A's own again
+ok    the line says so before it is played: Over by 29.0 dB
+      windows at 377, 740, from front to back:
+      ours: "Sample Editor — Amen_Break_Chopped_170 (new virtual sample, not saved) — Edited" -98,53 1220 x 716, visible, opaque, alpha 1.000000  <- the one wanted
+ok    Tab reaches Details
+NOT REACHED BY THE MOUSE: Details. This display has 677 px free, the editor's smallest window needs 777
+ok    Return works on Details
+ok    Details: Output exceeds full scale by 29.0 dB | It may clip or distort, depending on the device and the gain. | Highest value: +29.0 dBFS (sample peak), at 0:04.941 | 16- or 24-bit file: 67,465 samples would clip (no dither) | 32-bit float file: keeps every value
+ok    Escape closes the details
+ok    the mouse reaches Play
+ok    Play: until the answer nothing sounds, neither the edit nor the original
+ok    it says: This is 29.0 dB over full scale | The output exceeds full scale. It may clip or distort, depending on | the device and the gain. | Turn your volume down before you play it. | Turn Down to Fit sets Gain to +1.0 dB. That is one step, and Undo | takes it back.
+ok    everything behind it waits
+ok    its button is inside the window
+ok    its button is inside the window
+ok    its button is inside the window
+ok    the mouse reaches Cancel
+ok    Cancel: it closes and nothing plays
+ok    a letter key plays no note behind the question
+ok    Escape, Space and Return, pressed at once, are Cancel
+ok    a letter key plays no note behind the question
+ok    Escape, Space and Return, pressed at once, are Cancel
+ok    a letter key plays no note behind the question
+ok    Escape, Space and Return, pressed at once, are Cancel
+ok    the mouse reaches Play
+ok    the mouse reaches Play Anyway
+ok    Play Anyway plays the edit, as loud as it is: nothing turned it down
+ok    the Output line says what really went out
+ok    it stays when the sound has ended
+      windows at 706, 740, from front to back:
+      ours: "Sample Editor — Amen_Break_Chopped_170 (new virtual sample, not saved) — Edited" -98,53 1220 x 716, visible, opaque, alpha 1.000000  <- the one wanted
+ok    Tab reaches Clear
+NOT REACHED BY THE MOUSE: Clear. This display has 677 px free, the editor's smallest window needs 777
+ok    Return works on Clear
+ok    until Clear
+ok    the mouse reaches Play
+ok    the same sound is not asked about twice
+ok    the space bar: asked about, and nothing sounds until the answer
+ok    the space bar: after Play Anyway it sounds
+ok    the main window's Play: asked about, and nothing sounds until the answer
+ok    the main window's Play: after Play Anyway it sounds
+ok    Play with Repeat on: asked about, and nothing sounds until the answer
+ok    Play with Repeat on: after Play Anyway it sounds
+ok    Play slice: asked about, and nothing sounds until the answer
+ok    Play slice: after Play Anyway it sounds
+ok    a key on the screen: asked about, and nothing sounds until the answer
+ok    a key on the screen: after Play Anyway it sounds
+ok    the computer keyboard: asked about, and nothing sounds until the answer
+ok    the computer keyboard: after Play Anyway it sounds
+ok    a MIDI note: asked about, and nothing sounds until the answer
+ok    a MIDI note: after Play Anyway it sounds
+ok    a key for a slice: asked about, and nothing sounds until the answer
+ok    a key for a slice: after Play Anyway it sounds
+ok    A/B: to a very loud A: the question, and the original does not play on under A's name
+ok    Repeat switched while it plays: the same sound goes on, no new one starts, nothing is asked
+ok    an edit while it plays: the last safe sound goes on, and nothing over 0 dBFS went out
+ok    Undo: the safe sound again, no question
+ok    Redo to the very loud edit is asked about
+ok    Export Audio writes the edit as it is, asks nothing and plays nothing
+ok    the file dragged out: the same
+ok    dragged far up: no question on the way, and the sound goes on
+ok    let go: asked once, the last safe sound still plays, and the drag is one step
+ok    dragged up and down again: no question
+ok    the mouse reaches Play
+ok    the mouse reaches Turn Down to Fit
+ok    Turn Down to Fit: Peak −0.1 dBFS
+ok    one step in the history; it starts nothing by itself
+ok    one Undo takes it back
+ok    asked for when nothing is over: refused with the reason: Not turned down: this edit does not exceed full scale. Nothing was changed.
+ok    + Add offers the filter, and the transient shaper when it has its controls
+ok    a new filter is added switched off
+ok    and changes nothing
+ok    the control filter-shape is there, inside its body
+ok    the control filter-12 is there, inside its body
+ok    the control filter-24 is there, inside its body
+ok    the control filter-cutoff is there, inside its body
+ok    the control filter-resonance is there, inside its body
+ok    the mouse reaches the filter's switch
+ok    its switch turns it on, without a question
+ok    the mouse reaches 24 dB
+ok    24 dB is set
+ok    a cut-off is typed
+ok    one outside the range is refused with the range: the cut-off goes from 20 Hz to 19,845 Hz for this sample, not 40,000 Hz
+ok    for a notch the two steps are called 2-pole and 4-pole
+ok    low-pass at 420 Hz
+ok    the resonance dragged to 65 %, one Undo step
+ok    Tab goes to the cut-off
+ok    the up arrow raises it
+ok    as one step
+ok    letters stay notes
+ok    every state of both lines fits, and covers nothing: smallest-1220x748, waveform 122 px high
+ok    every state of both lines fits, and covers nothing: full-1680x1014, waveform 388 px high
+ok    every state of both lines fits, and covers nothing: 115-percent, waveform 256 px high
+      full resonance at 60 Hz, +14 dB: 13.0 dBFS
+ok    a filter that makes the edit very loud is asked about like any other
+ok    (the edit renders)
+ok    a new shaper is on, at 0 and 0 dB: Attack 0.0 · sustain 0.0 dB
+ok    (the edit renders)
+ok    it changes no bit of the sound
+ok    nor its peak
+ok    the control shaper-attack is there, inside its body
+ok    the control shaper-sustain is there, inside its body
+ok    the control shaper-speed is there, inside its body
+ok    the control shaper-neutral is there, inside its body
+ok    they say 0.0 dB, 0.0 dB, 50 %
+ok    the history says Add shaper, as drawn
+ok    the limit for very low notes is in the tooltip: How fast it follows the sound. Held tones below 30 Hz can be changed at fast settings.
+ok    shaper-new: the lines and the open effect fit, and cover nothing: smallest-1220x748, waveform 122 px high
+ok    shaper-new: the lines and the open effect fit, and cover nothing: full-1680x1014, waveform 388 px high
+ok    shaper-new: the lines and the open effect fit, and cover nothing: 115-percent, waveform 256 px high
+ok    the mouse reaches Play
+ok    at 0 dB the device gets the sound without a shaper, bit for bit
+      the box shaper-attack: 6 turn(s) of the wheel over the rack
+ok    the mouse reaches the box shaper-attack
+ok    a click on shaper-attack opens it for typing
+ok    the mouse reaches the box shaper-sustain
+ok    a click on shaper-sustain opens it for typing
+ok    the mouse reaches the box shaper-speed
+ok    a click on shaper-speed opens it for typing
+ok    typed: attack 6.5 dB, sustain -3 dB, speed 35 %
+ok    "unchanged" is gone
+ok    shaper-attack 12.1 is refused and changes nothing: attack and sustain go from −12 to +12 dB
+ok    shaper-sustain -13 is refused and changes nothing: attack and sustain go from −12 to +12 dB
+ok    shaper-speed 101 is refused and changes nothing: the speed goes from 0 to 100 %
+ok    shaper-attack loud is refused and changes nothing: "loud" is not a change in dB
+ok    the mouse reaches Play
+ok    (the edit renders)
+ok    the device gets the shaped edit, bit for bit
+ok    Export Audio
+ok    the exported 32-bit file has the very samples that were played
+ok    and there is a file to drag out
+ok    the mouse reaches Play
+ok    shaper-attack: heard while the mouse is still down, without a stop
+ok    shaper-attack: the whole drag is one step, now +9.5 dB
+ok    shaper-attack: one Undo takes it back
+ok    shaper-attack: Redo sets it again, without a question
+ok    shaper-sustain: heard while the mouse is still down, without a stop
+ok    shaper-sustain: the whole drag is one step, now 0.0 dB
+ok    shaper-sustain: one Undo takes it back
+ok    shaper-sustain: Redo sets it again, without a question
+ok    shaper-speed: heard while the mouse is still down, without a stop
+ok    shaper-speed: the whole drag is one step, now 65 %
+ok    shaper-speed: one Undo takes it back
+ok    shaper-speed: Redo sets it again, without a question
+ok    after three drags and three Undos it is as it was
+ok    A/B while it plays: B is the original, A the shaped edit, and nothing went over 0 dBFS
+ok    the mouse reaches the shaper's switch
+ok    (the edit renders)
+ok    switched off while it plays: no question, and the sound without a shaper, bit for bit
+ok    the mouse reaches the shaper's switch again
+ok    (the edit renders)
+ok    and on again: the same edit and the same sound
+ok    Tab goes through shaper-attack shaper-sustain shaper-speed
+ok    the down arrow: speed 1 % less, one step
+ok    Shift Tab back; the up arrow: sustain 0.1 dB more
+ok    with Shift 1 dB more
+ok    Return types into it
+ok    and letters stay notes
+ok    (the edit is 3 dB over)
+ok    the mouse reaches Play
+ok    attack dragged to +12 dB, far over: no question on the way, and the last safe sound goes on
+ok    let go: the question, the safe sound goes on, one step
+      +3 dBFS, then attack +12 dB: 14.8 dBFS
+ok    the mouse reaches Play
+ok    a shaper that makes the edit very loud is asked about like any other, and nothing sounds until the answer
+ok    the mouse reaches Turn Down to Fit
+ok    Turn Down to Fit: Peak −0.1 dBFS, by Gain alone, one step
+ok    one Undo takes it back
+ok    a filter and a shaper, as in the drawings
+ok    the row says Attack +2.0 · sustain −3.0 dB
+ok    both-normal: the lines and the open effect fit, and cover nothing: smallest-1220x748, waveform 122 px high
+ok    both-normal: the lines and the open effect fit, and cover nothing: full-1680x1014, waveform 388 px high
+ok    both-normal: the lines and the open effect fit, and cover nothing: 115-percent, waveform 256 px high
+ok    both-original: the lines and the open effect fit, and cover nothing: smallest-1220x748, waveform 122 px high
+ok    both-original: the lines and the open effect fit, and cover nothing: full-1680x1014, waveform 388 px high
+ok    both-original: the lines and the open effect fit, and cover nothing: 115-percent, waveform 256 px high
+ok    measuring
+ok    both-pending: the lines and the open effect fit, and cover nothing: smallest-1220x748, waveform 122 px high
+ok    both-pending: the lines and the open effect fit, and cover nothing: full-1680x1014, waveform 388 px high
+ok    both-pending: the lines and the open effect fit, and cover nothing: 115-percent, waveform 256 px high
+      windows at 324, 740, from front to back:
+      ours: "Sample Editor — Amen_Break_Chopped_170 (new virtual sample, not saved) — Edited" -151,53 1220 x 716, visible, opaque, alpha 1.000000  <- the one wanted
+ok    Tab reaches Details
+NOT REACHED BY THE MOUSE: Details. This display has 677 px free, the editor's smallest window needs 777
+ok    Return works on Details
+ok    Details
+ok    both-over: the lines and the open effect fit, and cover nothing: smallest-1220x748, waveform 122 px high
+ok    both-over: the lines and the open effect fit, and cover nothing: full-1680x1014, waveform 388 px high
+ok    both-over: the lines and the open effect fit, and cover nothing: 115-percent, waveform 256 px high
+ok    refused: Not turned down: this edit does not exceed full scale. Nothing was changed.
+ok    both-refused: the lines and the open effect fit, and cover nothing: smallest-1220x748, waveform 122 px high
+ok    both-refused: the lines and the open effect fit, and cover nothing: full-1680x1014, waveform 388 px high
+ok    both-refused: the lines and the open effect fit, and cover nothing: 115-percent, waveform 256 px high
+ok    the mouse reaches Play
+ok    both-question: the lines and the open effect fit, and cover nothing: smallest-1220x748, waveform 122 px high
+ok    both-question: the lines and the open effect fit, and cover nothing: full-1680x1014, waveform 388 px high
+ok    both-question: the lines and the open effect fit, and cover nothing: 115-percent, waveform 256 px high
+ok    its button is inside the window
+ok    its button is inside the window
+ok    its button is inside the window
+ok    the mouse reaches Turn Down to Fit
+ok    turned down: Peak −0.1 dBFS
+ok    both-turned-down: the lines and the open effect fit, and cover nothing: smallest-1220x748, waveform 122 px high
+ok    both-turned-down: the lines and the open effect fit, and cover nothing: full-1680x1014, waveform 388 px high
+ok    both-turned-down: the lines and the open effect fit, and cover nothing: 115-percent, waveform 256 px high
+ok    the mouse reaches Play
+ok    5 dB over: played without a question, and the Output line says it
+ok    both-output-over: the lines and the open effect fit, and cover nothing: smallest-1220x748, waveform 122 px high
+ok    both-output-over: the lines and the open effect fit, and cover nothing: full-1680x1014, waveform 388 px high
+ok    both-output-over: the lines and the open effect fit, and cover nothing: 115-percent, waveform 256 px high
+ok    (an edited sample with a shaper)
+ok    changed, and unsaved
+ok    (the edit renders)
+ok    the same settings, the same sound as before
+ok    saved
+ok    (the edit renders)
+ok    opened again: the same settings and the same sound, bit for bit
+ok    and its boxes say so: +6.5 dB, 35 %
+ok    the mouse reaches Play
+ok    and played it is the same at the device
+ok    (a collection with two edited samples)
+ok    (both are in it)
+ok    from a list: asked about, and nothing sounds until the answer
+ok    there is no edit open to turn down, so that button is not offered
+ok    the mouse reaches Cancel in the lists' question
+ok    Cancel: nothing plays
+ok    the mouse reaches Play Anyway in the lists' question
+ok    Play Anyway plays it
+ok    Play in order: after Cancel it goes on with the next row
+ok    (the source is read)
+ok    (an edit with little left of it)
+      raised by 12.7 dB to match: This is 10.5 dB over full scale
+ok    a preview in the export sheet that its level matching makes very loud: asked about, and nothing sounds
+ok    the mouse reaches Cancel in the export sheet's question
+ok    Cancel: nothing plays
+ok    the source side fits and plays without a question
+ok    the source side does not play on under the other side's name
+ok    Play Anyway plays it
+ok    the source file is unchanged, byte for byte
+loudness: 0 check(s) failed; 3 place(s) the mouse does not reach on this display
