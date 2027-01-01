@@ -1,0 +1,174 @@
+ok    the lines are there, 36 px high, inside the window
+ok    before anything is played the Peak line has the edit's peak: Peak −1.1 dBFS
+ok    and the Output line says that nothing was played
+ok    nothing was played to find out
+ok    an edit takes the old number away at once
+ok    under B the line has the original's own peak, 3 dB lower, and says Original
+ok    and A's own again
+ok    the line says so before it is played: Over by 29.0 dB
+ok    Tab reaches Details
+      Details: the button is at 342 661 70 26 of the display, 0 23 1024 677 of it is free; the editor is laid out 645 px high
+ok    all of Details is above the Dock
+ok    the mouse reaches Details
+ok    Details: Output exceeds full scale by 29.0 dB | It may clip or distort, depending on the device and the gain. | Highest value: +29.0 dBFS (sample peak), at 0:04.941 | 16- or 24-bit file: 67,465 samples would clip (no dither) | 32-bit float file: keeps every value
+ok    Escape closes the details
+ok    the mouse reaches Play
+ok    Play: until the answer nothing sounds, neither the edit nor the original
+ok    it says: This is 29.0 dB over full scale | The output exceeds full scale. It may clip or distort, depending on | the device and the gain. | Turn your volume down before you play it. | Turn Down to Fit sets Gain to +1.0 dB. That is one step, and Undo | takes it back.
+ok    everything behind it waits
+ok    its button is inside the window
+ok    its button is inside the window
+ok    its button is inside the window
+ok    the mouse reaches Cancel
+ok    Cancel: it closes and nothing plays
+ok    a letter key plays no note behind the question
+ok    Escape, Space and Return, pressed at once, are Cancel
+ok    a letter key plays no note behind the question
+ok    Escape, Space and Return, pressed at once, are Cancel
+ok    a letter key plays no note behind the question
+ok    Escape, Space and Return, pressed at once, are Cancel
+ok    the mouse reaches Play
+ok    the mouse reaches Play Anyway
+ok    Play Anyway plays the edit, as loud as it is: nothing turned it down
+ok    the Output line says what really went out
+ok    it stays when the sound has ended
+ok    Tab reaches Clear
+      Clear: the button is at 678 661 58 26 of the display, 0 23 1024 677 of it is free; the editor is laid out 645 px high
+ok    all of Clear is above the Dock
+ok    the mouse reaches Clear
+ok    until Clear
+ok    the mouse reaches Play
+ok    the same sound is not asked about twice
+ok    the space bar: asked about, and nothing sounds until the answer
+ok    the space bar: after Play Anyway it sounds
+ok    the main window's Play: asked about, and nothing sounds until the answer
+ok    the main window's Play: after Play Anyway it sounds
+ok    Play with Repeat on: asked about, and nothing sounds until the answer
+ok    Play with Repeat on: after Play Anyway it sounds
+ok    Play slice: asked about, and nothing sounds until the answer
+ok    Play slice: after Play Anyway it sounds
+ok    a key on the screen: asked about, and nothing sounds until the answer
+ok    a key on the screen: after Play Anyway it sounds
+ok    the computer keyboard: asked about, and nothing sounds until the answer
+ok    the computer keyboard: after Play Anyway it sounds
+ok    a MIDI note: asked about, and nothing sounds until the answer
+ok    a MIDI note: after Play Anyway it sounds
+ok    a key for a slice: asked about, and nothing sounds until the answer
+ok    a key for a slice: after Play Anyway it sounds
+ok    A/B: to a very loud A: the question, and the original does not play on under A's name
+ok    Repeat switched while it plays: the same sound goes on, no new one starts, nothing is asked
+ok    an edit while it plays: the last safe sound goes on, and nothing over 0 dBFS went out
+ok    Undo: the safe sound again, no question
+ok    Redo to the very loud edit is asked about
+ok    Export Audio writes the edit as it is, asks nothing and plays nothing
+ok    the file dragged out: the same
+ok    dragged far up: no question on the way, and the sound goes on
+ok    let go: asked once, the last safe sound still plays, and the drag is one step
+ok    dragged up and down again: no question
+ok    the mouse reaches Play
+ok    the mouse reaches Turn Down to Fit
+ok    Turn Down to Fit: Peak −0.1 dBFS
+ok    one step in the history; it starts nothing by itself
+ok    one Undo takes it back
+ok    asked for when nothing is over: refused with the reason: Not turned down: this edit does not exceed full scale. Nothing was changed.
+ok    + Add offers the filter, and not the transient shaper
+ok    a new filter is added switched off
+ok    and changes nothing
+ok    the control filter-shape is there, inside its body
+ok    the control filter-12 is there, inside its body
+ok    the control filter-24 is there, inside its body
+ok    the control filter-cutoff is there, inside its body
+ok    the control filter-resonance is there, inside its body
+ok    the mouse reaches the filter's switch
+ok    its switch turns it on, without a question
+ok    the mouse reaches 24 dB
+ok    24 dB is set
+ok    a cut-off is typed
+ok    one outside the range is refused with the range: the cut-off goes from 20 Hz to 19,845 Hz for this sample, not 40,000 Hz
+ok    for a notch the two steps are called 2-pole and 4-pole
+ok    low-pass at 420 Hz
+ok    the resonance dragged to 65 %, one Undo step
+ok    Tab goes to the cut-off
+ok    the up arrow raises it
+ok    as one step
+ok    letters stay notes
+ok    every state of both lines fits, and covers nothing: smallest-1220x748, waveform 60 px high
+ok    every state of both lines fits, and covers nothing: full-1680x1014, waveform 60 px high
+ok    every state of both lines fits, and covers nothing: 115-percent, waveform 60 px high
+      full resonance at 60 Hz, +14 dB: 13.0 dBFS
+ok    a filter that makes the edit very loud is asked about like any other
+ok    (a collection with two edited samples)
+ok    (both are in it)
+ok    from a list: asked about, and nothing sounds until the answer
+ok    there is no edit open to turn down, so that button is not offered
+ok    the mouse reaches Cancel in the lists' question
+ok    Cancel: nothing plays
+ok    the mouse reaches Play Anyway in the lists' question
+ok    Play Anyway plays it
+ok    Play in order: after Cancel it goes on with the next row
+2026-12-31T22:44:30.847Z [info] scan started (incremental): library added
+2026-12-31T22:44:35.334Z [info] scan finished: library added
+UI message-thread intervals while scanning (timer at 30 Hz, expected ~33 ms): p50 33.2 ms, p95 33.9 ms, max 94.9 ms over 135 ticks; 1 over 83 ms
+Selection to first audio block (from the key press or click to the audio thread rendering the sound): no auditions yet
+Audition request to play command (decode and convert, or cache hit): no auditions yet
+ok    (the files stand in the order of their names)
+ok    the mouse reaches the row of a very loud original
+ok    a click on a very loud original: asked about, and nothing sounds until the answer
+ok    the mouse reaches Cancel in that question
+ok    Cancel: it never starts
+ok    Down (next, played by itself): asked about, and nothing sounds until the answer
+ok    Down (next, played by itself): it says that it is the original, and offers no change of it
+ok    Up (previous, played by itself): asked about, and nothing sounds until the answer
+ok    Up (previous, played by itself): it says that it is the original, and offers no change of it
+ok    Space: asked about, and nothing sounds until the answer
+ok    Space: it says that it is the original, and offers no change of it
+ok    Return: asked about, and nothing sounds until the answer
+ok    Return: it says that it is the original, and offers no change of it
+ok    the strip's Play: asked about, and nothing sounds until the answer
+ok    the strip's Play: it says that it is the original, and offers no change of it
+ok    Play with Repeat: asked about, and nothing sounds until the answer
+ok    Play with Repeat: it says that it is the original, and offers no change of it
+ok    a match in the Similar tab, and Listen in the duplicate review: asked about, and nothing sounds until the answer
+ok    a match in the Similar tab, and Listen in the duplicate review: it says that it is the original, and offers no change of it
+ok    (a collection)
+ok    (two of them are in it)
+ok    a row in Groups: asked about, and nothing sounds until the answer
+ok    a row in Groups: it says that it is the original, and offers no change of it
+ok    Play in order: a very loud original is asked about
+ok    Play in order: after Cancel it goes on with the next original
+ok    Play Anyway plays it as it is: nothing turned it down
+ok    the same file is not asked about twice
+ok    A Plain.wav: plays at once, without a question
+ok    D Fits.wav: plays at once, without a question
+ok    E Broken.wav: does not start, and the status says why: Cannot play “E Broken.wav”: it holds values that are not numbers
+ok    F Infinite.wav: does not start, and the status says why: Cannot play “F Infinite.wav”: it holds values that are not numbers
+ok    while it is measured the status says so, and nothing sounds: Measuring “G Long.wav” before it plays…
+ok    Stop takes it back at once
+ok    Stop while it is measured: nothing starts and nothing is asked
+ok    while it is measured the status says so, and nothing sounds: Measuring “G Long.wav” before it plays…
+ok    Space takes it back at once
+ok    Space while it is measured: nothing starts and nothing is asked
+ok    while it is measured the status says so, and nothing sounds: Measuring “G Long.wav” before it plays…
+ok    another row takes it back at once
+ok    another row while it is measured: the newer choice plays, the old one never
+ok    a file that was changed after it had been measured and played: asked about, and nothing sounds until the answer
+ok    a file that was changed after it had been measured and played: it says that it is the original, and offers no change of it
+2026-12-31T22:45:04.363Z [warning] audition: cannot load /tmp/guard/a1024/loudness/float-library/G Long.wav: read_error: cannot open the file for reading: No such file or directory
+2026-12-31T22:45:04.363Z [warning] audition: cannot load /tmp/guard/a1024/loudness/float-library/F Infinite.wav: read_error: cannot open the file for reading: No such file or directory
+ok    with the drive away nothing starts, and nothing goes on being measured
+ok    and when it is back: asked about, and nothing sounds until the answer
+ok    and when it is back: it says that it is the original, and offers no change of it
+ok    the original files are unchanged, byte for byte
+ok    an original in the export sheet: asked about, and nothing sounds
+ok    and its source side too
+ok    (the source is read)
+ok    (an edit with little left of it)
+      raised by 12.7 dB to match: This is 10.5 dB over full scale
+ok    a preview in the export sheet that its level matching makes very loud: asked about, and nothing sounds
+ok    the mouse reaches Cancel in the export sheet's question
+ok    Cancel: nothing plays
+ok    the source side fits and plays without a question
+ok    the source side does not play on under the other side's name
+ok    Play Anyway plays it
+ok    the source file is unchanged, byte for byte
+loudness: 0 check(s) failed
