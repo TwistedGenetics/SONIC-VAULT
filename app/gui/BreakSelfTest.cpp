@@ -296,6 +296,8 @@ void BreakSelfTest::Impl::work (const std::string& size)
         check (session().setStartMarker (62269).ok() && session().setEndMarker (62269 + 124518).ok(), "(the two bars are the selected part)");
         editor()->editorWindow().grabKeyboardFocus();
     });
+    // the panel follows an edit by a timer of 150 ms, which a slow machine serves later: the first picture is taken after that
+    (void) until ([this] { return editor()->editorWindow().saveAndAdd().state().unavailable.empty(); }, "Save & Add to follow the edit");
     pause (400);
     picture (size + "-0-edit-view");
     on ([&]
@@ -306,16 +308,7 @@ void BreakSelfTest::Impl::work (const std::string& size)
         for (const char* b : { "Undo", "Redo", "Save", "Export", "Close" }) apart = apart && ! e.button (b)->getBounds().intersects (a) && e.getLocalBounds().contains (e.button (b)->getBounds());
         check (apart && a.getX() >= 180, "Edit | Break lies beside the other buttons and leaves " + std::to_string (a.getX() - 62) + " px for the name");
     });
-    // the panel beside it catches up 150 ms after an edit, later on a slow machine: the picture is taken when two in a row are the same
-    for (int i = 0; i < 20; ++i)
-    {
-        juce::Image now;
-        on ([&] { now = image (editor()->editorWindow()); });
-        const bool still = edit.isValid() && samePixels (edit, now);
-        edit = now;
-        if (still) break;
-        pause (400);
-    }
+    on ([&] { edit = image (editor()->editorWindow()); });
     const auto toBreak = [this]
     {
         click ("Break in the toolbar", [this] { return &editor()->editorWindow().viewSwitch(); }, [this] { auto& s = editor()->editorWindow().viewSwitch(); return std::optional<juce::Point<float>> ({ (float) s.getWidth() * 0.75f, (float) s.getHeight() / 2 }); });
