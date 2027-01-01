@@ -12,5 +12,7 @@ The makers supplied a slice list for each break. It is independent of the app an
 - Sensitivity 30 % and 70 % find the same 90, with 30 and 43 more than theirs.
 - The one that was missed has a hit of the app 22 ms before it.
 - **The weak side is too many slices, not missing ones:** 27 of the app's 128 are in neither list. In one break three of them are slow swells of the cymbals.
+- **The makers' MIDI files** agree with their slice lists within 0.5 ms and are laid out as Break Out writes them: slice 1 on MIDI 36, one key up for each slice, no gaps between notes, 4/4. This is the same convention, not a test of Break Out.
+- **Tempo from one bar's length** gives the makers' tempo within 0.03 BPM for all nine.
 - No method, setting or limit was changed after seeing this. A better hit finder is a new method version, judged on other breaks than these.
 - REX2: only the slice lists of these files were read for this comparison. Support in the app still waits for the licence check.
