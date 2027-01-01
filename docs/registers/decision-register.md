@@ -214,6 +214,7 @@ Recorded as given by the owner, "as recommended by the independent engineering r
 | D-76 | **The owner supplied nine real one-bar breaks for private tests.** Marked by hand under the protocol of Review 13, never in Git. Fewer and shorter than asked for: examples, not a result. | 2026-12-31 | [record](../parallel/owner-instructions/2026-12-31-d76-real-breaks.md) |
 | D-77 | **Review 14 accepted.** A short preflight (loud float originals in the lists, Details and Clear by mouse, shaper by a new criterion), then one request to the owner for one macOS-only build; no further full review for the same points. Research on slices, Phase 1 closure and roadmap planning go on beside it. No paid build, merge or release without his yes. | 2026-12-31 | [instruction](../parallel/owner-instructions/2026-12-31-d77-after-review-14.md), [Review 14](../parallel/review-14/INDEPENDENT-REVIEW.md) |
 | D-78 | **One macOS-only build approved,** "when ready": the joint candidate of D-77, after the preflight on Linux. One run; no merge, no release. | 2027-01-01 | [instruction](../parallel/owner-instructions/2027-01-01-d78-one-mac-build.md) |
+| D-79 | **New reference pictures for Analysis and search** replace those of Phase 1, on Linux and macOS. The other five stay. | 2027-01-01 | [decision](../parallel/owner-instructions/2027-01-01-d79-reference-pictures.md) |
 
 ## Decisions of the Phase 1 engineering closeout (1 December 2026)
 

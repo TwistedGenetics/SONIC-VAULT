@@ -12,7 +12,7 @@ Working list of [INDEPENDENT-REVIEW.md](INDEPENDENT-REVIEW.md) (`d46a76c4`), acc
 | R14-5 | Sanitizers on the joint app's changed paths (audition, export, shaper); Save & Add 50 ms repeated with measured load | done: 0 reports, 0 races in library and app; Save & Add 194 of 197 in the slow builds (50 ms limits), load recorded: [checks](../mac-d78/LINUX-CHECKS.md) |
 | R14-6 | Mac job: native arm64 proved, 72 answers, 39 hashes, 12 near ties, no fused instruction; scan latency test back in the Mac thread job, no run for it alone | run 288: native arm64 proved, 39 hashes, 12 near ties, 0 fused: PASS; **72 answers: FAIL, 18 of 72 equal to Linux**, cause explained: [RUN-288](../../beta/0.2.0-test-1/RUN-288.md) |
 | R14-7 | One checklist with what is left of `480edb50`; clear numbering; test files prepared | done: [the one list](ACCEPTANCE-NEXT-MAC.md), test sounds delivered |
-| R14-8 | Two pictures: side by side, owner asked once | asked 31 December |
+| R14-8 | Two pictures: side by side, owner asked once | approved by the owner, D-79, replaced in `f7340583` |
 | R14-9 | Exact commit, then the owner's yes to one macOS-only run | done: run 288, delivered as diagnostic: [RUN-288](../../beta/0.2.0-test-1/RUN-288.md) |
 | **In parallel** | | |
 | R14-10 | `/3`: its own G2, source events frozen and mapped one to one, clean stress counterpart, low rates; no renderer | done, for review: new G2 **NOT MET** (clause e: gaps under 5 ms, 6 of 702 at x1.1); clean and fresh sounds pass; the stress set still FAILS the old gates, 2 of its 89 extra onsets are made by the method; low rates explained. [Record](https://github.com/TwistedGenetics/SONIC-VAULT/blob/be8afff6/docs/research/editor/D77-slices.md) |
