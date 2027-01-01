@@ -2,7 +2,7 @@
 
 **This one list replaces the checklist of `480edb50`.** Steps marked **(480)** were in that list too. If you did one of them already, write "done in 480" and go on. Nothing you accepted before that is in here.
 
-About 45 minutes for everything, in parts A to G. You can stop after any part. If you have little time, do **A, C, D and F**.
+About 50 minutes for everything, in parts A to G. You can stop after any part. If you have little time, do **A, C, D and F**.
 
 | Fill in | |
 |---|---|
@@ -23,12 +23,12 @@ For each step write **OK**, **Fail** or **Not tried**. The line "Comment" is for
 
 | Step | Do this | Expect | Result |
 |---|---|---|---|
-| A1 | In the Browse list click test file **3, VERY LOUD** | A question comes **before** any sound: the file goes over full scale | |
+| A1 | In the Browse list click test file **3, VERY LOUD float break** | A question comes **before** any sound: the file goes over full scale | |
 | A2 | Press Cancel | Silence. Nothing starts later either | |
 | A3 | Click file **3** and at once file **1** | Only file 1 plays | |
 | A4 | Open file **4** in the Sample Editor. It plays normally. Set Gain to **+12 dB** and press Play | The question comes before the louder sound. Cancel: silence | |
 | A5 | Press **Turn Down to Fit**, then Undo | Peak shows about -0.1 dBFS. One Undo brings the gain back. The app never turns anything down unless you press it | |
-| A6 | Open file **5** and play four keys together | The line under the keys says "Output over 0 dBFS" | |
+| A6 | Open file **5** (steady tone). Play the four white keys C, D, E and F together | The line under the keys says "Output over 0 dBFS" and stays | |
 | A7 | With the **mouse**, click Details, then Clear | Both can be reached and work. Clear removes the line | |
 
 Comment:
@@ -51,7 +51,7 @@ Comment:
 | C1 | Open test file **1** (170 BPM, 2 bars). Press **Break** beside Edit and say it is 2 bars | 170 BPM, to about 0.1. Bars and beats sit where they should | |
 | C2 | The same with a break of **yours** whose tempo you know | The right BPM | |
 | C3 | Try **Hits**, **1/8** and **1/16**, then Undo. Go back to Edit | Hits: the lines are on the hits. 1/8 and 1/16: on the grid. Undo takes back one choice at a time. Your slices are the same in both views | |
-| C4 | Choose Hits, press **Break Out**, choose a place, write the files | One new folder: WAV slices, an SFZ kit, a MIDI file, a list. Your break is unchanged | |
+| C4 | Choose Hits, press **Break Out**, choose a place, write the files | One new folder: WAV slices, an SFZ kit, a MIDI file, a list. Your break is unchanged. With Normalise, pitch, stretch or reverse on, it refuses and says why | |
 | C5 | The same again with the same name | It says that the folder is there and changes nothing in it | |
 | C6 | In Ableton: a Drum Rack on a MIDI track, drop **all WAV files** on pad C1, then the MIDI file on the same track. Set the song to the break's tempo | It plays like the original, with its swing. **Is slice 1 on C1, slice 2 on C#1 and so on, also after slice 9?** | |
 | C7 | Only if you have a sampler that reads SFZ (sforzando is free): load the SFZ and play from C1 up | The slices in order | |
@@ -90,9 +90,10 @@ Comment:
 | Step | Do this | Expect | Result |
 |---|---|---|---|
 | F1 | Effects, + Add, **Filter**. Switch it on, try the shapes, 12 and 24 dB, and turn Cut-off while it plays | It starts switched off. No clicks or jumps. One drag is one Undo step. **Do you like the sound and the controls?** | |
-| F2 | (480) Repeat on. Change the pitch several times while it plays, also close to the end | It goes on from the same place. No stutter, repeated piece or gap | |
-| F3 | (480) Move the crop while it plays: first so that the place you hear stays inside, then outside | Inside: it goes on. Outside: it starts at the beginning of the new crop | |
-| F4 | (480) Switch between A and B quickly while it plays | It goes on from the same place. Write down any click or missing sound | |
+| F2 | Effects, + Add, **Transient shaper**. Play a break and drag Attack up and down, then Sustain. Then A and B | At 0.0 dB nothing changes. Attack up: the hits snap more. Sustain down: drier. One drag is one Undo step. If it gets very loud, the question comes. **Do you like the sound and the controls?** |  |
+| F3 | (480) Repeat on. Change the pitch several times while it plays, also close to the end | It goes on from the same place. No stutter, repeated piece or gap | |
+| F4 | (480) Move the crop while it plays: first so that the place you hear stays inside, then outside | Inside: it goes on. Outside: it starts at the beginning of the new crop | |
+| F5 | (480) Switch between A and B quickly while it plays | It goes on from the same place. Write down any click or missing sound | |
 
 Comment:
 
@@ -106,4 +107,4 @@ Comment:
 
 **If something fails:** Help > Export Health and Engineering Report, and send it with the step, for example "C4".
 
-**Not in this build:** slices to tempo and the REPEAT control of break slices. **Transient shaper:** its steps are added to part F only if it passes its checks before the build.
+**Not in this build:** slices to tempo and the REPEAT control of break slices.

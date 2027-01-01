@@ -5,12 +5,12 @@ Working list of [INDEPENDENT-REVIEW.md](INDEPENDENT-REVIEW.md) (`d46a76c4`), acc
 | # | Requirement | State |
 |---|---|---|
 | **Preflight for the Mac candidate** | | |
-| R14-1 | Original float files played from Browse and Similar are asked about when too loud; peak found in the background, cancel, stale choice, changed source; ordinary files unaffected | in work |
-| R14-2 | Details and Clear within reach of the mouse on the smallest display, by layout | in work |
-| R14-3 | Shaper: new versioned criterion on the real render path; controls shown only if all checks pass; otherwise hidden without delaying the build. 48 of 672 stays FAIL as history | in work |
-| R14-4 | Break Out: number order, MIDI 36, refusal of stretched, repitched and reversed input; 0.83 over all frequencies stays FAIL, cause looked for | in work |
-| R14-5 | Sanitizers on the joint app's changed paths (audition, export, shaper); Save & Add 50 ms repeated with measured load | open |
-| R14-6 | Mac job: native arm64 proved, 72 answers, 39 hashes, 12 near ties, no fused instruction; scan latency test back in the Mac thread job, no run for it alone | in work |
+| R14-1 | Original float files played from Browse and Similar are asked about when too loud; peak found in the background, cancel, stale choice, changed source; ordinary files unaffected | done on Linux, in the joint candidate |
+| R14-2 | Details and Clear within reach of the mouse on the smallest display, by layout | done on Linux by layout; larger sizes unchanged pixel for pixel; owner sees the picture with the build request |
+| R14-3 | Shaper: new versioned criterion on the real render path; controls shown only if all checks pass; otherwise hidden without delaying the build. 48 of 672 stays FAIL as history | done: criterion 2 PASS (0 faults in 1,806 runs, committed before the run), controls on and checked in the app; 48 of 672 stays FAIL; nobody has listened yet |
+| R14-4 | Break Out: number order, MIDI 36, refusal of stretched, repitched and reversed input; 0.83 over all frequencies stays FAIL, cause looked for | done; 0.83 stays FAIL, cause: fluidsynth's own low-pass at 19.8 kHz, nothing in our files; Normalise is now refused, other effects are announced before writing |
+| R14-5 | Sanitizers on the joint app's changed paths (audition, export, shaper); Save & Add 50 ms repeated with measured load | in work on the joint candidate |
+| R14-6 | Mac job: native arm64 proved, 72 answers, 39 hashes, 12 near ties, no fused instruction; scan latency test back in the Mac thread job, no run for it alone | written, never run on a Mac |
 | R14-7 | One checklist with what is left of `480edb50`; clear numbering; test files prepared | list written ([one list](ACCEPTANCE-NEXT-MAC.md)); test files made; last check after the join |
 | R14-8 | Two pictures: side by side, owner asked once | asked 31 December |
 | R14-9 | Exact commit, then the owner's yes to one macOS-only run | open |
