@@ -79,6 +79,7 @@ method is integrated; a clash is resolved by the lead.
 | Export manifest | `export-manifest/1.1` (E-107; 1.0 lacked `source_format`, `output_format`, `programs`, `source_pcm_hash`) | F | `sv_export` | the manifest written with an export |
 | SFZ program | `program-sfz/0.1` | F | `sv_export` (`Programs`) | SFZ programs for an export |
 | Classic Akai style time stretch | `tg.akai.classic/1`, `tg.akai.revised/1`, `tg.akai.hard/1` | F | `sv_dsp` (`AkaiStretch`), `sv_render` (`TimeStage`) | stage 5b, ratios 0.25 to 4 (ADR-0040). In the joint candidate of D-68; criteria A4 and A6 fail, not accepted |
+| Transient shaper | `tg.transient/1` | F | `sv_dsp`, `sv_render` | effect of stage 6, unchanged since D-73 (18 hashes). Criterion 2 (D-77) passed on 1,806 runs; first wording FAIL, 48 of 672. Not listened to; not accepted |
 | Slices to tempo | `tg.slicefit/1` | F | `sv_dsp` (`SliceFit`), on `integration-work/d67-slices` only | recipe 1.1, switched off, not merged (ADR-0041) |
 | Decent Sampler program | `program-dspreset/0.1` | F | `sv_export` (`Programs`) | `.dspreset` programs for an export |
 | Pack QA | `pack-qa/0.2` | F | `sv_export` (`PackQa`) | read-only checks of plans and written packs (integrity, targets, metadata, Phase 1 content measurements); mixed sample rates are an error only when the target's `audio.uniform_sample_rate` fact is verified, otherwise a warning (Review 02, F `4fd501d`); content thresholds wait for the owner |

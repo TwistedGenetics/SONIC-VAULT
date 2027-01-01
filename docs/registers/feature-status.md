@@ -16,7 +16,7 @@ in the code of `integration-work/d66-lead` and in the [acceptance register](../b
 | 4 | Edited samples as recipes | Built | yes |
 | 5 | Waveform editing | Built | yes |
 | 6 | MIDI keyboard | Built | yes |
-| 7 | Audio processing | **Partly:** gain, fades, repitch, equaliser, width, three of five vintage styles (SP-1200, MPC60, S1000; S950 and Amiga refuse). **Built, owner's listening pending: Classic Akai stretch. Built, joint candidate `0986cfb9`: filter. Built, hidden: transient shaper. Not built: pitch with the length kept, compressor, saturation, envelope** | yes for what is built; width since 28 December; vintage styles not reviewed |
+| 7 | Audio processing | **Partly:** gain, fades, repitch, equaliser, width, three of five vintage styles (SP-1200, MPC60, S1000; S950 and Amiga refuse). **Built, owner's listening pending: Classic Akai stretch. Built, candidate for the next Mac build: filter and transient shaper, nobody has listened yet. Not built: pitch with the length kept, compressor, saturation, envelope** | yes for what is built; width since 28 December; vintage styles not reviewed |
 | 8 | Sample identification | Partly: names, folders, DSP. No learned model in use | categories: yes |
 | 9 | Breakbeats | **Partly:** detection, equal slices, editing, slices as samples, slices on keys. **Built, switched off: tempo fit by slices. In the joint candidate: bar grid, groove export (Break Out). Not built: drum classes, harvesting, REX2** | slices: yes |
 | 10 | Similar sounds | Built, experimental; near duplicates off by default | duplicates: yes |
