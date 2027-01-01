@@ -106,26 +106,26 @@ struct LoudnessSelfTest::Impl final : private juce::Timer
     /** A click as a person makes one: the window is brought where the display shows the place, the mouse reaches it, and nothing lies over it. */
     void press (std::string what, std::function<juce::Component*()> component, std::function<juce::Point<float>()> place, bool inRack = false)
     {
+        if (inRack) now ([this, what, component, place] { turnWheel (what, *component(), place); });
         auto bring = std::make_shared<selftest::Bring>();
         until ("the mouse to reach " + what, [bring, component, place] { return bring->ask ({ component(), place() }) == selftest::Bring::State::done; });
-        now ([this, what, component, place, inRack]
+        now ([this, what, component, place]
         {
             auto* c = component();
             auto* top = c->getTopLevelComponent();
-            if (inRack) turnWheel (what, *c, place);
             const auto at = top->getLocalPoint (c, place());
             check (selftest::reached (*top, at) && top->getComponentAt (at) == c, "the mouse reaches " + what);
             click (*c, place());
         });
     }
-    /** A display lower than the editor's smallest layout does not show the lowest part of the rack: a person turns the wheel over it. Said when it was needed. */
+    /** A low display does not show the lowest part of the rack: a person turns the wheel over the part that can be seen, until the place is in view. Said when it was needed. */
     void turnWheel (const std::string& what, juce::Component& c, const std::function<juce::Point<float>()>& place)
     {
-        auto* top = c.getTopLevelComponent();
+        const auto low = [&] { return c.localPointToGlobal (place()).y > (float) selftest::usableDisplay().getBottom() - 12; };
         int turns = 0;
-        for (; turns < 12 && ! selftest::reached (*top, top->getLocalPoint (&c, place())); ++turns)
+        for (; turns < 12 && low(); ++turns)
         {
-            const auto over = win().effectBounds (0).getCentre();
+            const juce::Point<float> over (win().effectBounds (0).getCentreX(), 200.f);
             win().mouseWheelMove (mouse (win(), over, over, false), { 0.f, -0.25f, false, false, false });
         }
         if (turns > 0) std::printf ("      %s: %d turn(s) of the wheel over the rack\n", what.c_str(), turns);

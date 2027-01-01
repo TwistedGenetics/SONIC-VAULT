@@ -12,8 +12,8 @@ Review 14, ruling 2 (a). `tg.transient/1` and its 18 hashes are unchanged; no DS
 | Older quality limits (T1 to T10, T12, T14, clipping, headroom, latency) | **PASS** | [older-gates.txt](d77-shaper/older-gates.txt) |
 | 18 hashes, borders, chains, threads, FTZ and DAZ | **PASS** | unit tests |
 | Controls in the app, 1920 x 1200 | **PASS** | loudness 232 checks, 0 failed |
-| Controls in the app, 1024 x 768 with the Dock | **NOT RUN again yet** | first run 5 FAIL, below |
-| Library suite | **4 FAIL, the four intended ones** | 1,146 tests, 8 skipped |
+| Controls in the app, 1024 x 768 with the Dock | **PASS for the shaper**, after the wheel is turned over the rack | loudness 232, 0 failed; Details and Clear not reached (3 places), the known fault |
+| Library suite | **4 FAIL, the four intended ones** | 1,146 tests, 8 skipped; run before the last change, which is in the self-test only |
 
 ## 1. The criterion
 Raw: [criteria-2.txt](d77-shaper/criteria-2.txt), by kind of sound and by setting. Judged on `renderAudio`'s doubles and on the product's 32-bit float WAV, against the independent reference.
@@ -53,5 +53,7 @@ Nine states at three sizes; [d77-shaper/](d77-shaper) has them at the smallest s
 
 ## 6. App self-tests, 0 failed unless said
 1920 x 1200: editor 216, editor-fixes 152, loudness 232, export 58, save-add 197, integration 123, entry 442, saved-state 652. 1024 x 768 with the Dock: editor 215, editor-fixes 151, export 58; loudness: below.
-1024 x 768, first run: 5 FAIL, the mouse does not reach the shaper boxes and switch. Corrected in the test, run again pending.
+1024 x 768, loudness: 232, 0 failed, in the fourth run. The first three had 5 FAIL each: the mouse did not reach the three boxes and the switch. On this display a newly opened shaper lies below what can be seen, and a person must turn the wheel over the rack first (6 notches of 30 px in the test).
+The test did not do that, then turned the wheel at a place outside the rack. Only the test was corrected, not the app. `d77-guard` lays the editor out in the part of a low display that can be seen; the turning should not be needed after the join. **That is not run.**
+Details and Clear are not reached by the mouse on this branch, as in D-74; the self-test says so. `d77-guard` corrects it.
 Not run: interaction, evidence, midi, similarity, selection, groups, lists, pack-drop, break; the comparison of the main window's pictures.
