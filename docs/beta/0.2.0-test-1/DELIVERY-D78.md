@@ -7,6 +7,7 @@
 - **Where:** <https://github.com/TwistedGenetics/SONIC-VAULT/actions/runs/53116314559>, "Artifacts", `SONIC-VAULT-macOS-test-build` (ZIP, 12.4 MB, until 1 April 2027)
 - The app shows commit `3e6890bedecf`. Schema 14. Apple silicon, macOS 13 or later. Not signed by Apple.
 - **Results:** [RUN-288.md](RUN-288.md). **Owner's list:** [the one checklist](../../parallel/review-14/ACCEPTANCE-NEXT-MAC.md). Test sounds: `tests/fixtures/owner-checklist/make_files.py` in the candidate.
+- **The owner fills in:** [the same list as a document](https://claude.ai/artifact/1AXY43G1D9TQ8NSLQPvswj) (private to him).
 - **Not checked:** the downloaded file itself; it cannot be downloaded from the development workspace.
 
 **New since `480edb50`:** Break view, Break Out, filter, transient shaper, the question before very loud sounds (edits and originals), Peak and Output lines, the scan's shorter waits, the repair of SV-ENG-053.
