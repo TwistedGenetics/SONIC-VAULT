@@ -1,4 +1,4 @@
-# Owner checklist for the next Mac build (not built, not approved yet)
+# Owner checklist: diagnostic Mac build `3e6890be` (run 288)
 
 **This one list replaces the checklist of `480edb50`.** Steps marked **(480)** were in that list too. If you did one of them already, write "done in 480" and go on. Nothing you accepted before that is in here.
 
@@ -6,7 +6,7 @@ About 50 minutes for everything, in parts A to G. You can stop after any part. I
 
 | Fill in | |
 |---|---|
-| Build number in Help > About | |
+| Commit in Help > About (should begin with 3e6890be) | |
 | Mac and macOS version | |
 | Sound device, and its sample rate | |
 | Date | |
@@ -102,6 +102,17 @@ Comment:
 | Step | Do this | Expect | Result |
 |---|---|---|---|
 | G1 | While a library is being scanned, rate and tag a few samples | The app answers at once | |
+
+Comment:
+
+## Part H. Only if you have time (about 15 minutes)
+
+These two are still open from the library phase. They need not be done now.
+
+| Step | Do this | Expect | Result |
+|---|---|---|---|
+| H1 | In Finder, make an alias of a small folder on an external drive, move the alias into a library folder, and rescan. Play one of its files and drag it into Ableton. Eject the drive, connect it again | The files appear, play and drag. After you connect the drive again they still play, without a rescan | |
+| H2 | Run the two speed checks in the Help menu | Each ends with a result. Send the report | |
 
 Comment:
 

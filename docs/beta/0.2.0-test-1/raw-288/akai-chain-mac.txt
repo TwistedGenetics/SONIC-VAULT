@@ -1,0 +1,92 @@
+samples 12
+refused: the database uses schema version 15, newer than this build (14); refusing to open it so no data is lost
+PASS: packaged app is commit 3e6890bedecf, schema 14; upgrades schemas 2, 3, 4, 5, 6 and 7 with a backup, opens schema 14, refuses a newer library without changing it
+##[group]Run OBJDUMP="$(xcrun -f llvm-objdump 2> /dev/null || xcrun -f objdump)" \
+[36;1mOBJDUMP="$(xcrun -f llvm-objdump 2> /dev/null || xcrun -f objdump)" \[0m
+[36;1m  tools/ci/check_akai_chain.sh "$(ls build/macos-arm64/dist/*.dmg)" tests/streams/editor/data build/macos-arm64/akai-chain build/macos-arm64/tests/sv_akai_app_link[0m
+shell: /bin/bash -e {0}
+##[endgroup]
+Darwin arm64
+Apple M1 (Virtual)
+ProductName:		macOS
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+SONIC-VAULT 0.2.0
+commit 3e6890bedecf
+schema 14
+process arm64, native
+r8brain functions: 128, fused instructions in them: 0
+near-tie 100, 7 semitones 0 cents: after Repitch, SHA-256: f9980d32fcf861b7ca68cfdccd715a8e3537f02221456937b5a4e05d916a504e | DIFFERS from Linux: c80772624dc227cd61fcc1a9370f5e1532d3872e4e45b1a1b12607e17bf19b28
+near-tie 100, 7 semitones 0 cents: moved by: -61 78 -50 89 -39 100 -28 | EQUAL to Linux
+near-tie 100, 7 semitones 0 cents: output SHA-256: f571126a0e60acefc82ad2d90a3f7f48c037dcc89b61bba3c69fed4f9661715f | DIFFERS from Linux: 5b69a224560868375b1dea6d3f9afa753cfc311f0c304dfc10d70f6c1e15b4d9
+near-tie 100, -5 semitones 37 cents: after Repitch, SHA-256: dad7822597f0f5edf458c405ec74eb4ffe08d9cc6a81b7fc12973535c0b90b46 | DIFFERS from Linux: 748b3caa97bcae2d63df0d2ea70c467a3b9bf7b8cb023767d58770c0aaa64be5
+near-tie 100, -5 semitones 37 cents: moved by: 72 14 86 28 100 -89 -17 55 -3 69 11 83 25 97 | EQUAL to Linux
+near-tie 100, -5 semitones 37 cents: output SHA-256: d1a4f2f8ca937e857aeefc305989ccde37c8cb122882df71b20b2f1de1f44ccd | DIFFERS from Linux: ccb4b6370cdac4ee9e10d38aa464e2444bf3f962789ca54d04dda3e907f94138
+near-tie 100, 12 semitones 0 cents: after Repitch, SHA-256: e75f2bbdfc037fadb9b6ce76455c192ff47501920d708805d30fe493819bc8ae | DIFFERS from Linux: ef7fefc326c9f03b18439ec83bb19a9cf86bec03f16289e721807300790e13aa
+near-tie 100, 12 semitones 0 cents: moved by: -78 -56 66 -62 60 | DIFFERS from Linux: -78 -56 66 -12 60
+near-tie 100, 12 semitones 0 cents: output SHA-256: 0fb963bd2375ea35cac7407f9658e1e9ede48eba8907ff213b0eb1cf633f6285 | DIFFERS from Linux: 47bf7763541395df8694e0d8a6e845ad43bdacf3369ed539a338d126dfa874b1
+near-tie 100, -12 semitones 0 cents: after Repitch, SHA-256: b1474f87cfe7451f405545a84b5f16b81036558dd71b9c075eb68e791a80ccda | DIFFERS from Linux: 46269f5f445ed52d98e9f3ed0e08d6abf157c80dff92f58b3cfe06ae8bd676c3
+near-tie 100, -12 semitones 0 cents: moved by: 72 -56 16 88 -40 32 -96 -24 48 -80 -8 64 -64 8 80 -48 24 96 -32 40 -88 -16 | EQUAL to Linux
+near-tie 100, -12 semitones 0 cents: output SHA-256: 6b103fd793fb1c0b621d6094f4e2311ed2f6d40aef644baeb6abcb3d176f5f94 | DIFFERS from Linux: 168c1bc1b7f9440a99d15656cf5aa1a078a6796129787454d12599777a9a278d
+period 100 repeated bit for bit, 7 semitones 0 cents: after Repitch, SHA-256: ad07ad86d9767a67e9272d7233a53ec01c4d2ee8287dd2417326d431a9857452 | DIFFERS from Linux: 4b13041c1f12df488d7c6dd554cbbc2634f0de226d4430d806ee6e764c9f96ba
+period 100 repeated bit for bit, 7 semitones 0 cents: moved by: -61 78 -50 89 -39 100 -28 | EQUAL to Linux
+period 100 repeated bit for bit, 7 semitones 0 cents: output SHA-256: acc09476ca9d517b71ea237a674fa1179709886099a7a0e701a28a35abcc920a | DIFFERS from Linux: b7c8bd0097b597794c25359c5bce226b117aae9d064d12d92e228199f47a6c36
+period 100 repeated bit for bit, -5 semitones 37 cents: after Repitch, SHA-256: fdfa916f06bbb937ece34e0e76ad97ca5d825392ebc805150ae8debac8724718 | DIFFERS from Linux: 4bd91d8246821523afb5505bb45f38de48af9933cbb31c9fabf4e43ca43c492f
+period 100 repeated bit for bit, -5 semitones 37 cents: moved by: 72 14 86 28 100 -89 -17 55 -3 69 11 83 25 97 | EQUAL to Linux
+period 100 repeated bit for bit, -5 semitones 37 cents: output SHA-256: 2fa88a863f7c7bd632aa252c8c3a2ecf88e8e039139c47374e3d403f4ca833f6 | DIFFERS from Linux: e4e1cf02b91eb0d42d2f9dedb59b049f9ebee5ff7529c765061b43a4f6392a68
+period 100 repeated bit for bit, 12 semitones 0 cents: after Repitch, SHA-256: 10004df390333af790cf0d9cc3a4e6d53971387a18a9c1a532f81b558621957e | DIFFERS from Linux: b999341944764ad61f971c8758a20c845cced1104bb6c5a1106ab2aa3b45c8ff
+period 100 repeated bit for bit, 12 semitones 0 cents: moved by: -78 -56 -84 -12 -90 | DIFFERS from Linux: -78 -56 66 38 -90
+period 100 repeated bit for bit, 12 semitones 0 cents: output SHA-256: 56b233bf6c8bce7a1e79a1e48b3f64ec365179f928c361057f4feb2f864b1000 | DIFFERS from Linux: 685491379997f81d217d2ccef4974c64f9808177891281ab69e49fad396fe746
+period 100 repeated bit for bit, -12 semitones 0 cents: after Repitch, SHA-256: 70f622f607285f8220de7753d22feb53697009d59caecc7920650f35f435705a | DIFFERS from Linux: e7eea2f2acf77ca7b95f1188e8d78e2bd10f8da790b23cc16f5f4866b4ba7263
+period 100 repeated bit for bit, -12 semitones 0 cents: moved by: 72 -56 16 88 -40 32 -96 -24 48 -80 -8 64 -64 8 80 -48 24 96 -32 40 -88 -16 | EQUAL to Linux
+period 100 repeated bit for bit, -12 semitones 0 cents: output SHA-256: 86c3eb7b5fa3552a48b1dc194f4d7a7bda7d0d82cd13884c4bb498cf2b2bf9ef | DIFFERS from Linux: 1a6bb4521f14be9b2d403aede88f4890008fde31acb309affcfb8c6c62171967
+near-tie 45, 7 semitones 0 cents: after Repitch, SHA-256: b05ee99d97193dc21613a0762925ae66eb4a24d3891ad9e22196239be125574c | DIFFERS from Linux: 0605dd9bed6bcc58d8f0686167c44795a512d7f485e9c9cb3d02c7a998f86fec
+near-tie 45, 7 semitones 0 cents: moved by: -47 -94 -81 -98 -85 -72 -89 -76 -93 -80 -97 | EQUAL to Linux
+near-tie 45, 7 semitones 0 cents: output SHA-256: 7e464e59623694a6913e44a0d584ca434e45304e626e1dfe8e423138573e25a6 | DIFFERS from Linux: f00397f1f020e5e5f7087c0c0bdb9ad96258a765ee3463784c1a0fae761bd095
+near-tie 45, -5 semitones 37 cents: after Repitch, SHA-256: b15350eb63db988067ace42393a3dbb3af5722385bc1ddac9b4af7a8733a0c50 | DIFFERS from Linux: 3752c665929166a3da50cf3afbcc730b747db23b987709083454cccf4189131f
+near-tie 45, -5 semitones 37 cents: moved by: -59 58 -60 57 -61 56 -62 55 -63 54 -64 53 -65 52 -66 51 -67 50 -68 49 -69 48 -100 | EQUAL to Linux
+near-tie 45, -5 semitones 37 cents: output SHA-256: 6ef0a9251ccc72381d7dae5be629792e14d183762638a585b10282c451ef0392 | DIFFERS from Linux: 0b57dcb6261a43e6a81c5bd114ada07d619234f0ecb0708b194473e9a3eb1f3d
+near-tie 45, 12 semitones 0 cents: after Repitch, SHA-256: 08e3b0f10459450ac4065d5c531c658cf1e2948bbe8b233da685a551539dade5 | DIFFERS from Linux: d124d66cc88fe8e234afb2e26d067e937e40241e2edcfd905ed6543e43f1e560
+near-tie 45, 12 semitones 0 cents: moved by: -91 -47 42 -94 -95 39 -97 -98 | DIFFERS from Linux: -91 43 -48 -94 -95 39 -52 -8
+near-tie 45, 12 semitones 0 cents: output SHA-256: 0fa6d833f240caae332bde36c313725fb430c076261365bef93ebbb997697b06 | DIFFERS from Linux: d18be68d9e33ad82aee06549bfa4e05bf7d8b57052cfbb8611aac49695a02d79
+near-tie 45, -12 semitones 0 cents: after Repitch, SHA-256: 4c6a147efd0470b07f0893bbcc46a3d7722c8a4b0d13076d91da0723712d42fc | DIFFERS from Linux: 2832a42016f700f18aaa14c4373848040b0588c1cbfe225bda9aa9c180177be0
+near-tie 45, -12 semitones 0 cents: moved by: 44 -2 -48 86 40 -6 38 -98 36 80 -56 78 32 -14 30 74 -62 -18 -64 70 24 -22 22 -24 20 -26 18 -28 16 60 14 -32 -78 -34 98 | DIFFERS from Linux: -46 -92 -48 -94 40 -96 -52 -98 -54 -10 -56 78 32 76 30 74 -62 -18 -64 70 24 68 22 -24 20 -26 -72 62 16 60 -76 58 -78 -34 98
+near-tie 45, -12 semitones 0 cents: output SHA-256: 85c275232494d13898a202638036ae20bf5cfc6d8192f12e00f129c81c87ee7e | DIFFERS from Linux: 6ffd3572486376fa49ef6489b5e92458c336ee851eee45a0ca01dcc964d32397
+period 45 repeated bit for bit, 7 semitones 0 cents: after Repitch, SHA-256: 84988a8863b3c798ca83d2bf3d4d9604e1b1e3798b5d3f780b181d6a2dff6911 | DIFFERS from Linux: c75e1ed3a7a8de926823162f965c8b56ecd5cb1031c9335de3cc5511a84d9477
+period 45 repeated bit for bit, 7 semitones 0 cents: moved by: -47 -94 -81 -98 -85 -72 -89 -76 -93 -80 -97 | EQUAL to Linux
+period 45 repeated bit for bit, 7 semitones 0 cents: output SHA-256: 33cf37f465613bf212be689b9381f83b24b7fe42524df1592a39acbac99f994d | DIFFERS from Linux: 86e9c47ffab3f4de4cb8cb75c149869b273b38b7b3c55f3a5553a001fc8211c6
+period 45 repeated bit for bit, -5 semitones 37 cents: after Repitch, SHA-256: 6b26bc47f49d1ab3179ddf738ea0fdb7ceeae8bc5771a2ca026ebaacd50e8d15 | DIFFERS from Linux: eb29a6520491591ee528009875588edfbe080a79619824e80b172419e70e7ef2
+period 45 repeated bit for bit, -5 semitones 37 cents: moved by: -59 58 -60 57 -61 56 -62 55 -63 54 -64 53 -65 52 -66 51 -67 50 -68 49 -69 48 -100 | EQUAL to Linux
+period 45 repeated bit for bit, -5 semitones 37 cents: output SHA-256: a00803f0bbaffb2fd94921b5fc44e6590a6781d1173fe31e64ee207d9de84acc | DIFFERS from Linux: 674081b4a3b96522c124982efc32b32d1d72051997bafa6ff00f855df60b75e0
+period 45 repeated bit for bit, 12 semitones 0 cents: after Repitch, SHA-256: d348f10b3f8d5cffe94bc2a1cd96519a244457af6dcb93f0e369d21c1e4b63a9 | DIFFERS from Linux: e14ecba2e04a3f471c1952356ade8484194d1e7ba4c76ca95ea8a9efafced4ad
+period 45 repeated bit for bit, 12 semitones 0 cents: moved by: -91 -47 -48 -94 -95 -6 -97 -98 | DIFFERS from Linux: -91 -47 -48 -94 -95 -6 -52 -8
+period 45 repeated bit for bit, 12 semitones 0 cents: output SHA-256: f0d492fe697c5ba48f7681d4bbfd8e0d1aa16215fdf26b5826adf51c1d05311d | DIFFERS from Linux: 7b1be0c1404d6588a90af9802d0ef419f14e8d9308145a1e945eefaf68c7aec0
+period 45 repeated bit for bit, -12 semitones 0 cents: after Repitch, SHA-256: f36c7d4d96397c474bef323db2bb6bbb3e6e736ea2ced2593ef0e614f5d94e20 | DIFFERS from Linux: 6ef3db2e6bfac08934da2f0418113ba23da97bfe2271dcb73b230df8a52665a1
+period 45 repeated bit for bit, -12 semitones 0 cents: moved by: 44 -2 -48 -4 -50 -6 38 -98 -54 -100 -56 -12 32 -14 30 74 28 -18 -64 -20 -66 68 22 -24 20 -26 -72 -28 -74 60 14 -32 -78 -34 98 | DIFFERS from Linux: 44 88 42 -94 -50 -6 -52 -8 -54 -100 -56 -12 -58 -14 -60 -16 28 72 -64 70 24 -22 22 -24 -70 64 18 62 -74 -30 -76 -32 12 56 89
+period 45 repeated bit for bit, -12 semitones 0 cents: output SHA-256: 92b2048363ab27d0ba6a812556b111699680c1a92e398e152600917cab3edd79 | DIFFERS from Linux: b9e24edef698c3ff308627da51f41e8c8bf94742a006802b3694d1241f74f010
+noise, stereo, 7 semitones 0 cents: after Repitch, SHA-256: d44a634bb196c899b2b271dc18ac2a5f0a1b2414b44f0b824da2af2b6f429838 | DIFFERS from Linux: dc72c3cc87838081be325ad6c70471072822dd10cbfdd1bf79f85fbf83f18e01
+noise, stereo, 7 semitones 0 cents: moved by: 11 -16 45 -37 12 -48 -5 21 19 30 -5 43 -17 41 22 18 | EQUAL to Linux
+noise, stereo, 7 semitones 0 cents: output SHA-256: d27060699aee0c6ee7db79fa6d694d439d9c15f74a2f5a2e8f276383033256be | DIFFERS from Linux: 4437bcf658f35f5cfcb64187c68591fa25b0d1401a5406b179aa800fe61fe494
+noise, stereo, -5 semitones 37 cents: after Repitch, SHA-256: a5658aa2d39bca4616c2ac83c6ef5ede5ac2762d326274e34ccc49e4f50dac69 | DIFFERS from Linux: a9bc25cfbb8eb0c570a56c89ee32d340dccc3c477169127edfe60b9d07b569cc
+noise, stereo, -5 semitones 37 cents: moved by: -9 38 29 -14 -12 -27 44 39 -4 38 -35 -15 -26 -7 -29 34 40 -5 18 29 -28 14 -1 47 -45 45 25 41 -1 40 36 13 | EQUAL to Linux
+noise, stereo, -5 semitones 37 cents: output SHA-256: 5e9c0b44bc6e6fd0e85eca39a70271e59280ad5553c322472646096092d7cf99 | DIFFERS from Linux: 505846d071c6e2889a6c04d261167cd0ad349340af686ab9737396c56f51bf07
+noise, stereo, 12 semitones 0 cents: after Repitch, SHA-256: 022f65a1e5e07fef7ad57cdfd8b116cfc23cbb2448ff3995d2f267fb5a550427 | DIFFERS from Linux: b85d150a748f2bc025776794281afb3969684d7faff6f36ef2ed0c8e8f2255c0
+noise, stereo, 12 semitones 0 cents: moved by: -7 -19 -36 29 -43 15 44 -20 -41 46 1 -34 | EQUAL to Linux
+noise, stereo, 12 semitones 0 cents: output SHA-256: 56313791b83513b62a54b37c4edde020ab9a7fbc94cbc3b2a3012974f11c8624 | DIFFERS from Linux: 646d6fa9560682f9c9a24e9f86ffa794a1f1e19ddc9d5c669ecd4c76fe132cb6
+noise, stereo, -12 semitones 0 cents: after Repitch, SHA-256: 146a0825384bdbbccf0e5fdb15452bdc17e96686bca2d5469e71975bb6479940 | DIFFERS from Linux: 93210a7dffa3417dc100663d21cc12a357ac08a5861d75cd670dd5264ad8e544
+noise, stereo, -12 semitones 0 cents: moved by: 14 19 -37 35 -47 12 -4 -49 -20 23 -11 39 -21 -16 29 18 -40 44 26 -33 -45 3 -27 0 34 -41 23 -47 -49 43 -16 -23 1 -36 -34 -19 -14 48 49 -15 -46 36 -45 -32 11 -33 -6 16 -26 | EQUAL to Linux
+noise, stereo, -12 semitones 0 cents: output SHA-256: 15d7720ba3dbec60d6fa39df8ca24c92a101ee4737020717136803908d5dd763 | DIFFERS from Linux: 2747b34e00e043a82db3ee41a5a7b42c070e892fa7076676a6dc9b3e942ffa6d
+pulses, stereo, 7 semitones 0 cents: after Repitch, SHA-256: 59cda65bf47840bbbdd1278ae53af6ab1223ad8c672d71a6543abd91ed70c5c6 | DIFFERS from Linux: 912ce4c658a0abe4db24c94f254ae3c48a0915e226dfbf149d75bc479356b839
+pulses, stereo, 7 semitones 0 cents: moved by: 44 50 50 50 50 50 50 50 50 50 | EQUAL to Linux
+pulses, stereo, 7 semitones 0 cents: output SHA-256: e067243b91a48950abb2cf7e65b5de3421ef72eb4f0a5391cf286cc803105030 | DIFFERS from Linux: d6d8267acccedd528524bd4e4088a3859867f2b5bc0fba0f0b4f903822a074b6
+pulses, stereo, -5 semitones 37 cents: after Repitch, SHA-256: 2110bca2ce632916cadb341a3b37c3ad758d7da7542f5d569f1bed1f692094cf | DIFFERS from Linux: b483aa5e57c26470970ef33cfb97fd87b3500c5c803d60c0bd46a61a29496418
+pulses, stereo, -5 semitones 37 cents: moved by: 47 -48 -17 -50 -47 50 38 45 -26 -50 -43 50 29 49 -35 -50 50 50 19 48 | EQUAL to Linux
+pulses, stereo, -5 semitones 37 cents: output SHA-256: cb35bfb058cd01f881cf44eb4b02f7dc31257d6e0fa324838576e53560b10d7d | DIFFERS from Linux: 9d1b4b67f64973bbef24293a0381b5e6ec397cb60776f90145daa16fe11724b9
+pulses, stereo, 12 semitones 0 cents: after Repitch, SHA-256: 81c02973d5913ac16fe4fc8c23dcf3446189c9a0dc9c537dbe34d7d934f49655 | DIFFERS from Linux: 89ddf188c6bd22e7bbc21fa216c56bf8188192b289fab4829665c5ed614382db
+pulses, stereo, 12 semitones 0 cents: moved by: -30 -50 -50 -50 -50 -50 -50 | EQUAL to Linux
+pulses, stereo, 12 semitones 0 cents: output SHA-256: ca696a1ffb14593fe1ead1f28db62d7341b2399a74be117d5f9c68865242139b | DIFFERS from Linux: 5e0214209e812768f310076d665670e9f11082c1f5b4e5960124f532eb28b5b9
+pulses, stereo, -12 semitones 0 cents: after Repitch, SHA-256: 97e9ce35bf7222176fe97a6f9c454f9ca32f8b8d7f23c2370963ce07c106bcbe | DIFFERS from Linux: 96fc139d4c77cab5cc454274197bccf78d482f96658bf1ba4806e70b84e986d4
+pulses, stereo, -12 semitones 0 cents: moved by: -39 -50 -1 -49 50 -50 -50 -49 -50 50 -50 50 -49 -50 -7 -49 50 -41 -50 -49 -50 50 -50 50 -47 -50 -13 -49 50 -49 -50 | EQUAL to Linux
+pulses, stereo, -12 semitones 0 cents: output SHA-256: c8f37dc75b7215fbef2845b4e7191ff3f3714587ed88d438ec5272f52aa36be2 | DIFFERS from Linux: cc3ee80366695b416e6aff78ddd81ec672d0f89a0f5e2ddee263274707e4f7aa
+akai chain in this program: 18 of 72 equal to the recording made on Linux
+FAIL: SYSTEM: 54 of 72 values differ from Linux, joins in 6 of 24 sounds; the second program of this build agrees with the app. For the reviewer
