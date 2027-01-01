@@ -180,9 +180,14 @@ struct BreakSelfTest::Impl
     juce::Image image (juce::Component& c) { return c.createComponentSnapshot (c.getLocalBounds(), true, 1.0f); }
     void picture (const std::string& name)
     {
+        juce::Image img;
+        on ([&] { img = image (editor()->editorWindow()); });
+        if (img.isValid()) save (img, name);
+    }
+    void save (const juce::Image& img, const std::string& name)
+    {
         on ([&]
         {
-            const auto img = image (editor()->editorWindow());
             juce::File file (juce::String::fromUTF8 (pathToUtf8 (out / (name + ".png")).c_str()));
             file.deleteFile();
             juce::FileOutputStream f (file);
@@ -301,7 +306,16 @@ void BreakSelfTest::Impl::work (const std::string& size)
         for (const char* b : { "Undo", "Redo", "Save", "Export", "Close" }) apart = apart && ! e.button (b)->getBounds().intersects (a) && e.getLocalBounds().contains (e.button (b)->getBounds());
         check (apart && a.getX() >= 180, "Edit | Break lies beside the other buttons and leaves " + std::to_string (a.getX() - 62) + " px for the name");
     });
-    on ([&] { edit = image (editor()->editorWindow()); });
+    // the panel beside it catches up 150 ms after an edit, later on a slow machine: the picture is taken when two in a row are the same
+    for (int i = 0; i < 20; ++i)
+    {
+        juce::Image now;
+        on ([&] { now = image (editor()->editorWindow()); });
+        const bool still = edit.isValid() && samePixels (edit, now);
+        edit = now;
+        if (still) break;
+        pause (400);
+    }
     const auto toBreak = [this]
     {
         click ("Break in the toolbar", [this] { return &editor()->editorWindow().viewSwitch(); }, [this] { auto& s = editor()->editorWindow().viewSwitch(); return std::optional<juce::Point<float>> ({ (float) s.getWidth() * 0.75f, (float) s.getHeight() / 2 }); });
@@ -312,6 +326,7 @@ void BreakSelfTest::Impl::work (const std::string& size)
     (void) until ([&] { return ! editor()->breakShown(); }, "the Edit view again");
     pause (400);
     on ([&] { again = image (editor()->editorWindow()); check (samePixels (edit, again), "the Edit view is the same afterwards, pixel for pixel"); });
+    if (! samePixels (edit, again)) { save (edit, size + "-DIFFERS-before"); save (again, size + "-DIFFERS-after"); }
     if (! toBreak()) return;
     on ([&]
     {
